@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Upload, X } from "lucide-react";
-import { useForm, FormProvider } from "react-hook-form";
+import { useForm, FormProvider, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormField, FormActions, inputClass } from "@/components/shared";
 import { orgFormSchema, type OrgFormValues } from "@/lib/validators/organizations";
@@ -139,20 +139,30 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
           />
         </div>
 
-        {/* Brand color */}
+        {/* Brand color — single Controller drives both the picker and the hex text input */}
         <FormField name="brandColor" label="Брэндийн өнгө" hint="Товч, идэвхтэй навигаци, линкэд нөлөөлнө.">
-          <div className="flex items-center gap-3">
-            <input
-              type="color"
-              {...form.register("brandColor")}
-              className="h-9 w-16 cursor-pointer rounded-md border border-input bg-background p-0.5"
-            />
-            <input
-              {...form.register("brandColor")}
-              placeholder="#6366f1"
-              className={`${inputClass} w-32`}
-            />
-          </div>
+          <Controller
+            control={form.control}
+            name="brandColor"
+            render={({ field }) => (
+              <div className="flex items-center gap-3">
+                <input
+                  type="color"
+                  value={field.value ?? "#6366f1"}
+                  onChange={(e) => field.onChange(e.target.value)}
+                  onBlur={field.onBlur}
+                  className="h-9 w-16 cursor-pointer rounded-md border border-input bg-background p-0.5"
+                />
+                <input
+                  value={field.value ?? ""}
+                  onChange={(e) => field.onChange(e.target.value)}
+                  onBlur={field.onBlur}
+                  placeholder="#6366f1"
+                  className={`${inputClass} w-32`}
+                />
+              </div>
+            )}
+          />
         </FormField>
 
         {/* Is active */}
