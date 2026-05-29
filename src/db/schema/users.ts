@@ -7,11 +7,21 @@ export const users = pgTable("users", {
   organizationId: uuid("organization_id")
     .notNull()
     .references(() => organizations.id, { onDelete: "cascade" }),
-  positionId: uuid("position_id").references(() => positions.id, { onDelete: "set null" }),
+
+  // Domain fields — source of truth for display
+  lastName: varchar("last_name", { length: 100 }).notNull().default(""),
+  firstName: varchar("first_name", { length: 100 }).notNull().default(""),
+  registerNo: varchar("register_no", { length: 20 }),
+  phone: varchar("phone", { length: 20 }),
+  avatarUrl: text("avatar_url"),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+
+  // Better-Auth required fields (kept for adapter compatibility)
+  name: varchar("name", { length: 255 }).notNull().default(""),
+  image: text("image"),
+
   email: varchar("email", { length: 255 }).notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
-  name: varchar("name", { length: 255 }).notNull(),
-  image: text("image"),
   passwordHash: text("password_hash"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -26,11 +36,13 @@ export const userOrgUnits = pgTable("user_org_units", {
   orgUnitId: uuid("org_unit_id")
     .notNull()
     .references(() => orgUnits.id, { onDelete: "cascade" }),
+  positionId: uuid("position_id").references(() => positions.id, { onDelete: "set null" }),
   isPrimary: boolean("is_primary").notNull().default(false),
+  isManager: boolean("is_manager").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Better-Auth required tables
+// ── Better-Auth tables ──────────────────────────────────────
 export const sessions = pgTable("sessions", {
   id: text("id").primaryKey(),
   userId: uuid("user_id")
@@ -73,7 +85,7 @@ export const verifications = pgTable("verifications", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Relations — required for Better-Auth drizzle adapter experimental joins
+// ── Relations (required for Better-Auth experimental joins) ─
 export const usersRelations = relations(users, ({ many }) => ({
   accounts: many(accounts),
   sessions: many(sessions),

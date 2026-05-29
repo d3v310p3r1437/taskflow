@@ -2,7 +2,7 @@ import "dotenv/config";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { hashPassword } from "@better-auth/utils/password";
-import * as schema from "../db/schema";
+import * as schema from "../src/db/schema";
 
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema });
@@ -44,7 +44,9 @@ async function seed() {
     .values({
       organizationId: org.id,
       email: "admin@taskflow.mn",
-      name: "Системийн админ",
+      lastName: "Админ",
+      firstName: "Систем",
+      name: "Систем Админ",
       emailVerified: true,
       passwordHash: hashed,
     })
