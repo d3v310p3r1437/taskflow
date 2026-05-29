@@ -1,0 +1,266 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq, and, isNull } from "drizzle-orm";
+import { db } from "@/db";
+import { orgUnits } from "@/db/schema";
+import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { orgUnitFormSchema } from "@/lib/validators/org-units";
+import type { ActionResult } from "./types";
+import { zodFieldErrors } from "./types";
+
+// ── Helpers ─────────────────────────────────────────────────
+
+/** All units for a given org, flat list ordered by order_index. */
+export async function getOrgUnits(organizationId: string) {
+  return db
+    .select()
+    .from(orgUnits)
+    .where(eq(orgUnits.organizationId, organizationId))
+    .orderBy(orgUnits.orderIndex, orgUnits.name);
+}
+
+/** Resolve which org to show — super-admins pass an explicit orgId. */
+async function resolveOrgId(explicitOrgId?: string): Promise<string> {
+  const session = await requirePermission("units:list");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  if (superAdmin && explicitOrgId) return explicitOrgId;
+  return getSessionOrgId();
+}
+
+/** Collect all descendant IDs of a unit (recursive, in-memory from flat list). */
+function collectDescendantIds(
+  allUnits: { id: string; parentId: string | null }[],
+  rootId: string
+): string[] {
+  const ids: string[] = [];
+  const queue = [rootId];
+  while (queue.length) {
+    const current = queue.shift()!;
+    const children = allUnits.filter((u) => u.parentId === current);
+    for (const child of children) {
+      ids.push(child.id);
+      queue.push(child.id);
+    }
+  }
+  return ids;
+}
+
+function revalidate() {
+  revalidatePath("/units");
+}
+
+// ── Create ──────────────────────────────────────────────────
+
+export async function createOrgUnit(
+  formData: FormData
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await requirePermission("units:create");
+
+    const raw = {
+      name: formData.get("name") as string,
+      code: (formData.get("code") as string) || undefined,
+      type: formData.get("type") as string,
+      parentId: (formData.get("parentId") as string) || null,
+      orderIndex: formData.get("orderIndex"),
+      isActive: formData.get("isActive") === "true",
+    };
+
+    const parsed = orgUnitFormSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const superAdmin = await isSuperAdmin(session.user.id);
+    const orgIdParam = formData.get("organizationId") as string | null;
+    const organizationId =
+      superAdmin && orgIdParam ? orgIdParam : await getSessionOrgId();
+
+    // Validate parentId belongs to same org
+    if (parsed.data.parentId) {
+      const [parent] = await db
+        .select({ organizationId: orgUnits.organizationId })
+        .from(orgUnits)
+        .where(eq(orgUnits.id, parsed.data.parentId))
+        .limit(1);
+      if (!parent || parent.organizationId !== organizationId) {
+        return { ok: false, error: "Эцэг нэгж энэ байгууллагад харьяалагддаггүй." };
+      }
+    }
+
+    const [created] = await db
+      .insert(orgUnits)
+      .values({
+        organizationId,
+        name: parsed.data.name,
+        code: parsed.data.code || null,
+        type: parsed.data.type,
+        parentId: parsed.data.parentId ?? null,
+        orderIndex: parsed.data.orderIndex,
+        isActive: parsed.data.isActive,
+      })
+      .returning({ id: orgUnits.id });
+
+    revalidate();
+    return { ok: true, data: { id: created.id } };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Update ──────────────────────────────────────────────────
+
+export async function updateOrgUnit(
+  id: string,
+  formData: FormData
+): Promise<ActionResult> {
+  try {
+    await requirePermission("units:update");
+
+    const [current] = await db
+      .select()
+      .from(orgUnits)
+      .where(eq(orgUnits.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Нэгж олдсонгүй." };
+
+    const raw = {
+      name: formData.get("name") as string,
+      code: (formData.get("code") as string) || undefined,
+      type: formData.get("type") as string,
+      parentId: (formData.get("parentId") as string) || null,
+      orderIndex: formData.get("orderIndex"),
+      isActive: formData.get("isActive") === "true",
+    };
+
+    const parsed = orgUnitFormSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    // Guard: can't set itself as parent
+    if (parsed.data.parentId === id) {
+      return { ok: false, error: "Нэгж өөрийгөө эцэг нэгж болгож болохгүй." };
+    }
+
+    // Guard: can't set a descendant as parent (circular reference)
+    if (parsed.data.parentId) {
+      const allUnits = await db
+        .select({ id: orgUnits.id, parentId: orgUnits.parentId })
+        .from(orgUnits)
+        .where(eq(orgUnits.organizationId, current.organizationId));
+      const descendants = collectDescendantIds(allUnits, id);
+      if (descendants.includes(parsed.data.parentId)) {
+        return { ok: false, error: "Удам нэгжийг эцэг нэгж болгож болохгүй." };
+      }
+    }
+
+    await db
+      .update(orgUnits)
+      .set({
+        name: parsed.data.name,
+        code: parsed.data.code || null,
+        type: parsed.data.type,
+        parentId: parsed.data.parentId ?? null,
+        orderIndex: parsed.data.orderIndex,
+        isActive: parsed.data.isActive,
+        updatedAt: new Date(),
+      })
+      .where(eq(orgUnits.id, id));
+
+    revalidate();
+    revalidatePath(`/units/${id}/edit`);
+    return { ok: true, data: undefined };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Toggle active (cascade-disable children) ────────────────
+
+export async function toggleOrgUnitActive(id: string): Promise<ActionResult> {
+  try {
+    await requirePermission("units:toggle");
+
+    const [current] = await db
+      .select()
+      .from(orgUnits)
+      .where(eq(orgUnits.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Нэгж олдсонгүй." };
+
+    const nowActive = !current.isActive;
+
+    if (!nowActive) {
+      // Disabling → cascade-disable all descendants
+      const allUnits = await db
+        .select({ id: orgUnits.id, parentId: orgUnits.parentId })
+        .from(orgUnits)
+        .where(eq(orgUnits.organizationId, current.organizationId));
+
+      const descendantIds = collectDescendantIds(allUnits, id);
+      const idsToDisable = [id, ...descendantIds];
+
+      // Batch update in chunks to avoid huge IN clauses
+      for (const unitId of idsToDisable) {
+        await db
+          .update(orgUnits)
+          .set({ isActive: false, updatedAt: new Date() })
+          .where(eq(orgUnits.id, unitId));
+      }
+    } else {
+      // Enabling → only enable this unit (children stay as-is)
+      await db
+        .update(orgUnits)
+        .set({ isActive: true, updatedAt: new Date() })
+        .where(eq(orgUnits.id, id));
+    }
+
+    revalidate();
+    return { ok: true, data: undefined };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Delete (blocked if has children) ────────────────────────
+
+export async function deleteOrgUnit(id: string): Promise<ActionResult> {
+  try {
+    await requirePermission("units:delete");
+
+    const [childCount] = await db
+      .select({ count: orgUnits.id })
+      .from(orgUnits)
+      .where(eq(orgUnits.parentId, id))
+      .limit(1);
+
+    if (childCount) {
+      return {
+        ok: false,
+        error:
+          "Энэ нэгжид харьяалагдах дэд нэгж байгаа тул устгах боломжгүй. " +
+          "Эхлээд дэд нэгжүүдийг шилжүүлэх эсвэл устгана уу.",
+      };
+    }
+
+    await db.delete(orgUnits).where(eq(orgUnits.id, id));
+    revalidate();
+    return { ok: true, data: undefined };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Read single ──────────────────────────────────────────────
+
+export async function getOrgUnitById(id: string) {
+  await requirePermission("units:list");
+  const [unit] = await db
+    .select()
+    .from(orgUnits)
+    .where(eq(orgUnits.id, id))
+    .limit(1);
+  return unit ?? null;
+}

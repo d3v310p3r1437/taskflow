@@ -68,6 +68,12 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
         : await createOrganization(fd);
 
       if (!result.ok) {
+        // Surface per-field server errors inline
+        if (result.fieldErrors) {
+          for (const [field, message] of Object.entries(result.fieldErrors) as [string, string][]) {
+            form.setError(field as keyof OrgFormValues, { message });
+          }
+        }
         setServerError(result.error);
         return;
       }

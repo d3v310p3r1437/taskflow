@@ -12,10 +12,8 @@ import {
   orgUpdateSchema,
   slugify,
 } from "@/lib/validators/organizations";
-
-export type ActionResult<T = void> =
-  | { ok: true; data: T }
-  | { ok: false; error: string };
+import { zodFieldErrors } from "./types";
+import type { ActionResult } from "./types";
 
 // ── Helpers ─────────────────────────────────────────────────
 
@@ -39,6 +37,23 @@ export async function getOrganizations() {
     .select()
     .from(organizations)
     .where(eq(organizations.id, orgId));
+}
+
+/** Minimal org list for super-admin org picker dropdowns. */
+export async function getOrganizationsLight() {
+  const session = await requirePermission("organizations:list");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  if (!superAdmin) {
+    const orgId = await getSessionOrgId();
+    return db
+      .select({ id: organizations.id, name: organizations.name })
+      .from(organizations)
+      .where(eq(organizations.id, orgId));
+  }
+  return db
+    .select({ id: organizations.id, name: organizations.name })
+    .from(organizations)
+    .orderBy(organizations.name);
 }
 
 export async function getOrganizationById(id: string) {
@@ -82,7 +97,7 @@ export async function createOrganization(
       slug: slugify(raw.name ?? ""),
     });
     if (!parsed.success) {
-      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл." };
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
 
     // Handle logo upload
@@ -149,7 +164,7 @@ export async function updateOrganization(
 
     const parsed = orgUpdateSchema.safeParse(raw);
     if (!parsed.success) {
-      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл." };
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
 
     // Handle logo upload / removal

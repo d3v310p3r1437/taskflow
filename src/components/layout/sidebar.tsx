@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Users,
   Building2,
+  LayoutGrid,
   Settings,
   ChevronLeft,
   ChevronRight,
@@ -15,8 +16,9 @@ import { cn } from "@/lib/utils";
 
 const navItems = [
   { href: "/dashboard", label: "Хяналтын самбар", icon: LayoutDashboard },
-  { href: "/users", label: "Хэрэглэгчид", icon: Users },
   { href: "/organizations", label: "Байгууллагууд", icon: Building2 },
+  { href: "/units", label: "Нэгжийн бүтэц", icon: LayoutGrid },
+  { href: "/users", label: "Хэрэглэгчид", icon: Users },
   { href: "/settings", label: "Тохиргоо", icon: Settings },
 ];
 

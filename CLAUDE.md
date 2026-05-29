@@ -126,6 +126,42 @@ Cross-cutting:
 - Reuse one consistent CRUD pattern (table + form + actions) for every entity.
 - Keep components and actions small and single-purpose; use barrel exports per feature.
 
+## Validation conventions (enforced project-wide)
+
+### Zod schemas
+- Import shared messages from `@/lib/validators/messages` (`m.required`, `m.email`, etc.).
+  Every rule must have a Mongolian message — no silent failures.
+- Use `z.coerce.number()` (never `z.number()`) for numeric fields.
+  HTML inputs and FormData always pass strings; coerce handles both sides.
+- Use `z.output<typeof schema>` (not `z.infer`) as the `useForm<T>` generic type
+  so TypeScript sees the post-coercion type (e.g. `number`, not `unknown`).
+- When `zodResolver` is passed a schema with coerce fields, cast it:
+  `resolver: zodResolver(schema) as Resolver<OutputType>`
+  This is safe — `handleSubmit` always delivers the output type to `onSubmit`.
+- Separate client-safe schema (`orgFormSchema`) from server-extended schema
+  (`orgCreateSchema`) when extra server-only fields (slug, logoUrl) are needed.
+
+### Inline field errors
+- `FormField` reads `errors[name]` from `useFormContext()` automatically —
+  just wrap every input in `<FormField name="…">` and errors appear inline.
+- react-hook-form validates on submit by default; errors clear on field change.
+
+### Server action errors → field errors
+- `ActionResult` type: `{ ok: false; error: string; fieldErrors?: Record<string, string> }`
+- Server actions call `zodFieldErrors(parsed.error.issues)` and include it in the result.
+- Forms handle it:
+  ```ts
+  if (!result.ok) {
+    if (result.fieldErrors) {
+      for (const [field, msg] of Object.entries(result.fieldErrors)) {
+        form.setError(field as keyof FormValues, { message: msg });
+      }
+    }
+    setServerError(result.error); // fallback general message
+  }
+  ```
+- Import `zodFieldErrors` from `@/server/actions/organizations` (defined once, reused everywhere).
+
 ## Roadmap (build in phases — do NOT jump ahead)
 - Phase 0 (current): project scaffold, DB connection + Drizzle, Better-Auth login,
   multi-tenant base + RLS, theme provider (dark/light/system) + per-org brand injection.

@@ -1,0 +1,52 @@
+"use client";
+
+import { useMemo } from "react";
+import { OrgUnitNode, type TreeNode } from "./OrgUnitNode";
+import { EmptyState } from "@/components/shared";
+import { LayoutGrid } from "lucide-react";
+import type { OrgUnit } from "@/types";
+
+interface OrgUnitTreeProps {
+  units: OrgUnit[];
+  canDelete: boolean;
+  orgId: string;
+  onAddRoot?: () => void;
+}
+
+function buildTree(units: OrgUnit[], parentId: string | null = null): TreeNode[] {
+  return units
+    .filter((u) => u.parentId === parentId)
+    .sort((a, b) => a.orderIndex - b.orderIndex || a.name.localeCompare(b.name, "mn"))
+    .map((u) => ({ ...u, children: buildTree(units, u.id) }));
+}
+
+export function OrgUnitTree({ units, canDelete, orgId, onAddRoot }: OrgUnitTreeProps) {
+  const tree = useMemo(() => buildTree(units), [units]);
+
+  if (tree.length === 0) {
+    return (
+      <EmptyState
+        icon={LayoutGrid}
+        title="Нэгжийн бүтэц хоосон байна"
+        description="Эхний нэгжийг нэмж эхлэнэ үү."
+        action={onAddRoot ? { label: "Нэгж нэмэх", onClick: onAddRoot } : undefined}
+      />
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-card">
+      <ul className="p-2">
+        {tree.map((node) => (
+          <OrgUnitNode
+            key={node.id}
+            node={node}
+            depth={0}
+            canDelete={canDelete}
+            orgId={orgId}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}

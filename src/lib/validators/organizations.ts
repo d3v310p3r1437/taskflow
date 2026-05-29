@@ -1,35 +1,29 @@
 import { z } from "zod";
+import { m } from "./messages";
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 export const orgFormSchema = z.object({
-  name: z.string().min(1, "Байгууллагын нэр оруулна уу.").max(255),
-  registerNo: z.string().max(50).optional().or(z.literal("")),
-  brandColor: z
-    .string()
-    .regex(HEX_COLOR, "Зөв өнгийн код оруулна уу (#rrggbb).")
-    .optional()
-    .or(z.literal("")),
-  // No .default() — keep isActive strictly boolean so useForm types stay clean
-  isActive: z.boolean(),
+  name:        z.string().min(1, m.required).max(255, m.max(255)),
+  registerNo:  z.string().max(50, m.max(50)).optional().or(z.literal("")),
+  brandColor:  z.string().regex(HEX_COLOR, m.hexColor).optional().or(z.literal("")),
+  isActive:    z.boolean(),
 });
 
-export type OrgFormValues = z.infer<typeof orgFormSchema>;
+export type OrgFormValues = z.output<typeof orgFormSchema>;
 
-/** Server-side only: extends the form schema with resolved logo URL + slug */
 export const orgCreateSchema = orgFormSchema.extend({
-  logoUrl: z.string().url().optional().or(z.literal("")).or(z.undefined()),
-  slug: z.string().min(1),
+  logoUrl: z.string().url(m.url).optional().or(z.literal("")).or(z.undefined()),
+  slug:    z.string().min(1, m.required),
 });
 
 export const orgUpdateSchema = orgFormSchema.extend({
-  logoUrl: z.string().url().optional().or(z.literal("")).or(z.undefined()),
+  logoUrl: z.string().url(m.url).optional().or(z.literal("")).or(z.undefined()),
 });
 
-export type OrgCreateInput = z.infer<typeof orgCreateSchema>;
-export type OrgUpdateInput = z.infer<typeof orgUpdateSchema>;
+export type OrgCreateInput = z.output<typeof orgCreateSchema>;
+export type OrgUpdateInput = z.output<typeof orgUpdateSchema>;
 
-/** Derive a URL-safe slug from an org name */
 export function slugify(name: string): string {
   return name
     .toLowerCase()

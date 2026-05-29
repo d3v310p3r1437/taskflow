@@ -33,10 +33,18 @@ async function seed() {
 
   // ── 2. Permissions ─────────────────────────────────────────
   const permDefs = [
+    // Organizations
     { key: "organizations:list",   description: "Байгууллагуудын жагсаалт харах" },
     { key: "organizations:create", description: "Байгууллага нэмэх" },
     { key: "organizations:update", description: "Байгууллага засах" },
     { key: "organizations:toggle", description: "Байгууллагын төлөв өөрчлөх" },
+    // Org units
+    { key: "units:list",           description: "Нэгжийн бүтэц харах" },
+    { key: "units:create",         description: "Нэгж нэмэх" },
+    { key: "units:update",         description: "Нэгж засах" },
+    { key: "units:toggle",         description: "Нэгжийн төлөв өөрчлөх" },
+    { key: "units:delete",         description: "Нэгж устгах" },
+    // Users
     { key: "users:list",           description: "Хэрэглэгчдийн жагсаалт" },
     { key: "users:create",         description: "Хэрэглэгч нэмэх" },
     { key: "users:update",         description: "Хэрэглэгч засах" },
@@ -47,6 +55,8 @@ async function seed() {
     .values(permDefs)
     .returning();
   console.log(`✅ ${insertedPerms.length} permission үүслээ.`);
+
+  const permMap = Object.fromEntries(insertedPerms.map((p) => [p.key, p.id]));
 
   // ── 3. Roles ───────────────────────────────────────────────
   const [superAdminRole] = await db
@@ -66,15 +76,17 @@ async function seed() {
   console.log("✅ Roles: super-admin, org-admin үүслээ.");
 
   // ── 4. Role permissions ────────────────────────────────────
-  const permMap = Object.fromEntries(insertedPerms.map((p) => [p.key, p.id]));
-
   // super-admin gets everything
   await db.insert(schema.rolePermissions).values(
     insertedPerms.map((p) => ({ roleId: superAdminRole.id, permissionId: p.id }))
   );
 
-  // org-admin gets list + update own org (no create, no toggle)
-  const orgAdminKeys = ["organizations:list", "organizations:update", "users:list", "users:create", "users:update"];
+  // org-admin: list+update own org, all units ops, list+create+update users
+  const orgAdminKeys = [
+    "organizations:list", "organizations:update",
+    "units:list", "units:create", "units:update", "units:toggle",
+    "users:list", "users:create", "users:update",
+  ];
   await db.insert(schema.rolePermissions).values(
     orgAdminKeys.map((key) => ({ roleId: orgAdminRole.id, permissionId: permMap[key] }))
   );
@@ -108,12 +120,82 @@ async function seed() {
     password: hashed,
   });
 
-  // ── 7. Assign super-admin role to seed user ───────────────
+  // ── 7. Assign super-admin role ───────────────────────────
   await db.insert(schema.userRoles).values({
     userId: user.id,
     roleId: superAdminRole.id,
   });
   console.log("✅ Super-admin роль зааглагдлаа.");
+
+  // ── 8. Demo org units (hierarchical) ─────────────────────
+  const [branch] = await db
+    .insert(schema.orgUnits)
+    .values({
+      organizationId: org.id,
+      name: "Төв салбар",
+      code: "HQ",
+      type: "branch",
+      orderIndex: 0,
+      isActive: true,
+    })
+    .returning();
+
+  const [dept1] = await db
+    .insert(schema.orgUnits)
+    .values({
+      organizationId: org.id,
+      parentId: branch.id,
+      name: "Санхүүгийн хэлтэс",
+      code: "FIN",
+      type: "department",
+      orderIndex: 0,
+      isActive: true,
+    })
+    .returning();
+
+  const [dept2] = await db
+    .insert(schema.orgUnits)
+    .values({
+      organizationId: org.id,
+      parentId: branch.id,
+      name: "Хүний нөөцийн хэлтэс",
+      code: "HR",
+      type: "department",
+      orderIndex: 1,
+      isActive: true,
+    })
+    .returning();
+
+  await db.insert(schema.orgUnits).values([
+    {
+      organizationId: org.id,
+      parentId: dept1.id,
+      name: "Нягтлан бодох алба",
+      code: "ACC",
+      type: "division",
+      orderIndex: 0,
+      isActive: true,
+    },
+    {
+      organizationId: org.id,
+      parentId: dept1.id,
+      name: "Төлөвлөлтийн алба",
+      code: "PLAN",
+      type: "division",
+      orderIndex: 1,
+      isActive: true,
+    },
+    {
+      organizationId: org.id,
+      parentId: dept2.id,
+      name: "Сургалтын алба",
+      code: "TRN",
+      type: "division",
+      orderIndex: 0,
+      isActive: true,
+    },
+  ]);
+  console.log("✅ Demo нэгжийн бүтэц үүслээ (салбар → хэлтэс → алба).");
 
   console.log("\n──────────────────────────────────");
   console.log("  Нэвтрэх мэдээлэл:");
