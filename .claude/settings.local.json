@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(cd \"d:\\\\taskflow\"; Get-ChildItem \"tmp-scaffold\" -Force | ForEach-Object { Move-Item $_.FullName \"d:\\\\taskflow\\\\\" -Force }; Remove-Item \"tmp-scaffold\" -Force -ErrorAction SilentlyContinue; Get-ChildItem \"d:\\\\taskflow\" -Force | Select-Object Name)",
+      "Skill(update-config)",
+      "Skill(update-config:*)",
+      "PowerShell(New-Item -ItemType Directory -Force \"d:\\\\taskflow\\\\components\\\\ui\")",
+      "PowerShell(New-Item -ItemType Directory -Force \"d:\\\\taskflow\\\\components\\\\layout\")"
+    ]
+  }
+}

@@ -1,0 +1,140 @@
+# TaskFlow — Project Context for Claude Code
+
+## What this is
+TaskFlow is a multi-tenant organizational performance management platform.
+It covers the full cycle: planning → task assignment → execution tracking →
+fulfillment reporting → evaluation. Organizations register, define their org
+structure (units/branches with hierarchy), register employees, assign them to
+units/positions, then manage plans, KPIs, tasks, and evaluations.
+
+Scale target: ~10 organizations, ~200 concurrent users.
+
+## Tech stack (fixed — do not substitute without asking)
+- Next.js 16 (App Router) + React 19 + TypeScript
+- Tailwind CSS v4 + shadcn/ui
+- next-themes (dark / light / system)
+- Drizzle ORM
+- PostgreSQL 16 (single shared DB; multi-tenant via organization_id + Row-Level Security)
+- Better-Auth (auth + RBAC + multi-tenant)
+- Zod for validation
+- lucide-react for icons
+
+## Architecture principles
+- Multi-tenancy: shared schema. Every core table has organization_id. Enforce
+  tenant isolation with Postgres Row-Level Security (RLS), not only app-level filtering.
+- Business logic lives in Server Actions / a service layer. Validate ALL input with Zod.
+  Check permissions in every Server Action (defense in depth on top of RLS).
+- Prefer React Server Components; minimize client-side JS.
+- End-to-end type safety (Drizzle inferred types + Zod schemas).
+
+## Theming & design (UX is a top priority)
+- Three theme modes via next-themes: dark / light / system; persist the user's choice.
+- All colors via design tokens (CSS variables). One source → both modes.
+- Per-organization branding (white-label): each org has brand_color + logo_url.
+  After login, inject the org's brand color as a CSS variable (accent) at runtime.
+  Brand color affects ACCENT only (buttons, active nav, progress bars, links);
+  neutral/background colors stay from the dark/light system to preserve contrast.
+- Layout: collapsible left sidebar (modules) + top header (search, notifications,
+  theme toggle, profile, org logo). Breadcrumbs for location.
+- UX states: skeleton loading, empty states, error states, toast on actions,
+  confirm dialogs for destructive/important actions, subtle micro-interactions.
+- Responsive (desktop → tablet → mobile). Accessible (keyboard nav, WCAG contrast,
+  screen reader support).
+- All user-facing text is in Mongolian (Cyrillic). Use a font with good Cyrillic
+  support (e.g. Inter or Geist).
+
+## Folder structure
+```
+src/
+  app/(auth)/                          # login, etc.
+  app/(dashboard)/
+    organizations/ units/ users/ roles/ plans/ tasks/ evaluations/ reports/
+  app/api/                             # only if needed
+  components/ui/                       # shadcn/ui
+  components/shared/                   # reusable
+  db/schema/ db/migrations/ db/index.ts
+  lib/auth/ lib/rbac/ lib/validators/
+  server/actions/                      # Server Actions (business logic)
+  types/
+```
+
+## Data model (full)
+Common to core tables: id (uuid PK), created_at, updated_at.
+Core tables carry organization_id (FK).
+
+Foundation:
+- organizations(id, name, register_no, logo_url, brand_color, is_active)
+- org_units(id, organization_id, parent_id[self-ref hierarchy], name, code,
+  type[branch|department|division|office|team], order_index, is_active)
+- positions(id, organization_id, name, description)
+- users(id, organization_id, last_name, first_name, register_no[personal national id],
+  phone, email, avatar_url, password_hash, email_verified, is_active, last_login_at)
+- user_org_units(id, user_id, org_unit_id, position_id, is_primary, is_manager)  [M:N]
+
+RBAC:
+- roles(id, organization_id?, name, description, is_system)
+- permissions(id, key, description)
+- role_permissions(role_id, permission_id)
+- user_roles(user_id, role_id, org_unit_id?[scoped permission])
+
+Planning:
+- plans(id, organization_id, org_unit_id?, title, description,
+  period_type[yearly|quarterly|monthly], period_year, period_quarter?, period_month?,
+  start_date, end_date, status[draft|active|closed], created_by)
+- plan_items(id, plan_id, parent_id?, title, description, target_value?,
+  unit_of_measure?, weight, order_index, status[not_started|in_progress|done])
+
+Execution:
+- tasks(id, organization_id, org_unit_id?, plan_item_id?, title, description,
+  assigned_to, assigned_by, priority[low|medium|high|urgent],
+  status[todo|in_progress|review|done|cancelled], due_date?, started_at?,
+  completed_at?, progress_percent)
+- task_progress(id, task_id, reported_by, progress_percent, note, reported_at)
+- fulfillments(id, plan_item_id, actual_value?, percentage, note, reported_by,
+  reported_at, status[draft|submitted|approved|rejected])
+
+Evaluation:
+- evaluations(id, organization_id, target_type[plan|plan_item|task|fulfillment|user],
+  target_id, evaluator_id, score, max_score, comment, status[draft|final], evaluated_at)
+
+Cross-cutting:
+- attachments(id, organization_id, entity_type, entity_id, file_name, file_url,
+  file_size, mime_type, uploaded_by)
+- comments(id, organization_id, entity_type, entity_id, author_id, body)
+- notifications(id, organization_id, user_id, type, title, body, link, is_read)
+- audit_logs(id, organization_id, user_id, action, entity_type, entity_id,
+  metadata[jsonb], ip_address)
+
+## Conventions
+- DB tables/columns: snake_case. TS variables/functions: camelCase. Components: PascalCase.
+- UUID primary keys. Timestamps with time zone.
+- All user-facing strings in Mongolian.
+- Keep Server Actions small, typed, single-concern.
+- Never bypass RLS or permission checks.
+## Component & maintainability conventions
+- Three layers: components/ui (shadcn primitives) → components/shared (reusable
+  composed: DataTable, PageHeader, FormField, ConfirmDialog, EmptyState, StatusBadge,
+  LoadingSkeleton) → feature components inside each module.
+- Build the shared building blocks first; every module reuses them.
+- Feature-based structure: colocate each module's components, server actions,
+  validators, and types so modules are self-contained.
+- Every Server Action follows the same shape: validate (Zod) → authorize (RBAC guard)
+  → mutate (Drizzle) → revalidate. No inline permission checks — use a requirePermission() helper.
+- Zod schemas are the single source of truth for validation + types, shared between
+  client forms and server actions.
+- All styling via design tokens / CSS variables; never hardcode colors.
+- Reuse one consistent CRUD pattern (table + form + actions) for every entity.
+- Keep components and actions small and single-purpose; use barrel exports per feature.
+
+## Roadmap (build in phases — do NOT jump ahead)
+- Phase 0 (current): project scaffold, DB connection + Drizzle, Better-Auth login,
+  multi-tenant base + RLS, theme provider (dark/light/system) + per-org brand injection.
+- Phase 1: organizations + org structure (hierarchy tree) + branding setup.
+- Phase 2: users (detailed registration + avatar) + unit/position assignment + RBAC.
+- Phase 3: plans + plan_items (KPIs).
+- Phase 4: tasks + assignment + progress tracking.
+- Phase 5: fulfillments + evaluations.
+- Phase 6: dashboards, reports, notifications.
+
+Work only on the current phase unless I ask otherwise. Ask before adding new
+dependencies or making architectural changes.
