@@ -1,0 +1,39 @@
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { PageHeader } from "@/components/shared";
+import { getOrganizations } from "@/server/actions/organizations";
+import { requireSession, isSuperAdmin } from "@/lib/rbac";
+import { OrganizationsTable } from "./_components/OrganizationsTable";
+
+export const dynamic = "force-dynamic";
+
+export default async function OrganizationsPage() {
+  const session = await requireSession();
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgs = await getOrganizations();
+
+  return (
+    <div>
+      <PageHeader
+        title="Байгууллагууд"
+        description="Системд бүртгэлтэй байгууллагуудын жагсаалт"
+        breadcrumbs={[
+          { label: "Хяналтын самбар", href: "/dashboard" },
+          { label: "Байгууллагууд" },
+        ]}
+        actions={
+          superAdmin ? (
+            <Link
+              href="/organizations/new"
+              className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              <Plus className="h-4 w-4" />
+              Нэмэх
+            </Link>
+          ) : undefined
+        }
+      />
+      <OrganizationsTable data={orgs} canToggle={superAdmin} />
+    </div>
+  );
+}

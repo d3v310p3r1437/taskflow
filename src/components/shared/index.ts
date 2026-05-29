@@ -1,3 +1,4 @@
+// UI building blocks — safe to import from Server Components
 export { PageHeader } from "./PageHeader";
 export type { Breadcrumb } from "./PageHeader";
 
@@ -9,6 +10,6 @@ export { ConfirmDialog } from "./ConfirmDialog";
 export { StatusBadge } from "./StatusBadge";
 export type { StatusVariant } from "./StatusBadge";
 
+// Form primitives (custom wrappers only — import react-hook-form directly in forms)
 export { FormField, FormError, FormLabel, inputClass } from "./form/FormField";
 export { FormActions } from "./form/FormActions";
-export { useForm, useFormContext, FormProvider, Controller, zodResolver } from "./form";

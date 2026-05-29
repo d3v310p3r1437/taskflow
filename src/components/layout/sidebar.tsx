@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { href: "/dashboard", label: "Хяналтын самбар", icon: LayoutDashboard },
   { href: "/users", label: "Хэрэглэгчид", icon: Users },
-  { href: "/organization", label: "Байгууллага", icon: Building2 },
+  { href: "/organizations", label: "Байгууллагууд", icon: Building2 },
   { href: "/settings", label: "Тохиргоо", icon: Settings },
 ];
 
