@@ -1,0 +1,71 @@
+/**
+ * Usage:
+ *   const form = useForm<Schema>({ resolver: zodResolver(schema) });
+ *   <FormProvider {...form}>
+ *     <form onSubmit={form.handleSubmit(onSubmit)}>
+ *       <FormField name="email" label="Имэйл хаяг" required>
+ *         <input type="email" {...form.register("email")} />
+ *       </FormField>
+ *       <FormActions onCancel={() => router.back()} isLoading={isPending} />
+ *     </form>
+ *   </FormProvider>
+ */
+"use client";
+
+import { useFormContext } from "react-hook-form";
+import { cn } from "@/lib/utils";
+
+interface FormFieldProps {
+  name: string;
+  label: string;
+  required?: boolean;
+  hint?: string;
+  className?: string;
+  children: React.ReactNode;
+}
+
+export function FormField({ name, label, required, hint, className, children }: FormFieldProps) {
+  const { formState: { errors } } = useFormContext();
+  const error = errors[name]?.message as string | undefined;
+
+  return (
+    <div className={cn("flex flex-col gap-1.5", className)}>
+      <label htmlFor={name} className="text-sm font-medium text-foreground">
+        {label}
+        {required && <span className="ml-1 text-destructive">*</span>}
+      </label>
+      {children}
+      {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {error && <FormError message={error} />}
+    </div>
+  );
+}
+
+export function FormError({ message }: { message: string }) {
+  return <p className="text-xs text-destructive">{message}</p>;
+}
+
+export function FormLabel({
+  htmlFor,
+  required,
+  children,
+}: {
+  htmlFor: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <label htmlFor={htmlFor} className="text-sm font-medium text-foreground">
+      {children}
+      {required && <span className="ml-1 text-destructive">*</span>}
+    </label>
+  );
+}
+
+/** Shared input class — apply to any <input>, <select>, <textarea> inside a FormField. */
+export const inputClass = cn(
+  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground",
+  "placeholder:text-muted-foreground outline-none",
+  "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+  "disabled:cursor-not-allowed disabled:opacity-50"
+);

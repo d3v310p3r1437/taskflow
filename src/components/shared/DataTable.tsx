@@ -1,0 +1,229 @@
+/**
+ * Usage:
+ *   const columns: ColumnDef<User>[] = [
+ *     { key: "name", header: "Нэр", sortable: true },
+ *     { key: "email", header: "Имэйл" },
+ *     { key: "status", header: "Төлөв", render: (row) => <StatusBadge variant="success" label="Идэвхтэй" /> },
+ *   ];
+ *   <DataTable columns={columns} data={users} searchKey="name" loading={isLoading} />
+ */
+"use client";
+
+import { useState, useMemo } from "react";
+import { ChevronUp, ChevronDown, ChevronsUpDown, Search } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { EmptyState } from "./EmptyState";
+
+export interface ColumnDef<T> {
+  key: keyof T & string;
+  header: string;
+  sortable?: boolean;
+  width?: string;
+  render?: (row: T) => React.ReactNode;
+}
+
+interface DataTableProps<T> {
+  columns: ColumnDef<T>[];
+  data: T[];
+  loading?: boolean;
+  searchKey?: keyof T & string;
+  searchPlaceholder?: string;
+  pageSize?: number;
+  emptyTitle?: string;
+  emptyDescription?: string;
+  rowKey?: keyof T & string;
+}
+
+type SortDir = "asc" | "desc" | null;
+
+const SKELETON_ROWS = 5;
+
+export function DataTable<T extends Record<string, unknown>>({
+  columns,
+  data,
+  loading = false,
+  searchKey,
+  searchPlaceholder = "Хайх...",
+  pageSize = 10,
+  emptyTitle = "Өгөгдөл олдсонгүй",
+  emptyDescription,
+  rowKey,
+}: DataTableProps<T>) {
+  const [search, setSearch] = useState("");
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<SortDir>(null);
+  const [page, setPage] = useState(1);
+
+  // Filter
+  const filtered = useMemo(() => {
+    if (!searchKey || !search.trim()) return data;
+    const q = search.toLowerCase();
+    return data.filter((row) =>
+      String(row[searchKey] ?? "").toLowerCase().includes(q)
+    );
+  }, [data, search, searchKey]);
+
+  // Sort
+  const sorted = useMemo(() => {
+    if (!sortKey || !sortDir) return filtered;
+    return [...filtered].sort((a, b) => {
+      const av = a[sortKey] ?? "";
+      const bv = b[sortKey] ?? "";
+      const cmp = String(av).localeCompare(String(bv), "mn");
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [filtered, sortKey, sortDir]);
+
+  // Paginate
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paginated = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  function toggleSort(key: string) {
+    if (sortKey !== key) { setSortKey(key); setSortDir("asc"); }
+    else if (sortDir === "asc") setSortDir("desc");
+    else { setSortKey(null); setSortDir(null); }
+    setPage(1);
+  }
+
+  function SortIcon({ colKey }: { colKey: string }) {
+    if (sortKey !== colKey) return <ChevronsUpDown className="h-3.5 w-3.5 opacity-40" />;
+    if (sortDir === "asc") return <ChevronUp className="h-3.5 w-3.5" />;
+    return <ChevronDown className="h-3.5 w-3.5" />;
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Search */}
+      {searchKey && (
+        <div className="relative w-full max-w-xs">
+          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            placeholder={searchPlaceholder}
+            className="w-full rounded-md border border-input bg-background py-2 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        </div>
+      )}
+
+      {/* Table */}
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50">
+            <tr>
+              {columns.map((col) => (
+                <th
+                  key={col.key}
+                  style={col.width ? { width: col.width } : undefined}
+                  className={cn(
+                    "px-4 py-3 text-left text-xs font-medium text-muted-foreground select-none",
+                    col.sortable && "cursor-pointer hover:text-foreground"
+                  )}
+                  onClick={() => col.sortable && toggleSort(col.key)}
+                >
+                  <span className="flex items-center gap-1">
+                    {col.header}
+                    {col.sortable && <SortIcon colKey={col.key} />}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              Array.from({ length: SKELETON_ROWS }).map((_, ri) => (
+                <tr key={ri} className="border-t border-border">
+                  {columns.map((col) => (
+                    <td key={col.key} className="px-4 py-3">
+                      <div className="h-4 animate-pulse rounded bg-muted" style={{ width: `${60 + ((ri * col.key.length) % 30)}%` }} />
+                    </td>
+                  ))}
+                </tr>
+              ))
+            ) : paginated.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length} className="py-12">
+                  <EmptyState title={emptyTitle} description={emptyDescription} />
+                </td>
+              </tr>
+            ) : (
+              paginated.map((row, ri) => {
+                const key = rowKey ? String(row[rowKey]) : ri;
+                return (
+                  <tr key={key} className="border-t border-border transition-colors hover:bg-muted/30">
+                    {columns.map((col) => (
+                      <td key={col.key} className="px-4 py-3 text-foreground">
+                        {col.render ? col.render(row) : String(row[col.key] ?? "")}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Pagination */}
+      {!loading && totalPages > 1 && (
+        <div className="flex items-center justify-between text-sm text-muted-foreground">
+          <span>
+            Нийт {sorted.length} бичлэгийн{" "}
+            {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, sorted.length)}-г харуулж байна
+          </span>
+          <div className="flex items-center gap-1">
+            <PaginationButton onClick={() => setPage(1)} disabled={currentPage === 1}>«</PaginationButton>
+            <PaginationButton onClick={() => setPage((p) => p - 1)} disabled={currentPage === 1}>‹</PaginationButton>
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+              .reduce<(number | "…")[]>((acc, p, i, arr) => {
+                if (i > 0 && p - (arr[i - 1] as number) > 1) acc.push("…");
+                acc.push(p);
+                return acc;
+              }, [])
+              .map((p, i) =>
+                p === "…" ? (
+                  <span key={`ellipsis-${i}`} className="px-1">…</span>
+                ) : (
+                  <PaginationButton key={p} onClick={() => setPage(p as number)} active={currentPage === p}>
+                    {p}
+                  </PaginationButton>
+                )
+              )}
+            <PaginationButton onClick={() => setPage((p) => p + 1)} disabled={currentPage === totalPages}>›</PaginationButton>
+            <PaginationButton onClick={() => setPage(totalPages)} disabled={currentPage === totalPages}>»</PaginationButton>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PaginationButton({
+  children,
+  onClick,
+  disabled,
+  active,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  active?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "flex h-8 min-w-8 items-center justify-center rounded px-2 text-sm transition-colors",
+        active
+          ? "bg-primary text-primary-foreground"
+          : "hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
