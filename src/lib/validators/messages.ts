@@ -21,4 +21,6 @@ export const m = {
   maxNumber:    (n: number) => `${n}-с ихгүй тоо оруулна уу.`,
   exactLength:  (n: number) => `Яг ${n} тэмдэгт оруулна уу.`,
   integer:      "Бүхэл тоо оруулна уу.",
+  registerNo:   "Регистрийн дугаар буруу байна. (Жишээ: УБ95123456)",
+  duplicate:    (field: string) => `${field} аль хэдийн бүртгэлтэй байна.`,
 };

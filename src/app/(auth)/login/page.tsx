@@ -22,7 +22,12 @@ export default function LoginPage() {
     try {
       const res = await signIn.email({ email, password });
       if (res.error) {
-        setError("Имэйл эсвэл нууц үг буруу байна.");
+        // FORBIDDEN = account inactive — show server message directly
+        setError(
+          res.error.status === 403 && res.error.message
+            ? res.error.message
+            : "Имэйл эсвэл нууц үг буруу байна."
+        );
       } else {
         router.push("/dashboard");
       }

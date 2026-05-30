@@ -11,15 +11,17 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
+  Briefcase,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { href: "/dashboard", label: "Хяналтын самбар", icon: LayoutDashboard },
-  { href: "/organizations", label: "Байгууллагууд", icon: Building2 },
-  { href: "/units", label: "Нэгжийн бүтэц", icon: LayoutGrid },
-  { href: "/users", label: "Хэрэглэгчид", icon: Users },
-  { href: "/settings", label: "Тохиргоо", icon: Settings },
+  { href: "/dashboard",     label: "Хяналтын самбар", icon: LayoutDashboard },
+  { href: "/organizations", label: "Байгууллагууд",    icon: Building2 },
+  { href: "/units",         label: "Нэгжийн бүтэц",   icon: LayoutGrid },
+  { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase },
+  { href: "/users",         label: "Хэрэглэгчид",     icon: Users },
+  { href: "/settings",      label: "Тохиргоо",        icon: Settings },
 ];
 
 export function Sidebar() {

@@ -75,6 +75,9 @@ export async function requirePermission(permissionKey: string) {
   const session = await requireSession();
   const userId = session.user.id;
 
+  // Super-admins bypass all permission checks
+  if (await isSuperAdmin(userId)) return session;
+
   const userRoleRows = await db
     .select({ roleId: userRoles.roleId })
     .from(userRoles)

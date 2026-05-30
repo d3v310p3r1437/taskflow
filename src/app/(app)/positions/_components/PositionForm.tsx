@@ -1,0 +1,104 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useForm, FormProvider } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { FormField, FormActions, inputClass } from "@/components/shared";
+import { positionFormSchema, type PositionFormValues } from "@/lib/validators/positions";
+import { createPosition, updatePosition } from "@/server/actions/positions";
+
+interface OrgUnit { id: string; name: string }
+interface Position { id: string; name: string; description: string | null; orgUnitId: string | null }
+
+interface PositionFormProps {
+  position?: Position;
+  orgUnits: OrgUnit[];
+}
+
+export function PositionForm({ position, orgUnits }: PositionFormProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const form = useForm<PositionFormValues>({
+    resolver: zodResolver(positionFormSchema),
+    defaultValues: {
+      name:        position?.name ?? "",
+      description: position?.description ?? "",
+      orgUnitId:   position?.orgUnitId ?? "",
+    },
+  });
+
+  function onSubmit(values: PositionFormValues) {
+    setServerError(null);
+    const fd = new FormData();
+    fd.append("name", values.name);
+    if (values.description) fd.append("description", values.description);
+    if (values.orgUnitId)   fd.append("orgUnitId", values.orgUnitId);
+
+    startTransition(async () => {
+      const result = position
+        ? await updatePosition(position.id, fd)
+        : await createPosition(fd);
+
+      if (!result.ok) {
+        if (result.fieldErrors) {
+          for (const [field, message] of Object.entries(result.fieldErrors)) {
+            form.setError(field as keyof PositionFormValues, { message });
+          }
+        }
+        setServerError(result.error);
+        return;
+      }
+      router.push("/positions");
+      router.refresh();
+    });
+  }
+
+  return (
+    <FormProvider {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="max-w-xl space-y-5">
+        <FormField name="name" label="Нэр" required>
+          <input
+            id="name"
+            {...form.register("name")}
+            placeholder="Жишээ: Ахлах инженер"
+            className={inputClass}
+          />
+        </FormField>
+
+        <FormField name="orgUnitId" label="Нэгж (заавал биш)">
+          <select id="orgUnitId" {...form.register("orgUnitId")} className={inputClass}>
+            <option value="">— Нэгж сонгохгүй —</option>
+            {orgUnits.map((u) => (
+              <option key={u.id} value={u.id}>{u.name}</option>
+            ))}
+          </select>
+        </FormField>
+
+        <FormField name="description" label="Тайлбар">
+          <textarea
+            id="description"
+            {...form.register("description")}
+            placeholder="Энэ албан тушаалын үүрэг, чиг үүрэг..."
+            rows={3}
+            className={inputClass}
+          />
+        </FormField>
+
+        {serverError && (
+          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {serverError}
+          </p>
+        )}
+
+        <FormActions
+          onCancel={() => router.push("/positions")}
+          submitLabel={position ? "Хадгалах" : "Нэмэх"}
+          isLoading={isPending}
+        />
+      </form>
+    </FormProvider>
+  );
+}

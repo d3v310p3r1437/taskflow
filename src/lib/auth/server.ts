@@ -1,5 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 
@@ -18,6 +20,26 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
+  },
+  hooks: {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    before: async (ctx: any) => {
+      if (ctx.path === "/sign-in/email") {
+        const email = ctx.body?.email as string | undefined;
+        if (email) {
+          const [user] = await db
+            .select({ isActive: schema.users.isActive })
+            .from(schema.users)
+            .where(eq(schema.users.email, email))
+            .limit(1);
+          if (user && !user.isActive) {
+            throw new APIError("FORBIDDEN", {
+              message: "Таны бүртгэл идэвхгүй байна. Байгууллагын администратортай холбогдоно уу.",
+            });
+          }
+        }
+      }
+    },
   },
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days

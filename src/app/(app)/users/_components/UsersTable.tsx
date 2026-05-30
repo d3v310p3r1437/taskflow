@@ -1,0 +1,166 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Pencil, Power } from "lucide-react";
+import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { toggleUserActive } from "@/server/actions/users";
+
+type UserRow = Record<string, unknown> & {
+  id: string;
+  lastName: string;
+  firstName: string;
+  registerNo: string | null;
+  phone: string | null;
+  email: string;
+  avatarUrl: string | null;
+  isActive: boolean;
+  lastLoginAt: Date | null;
+};
+
+export function UsersTable({ data }: { data: UserRow[] }) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [toggleTarget, setToggleTarget] = useState<UserRow | null>(null);
+
+  function handleToggleConfirm() {
+    if (!toggleTarget) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      startTransition(async () => {
+        await toggleUserActive(toggleTarget.id);
+        router.refresh();
+        resolve();
+      });
+    });
+  }
+
+  const columns: ColumnDef<UserRow>[] = [
+    {
+      key: "avatarUrl",
+      header: "",
+      width: "48px",
+      render: (row) => {
+        const initials = `${row.lastName.charAt(0)}${row.firstName.charAt(0)}`.toUpperCase();
+        return row.avatarUrl ? (
+          <div className="relative h-9 w-9 overflow-hidden rounded-full border border-border">
+            <Image src={row.avatarUrl} alt={initials} fill className="object-cover" unoptimized />
+          </div>
+        ) : (
+          <div className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-muted text-xs font-bold text-muted-foreground">
+            {initials}
+          </div>
+        );
+      },
+    },
+    {
+      key: "lastName",
+      header: "Овог нэр",
+      sortable: true,
+      render: (row) => (
+        <span className="font-medium text-foreground">
+          {row.lastName} {row.firstName}
+        </span>
+      ),
+    },
+    {
+      key: "registerNo",
+      header: "Регистр",
+      render: (row) => (
+        <span className="font-mono text-sm text-muted-foreground">
+          {row.registerNo ?? "—"}
+        </span>
+      ),
+    },
+    {
+      key: "phone",
+      header: "Утас",
+      render: (row) => (
+        <span className="text-muted-foreground">{row.phone ?? "—"}</span>
+      ),
+    },
+    {
+      key: "email",
+      header: "И-мэйл",
+      sortable: true,
+      render: (row) => (
+        <span className="text-muted-foreground">{row.email}</span>
+      ),
+    },
+    {
+      key: "isActive",
+      header: "Төлөв",
+      render: (row) => (
+        <StatusBadge
+          variant={row.isActive ? "success" : "neutral"}
+          label={row.isActive ? "Идэвхтэй" : "Идэвхгүй"}
+          dot
+        />
+      ),
+    },
+    {
+      key: "lastLoginAt",
+      header: "Сүүлд нэвтэрсэн",
+      render: (row) => (
+        <span className="text-muted-foreground">
+          {row.lastLoginAt
+            ? new Date(row.lastLoginAt).toLocaleDateString("mn-MN")
+            : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "id",
+      header: "Үйлдэл",
+      width: "90px",
+      render: (row) => (
+        <div className="flex items-center gap-1">
+          <Link
+            href={`/users/${row.id}/edit`}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="Засах"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Link>
+          <button
+            onClick={() => setToggleTarget(row)}
+            disabled={isPending}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+            title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
+          >
+            <Power className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <DataTable
+        columns={columns}
+        data={data}
+        searchKey="lastName"
+        searchPlaceholder="Овог нэрээр хайх..."
+        rowKey="id"
+        emptyTitle="Хэрэглэгч олдсонгүй"
+        emptyDescription="Шинэ хэрэглэгч нэмнэ үү."
+      />
+
+      <ConfirmDialog
+        open={!!toggleTarget}
+        onOpenChange={(open) => !open && setToggleTarget(null)}
+        title={toggleTarget?.isActive ? "Идэвхгүй болгох уу?" : "Идэвхжүүлэх үү?"}
+        description={
+          toggleTarget?.isActive
+            ? `"${toggleTarget?.lastName} ${toggleTarget?.firstName}" хэрэглэгчийг идэвхгүй болгоход нэвтрэх боломжгүй болно.`
+            : `"${toggleTarget?.lastName} ${toggleTarget?.firstName}" хэрэглэгчийг дахин идэвхжүүлэх гэж байна.`
+        }
+        onConfirm={handleToggleConfirm}
+        variant={toggleTarget?.isActive ? "destructive" : "default"}
+        confirmLabel={toggleTarget?.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
+      />
+    </>
+  );
+}
