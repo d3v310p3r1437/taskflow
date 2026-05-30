@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1780146513856,
+      "tag": "0000_peaceful_living_tribunal",
+      "breakpoints": true
+    }
+  ]
+}

@@ -13,6 +13,8 @@ import {
   slugify,
 } from "@/lib/validators/organizations";
 import { zodFieldErrors } from "./types";
+import { unitTypes } from "@/db/schema";
+import { getDefaultUnitTypeValues } from "@/lib/unit-types-defaults";
 import type { ActionResult } from "./types";
 
 // ── Helpers ─────────────────────────────────────────────────
@@ -121,6 +123,9 @@ export async function createOrganization(
       .insert(organizations)
       .values({ ...parsed.data, slug, logoUrl })
       .returning({ id: organizations.id });
+
+    // Auto-seed default unit types for the new organization
+    await db.insert(unitTypes).values(getDefaultUnitTypeValues(created.id));
 
     revalidatePath("/organizations");
     return { ok: true, data: { id: created.id } };

@@ -174,3 +174,10 @@ Cross-cutting:
 
 Work only on the current phase unless I ask otherwise. Ask before adding new
 dependencies or making architectural changes.
+
+## Working style
+- Be concise. Don't explain each step in detail as you go.
+- Complete the whole task, then give a short summary of what changed
+  (files touched + key decisions), not a play-by-play.
+- Still STOP and show me the plan before implementing, and ask before
+  destructive actions or new dependencies (per the rules below).

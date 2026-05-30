@@ -5,18 +5,14 @@ import { useRouter } from "next/navigation";
 import { useForm, FormProvider, Controller, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormField, FormActions, inputClass } from "@/components/shared";
-import {
-  orgUnitFormSchema,
-  ORG_UNIT_TYPES,
-  ORG_UNIT_TYPE_LABELS,
-  type OrgUnitFormValues,
-} from "@/lib/validators/org-units";
+import { orgUnitFormSchema, type OrgUnitFormValues } from "@/lib/validators/org-units";
 import { createOrgUnit, updateOrgUnit } from "@/server/actions/org-units";
-import type { OrgUnit } from "@/types";
+import type { OrgUnit, UnitType } from "@/types";
 
 interface OrgUnitFormProps {
   unit?: OrgUnit;
   allUnits: OrgUnit[];
+  unitTypes: UnitType[];
   organizationId: string;
   defaultParentId?: string | null;
   returnUrl?: string;
@@ -25,6 +21,7 @@ interface OrgUnitFormProps {
 export function OrgUnitForm({
   unit,
   allUnits,
+  unitTypes,
   organizationId,
   defaultParentId,
   returnUrl,
@@ -33,14 +30,12 @@ export function OrgUnitForm({
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
 
-  // Cast resolver: z.coerce.number() input type is broader than `number`, but
-  // handleSubmit always delivers the OUTPUT type (OrgUnitFormValues) to onSubmit.
   const form = useForm<OrgUnitFormValues>({
     resolver: zodResolver(orgUnitFormSchema) as Resolver<OrgUnitFormValues>,
     defaultValues: {
       name:       unit?.name       ?? "",
       code:       unit?.code       ?? "",
-      type:       unit?.type       ?? "department",
+      unitTypeId: unit?.unitTypeId ?? null,
       parentId:   unit?.parentId   ?? defaultParentId ?? null,
       orderIndex: unit?.orderIndex ?? 0,
       isActive:   unit?.isActive   ?? true,
@@ -57,7 +52,7 @@ export function OrgUnitForm({
     const fd = new FormData();
     fd.append("name",           values.name);
     if (values.code)              fd.append("code", values.code);
-    fd.append("type",           values.type);
+    if (values.unitTypeId)        fd.append("unitTypeId", values.unitTypeId);
     fd.append("parentId",       values.parentId ?? "");
     fd.append("orderIndex",     String(values.orderIndex));
     fd.append("isActive",       String(values.isActive));
@@ -69,7 +64,6 @@ export function OrgUnitForm({
         : await createOrgUnit(fd);
 
       if (!result.ok) {
-        // Surface per-field server errors inline
         if (result.fieldErrors) {
           for (const [field, message] of Object.entries(result.fieldErrors)) {
             form.setError(field as keyof OrgUnitFormValues, { message });
@@ -108,15 +102,20 @@ export function OrgUnitForm({
           />
         </FormField>
 
-        {/* Type */}
-        <FormField name="type" label="Нэгжийн төрөл" required>
+        {/* Unit type */}
+        <FormField name="unitTypeId" label="Нэгжийн төрөл">
           <Controller
             control={form.control}
-            name="type"
+            name="unitTypeId"
             render={({ field }) => (
-              <select {...field} className={inputClass}>
-                {ORG_UNIT_TYPES.map((t) => (
-                  <option key={t} value={t}>{ORG_UNIT_TYPE_LABELS[t]}</option>
+              <select
+                value={field.value ?? ""}
+                onChange={(e) => field.onChange(e.target.value || null)}
+                className={inputClass}
+              >
+                <option value="">— Төрөл сонгоно уу —</option>
+                {unitTypes.filter((t) => t.isActive).map((t) => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
                 ))}
               </select>
             )}
@@ -145,7 +144,7 @@ export function OrgUnitForm({
           />
         </FormField>
 
-        {/* Order index — no valueAsNumber needed; z.coerce.number() handles coercion */}
+        {/* Order index */}
         <FormField name="orderIndex" label="Эрэмбэ" hint="Жагсаалтад харагдах дараалал (0 = эхний)">
           <input
             id="orderIndex"
@@ -169,7 +168,6 @@ export function OrgUnitForm({
           </label>
         </div>
 
-        {/* General server error (shown only when not mapped to a specific field) */}
         {serverError && (
           <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {serverError}

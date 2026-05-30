@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { hashPassword } from "@better-auth/utils/password";
 import * as schema from "../src/db/schema";
+import { getDefaultUnitTypeValues } from "../src/lib/unit-types-defaults";
 
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema });
@@ -21,6 +22,7 @@ async function seed() {
   await db.delete(schema.permissions);
   await db.delete(schema.positions);
   await db.delete(schema.orgUnits);
+  await db.delete(schema.unitTypes);
   await db.delete(schema.organizations);
   console.log("🗑️  Хуучин өгөгдөл устгагдлаа.");
 
@@ -31,7 +33,15 @@ async function seed() {
     .returning();
   console.log("✅ Байгууллага:", org.name);
 
-  // ── 2. Permissions ─────────────────────────────────────────
+  // ── 2. Нэгжийн төрлүүд ─────────────────────────────────────
+  const insertedUnitTypes = await db
+    .insert(schema.unitTypes)
+    .values(getDefaultUnitTypeValues(org.id))
+    .returning();
+  const typeMap = Object.fromEntries(insertedUnitTypes.map((t) => [t.name, t.id]));
+  console.log(`✅ ${insertedUnitTypes.length} нэгжийн төрөл үүслээ.`);
+
+  // ── 3. Permissions ─────────────────────────────────────────
   const permDefs = [
     // Organizations
     { key: "organizations:list",   description: "Байгууллагуудын жагсаалт харах" },
@@ -44,6 +54,11 @@ async function seed() {
     { key: "units:update",         description: "Нэгж засах" },
     { key: "units:toggle",         description: "Нэгжийн төлөв өөрчлөх" },
     { key: "units:delete",         description: "Нэгж устгах" },
+    // Unit types
+    { key: "unit-types:list",      description: "Нэгжийн төрлийн жагсаалт" },
+    { key: "unit-types:create",    description: "Нэгжийн төрөл нэмэх" },
+    { key: "unit-types:update",    description: "Нэгжийн төрөл засах" },
+    { key: "unit-types:delete",    description: "Нэгжийн төрөл устгах" },
     // Users
     { key: "users:list",           description: "Хэрэглэгчдийн жагсаалт" },
     { key: "users:create",         description: "Хэрэглэгч нэмэх" },
@@ -58,7 +73,7 @@ async function seed() {
 
   const permMap = Object.fromEntries(insertedPerms.map((p) => [p.key, p.id]));
 
-  // ── 3. Roles ───────────────────────────────────────────────
+  // ── 4. Roles ───────────────────────────────────────────────
   const [superAdminRole] = await db
     .insert(schema.roles)
     .values({ name: "super-admin", description: "Системийн супер админ", isSystem: true })
@@ -75,16 +90,15 @@ async function seed() {
     .returning();
   console.log("✅ Roles: super-admin, org-admin үүслээ.");
 
-  // ── 4. Role permissions ────────────────────────────────────
-  // super-admin gets everything
+  // ── 5. Role permissions ────────────────────────────────────
   await db.insert(schema.rolePermissions).values(
     insertedPerms.map((p) => ({ roleId: superAdminRole.id, permissionId: p.id }))
   );
 
-  // org-admin: list+update own org, all units ops, list+create+update users
   const orgAdminKeys = [
     "organizations:list", "organizations:update",
     "units:list", "units:create", "units:update", "units:toggle",
+    "unit-types:list", "unit-types:create", "unit-types:update",
     "users:list", "users:create", "users:update",
   ];
   await db.insert(schema.rolePermissions).values(
@@ -92,7 +106,7 @@ async function seed() {
   );
   console.log("✅ Role permissions зааглагдлаа.");
 
-  // ── 5. Admin хэрэглэгч ────────────────────────────────────
+  // ── 6. Admin хэрэглэгч ────────────────────────────────────
   const password = "Admin1234!";
   const hashed = await hashPassword(password);
 
@@ -110,7 +124,7 @@ async function seed() {
     .returning();
   console.log("✅ Хэрэглэгч:", user.email);
 
-  // ── 6. Better-Auth account ────────────────────────────────
+  // ── 7. Better-Auth account ────────────────────────────────
   const { randomUUID } = await import("crypto");
   await db.insert(schema.accounts).values({
     id: randomUUID(),
@@ -120,21 +134,21 @@ async function seed() {
     password: hashed,
   });
 
-  // ── 7. Assign super-admin role ───────────────────────────
+  // ── 8. Assign super-admin role ───────────────────────────
   await db.insert(schema.userRoles).values({
     userId: user.id,
     roleId: superAdminRole.id,
   });
   console.log("✅ Super-admin роль зааглагдлаа.");
 
-  // ── 8. Demo org units (hierarchical) ─────────────────────
+  // ── 9. Demo org units (hierarchical) ─────────────────────
   const [branch] = await db
     .insert(schema.orgUnits)
     .values({
       organizationId: org.id,
       name: "Төв салбар",
       code: "HQ",
-      type: "branch",
+      unitTypeId: typeMap["Газ"] ?? null,
       orderIndex: 0,
       isActive: true,
     })
@@ -147,7 +161,7 @@ async function seed() {
       parentId: branch.id,
       name: "Санхүүгийн хэлтэс",
       code: "FIN",
-      type: "department",
+      unitTypeId: typeMap["Хэлтэс"] ?? null,
       orderIndex: 0,
       isActive: true,
     })
@@ -160,7 +174,7 @@ async function seed() {
       parentId: branch.id,
       name: "Хүний нөөцийн хэлтэс",
       code: "HR",
-      type: "department",
+      unitTypeId: typeMap["Хэлтэс"] ?? null,
       orderIndex: 1,
       isActive: true,
     })
@@ -172,7 +186,7 @@ async function seed() {
       parentId: dept1.id,
       name: "Нягтлан бодох алба",
       code: "ACC",
-      type: "division",
+      unitTypeId: typeMap["Алба"] ?? null,
       orderIndex: 0,
       isActive: true,
     },
@@ -181,7 +195,7 @@ async function seed() {
       parentId: dept1.id,
       name: "Төлөвлөлтийн алба",
       code: "PLAN",
-      type: "division",
+      unitTypeId: typeMap["Алба"] ?? null,
       orderIndex: 1,
       isActive: true,
     },
@@ -190,12 +204,12 @@ async function seed() {
       parentId: dept2.id,
       name: "Сургалтын алба",
       code: "TRN",
-      type: "division",
+      unitTypeId: typeMap["Алба"] ?? null,
       orderIndex: 0,
       isActive: true,
     },
   ]);
-  console.log("✅ Demo нэгжийн бүтэц үүслээ (салбар → хэлтэс → алба).");
+  console.log("✅ Demo нэгжийн бүтэц үүслээ (газ → хэлтэс → алба).");
 
   console.log("\n──────────────────────────────────");
   console.log("  Нэвтрэх мэдээлэл:");

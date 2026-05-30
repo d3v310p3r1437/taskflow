@@ -5,16 +5,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 interface OrgPickerSelectProps {
   orgs: { id: string; name: string }[];
   currentOrgId: string | null;
+  basePath?: string;
 }
 
-export function OrgPickerSelect({ orgs, currentOrgId }: OrgPickerSelectProps) {
+export function OrgPickerSelect({ orgs, currentOrgId, basePath = "/units" }: OrgPickerSelectProps) {
   const router = useRouter();
   const params = useSearchParams();
 
   function handleChange(e: React.ChangeEvent<HTMLSelectElement>) {
     const next = new URLSearchParams(params.toString());
     next.set("org", e.target.value);
-    router.push(`/units?${next.toString()}`);
+    router.push(`${basePath}?${next.toString()}`);
   }
 
   return (

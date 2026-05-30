@@ -59,12 +59,12 @@ export async function createOrgUnit(
     const session = await requirePermission("units:create");
 
     const raw = {
-      name: formData.get("name") as string,
-      code: (formData.get("code") as string) || undefined,
-      type: formData.get("type") as string,
-      parentId: (formData.get("parentId") as string) || null,
+      name:       formData.get("name") as string,
+      code:       (formData.get("code") as string) || undefined,
+      unitTypeId: (formData.get("unitTypeId") as string) || null,
+      parentId:   (formData.get("parentId") as string) || null,
       orderIndex: formData.get("orderIndex"),
-      isActive: formData.get("isActive") === "true",
+      isActive:   formData.get("isActive") === "true",
     };
 
     const parsed = orgUnitFormSchema.safeParse(raw);
@@ -93,12 +93,12 @@ export async function createOrgUnit(
       .insert(orgUnits)
       .values({
         organizationId,
-        name: parsed.data.name,
-        code: parsed.data.code || null,
-        type: parsed.data.type,
-        parentId: parsed.data.parentId ?? null,
+        name:       parsed.data.name,
+        code:       parsed.data.code || null,
+        unitTypeId: parsed.data.unitTypeId ?? null,
+        parentId:   parsed.data.parentId ?? null,
         orderIndex: parsed.data.orderIndex,
-        isActive: parsed.data.isActive,
+        isActive:   parsed.data.isActive,
       })
       .returning({ id: orgUnits.id });
 
@@ -126,12 +126,12 @@ export async function updateOrgUnit(
     if (!current) return { ok: false, error: "Нэгж олдсонгүй." };
 
     const raw = {
-      name: formData.get("name") as string,
-      code: (formData.get("code") as string) || undefined,
-      type: formData.get("type") as string,
-      parentId: (formData.get("parentId") as string) || null,
+      name:       formData.get("name") as string,
+      code:       (formData.get("code") as string) || undefined,
+      unitTypeId: (formData.get("unitTypeId") as string) || null,
+      parentId:   (formData.get("parentId") as string) || null,
       orderIndex: formData.get("orderIndex"),
-      isActive: formData.get("isActive") === "true",
+      isActive:   formData.get("isActive") === "true",
     };
 
     const parsed = orgUnitFormSchema.safeParse(raw);
@@ -159,13 +159,13 @@ export async function updateOrgUnit(
     await db
       .update(orgUnits)
       .set({
-        name: parsed.data.name,
-        code: parsed.data.code || null,
-        type: parsed.data.type,
-        parentId: parsed.data.parentId ?? null,
+        name:       parsed.data.name,
+        code:       parsed.data.code || null,
+        unitTypeId: parsed.data.unitTypeId ?? null,
+        parentId:   parsed.data.parentId ?? null,
         orderIndex: parsed.data.orderIndex,
-        isActive: parsed.data.isActive,
-        updatedAt: new Date(),
+        isActive:   parsed.data.isActive,
+        updatedAt:  new Date(),
       })
       .where(eq(orgUnits.id, id));
 

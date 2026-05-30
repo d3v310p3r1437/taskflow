@@ -1,0 +1,130 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq, and } from "drizzle-orm";
+import { db } from "@/db";
+import { unitTypes, orgUnits } from "@/db/schema";
+import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { unitTypeFormSchema } from "@/lib/validators/unit-types";
+import type { ActionResult } from "./types";
+import { zodFieldErrors } from "./types";
+
+function revalidate() {
+  revalidatePath("/units/types");
+  revalidatePath("/units");
+}
+
+// ── Read ────────────────────────────────────────────────────
+
+export async function getUnitTypes(organizationId: string) {
+  return db
+    .select()
+    .from(unitTypes)
+    .where(eq(unitTypes.organizationId, organizationId))
+    .orderBy(unitTypes.orderIndex, unitTypes.name);
+}
+
+export async function getUnitTypeById(id: string) {
+  await requirePermission("unit-types:list");
+  const [row] = await db.select().from(unitTypes).where(eq(unitTypes.id, id)).limit(1);
+  return row ?? null;
+}
+
+// ── Create ──────────────────────────────────────────────────
+
+export async function createUnitType(formData: FormData): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await requirePermission("unit-types:create");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    const orgIdParam = formData.get("organizationId") as string | null;
+    const organizationId = superAdmin && orgIdParam ? orgIdParam : await getSessionOrgId();
+
+    const raw = {
+      name:       formData.get("name") as string,
+      icon:       (formData.get("icon") as string) || undefined,
+      orderIndex: formData.get("orderIndex"),
+      isActive:   formData.get("isActive") === "true",
+    };
+
+    const parsed = unitTypeFormSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const [created] = await db
+      .insert(unitTypes)
+      .values({ organizationId, name: parsed.data.name, icon: parsed.data.icon || null, orderIndex: parsed.data.orderIndex, isActive: parsed.data.isActive })
+      .returning({ id: unitTypes.id });
+
+    revalidate();
+    return { ok: true, data: { id: created.id } };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Update ──────────────────────────────────────────────────
+
+export async function updateUnitType(id: string, formData: FormData): Promise<ActionResult> {
+  try {
+    await requirePermission("unit-types:update");
+
+    const raw = {
+      name:       formData.get("name") as string,
+      icon:       (formData.get("icon") as string) || undefined,
+      orderIndex: formData.get("orderIndex"),
+      isActive:   formData.get("isActive") === "true",
+    };
+
+    const parsed = unitTypeFormSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    await db.update(unitTypes).set({ ...parsed.data, icon: parsed.data.icon || null, updatedAt: new Date() }).where(eq(unitTypes.id, id));
+    revalidate();
+    return { ok: true, data: undefined };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Delete (blocked if in use) ───────────────────────────────
+
+export async function deleteUnitType(id: string): Promise<ActionResult> {
+  try {
+    await requirePermission("unit-types:delete");
+
+    const [inUse] = await db
+      .select({ id: orgUnits.id })
+      .from(orgUnits)
+      .where(eq(orgUnits.unitTypeId, id))
+      .limit(1);
+
+    if (inUse) {
+      return { ok: false, error: "Энэ нэгжийн төрлийг ашиглаж байгаа нэгж байгаа тул устгах боломжгүй." };
+    }
+
+    await db.delete(unitTypes).where(eq(unitTypes.id, id));
+    revalidate();
+    return { ok: true, data: undefined };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Toggle active ────────────────────────────────────────────
+
+export async function toggleUnitTypeActive(id: string): Promise<ActionResult> {
+  try {
+    await requirePermission("unit-types:update");
+    const [current] = await db.select({ isActive: unitTypes.isActive }).from(unitTypes).where(eq(unitTypes.id, id)).limit(1);
+    if (!current) return { ok: false, error: "Нэгжийн төрөл олдсонгүй." };
+
+    await db.update(unitTypes).set({ isActive: !current.isActive, updatedAt: new Date() }).where(eq(unitTypes.id, id));
+    revalidate();
+    return { ok: true, data: undefined };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}

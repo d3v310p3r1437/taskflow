@@ -4,10 +4,11 @@ import { useMemo } from "react";
 import { OrgUnitNode, type TreeNode } from "./OrgUnitNode";
 import { EmptyState } from "@/components/shared";
 import { LayoutGrid } from "lucide-react";
-import type { OrgUnit } from "@/types";
+import type { OrgUnit, UnitType } from "@/types";
 
 interface OrgUnitTreeProps {
   units: OrgUnit[];
+  unitTypes: UnitType[];
   canDelete: boolean;
   orgId: string;
   onAddRoot?: () => void;
@@ -20,7 +21,7 @@ function buildTree(units: OrgUnit[], parentId: string | null = null): TreeNode[]
     .map((u) => ({ ...u, children: buildTree(units, u.id) }));
 }
 
-export function OrgUnitTree({ units, canDelete, orgId, onAddRoot }: OrgUnitTreeProps) {
+export function OrgUnitTree({ units, unitTypes, canDelete, orgId, onAddRoot }: OrgUnitTreeProps) {
   const tree = useMemo(() => buildTree(units), [units]);
 
   if (tree.length === 0) {
@@ -44,6 +45,7 @@ export function OrgUnitTree({ units, canDelete, orgId, onAddRoot }: OrgUnitTreeP
             depth={0}
             canDelete={canDelete}
             orgId={orgId}
+            unitTypes={unitTypes}
           />
         ))}
       </ul>

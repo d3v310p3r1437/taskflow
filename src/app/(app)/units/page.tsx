@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus, Settings2 } from "lucide-react";
 import { PageHeader } from "@/components/shared";
 import { requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { getOrgUnits } from "@/server/actions/org-units";
+import { getUnitTypes } from "@/server/actions/unit-types";
 import { getOrganizationsLight } from "@/server/actions/organizations";
 import { OrgUnitTree } from "./_components/OrgUnitTree";
 import { OrgPickerSelect } from "./_components/OrgPickerSelect";
@@ -20,17 +21,18 @@ export default async function UnitsPage({ searchParams }: Props) {
   const session = await requireSession();
   const superAdmin = await isSuperAdmin(session.user.id);
 
-  // Resolve which org to show
   const orgId = superAdmin
     ? (orgParam ?? null)
     : await getSessionOrgId();
 
-  // Super-admin needs org list for the picker
   const allOrgs = superAdmin ? await getOrganizationsLight() : [];
 
-  const units = orgId ? await getOrgUnits(orgId) : [];
+  const [units, unitTypes] = orgId
+    ? await Promise.all([getOrgUnits(orgId), getUnitTypes(orgId)])
+    : [[], []];
 
   const newUnitHref = `/units/new${orgId ? `?org=${orgId}` : ""}`;
+  const typesHref = `/units/types${orgId ? `?org=${orgId}` : ""}`;
 
   return (
     <div>
@@ -43,13 +45,22 @@ export default async function UnitsPage({ searchParams }: Props) {
         ]}
         actions={
           orgId ? (
-            <Link
-              href={newUnitHref}
-              className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              <Plus className="h-4 w-4" />
-              Нэгж нэмэх
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link
+                href={typesHref}
+                className="flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                <Settings2 className="h-4 w-4" />
+                Нэгжийн төрлүүд
+              </Link>
+              <Link
+                href={newUnitHref}
+                className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                <Plus className="h-4 w-4" />
+                Нэгж нэмэх
+              </Link>
+            </div>
           ) : undefined
         }
       />
@@ -69,6 +80,7 @@ export default async function UnitsPage({ searchParams }: Props) {
       ) : (
         <OrgUnitTree
           units={units}
+          unitTypes={unitTypes}
           canDelete={superAdmin}
           orgId={orgId}
           onAddRoot={undefined}

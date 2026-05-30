@@ -1,12 +1,4 @@
-import { pgTable, pgEnum, uuid, varchar, text, timestamp, boolean, integer } from "drizzle-orm/pg-core";
-
-export const orgUnitTypeEnum = pgEnum("org_unit_type", [
-  "branch",
-  "department",
-  "division",
-  "office",
-  "team",
-]);
+import { pgTable, uuid, varchar, text, timestamp, boolean, integer } from "drizzle-orm/pg-core";
 
 export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -20,15 +12,34 @@ export const organizations = pgTable("organizations", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Per-organization unit type definitions.
+ * Organizations define their own types (Газ, Хэлтэс, Алба…) instead of using a fixed enum.
+ * icon stores a Lucide icon name string; UI maps it to the component.
+ */
+export const unitTypes = pgTable("unit_types", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id")
+    .notNull()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 100 }).notNull(),
+  icon: varchar("icon", { length: 50 }),
+  orderIndex: integer("order_index").notNull().default(0),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const orgUnits = pgTable("org_units", {
   id: uuid("id").primaryKey().defaultRandom(),
   organizationId: uuid("organization_id")
     .notNull()
     .references(() => organizations.id, { onDelete: "cascade" }),
+  unitTypeId: uuid("unit_type_id")
+    .references(() => unitTypes.id, { onDelete: "set null" }),
   parentId: uuid("parent_id"),
   name: varchar("name", { length: 255 }).notNull(),
   code: varchar("code", { length: 50 }),
-  type: orgUnitTypeEnum("type"),
   orderIndex: integer("order_index").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

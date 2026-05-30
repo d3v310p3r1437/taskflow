@@ -4,46 +4,43 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Building2, LayoutGrid, Layers, DoorOpen, Users,
+  Building2, LayoutGrid, Layers, DoorOpen, Users, Briefcase,
+  FolderOpen, Globe,
   ChevronRight, ChevronDown, Pencil, Power, Trash2, Plus,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { StatusBadge } from "@/components/shared";
-import { ConfirmDialog } from "@/components/shared";
+import { StatusBadge, ConfirmDialog } from "@/components/shared";
 import { toggleOrgUnitActive, deleteOrgUnit } from "@/server/actions/org-units";
-import type { OrgUnitType } from "@/lib/validators/org-units";
-import { ORG_UNIT_TYPE_LABELS } from "@/lib/validators/org-units";
-import type { OrgUnit } from "@/types";
+import type { OrgUnit, UnitType } from "@/types";
+
+const ICON_MAP: Record<string, LucideIcon> = {
+  Building2, LayoutGrid, Layers, DoorOpen, Users, Briefcase, FolderOpen, Globe,
+};
 
 export interface TreeNode extends OrgUnit {
   children: TreeNode[];
 }
-
-const TYPE_ICONS: Record<OrgUnitType, React.ElementType> = {
-  branch: Building2,
-  department: LayoutGrid,
-  division: Layers,
-  office: DoorOpen,
-  team: Users,
-};
 
 interface OrgUnitNodeProps {
   node: TreeNode;
   depth: number;
   canDelete: boolean;
   orgId: string;
+  unitTypes: UnitType[];
 }
 
-export function OrgUnitNode({ node, depth, canDelete, orgId }: OrgUnitNodeProps) {
+export function OrgUnitNode({ node, depth, canDelete, orgId, unitTypes }: OrgUnitNodeProps) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(depth < 2);
   const [isPending, startTransition] = useTransition();
   const [toggleOpen, setToggleOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const Icon = node.type ? TYPE_ICONS[node.type as OrgUnitType] : Building2;
+  const unitType = node.unitTypeId ? unitTypes.find((t) => t.id === node.unitTypeId) : null;
+  const Icon: LucideIcon = unitType?.icon ? (ICON_MAP[unitType.icon] ?? Building2) : Building2;
+  const typeLabel = unitType?.name ?? "—";
   const hasChildren = node.children.length > 0;
-  const typeLabel = node.type ? ORG_UNIT_TYPE_LABELS[node.type as OrgUnitType] : "—";
 
   function handleToggle() {
     return new Promise<void>((resolve) => {
@@ -59,11 +56,8 @@ export function OrgUnitNode({ node, depth, canDelete, orgId }: OrgUnitNodeProps)
     return new Promise<void>((resolve) => {
       startTransition(async () => {
         const result = await deleteOrgUnit(node.id);
-        if (!result.ok) {
-          alert(result.error);
-        } else {
-          router.refresh();
-        }
+        if (!result.ok) alert(result.error);
+        else router.refresh();
         resolve();
       });
     });
@@ -71,7 +65,6 @@ export function OrgUnitNode({ node, depth, canDelete, orgId }: OrgUnitNodeProps)
 
   return (
     <li className="select-none">
-      {/* Row */}
       <div
         className={cn(
           "group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted/50",
@@ -156,12 +149,12 @@ export function OrgUnitNode({ node, depth, canDelete, orgId }: OrgUnitNodeProps)
               depth={depth + 1}
               canDelete={canDelete}
               orgId={orgId}
+              unitTypes={unitTypes}
             />
           ))}
         </ul>
       )}
 
-      {/* Toggle confirm */}
       <ConfirmDialog
         open={toggleOpen}
         onOpenChange={setToggleOpen}
@@ -176,7 +169,6 @@ export function OrgUnitNode({ node, depth, canDelete, orgId }: OrgUnitNodeProps)
         confirmLabel={node.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
       />
 
-      {/* Delete confirm */}
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
