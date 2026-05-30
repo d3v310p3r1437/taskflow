@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and, isNull, sql, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { orgUnits } from "@/db/schema";
+import { orgUnits, userOrgUnits } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { orgUnitFormSchema } from "@/lib/validators/org-units";
 import type { ActionResult } from "./types";
@@ -18,6 +18,41 @@ export async function getOrgUnits(organizationId: string) {
     .from(orgUnits)
     .where(eq(orgUnits.organizationId, organizationId))
     .orderBy(orgUnits.orderIndex, orgUnits.name);
+}
+
+/** Same as getOrgUnits but includes member/manager counts per unit.
+ *
+ *  Uses two queries + in-memory merge to avoid Drizzle's missing table-qualifier
+ *  bug in correlated sql-template subqueries.
+ */
+export async function getOrgUnitsWithCounts(organizationId: string) {
+  const units = await db
+    .select()
+    .from(orgUnits)
+    .where(eq(orgUnits.organizationId, organizationId))
+    .orderBy(orgUnits.orderIndex, orgUnits.name);
+
+  if (units.length === 0) return [];
+
+  const unitIds = units.map((u) => u.id);
+
+  const counts = await db
+    .select({
+      orgUnitId:    userOrgUnits.orgUnitId,
+      memberCount:  sql<number>`cast(count(*) as integer)`.as("member_count"),
+      managerCount: sql<number>`cast(count(*) filter (where "is_manager" = true) as integer)`.as("manager_count"),
+    })
+    .from(userOrgUnits)
+    .where(inArray(userOrgUnits.orgUnitId, unitIds))
+    .groupBy(userOrgUnits.orgUnitId);
+
+  const countMap = new Map(counts.map((c) => [c.orgUnitId, c]));
+
+  return units.map((u) => ({
+    ...u,
+    memberCount:  Number(countMap.get(u.id)?.memberCount  ?? 0),
+    managerCount: Number(countMap.get(u.id)?.managerCount ?? 0),
+  }));
 }
 
 /** Resolve which org to show — super-admins pass an explicit orgId. */

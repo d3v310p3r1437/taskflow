@@ -12,6 +12,7 @@ import type {
 export type Organization = InferSelectModel<typeof organizations>;
 export type UnitType     = InferSelectModel<typeof unitTypes>;
 export type OrgUnit      = InferSelectModel<typeof orgUnits>;
+export type OrgUnitWithCounts = OrgUnit & { memberCount: number; managerCount: number };
 export type Position     = InferSelectModel<typeof positions>;
 export type User         = InferSelectModel<typeof users>;
 export type Role         = InferSelectModel<typeof roles>;

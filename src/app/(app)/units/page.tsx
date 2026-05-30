@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Plus, Settings2 } from "lucide-react";
 import { PageHeader } from "@/components/shared";
 import { requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
-import { getOrgUnits } from "@/server/actions/org-units";
+import { getOrgUnitsWithCounts } from "@/server/actions/org-units";
 import { getUnitTypes } from "@/server/actions/unit-types";
 import { getOrganizationsLight } from "@/server/actions/organizations";
 import { OrgUnitTree } from "./_components/OrgUnitTree";
@@ -28,7 +28,7 @@ export default async function UnitsPage({ searchParams }: Props) {
   const allOrgs = superAdmin ? await getOrganizationsLight() : [];
 
   const [units, unitTypes] = orgId
-    ? await Promise.all([getOrgUnits(orgId), getUnitTypes(orgId)])
+    ? await Promise.all([getOrgUnitsWithCounts(orgId), getUnitTypes(orgId)])
     : [[], []];
 
   const newUnitHref = `/units/new${orgId ? `?org=${orgId}` : ""}`;

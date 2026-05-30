@@ -17,8 +17,21 @@ type UserRow = Record<string, unknown> & {
   email: string;
   avatarUrl: string | null;
   isActive: boolean;
-  lastLoginAt: Date | null;
+  lastLoginAt: Date | string | null;
+  primaryUnitName: string | null;
+  assignmentCount: number;
 };
+
+function fmtDate(d: Date | string | null): string | null {
+  if (!d) return null;
+  const dt = new Date(d);
+  const y = dt.getFullYear();
+  const mo = String(dt.getMonth() + 1).padStart(2, "0");
+  const day = String(dt.getDate()).padStart(2, "0");
+  const h = String(dt.getHours()).padStart(2, "0");
+  const m = String(dt.getMinutes()).padStart(2, "0");
+  return `${y}-${mo}-${day} ${h}:${m}`;
+}
 
 export function UsersTable({ data }: { data: UserRow[] }) {
   const router = useRouter();
@@ -100,15 +113,35 @@ export function UsersTable({ data }: { data: UserRow[] }) {
       ),
     },
     {
+      key: "primaryUnitName",
+      header: "Томилгоо",
+      render: (row) => {
+        if (row.primaryUnitName) {
+          return (
+            <span className="text-sm text-foreground">{row.primaryUnitName}</span>
+          );
+        }
+        if (row.assignmentCount > 0) {
+          return (
+            <span className="text-sm text-muted-foreground">
+              {row.assignmentCount} томилгоо
+            </span>
+          );
+        }
+        return <StatusBadge variant="neutral" label="Томилгоогүй" />;
+      },
+    },
+    {
       key: "lastLoginAt",
       header: "Сүүлд нэвтэрсэн",
-      render: (row) => (
-        <span className="text-muted-foreground">
-          {row.lastLoginAt
-            ? new Date(row.lastLoginAt).toLocaleDateString("mn-MN")
-            : "—"}
-        </span>
-      ),
+      render: (row) => {
+        const formatted = fmtDate(row.lastLoginAt);
+        return formatted ? (
+          <span className="text-sm tabular-nums text-muted-foreground">{formatted}</span>
+        ) : (
+          <span className="text-sm text-muted-foreground/60">Нэвтрээгүй</span>
+        );
+      },
     },
     {
       key: "id",

@@ -1,5 +1,8 @@
 # TaskFlow — Project Context for Claude Code
 
+## Communication
+Always respond to the user in Mongolian (Cyrillic). Plans, explanations, questions, and summaries must be in Mongolian; code, file names, and technical identifiers stay in English.
+
 ## What this is
 TaskFlow is a multi-tenant organizational performance management platform.
 It covers the full cycle: planning → task assignment → execution tracking →

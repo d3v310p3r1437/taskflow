@@ -12,13 +12,13 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { StatusBadge, ConfirmDialog } from "@/components/shared";
 import { toggleOrgUnitActive, deleteOrgUnit } from "@/server/actions/org-units";
-import type { OrgUnit, UnitType } from "@/types";
+import type { OrgUnitWithCounts, UnitType } from "@/types";
 
 const ICON_MAP: Record<string, LucideIcon> = {
   Building2, LayoutGrid, Layers, DoorOpen, Users, Briefcase, FolderOpen, Globe,
 };
 
-export interface TreeNode extends OrgUnit {
+export interface TreeNode extends OrgUnitWithCounts {
   children: TreeNode[];
 }
 
@@ -96,6 +96,15 @@ export function OrgUnitNode({ node, depth, canDelete, orgId, unitTypes }: OrgUni
           </span>
         )}
         <span className="hidden text-xs text-muted-foreground sm:block">{typeLabel}</span>
+        {node.memberCount > 0 && (
+          <span
+            className="hidden items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground sm:flex"
+            title={`${node.memberCount} гишүүн${node.managerCount > 0 ? `, ${node.managerCount} менежер` : ""}`}
+          >
+            <Users className="h-3 w-3" />
+            {node.memberCount}
+          </span>
+        )}
         <StatusBadge
           variant={node.isActive ? "success" : "neutral"}
           label={node.isActive ? "Идэвхтэй" : "Идэвхгүй"}

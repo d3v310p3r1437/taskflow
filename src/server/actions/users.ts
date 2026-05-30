@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "@/db";
-import { users, accounts } from "@/db/schema";
+import { users, accounts, userOrgUnits, orgUnits } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { storage } from "@/lib/storage";
 import { userCreateSchema, userUpdateSchema } from "@/lib/validators/users";
@@ -19,23 +19,48 @@ export async function getUsers() {
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
 
-  return db
+  const userList = await db
     .select({
-      id: users.id,
+      id:             users.id,
       organizationId: users.organizationId,
-      lastName: users.lastName,
-      firstName: users.firstName,
-      registerNo: users.registerNo,
-      phone: users.phone,
-      email: users.email,
-      avatarUrl: users.avatarUrl,
-      isActive: users.isActive,
-      lastLoginAt: users.lastLoginAt,
-      createdAt: users.createdAt,
+      lastName:       users.lastName,
+      firstName:      users.firstName,
+      registerNo:     users.registerNo,
+      phone:          users.phone,
+      email:          users.email,
+      avatarUrl:      users.avatarUrl,
+      isActive:       users.isActive,
+      lastLoginAt:    users.lastLoginAt,
+      createdAt:      users.createdAt,
+      primaryUnitName: orgUnits.name,
     })
     .from(users)
+    .leftJoin(
+      userOrgUnits,
+      and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true))
+    )
+    .leftJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
     .where(orgId ? eq(users.organizationId, orgId) : undefined)
     .orderBy(users.lastName, users.firstName);
+
+  if (userList.length === 0) return [];
+
+  const userIds = userList.map((u) => u.id);
+  const counts = await db
+    .select({
+      userId:          userOrgUnits.userId,
+      assignmentCount: sql<number>`cast(count(*) as integer)`.as("assignment_count"),
+    })
+    .from(userOrgUnits)
+    .where(inArray(userOrgUnits.userId, userIds))
+    .groupBy(userOrgUnits.userId);
+
+  const countMap = new Map(counts.map((c) => [c.userId, Number(c.assignmentCount)]));
+
+  return userList.map((u) => ({
+    ...u,
+    assignmentCount: countMap.get(u.id) ?? 0,
+  }));
 }
 
 export async function getUserById(id: string) {

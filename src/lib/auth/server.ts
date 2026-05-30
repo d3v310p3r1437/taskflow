@@ -41,6 +41,18 @@ export const auth = betterAuth({
       }
     },
   },
+  databaseHooks: {
+    session: {
+      create: {
+        after: async (session) => {
+          await db
+            .update(schema.users)
+            .set({ lastLoginAt: new Date() })
+            .where(eq(schema.users.id, session.userId));
+        },
+      },
+    },
+  },
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days
     updateAge: 60 * 60 * 24,     // refresh if older than 1 day
