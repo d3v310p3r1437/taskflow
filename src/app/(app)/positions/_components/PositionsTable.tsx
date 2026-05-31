@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil, Trash2 } from "lucide-react";
-import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { DataTable, ConfirmDialog, type ColumnDef } from "@/components/shared";
+import { usePermissions } from "@/components/providers/permissions-provider";
 import { deletePosition } from "@/server/actions/positions";
 
 type PositionRow = Record<string, unknown> & {
@@ -20,6 +21,10 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
   const [isPending, startTransition] = useTransition();
   const [deleteTarget, setDeleteTarget] = useState<PositionRow | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const perms = usePermissions();
+  const canUpdate = perms.includes("*") || perms.includes("positions:update");
+  const canDelete = perms.includes("*") || perms.includes("positions:delete");
 
   function handleDeleteConfirm() {
     if (!deleteTarget) return Promise.resolve();
@@ -78,21 +83,25 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
       width: "90px",
       render: (row) => (
         <div className="flex items-center gap-1">
-          <Link
-            href={`/positions/${row.id}/edit`}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="Засах"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Link>
-          <button
-            onClick={() => { setDeleteTarget(row); setDeleteError(null); }}
-            disabled={isPending}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-            title="Устгах"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {canUpdate && (
+            <Link
+              href={`/positions/${row.id}/edit`}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Засах"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Link>
+          )}
+          {canDelete && (
+            <button
+              onClick={() => { setDeleteTarget(row); setDeleteError(null); }}
+              disabled={isPending}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+              title="Устгах"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       ),
     },

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleUnitTypeActive, deleteUnitType } from "@/server/actions/unit-types";
 import type { UnitType } from "@/types";
 
@@ -27,6 +28,10 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
   const [toggleTarget, setToggleTarget] = useState<UnitType | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UnitType | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const perms = usePermissions();
+  const canUpdate = perms.includes("*") || perms.includes("unit-types:update");
+  const canDelete = perms.includes("*") || perms.includes("unit-types:delete");
 
   function handleToggleConfirm() {
     if (!toggleTarget) return Promise.resolve();
@@ -97,29 +102,35 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
       width: "100px",
       render: (row) => (
         <div className="flex items-center gap-1">
-          <Link
-            href={`/units/types/${row.id}/edit?org=${orgId}`}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="Засах"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Link>
-          <button
-            onClick={() => setToggleTarget(row)}
-            disabled={isPending}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-            title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
-          >
-            <Power className="h-3.5 w-3.5" />
-          </button>
-          <button
-            onClick={() => { setDeleteError(null); setDeleteTarget(row); }}
-            disabled={isPending}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-            title="Устгах"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {canUpdate && (
+            <Link
+              href={`/units/types/${row.id}/edit?org=${orgId}`}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Засах"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Link>
+          )}
+          {canUpdate && (
+            <button
+              onClick={() => setToggleTarget(row)}
+              disabled={isPending}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+              title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
+            >
+              <Power className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {canDelete && (
+            <button
+              onClick={() => { setDeleteError(null); setDeleteTarget(row); }}
+              disabled={isPending}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+              title="Устгах"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       ),
     },

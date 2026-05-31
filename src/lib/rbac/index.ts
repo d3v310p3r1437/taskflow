@@ -6,6 +6,7 @@
  *   const superAdmin = await isSuperAdmin(session.user.id);
  */
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import { users, userRoles, roles, rolePermissions, permissions } from "@/db/schema";
@@ -65,6 +66,50 @@ export async function getSessionOrgId(): Promise<string> {
     .where(eq(users.id, session.user.id))
     .limit(1);
   return row.organizationId;
+}
+
+/**
+ * Returns the current user's effective permission keys.
+ * Super-admins get ["*"] (wildcard — matches everything).
+ * Unauthenticated users get [].
+ */
+export async function getMyPermissions(): Promise<string[]> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) return [];
+
+  const userId = session.user.id;
+  if (await isSuperAdmin(userId)) return ["*"];
+
+  const userRoleRows = await db
+    .select({ roleId: userRoles.roleId })
+    .from(userRoles)
+    .where(eq(userRoles.userId, userId));
+
+  if (userRoleRows.length === 0) return [];
+
+  const roleIds = userRoleRows.map((r) => r.roleId);
+  const granted = await db
+    .select({ key: permissions.key })
+    .from(rolePermissions)
+    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+    .where(inArray(rolePermissions.roleId, roleIds));
+
+  return [...new Set(granted.map((p) => p.key))];
+}
+
+/**
+ * Wraps a promise from a server action; redirects to /forbidden on FORBIDDEN.
+ * Use in RSC pages only — not inside server action mutations.
+ */
+export async function guard<T>(promise: Promise<T>): Promise<T> {
+  try {
+    return await promise;
+  } catch (err) {
+    if (err instanceof AuthError && err.code === "FORBIDDEN") {
+      redirect("/forbidden");
+    }
+    throw err;
+  }
 }
 
 /**

@@ -1,0 +1,398 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq, and, inArray, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { roles, permissions, rolePermissions, userRoles, users } from "@/db/schema";
+import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { roleFormSchema, setPermissionsSchema } from "@/lib/validators/roles";
+import { zodFieldErrors } from "./types";
+import type { ActionResult } from "./types";
+
+// ── Read ────────────────────────────────────────────────────
+
+export async function getRoles() {
+  const session = await requirePermission("roles:list");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = superAdmin ? null : await getSessionOrgId();
+
+  const rows = await db
+    .select({
+      id:             roles.id,
+      organizationId: roles.organizationId,
+      name:           roles.name,
+      description:    roles.description,
+      isSystem:       roles.isSystem,
+      createdAt:      roles.createdAt,
+    })
+    .from(roles)
+    .orderBy(roles.isSystem, roles.name);
+
+  const filtered = superAdmin
+    ? rows
+    : rows.filter((r) => r.isSystem || r.organizationId === orgId);
+
+  if (filtered.length === 0) return [];
+
+  const roleIds = filtered.map((r) => r.id);
+  const counts = await db
+    .select({
+      roleId:          rolePermissions.roleId,
+      permissionCount: sql<number>`cast(count(*) as integer)`.as("permission_count"),
+    })
+    .from(rolePermissions)
+    .where(inArray(rolePermissions.roleId, roleIds))
+    .groupBy(rolePermissions.roleId);
+
+  const countMap = new Map(counts.map((c) => [c.roleId, Number(c.permissionCount)]));
+
+  return filtered.map((r) => ({
+    ...r,
+    permissionCount: countMap.get(r.id) ?? 0,
+  }));
+}
+
+export async function getRoleById(id: string) {
+  const session = await requirePermission("roles:list");
+  const superAdmin = await isSuperAdmin(session.user.id);
+
+  const [role] = await db
+    .select()
+    .from(roles)
+    .where(eq(roles.id, id))
+    .limit(1);
+
+  if (!role) return null;
+
+  if (!superAdmin) {
+    const orgId = await getSessionOrgId();
+    if (!role.isSystem && role.organizationId !== orgId) return null;
+  }
+
+  const perms = await db
+    .select({ permissionId: rolePermissions.permissionId })
+    .from(rolePermissions)
+    .where(eq(rolePermissions.roleId, id));
+
+  return {
+    ...role,
+    permissionIds: perms.map((p) => p.permissionId),
+  };
+}
+
+export async function getAllPermissions() {
+  await requirePermission("roles:list");
+  return db
+    .select({ id: permissions.id, key: permissions.key, description: permissions.description })
+    .from(permissions)
+    .orderBy(permissions.key);
+}
+
+export async function getUserRoles(userId: string) {
+  await requirePermission("users:update");
+
+  const rows = await db
+    .select({
+      id:     userRoles.id,
+      roleId: userRoles.roleId,
+      name:   roles.name,
+      isSystem: roles.isSystem,
+      description: roles.description,
+    })
+    .from(userRoles)
+    .innerJoin(roles, eq(userRoles.roleId, roles.id))
+    .where(eq(userRoles.userId, userId))
+    .orderBy(roles.isSystem, roles.name);
+
+  return rows;
+}
+
+// ── Create ──────────────────────────────────────────────────
+
+export async function createRole(
+  formData: FormData
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    await requirePermission("roles:create");
+    const orgId = await getSessionOrgId();
+
+    const parsed = roleFormSchema.safeParse({
+      name:        formData.get("name") as string,
+      description: (formData.get("description") as string) || "",
+    });
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.",
+        fieldErrors: zodFieldErrors(parsed.error.issues),
+      };
+    }
+
+    const [existing] = await db
+      .select({ id: roles.id })
+      .from(roles)
+      .where(and(eq(roles.organizationId, orgId), eq(roles.name, parsed.data.name)))
+      .limit(1);
+    if (existing) {
+      return {
+        ok: false,
+        error: "Ийм нэртэй дүр аль хэдийн бүртгэлтэй байна.",
+        fieldErrors: { name: "Ийм нэртэй дүр аль хэдийн бүртгэлтэй байна." },
+      };
+    }
+
+    const [created] = await db
+      .insert(roles)
+      .values({
+        organizationId: orgId,
+        name:           parsed.data.name,
+        description:    parsed.data.description || null,
+        isSystem:       false,
+      })
+      .returning({ id: roles.id });
+
+    revalidatePath("/roles");
+    return { ok: true, data: { id: created.id } };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Update ──────────────────────────────────────────────────
+
+export async function updateRole(
+  id: string,
+  formData: FormData
+): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("roles:update");
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    const [current] = await db
+      .select()
+      .from(roles)
+      .where(eq(roles.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Дүр олдсонгүй." };
+    if (current.isSystem) return { ok: false, error: "Системийн дүрийг засах боломжгүй." };
+
+    if (!superAdmin) {
+      const orgId = await getSessionOrgId();
+      if (current.organizationId !== orgId) {
+        return { ok: false, error: "Энэ дүрийг засах эрх байхгүй." };
+      }
+    }
+
+    const parsed = roleFormSchema.safeParse({
+      name:        formData.get("name") as string,
+      description: (formData.get("description") as string) || "",
+    });
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.",
+        fieldErrors: zodFieldErrors(parsed.error.issues),
+      };
+    }
+
+    if (parsed.data.name !== current.name) {
+      const [taken] = await db
+        .select({ id: roles.id })
+        .from(roles)
+        .where(
+          and(
+            eq(roles.organizationId, current.organizationId!),
+            eq(roles.name, parsed.data.name)
+          )
+        )
+        .limit(1);
+      if (taken) {
+        return {
+          ok: false,
+          error: "Ийм нэртэй дүр аль хэдийн бүртгэлтэй байна.",
+          fieldErrors: { name: "Ийм нэртэй дүр аль хэдийн бүртгэлтэй байна." },
+        };
+      }
+    }
+
+    await db
+      .update(roles)
+      .set({
+        name:        parsed.data.name,
+        description: parsed.data.description || null,
+        updatedAt:   new Date(),
+      })
+      .where(eq(roles.id, id));
+
+    revalidatePath("/roles");
+    revalidatePath(`/roles/${id}/edit`);
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Delete ──────────────────────────────────────────────────
+
+export async function deleteRole(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("roles:delete");
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    const [current] = await db
+      .select()
+      .from(roles)
+      .where(eq(roles.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Дүр олдсонгүй." };
+    if (current.isSystem) return { ok: false, error: "Системийн дүрийг устгах боломжгүй." };
+
+    if (!superAdmin) {
+      const orgId = await getSessionOrgId();
+      if (current.organizationId !== orgId) {
+        return { ok: false, error: "Энэ дүрийг устгах эрх байхгүй." };
+      }
+    }
+
+    await db.delete(roles).where(eq(roles.id, id));
+
+    revalidatePath("/roles");
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Set permissions (atomic) ────────────────────────────────
+
+export async function setRolePermissions(
+  roleId: string,
+  permissionIds: string[]
+): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("roles:update");
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    const parsed = setPermissionsSchema.safeParse({ permissionIds });
+    if (!parsed.success) {
+      return { ok: false, error: "Буруу өгөгдөл." };
+    }
+
+    const [role] = await db
+      .select()
+      .from(roles)
+      .where(eq(roles.id, roleId))
+      .limit(1);
+    if (!role) return { ok: false, error: "Дүр олдсонгүй." };
+    if (role.isSystem) return { ok: false, error: "Системийн дүрийн эрхийг өөрчлөх боломжгүй." };
+
+    if (!superAdmin) {
+      const orgId = await getSessionOrgId();
+      if (role.organizationId !== orgId) {
+        return { ok: false, error: "Энэ дүрийн эрхийг өөрчлөх эрх байхгүй." };
+      }
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
+      if (parsed.data.permissionIds.length > 0) {
+        await tx.insert(rolePermissions).values(
+          parsed.data.permissionIds.map((permissionId) => ({ roleId, permissionId }))
+        );
+      }
+    });
+
+    revalidatePath(`/roles/${roleId}/edit`);
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── User role assignment ────────────────────────────────────
+
+export async function assignRoleToUser(
+  userId: string,
+  roleId: string
+): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("users:update");
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    const [user] = await db
+      .select({ organizationId: users.organizationId })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    if (!user) return { ok: false, error: "Хэрэглэгч олдсонгүй." };
+
+    if (!superAdmin) {
+      const orgId = await getSessionOrgId();
+      if (user.organizationId !== orgId) {
+        return { ok: false, error: "Энэ хэрэглэгчийн дүрийг өөрчлөх эрх байхгүй." };
+      }
+    }
+
+    const [role] = await db
+      .select({ organizationId: roles.organizationId, isSystem: roles.isSystem })
+      .from(roles)
+      .where(eq(roles.id, roleId))
+      .limit(1);
+    if (!role) return { ok: false, error: "Дүр олдсонгүй." };
+
+    // Non-super-admin cannot assign system roles
+    if (!superAdmin && role.isSystem) {
+      return { ok: false, error: "Системийн дүр оноох эрх байхгүй." };
+    }
+
+    const [existing] = await db
+      .select({ id: userRoles.id })
+      .from(userRoles)
+      .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, roleId)))
+      .limit(1);
+    if (existing) return { ok: false, error: "Энэ дүр аль хэдийн оноогдсон байна." };
+
+    await db.insert(userRoles).values({ userId, roleId });
+
+    revalidatePath(`/users/${userId}/edit`);
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+export async function removeRoleFromUser(
+  userRoleId: string,
+  userId: string
+): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("users:update");
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    const [row] = await db
+      .select({ userId: userRoles.userId, roleId: userRoles.roleId })
+      .from(userRoles)
+      .where(eq(userRoles.id, userRoleId))
+      .limit(1);
+    if (!row) return { ok: false, error: "Дүрийн бүртгэл олдсонгүй." };
+
+    if (!superAdmin) {
+      const [user] = await db
+        .select({ organizationId: users.organizationId })
+        .from(users)
+        .where(eq(users.id, row.userId))
+        .limit(1);
+      const orgId = await getSessionOrgId();
+      if (!user || user.organizationId !== orgId) {
+        return { ok: false, error: "Энэ хэрэглэгчийн дүрийг өөрчлөх эрх байхгүй." };
+      }
+    }
+
+    await db.delete(userRoles).where(eq(userRoles.id, userRoleId));
+
+    revalidatePath(`/users/${userId}/edit`);
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}

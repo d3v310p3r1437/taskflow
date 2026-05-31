@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil, Power } from "lucide-react";
 import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleUserActive } from "@/server/actions/users";
 
 type UserRow = Record<string, unknown> & {
@@ -37,6 +38,10 @@ export function UsersTable({ data }: { data: UserRow[] }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [toggleTarget, setToggleTarget] = useState<UserRow | null>(null);
+
+  const perms = usePermissions();
+  const canUpdate = perms.includes("*") || perms.includes("users:update");
+  const canToggle = perms.includes("*") || perms.includes("users:toggle");
 
   function handleToggleConfirm() {
     if (!toggleTarget) return Promise.resolve();
@@ -117,9 +122,7 @@ export function UsersTable({ data }: { data: UserRow[] }) {
       header: "Томилгоо",
       render: (row) => {
         if (row.primaryUnitName) {
-          return (
-            <span className="text-sm text-foreground">{row.primaryUnitName}</span>
-          );
+          return <span className="text-sm text-foreground">{row.primaryUnitName}</span>;
         }
         if (row.assignmentCount > 0) {
           return (
@@ -149,21 +152,25 @@ export function UsersTable({ data }: { data: UserRow[] }) {
       width: "90px",
       render: (row) => (
         <div className="flex items-center gap-1">
-          <Link
-            href={`/users/${row.id}/edit`}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="Засах"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Link>
-          <button
-            onClick={() => setToggleTarget(row)}
-            disabled={isPending}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-            title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
-          >
-            <Power className="h-3.5 w-3.5" />
-          </button>
+          {canUpdate && (
+            <Link
+              href={`/users/${row.id}/edit`}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Засах"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Link>
+          )}
+          {canToggle && (
+            <button
+              onClick={() => setToggleTarget(row)}
+              disabled={isPending}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+              title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
+            >
+              <Power className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       ),
     },

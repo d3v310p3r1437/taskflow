@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Plus, Settings2 } from "lucide-react";
 import { PageHeader } from "@/components/shared";
-import { requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { PermissionGate } from "@/components/providers/permissions-provider";
+import { requireSession, isSuperAdmin, getSessionOrgId, guard } from "@/lib/rbac";
 import { getOrgUnitsWithCounts } from "@/server/actions/org-units";
 import { getUnitTypes } from "@/server/actions/unit-types";
 import { getOrganizationsLight } from "@/server/actions/organizations";
@@ -28,7 +29,7 @@ export default async function UnitsPage({ searchParams }: Props) {
   const allOrgs = superAdmin ? await getOrganizationsLight() : [];
 
   const [units, unitTypes] = orgId
-    ? await Promise.all([getOrgUnitsWithCounts(orgId), getUnitTypes(orgId)])
+    ? await guard(Promise.all([getOrgUnitsWithCounts(orgId), getUnitTypes(orgId)]))
     : [[], []];
 
   const newUnitHref = `/units/new${orgId ? `?org=${orgId}` : ""}`;
@@ -46,20 +47,24 @@ export default async function UnitsPage({ searchParams }: Props) {
         actions={
           orgId ? (
             <div className="flex items-center gap-2">
-              <Link
-                href={typesHref}
-                className="flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-              >
-                <Settings2 className="h-4 w-4" />
-                Нэгжийн төрлүүд
-              </Link>
-              <Link
-                href={newUnitHref}
-                className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-              >
-                <Plus className="h-4 w-4" />
-                Нэгж нэмэх
-              </Link>
+              <PermissionGate permission="unit-types:list">
+                <Link
+                  href={typesHref}
+                  className="flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                >
+                  <Settings2 className="h-4 w-4" />
+                  Нэгжийн төрлүүд
+                </Link>
+              </PermissionGate>
+              <PermissionGate permission="units:create">
+                <Link
+                  href={newUnitHref}
+                  className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                >
+                  <Plus className="h-4 w-4" />
+                  Нэгж нэмэх
+                </Link>
+              </PermissionGate>
             </div>
           ) : undefined
         }

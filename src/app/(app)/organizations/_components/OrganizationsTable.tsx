@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil, Power } from "lucide-react";
 import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleOrganizationActive } from "@/server/actions/organizations";
 import type { Organization } from "@/types";
 
@@ -18,6 +19,9 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [toggleTarget, setToggleTarget] = useState<Organization | null>(null);
+
+  const perms = usePermissions();
+  const canUpdate = perms.includes("*") || perms.includes("organizations:update");
 
   function handleToggleConfirm() {
     if (!toggleTarget) return Promise.resolve();
@@ -104,13 +108,15 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
       width: "100px",
       render: (row) => (
         <div className="flex items-center gap-1">
-          <Link
-            href={`/organizations/${row.id}/edit`}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="Засах"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Link>
+          {canUpdate && (
+            <Link
+              href={`/organizations/${row.id}/edit`}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Засах"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Link>
+          )}
           {canToggle && (
             <button
               onClick={() => setToggleTarget(row)}

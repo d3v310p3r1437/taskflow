@@ -12,21 +12,29 @@ import {
   ChevronLeft,
   ChevronRight,
   Briefcase,
+  Shield,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { usePermissions } from "@/components/providers/permissions-provider";
 
 const navItems = [
   { href: "/dashboard",     label: "Хяналтын самбар", icon: LayoutDashboard },
-  { href: "/organizations", label: "Байгууллагууд",    icon: Building2 },
-  { href: "/units",         label: "Нэгжийн бүтэц",   icon: LayoutGrid },
-  { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase },
-  { href: "/users",         label: "Хэрэглэгчид",     icon: Users },
-  { href: "/settings",      label: "Тохиргоо",        icon: Settings },
+  { href: "/organizations", label: "Байгууллагууд",   icon: Building2,      permission: "organizations:list" },
+  { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid,     permission: "units:list" },
+  { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,      permission: "positions:list" },
+  { href: "/users",         label: "Хэрэглэгчид",    icon: Users,          permission: "users:list" },
+  { href: "/roles",         label: "Дүрүүд",         icon: Shield,         permission: "roles:list" },
+  { href: "/settings",      label: "Тохиргоо",       icon: Settings },
 ];
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
+  const perms = usePermissions();
+
+  const visible = navItems.filter(({ permission }) =>
+    !permission || perms.includes("*") || perms.includes(permission)
+  );
 
   return (
     <aside
@@ -46,7 +54,7 @@ export function Sidebar() {
 
       {/* Nav */}
       <nav className="flex-1 space-y-1 p-2">
-        {navItems.map(({ href, label, icon: Icon }) => {
+        {visible.map(({ href, label, icon: Icon }) => {
           const active = pathname.startsWith(href);
           return (
             <Link

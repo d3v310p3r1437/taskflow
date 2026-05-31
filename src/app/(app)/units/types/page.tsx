@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/shared";
-import { requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { PermissionGate } from "@/components/providers/permissions-provider";
+import { requireSession, isSuperAdmin, getSessionOrgId, guard } from "@/lib/rbac";
 import { getUnitTypes } from "@/server/actions/unit-types";
 import { getOrganizationsLight } from "@/server/actions/organizations";
 import { UnitTypeTable } from "./_components/UnitTypeTable";
@@ -25,7 +26,7 @@ export default async function UnitTypesPage({ searchParams }: Props) {
     : await getSessionOrgId();
 
   const allOrgs = superAdmin ? await getOrganizationsLight() : [];
-  const unitTypes = orgId ? await getUnitTypes(orgId) : [];
+  const unitTypes = orgId ? await guard(getUnitTypes(orgId)) : [];
 
   const newHref = `/units/types/new${orgId ? `?org=${orgId}` : ""}`;
 
@@ -41,13 +42,15 @@ export default async function UnitTypesPage({ searchParams }: Props) {
         ]}
         actions={
           orgId ? (
-            <Link
-              href={newHref}
-              className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              <Plus className="h-4 w-4" />
-              Төрөл нэмэх
-            </Link>
+            <PermissionGate permission="unit-types:create">
+              <Link
+                href={newHref}
+                className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                <Plus className="h-4 w-4" />
+                Төрөл нэмэх
+              </Link>
+            </PermissionGate>
           ) : undefined
         }
       />

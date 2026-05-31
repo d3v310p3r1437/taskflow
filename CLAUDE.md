@@ -165,6 +165,21 @@ Cross-cutting:
   ```
 - Import `zodFieldErrors` from `@/server/actions/organizations` (defined once, reused everywhere).
 
+## Permission UX principle (enforced project-wide)
+UI hides what the user lacks permission for (menus, buttons), AND the server enforces
+permissions regardless — `requirePermission()` stays in every server action.
+- Sidebar nav items: each item declares a `permission` key; `usePermissions()` filters them.
+- Action buttons (New, Edit, Delete): wrapped in `<PermissionGate permission="…">` or guarded
+  via `usePermissions()` in client table components.
+- On FORBIDDEN: pages call `await guard(fetchData())` which redirects to `/forbidden` — a
+  friendly Mongolian "Хандах эрхгүй" page with a link back to dashboard. Never show a raw error.
+- `forbidden()` from next/navigation is experimental in Next.js 15.x — do NOT use it. Use
+  `guard()` + `redirect("/forbidden")` instead.
+- Permissions context: `getMyPermissions()` is called once in the app layout (server), passed to
+  `<PermissionsProvider>` (client). Components read it via `usePermissions()` / `useHasPermission(key)`
+  / `<PermissionGate>` — no per-page permission fetching needed for UI purposes.
+- Super-admins receive `["*"]` which matches every permission check in the provider.
+
 ## Roadmap (build in phases — do NOT jump ahead)
 - Phase 0 (current): project scaffold, DB connection + Drizzle, Better-Auth login,
   multi-tenant base + RLS, theme provider (dark/light/system) + per-org brand injection.

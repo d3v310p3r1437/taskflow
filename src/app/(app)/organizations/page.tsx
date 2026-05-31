@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/shared";
+import { PermissionGate } from "@/components/providers/permissions-provider";
 import { getOrganizations } from "@/server/actions/organizations";
-import { requireSession, isSuperAdmin } from "@/lib/rbac";
+import { requireSession, isSuperAdmin, guard } from "@/lib/rbac";
 import { OrganizationsTable } from "./_components/OrganizationsTable";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function OrganizationsPage() {
   const session = await requireSession();
   const superAdmin = await isSuperAdmin(session.user.id);
-  const orgs = await getOrganizations();
+  const orgs = await guard(getOrganizations());
 
   return (
     <div>
@@ -22,7 +23,7 @@ export default async function OrganizationsPage() {
           { label: "Байгууллагууд" },
         ]}
         actions={
-          superAdmin ? (
+          <PermissionGate permission="organizations:create">
             <Link
               href="/organizations/new"
               className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
@@ -30,7 +31,7 @@ export default async function OrganizationsPage() {
               <Plus className="h-4 w-4" />
               Нэмэх
             </Link>
-          ) : undefined
+          </PermissionGate>
         }
       />
       <OrganizationsTable data={orgs} canToggle={superAdmin} />
