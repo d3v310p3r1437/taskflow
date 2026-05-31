@@ -1,0 +1,229 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ChevronRight, ChevronDown, Plus, Pencil, Trash2, Target, User } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { StatusBadge, ConfirmDialog } from "@/components/shared";
+import { deletePlanItem, type PlanItemRow } from "@/server/actions/plan-items";
+import { PlanItemForm } from "./PlanItemForm";
+
+export interface PlanItemTreeNode extends PlanItemRow {
+  children: PlanItemTreeNode[];
+}
+
+interface OrgUser { id: string; name: string; avatarUrl: string | null }
+
+interface PlanItemNodeProps {
+  node: PlanItemTreeNode;
+  depth: number;
+  planId: string;
+  usesWeighting: boolean;
+  planStatus: "draft" | "active" | "closed";
+  allItems: PlanItemRow[];
+  orgUsers: OrgUser[];
+  canCreate: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
+}
+
+const ITEM_STATUS_MAP: Record<string, { variant: "neutral" | "info" | "success"; label: string }> = {
+  not_started: { variant: "neutral",  label: "Эхлээгүй" },
+  in_progress: { variant: "info",     label: "Явагдаж байна" },
+  done:        { variant: "success",  label: "Дууссан" },
+};
+
+export function PlanItemNode({
+  node, depth, planId, usesWeighting, planStatus,
+  allItems, orgUsers, canCreate, canUpdate, canDelete,
+}: PlanItemNodeProps) {
+  const router = useRouter();
+  const [expanded, setExpanded] = useState(depth < 2);
+  const [isPending, startTransition] = useTransition();
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+
+  const hasChildren = node.children.length > 0;
+  const statusInfo = ITEM_STATUS_MAP[node.status] ?? ITEM_STATUS_MAP.not_started;
+  const isClosed = planStatus === "closed";
+
+  function handleDelete() {
+    return new Promise<void>((resolve) => {
+      startTransition(async () => {
+        const result = await deletePlanItem(node.id);
+        if (!result.ok) alert(result.error);
+        else router.refresh();
+        resolve();
+      });
+    });
+  }
+
+  return (
+    <li className="select-none">
+      <div
+        className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted/50"
+        style={{ paddingLeft: `${depth * 20 + 8}px` }}
+      >
+        {/* Expand toggle */}
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          className={cn(
+            "flex h-4 w-4 shrink-0 items-center justify-center text-muted-foreground",
+            !hasChildren && "invisible"
+          )}
+          aria-label={expanded ? "Хураах" : "Дэлгэх"}
+        >
+          {expanded
+            ? <ChevronDown className="h-3.5 w-3.5" />
+            : <ChevronRight className="h-3.5 w-3.5" />
+          }
+        </button>
+
+        <Target className="h-4 w-4 shrink-0 text-muted-foreground" />
+
+        {/* Title */}
+        <span className="flex-1 font-medium text-foreground truncate">{node.title}</span>
+
+        {/* Target value */}
+        {node.targetValue && (
+          <span className="hidden sm:inline rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+            {parseFloat(node.targetValue).toLocaleString("mn-MN")}
+            {node.unitOfMeasure ? ` ${node.unitOfMeasure}` : ""}
+          </span>
+        )}
+
+        {/* Weight */}
+        {usesWeighting && (
+          <span className="hidden sm:inline rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+            {parseFloat(node.weight).toFixed(1)}%
+          </span>
+        )}
+
+        {/* Owner */}
+        {node.ownerName && (
+          <span className="hidden items-center gap-1 text-xs text-muted-foreground md:flex">
+            {node.ownerAvatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={node.ownerAvatar}
+                alt={node.ownerName}
+                className="h-4 w-4 rounded-full object-cover"
+              />
+            ) : (
+              <User className="h-3.5 w-3.5" />
+            )}
+            <span className="max-w-[100px] truncate">{node.ownerName}</span>
+          </span>
+        )}
+
+        {/* Due date */}
+        {node.dueDate && (
+          <span className="hidden text-xs text-muted-foreground sm:block">
+            {new Date(node.dueDate).toLocaleDateString("mn-MN")}
+          </span>
+        )}
+
+        {/* Status */}
+        <StatusBadge
+          variant={statusInfo.variant}
+          label={statusInfo.label}
+          className="hidden sm:inline-flex"
+        />
+
+        {/* Hover actions */}
+        {!isClosed && (
+          <div className="ml-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => setAddOpen(true)}
+                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                title="Дэд зорилт нэмэх"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {canUpdate && (
+              <button
+                type="button"
+                onClick={() => setEditOpen(true)}
+                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                title="Засах"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(true)}
+                disabled={isPending}
+                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                title="Устгах"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Children */}
+      {hasChildren && expanded && (
+        <ul>
+          {node.children.map((child) => (
+            <PlanItemNode
+              key={child.id}
+              node={child}
+              depth={depth + 1}
+              planId={planId}
+              usesWeighting={usesWeighting}
+              planStatus={planStatus}
+              allItems={allItems}
+              orgUsers={orgUsers}
+              canCreate={canCreate}
+              canUpdate={canUpdate}
+              canDelete={canDelete}
+            />
+          ))}
+        </ul>
+      )}
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Зорилт устгах уу?"
+        description={`"${node.title}" зорилтыг бүрмөсөн устгах гэж байна. Энэ үйлдлийг буцааж болохгүй.`}
+        onConfirm={handleDelete}
+        variant="destructive"
+        confirmLabel="Устгах"
+      />
+
+      {/* Add child form */}
+      <PlanItemForm
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        planId={planId}
+        usesWeighting={usesWeighting}
+        planStatus={planStatus}
+        allItems={allItems}
+        presetParentId={node.id}
+        orgUsers={orgUsers}
+      />
+
+      {/* Edit form */}
+      <PlanItemForm
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        planId={planId}
+        usesWeighting={usesWeighting}
+        planStatus={planStatus}
+        allItems={allItems}
+        editItem={node}
+        orgUsers={orgUsers}
+      />
+    </li>
+  );
+}

@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, isNull, count } from "drizzle-orm";
 import { db } from "@/db";
-import { plans, orgUnits, users } from "@/db/schema";
+import { plans, orgUnits, users, planItems } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { planCreateSchema, planUpdateSchema, changePlanStatusSchema } from "@/lib/validators/plans";
@@ -225,7 +225,11 @@ export async function changePlanStatus(
     }
 
     const [current] = await db
-      .select({ organizationId: plans.organizationId, status: plans.status })
+      .select({
+        organizationId: plans.organizationId,
+        status: plans.status,
+        usesWeighting: plans.usesWeighting,
+      })
       .from(plans)
       .where(eq(plans.id, planId))
       .limit(1);
@@ -259,6 +263,41 @@ export async function changePlanStatus(
         ok: false,
         error: `"${statusLabel(current.status)}" төлвөөс "${statusLabel(status)}" руу шилжих боломжгүй.`,
       };
+    }
+
+    // Activation checks (draft → active or closed → active)
+    if (status === "active") {
+      const [{ itemCount }] = await db
+        .select({ itemCount: count() })
+        .from(planItems)
+        .where(eq(planItems.planId, planId));
+
+      if (itemCount === 0) {
+        return { ok: false, error: "Идэвхжүүлэхийн тулд наад зах нь нэг зорилт нэмэх шаардлагатай." };
+      }
+
+      if (current.usesWeighting) {
+        const allItems = await db
+          .select({ parentId: planItems.parentId, weight: planItems.weight })
+          .from(planItems)
+          .where(eq(planItems.planId, planId));
+
+        // Group siblings by their parentId key and sum weights
+        const groups: Record<string, number> = {};
+        for (const item of allItems) {
+          const key = item.parentId ?? "__root__";
+          groups[key] = (groups[key] ?? 0) + parseFloat(item.weight ?? "0");
+        }
+
+        for (const [, sum] of Object.entries(groups)) {
+          if (Math.abs(sum - 100) > 0.01) {
+            return {
+              ok: false,
+              error: "Идэвхжүүлэхийн тулд бүх түвшний зорилтуудын жингийн нийлбэр 100% байх ёстой.",
+            };
+          }
+        }
+      }
     }
 
     await db

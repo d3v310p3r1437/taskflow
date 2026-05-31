@@ -1,0 +1,361 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq, and, isNull, ne, count } from "drizzle-orm";
+import { db } from "@/db";
+import { plans, planItems, users } from "@/db/schema";
+import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { planItemCreateSchema, planItemFormSchema } from "@/lib/validators/plan-items";
+import { zodFieldErrors } from "./types";
+import type { ActionResult } from "./types";
+
+// ── Types ─────────────────────────────────────────────────────
+
+export type PlanItemRow = {
+  id: string;
+  planId: string;
+  parentId: string | null;
+  title: string;
+  description: string | null;
+  targetValue: string | null;
+  unitOfMeasure: string | null;
+  weight: string;
+  orderIndex: number;
+  status: "not_started" | "in_progress" | "done";
+  ownerId: string | null;
+  dueDate: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  ownerName: string | null;
+  ownerAvatar: string | null;
+};
+
+// ── Helpers ───────────────────────────────────────────────────
+
+async function getPlanScoped(planId: string) {
+  const session = await requirePermission("plans:list");
+  const superAdmin = await isSuperAdmin(session.user.id);
+
+  const [plan] = await db
+    .select({
+      id: plans.id,
+      organizationId: plans.organizationId,
+      usesWeighting: plans.usesWeighting,
+      status: plans.status,
+    })
+    .from(plans)
+    .where(eq(plans.id, planId))
+    .limit(1);
+
+  if (!plan) return null;
+
+  if (!superAdmin) {
+    const orgId = await getSessionOrgId();
+    if (plan.organizationId !== orgId) return null;
+  }
+
+  return { plan, session, superAdmin };
+}
+
+/** Check sibling weight sum; returns error string if >100, null if OK. */
+async function checkSiblingWeight(
+  planId: string,
+  parentId: string | null,
+  newWeight: number,
+  excludeItemId?: string
+): Promise<string | null> {
+  const conditions = [
+    eq(planItems.planId, planId),
+    parentId === null ? isNull(planItems.parentId) : eq(planItems.parentId, parentId),
+  ];
+  if (excludeItemId) conditions.push(ne(planItems.id, excludeItemId));
+
+  const siblings = await db
+    .select({ weight: planItems.weight })
+    .from(planItems)
+    .where(and(...conditions));
+
+  const siblingSum = siblings.reduce((acc, s) => acc + parseFloat(s.weight ?? "0"), 0);
+  if (siblingSum + newWeight > 100.005) {
+    const available = Math.max(0, 100 - siblingSum);
+    return `Зорилтын жин хэтэрлээ. Нэмэх боломжтой: ${available.toFixed(1)}%`;
+  }
+  return null;
+}
+
+/** Return all descendant IDs (for circular ref prevention). */
+function collectDescendants(allItems: { id: string; parentId: string | null }[], rootId: string): Set<string> {
+  const result = new Set<string>();
+  const queue = [rootId];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const item of allItems) {
+      if (item.parentId === cur) {
+        result.add(item.id);
+        queue.push(item.id);
+      }
+    }
+  }
+  return result;
+}
+
+// ── Read ──────────────────────────────────────────────────────
+
+export async function getPlanItems(planId: string): Promise<PlanItemRow[] | null> {
+  const ctx = await getPlanScoped(planId);
+  if (!ctx) return null;
+
+  const rows = await db
+    .select({
+      id: planItems.id,
+      planId: planItems.planId,
+      parentId: planItems.parentId,
+      title: planItems.title,
+      description: planItems.description,
+      targetValue: planItems.targetValue,
+      unitOfMeasure: planItems.unitOfMeasure,
+      weight: planItems.weight,
+      orderIndex: planItems.orderIndex,
+      status: planItems.status,
+      ownerId: planItems.ownerId,
+      dueDate: planItems.dueDate,
+      createdAt: planItems.createdAt,
+      updatedAt: planItems.updatedAt,
+      ownerName: users.name,
+      ownerAvatar: users.avatarUrl,
+    })
+    .from(planItems)
+    .leftJoin(users, eq(planItems.ownerId, users.id))
+    .where(eq(planItems.planId, planId))
+    .orderBy(planItems.orderIndex, planItems.createdAt);
+
+  return rows as PlanItemRow[];
+}
+
+// ── Create ────────────────────────────────────────────────────
+
+export async function createPlanItem(
+  planId: string,
+  formData: FormData
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const ctx = await getPlanScoped(planId);
+    if (!ctx) return { ok: false, error: "Төлөвлөгөө олдсонгүй." };
+    await requirePermission("plan-items:create");
+
+    const raw = {
+      planId,
+      title:         formData.get("title") as string,
+      description:   (formData.get("description") as string) || undefined,
+      targetValue:   formData.get("targetValue") || null,
+      unitOfMeasure: (formData.get("unitOfMeasure") as string) || undefined,
+      weight:        formData.get("weight") ?? 0,
+      orderIndex:    formData.get("orderIndex") ?? 0,
+      parentId:      formData.get("parentId") || null,
+      ownerId:       formData.get("ownerId") || null,
+      dueDate:       formData.get("dueDate") || null,
+      status:        (formData.get("status") as string) || "not_started",
+    };
+
+    const parsed = planItemCreateSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.",
+        fieldErrors: zodFieldErrors(parsed.error.issues),
+      };
+    }
+
+    const d = parsed.data;
+
+    // Circular ref check — parentId must not be a descendant of this (new item has no id yet, so skip)
+    // But parentId must exist in the same plan
+    if (d.parentId) {
+      const [parent] = await db
+        .select({ planId: planItems.planId })
+        .from(planItems)
+        .where(eq(planItems.id, d.parentId))
+        .limit(1);
+      if (!parent || parent.planId !== planId) {
+        return { ok: false, error: "Сонгосон эцэс зорилт энэ төлөвлөгөөнд байхгүй." };
+      }
+    }
+
+    // Weight validation
+    if (ctx.plan.usesWeighting) {
+      const weightErr = await checkSiblingWeight(planId, d.parentId ?? null, d.weight);
+      if (weightErr) {
+        return { ok: false, error: weightErr, fieldErrors: { weight: weightErr } };
+      }
+    }
+
+    const [created] = await db
+      .insert(planItems)
+      .values({
+        planId,
+        parentId:      d.parentId ?? null,
+        title:         d.title,
+        description:   d.description || null,
+        targetValue:   d.targetValue !== null ? String(d.targetValue) : null,
+        unitOfMeasure: d.unitOfMeasure || null,
+        weight:        String(d.weight),
+        orderIndex:    d.orderIndex,
+        status:        d.status,
+        ownerId:       d.ownerId ?? null,
+        dueDate:       d.dueDate ?? null,
+      })
+      .returning({ id: planItems.id });
+
+    revalidatePath(`/plans/${planId}`);
+    return { ok: true, data: { id: created.id } };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Update ────────────────────────────────────────────────────
+
+export async function updatePlanItem(
+  id: string,
+  formData: FormData
+): Promise<ActionResult> {
+  try {
+    await requirePermission("plan-items:update");
+
+    const [item] = await db
+      .select({
+        id: planItems.id,
+        planId: planItems.planId,
+        parentId: planItems.parentId,
+      })
+      .from(planItems)
+      .where(eq(planItems.id, id))
+      .limit(1);
+    if (!item) return { ok: false, error: "Зорилт олдсонгүй." };
+
+    const ctx = await getPlanScoped(item.planId);
+    if (!ctx) return { ok: false, error: "Зорилт олдсонгүй." };
+
+    const raw = {
+      title:         formData.get("title") as string,
+      description:   (formData.get("description") as string) || undefined,
+      targetValue:   formData.get("targetValue") || null,
+      unitOfMeasure: (formData.get("unitOfMeasure") as string) || undefined,
+      weight:        formData.get("weight") ?? 0,
+      orderIndex:    formData.get("orderIndex") ?? 0,
+      parentId:      formData.get("parentId") || null,
+      ownerId:       formData.get("ownerId") || null,
+      dueDate:       formData.get("dueDate") || null,
+      status:        (formData.get("status") as string) || "not_started",
+    };
+
+    const parsed = planItemFormSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.",
+        fieldErrors: zodFieldErrors(parsed.error.issues),
+      };
+    }
+
+    const d = parsed.data;
+    const newParentId = d.parentId ?? null;
+
+    // Circular ref check — newParentId must not be self or a descendant
+    if (newParentId === id) {
+      return { ok: false, error: "Зорилт өөрийгөө эцэс зорилт болгох боломжгүй." };
+    }
+    if (newParentId) {
+      const allSiblings = await db
+        .select({ id: planItems.id, parentId: planItems.parentId })
+        .from(planItems)
+        .where(eq(planItems.planId, item.planId));
+      const descendants = collectDescendants(allSiblings, id);
+      if (descendants.has(newParentId)) {
+        return { ok: false, error: "Дэд зорилтыг эцэс зорилт болгох боломжгүй (тойрог холбоос)." };
+      }
+    }
+
+    // Weight validation (check new sibling group, excluding current item)
+    if (ctx.plan.usesWeighting) {
+      const weightErr = await checkSiblingWeight(item.planId, newParentId, d.weight, id);
+      if (weightErr) {
+        return { ok: false, error: weightErr, fieldErrors: { weight: weightErr } };
+      }
+    }
+
+    await db
+      .update(planItems)
+      .set({
+        parentId:      newParentId,
+        title:         d.title,
+        description:   d.description || null,
+        targetValue:   d.targetValue !== null ? String(d.targetValue) : null,
+        unitOfMeasure: d.unitOfMeasure || null,
+        weight:        String(d.weight),
+        orderIndex:    d.orderIndex,
+        status:        d.status,
+        ownerId:       d.ownerId ?? null,
+        dueDate:       d.dueDate ?? null,
+        updatedAt:     new Date(),
+      })
+      .where(eq(planItems.id, id));
+
+    revalidatePath(`/plans/${item.planId}`);
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Delete ────────────────────────────────────────────────────
+
+export async function deletePlanItem(id: string): Promise<ActionResult> {
+  try {
+    await requirePermission("plan-items:delete");
+
+    const [item] = await db
+      .select({ id: planItems.id, planId: planItems.planId, title: planItems.title })
+      .from(planItems)
+      .where(eq(planItems.id, id))
+      .limit(1);
+    if (!item) return { ok: false, error: "Зорилт олдсонгүй." };
+
+    const ctx = await getPlanScoped(item.planId);
+    if (!ctx) return { ok: false, error: "Зорилт олдсонгүй." };
+
+    // Block if has children
+    const [{ childCount }] = await db
+      .select({ childCount: count() })
+      .from(planItems)
+      .where(eq(planItems.parentId, id));
+
+    if (childCount > 0) {
+      return {
+        ok: false,
+        error: `"${item.title}" зорилт дэд зорилттой тул устгах боломжгүй. Эхлээд дэд зорилтуудыг устгана уу.`,
+      };
+    }
+
+    await db.delete(planItems).where(eq(planItems.id, id));
+
+    revalidatePath(`/plans/${item.planId}`);
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Get org users for owner select ───────────────────────────
+
+export async function getPlanOrgUsers(planId: string): Promise<{ id: string; name: string; avatarUrl: string | null }[] | null> {
+  const ctx = await getPlanScoped(planId);
+  if (!ctx) return null;
+
+  const rows = await db
+    .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
+    .from(users)
+    .where(eq(users.organizationId, ctx.plan.organizationId));
+
+  return rows;
+}

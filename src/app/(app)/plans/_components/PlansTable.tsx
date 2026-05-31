@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Pencil } from "lucide-react";
+import { Eye, Pencil } from "lucide-react";
 import { DataTable, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 
@@ -45,7 +45,12 @@ export function PlansTable({ data }: { data: PlanRow[] }) {
       header: "Гарчиг",
       sortable: true,
       render: (row) => (
-        <span className="font-medium text-foreground">{row.title}</span>
+        <Link
+          href={`/plans/${row.id}`}
+          className="font-medium text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors"
+        >
+          {row.title}
+        </Link>
       ),
     },
     {
@@ -101,11 +106,18 @@ export function PlansTable({ data }: { data: PlanRow[] }) {
       width: "60px",
       render: (row) => (
         <div className="flex items-center gap-1">
+          <Link
+            href={`/plans/${row.id}`}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="Дэлгэрэнгүй харах"
+          >
+            <Eye className="h-3.5 w-3.5" />
+          </Link>
           {canUpdate && (
             <Link
               href={`/plans/${row.id}/edit`}
               className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title="Засах / Дэлгэрэнгүй"
+              title="Засах"
             >
               <Pencil className="h-3.5 w-3.5" />
             </Link>
