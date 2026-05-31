@@ -14,6 +14,7 @@ import {
   Briefcase,
   Shield,
   ClipboardList,
+  CheckSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -26,6 +27,7 @@ const navItems = [
   { href: "/users",         label: "Хэрэглэгчид",    icon: Users,          permission: "users:list" },
   { href: "/roles",         label: "Дүрүүд",         icon: Shield,         permission: "roles:list" },
   { href: "/plans",         label: "Төлөвлөгөөнүүд", icon: ClipboardList,  permission: "plans:list" },
+  { href: "/tasks",         label: "Даалгаврууд",    icon: CheckSquare,    permission: "tasks:list" },
   { href: "/settings",      label: "Тохиргоо",       icon: Settings },
 ];
 

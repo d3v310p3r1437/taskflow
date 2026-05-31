@@ -17,6 +17,8 @@ async function seed() {
   await db.delete(schema.userRoles);
   await db.delete(schema.rolePermissions);
   await db.delete(schema.userOrgUnits);
+  await db.delete(schema.taskProgress);
+  await db.delete(schema.tasks);
   await db.delete(schema.planItems);
   await db.delete(schema.plans);
   await db.delete(schema.users);
@@ -87,6 +89,12 @@ async function seed() {
     { key: "plan-items:create",    description: "Зорилт нэмэх" },
     { key: "plan-items:update",    description: "Зорилт засах" },
     { key: "plan-items:delete",    description: "Зорилт устгах" },
+    // Tasks
+    { key: "tasks:list",           description: "Даалгаврын жагсаалт харах" },
+    { key: "tasks:create",         description: "Даалгавар нэмэх" },
+    { key: "tasks:update",         description: "Даалгавар засах" },
+    { key: "tasks:delete",         description: "Даалгавар цуцлах" },
+    { key: "tasks:progress",       description: "Бусдын даалгаврын явцыг тайлагнах" },
   ];
   const insertedPerms = await db
     .insert(schema.permissions)
@@ -127,6 +135,7 @@ async function seed() {
     "roles:list", "roles:create", "roles:update",
     "plans:list", "plans:create", "plans:update", "plans:status", "plans:reopen",
     "plan-items:create", "plan-items:update", "plan-items:delete",
+    "tasks:list", "tasks:create", "tasks:update", "tasks:delete", "tasks:progress",
   ];
   await db.insert(schema.rolePermissions).values(
     orgAdminKeys.map((key) => ({ roleId: orgAdminRole.id, permissionId: permMap[key] }))
