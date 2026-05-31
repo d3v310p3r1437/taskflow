@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Briefcase,
   Shield,
+  ClipboardList,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -24,6 +25,7 @@ const navItems = [
   { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,      permission: "positions:list" },
   { href: "/users",         label: "Хэрэглэгчид",    icon: Users,          permission: "users:list" },
   { href: "/roles",         label: "Дүрүүд",         icon: Shield,         permission: "roles:list" },
+  { href: "/plans",         label: "Төлөвлөгөөнүүд", icon: ClipboardList,  permission: "plans:list" },
   { href: "/settings",      label: "Тохиргоо",       icon: Settings },
 ];
 

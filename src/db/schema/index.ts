@@ -1,3 +1,5 @@
 export * from "./organizations";
 export * from "./users";
 export * from "./rbac";
+export * from "./plans";
+export * from "./audit";

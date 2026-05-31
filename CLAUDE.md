@@ -83,9 +83,12 @@ RBAC:
 Planning:
 - plans(id, organization_id, org_unit_id?, title, description,
   period_type[yearly|quarterly|monthly], period_year, period_quarter?, period_month?,
-  start_date, end_date, status[draft|active|closed], created_by)
+  start_date, end_date, status[draft|active|closed], uses_weighting[bool,default false],
+  created_by)
+  NOTE: No hard delete. Status transitions: draft→active→closed only.
 - plan_items(id, plan_id, parent_id?, title, description, target_value?,
-  unit_of_measure?, weight, order_index, status[not_started|in_progress|done])
+  unit_of_measure?, weight[numeric,default 0], order_index, status[not_started|in_progress|done],
+  owner_id?[FK→users], due_date?)
 
 Execution:
 - tasks(id, organization_id, org_unit_id?, plan_item_id?, title, description,

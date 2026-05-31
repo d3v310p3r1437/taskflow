@@ -1,0 +1,129 @@
+"use client";
+
+import Link from "next/link";
+import { Pencil } from "lucide-react";
+import { DataTable, StatusBadge, type ColumnDef } from "@/components/shared";
+import { usePermissions } from "@/components/providers/permissions-provider";
+
+type PlanRow = Record<string, unknown> & {
+  id: string;
+  title: string;
+  orgUnitName: string | null;
+  periodType: "yearly" | "quarterly" | "monthly";
+  periodYear: number;
+  periodQuarter: number | null;
+  periodMonth: number | null;
+  startDate: string;
+  endDate: string;
+  status: "draft" | "active" | "closed";
+  usesWeighting: boolean;
+  createdByName: string | null;
+};
+
+function periodLabel(row: PlanRow): string {
+  if (row.periodType === "yearly")    return `${row.periodYear} он`;
+  if (row.periodType === "quarterly") return `${row.periodYear} / Q${row.periodQuarter ?? "?"}`;
+  if (row.periodType === "monthly")   return `${row.periodYear} / ${row.periodMonth ?? "?"}-р сар`;
+  return String(row.periodYear);
+}
+
+function planStatusBadge(status: PlanRow["status"]) {
+  switch (status) {
+    case "draft":  return <StatusBadge variant="neutral" label="Ноорог" dot />;
+    case "active": return <StatusBadge variant="success" label="Идэвхтэй" dot />;
+    case "closed": return <StatusBadge variant="info"    label="Хаагдсан" dot />;
+  }
+}
+
+export function PlansTable({ data }: { data: PlanRow[] }) {
+  const perms = usePermissions();
+  const canUpdate = perms.includes("*") || perms.includes("plans:update");
+
+  const columns: ColumnDef<PlanRow>[] = [
+    {
+      key: "title",
+      header: "Гарчиг",
+      sortable: true,
+      render: (row) => (
+        <span className="font-medium text-foreground">{row.title}</span>
+      ),
+    },
+    {
+      key: "orgUnitName",
+      header: "Нэгж",
+      render: (row) => (
+        <span className="text-muted-foreground">{row.orgUnitName ?? "Байгууллагын хэмжээ"}</span>
+      ),
+    },
+    {
+      key: "periodType",
+      header: "Хугацаа",
+      sortable: true,
+      render: (row) => (
+        <span className="text-muted-foreground">{periodLabel(row)}</span>
+      ),
+    },
+    {
+      key: "startDate",
+      header: "Эхлэх",
+      render: (row) => (
+        <span className="text-muted-foreground">
+          {new Date(row.startDate).toLocaleDateString("mn-MN")}
+        </span>
+      ),
+    },
+    {
+      key: "endDate",
+      header: "Дуусах",
+      render: (row) => (
+        <span className="text-muted-foreground">
+          {new Date(row.endDate).toLocaleDateString("mn-MN")}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Статус",
+      render: (row) => planStatusBadge(row.status),
+    },
+    {
+      key: "usesWeighting",
+      header: "Жин",
+      render: (row) => (
+        <span className={row.usesWeighting ? "text-primary text-xs font-medium" : "text-muted-foreground text-xs"}>
+          {row.usesWeighting ? "Тийм" : "Үгүй"}
+        </span>
+      ),
+    },
+    {
+      key: "id",
+      header: "Үйлдэл",
+      width: "60px",
+      render: (row) => (
+        <div className="flex items-center gap-1">
+          {canUpdate && (
+            <Link
+              href={`/plans/${row.id}/edit`}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Засах / Дэлгэрэнгүй"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <DataTable
+      columns={columns}
+      data={data}
+      searchKey="title"
+      searchPlaceholder="Гарчгаар хайх..."
+      rowKey="id"
+      emptyTitle="Төлөвлөгөө олдсонгүй"
+      emptyDescription="Шинэ төлөвлөгөө нэмнэ үү."
+    />
+  );
+}
