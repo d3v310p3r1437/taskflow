@@ -17,6 +17,7 @@ import {
   CheckSquare,
   FileBarChart2,
   Award,
+  CalendarDays,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -30,6 +31,7 @@ const navItems = [
   { href: "/roles",         label: "Дүрүүд",         icon: Shield,         permission: "roles:list" },
   { href: "/plans",         label: "Төлөвлөгөөнүүд", icon: ClipboardList,  permission: "plans:list" },
   { href: "/tasks",         label: "Даалгаврууд",    icon: CheckSquare,    permission: "tasks:list" },
+  { href: "/meetings",      label: "Хурлууд",        icon: CalendarDays,   permission: "meetings:list" },
   { href: "/reports",       label: "Тайлан",         icon: FileBarChart2,  permission: "reports:view" },
   { href: "/evaluations",   label: "Нийлмэл үнэлгээ", icon: Award,          permission: "evaluations:list" },
   { href: "/settings",      label: "Тохиргоо",       icon: Settings,       permission: "evaluation-config:read" },

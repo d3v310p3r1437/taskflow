@@ -19,6 +19,7 @@ async function seed() {
   await db.delete(schema.userOrgUnits);
   await db.delete(schema.taskProgress);
   await db.delete(schema.tasks);
+  await db.delete(schema.meetings);
   await db.delete(schema.evaluations);
   await db.delete(schema.fulfillments);
   await db.delete(schema.planItems);
@@ -113,6 +114,10 @@ async function seed() {
     // Evaluation config
     { key: "evaluation-config:read",   description: "Үнэлгээний тохиргоо харах" },
     { key: "evaluation-config:update", description: "Үнэлгээний тохиргоо засах" },
+    // Meetings
+    { key: "meetings:list",        description: "Хурлын жагсаалт харах" },
+    { key: "meetings:create",      description: "Хурал нэмэх / үүрэг хуваарилах" },
+    { key: "meetings:update",      description: "Хурлын мэдээлэл засах" },
     // Reports
     { key: "reports:view",         description: "Тайлан харах" },
     { key: "reports:export",       description: "Тайлан экспорт хийх" },
@@ -161,6 +166,7 @@ async function seed() {
     "fulfillments:submit", "fulfillments:approve",
     "evaluations:list", "evaluations:create", "evaluations:update", "evaluations:finalize",
     "evaluation-config:read", "evaluation-config:update",
+    "meetings:list", "meetings:create", "meetings:update",
     "reports:view", "reports:export",
   ];
   await db.insert(schema.rolePermissions).values(

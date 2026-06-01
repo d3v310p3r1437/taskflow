@@ -98,11 +98,23 @@ Planning:
   UNIQUE(plan_item_id, user_id). One primary owner (owner_id) + multiple collaborators per item.
   owner_id and collaborator user_id are mutually exclusive — server filters owner out on save.
 
+Meetings:
+- meetings(id, organization_id, title, meeting_date, meeting_no?[free text], note?,
+  created_by, created_at, updated_at)
+  No hard delete. Edit = title/date/no/note only.
+- Permissions: meetings:list / meetings:create / meetings:update (org-admin+super-admin).
+- addMeetingTasks server action: resolves recipient groups (position / unit_managers /
+  direct userIds) server-side after client deduplication. Validates all userIds belong to
+  org and are active; silently skips invalid ones. Creates one task per valid user with
+  meeting_id set, sends task_assigned notification to each.
+
 Execution:
-- tasks(id, organization_id, org_unit_id?, plan_item_id?, title, description,
-  assigned_to, assigned_by, priority[low|medium|high|urgent],
-  status[todo|in_progress|review|done|cancelled], due_date?, started_at?,
-  completed_at?, progress_percent)
+- tasks(id, organization_id, org_unit_id?, plan_item_id?, meeting_id?[FK→meetings],
+  parent_task_id?, title, description, assigned_to, assigned_by,
+  priority[low|medium|high|urgent], status[todo|in_progress|review|done|cancelled],
+  due_date?, started_at?, completed_at?, progress_percent)
+  meeting_id nullable — meeting tasks and standalone tasks share this table.
+  Tasks with meeting_id auto-qualify as "director tasks" for composite scoring.
 - task_progress(id, task_id, reported_by, progress_percent, note, reported_at)
 - fulfillments(id, plan_item_id, actual_value?, percentage, note, reported_by,
   reported_at, status[draft|submitted|approved|rejected])

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useMemo } from "react";
-import { Eye, Pencil } from "lucide-react";
+import { Eye, Pencil, CalendarDays } from "lucide-react";
 import { DataTable, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import type { TaskRow } from "@/server/actions/tasks";
@@ -153,6 +153,23 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
           {row.planItemTitle ?? "—"}
         </span>
       ),
+    },
+    {
+      key: "meetingTitle",
+      header: "Хурал",
+      render: (row) =>
+        row.meetingId && row.meetingTitle ? (
+          <Link
+            href={`/meetings/${row.meetingId}`}
+            className="flex items-center gap-1 text-sm text-primary hover:underline underline-offset-2 max-w-[140px] truncate"
+            title={row.meetingTitle}
+          >
+            <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{row.meetingTitle}</span>
+          </Link>
+        ) : (
+          <span className="text-sm text-muted-foreground">—</span>
+        ),
     },
     {
       key: "id",

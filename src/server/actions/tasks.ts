@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, desc, and, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { tasks, taskProgress, users, orgUnits, planItems, plans } from "@/db/schema";
+import { tasks, taskProgress, users, orgUnits, planItems, plans, meetings } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId, requireSession } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
@@ -25,6 +25,8 @@ export type TaskRow = {
   planItemId: string | null;
   parentTaskId: string | null;
   parentTaskTitle: string | null;
+  meetingId: string | null;
+  meetingTitle: string | null;
   title: string;
   description: string | null;
   assignedTo: string;
@@ -191,6 +193,7 @@ export async function getTasks() {
       orgUnitId: tasks.orgUnitId,
       planItemId: tasks.planItemId,
       parentTaskId: tasks.parentTaskId,
+      meetingId: tasks.meetingId,
       title: tasks.title,
       description: tasks.description,
       assignedTo: tasks.assignedTo,
@@ -205,10 +208,12 @@ export async function getTasks() {
       updatedAt: tasks.updatedAt,
       planItemTitle: planItems.title,
       orgUnitName: orgUnits.name,
+      meetingTitle: meetings.title,
     })
     .from(tasks)
     .leftJoin(planItems, eq(tasks.planItemId, planItems.id))
     .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
+    .leftJoin(meetings, eq(tasks.meetingId, meetings.id))
     .where(orgId ? eq(tasks.organizationId, orgId) : undefined)
     .orderBy(desc(tasks.createdAt));
 
@@ -226,7 +231,7 @@ export async function getTasks() {
     ...row,
     parentTaskTitle: null,
     allSubTasksDone: false,
-    assigneeName: userMap[row.assignedTo]?.name ?? null,
+    assigneeName:   userMap[row.assignedTo]?.name ?? null,
     assigneeAvatar: userMap[row.assignedTo]?.avatarUrl ?? null,
     assignedByName: userMap[row.assignedBy]?.name ?? null,
   })) as TaskRow[];
@@ -243,6 +248,7 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
       orgUnitId: tasks.orgUnitId,
       planItemId: tasks.planItemId,
       parentTaskId: tasks.parentTaskId,
+      meetingId: tasks.meetingId,
       title: tasks.title,
       description: tasks.description,
       assignedTo: tasks.assignedTo,
@@ -257,10 +263,12 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
       updatedAt: tasks.updatedAt,
       planItemTitle: planItems.title,
       orgUnitName: orgUnits.name,
+      meetingTitle: meetings.title,
     })
     .from(tasks)
     .leftJoin(planItems, eq(tasks.planItemId, planItems.id))
     .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
+    .leftJoin(meetings, eq(tasks.meetingId, meetings.id))
     .where(eq(tasks.id, id))
     .limit(1);
 
@@ -295,7 +303,7 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
     ...row,
     parentTaskTitle: parentInfo[0]?.title ?? null,
     allSubTasksDone,
-    assigneeName: userMap[row.assignedTo]?.name ?? null,
+    assigneeName:   userMap[row.assignedTo]?.name ?? null,
     assigneeAvatar: userMap[row.assignedTo]?.avatarUrl ?? null,
     assignedByName: userMap[row.assignedBy]?.name ?? null,
   } as TaskRow;

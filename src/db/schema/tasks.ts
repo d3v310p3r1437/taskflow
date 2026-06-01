@@ -13,6 +13,7 @@ import { organizations } from "./organizations";
 import { orgUnits } from "./organizations";
 import { users } from "./users";
 import { planItems } from "./plans";
+import { meetings } from "./meetings";
 
 export const taskPriorityEnum = pgEnum("task_priority", [
   "low",
@@ -41,6 +42,9 @@ export const tasks = pgTable("tasks", {
     onDelete: "set null",
   }),
   parentTaskId: uuid("parent_task_id").references((): AnyPgColumn => tasks.id, {
+    onDelete: "set null",
+  }),
+  meetingId: uuid("meeting_id").references(() => meetings.id, {
     onDelete: "set null",
   }),
   title: varchar("title", { length: 255 }).notNull(),
