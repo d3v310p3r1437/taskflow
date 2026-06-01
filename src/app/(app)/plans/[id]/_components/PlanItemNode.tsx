@@ -10,6 +10,7 @@ import {
   Trash2,
   Target,
   User,
+  Users,
   ClipboardCheck,
   CheckCircle2,
   Clock,
@@ -155,20 +156,38 @@ export function PlanItemNode({
           </span>
         )}
 
-        {/* Owner */}
-        {node.ownerName && (
-          <span className="hidden items-center gap-1 text-xs text-muted-foreground md:flex">
-            {node.ownerAvatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={node.ownerAvatar}
-                alt={node.ownerName}
-                className="h-4 w-4 rounded-full object-cover"
-              />
+        {/* Owner + Collaborators */}
+        {(node.ownerName || node.collaborators.length > 0) && (
+          <span
+            className="hidden items-center gap-1 text-xs text-muted-foreground md:flex"
+            title={
+              node.collaborators.length > 0
+                ? `Хамтран хариуцагч: ${node.collaborators.map((c) => c.name ?? "").join(", ")}`
+                : undefined
+            }
+          >
+            {node.ownerName ? (
+              <>
+                {node.ownerAvatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={node.ownerAvatar}
+                    alt={node.ownerName}
+                    className="h-4 w-4 rounded-full object-cover"
+                  />
+                ) : (
+                  <User className="h-3.5 w-3.5" />
+                )}
+                <span className="max-w-[80px] truncate">{node.ownerName}</span>
+              </>
             ) : (
-              <User className="h-3.5 w-3.5" />
+              <Users className="h-3.5 w-3.5" />
             )}
-            <span className="max-w-[100px] truncate">{node.ownerName}</span>
+            {node.collaborators.length > 0 && (
+              <span className="font-medium text-muted-foreground">
+                +{node.collaborators.length}
+              </span>
+            )}
           </span>
         )}
 

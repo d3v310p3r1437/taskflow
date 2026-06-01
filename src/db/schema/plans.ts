@@ -9,6 +9,7 @@ import {
   numeric,
   date,
   pgEnum,
+  unique,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { orgUnits } from "./organizations";
@@ -87,3 +88,20 @@ export const planItems = pgTable("plan_items", {
     .notNull()
     .defaultNow(),
 });
+
+export const planItemCollaborators = pgTable(
+  "plan_item_collaborators",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planItemId: uuid("plan_item_id")
+      .notNull()
+      .references(() => planItems.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [unique().on(t.planItemId, t.userId)]
+);

@@ -3,13 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, isNull, ne, count } from "drizzle-orm";
 import { db } from "@/db";
-import { plans, planItems, users } from "@/db/schema";
+import { plans, planItems, planItemCollaborators, users } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { planItemCreateSchema, planItemFormSchema } from "@/lib/validators/plan-items";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
 // ── Types ─────────────────────────────────────────────────────
+
+export type CollaboratorInfo = {
+  id: string;
+  name: string | null;
+  avatarUrl: string | null;
+};
 
 export type PlanItemRow = {
   id: string;
@@ -30,6 +36,7 @@ export type PlanItemRow = {
   updatedAt: Date;
   ownerName: string | null;
   ownerAvatar: string | null;
+  collaborators: CollaboratorInfo[];
 };
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -101,39 +108,81 @@ function collectDescendants(allItems: { id: string; parentId: string | null }[],
   return result;
 }
 
+/** Extract and validate collaborator IDs from FormData; filters owner out server-side. */
+function extractCollaboratorIds(formData: FormData, ownerId: string | null): string[] {
+  const raw = formData.getAll("collaboratorIds") as string[];
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return raw
+    .filter((id) => id && uuidRegex.test(id) && id !== ownerId);
+}
+
+/** Save collaborators: delete existing then insert new ones. */
+async function saveCollaborators(planItemId: string, collaboratorIds: string[]) {
+  await db.delete(planItemCollaborators).where(eq(planItemCollaborators.planItemId, planItemId));
+  if (collaboratorIds.length > 0) {
+    await db.insert(planItemCollaborators).values(
+      collaboratorIds.map((userId) => ({ planItemId, userId }))
+    );
+  }
+}
+
 // ── Read ──────────────────────────────────────────────────────
 
 export async function getPlanItems(planId: string): Promise<PlanItemRow[] | null> {
   const ctx = await getPlanScoped(planId);
   if (!ctx) return null;
 
-  const rows = await db
-    .select({
-      id: planItems.id,
-      planId: planItems.planId,
-      parentId: planItems.parentId,
-      title: planItems.title,
-      description: planItems.description,
-      baseline: planItems.baseline,
-      targetDescription: planItems.targetDescription,
-      targetValue: planItems.targetValue,
-      unitOfMeasure: planItems.unitOfMeasure,
-      weight: planItems.weight,
-      orderIndex: planItems.orderIndex,
-      status: planItems.status,
-      ownerId: planItems.ownerId,
-      dueDate: planItems.dueDate,
-      createdAt: planItems.createdAt,
-      updatedAt: planItems.updatedAt,
-      ownerName: users.name,
-      ownerAvatar: users.avatarUrl,
-    })
-    .from(planItems)
-    .leftJoin(users, eq(planItems.ownerId, users.id))
-    .where(eq(planItems.planId, planId))
-    .orderBy(planItems.orderIndex, planItems.createdAt);
+  const [rows, collabRows] = await Promise.all([
+    db
+      .select({
+        id: planItems.id,
+        planId: planItems.planId,
+        parentId: planItems.parentId,
+        title: planItems.title,
+        description: planItems.description,
+        baseline: planItems.baseline,
+        targetDescription: planItems.targetDescription,
+        targetValue: planItems.targetValue,
+        unitOfMeasure: planItems.unitOfMeasure,
+        weight: planItems.weight,
+        orderIndex: planItems.orderIndex,
+        status: planItems.status,
+        ownerId: planItems.ownerId,
+        dueDate: planItems.dueDate,
+        createdAt: planItems.createdAt,
+        updatedAt: planItems.updatedAt,
+        ownerName: users.name,
+        ownerAvatar: users.avatarUrl,
+      })
+      .from(planItems)
+      .leftJoin(users, eq(planItems.ownerId, users.id))
+      .where(eq(planItems.planId, planId))
+      .orderBy(planItems.orderIndex, planItems.createdAt),
 
-  return rows as PlanItemRow[];
+    db
+      .select({
+        planItemId: planItemCollaborators.planItemId,
+        userId: users.id,
+        name: users.name,
+        avatarUrl: users.avatarUrl,
+      })
+      .from(planItemCollaborators)
+      .innerJoin(users, eq(planItemCollaborators.userId, users.id))
+      .innerJoin(planItems, eq(planItemCollaborators.planItemId, planItems.id))
+      .where(eq(planItems.planId, planId)),
+  ]);
+
+  const collabMap = new Map<string, CollaboratorInfo[]>();
+  for (const c of collabRows) {
+    const list = collabMap.get(c.planItemId) ?? [];
+    list.push({ id: c.userId, name: c.name, avatarUrl: c.avatarUrl });
+    collabMap.set(c.planItemId, list);
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    collaborators: collabMap.get(row.id) ?? [],
+  })) as PlanItemRow[];
 }
 
 // ── Create ────────────────────────────────────────────────────
@@ -174,8 +223,6 @@ export async function createPlanItem(
 
     const d = parsed.data;
 
-    // Circular ref check — parentId must not be a descendant of this (new item has no id yet, so skip)
-    // But parentId must exist in the same plan
     if (d.parentId) {
       const [parent] = await db
         .select({ planId: planItems.planId })
@@ -187,7 +234,6 @@ export async function createPlanItem(
       }
     }
 
-    // Weight validation
     if (ctx.plan.usesWeighting) {
       const weightErr = await checkSiblingWeight(planId, d.parentId ?? null, d.weight);
       if (weightErr) {
@@ -213,6 +259,9 @@ export async function createPlanItem(
         dueDate:           d.dueDate ?? null,
       })
       .returning({ id: planItems.id });
+
+    const collaboratorIds = extractCollaboratorIds(formData, d.ownerId ?? null);
+    await saveCollaborators(created.id, collaboratorIds);
 
     revalidatePath(`/plans/${planId}`);
     return { ok: true, data: { id: created.id } };
@@ -271,7 +320,6 @@ export async function updatePlanItem(
     const d = parsed.data;
     const newParentId = d.parentId ?? null;
 
-    // Circular ref check — newParentId must not be self or a descendant
     if (newParentId === id) {
       return { ok: false, error: "Зорилт өөрийгөө эцэс зорилт болгох боломжгүй." };
     }
@@ -286,7 +334,6 @@ export async function updatePlanItem(
       }
     }
 
-    // Weight validation (check new sibling group, excluding current item)
     if (ctx.plan.usesWeighting) {
       const weightErr = await checkSiblingWeight(item.planId, newParentId, d.weight, id);
       if (weightErr) {
@@ -313,6 +360,9 @@ export async function updatePlanItem(
       })
       .where(eq(planItems.id, id));
 
+    const collaboratorIds = extractCollaboratorIds(formData, d.ownerId ?? null);
+    await saveCollaborators(id, collaboratorIds);
+
     revalidatePath(`/plans/${item.planId}`);
     return { ok: true, data: undefined };
   } catch (err: unknown) {
@@ -336,7 +386,6 @@ export async function deletePlanItem(id: string): Promise<ActionResult> {
     const ctx = await getPlanScoped(item.planId);
     if (!ctx) return { ok: false, error: "Зорилт олдсонгүй." };
 
-    // Block if has children
     const [{ childCount }] = await db
       .select({ childCount: count() })
       .from(planItems)
@@ -358,7 +407,7 @@ export async function deletePlanItem(id: string): Promise<ActionResult> {
   }
 }
 
-// ── Get org users for owner select ───────────────────────────
+// ── Get org users for owner/collaborator select ───────────────
 
 export async function getPlanOrgUsers(planId: string): Promise<{ id: string; name: string; avatarUrl: string | null }[] | null> {
   const ctx = await getPlanScoped(planId);

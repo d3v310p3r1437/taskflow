@@ -57,6 +57,13 @@
       "when": 1780289677220,
       "tag": "0007_rainy_wallow",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1780304561734,
+      "tag": "0008_cooing_eternals",
+      "breakpoints": true
     }
   ]
 }

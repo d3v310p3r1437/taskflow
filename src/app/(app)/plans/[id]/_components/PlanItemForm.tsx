@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, FormProvider } from "react-hook-form";
+import { useForm, FormProvider, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Resolver } from "react-hook-form";
 import * as Dialog from "@radix-ui/react-dialog";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, Users } from "lucide-react";
 import { FormField, FormActions, inputClass } from "@/components/shared";
 import { planItemFormSchema, type PlanItemFormValues } from "@/lib/validators/plan-items";
 import { createPlanItem, updatePlanItem, type PlanItemRow } from "@/server/actions/plan-items";
@@ -68,7 +68,6 @@ export function PlanItemForm({
   const isEdit = !!editItem;
   const isClosed = planStatus === "closed";
 
-  // Items selectable as parent: exclude self + descendants (for edit), and the item itself
   const parentOptions = allItems.filter((item) => {
     if (!editItem) return true;
     if (item.id === editItem.id) return false;
@@ -91,10 +90,36 @@ export function PlanItemForm({
       orderIndex:        editItem?.orderIndex ?? 0,
       parentId:          editItem?.parentId ?? presetParentId ?? null,
       ownerId:           editItem?.ownerId ?? null,
+      collaboratorIds:   editItem?.collaborators?.map((c) => c.id) ?? [],
       dueDate:           editItem?.dueDate ?? null,
       status:            editItem?.status ?? "not_started",
     },
   });
+
+  const watchedOwnerId = useWatch({ control: form.control, name: "ownerId" });
+  const watchedCollaboratorIds = useWatch({ control: form.control, name: "collaboratorIds" });
+
+  // Auto-remove owner from collaboratorIds when owner changes
+  useEffect(() => {
+    if (!watchedOwnerId) return;
+    const current = form.getValues("collaboratorIds") ?? [];
+    if (current.includes(watchedOwnerId)) {
+      form.setValue("collaboratorIds", current.filter((id) => id !== watchedOwnerId));
+    }
+  }, [watchedOwnerId, form]);
+
+  // Collaborator options: exclude the currently selected owner
+  const collaboratorOptions = orgUsers.filter((u) => u.id !== watchedOwnerId);
+
+  function toggleCollaborator(userId: string) {
+    const current = form.getValues("collaboratorIds") ?? [];
+    form.setValue(
+      "collaboratorIds",
+      current.includes(userId)
+        ? current.filter((id) => id !== userId)
+        : [...current, userId]
+    );
+  }
 
   function handleOpenChange(v: boolean) {
     if (!v) {
@@ -120,6 +145,10 @@ export function PlanItemForm({
     fd.append("orderIndex", String(values.orderIndex));
     if (values.parentId) fd.append("parentId", values.parentId);
     if (values.ownerId) fd.append("ownerId", values.ownerId);
+    // Collaborators: one entry per ID; server filters out owner
+    for (const id of values.collaboratorIds ?? []) {
+      fd.append("collaboratorIds", id);
+    }
     if (values.dueDate) fd.append("dueDate", values.dueDate);
     fd.append("status", values.status);
 
@@ -285,7 +314,7 @@ export function PlanItemForm({
               </FormField>
 
               {/* Хариуцагч */}
-              <FormField name="ownerId" label="Хариуцагч">
+              <FormField name="ownerId" label="Гол хариуцагч">
                 <select
                   id="ownerId"
                   {...form.register("ownerId")}
@@ -299,7 +328,48 @@ export function PlanItemForm({
                 </select>
               </FormField>
 
-              {/* Дуусах огноо + дараалал + статус */}
+              {/* Хамтран хариуцагч */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-sm font-medium text-foreground">Хамтран хариуцагч</span>
+                  {(watchedCollaboratorIds?.length ?? 0) > 0 && (
+                    <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">
+                      {watchedCollaboratorIds!.length}
+                    </span>
+                  )}
+                </div>
+                {collaboratorOptions.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {orgUsers.length <= 1
+                      ? "Байгууллагад нэмэлт хэрэглэгч байхгүй байна."
+                      : "Гол хариуцагч сонгосноор бусад хэрэглэгчид жагсаална."}
+                  </p>
+                ) : (
+                  <div className="max-h-36 overflow-y-auto rounded-md border border-border bg-muted/20 p-1">
+                    {collaboratorOptions.map((u) => {
+                      const checked = (watchedCollaboratorIds ?? []).includes(u.id);
+                      return (
+                        <label
+                          key={u.id}
+                          className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm transition-colors hover:bg-muted/60 ${isClosed ? "pointer-events-none opacity-60" : ""}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleCollaborator(u.id)}
+                            disabled={isClosed}
+                            className="h-3.5 w-3.5 rounded accent-primary"
+                          />
+                          <span className="flex-1 truncate text-foreground">{u.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Дуусах огноо + дараалал */}
               <div className="grid grid-cols-2 gap-3">
                 <FormField name="dueDate" label="Дуусах огноо">
                   <input

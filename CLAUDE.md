@@ -94,6 +94,9 @@ Planning:
   NOTE: baseline+target_description are the primary goal descriptors (text).
   target_value+unit_of_measure are optional numeric targets. Fulfillment auto-calc
   (actual/target) only applies when target_value is set; otherwise % is manual.
+- plan_item_collaborators(id, plan_item_id[FK→plan_items CASCADE], user_id[FK→users CASCADE], created_at)
+  UNIQUE(plan_item_id, user_id). One primary owner (owner_id) + multiple collaborators per item.
+  owner_id and collaborator user_id are mutually exclusive — server filters owner out on save.
 
 Execution:
 - tasks(id, organization_id, org_unit_id?, plan_item_id?, title, description,

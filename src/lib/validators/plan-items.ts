@@ -29,6 +29,7 @@ export const planItemFormSchema = z.object({
     (v) => (!v || v === "") ? null : v,
     z.string().uuid(m.uuid).nullable()
   ),
+  collaboratorIds: z.array(z.string().uuid(m.uuid)).default([]),
   dueDate: z.preprocess(
     (v) => (!v || v === "") ? null : v,
     z.string().nullable()
