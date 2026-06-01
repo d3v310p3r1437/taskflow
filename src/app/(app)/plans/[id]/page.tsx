@@ -11,6 +11,7 @@ import {
   getFulfillmentsByPlan,
   getPlanCompletion,
 } from "@/server/actions/fulfillments";
+import { getMyEvaluationsByPlan } from "@/server/actions/evaluations";
 import { guard, getMyPermissions, requireSession } from "@/lib/rbac";
 
 interface Props {
@@ -49,7 +50,7 @@ export default async function PlanDetailPage({ params }: Props) {
   const session = await requireSession();
   const currentUserId = session.user.id;
 
-  const [plan, items, orgUsers, perms, fulfillmentsResult, completion] =
+  const [plan, items, orgUsers, perms, fulfillmentsResult, completion, evaluationsResult] =
     await Promise.all([
       guard(getPlanById(id)),
       guard(getPlanItems(id)),
@@ -57,6 +58,7 @@ export default async function PlanDetailPage({ params }: Props) {
       getMyPermissions(),
       getFulfillmentsByPlan(id).catch(() => new Map()),
       getPlanCompletion(id).catch(() => null),
+      getMyEvaluationsByPlan(id).catch(() => new Map()),
     ]);
 
   if (!plan || !items || !orgUsers) notFound();
@@ -66,6 +68,8 @@ export default async function PlanDetailPage({ params }: Props) {
 
   const canFulfill = hasPerm("fulfillments:create") || hasPerm("fulfillments:submit");
   const canApprove = hasPerm("fulfillments:approve");
+  const canEvaluate = hasPerm("evaluations:create") || hasPerm("evaluations:update");
+  const canFinalize = hasPerm("evaluations:finalize");
   const showCompletion =
     plan.status !== "draft" &&
     items.length > 0 &&
@@ -149,15 +153,17 @@ export default async function PlanDetailPage({ params }: Props) {
           canDelete={hasPerm("plan-items:delete")}
           canFulfill={canFulfill}
           canApprove={canApprove}
+          canEvaluate={canEvaluate}
+          canFinalize={canFinalize}
           currentUserId={currentUserId}
           fulfillmentMap={fulfillmentsResult}
+          evaluationMap={evaluationsResult}
         />
       </section>
     </div>
   );
 }
 
-/** Show a hint about weight requirement for activation. */
 function ActivationHint({ items }: { items: { parentId: string | null; weight: string }[] }) {
   const groups: Record<string, number> = {};
   for (const item of items) {

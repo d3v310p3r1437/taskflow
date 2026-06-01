@@ -8,6 +8,7 @@ import { PlanItemNode, type PlanItemTreeNode } from "./PlanItemNode";
 import { PlanItemForm } from "./PlanItemForm";
 import type { PlanItemRow } from "@/server/actions/plan-items";
 import type { FulfillmentRow } from "@/server/actions/fulfillments";
+import type { EvaluationRow } from "@/server/actions/evaluations";
 
 interface OrgUser { id: string; name: string; avatarUrl: string | null }
 
@@ -22,8 +23,11 @@ interface PlanItemTreeProps {
   canDelete: boolean;
   canFulfill: boolean;
   canApprove: boolean;
+  canEvaluate: boolean;
+  canFinalize: boolean;
   currentUserId: string;
   fulfillmentMap: Map<string, FulfillmentRow>;
+  evaluationMap: Map<string, EvaluationRow>;
 }
 
 function buildTree(items: PlanItemRow[], parentId: string | null = null): PlanItemTreeNode[] {
@@ -36,7 +40,8 @@ function buildTree(items: PlanItemRow[], parentId: string | null = null): PlanIt
 export function PlanItemTree({
   items, planId, usesWeighting, planStatus, orgUsers,
   canCreate, canUpdate, canDelete,
-  canFulfill, canApprove, currentUserId, fulfillmentMap,
+  canFulfill, canApprove, canEvaluate, canFinalize,
+  currentUserId, fulfillmentMap, evaluationMap,
 }: PlanItemTreeProps) {
   const [addRootOpen, setAddRootOpen] = useState(false);
   const tree = useMemo(() => buildTree(items), [items]);
@@ -77,14 +82,11 @@ export function PlanItemTree({
 
   return (
     <div className="space-y-3">
-      {/* Weight summary (usesWeighting үед харуул) */}
       {usesWeighting && (
         <WeightSummary items={items} itemTitleMap={itemTitleMap} />
       )}
 
-      {/* Tree */}
       <div className="rounded-lg border border-border bg-card">
-        {/* Toolbar */}
         {!isClosed && canCreate && (
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             <span className="text-xs text-muted-foreground">{items.length} зорилт</span>
@@ -119,14 +121,16 @@ export function PlanItemTree({
               canDelete={canDelete}
               canFulfill={canFulfill}
               canApprove={canApprove}
+              canEvaluate={canEvaluate}
+              canFinalize={canFinalize}
               currentUserId={currentUserId}
               fulfillmentMap={fulfillmentMap}
+              evaluationMap={evaluationMap}
             />
           ))}
         </ul>
       </div>
 
-      {/* Root-level add form */}
       <PlanItemForm
         open={addRootOpen}
         onOpenChange={setAddRootOpen}

@@ -15,11 +15,13 @@ import {
   Clock,
   AlertCircle,
   XCircle,
+  Star,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { StatusBadge, ConfirmDialog } from "@/components/shared";
 import { deletePlanItem, type PlanItemRow } from "@/server/actions/plan-items";
 import type { FulfillmentRow } from "@/server/actions/fulfillments";
+import type { EvaluationRow } from "@/server/actions/evaluations";
 import { PlanItemForm } from "./PlanItemForm";
 import { FulfillmentDialog } from "./FulfillmentDialog";
 
@@ -42,8 +44,11 @@ interface PlanItemNodeProps {
   canDelete: boolean;
   canFulfill: boolean;
   canApprove: boolean;
+  canEvaluate: boolean;
+  canFinalize: boolean;
   currentUserId: string;
   fulfillmentMap: Map<string, FulfillmentRow>;
+  evaluationMap: Map<string, EvaluationRow>;
 }
 
 const ITEM_STATUS_MAP: Record<string, { variant: "neutral" | "info" | "success"; label: string }> = {
@@ -62,7 +67,8 @@ const FULFILLMENT_STATUS_ICON = {
 export function PlanItemNode({
   node, depth, planId, usesWeighting, planStatus,
   allItems, orgUsers, canCreate, canUpdate, canDelete,
-  canFulfill, canApprove, currentUserId, fulfillmentMap,
+  canFulfill, canApprove, canEvaluate, canFinalize,
+  currentUserId, fulfillmentMap, evaluationMap,
 }: PlanItemNodeProps) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(depth < 2);
@@ -77,9 +83,10 @@ export function PlanItemNode({
   const isClosed = planStatus === "closed";
 
   const fulfillment = fulfillmentMap.get(node.id) ?? null;
+  const evaluation = evaluationMap.get(node.id) ?? null;
   const fStatusInfo = fulfillment ? FULFILLMENT_STATUS_ICON[fulfillment.status] : null;
 
-  const showFulfillBtn = planStatus !== "draft" && (canFulfill || canApprove);
+  const showFulfillBtn = planStatus !== "draft" && (canFulfill || canApprove || canEvaluate);
 
   function handleDelete() {
     return new Promise<void>((resolve) => {
@@ -174,6 +181,26 @@ export function PlanItemNode({
           </button>
         )}
 
+        {/* Evaluation badge */}
+        {evaluation && (
+          <button
+            type="button"
+            onClick={() => { setFulfillOpen(true); }}
+            className={cn(
+              "hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-muted",
+              evaluation.status === "final"
+                ? "text-primary"
+                : "text-muted-foreground"
+            )}
+            title={`Үнэлгээ: ${parseFloat(evaluation.score).toFixed(0)}/${parseFloat(evaluation.maxScore).toFixed(0)} (${parseFloat(evaluation.scorePercentage).toFixed(1)}%)`}
+          >
+            <Star className={cn("h-3.5 w-3.5", evaluation.status === "final" && "fill-current")} />
+            <span className="font-medium">
+              {parseFloat(evaluation.score).toFixed(0)}/{parseFloat(evaluation.maxScore).toFixed(0)}
+            </span>
+          </button>
+        )}
+
         {/* Item status */}
         <StatusBadge
           variant={statusInfo.variant}
@@ -191,7 +218,7 @@ export function PlanItemNode({
               type="button"
               onClick={() => setFulfillOpen(true)}
               className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-              title="Биелэлт"
+              title="Биелэлт / Үнэлгээ"
             >
               <ClipboardCheck className="h-3.5 w-3.5" />
             </button>
@@ -252,8 +279,11 @@ export function PlanItemNode({
               canDelete={canDelete}
               canFulfill={canFulfill}
               canApprove={canApprove}
+              canEvaluate={canEvaluate}
+              canFinalize={canFinalize}
               currentUserId={currentUserId}
               fulfillmentMap={fulfillmentMap}
+              evaluationMap={evaluationMap}
             />
           ))}
         </ul>
@@ -269,7 +299,6 @@ export function PlanItemNode({
         confirmLabel="Устгах"
       />
 
-      {/* Add child form */}
       <PlanItemForm
         open={addOpen}
         onOpenChange={setAddOpen}
@@ -281,7 +310,6 @@ export function PlanItemNode({
         orgUsers={orgUsers}
       />
 
-      {/* Edit form */}
       <PlanItemForm
         open={editOpen}
         onOpenChange={setEditOpen}
@@ -293,15 +321,17 @@ export function PlanItemNode({
         orgUsers={orgUsers}
       />
 
-      {/* Fulfillment dialog */}
       {showFulfillBtn && (
         <FulfillmentDialog
           open={fulfillOpen}
           onOpenChange={setFulfillOpen}
           planItem={node}
           fulfillment={fulfillment}
+          evaluation={evaluation}
           currentUserId={currentUserId}
           canApprove={canApprove}
+          canEvaluate={canEvaluate}
+          canFinalize={canFinalize}
           planStatus={planStatus}
         />
       )}
