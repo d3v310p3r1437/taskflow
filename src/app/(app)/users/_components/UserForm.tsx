@@ -15,11 +15,18 @@ import { createUser, updateUser } from "@/server/actions/users";
 // UI-д нэгдсэн схем: initialPassword нь create горимд шаардлагатай
 const uiSchema = userFormSchema.extend({
   initialPassword: z.string().optional(),
+  organizationId: z.string().optional(),
 });
 type UiValues = z.infer<typeof uiSchema>;
 
+interface OrgOption {
+  id: string;
+  name: string;
+}
+
 interface UserData {
   id: string;
+  organizationId: string | null;
   lastName: string;
   firstName: string;
   registerNo: string | null;
@@ -31,9 +38,11 @@ interface UserData {
 
 interface UserFormProps {
   user?: UserData;
+  isSuperAdmin?: boolean;
+  organizations?: OrgOption[];
 }
 
-export function UserForm({ user }: UserFormProps) {
+export function UserForm({ user, isSuperAdmin = false, organizations = [] }: UserFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -48,13 +57,14 @@ export function UserForm({ user }: UserFormProps) {
   const form = useForm<UiValues>({
     resolver: zodResolver(uiSchema),
     defaultValues: {
-      lastName:        user?.lastName  ?? "",
-      firstName:       user?.firstName ?? "",
-      registerNo:      user?.registerNo ?? "",
-      phone:           user?.phone     ?? "",
-      email:           user?.email     ?? "",
-      isActive:        user?.isActive  ?? true,
+      lastName:        user?.lastName        ?? "",
+      firstName:       user?.firstName       ?? "",
+      registerNo:      user?.registerNo      ?? "",
+      phone:           user?.phone           ?? "",
+      email:           user?.email           ?? "",
+      isActive:        user?.isActive        ?? true,
       initialPassword: "",
+      organizationId:  user?.organizationId  ?? "",
     },
   });
 
@@ -83,6 +93,11 @@ export function UserForm({ user }: UserFormProps) {
       form.setError("initialPassword", { message: m.min(8) });
       return;
     }
+    // Client-side org validation for super-admin
+    if (isSuperAdmin && !values.organizationId) {
+      form.setError("organizationId", { message: "Байгууллага сонгоно уу." });
+      return;
+    }
 
     setServerError(null);
     const fd = new FormData();
@@ -93,6 +108,7 @@ export function UserForm({ user }: UserFormProps) {
     fd.append("isActive",   String(values.isActive));
     if (values.phone)            fd.append("phone", values.phone);
     if (values.initialPassword)  fd.append("initialPassword", values.initialPassword);
+    if (isSuperAdmin && values.organizationId) fd.append("organizationId", values.organizationId);
     if (avatarFile)              fd.append("avatar", avatarFile);
     if (removeAvatar)            fd.append("removeAvatar", "true");
 
@@ -158,6 +174,18 @@ export function UserForm({ user }: UserFormProps) {
             onChange={handleAvatarChange}
           />
         </div>
+
+        {/* Organization — super-admin only */}
+        {isSuperAdmin && (
+          <FormField name="organizationId" label="Байгууллага" required>
+            <select id="organizationId" {...form.register("organizationId")} className={inputClass}>
+              <option value="">— Байгууллага сонгох —</option>
+              {organizations.map((org) => (
+                <option key={org.id} value={org.id}>{org.name}</option>
+              ))}
+            </select>
+          </FormField>
+        )}
 
         {/* Name row */}
         <div className="grid grid-cols-2 gap-4">

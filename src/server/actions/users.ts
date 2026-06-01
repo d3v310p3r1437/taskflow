@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "@/db";
-import { users, accounts, userOrgUnits, orgUnits } from "@/db/schema";
+import { users, accounts, userOrgUnits, userRoles, orgUnits, organizations } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { storage } from "@/lib/storage";
 import { userCreateSchema, userUpdateSchema } from "@/lib/validators/users";
@@ -87,8 +87,27 @@ export async function createUser(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requirePermission("users:create");
-    const orgId = await getSessionOrgId();
+    const session = await requirePermission("users:create");
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    let orgId: string;
+    if (superAdmin) {
+      const rawOrgId = ((formData.get("organizationId") as string) ?? "").trim();
+      if (!rawOrgId) {
+        return { ok: false, error: "Байгууллага сонгоно уу.", fieldErrors: { organizationId: "Байгууллага сонгоно уу." } };
+      }
+      const [orgExists] = await db
+        .select({ id: organizations.id })
+        .from(organizations)
+        .where(eq(organizations.id, rawOrgId))
+        .limit(1);
+      if (!orgExists) {
+        return { ok: false, error: "Байгууллага олдсонгүй.", fieldErrors: { organizationId: "Байгууллага олдсонгүй." } };
+      }
+      orgId = rawOrgId;
+    } else {
+      orgId = await getSessionOrgId();
+    }
 
     const rawRegisterNo = (formData.get("registerNo") as string ?? "").toUpperCase();
 
@@ -213,6 +232,41 @@ export async function updateUser(
       }
     }
 
+    // Super-admin: allow changing organizationId (for fixing orphan users)
+    let targetOrgId = current.organizationId;
+    if (superAdmin) {
+      const rawOrgId = ((formData.get("organizationId") as string) ?? "").trim();
+      if (rawOrgId && rawOrgId !== current.organizationId) {
+        const [orgExists] = await db
+          .select({ id: organizations.id })
+          .from(organizations)
+          .where(eq(organizations.id, rawOrgId))
+          .limit(1);
+        if (!orgExists) {
+          return { ok: false, error: "Байгууллага олдсонгүй.", fieldErrors: { organizationId: "Байгууллага олдсонгүй." } };
+        }
+        // Block if user has existing assignments or roles (data integrity)
+        const [hasAssignment] = await db
+          .select({ id: userOrgUnits.id })
+          .from(userOrgUnits)
+          .where(eq(userOrgUnits.userId, id))
+          .limit(1);
+        const [hasRole] = await db
+          .select({ userId: userRoles.userId })
+          .from(userRoles)
+          .where(eq(userRoles.userId, id))
+          .limit(1);
+        if (hasAssignment || hasRole) {
+          return {
+            ok: false,
+            error: "Энэ хэрэглэгч нэгжид томилогдсон эсвэл дүртэй тул байгууллага солих боломжгүй. Эхлээд томилгоо болон дүрийг арилгана уу.",
+            fieldErrors: { organizationId: "Томилгоо/дүрийг эхлээд арилгана уу." },
+          };
+        }
+        targetOrgId = rawOrgId;
+      }
+    }
+
     const rawRegisterNo = (formData.get("registerNo") as string ?? "").toUpperCase();
 
     const raw = {
@@ -249,14 +303,14 @@ export async function updateUser(
       }
     }
 
-    // register_no uniqueness within org (exclude self)
-    if (parsed.data.registerNo !== current.registerNo) {
+    // register_no uniqueness within org (exclude self); use targetOrgId in case org is being changed
+    if (parsed.data.registerNo !== current.registerNo || targetOrgId !== current.organizationId) {
       const [taken] = await db
         .select({ id: users.id })
         .from(users)
         .where(
           and(
-            eq(users.organizationId, current.organizationId),
+            eq(users.organizationId, targetOrgId),
             eq(users.registerNo, parsed.data.registerNo)
           )
         )
@@ -291,6 +345,7 @@ export async function updateUser(
     await db
       .update(users)
       .set({
+        organizationId: targetOrgId,
         lastName: parsed.data.lastName,
         firstName: parsed.data.firstName,
         registerNo: parsed.data.registerNo,

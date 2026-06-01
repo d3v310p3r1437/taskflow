@@ -1,7 +1,13 @@
 import { PageHeader } from "@/components/shared";
+import { requireSession, isSuperAdmin } from "@/lib/rbac";
+import { getOrganizationsLight } from "@/server/actions/organizations";
 import { UserForm } from "../_components/UserForm";
 
-export default function NewUserPage() {
+export default async function NewUserPage() {
+  const session = await requireSession();
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const organizations = superAdmin ? await getOrganizationsLight() : [];
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -11,7 +17,7 @@ export default function NewUserPage() {
           { label: "Нэмэх" },
         ]}
       />
-      <UserForm />
+      <UserForm isSuperAdmin={superAdmin} organizations={organizations} />
     </div>
   );
 }
