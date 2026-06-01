@@ -17,6 +17,7 @@ import {
   getSessionOrgId,
 } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
+import { notify } from "@/lib/notify";
 import { fulfillmentFormSchema, rejectFulfillmentSchema } from "@/lib/validators/fulfillments";
 import { computePlanCompletion } from "@/lib/fulfillment-utils";
 import { zodFieldErrors } from "./types";
@@ -441,6 +442,7 @@ export async function approveFulfillment(id: string): Promise<ActionResult> {
         id: fulfillments.id,
         planItemId: fulfillments.planItemId,
         organizationId: fulfillments.organizationId,
+        reportedBy: fulfillments.reportedBy,
         status: fulfillments.status,
       })
       .from(fulfillments)
@@ -486,6 +488,17 @@ export async function approveFulfillment(id: string): Promise<ActionResult> {
       .from(planItems)
       .where(eq(planItems.id, row.planItemId))
       .limit(1);
+
+    await notify({
+      organizationId: row.organizationId,
+      userId:         row.reportedBy,
+      actorId:        session.user.id,
+      type:           "fulfillment_approved",
+      title:          "Биелэлт баталгаажлаа",
+      body:           "Таны илгээсэн биелэлт баталгаажлаа.",
+      link:           planRow ? `/plans/${planRow.planId}` : undefined,
+    });
+
     if (planRow) revalidatePath(`/plans/${planRow.planId}`);
 
     return { ok: true, data: undefined };
@@ -523,6 +536,7 @@ export async function rejectFulfillment(
         id: fulfillments.id,
         planItemId: fulfillments.planItemId,
         organizationId: fulfillments.organizationId,
+        reportedBy: fulfillments.reportedBy,
         status: fulfillments.status,
       })
       .from(fulfillments)
@@ -565,6 +579,17 @@ export async function rejectFulfillment(
       .from(planItems)
       .where(eq(planItems.id, row.planItemId))
       .limit(1);
+
+    await notify({
+      organizationId: row.organizationId,
+      userId:         row.reportedBy,
+      actorId:        session.user.id,
+      type:           "fulfillment_rejected",
+      title:          "Биелэлт буцаагдлаа",
+      body:           `Таны биелэлт буцаагдлаа. Шалтгаан: ${rejectionNote}`,
+      link:           planRow ? `/plans/${planRow.planId}` : undefined,
+    });
+
     if (planRow) revalidatePath(`/plans/${planRow.planId}`);
 
     return { ok: true, data: undefined };

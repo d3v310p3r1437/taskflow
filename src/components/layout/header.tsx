@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { signOut, useSession } from "@/lib/auth/client";
 import { LogOut, User } from "lucide-react";
 
@@ -24,6 +25,7 @@ export function Header() {
     <header className="flex h-16 items-center justify-between border-b border-border bg-card px-6">
       <div />
       <div className="flex items-center gap-3">
+        <NotificationBell />
         <ThemeToggle />
         {session?.user && (
           <div className="flex items-center gap-2">

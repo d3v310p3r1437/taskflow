@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { tasks, taskProgress, users, orgUnits, planItems, plans } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId, requireSession } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
+import { notify } from "@/lib/notify";
 import {
   taskCreateSchema,
   taskUpdateSchema,
@@ -344,6 +345,16 @@ export async function createTask(
       entityType:     "task",
       entityId:       created.id,
       metadata:       { title: d.title, assignedTo: d.assignedTo },
+    });
+
+    await notify({
+      organizationId: d.organizationId,
+      userId:         d.assignedTo,
+      actorId:        session.user.id,
+      type:           "task_assigned",
+      title:          "Шинэ даалгавар хуваарилагдлаа",
+      body:           `«${d.title}» даалгавар танд хуваарилагдлаа.`,
+      link:           `/tasks/${created.id}`,
     });
 
     revalidatePath("/tasks");

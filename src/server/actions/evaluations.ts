@@ -11,6 +11,7 @@ import {
   getSessionOrgId,
 } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
+import { notify } from "@/lib/notify";
 import { evaluationFormSchema } from "@/lib/validators/evaluations";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -273,10 +274,23 @@ export async function upsertEvaluation(
 
     if (targetType === "plan_item") {
       const [planRow] = await db
-        .select({ planId: planItems.planId })
+        .select({ planId: planItems.planId, ownerId: planItems.ownerId })
         .from(planItems)
         .where(eq(planItems.id, targetId))
         .limit(1);
+
+      if (evaluationType === "manager" && planRow?.ownerId) {
+        await notify({
+          organizationId,
+          userId:  planRow.ownerId,
+          actorId: session.user.id,
+          type:    "evaluation_received",
+          title:   "Менежерийн үнэлгээ ирлээ",
+          body:    "Таны зорилтад менежерийн үнэлгээ өгөгдлөө.",
+          link:    planRow ? `/plans/${planRow.planId}` : undefined,
+        });
+      }
+
       if (planRow) revalidatePath(`/plans/${planRow.planId}`);
     }
 

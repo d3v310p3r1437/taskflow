@@ -1,0 +1,163 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Bell } from "lucide-react";
+import { timeAgo } from "@/lib/format-time";
+import {
+  getMyNotifications,
+  getUnreadCount,
+  markAllAsRead,
+  markAsRead,
+  type NotificationRow,
+} from "@/server/actions/notifications";
+
+const TYPE_ICON: Record<string, string> = {
+  task_assigned:        "📋",
+  fulfillment_approved: "✅",
+  fulfillment_rejected: "❌",
+  evaluation_received:  "⭐",
+};
+
+export function NotificationBell() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [count, setCount] = useState(0);
+  const [items, setItems] = useState<NotificationRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const refreshCount = useCallback(async () => {
+    try {
+      const n = await getUnreadCount();
+      setCount(n);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    refreshCount();
+    const id = setInterval(refreshCount, 60_000);
+    return () => clearInterval(id);
+  }, [refreshCount]);
+
+  // Close on outside click
+  useEffect(() => {
+    function handler(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  async function handleOpen() {
+    if (open) { setOpen(false); return; }
+    setOpen(true);
+    setLoading(true);
+    try {
+      const rows = await getMyNotifications(20);
+      setItems(rows);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleMarkOne(id: string, link: string | null) {
+    await markAsRead(id);
+    setItems((prev) => prev.map((n) => n.id === id ? { ...n, isRead: true } : n));
+    setCount((c) => Math.max(0, c - 1));
+    setOpen(false);
+    if (link) router.push(link);
+  }
+
+  async function handleMarkAll() {
+    await markAllAsRead();
+    setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setCount(0);
+  }
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={handleOpen}
+        className="relative flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        aria-label="Мэдэгдэл"
+      >
+        <Bell className="h-4 w-4" />
+        {count > 0 && (
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-accent-foreground">
+            {count > 99 ? "99+" : count}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-11 z-50 w-80 rounded-lg border border-border bg-card shadow-lg">
+          {/* Header */}
+          <div className="flex items-center justify-between border-b border-border px-4 py-3">
+            <span className="text-sm font-semibold text-foreground">Мэдэгдэл</span>
+            <div className="flex items-center gap-2">
+              {count > 0 && (
+                <button
+                  onClick={handleMarkAll}
+                  className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Бүгдийг уншсан болгох
+                </button>
+              )}
+              <button
+                onClick={() => { setOpen(false); router.push("/notifications"); }}
+                className="text-xs text-accent hover:underline"
+              >
+                Бүгдийг харах
+              </button>
+            </div>
+          </div>
+
+          {/* List */}
+          <div className="max-h-96 overflow-y-auto">
+            {loading ? (
+              <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+                Уншиж байна...
+              </div>
+            ) : items.length === 0 ? (
+              <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+                Мэдэгдэл байхгүй
+              </div>
+            ) : (
+              items.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => handleMarkOne(item.id, item.link)}
+                  className={[
+                    "w-full text-left px-4 py-3 border-b border-border last:border-0 transition-colors hover:bg-muted",
+                    !item.isRead ? "bg-accent/5" : "",
+                  ].join(" ")}
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="mt-0.5 text-sm leading-none">
+                      {TYPE_ICON[item.type] ?? "🔔"}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className={["text-sm leading-snug", !item.isRead ? "font-semibold text-foreground" : "text-foreground"].join(" ")}>
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{item.body}</p>
+                      <p className="mt-1 text-[10px] text-muted-foreground/70">
+                        {timeAgo(new Date(item.createdAt))}
+                      </p>
+                    </div>
+                    {!item.isRead && (
+                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />
+                    )}
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
