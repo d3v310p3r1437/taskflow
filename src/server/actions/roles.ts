@@ -293,11 +293,30 @@ export async function setRolePermissions(
       }
     }
 
+    // Enforce :list dependency: any non-:list permission requires its resource's :list
+    const allPerms = await db
+      .select({ id: permissions.id, key: permissions.key })
+      .from(permissions);
+    const idToKey = new Map(allPerms.map((p) => [p.id, p.key]));
+    const keyToId = new Map(allPerms.map((p) => [p.key, p.id]));
+
+    const finalIds = new Set(parsed.data.permissionIds);
+    for (const pid of parsed.data.permissionIds) {
+      const key = idToKey.get(pid);
+      if (!key) continue;
+      const prefix = key.split(":")[0];
+      if (!prefix || key === `${prefix}:list`) continue;
+      const listId = keyToId.get(`${prefix}:list`);
+      if (listId) finalIds.add(listId);
+    }
+
+    const idsToInsert = Array.from(finalIds);
+
     await db.transaction(async (tx) => {
       await tx.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
-      if (parsed.data.permissionIds.length > 0) {
+      if (idsToInsert.length > 0) {
         await tx.insert(rolePermissions).values(
-          parsed.data.permissionIds.map((permissionId) => ({ roleId, permissionId }))
+          idsToInsert.map((permissionId) => ({ roleId, permissionId }))
         );
       }
     });

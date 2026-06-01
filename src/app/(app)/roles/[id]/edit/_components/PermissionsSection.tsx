@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Loader2, ShieldCheck, Lock } from "lucide-react";
 import { setRolePermissions } from "@/server/actions/roles";
 
 type PermissionItem = {
@@ -18,13 +18,16 @@ interface Props {
   readOnly?: boolean;
 }
 
-// Group permissions by resource prefix (e.g. "organizations" from "organizations:list")
 const GROUP_LABELS: Record<string, string> = {
   organizations: "Байгууллага",
   units:         "Нэгжийн бүтэц",
   "unit-types":  "Нэгжийн төрөл",
   users:         "Хэрэглэгчид",
   roles:         "Дүрүүд",
+  plans:         "Төлөвлөгөө",
+  "plan-items":  "Зорилтууд",
+  tasks:         "Даалгавар",
+  fulfillments:  "Биелэлт",
 };
 
 function groupPermissions(perms: PermissionItem[]) {
@@ -35,6 +38,33 @@ function groupPermissions(perms: PermissionItem[]) {
     groups.get(prefix)!.push(perm);
   }
   return groups;
+}
+
+/**
+ * For each resource group that has a :list permission, if any non-:list
+ * permission in that group is selected, force :list to be checked and locked.
+ */
+function enforceListDeps(
+  selected: Set<string>,
+  allPermissions: PermissionItem[]
+): { enforcedSelected: Set<string>; forcedListIds: Set<string> } {
+  const groups = groupPermissions(allPermissions);
+  const forcedListIds = new Set<string>();
+  const enforcedSelected = new Set(selected);
+
+  for (const [prefix, perms] of groups) {
+    const listPerm = perms.find((p) => p.key === `${prefix}:list`);
+    if (!listPerm) continue;
+    const hasNonListSelected = perms
+      .filter((p) => p.key !== `${prefix}:list`)
+      .some((p) => selected.has(p.id));
+    if (hasNonListSelected) {
+      enforcedSelected.add(listPerm.id);
+      forcedListIds.add(listPerm.id);
+    }
+  }
+
+  return { enforcedSelected, forcedListIds };
 }
 
 export function PermissionsSection({
@@ -52,6 +82,7 @@ export function PermissionsSection({
   const [saved, setSaved] = useState(false);
 
   const groups = groupPermissions(allPermissions);
+  const { enforcedSelected, forcedListIds } = enforceListDeps(selected, allPermissions);
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -79,7 +110,7 @@ export function PermissionsSection({
     setError("");
     setSaved(false);
     startTransition(async () => {
-      const result = await setRolePermissions(roleId, Array.from(selected));
+      const result = await setRolePermissions(roleId, Array.from(enforcedSelected));
       if (!result.ok) {
         setError(result.error);
       } else {
@@ -128,12 +159,11 @@ export function PermissionsSection({
       <div className="space-y-6">
         {[...groups.entries()].map(([prefix, perms]) => {
           const label = GROUP_LABELS[prefix] ?? prefix;
-          const allChecked = perms.every((p) => selected.has(p.id));
-          const someChecked = perms.some((p) => selected.has(p.id));
+          const allChecked = perms.every((p) => enforcedSelected.has(p.id));
+          const someChecked = perms.some((p) => enforcedSelected.has(p.id));
 
           return (
             <div key={prefix}>
-              {/* Group header with select-all */}
               <label className="mb-2 flex cursor-pointer items-center gap-2 text-sm font-semibold text-foreground">
                 <input
                   type="checkbox"
@@ -148,30 +178,39 @@ export function PermissionsSection({
                 {label}
               </label>
 
-              {/* Permission checkboxes */}
               <div className="ml-6 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {perms.map((perm) => (
-                  <label
-                    key={perm.id}
-                    className="flex cursor-pointer items-start gap-2 rounded-md p-2 text-sm hover:bg-muted/50"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected.has(perm.id)}
-                      disabled={readOnly}
-                      onChange={() => !readOnly && toggle(perm.id)}
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary disabled:opacity-60"
-                    />
-                    <span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {perm.key}
+                {perms.map((perm) => {
+                  const isForced = forcedListIds.has(perm.id);
+                  const isDisabled = readOnly || isForced;
+                  return (
+                    <label
+                      key={perm.id}
+                      className={`flex items-start gap-2 rounded-md p-2 text-sm hover:bg-muted/50 ${isDisabled ? "cursor-not-allowed" : "cursor-pointer"}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={enforcedSelected.has(perm.id)}
+                        disabled={isDisabled}
+                        onChange={() => !isDisabled && toggle(perm.id)}
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary disabled:opacity-60"
+                      />
+                      <span>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {perm.key}
+                        </span>
+                        {perm.description && (
+                          <span className="ml-2 text-foreground">{perm.description}</span>
+                        )}
+                        {isForced && (
+                          <span className="ml-2 inline-flex items-center gap-0.5 text-xs text-muted-foreground">
+                            <Lock className="h-3 w-3" />
+                            Шаардлагатай
+                          </span>
+                        )}
                       </span>
-                      {perm.description && (
-                        <span className="ml-2 text-foreground">{perm.description}</span>
-                      )}
-                    </span>
-                  </label>
-                ))}
+                    </label>
+                  );
+                })}
               </div>
             </div>
           );
