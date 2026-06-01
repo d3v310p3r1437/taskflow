@@ -30,7 +30,7 @@ const navItems = [
   { href: "/plans",         label: "Төлөвлөгөөнүүд", icon: ClipboardList,  permission: "plans:list" },
   { href: "/tasks",         label: "Даалгаврууд",    icon: CheckSquare,    permission: "tasks:list" },
   { href: "/reports",       label: "Тайлан",         icon: FileBarChart2,  permission: "reports:view" },
-  { href: "/settings",      label: "Тохиргоо",       icon: Settings },
+  { href: "/settings",      label: "Тохиргоо",       icon: Settings,       permission: "evaluation-config:read" },
 ];
 
 export function Sidebar() {

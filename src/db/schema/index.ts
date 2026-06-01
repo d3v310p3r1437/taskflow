@@ -5,5 +5,6 @@ export * from "./plans";
 export * from "./tasks";
 export * from "./fulfillments";
 export * from "./evaluations";
+export * from "./evaluation-config";
 export * from "./audit";
 export * from "./notifications";

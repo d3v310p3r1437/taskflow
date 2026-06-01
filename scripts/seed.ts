@@ -23,6 +23,8 @@ async function seed() {
   await db.delete(schema.fulfillments);
   await db.delete(schema.planItems);
   await db.delete(schema.plans);
+  await db.delete(schema.gradeScale);
+  await db.delete(schema.evaluationCriteria);
   await db.delete(schema.users);
   await db.delete(schema.roles);
   await db.delete(schema.permissions);
@@ -108,6 +110,9 @@ async function seed() {
     { key: "evaluations:create",   description: "Үнэлгээ өгөх" },
     { key: "evaluations:update",   description: "Үнэлгээ засах" },
     { key: "evaluations:finalize", description: "Үнэлгээг дүгнэлт болгох/дахин нээх" },
+    // Evaluation config
+    { key: "evaluation-config:read",   description: "Үнэлгээний тохиргоо харах" },
+    { key: "evaluation-config:update", description: "Үнэлгээний тохиргоо засах" },
     // Reports
     { key: "reports:view",         description: "Тайлан харах" },
     { key: "reports:export",       description: "Тайлан экспорт хийх" },
@@ -155,6 +160,7 @@ async function seed() {
     "fulfillments:list", "fulfillments:create", "fulfillments:update",
     "fulfillments:submit", "fulfillments:approve",
     "evaluations:list", "evaluations:create", "evaluations:update", "evaluations:finalize",
+    "evaluation-config:read", "evaluation-config:update",
     "reports:view", "reports:export",
   ];
   await db.insert(schema.rolePermissions).values(
@@ -197,7 +203,34 @@ async function seed() {
   });
   console.log("✅ Super-admin роль зааглагдлаа.");
 
-  // ── 9. Demo org units (hierarchical) ─────────────────────
+  // ── 9. Evaluation config (criteria + grade scale) ────────
+  await db.insert(schema.evaluationCriteria).values([
+    {
+      organizationId: org.id,
+      key: "plan_fulfillment",
+      label: "Төлөвлөгөөний биелэлт",
+      weight: "70",
+      orderIndex: 0,
+    },
+    {
+      organizationId: org.id,
+      key: "director_tasks",
+      label: "Захирлын үүргийн биелэлт",
+      weight: "30",
+      orderIndex: 1,
+    },
+  ]);
+
+  await db.insert(schema.gradeScale).values([
+    { organizationId: org.id, grade: "A", minScore: "90", maxScore: "100", label: "Маш сайн",  orderIndex: 0 },
+    { organizationId: org.id, grade: "B", minScore: "80", maxScore: "89",  label: "Сайн",      orderIndex: 1 },
+    { organizationId: org.id, grade: "C", minScore: "70", maxScore: "79",  label: "Дунд",      orderIndex: 2 },
+    { organizationId: org.id, grade: "D", minScore: "60", maxScore: "69",  label: "Хангалттай", orderIndex: 3 },
+    { organizationId: org.id, grade: "F", minScore: "0",  maxScore: "59",  label: "Хангалтгүй", orderIndex: 4 },
+  ]);
+  console.log("✅ Анхдагч үнэлгээний тохиргоо үүслээ.");
+
+  // ── 10. Demo org units (hierarchical) ─────────────────────
   const [branch] = await db
     .insert(schema.orgUnits)
     .values({

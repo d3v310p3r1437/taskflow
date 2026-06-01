@@ -71,6 +71,13 @@
       "when": 1780307767251,
       "tag": "0009_tense_thunderbolts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1780310325293,
+      "tag": "0010_normal_talisman",
+      "breakpoints": true
     }
   ]
 }
