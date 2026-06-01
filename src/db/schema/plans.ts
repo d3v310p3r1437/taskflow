@@ -69,6 +69,8 @@ export const planItems = pgTable("plan_items", {
   parentId: uuid("parent_id"),
   title: varchar("title", { length: 255 }).notNull(),
   description: text("description"),
+  baseline: text("baseline"),
+  targetDescription: text("target_description"),
   targetValue: numeric("target_value", { precision: 15, scale: 4 }),
   unitOfMeasure: varchar("unit_of_measure", { length: 50 }),
   weight: numeric("weight", { precision: 5, scale: 2 }).notNull().default("0"),

@@ -17,6 +17,8 @@ export type PlanItemRow = {
   parentId: string | null;
   title: string;
   description: string | null;
+  baseline: string | null;
+  targetDescription: string | null;
   targetValue: string | null;
   unitOfMeasure: string | null;
   weight: string;
@@ -112,6 +114,8 @@ export async function getPlanItems(planId: string): Promise<PlanItemRow[] | null
       parentId: planItems.parentId,
       title: planItems.title,
       description: planItems.description,
+      baseline: planItems.baseline,
+      targetDescription: planItems.targetDescription,
       targetValue: planItems.targetValue,
       unitOfMeasure: planItems.unitOfMeasure,
       weight: planItems.weight,
@@ -145,16 +149,18 @@ export async function createPlanItem(
 
     const raw = {
       planId,
-      title:         formData.get("title") as string,
-      description:   (formData.get("description") as string) || undefined,
-      targetValue:   formData.get("targetValue") || null,
-      unitOfMeasure: (formData.get("unitOfMeasure") as string) || undefined,
-      weight:        formData.get("weight") ?? 0,
-      orderIndex:    formData.get("orderIndex") ?? 0,
-      parentId:      formData.get("parentId") || null,
-      ownerId:       formData.get("ownerId") || null,
-      dueDate:       formData.get("dueDate") || null,
-      status:        (formData.get("status") as string) || "not_started",
+      title:             formData.get("title") as string,
+      description:       (formData.get("description") as string) || undefined,
+      baseline:          (formData.get("baseline") as string) || undefined,
+      targetDescription: (formData.get("targetDescription") as string) || undefined,
+      targetValue:       formData.get("targetValue") || null,
+      unitOfMeasure:     (formData.get("unitOfMeasure") as string) || undefined,
+      weight:            formData.get("weight") ?? 0,
+      orderIndex:        formData.get("orderIndex") ?? 0,
+      parentId:          formData.get("parentId") || null,
+      ownerId:           formData.get("ownerId") || null,
+      dueDate:           formData.get("dueDate") || null,
+      status:            (formData.get("status") as string) || "not_started",
     };
 
     const parsed = planItemCreateSchema.safeParse(raw);
@@ -193,16 +199,18 @@ export async function createPlanItem(
       .insert(planItems)
       .values({
         planId,
-        parentId:      d.parentId ?? null,
-        title:         d.title,
-        description:   d.description || null,
-        targetValue:   d.targetValue !== null ? String(d.targetValue) : null,
-        unitOfMeasure: d.unitOfMeasure || null,
-        weight:        String(d.weight),
-        orderIndex:    d.orderIndex,
-        status:        d.status,
-        ownerId:       d.ownerId ?? null,
-        dueDate:       d.dueDate ?? null,
+        parentId:          d.parentId ?? null,
+        title:             d.title,
+        description:       d.description || null,
+        baseline:          d.baseline || null,
+        targetDescription: d.targetDescription || null,
+        targetValue:       d.targetValue !== null ? String(d.targetValue) : null,
+        unitOfMeasure:     d.unitOfMeasure || null,
+        weight:            String(d.weight),
+        orderIndex:        d.orderIndex,
+        status:            d.status,
+        ownerId:           d.ownerId ?? null,
+        dueDate:           d.dueDate ?? null,
       })
       .returning({ id: planItems.id });
 
@@ -237,16 +245,18 @@ export async function updatePlanItem(
     if (!ctx) return { ok: false, error: "Зорилт олдсонгүй." };
 
     const raw = {
-      title:         formData.get("title") as string,
-      description:   (formData.get("description") as string) || undefined,
-      targetValue:   formData.get("targetValue") || null,
-      unitOfMeasure: (formData.get("unitOfMeasure") as string) || undefined,
-      weight:        formData.get("weight") ?? 0,
-      orderIndex:    formData.get("orderIndex") ?? 0,
-      parentId:      formData.get("parentId") || null,
-      ownerId:       formData.get("ownerId") || null,
-      dueDate:       formData.get("dueDate") || null,
-      status:        (formData.get("status") as string) || "not_started",
+      title:             formData.get("title") as string,
+      description:       (formData.get("description") as string) || undefined,
+      baseline:          (formData.get("baseline") as string) || undefined,
+      targetDescription: (formData.get("targetDescription") as string) || undefined,
+      targetValue:       formData.get("targetValue") || null,
+      unitOfMeasure:     (formData.get("unitOfMeasure") as string) || undefined,
+      weight:            formData.get("weight") ?? 0,
+      orderIndex:        formData.get("orderIndex") ?? 0,
+      parentId:          formData.get("parentId") || null,
+      ownerId:           formData.get("ownerId") || null,
+      dueDate:           formData.get("dueDate") || null,
+      status:            (formData.get("status") as string) || "not_started",
     };
 
     const parsed = planItemFormSchema.safeParse(raw);
@@ -287,17 +297,19 @@ export async function updatePlanItem(
     await db
       .update(planItems)
       .set({
-        parentId:      newParentId,
-        title:         d.title,
-        description:   d.description || null,
-        targetValue:   d.targetValue !== null ? String(d.targetValue) : null,
-        unitOfMeasure: d.unitOfMeasure || null,
-        weight:        String(d.weight),
-        orderIndex:    d.orderIndex,
-        status:        d.status,
-        ownerId:       d.ownerId ?? null,
-        dueDate:       d.dueDate ?? null,
-        updatedAt:     new Date(),
+        parentId:          newParentId,
+        title:             d.title,
+        description:       d.description || null,
+        baseline:          d.baseline || null,
+        targetDescription: d.targetDescription || null,
+        targetValue:       d.targetValue !== null ? String(d.targetValue) : null,
+        unitOfMeasure:     d.unitOfMeasure || null,
+        weight:            String(d.weight),
+        orderIndex:        d.orderIndex,
+        status:            d.status,
+        ownerId:           d.ownerId ?? null,
+        dueDate:           d.dueDate ?? null,
+        updatedAt:         new Date(),
       })
       .where(eq(planItems.id, id));
 

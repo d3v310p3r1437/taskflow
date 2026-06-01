@@ -123,8 +123,21 @@ export function PlanItemNode({
 
         <Target className="h-4 w-4 shrink-0 text-muted-foreground" />
 
-        {/* Title */}
-        <span className="flex-1 font-medium text-foreground truncate">{node.title}</span>
+        {/* Title + baseline→target preview */}
+        <span className="flex-1 min-w-0">
+          <span className="block font-medium text-foreground truncate">{node.title}</span>
+          {(node.baseline || node.targetDescription) && (
+            <span className="block truncate text-xs text-muted-foreground">
+              {node.baseline
+                ? `${node.baseline.slice(0, 40)}${node.baseline.length > 40 ? "…" : ""}`
+                : "—"}
+              {" → "}
+              {node.targetDescription
+                ? `${node.targetDescription.slice(0, 40)}${node.targetDescription.length > 40 ? "…" : ""}`
+                : "—"}
+            </span>
+          )}
+        </span>
 
         {/* Target value */}
         {node.targetValue && (

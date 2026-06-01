@@ -345,6 +345,16 @@ export function FulfillmentDialog({
           <Dialog.Title className="text-base font-semibold text-foreground pr-6 leading-snug">
             {planItem.title}
           </Dialog.Title>
+          {(planItem.baseline || planItem.targetDescription) && (
+            <div className="mt-2 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground space-y-0.5">
+              {planItem.baseline && (
+                <p><span className="font-medium text-foreground">Суурь:</span> {planItem.baseline}</p>
+              )}
+              {planItem.targetDescription && (
+                <p><span className="font-medium text-foreground">Зорилт:</span> {planItem.targetDescription}</p>
+              )}
+            </div>
+          )}
 
           {/* Tab switcher */}
           <div className="mt-4 flex gap-1 rounded-lg bg-muted p-1">

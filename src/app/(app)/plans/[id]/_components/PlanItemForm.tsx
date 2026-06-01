@@ -79,18 +79,20 @@ export function PlanItemForm({
   const form = useForm<PlanItemFormValues>({
     resolver: zodResolver(planItemFormSchema) as Resolver<PlanItemFormValues>,
     defaultValues: {
-      title:         editItem?.title ?? "",
-      description:   editItem?.description ?? "",
-      targetValue:   editItem?.targetValue !== null && editItem?.targetValue !== undefined
-                       ? parseFloat(editItem.targetValue)
-                       : null,
-      unitOfMeasure: editItem?.unitOfMeasure ?? "",
-      weight:        editItem ? parseFloat(editItem.weight ?? "0") : 0,
-      orderIndex:    editItem?.orderIndex ?? 0,
-      parentId:      editItem?.parentId ?? presetParentId ?? null,
-      ownerId:       editItem?.ownerId ?? null,
-      dueDate:       editItem?.dueDate ?? null,
-      status:        editItem?.status ?? "not_started",
+      title:             editItem?.title ?? "",
+      description:       editItem?.description ?? "",
+      baseline:          editItem?.baseline ?? "",
+      targetDescription: editItem?.targetDescription ?? "",
+      targetValue:       editItem?.targetValue !== null && editItem?.targetValue !== undefined
+                           ? parseFloat(editItem.targetValue)
+                           : null,
+      unitOfMeasure:     editItem?.unitOfMeasure ?? "",
+      weight:            editItem ? parseFloat(editItem.weight ?? "0") : 0,
+      orderIndex:        editItem?.orderIndex ?? 0,
+      parentId:          editItem?.parentId ?? presetParentId ?? null,
+      ownerId:           editItem?.ownerId ?? null,
+      dueDate:           editItem?.dueDate ?? null,
+      status:            editItem?.status ?? "not_started",
     },
   });
 
@@ -109,6 +111,8 @@ export function PlanItemForm({
     const fd = new FormData();
     fd.append("title", values.title);
     if (values.description) fd.append("description", values.description);
+    if (values.baseline) fd.append("baseline", values.baseline);
+    if (values.targetDescription) fd.append("targetDescription", values.targetDescription);
     if (values.targetValue !== null && values.targetValue !== undefined)
       fd.append("targetValue", String(values.targetValue));
     if (values.unitOfMeasure) fd.append("unitOfMeasure", values.unitOfMeasure);
@@ -185,29 +189,61 @@ export function PlanItemForm({
                 />
               </FormField>
 
-              {/* Зорилтын утга + хэмжих нэгж */}
-              <div className="grid grid-cols-2 gap-3">
-                <FormField name="targetValue" label="Зорилтын утга">
-                  <input
-                    id="targetValue"
-                    type="number"
-                    step="any"
-                    min="0"
-                    {...form.register("targetValue")}
-                    placeholder="Жишээ: 100"
+              {/* Суурь түвшин + Зорилтот үр дүн */}
+              <div className="rounded-md border border-border bg-muted/30 p-3 space-y-3">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  Зорилтын тайлбар
+                </p>
+                <FormField name="baseline" label="Суурь түвшин (одоогийн байдал)">
+                  <textarea
+                    id="baseline"
+                    {...form.register("baseline")}
+                    placeholder="Жишээ: Одоогоор системгүй, гараар хийгддэг..."
+                    rows={2}
                     className={inputClass}
                     disabled={isClosed}
                   />
                 </FormField>
-                <FormField name="unitOfMeasure" label="Хэмжих нэгж">
-                  <input
-                    id="unitOfMeasure"
-                    {...form.register("unitOfMeasure")}
-                    placeholder="Жишээ: хувь, тоо, төгрөг"
+                <FormField name="targetDescription" label="Зорилтот үр дүн">
+                  <textarea
+                    id="targetDescription"
+                    {...form.register("targetDescription")}
+                    placeholder="Жишээ: Систем нэвтэрч, автомат тайлан гарч байна..."
+                    rows={2}
                     className={inputClass}
                     disabled={isClosed}
                   />
                 </FormField>
+              </div>
+
+              {/* Тоон зорилт (нэмэлт) */}
+              <div className="rounded-md border border-border bg-muted/30 p-3 space-y-3">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  Тоон зорилт <span className="normal-case font-normal">(нэмэлт)</span>
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <FormField name="targetValue" label="Зорилтын утга">
+                    <input
+                      id="targetValue"
+                      type="number"
+                      step="any"
+                      min="0"
+                      {...form.register("targetValue")}
+                      placeholder="Жишээ: 100"
+                      className={inputClass}
+                      disabled={isClosed}
+                    />
+                  </FormField>
+                  <FormField name="unitOfMeasure" label="Хэмжих нэгж">
+                    <input
+                      id="unitOfMeasure"
+                      {...form.register("unitOfMeasure")}
+                      placeholder="хувь, тоо, төгрөг..."
+                      className={inputClass}
+                      disabled={isClosed}
+                    />
+                  </FormField>
+                </div>
               </div>
 
               {/* Жин (usesWeighting үед харуул) */}

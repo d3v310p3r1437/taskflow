@@ -86,9 +86,14 @@ Planning:
   start_date, end_date, status[draft|active|closed], uses_weighting[bool,default false],
   created_by)
   NOTE: No hard delete. Status transitions: draft→active→closed only.
-- plan_items(id, plan_id, parent_id?, title, description, target_value?,
-  unit_of_measure?, weight[numeric,default 0], order_index, status[not_started|in_progress|done],
+- plan_items(id, plan_id, parent_id?, title, description,
+  baseline?[text — current state], target_description?[text — desired outcome],
+  target_value?[numeric, optional], unit_of_measure?,
+  weight[numeric,default 0], order_index, status[not_started|in_progress|done],
   owner_id?[FK→users], due_date?)
+  NOTE: baseline+target_description are the primary goal descriptors (text).
+  target_value+unit_of_measure are optional numeric targets. Fulfillment auto-calc
+  (actual/target) only applies when target_value is set; otherwise % is manual.
 
 Execution:
 - tasks(id, organization_id, org_unit_id?, plan_item_id?, title, description,

@@ -4,6 +4,8 @@ import { m } from "./messages";
 export const planItemFormSchema = z.object({
   title: z.string().min(1, m.required).max(255, m.max(255)),
   description: z.string().max(2000, m.max(2000)).optional().or(z.literal("")),
+  baseline: z.string().max(2000, m.max(2000)).optional().or(z.literal("")),
+  targetDescription: z.string().max(2000, m.max(2000)).optional().or(z.literal("")),
   targetValue: z.preprocess(
     (v) => (v === "" || v === null || v === undefined ? null : v),
     z.coerce.number({ message: m.number }).min(0, m.minNumber(0)).nullable()
