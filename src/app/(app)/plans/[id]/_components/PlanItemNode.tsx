@@ -2,11 +2,26 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, ChevronDown, Plus, Pencil, Trash2, Target, User } from "lucide-react";
+import {
+  ChevronRight,
+  ChevronDown,
+  Plus,
+  Pencil,
+  Trash2,
+  Target,
+  User,
+  ClipboardCheck,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  XCircle,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { StatusBadge, ConfirmDialog } from "@/components/shared";
 import { deletePlanItem, type PlanItemRow } from "@/server/actions/plan-items";
+import type { FulfillmentRow } from "@/server/actions/fulfillments";
 import { PlanItemForm } from "./PlanItemForm";
+import { FulfillmentDialog } from "./FulfillmentDialog";
 
 export interface PlanItemTreeNode extends PlanItemRow {
   children: PlanItemTreeNode[];
@@ -25,6 +40,10 @@ interface PlanItemNodeProps {
   canCreate: boolean;
   canUpdate: boolean;
   canDelete: boolean;
+  canFulfill: boolean;
+  canApprove: boolean;
+  currentUserId: string;
+  fulfillmentMap: Map<string, FulfillmentRow>;
 }
 
 const ITEM_STATUS_MAP: Record<string, { variant: "neutral" | "info" | "success"; label: string }> = {
@@ -33,9 +52,17 @@ const ITEM_STATUS_MAP: Record<string, { variant: "neutral" | "info" | "success";
   done:        { variant: "success",  label: "Дууссан" },
 };
 
+const FULFILLMENT_STATUS_ICON = {
+  draft:     { icon: AlertCircle,  className: "text-muted-foreground" },
+  submitted: { icon: Clock,        className: "text-yellow-500" },
+  approved:  { icon: CheckCircle2, className: "text-green-500" },
+  rejected:  { icon: XCircle,      className: "text-destructive" },
+};
+
 export function PlanItemNode({
   node, depth, planId, usesWeighting, planStatus,
   allItems, orgUsers, canCreate, canUpdate, canDelete,
+  canFulfill, canApprove, currentUserId, fulfillmentMap,
 }: PlanItemNodeProps) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(depth < 2);
@@ -43,10 +70,16 @@ export function PlanItemNode({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [fulfillOpen, setFulfillOpen] = useState(false);
 
   const hasChildren = node.children.length > 0;
   const statusInfo = ITEM_STATUS_MAP[node.status] ?? ITEM_STATUS_MAP.not_started;
   const isClosed = planStatus === "closed";
+
+  const fulfillment = fulfillmentMap.get(node.id) ?? null;
+  const fStatusInfo = fulfillment ? FULFILLMENT_STATUS_ICON[fulfillment.status] : null;
+
+  const showFulfillBtn = planStatus !== "draft" && (canFulfill || canApprove);
 
   function handleDelete() {
     return new Promise<void>((resolve) => {
@@ -125,7 +158,23 @@ export function PlanItemNode({
           </span>
         )}
 
-        {/* Status */}
+        {/* Fulfillment badge */}
+        {fulfillment && fStatusInfo && (
+          <button
+            type="button"
+            onClick={() => setFulfillOpen(true)}
+            className={cn(
+              "hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-muted",
+              fStatusInfo.className
+            )}
+            title={`Биелэлт: ${parseFloat(fulfillment.percentage).toFixed(1)}%`}
+          >
+            <fStatusInfo.icon className="h-3.5 w-3.5" />
+            <span className="font-medium">{parseFloat(fulfillment.percentage).toFixed(0)}%</span>
+          </button>
+        )}
+
+        {/* Item status */}
         <StatusBadge
           variant={statusInfo.variant}
           label={statusInfo.label}
@@ -133,41 +182,56 @@ export function PlanItemNode({
         />
 
         {/* Hover actions */}
-        {!isClosed && (
-          <div className="ml-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-            {canCreate && (
-              <button
-                type="button"
-                onClick={() => setAddOpen(true)}
-                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                title="Дэд зорилт нэмэх"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {canUpdate && (
-              <button
-                type="button"
-                onClick={() => setEditOpen(true)}
-                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
-                title="Засах"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {canDelete && (
-              <button
-                type="button"
-                onClick={() => setDeleteOpen(true)}
-                disabled={isPending}
-                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-                title="Устгах"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        )}
+        <div className={cn(
+          "ml-2 flex items-center gap-1 transition-opacity",
+          isPending ? "opacity-50" : "opacity-0 group-hover:opacity-100"
+        )}>
+          {showFulfillBtn && (
+            <button
+              type="button"
+              onClick={() => setFulfillOpen(true)}
+              className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+              title="Биелэлт"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {!isClosed && (
+            <>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(true)}
+                  className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                  title="Дэд зорилт нэмэх"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {canUpdate && (
+                <button
+                  type="button"
+                  onClick={() => setEditOpen(true)}
+                  className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                  title="Засах"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {canDelete && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteOpen(true)}
+                  disabled={isPending}
+                  className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                  title="Устгах"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Children */}
@@ -186,6 +250,10 @@ export function PlanItemNode({
               canCreate={canCreate}
               canUpdate={canUpdate}
               canDelete={canDelete}
+              canFulfill={canFulfill}
+              canApprove={canApprove}
+              currentUserId={currentUserId}
+              fulfillmentMap={fulfillmentMap}
             />
           ))}
         </ul>
@@ -224,6 +292,19 @@ export function PlanItemNode({
         editItem={node}
         orgUsers={orgUsers}
       />
+
+      {/* Fulfillment dialog */}
+      {showFulfillBtn && (
+        <FulfillmentDialog
+          open={fulfillOpen}
+          onOpenChange={setFulfillOpen}
+          planItem={node}
+          fulfillment={fulfillment}
+          currentUserId={currentUserId}
+          canApprove={canApprove}
+          planStatus={planStatus}
+        />
+      )}
     </li>
   );
 }

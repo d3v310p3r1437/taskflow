@@ -4,10 +4,14 @@ import { Pencil, CalendarDays, Building2, Scale } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { StatusActions } from "@/app/(app)/plans/_components";
-import { PlanItemTree } from "./_components";
+import { PlanItemTree, PlanCompletionBar } from "./_components";
 import { getPlanById } from "@/server/actions/plans";
 import { getPlanItems, getPlanOrgUsers } from "@/server/actions/plan-items";
-import { guard, getMyPermissions } from "@/lib/rbac";
+import {
+  getFulfillmentsByPlan,
+  getPlanCompletion,
+} from "@/server/actions/fulfillments";
+import { guard, getMyPermissions, requireSession } from "@/lib/rbac";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -42,17 +46,31 @@ function periodDisplay(plan: {
 export default async function PlanDetailPage({ params }: Props) {
   const { id } = await params;
 
-  const [plan, items, orgUsers, perms] = await Promise.all([
-    guard(getPlanById(id)),
-    guard(getPlanItems(id)),
-    guard(getPlanOrgUsers(id)),
-    getMyPermissions(),
-  ]);
+  const session = await requireSession();
+  const currentUserId = session.user.id;
+
+  const [plan, items, orgUsers, perms, fulfillmentsResult, completion] =
+    await Promise.all([
+      guard(getPlanById(id)),
+      guard(getPlanItems(id)),
+      guard(getPlanOrgUsers(id)),
+      getMyPermissions(),
+      getFulfillmentsByPlan(id).catch(() => new Map()),
+      getPlanCompletion(id).catch(() => null),
+    ]);
 
   if (!plan || !items || !orgUsers) notFound();
 
   const statusInfo = PLAN_STATUS_MAP[plan.status] ?? PLAN_STATUS_MAP.draft;
   const hasPerm = (key: string) => perms.includes("*") || perms.includes(key);
+
+  const canFulfill = hasPerm("fulfillments:create") || hasPerm("fulfillments:submit");
+  const canApprove = hasPerm("fulfillments:approve");
+  const showCompletion =
+    plan.status !== "draft" &&
+    items.length > 0 &&
+    completion !== null &&
+    (completion.approvedCount > 0 || completion.submittedCount > 0);
 
   return (
     <div className="space-y-6">
@@ -109,6 +127,14 @@ export default async function PlanDetailPage({ params }: Props) {
         <ActivationHint items={items} />
       )}
 
+      {/* Plan completion bar */}
+      {showCompletion && completion && (
+        <PlanCompletionBar
+          completion={completion}
+          usesWeighting={plan.usesWeighting}
+        />
+      )}
+
       {/* Plan items section */}
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-foreground">Зорилтууд</h2>
@@ -121,6 +147,10 @@ export default async function PlanDetailPage({ params }: Props) {
           canCreate={hasPerm("plan-items:create")}
           canUpdate={hasPerm("plan-items:update")}
           canDelete={hasPerm("plan-items:delete")}
+          canFulfill={canFulfill}
+          canApprove={canApprove}
+          currentUserId={currentUserId}
+          fulfillmentMap={fulfillmentsResult}
         />
       </section>
     </div>
@@ -129,7 +159,6 @@ export default async function PlanDetailPage({ params }: Props) {
 
 /** Show a hint about weight requirement for activation. */
 function ActivationHint({ items }: { items: { parentId: string | null; weight: string }[] }) {
-  // Check if any sibling group is not 100%
   const groups: Record<string, number> = {};
   for (const item of items) {
     const key = item.parentId ?? "__root__";

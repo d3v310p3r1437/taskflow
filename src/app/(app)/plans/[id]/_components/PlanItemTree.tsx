@@ -7,6 +7,7 @@ import { WeightSummary } from "./WeightSummary";
 import { PlanItemNode, type PlanItemTreeNode } from "./PlanItemNode";
 import { PlanItemForm } from "./PlanItemForm";
 import type { PlanItemRow } from "@/server/actions/plan-items";
+import type { FulfillmentRow } from "@/server/actions/fulfillments";
 
 interface OrgUser { id: string; name: string; avatarUrl: string | null }
 
@@ -19,6 +20,10 @@ interface PlanItemTreeProps {
   canCreate: boolean;
   canUpdate: boolean;
   canDelete: boolean;
+  canFulfill: boolean;
+  canApprove: boolean;
+  currentUserId: string;
+  fulfillmentMap: Map<string, FulfillmentRow>;
 }
 
 function buildTree(items: PlanItemRow[], parentId: string | null = null): PlanItemTreeNode[] {
@@ -31,6 +36,7 @@ function buildTree(items: PlanItemRow[], parentId: string | null = null): PlanIt
 export function PlanItemTree({
   items, planId, usesWeighting, planStatus, orgUsers,
   canCreate, canUpdate, canDelete,
+  canFulfill, canApprove, currentUserId, fulfillmentMap,
 }: PlanItemTreeProps) {
   const [addRootOpen, setAddRootOpen] = useState(false);
   const tree = useMemo(() => buildTree(items), [items]);
@@ -111,6 +117,10 @@ export function PlanItemTree({
               canCreate={canCreate}
               canUpdate={canUpdate}
               canDelete={canDelete}
+              canFulfill={canFulfill}
+              canApprove={canApprove}
+              currentUserId={currentUserId}
+              fulfillmentMap={fulfillmentMap}
             />
           ))}
         </ul>
