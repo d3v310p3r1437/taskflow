@@ -15,6 +15,7 @@ import {
   Shield,
   ClipboardList,
   CheckSquare,
+  FileBarChart2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -28,6 +29,7 @@ const navItems = [
   { href: "/roles",         label: "Дүрүүд",         icon: Shield,         permission: "roles:list" },
   { href: "/plans",         label: "Төлөвлөгөөнүүд", icon: ClipboardList,  permission: "plans:list" },
   { href: "/tasks",         label: "Даалгаврууд",    icon: CheckSquare,    permission: "tasks:list" },
+  { href: "/reports",       label: "Тайлан",         icon: FileBarChart2,  permission: "reports:view" },
   { href: "/settings",      label: "Тохиргоо",       icon: Settings },
 ];
 

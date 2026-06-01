@@ -108,6 +108,9 @@ async function seed() {
     { key: "evaluations:create",   description: "Үнэлгээ өгөх" },
     { key: "evaluations:update",   description: "Үнэлгээ засах" },
     { key: "evaluations:finalize", description: "Үнэлгээг дүгнэлт болгох/дахин нээх" },
+    // Reports
+    { key: "reports:view",         description: "Тайлан харах" },
+    { key: "reports:export",       description: "Тайлан экспорт хийх" },
   ];
   const insertedPerms = await db
     .insert(schema.permissions)
@@ -152,6 +155,7 @@ async function seed() {
     "fulfillments:list", "fulfillments:create", "fulfillments:update",
     "fulfillments:submit", "fulfillments:approve",
     "evaluations:list", "evaluations:create", "evaluations:update", "evaluations:finalize",
+    "reports:view", "reports:export",
   ];
   await db.insert(schema.rolePermissions).values(
     orgAdminKeys.map((key) => ({ roleId: orgAdminRole.id, permissionId: permMap[key] }))

@@ -100,3 +100,20 @@
     -moz-osx-font-smoothing: grayscale;
   }
 }
+
+@media print {
+  aside,
+  header,
+  .print\:hidden {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  body,
+  html {
+    background: white !important;
+    color: black !important;
+  }
+}
