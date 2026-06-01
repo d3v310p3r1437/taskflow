@@ -6,6 +6,7 @@ import {
   getTaskOrgUsers,
   getTaskOrgUnits,
   getTaskPlanItems,
+  getTaskParentOptions,
 } from "@/server/actions/tasks";
 import { guard } from "@/lib/rbac";
 
@@ -16,11 +17,12 @@ interface Props {
 export default async function EditTaskPage({ params }: Props) {
   const { id } = await params;
 
-  const [task, orgUsers, orgUnits, planItems] = await Promise.all([
+  const [task, orgUsers, orgUnits, planItems, parentTasks] = await Promise.all([
     guard(getTaskById(id)),
     guard(getTaskOrgUsers()),
     guard(getTaskOrgUnits()),
     guard(getTaskPlanItems()),
+    guard(getTaskParentOptions(id)), // exclude self to prevent self-parenting
   ]);
 
   if (!task) notFound();
@@ -40,6 +42,7 @@ export default async function EditTaskPage({ params }: Props) {
         orgUsers={orgUsers}
         orgUnits={orgUnits}
         planItems={planItems}
+        parentTasks={parentTasks}
       />
     </div>
   );

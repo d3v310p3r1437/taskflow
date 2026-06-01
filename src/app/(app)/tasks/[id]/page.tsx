@@ -1,10 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Pencil, CalendarDays, User, Link2 } from "lucide-react";
+import { Pencil, CalendarDays, User, Link2, GitBranch } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
-import { TaskProgressForm, ProgressHistory, TaskStatusActions } from "./_components";
-import { getTaskById, getTaskProgress } from "@/server/actions/tasks";
+import { TaskProgressForm, ProgressHistory, TaskStatusActions, SubTasksSection } from "./_components";
+import {
+  getTaskById,
+  getTaskProgress,
+  getSubTasks,
+  getTaskOrgUsers,
+} from "@/server/actions/tasks";
 import { guard, getMyPermissions, requireSession } from "@/lib/rbac";
 
 interface Props {
@@ -29,20 +34,22 @@ const STATUS_MAP = {
 export default async function TaskDetailPage({ params }: Props) {
   const { id } = await params;
 
-  const [task, progressHistory, perms, session] = await Promise.all([
+  const [task, progressHistory, subTasks, orgUsers, perms, session] = await Promise.all([
     guard(getTaskById(id)),
     guard(getTaskProgress(id)),
+    guard(getSubTasks(id)),
+    guard(getTaskOrgUsers()),
     getMyPermissions(),
     requireSession(),
   ]);
 
   if (!task) notFound();
 
-  const hasPerm   = (key: string) => perms.includes("*") || perms.includes(key);
-  const canUpdate = hasPerm("tasks:update");
-  const canDelete = hasPerm("tasks:delete");
-  const isSelf    = task.assignedTo === session.user.id;
-  // Can add progress: assignee always can; others need tasks:progress
+  const hasPerm    = (key: string) => perms.includes("*") || perms.includes(key);
+  const canUpdate  = hasPerm("tasks:update");
+  const canDelete  = hasPerm("tasks:delete");
+  const canCreate  = hasPerm("tasks:create");
+  const isSelf     = task.assignedTo === session.user.id;
   const canProgress = isSelf || hasPerm("tasks:progress");
   const isTerminal  = task.status === "done" || task.status === "cancelled";
 
@@ -55,6 +62,9 @@ export default async function TaskDetailPage({ params }: Props) {
         title={task.title}
         breadcrumbs={[
           { label: "Даалгаврууд", href: "/tasks" },
+          ...(task.parentTaskTitle && task.parentTaskId
+            ? [{ label: task.parentTaskTitle, href: `/tasks/${task.parentTaskId}` }]
+            : []),
           { label: task.title },
         ]}
         actions={
@@ -74,6 +84,7 @@ export default async function TaskDetailPage({ params }: Props) {
               canUpdate={canUpdate}
               canDelete={canDelete}
               isSelf={isSelf}
+              allSubTasksDone={task.allSubTasksDone}
             />
           </div>
         }
@@ -102,6 +113,15 @@ export default async function TaskDetailPage({ params }: Props) {
               {task.planItemTitle}
             </span>
           )}
+          {task.parentTaskTitle && task.parentTaskId && (
+            <Link
+              href={`/tasks/${task.parentTaskId}`}
+              className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary transition-colors"
+            >
+              <GitBranch className="h-4 w-4" />
+              {task.parentTaskTitle}
+            </Link>
+          )}
         </div>
 
         {/* Progress bar */}
@@ -123,9 +143,19 @@ export default async function TaskDetailPage({ params }: Props) {
         )}
       </div>
 
+      {/* Sub-tasks */}
+      <div className="rounded-lg border border-border bg-card p-4">
+        <SubTasksSection
+          parentTaskId={id}
+          parentOrgId={task.organizationId}
+          subTasks={subTasks}
+          orgUsers={orgUsers}
+          canCreate={canCreate && !isTerminal}
+        />
+      </div>
+
       {/* Progress section */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Add progress */}
         {canProgress && !isTerminal && (
           <section className="space-y-3">
             <h2 className="text-base font-semibold text-foreground">Явц бүртгэх</h2>
@@ -138,7 +168,6 @@ export default async function TaskDetailPage({ params }: Props) {
           </section>
         )}
 
-        {/* History */}
         <section className="space-y-3">
           <h2 className="text-base font-semibold text-foreground">Явцын түүх</h2>
           <div className="rounded-lg border border-border bg-card p-4">

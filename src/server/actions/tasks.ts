@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, desc, and, inArray } from "drizzle-orm";
+import { eq, desc, and, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { tasks, taskProgress, users, orgUnits, planItems, plans } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId, requireSession } from "@/lib/rbac";
@@ -23,6 +23,8 @@ export type TaskRow = {
   organizationId: string;
   orgUnitId: string | null;
   planItemId: string | null;
+  parentTaskId: string | null;
+  parentTaskTitle: string | null;
   title: string;
   description: string | null;
   assignedTo: string;
@@ -40,6 +42,19 @@ export type TaskRow = {
   assignedByName: string | null;
   planItemTitle: string | null;
   orgUnitName: string | null;
+  allSubTasksDone: boolean;
+};
+
+export type SubTaskRow = {
+  id: string;
+  title: string;
+  status: "todo" | "in_progress" | "review" | "done" | "cancelled";
+  priority: "low" | "medium" | "high" | "urgent";
+  progressPercent: number;
+  assignedTo: string;
+  assigneeName: string | null;
+  assigneeAvatar: string | null;
+  dueDate: string | null;
 };
 
 export type TaskProgressRow = {
@@ -71,6 +86,72 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 // ── Helpers ───────────────────────────────────────────────────
+
+/** Collect all descendant task IDs from a flat list (BFS). */
+function collectDescendants(
+  allTasks: { id: string; parentTaskId: string | null }[],
+  rootId: string
+): Set<string> {
+  const result = new Set<string>();
+  const queue = [rootId];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const t of allTasks) {
+      if (t.parentTaskId === cur) {
+        result.add(t.id);
+        queue.push(t.id);
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Walk up the ancestor chain from childTaskId, recalculating each ancestor's
+ * progressPercent as the average of its non-cancelled children.
+ * Skips cancelled and done ancestors (their progress is finalized).
+ * Stops when there are no active children left to average (all cancelled).
+ */
+async function recalcAncestorProgress(childTaskId: string): Promise<void> {
+  let id: string = childTaskId;
+  for (let depth = 0; depth < 20; depth++) {
+    const [row] = await db
+      .select({ parentTaskId: tasks.parentTaskId })
+      .from(tasks)
+      .where(eq(tasks.id, id))
+      .limit(1);
+    if (!row?.parentTaskId) break;
+
+    const parentId = row.parentTaskId;
+
+    const [parent] = await db
+      .select({ status: tasks.status })
+      .from(tasks)
+      .where(eq(tasks.id, parentId))
+      .limit(1);
+
+    // Don't modify finalized parents
+    if (!parent || parent.status === "cancelled" || parent.status === "done") break;
+
+    const children = await db
+      .select({ progressPercent: tasks.progressPercent })
+      .from(tasks)
+      .where(and(eq(tasks.parentTaskId, parentId), ne(tasks.status, "cancelled")));
+
+    // If all children are cancelled, leave parent's progress unchanged
+    if (children.length === 0) break;
+
+    const avg = Math.round(
+      children.reduce((sum, c) => sum + c.progressPercent, 0) / children.length
+    );
+    await db
+      .update(tasks)
+      .set({ progressPercent: avg, updatedAt: new Date() })
+      .where(eq(tasks.id, parentId));
+
+    id = parentId;
+  }
+}
 
 async function getTaskScoped(taskId: string) {
   const session = await requirePermission("tasks:list");
@@ -109,6 +190,7 @@ export async function getTasks() {
       organizationId: tasks.organizationId,
       orgUnitId: tasks.orgUnitId,
       planItemId: tasks.planItemId,
+      parentTaskId: tasks.parentTaskId,
       title: tasks.title,
       description: tasks.description,
       assignedTo: tasks.assignedTo,
@@ -142,6 +224,8 @@ export async function getTasks() {
 
   return rows.map((row) => ({
     ...row,
+    parentTaskTitle: null,
+    allSubTasksDone: false,
     assigneeName: userMap[row.assignedTo]?.name ?? null,
     assigneeAvatar: userMap[row.assignedTo]?.avatarUrl ?? null,
     assignedByName: userMap[row.assignedBy]?.name ?? null,
@@ -158,6 +242,7 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
       organizationId: tasks.organizationId,
       orgUnitId: tasks.orgUnitId,
       planItemId: tasks.planItemId,
+      parentTaskId: tasks.parentTaskId,
       title: tasks.title,
       description: tasks.description,
       assignedTo: tasks.assignedTo,
@@ -181,19 +266,86 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
 
   if (!row) return null;
 
-  const allUsers = await db
-    .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
-    .from(users)
-    .where(inArray(users.id, [row.assignedTo, row.assignedBy]));
+  const [allUsers, subTaskStatuses, parentInfo] = await Promise.all([
+    db
+      .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
+      .from(users)
+      .where(inArray(users.id, [row.assignedTo, row.assignedBy])),
+
+    db
+      .select({ status: tasks.status })
+      .from(tasks)
+      .where(eq(tasks.parentTaskId, id)),
+
+    row.parentTaskId
+      ? db
+          .select({ title: tasks.title })
+          .from(tasks)
+          .where(eq(tasks.id, row.parentTaskId))
+          .limit(1)
+      : Promise.resolve([] as { title: string }[]),
+  ]);
 
   const userMap = Object.fromEntries(allUsers.map((u) => [u.id, u]));
+  const nonCancelledSubs = subTaskStatuses.filter((s) => s.status !== "cancelled");
+  const allSubTasksDone =
+    nonCancelledSubs.length > 0 && nonCancelledSubs.every((s) => s.status === "done");
 
   return {
     ...row,
+    parentTaskTitle: parentInfo[0]?.title ?? null,
+    allSubTasksDone,
     assigneeName: userMap[row.assignedTo]?.name ?? null,
     assigneeAvatar: userMap[row.assignedTo]?.avatarUrl ?? null,
     assignedByName: userMap[row.assignedBy]?.name ?? null,
   } as TaskRow;
+}
+
+export async function getSubTasks(parentId: string): Promise<SubTaskRow[]> {
+  const session = await requirePermission("tasks:list");
+  const superAdmin = await isSuperAdmin(session.user.id);
+
+  const [parentTask] = await db
+    .select({ organizationId: tasks.organizationId })
+    .from(tasks)
+    .where(eq(tasks.id, parentId))
+    .limit(1);
+  if (!parentTask) return [];
+
+  if (!superAdmin) {
+    const orgId = await getSessionOrgId();
+    if (parentTask.organizationId !== orgId) return [];
+  }
+
+  const rows = await db
+    .select({
+      id: tasks.id,
+      title: tasks.title,
+      status: tasks.status,
+      priority: tasks.priority,
+      progressPercent: tasks.progressPercent,
+      assignedTo: tasks.assignedTo,
+      dueDate: tasks.dueDate,
+    })
+    .from(tasks)
+    .where(eq(tasks.parentTaskId, parentId))
+    .orderBy(tasks.createdAt);
+
+  if (rows.length === 0) return [];
+
+  const assigneeIds = [...new Set(rows.map((r) => r.assignedTo))];
+  const assignees = await db
+    .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
+    .from(users)
+    .where(inArray(users.id, assigneeIds));
+
+  const assigneeMap = Object.fromEntries(assignees.map((u) => [u.id, u]));
+
+  return rows.map((row) => ({
+    ...row,
+    assigneeName: assigneeMap[row.assignedTo]?.name ?? null,
+    assigneeAvatar: assigneeMap[row.assignedTo]?.avatarUrl ?? null,
+  }));
 }
 
 export async function getTaskProgress(taskId: string): Promise<TaskProgressRow[]> {
@@ -229,7 +381,7 @@ export async function getTaskProgress(taskId: string): Promise<TaskProgressRow[]
   }));
 }
 
-/** Returns active users in the current user's org for assignment dropdowns. */
+/** Active users in the current org for assignment dropdowns. */
 export async function getTaskOrgUsers() {
   const session = await requirePermission("tasks:list");
   const superAdmin = await isSuperAdmin(session.user.id);
@@ -246,7 +398,7 @@ export async function getTaskOrgUsers() {
     .orderBy(users.name);
 }
 
-/** Returns org units for dropdowns. */
+/** Org units for dropdowns. */
 export async function getTaskOrgUnits() {
   const session = await requirePermission("tasks:list");
   const superAdmin = await isSuperAdmin(session.user.id);
@@ -263,13 +415,13 @@ export async function getTaskOrgUnits() {
     .orderBy(orgUnits.name);
 }
 
-/** Returns plan items from active plans for linking tasks. */
+/** Plan items from active plans for linking tasks. */
 export async function getTaskPlanItems() {
   const session = await requirePermission("tasks:list");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
 
-  const rows = await db
+  return db
     .select({
       id: planItems.id,
       title: planItems.title,
@@ -283,8 +435,28 @@ export async function getTaskPlanItems() {
         : eq(plans.status, "active")
     )
     .orderBy(plans.title, planItems.title);
+}
 
-  return rows;
+/**
+ * Non-cancelled tasks in the org for the parent-task dropdown.
+ * Excludes `excludeId` (the task being edited, to prevent self-parenting).
+ */
+export async function getTaskParentOptions(excludeId?: string) {
+  const session = await requirePermission("tasks:list");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = superAdmin ? null : await getSessionOrgId();
+
+  return db
+    .select({ id: tasks.id, title: tasks.title })
+    .from(tasks)
+    .where(
+      and(
+        orgId ? eq(tasks.organizationId, orgId) : undefined,
+        ne(tasks.status, "cancelled"),
+        excludeId ? ne(tasks.id, excludeId) : undefined,
+      )
+    )
+    .orderBy(tasks.title);
 }
 
 // ── Create ────────────────────────────────────────────────────
@@ -305,6 +477,7 @@ export async function createTask(
       assignedTo:     formData.get("assignedTo") as string,
       orgUnitId:      formData.get("orgUnitId") || "",
       planItemId:     formData.get("planItemId") || "",
+      parentTaskId:   formData.get("parentTaskId") || "",
       priority:       (formData.get("priority") as string) || "medium",
       status:         (formData.get("status") as string) || "todo",
       dueDate:        (formData.get("dueDate") as string) || "",
@@ -322,12 +495,26 @@ export async function createTask(
     }
 
     const d = parsed.data;
+
+    // Validate parentTaskId belongs to same org
+    if (d.parentTaskId) {
+      const [parentTask] = await db
+        .select({ organizationId: tasks.organizationId })
+        .from(tasks)
+        .where(eq(tasks.id, d.parentTaskId))
+        .limit(1);
+      if (!parentTask || parentTask.organizationId !== d.organizationId) {
+        return { ok: false, error: "Эцэг даалгавар энэ байгууллагад харьяалагддаггүй." };
+      }
+    }
+
     const [created] = await db
       .insert(tasks)
       .values({
         organizationId: d.organizationId,
         orgUnitId:      d.orgUnitId ?? null,
         planItemId:     d.planItemId ?? null,
+        parentTaskId:   d.parentTaskId ?? null,
         title:          d.title,
         description:    d.description || null,
         assignedTo:     d.assignedTo,
@@ -338,13 +525,18 @@ export async function createTask(
       })
       .returning({ id: tasks.id });
 
+    // Recalculate parent's progress to include this new subtask
+    if (d.parentTaskId) {
+      await recalcAncestorProgress(created.id);
+    }
+
     await logAudit({
       organizationId: d.organizationId,
       userId:         session.user.id,
       action:         "task.create",
       entityType:     "task",
       entityId:       created.id,
-      metadata:       { title: d.title, assignedTo: d.assignedTo },
+      metadata:       { title: d.title, assignedTo: d.assignedTo, parentTaskId: d.parentTaskId ?? null },
     });
 
     await notify({
@@ -358,6 +550,7 @@ export async function createTask(
     });
 
     revalidatePath("/tasks");
+    if (d.parentTaskId) revalidatePath(`/tasks/${d.parentTaskId}`);
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
@@ -393,14 +586,15 @@ export async function updateTask(
     }
 
     const raw = {
-      title:      formData.get("title") as string,
-      description: (formData.get("description") as string) || undefined,
-      assignedTo:  formData.get("assignedTo") as string,
-      orgUnitId:   formData.get("orgUnitId") || "",
-      planItemId:  formData.get("planItemId") || "",
-      priority:    formData.get("priority") as string,
-      status:      formData.get("status") as string,
-      dueDate:     (formData.get("dueDate") as string) || "",
+      title:        formData.get("title") as string,
+      description:  (formData.get("description") as string) || undefined,
+      assignedTo:   formData.get("assignedTo") as string,
+      orgUnitId:    formData.get("orgUnitId") || "",
+      planItemId:   formData.get("planItemId") || "",
+      parentTaskId: formData.get("parentTaskId") || "",
+      priority:     formData.get("priority") as string,
+      status:       formData.get("status") as string,
+      dueDate:      (formData.get("dueDate") as string) || "",
     };
 
     const parsed = taskUpdateSchema.safeParse(raw);
@@ -413,23 +607,97 @@ export async function updateTask(
     }
 
     const d = parsed.data;
+
+    // Circular reference checks
+    if (d.parentTaskId) {
+      if (d.parentTaskId === id) {
+        return { ok: false, error: "Даалгавар өөрийгөө эцэг болгож болохгүй." };
+      }
+
+      const allOrgTasks = await db
+        .select({ id: tasks.id, parentTaskId: tasks.parentTaskId })
+        .from(tasks)
+        .where(eq(tasks.organizationId, current.organizationId));
+
+      const descendants = collectDescendants(allOrgTasks, id);
+      if (descendants.has(d.parentTaskId)) {
+        return { ok: false, error: "Удмын даалгаврыг эцэг болгож болохгүй." };
+      }
+
+      const [parentTask] = await db
+        .select({ organizationId: tasks.organizationId })
+        .from(tasks)
+        .where(eq(tasks.id, d.parentTaskId))
+        .limit(1);
+      if (!parentTask || parentTask.organizationId !== current.organizationId) {
+        return { ok: false, error: "Эцэг даалгавар энэ байгууллагад харьяалагддаггүй." };
+      }
+    }
+
     await db
       .update(tasks)
       .set({
-        orgUnitId:   d.orgUnitId ?? null,
-        planItemId:  d.planItemId ?? null,
-        title:       d.title,
-        description: d.description || null,
-        assignedTo:  d.assignedTo,
-        priority:    d.priority,
-        status:      d.status,
-        dueDate:     d.dueDate ?? null,
-        updatedAt:   new Date(),
+        orgUnitId:    d.orgUnitId ?? null,
+        planItemId:   d.planItemId ?? null,
+        parentTaskId: d.parentTaskId ?? null,
+        title:        d.title,
+        description:  d.description || null,
+        assignedTo:   d.assignedTo,
+        priority:     d.priority,
+        status:       d.status,
+        dueDate:      d.dueDate ?? null,
+        updatedAt:    new Date(),
       })
       .where(eq(tasks.id, id));
 
+    // Recalculate new parent chain after potential parentTaskId change
+    await recalcAncestorProgress(id);
+
     revalidatePath("/tasks");
     revalidatePath(`/tasks/${id}`);
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Delete ────────────────────────────────────────────────────
+
+export async function deleteTask(id: string): Promise<ActionResult> {
+  try {
+    await requirePermission("tasks:delete");
+
+    const [current] = await db
+      .select({ organizationId: tasks.organizationId })
+      .from(tasks)
+      .where(eq(tasks.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Даалгавар олдсонгүй." };
+
+    const [childCheck] = await db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(eq(tasks.parentTaskId, id))
+      .limit(1);
+    if (childCheck) {
+      return {
+        ok: false,
+        error: "Дэд үүрэгтэй даалгаврыг устгах боломжгүй. Эхлээд дэд үүрэгүүдийг устга эсвэл цуцал.",
+      };
+    }
+
+    await db.delete(tasks).where(eq(tasks.id, id));
+
+    await logAudit({
+      organizationId: current.organizationId,
+      userId:         (await requireSession()).user.id,
+      action:         "task.delete",
+      entityType:     "task",
+      entityId:       id,
+      metadata:       {},
+    });
+
+    revalidatePath("/tasks");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
@@ -477,7 +745,6 @@ export async function changeTaskStatus(
         await requirePermission("tasks:delete");
       }
     } else {
-      // Non-cancel transitions require tasks:update
       await requirePermission("tasks:update");
     }
 
@@ -504,6 +771,30 @@ export async function changeTaskStatus(
     }
 
     await db.update(tasks).set(updates).where(eq(tasks.id, taskId));
+
+    // Cascade-cancel all non-terminal descendants when cancelling
+    if (newStatus === "cancelled") {
+      const allOrgTasks = await db
+        .select({ id: tasks.id, parentTaskId: tasks.parentTaskId })
+        .from(tasks)
+        .where(eq(tasks.organizationId, current.organizationId));
+
+      const descendants = collectDescendants(allOrgTasks, taskId);
+      if (descendants.size > 0) {
+        await db
+          .update(tasks)
+          .set({ status: "cancelled", updatedAt: now })
+          .where(
+            and(
+              inArray(tasks.id, [...descendants]),
+              inArray(tasks.status, ["todo", "in_progress", "review"])
+            )
+          );
+      }
+    }
+
+    // Recalculate ancestors after any status change
+    await recalcAncestorProgress(taskId);
 
     await logAudit({
       organizationId: current.organizationId,
@@ -566,8 +857,6 @@ export async function addTaskProgress(
       }
     }
 
-    // Self-service: assignee can always report progress on their own task.
-    // Others need tasks:progress permission.
     const isSelf = task.assignedTo === session.user.id;
     if (!isSelf && !superAdmin) {
       await requirePermission("tasks:progress");
@@ -584,7 +873,6 @@ export async function addTaskProgress(
       note:            d.note || null,
     });
 
-    // Update task progress_percent and auto-advance to in_progress if still todo
     const statusUpdate: Partial<typeof tasks.$inferInsert> = {
       progressPercent: d.progressPercent,
       updatedAt:       new Date(),
@@ -595,6 +883,9 @@ export async function addTaskProgress(
     }
 
     await db.update(tasks).set(statusUpdate).where(eq(tasks.id, d.taskId));
+
+    // Propagate progress up the ancestor chain
+    await recalcAncestorProgress(d.taskId);
 
     await logAudit({
       organizationId: task.organizationId,

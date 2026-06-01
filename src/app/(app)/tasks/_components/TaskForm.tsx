@@ -9,9 +9,10 @@ import { FormField, FormActions, inputClass } from "@/components/shared";
 import { taskFormSchema, type TaskFormValues } from "@/lib/validators/tasks";
 import { createTask, updateTask } from "@/server/actions/tasks";
 
-interface UserOption     { id: string; name: string; avatarUrl: string | null }
-interface OrgUnitOption  { id: string; name: string }
-interface PlanItemOption { id: string; title: string; planTitle: string }
+interface UserOption      { id: string; name: string; avatarUrl: string | null }
+interface OrgUnitOption   { id: string; name: string }
+interface PlanItemOption  { id: string; title: string; planTitle: string }
+interface ParentTaskOption { id: string; title: string }
 
 interface TaskData {
   id: string;
@@ -20,6 +21,7 @@ interface TaskData {
   assignedTo: string;
   orgUnitId: string | null;
   planItemId: string | null;
+  parentTaskId: string | null;
   priority: "low" | "medium" | "high" | "urgent";
   status: "todo" | "in_progress" | "review" | "done" | "cancelled";
   dueDate: string | null;
@@ -30,9 +32,10 @@ interface TaskFormProps {
   orgUsers: UserOption[];
   orgUnits: OrgUnitOption[];
   planItems: PlanItemOption[];
+  parentTasks: ParentTaskOption[];
 }
 
-export function TaskForm({ task, orgUsers, orgUnits, planItems }: TaskFormProps) {
+export function TaskForm({ task, orgUsers, orgUnits, planItems, parentTasks }: TaskFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -42,14 +45,15 @@ export function TaskForm({ task, orgUsers, orgUnits, planItems }: TaskFormProps)
   const form = useForm<TaskFormValues>({
     resolver: zodResolver(taskFormSchema) as Resolver<TaskFormValues>,
     defaultValues: {
-      title:       task?.title ?? "",
-      description: task?.description ?? "",
-      assignedTo:  task?.assignedTo ?? "",
-      orgUnitId:   task?.orgUnitId ?? "",
-      planItemId:  task?.planItemId ?? "",
-      priority:    task?.priority ?? "medium",
-      status:      task?.status ?? "todo",
-      dueDate:     task?.dueDate ?? "",
+      title:        task?.title ?? "",
+      description:  task?.description ?? "",
+      assignedTo:   task?.assignedTo ?? "",
+      orgUnitId:    task?.orgUnitId ?? "",
+      planItemId:   task?.planItemId ?? "",
+      parentTaskId: task?.parentTaskId ?? "",
+      priority:     task?.priority ?? "medium",
+      status:       task?.status ?? "todo",
+      dueDate:      task?.dueDate ?? "",
     },
   });
 
@@ -59,11 +63,12 @@ export function TaskForm({ task, orgUsers, orgUnits, planItems }: TaskFormProps)
     fd.append("title",      values.title);
     if (values.description) fd.append("description", values.description);
     fd.append("assignedTo", values.assignedTo);
-    if (values.orgUnitId)  fd.append("orgUnitId",  values.orgUnitId);
-    if (values.planItemId) fd.append("planItemId", values.planItemId);
-    fd.append("priority",  values.priority);
-    fd.append("status",    values.status);
-    if (values.dueDate)    fd.append("dueDate",    values.dueDate);
+    if (values.orgUnitId)    fd.append("orgUnitId",    values.orgUnitId);
+    if (values.planItemId)   fd.append("planItemId",   values.planItemId);
+    if (values.parentTaskId) fd.append("parentTaskId", values.parentTaskId);
+    fd.append("priority",   values.priority);
+    fd.append("status",     values.status);
+    if (values.dueDate)      fd.append("dueDate",      values.dueDate);
 
     startTransition(async () => {
       const result = task
@@ -168,6 +173,23 @@ export function TaskForm({ task, orgUsers, orgUnits, planItems }: TaskFormProps)
             disabled={isLocked}
           />
         </FormField>
+
+        {/* Эцэг үүрэг */}
+        {parentTasks.length > 0 && (
+          <FormField name="parentTaskId" label="Эцэг үүрэг">
+            <select
+              id="parentTaskId"
+              {...form.register("parentTaskId")}
+              className={inputClass}
+              disabled={isLocked}
+            >
+              <option value="">— Эцэг үүрэг сонгох (заавал биш) —</option>
+              {parentTasks.map((t) => (
+                <option key={t.id} value={t.id}>{t.title}</option>
+              ))}
+            </select>
+          </FormField>
+        )}
 
         {/* Нэгж */}
         <FormField name="orgUnitId" label="Нэгж">

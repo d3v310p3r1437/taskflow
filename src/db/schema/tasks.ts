@@ -8,6 +8,7 @@ import {
   date,
   pgEnum,
 } from "drizzle-orm/pg-core";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { orgUnits } from "./organizations";
 import { users } from "./users";
@@ -37,6 +38,9 @@ export const tasks = pgTable("tasks", {
     onDelete: "set null",
   }),
   planItemId: uuid("plan_item_id").references(() => planItems.id, {
+    onDelete: "set null",
+  }),
+  parentTaskId: uuid("parent_task_id").references((): AnyPgColumn => tasks.id, {
     onDelete: "set null",
   }),
   title: varchar("title", { length: 255 }).notNull(),

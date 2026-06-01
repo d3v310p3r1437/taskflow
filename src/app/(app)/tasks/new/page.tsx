@@ -1,13 +1,19 @@
 import { PageHeader } from "@/components/shared";
 import { TaskForm } from "../_components";
-import { getTaskOrgUsers, getTaskOrgUnits, getTaskPlanItems } from "@/server/actions/tasks";
+import {
+  getTaskOrgUsers,
+  getTaskOrgUnits,
+  getTaskPlanItems,
+  getTaskParentOptions,
+} from "@/server/actions/tasks";
 import { guard } from "@/lib/rbac";
 
 export default async function NewTaskPage() {
-  const [orgUsers, orgUnits, planItems] = await Promise.all([
+  const [orgUsers, orgUnits, planItems, parentTasks] = await Promise.all([
     guard(getTaskOrgUsers()),
     guard(getTaskOrgUnits()),
     guard(getTaskPlanItems()),
+    guard(getTaskParentOptions()),
   ]);
 
   return (
@@ -19,7 +25,12 @@ export default async function NewTaskPage() {
           { label: "Шинэ даалгавар" },
         ]}
       />
-      <TaskForm orgUsers={orgUsers} orgUnits={orgUnits} planItems={planItems} />
+      <TaskForm
+        orgUsers={orgUsers}
+        orgUnits={orgUnits}
+        planItems={planItems}
+        parentTasks={parentTasks}
+      />
     </div>
   );
 }

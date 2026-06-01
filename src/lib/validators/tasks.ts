@@ -13,6 +13,10 @@ export const taskFormSchema = z.object({
     (v) => (!v || v === "") ? null : v,
     z.string().uuid(m.uuid).nullable()
   ),
+  parentTaskId: z.preprocess(
+    (v) => (!v || v === "") ? null : v,
+    z.string().uuid(m.uuid).nullable()
+  ),
   priority: z.enum(["low", "medium", "high", "urgent"], { message: m.enum }),
   status: z.enum(["todo", "in_progress", "review", "done", "cancelled"], { message: m.enum }),
   dueDate: z.string().optional().or(z.literal("")).transform((v) => v || null),

@@ -36,6 +36,17 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
   const [statusFilter, setStatusFilter]     = useState<string>("");
   const [priorityFilter, setPriorityFilter] = useState<string>("");
 
+  // Compute sub-task counts from the full (unfiltered) data so badges are accurate
+  const subTaskCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    data.forEach((row) => {
+      if (row.parentTaskId) {
+        map[row.parentTaskId] = (map[row.parentTaskId] ?? 0) + 1;
+      }
+    });
+    return map;
+  }, [data]);
+
   const filtered = useMemo(() => {
     return data.filter((row) => {
       if (statusFilter   && row.status   !== statusFilter)   return false;
@@ -50,12 +61,22 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
       header: "Гарчиг",
       sortable: true,
       render: (row) => (
-        <Link
-          href={`/tasks/${row.id}`}
-          className="font-medium text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors"
-        >
-          {row.title}
-        </Link>
+        <div className="flex flex-col gap-0.5">
+          <Link
+            href={`/tasks/${row.id}`}
+            className="font-medium text-foreground hover:text-primary hover:underline underline-offset-2 transition-colors"
+          >
+            {row.title}
+          </Link>
+          {(subTaskCounts[row.id] ?? 0) > 0 && (
+            <span className="text-xs text-muted-foreground">
+              {subTaskCounts[row.id]} дэд үүрэг
+            </span>
+          )}
+          {row.parentTaskId && (
+            <span className="text-xs text-muted-foreground/60">дэд үүрэг</span>
+          )}
+        </div>
       ),
     },
     {
