@@ -106,7 +106,12 @@ Execution:
 
 Evaluation:
 - evaluations(id, organization_id, target_type[plan|plan_item|task|fulfillment|user],
-  target_id, evaluator_id, score, max_score, comment, status[draft|final], evaluated_at)
+  target_id, evaluator_id, evaluation_type[self|manager], score, max_score,
+  score_percentage, comment, status[draft|final], evaluated_at)
+  NOTE: Two evaluation types per target — self (owner gives it) and manager (evaluations:create required).
+  UNIQUE constraint: (target_type, target_id, evaluation_type) — exactly one self + one manager per target.
+  Upsert: self type checks owner; manager type checks evaluations:create permission.
+  evaluator_id tracks the last person who wrote/updated that evaluation.
 
 Cross-cutting:
 - attachments(id, organization_id, entity_type, entity_id, file_name, file_url,

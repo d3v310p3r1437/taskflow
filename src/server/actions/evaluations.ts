@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { evaluations, planItems, plans, users } from "@/db/schema";
 import {
@@ -30,6 +30,7 @@ export type EvaluationRow = {
   targetType: EvaluationTargetType;
   targetId: string;
   evaluatorId: string;
+  evaluationType: "self" | "manager";
   score: string;
   maxScore: string;
   scorePercentage: string;
@@ -41,9 +42,13 @@ export type EvaluationRow = {
   evaluatorName: string | null;
 };
 
+export type EvaluationPair = {
+  self: EvaluationRow | null;
+  manager: EvaluationRow | null;
+};
+
 // ── Helpers ───────────────────────────────────────────────────
 
-/** Verify a plan_item target belongs to session user's org. Returns orgId. */
 async function getOrgIdForPlanItem(planItemId: string): Promise<string | null> {
   const [row] = await db
     .select({ organizationId: plans.organizationId })
@@ -62,14 +67,13 @@ function computeScorePercentage(score: number, maxScore: number): string {
 // ── Read ──────────────────────────────────────────────────────
 
 /**
- * Get all plan_item evaluations for a plan, keyed by planItemId.
- * Returns only the current user's evaluation per item (one per evaluator per target).
+ * Get self+manager evaluation pairs for all plan_items in a plan.
+ * Requires only an active session; org isolation enforced by RLS.
  */
-export async function getMyEvaluationsByPlan(
+export async function getEvaluationsByPlanForDisplay(
   planId: string
-): Promise<Map<string, EvaluationRow>> {
-  await requirePermission("evaluations:list");
-  const session = await requireSession();
+): Promise<Map<string, EvaluationPair>> {
+  await requireSession();
 
   const rows = await db
     .select({
@@ -78,6 +82,7 @@ export async function getMyEvaluationsByPlan(
       targetType: evaluations.targetType,
       targetId: evaluations.targetId,
       evaluatorId: evaluations.evaluatorId,
+      evaluationType: evaluations.evaluationType,
       score: evaluations.score,
       maxScore: evaluations.maxScore,
       scorePercentage: evaluations.scorePercentage,
@@ -92,8 +97,7 @@ export async function getMyEvaluationsByPlan(
     .where(
       and(
         eq(planItems.planId, planId),
-        eq(evaluations.targetType, "plan_item"),
-        eq(evaluations.evaluatorId, session.user.id)
+        eq(evaluations.targetType, "plan_item")
       )
     );
 
@@ -105,31 +109,64 @@ export async function getMyEvaluationsByPlan(
       ? await db
           .select({ id: users.id, name: users.name })
           .from(users)
-          .where(eq(users.id, evaluatorIds[0]))
+          .where(inArray(users.id, evaluatorIds))
       : [];
   const userMap = Object.fromEntries(allUsers.map((u) => [u.id, u.name]));
 
-  const result = new Map<string, EvaluationRow>();
+  const result = new Map<string, EvaluationPair>();
   for (const row of rows) {
-    result.set(row.targetId, {
+    const pair = result.get(row.targetId) ?? { self: null, manager: null };
+    const evalRow: EvaluationRow = {
       ...row,
       targetType: row.targetType as EvaluationTargetType,
+      evaluationType: row.evaluationType as "self" | "manager",
       status: row.status as "draft" | "final",
       evaluatorName: userMap[row.evaluatorId] ?? null,
-    });
+    };
+    if (row.evaluationType === "self") pair.self = evalRow;
+    else pair.manager = evalRow;
+    result.set(row.targetId, pair);
   }
   return result;
 }
 
 // ── Upsert (create or update draft) ──────────────────────────
 
+/**
+ * Create or update a draft evaluation.
+ * - self type: allowed for the plan_item's owner without evaluations:create
+ * - manager type: requires evaluations:create permission
+ * UNIQUE per (target_type, target_id, evaluation_type) — upserts in place.
+ */
 export async function upsertEvaluation(
   targetType: EvaluationTargetType,
   targetId: string,
+  evaluationType: "self" | "manager",
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    const session = await requirePermission("evaluations:create");
+    const session = await requireSession();
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    if (evaluationType === "manager") {
+      await requirePermission("evaluations:create");
+    } else {
+      // self: must be the plan_item's owner (superAdmin bypasses)
+      if (!superAdmin && targetType === "plan_item") {
+        const [item] = await db
+          .select({ ownerId: planItems.ownerId })
+          .from(planItems)
+          .where(eq(planItems.id, targetId))
+          .limit(1);
+        if (!item) return { ok: false, error: "Зорилт олдсонгүй." };
+        if (item.ownerId !== session.user.id) {
+          return {
+            ok: false,
+            error: "Өөрийн үнэлгээг зөвхөн зорилтын хариуцагч өгч болно.",
+          };
+        }
+      }
+    }
 
     const raw = {
       score: formData.get("score"),
@@ -149,30 +186,27 @@ export async function upsertEvaluation(
     const d = parsed.data;
     const scorePercentage = computeScorePercentage(d.score, d.maxScore);
 
-    // Resolve organizationId from target
+    // Resolve organizationId
     let organizationId: string | null = null;
     if (targetType === "plan_item") {
       organizationId = await getOrgIdForPlanItem(targetId);
     }
 
     if (!organizationId) {
-      const superAdmin = await isSuperAdmin(session.user.id);
-      if (!superAdmin) {
-        const orgId = await getSessionOrgId();
-        organizationId = orgId;
-      }
+      if (superAdmin) return { ok: false, error: "Байгууллага олдсонгүй." };
+      const orgId = await getSessionOrgId();
+      organizationId = orgId;
     }
 
     if (!organizationId) return { ok: false, error: "Байгууллага олдсонгүй." };
 
-    const superAdmin = await isSuperAdmin(session.user.id);
     if (!superAdmin) {
       const orgId = await getSessionOrgId();
       if (organizationId !== orgId)
         return { ok: false, error: "Энэ объектыг үнэлэх эрх байхгүй." };
     }
 
-    // Find existing evaluation by this evaluator for this target
+    // UNIQUE lookup: one evaluation per (target + type)
     const [existing] = await db
       .select({ id: evaluations.id, status: evaluations.status })
       .from(evaluations)
@@ -180,7 +214,7 @@ export async function upsertEvaluation(
         and(
           eq(evaluations.targetType, targetType),
           eq(evaluations.targetId, targetId),
-          eq(evaluations.evaluatorId, session.user.id)
+          eq(evaluations.evaluationType, evaluationType)
         )
       )
       .limit(1);
@@ -199,6 +233,7 @@ export async function upsertEvaluation(
       await db
         .update(evaluations)
         .set({
+          evaluatorId: session.user.id,
           score: String(d.score),
           maxScore: String(d.maxScore),
           scorePercentage,
@@ -216,6 +251,7 @@ export async function upsertEvaluation(
           targetType,
           targetId,
           evaluatorId: session.user.id,
+          evaluationType,
           score: String(d.score),
           maxScore: String(d.maxScore),
           scorePercentage,
@@ -232,7 +268,7 @@ export async function upsertEvaluation(
       action: existing ? "evaluation.update" : "evaluation.create",
       entityType: "evaluation",
       entityId: id,
-      metadata: { targetType, targetId, score: d.score, maxScore: d.maxScore },
+      metadata: { targetType, targetId, evaluationType, score: d.score, maxScore: d.maxScore },
     });
 
     if (targetType === "plan_item") {

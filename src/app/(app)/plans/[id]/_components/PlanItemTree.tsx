@@ -8,7 +8,7 @@ import { PlanItemNode, type PlanItemTreeNode } from "./PlanItemNode";
 import { PlanItemForm } from "./PlanItemForm";
 import type { PlanItemRow } from "@/server/actions/plan-items";
 import type { FulfillmentRow } from "@/server/actions/fulfillments";
-import type { EvaluationRow } from "@/server/actions/evaluations";
+import type { EvaluationPair } from "@/server/actions/evaluations";
 
 interface OrgUser { id: string; name: string; avatarUrl: string | null }
 
@@ -27,7 +27,7 @@ interface PlanItemTreeProps {
   canFinalize: boolean;
   currentUserId: string;
   fulfillmentMap: Map<string, FulfillmentRow>;
-  evaluationMap: Map<string, EvaluationRow>;
+  evaluationMap: Map<string, EvaluationPair>;
 }
 
 function buildTree(items: PlanItemRow[], parentId: string | null = null): PlanItemTreeNode[] {

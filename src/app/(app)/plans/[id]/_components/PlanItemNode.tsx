@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { StatusBadge, ConfirmDialog } from "@/components/shared";
 import { deletePlanItem, type PlanItemRow } from "@/server/actions/plan-items";
 import type { FulfillmentRow } from "@/server/actions/fulfillments";
-import type { EvaluationRow } from "@/server/actions/evaluations";
+import type { EvaluationPair } from "@/server/actions/evaluations";
 import { PlanItemForm } from "./PlanItemForm";
 import { FulfillmentDialog } from "./FulfillmentDialog";
 
@@ -48,7 +48,7 @@ interface PlanItemNodeProps {
   canFinalize: boolean;
   currentUserId: string;
   fulfillmentMap: Map<string, FulfillmentRow>;
-  evaluationMap: Map<string, EvaluationRow>;
+  evaluationMap: Map<string, EvaluationPair>;
 }
 
 const ITEM_STATUS_MAP: Record<string, { variant: "neutral" | "info" | "success"; label: string }> = {
@@ -83,7 +83,8 @@ export function PlanItemNode({
   const isClosed = planStatus === "closed";
 
   const fulfillment = fulfillmentMap.get(node.id) ?? null;
-  const evaluation = evaluationMap.get(node.id) ?? null;
+  const evalPair = evaluationMap.get(node.id) ?? { self: null, manager: null };
+  const { self: selfEval, manager: managerEval } = evalPair;
   const fStatusInfo = fulfillment ? FULFILLMENT_STATUS_ICON[fulfillment.status] : null;
 
   const showFulfillBtn = planStatus !== "draft" && (canFulfill || canApprove || canEvaluate);
@@ -194,23 +195,35 @@ export function PlanItemNode({
           </button>
         )}
 
-        {/* Evaluation badge */}
-        {evaluation && (
+        {/* Self evaluation badge */}
+        {selfEval && (
           <button
             type="button"
-            onClick={() => { setFulfillOpen(true); }}
+            onClick={() => setFulfillOpen(true)}
             className={cn(
               "hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-muted",
-              evaluation.status === "final"
-                ? "text-primary"
-                : "text-muted-foreground"
+              selfEval.status === "final" ? "text-primary" : "text-muted-foreground"
             )}
-            title={`Үнэлгээ: ${parseFloat(evaluation.score).toFixed(0)}/${parseFloat(evaluation.maxScore).toFixed(0)} (${parseFloat(evaluation.scorePercentage).toFixed(1)}%)`}
+            title={`Өөрийн үнэлгээ: ${parseFloat(selfEval.scorePercentage).toFixed(1)}%`}
           >
-            <Star className={cn("h-3.5 w-3.5", evaluation.status === "final" && "fill-current")} />
-            <span className="font-medium">
-              {parseFloat(evaluation.score).toFixed(0)}/{parseFloat(evaluation.maxScore).toFixed(0)}
-            </span>
+            <User className="h-3 w-3" />
+            <span className="font-medium">Ө:{parseFloat(selfEval.scorePercentage).toFixed(0)}%</span>
+          </button>
+        )}
+
+        {/* Manager evaluation badge */}
+        {managerEval && (
+          <button
+            type="button"
+            onClick={() => setFulfillOpen(true)}
+            className={cn(
+              "hidden sm:inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-muted",
+              managerEval.status === "final" ? "text-primary" : "text-muted-foreground"
+            )}
+            title={`Удирдлагын үнэлгээ: ${parseFloat(managerEval.scorePercentage).toFixed(1)}%`}
+          >
+            <Star className={cn("h-3.5 w-3.5", managerEval.status === "final" && "fill-current")} />
+            <span className="font-medium">У:{parseFloat(managerEval.scorePercentage).toFixed(0)}%</span>
           </button>
         )}
 
@@ -340,7 +353,8 @@ export function PlanItemNode({
           onOpenChange={setFulfillOpen}
           planItem={node}
           fulfillment={fulfillment}
-          evaluation={evaluation}
+          selfEvaluation={selfEval}
+          managerEvaluation={managerEval}
           currentUserId={currentUserId}
           canApprove={canApprove}
           canEvaluate={canEvaluate}

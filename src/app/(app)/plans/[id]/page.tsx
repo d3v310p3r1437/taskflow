@@ -11,7 +11,7 @@ import {
   getFulfillmentsByPlan,
   getPlanCompletion,
 } from "@/server/actions/fulfillments";
-import { getMyEvaluationsByPlan } from "@/server/actions/evaluations";
+import { getEvaluationsByPlanForDisplay } from "@/server/actions/evaluations";
 import { guard, getMyPermissions, requireSession } from "@/lib/rbac";
 
 interface Props {
@@ -58,7 +58,7 @@ export default async function PlanDetailPage({ params }: Props) {
       getMyPermissions(),
       getFulfillmentsByPlan(id).catch(() => new Map()),
       getPlanCompletion(id).catch(() => null),
-      getMyEvaluationsByPlan(id).catch(() => new Map()),
+      getEvaluationsByPlanForDisplay(id).catch(() => new Map()),
     ]);
 
   if (!plan || !items || !orgUsers) notFound();
