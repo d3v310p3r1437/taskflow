@@ -118,7 +118,7 @@ export function DataTable<T extends Record<string, unknown>>({
                   key={col.key}
                   style={col.width ? { width: col.width } : undefined}
                   className={cn(
-                    "px-4 py-3 text-left text-xs font-medium text-muted-foreground select-none",
+                    "px-4 py-3 text-left text-xs font-semibold tracking-wide text-muted-foreground select-none",
                     col.sortable && "cursor-pointer hover:text-foreground"
                   )}
                   onClick={() => col.sortable && toggleSort(col.key)}
@@ -137,7 +137,7 @@ export function DataTable<T extends Record<string, unknown>>({
                 <tr key={ri} className="border-t border-border">
                   {columns.map((col) => (
                     <td key={col.key} className="px-4 py-3">
-                      <div className="h-4 animate-pulse rounded bg-muted" style={{ width: `${60 + ((ri * col.key.length) % 30)}%` }} />
+                      <div className="h-4 animate-shimmer rounded" style={{ width: `${60 + ((ri * col.key.length) % 30)}%` }} />
                     </td>
                   ))}
                 </tr>
@@ -152,7 +152,7 @@ export function DataTable<T extends Record<string, unknown>>({
               paginated.map((row, ri) => {
                 const key = rowKey ? String(row[rowKey]) : ri;
                 return (
-                  <tr key={key} className="border-t border-border transition-colors hover:bg-muted/30">
+                  <tr key={key} className="border-t border-border transition-colors duration-150 hover:bg-muted/60">
                     {columns.map((col) => (
                       <td key={col.key} className="px-4 py-3 text-foreground">
                         {col.render ? col.render(row) : String(row[col.key] ?? "")}

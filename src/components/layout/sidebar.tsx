@@ -98,10 +98,10 @@ export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
         href={item.href}
         title={collapsed ? item.label : undefined}
         className={cn(
-          "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
+          "flex items-center gap-3 rounded-md pl-[9px] pr-3 py-2 text-sm transition-colors border-l-[3px]",
           active
-            ? "bg-primary text-primary-foreground"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            ? "border-primary bg-primary/10 text-primary font-medium"
+            : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
         )}
       >
         <Icon className="h-4 w-4 shrink-0" />

@@ -34,7 +34,14 @@ export function FormField({ name, label, required, hint, className, children }: 
         {label}
         {required && <span className="ml-1 text-destructive">*</span>}
       </label>
-      {children}
+      <div
+        className={cn(
+          error &&
+            "[&_input]:border-destructive [&_input]:bg-destructive/5 [&_select]:border-destructive [&_select]:bg-destructive/5 [&_textarea]:border-destructive [&_textarea]:bg-destructive/5"
+        )}
+      >
+        {children}
+      </div>
       {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
       {error && <FormError message={error} />}
     </div>
