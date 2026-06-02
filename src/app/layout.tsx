@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import { cookies } from "next/headers";
 import { ThemeProvider } from "@/components/theme-provider";
-import { getBrandColor } from "@/lib/get-brand-color";
+import { getOrgBranding } from "@/lib/get-org-branding";
 import "./globals.css";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
@@ -19,15 +19,15 @@ export default async function RootLayout({
 }) {
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get("better-auth.session_token")?.value;
-  const brandColor = await getBrandColor(sessionToken);
+  const branding = await getOrgBranding(sessionToken);
 
   return (
     <html lang="mn" suppressHydrationWarning>
       <body
         className={geist.variable}
         style={
-          brandColor
-            ? ({ "--brand-accent": brandColor } as React.CSSProperties)
+          branding?.brandAccentHsl
+            ? ({ "--brand-accent": branding.brandAccentHsl } as React.CSSProperties)
             : undefined
         }
       >

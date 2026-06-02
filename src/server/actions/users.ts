@@ -184,6 +184,7 @@ export async function createUser(
         email: parsed.data.email,
         avatarUrl: avatarUrl ?? null,
         isActive: parsed.data.isActive,
+        mustChangePassword: true,
         // Better-Auth compat fields
         name: displayName,
         image: avatarUrl ?? null,

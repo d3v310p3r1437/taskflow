@@ -37,7 +37,12 @@ const navItems = [
   { href: "/settings",      label: "Тохиргоо",       icon: Settings,       permission: "evaluation-config:read" },
 ];
 
-export function Sidebar() {
+interface SidebarProps {
+  orgName: string | null;
+  orgLogoUrl: string | null;
+}
+
+export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const perms = usePermissions();
@@ -53,11 +58,22 @@ export function Sidebar() {
         collapsed ? "w-16" : "w-64"
       )}
     >
-      {/* Logo */}
-      <div className="flex h-16 items-center border-b border-border px-4">
+      {/* Org identity */}
+      <div className="flex h-16 items-center border-b border-border px-4 gap-3 overflow-hidden">
+        {orgLogoUrl ? (
+          <img
+            src={orgLogoUrl}
+            alt={orgName ?? "Лого"}
+            className="h-8 w-8 shrink-0 rounded object-contain"
+          />
+        ) : (
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-primary text-primary-foreground text-sm font-bold">
+            {orgName ? orgName.charAt(0).toUpperCase() : "T"}
+          </div>
+        )}
         {!collapsed && (
-          <span className="text-lg font-semibold tracking-tight text-foreground">
-            TaskFlow
+          <span className="truncate text-sm font-semibold tracking-tight text-foreground">
+            {orgName ?? "TaskFlow"}
           </span>
         )}
       </div>
