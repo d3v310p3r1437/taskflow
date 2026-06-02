@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -9,7 +9,7 @@ import { FormField, FormActions, inputClass } from "@/components/shared";
 import { taskFormSchema, type TaskFormValues } from "@/lib/validators/tasks";
 import { createTask, updateTask } from "@/server/actions/tasks";
 
-interface UserOption      { id: string; name: string; avatarUrl: string | null }
+interface UserOption      { id: string; name: string; avatarUrl: string | null; primaryOrgUnitId: string | null }
 interface OrgUnitOption   { id: string; name: string }
 interface PlanItemOption  { id: string; title: string; planTitle: string }
 interface ParentTaskOption { id: string; title: string }
@@ -42,13 +42,17 @@ export function TaskForm({ task, orgUsers, orgUnits, planItems, parentTasks }: T
 
   const isLocked = task?.status === "done" || task?.status === "cancelled";
 
+  const initialAssignedTo = task?.assignedTo ?? "";
+  const initialOrgUnitId =
+    orgUsers.find((u) => u.id === initialAssignedTo)?.primaryOrgUnitId ?? "";
+
   const form = useForm<TaskFormValues>({
     resolver: zodResolver(taskFormSchema) as Resolver<TaskFormValues>,
     defaultValues: {
       title:        task?.title ?? "",
       description:  task?.description ?? "",
-      assignedTo:   task?.assignedTo ?? "",
-      orgUnitId:    task?.orgUnitId ?? "",
+      assignedTo:   initialAssignedTo,
+      orgUnitId:    initialOrgUnitId,
       planItemId:   task?.planItemId ?? "",
       parentTaskId: task?.parentTaskId ?? "",
       priority:     task?.priority ?? "medium",
@@ -56,6 +60,17 @@ export function TaskForm({ task, orgUsers, orgUnits, planItems, parentTasks }: T
       dueDate:      task?.dueDate ?? "",
     },
   });
+
+  const assignedTo = form.watch("assignedTo");
+
+  useEffect(() => {
+    const user = orgUsers.find((u) => u.id === assignedTo);
+    form.setValue("orgUnitId", user?.primaryOrgUnitId ?? "");
+  }, [assignedTo]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const currentOrgUnitId = form.watch("orgUnitId");
+  const selectedUser = orgUsers.find((u) => u.id === assignedTo);
+  const hasNoUnit = assignedTo && !currentOrgUnitId;
 
   function onSubmit(values: TaskFormValues) {
     setServerError(null);
@@ -131,6 +146,31 @@ export function TaskForm({ task, orgUsers, orgUnits, planItems, parentTasks }: T
           </select>
         </FormField>
 
+        {/* Нэгж — автоматаар тодорхойлогдоно */}
+        <FormField name="orgUnitId" label="Нэгж">
+          <select
+            id="orgUnitId"
+            {...form.register("orgUnitId")}
+            className={`${inputClass} cursor-not-allowed opacity-70`}
+            disabled
+          >
+            <option value="">— —</option>
+            {orgUnits.map((u) => (
+              <option key={u.id} value={u.id}>{u.name}</option>
+            ))}
+          </select>
+          {hasNoUnit && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {selectedUser?.name ?? "Энэ хэрэглэгч"} нэгжид томилогдоогүй байна.
+            </p>
+          )}
+          {!hasNoUnit && assignedTo && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Гүйцэтгэгчийн үндсэн нэгжээс автоматаар бөглөгдөнө.
+            </p>
+          )}
+        </FormField>
+
         {/* Эрэмбэ + Статус */}
         <div className="grid grid-cols-2 gap-4">
           <FormField name="priority" label="Эрэмбэ" required>
@@ -190,21 +230,6 @@ export function TaskForm({ task, orgUsers, orgUnits, planItems, parentTasks }: T
             </select>
           </FormField>
         )}
-
-        {/* Нэгж */}
-        <FormField name="orgUnitId" label="Нэгж">
-          <select
-            id="orgUnitId"
-            {...form.register("orgUnitId")}
-            className={inputClass}
-            disabled={isLocked}
-          >
-            <option value="">— Нэгж сонгох (заавал биш) —</option>
-            {orgUnits.map((u) => (
-              <option key={u.id} value={u.id}>{u.name}</option>
-            ))}
-          </select>
-        </FormField>
 
         {/* Холбоо зорилт */}
         <FormField name="planItemId" label="Холбогдох зорилт">

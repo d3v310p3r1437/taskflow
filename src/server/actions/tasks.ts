@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, desc, and, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { tasks, taskProgress, users, orgUnits, planItems, plans, meetings } from "@/db/schema";
+import { tasks, taskProgress, users, orgUnits, planItems, plans, meetings, userOrgUnits } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId, requireSession } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
@@ -389,21 +389,40 @@ export async function getTaskProgress(taskId: string): Promise<TaskProgressRow[]
   }));
 }
 
-/** Active users in the current org for assignment dropdowns. */
+/** Active users in the current org for assignment dropdowns, with primary org unit. */
 export async function getTaskOrgUsers() {
   const session = await requirePermission("tasks:list");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
 
   return db
-    .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
+    .select({
+      id: users.id,
+      name: users.name,
+      avatarUrl: users.avatarUrl,
+      primaryOrgUnitId: userOrgUnits.orgUnitId,
+    })
     .from(users)
+    .leftJoin(
+      userOrgUnits,
+      and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true))
+    )
     .where(
       orgId
         ? and(eq(users.organizationId, orgId), eq(users.isActive, true))
         : eq(users.isActive, true)
     )
     .orderBy(users.name);
+}
+
+/** Server-side: resolve a user's primary org unit id (ignores client input). */
+async function resolveAssigneeOrgUnit(userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ orgUnitId: userOrgUnits.orgUnitId })
+    .from(userOrgUnits)
+    .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)))
+    .limit(1);
+  return row?.orgUnitId ?? null;
 }
 
 /** Org units for dropdowns. */
@@ -504,6 +523,9 @@ export async function createTask(
 
     const d = parsed.data;
 
+    // Always derive org unit from the assignee's primary unit — never trust client input
+    const resolvedOrgUnitId = await resolveAssigneeOrgUnit(d.assignedTo);
+
     // Validate parentTaskId belongs to same org
     if (d.parentTaskId) {
       const [parentTask] = await db
@@ -520,7 +542,7 @@ export async function createTask(
       .insert(tasks)
       .values({
         organizationId: d.organizationId,
-        orgUnitId:      d.orgUnitId ?? null,
+        orgUnitId:      resolvedOrgUnitId,
         planItemId:     d.planItemId ?? null,
         parentTaskId:   d.parentTaskId ?? null,
         title:          d.title,
@@ -616,6 +638,9 @@ export async function updateTask(
 
     const d = parsed.data;
 
+    // Always derive org unit from the assignee's primary unit — never trust client input
+    const resolvedOrgUnitId = await resolveAssigneeOrgUnit(d.assignedTo);
+
     // Circular reference checks
     if (d.parentTaskId) {
       if (d.parentTaskId === id) {
@@ -645,7 +670,7 @@ export async function updateTask(
     await db
       .update(tasks)
       .set({
-        orgUnitId:    d.orgUnitId ?? null,
+        orgUnitId:    resolvedOrgUnitId,
         planItemId:   d.planItemId ?? null,
         parentTaskId: d.parentTaskId ?? null,
         title:        d.title,
