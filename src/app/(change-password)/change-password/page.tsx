@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { KeyRound, Eye, EyeOff } from "lucide-react";
 import { forceChangePassword } from "@/server/actions/change-password";
 
 export default function ChangePasswordPage() {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, setIsPending] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -17,18 +15,23 @@ export default function ChangePasswordPage() {
     e.preventDefault();
     setFieldErrors({});
     setServerError(null);
+    setIsPending(true);
     const fd = new FormData(e.currentTarget);
 
-    startTransition(async () => {
+    try {
       const result = await forceChangePassword(fd);
       if (!result.ok) {
         if (result.fieldErrors) setFieldErrors(result.fieldErrors);
         setServerError(result.error);
+        setIsPending(false);
         return;
       }
-      router.push("/dashboard");
-      router.refresh();
-    });
+      // Hard redirect so the fresh page load re-reads mustChangePassword=false from DB
+      window.location.href = "/dashboard";
+    } catch {
+      setServerError("Алдаа гарлаа. Дахин оролдоно уу.");
+      setIsPending(false);
+    }
   }
 
   return (
