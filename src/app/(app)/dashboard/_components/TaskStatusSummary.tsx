@@ -7,15 +7,13 @@ const STATUS_CONFIG: {
   key: keyof TaskStatusCounts;
   label: string;
   color: string;
-  bg: string;
-  text: string;
   dot: string;
 }[] = [
-  { key: "todo",        label: "Хийгдэх",      color: "#94a3b8", bg: "bg-slate-200 dark:bg-slate-800",    text: "text-slate-800 dark:text-slate-300",  dot: "bg-slate-500"  },
-  { key: "in_progress", label: "Хийгдэж буй",  color: "#3b82f6", bg: "bg-blue-100 dark:bg-blue-950/40",  text: "text-blue-800 dark:text-blue-300",    dot: "bg-blue-500"   },
-  { key: "review",      label: "Хянагдаж буй", color: "#f59e0b", bg: "bg-amber-100 dark:bg-amber-950/40",text: "text-amber-800 dark:text-amber-300",  dot: "bg-amber-500"  },
-  { key: "done",        label: "Дууссан",       color: "#22c55e", bg: "bg-green-100 dark:bg-green-950/40",text: "text-green-800 dark:text-green-300",  dot: "bg-green-500"  },
-  { key: "cancelled",   label: "Цуцлагдсан",   color: "#f87171", bg: "bg-red-100 dark:bg-red-950/40",    text: "text-red-800 dark:text-red-300",      dot: "bg-red-400"    },
+  { key: "todo",        label: "Хийгдэх",      color: "#94a3b8", dot: "bg-slate-400"  },
+  { key: "in_progress", label: "Хийгдэж буй",  color: "#3b82f6", dot: "bg-blue-500"   },
+  { key: "review",      label: "Хянагдаж буй", color: "#f59e0b", dot: "bg-amber-500"  },
+  { key: "done",        label: "Дууссан",       color: "#22c55e", dot: "bg-green-500"  },
+  { key: "cancelled",   label: "Цуцлагдсан",   color: "#f87171", dot: "bg-red-400"    },
 ];
 
 interface Props {
@@ -92,12 +90,16 @@ export function TaskStatusSummary({ counts }: Props) {
 
       {/* Status grid */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        {STATUS_CONFIG.map(({ key, label, bg, text, dot }) => (
-          <div key={key} className={`${bg} rounded-lg px-3 py-2.5 flex items-center gap-2`}>
+        {STATUS_CONFIG.map(({ key, label, color, dot }) => (
+          <div
+            key={key}
+            className="rounded-lg border border-border border-l-4 bg-card px-3 py-2.5 flex items-center gap-2"
+            style={{ borderLeftColor: color }}
+          >
             <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
             <div className="min-w-0">
-              <p className={`text-lg font-semibold tabular-nums ${text}`}>{counts[key]}</p>
-              <p className={`text-xs truncate ${text} opacity-90`}>{label}</p>
+              <p className="text-lg font-semibold tabular-nums text-foreground">{counts[key]}</p>
+              <p className="text-xs truncate text-muted-foreground">{label}</p>
             </div>
           </div>
         ))}
