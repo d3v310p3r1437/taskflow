@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq, desc, and, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { meetings, tasks, users, orgUnits, positions, userOrgUnits } from "@/db/schema";
-import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { requirePermission, requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import {
@@ -469,6 +469,49 @@ export async function addMeetingTasks(
     revalidatePath(`/meetings/${d.meetingId}`);
     revalidatePath("/tasks");
     return { ok: true, data: { created: created.length, skipped } };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Delete ────────────────────────────────────────────────────
+
+export async function deleteMeeting(id: string): Promise<ActionResult> {
+  try {
+    await requirePermission("meetings:delete");
+
+    const [current] = await db
+      .select({ organizationId: meetings.organizationId })
+      .from(meetings)
+      .where(eq(meetings.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Хурал олдсонгүй." };
+
+    const [taskCheck] = await db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(eq(tasks.meetingId, id))
+      .limit(1);
+    if (taskCheck) {
+      return {
+        ok: false,
+        error: "Даалгавартай хуралыг устгах боломжгүй. Эхлээд хуралд хамаарах даалгаврыг устгана уу.",
+      };
+    }
+
+    await db.delete(meetings).where(eq(meetings.id, id));
+
+    await logAudit({
+      organizationId: current.organizationId,
+      userId:         (await requireSession()).user.id,
+      action:         "meeting.delete",
+      entityType:     "meeting",
+      entityId:       id,
+      metadata:       {},
+    });
+
+    revalidatePath("/meetings");
+    return { ok: true, data: undefined };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
   }

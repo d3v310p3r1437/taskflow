@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { eq, desc, and, isNull, count } from "drizzle-orm";
 import { db } from "@/db";
-import { plans, orgUnits, users, planItems } from "@/db/schema";
-import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { plans, orgUnits, users, planItems, evaluations } from "@/db/schema";
+import { requirePermission, requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { planCreateSchema, planUpdateSchema, changePlanStatusSchema } from "@/lib/validators/plans";
 import { zodFieldErrors } from "./types";
@@ -318,6 +318,52 @@ export async function changePlanStatus(
 
     revalidatePath("/plans");
     revalidatePath(`/plans/${planId}/edit`);
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Delete ────────────────────────────────────────────────────
+
+export async function deletePlan(id: string): Promise<ActionResult> {
+  try {
+    await requirePermission("plans:delete");
+
+    const [current] = await db
+      .select({ organizationId: plans.organizationId })
+      .from(plans)
+      .where(eq(plans.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Төлөвлөгөө олдсонгүй." };
+
+    const [itemCheck] = await db
+      .select({ id: planItems.id })
+      .from(planItems)
+      .where(eq(planItems.planId, id))
+      .limit(1);
+    if (itemCheck) {
+      return {
+        ok: false,
+        error: "Зорилттой төлөвлөгөөг устгах боломжгүй. Эхлээд зорилтуудыг устгана уу.",
+      };
+    }
+
+    await db.delete(evaluations).where(
+      and(eq(evaluations.targetType, "plan"), eq(evaluations.targetId, id))
+    );
+    await db.delete(plans).where(eq(plans.id, id));
+
+    await logAudit({
+      organizationId: current.organizationId,
+      userId:         (await requireSession()).user.id,
+      action:         "plan.delete",
+      entityType:     "plan",
+      entityId:       id,
+      metadata:       {},
+    });
+
+    revalidatePath("/plans");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };

@@ -4,7 +4,7 @@ import { Pencil, CalendarDays, User, Link2, GitBranch } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import { formatDate } from "@/lib/utils";
 import { PermissionGate } from "@/components/providers/permissions-provider";
-import { TaskProgressForm, ProgressHistory, TaskStatusActions, SubTasksSection } from "./_components";
+import { TaskProgressForm, ProgressHistory, TaskStatusActions, SubTasksSection, DeleteTaskButton } from "./_components";
 import {
   getTaskById,
   getTaskProgress,
@@ -70,6 +70,7 @@ export default async function TaskDetailPage({ params }: Props) {
         ]}
         actions={
           <div className="flex items-center gap-2">
+            <DeleteTaskButton taskId={id} taskTitle={task.title} canDelete={canDelete} />
             {canUpdate && !isTerminal && (
               <Link
                 href={`/tasks/${id}/edit`}

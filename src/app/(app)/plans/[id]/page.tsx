@@ -5,7 +5,7 @@ import { PageHeader, StatusBadge } from "@/components/shared";
 import { formatDate } from "@/lib/utils";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { StatusActions } from "@/app/(app)/plans/_components";
-import { PlanItemTree, PlanCompletionBar } from "./_components";
+import { PlanItemTree, PlanCompletionBar, DeletePlanButton } from "./_components";
 import { getPlanById } from "@/server/actions/plans";
 import { getPlanItems, getPlanOrgUsers } from "@/server/actions/plan-items";
 import {
@@ -87,6 +87,7 @@ export default async function PlanDetailPage({ params }: Props) {
         ]}
         actions={
           <div className="flex items-center gap-2">
+            <DeletePlanButton planId={id} planTitle={plan.title} />
             <PermissionGate permission="plans:update">
               <Link
                 href={`/plans/${id}/edit`}

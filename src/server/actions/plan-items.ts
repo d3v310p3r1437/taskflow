@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, isNull, ne, count } from "drizzle-orm";
 import { db } from "@/db";
-import { plans, planItems, planItemCollaborators, users } from "@/db/schema";
+import { plans, planItems, planItemCollaborators, users, evaluations } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { planItemCreateSchema, planItemFormSchema } from "@/lib/validators/plan-items";
 import { zodFieldErrors } from "./types";
@@ -398,6 +398,9 @@ export async function deletePlanItem(id: string): Promise<ActionResult> {
       };
     }
 
+    await db.delete(evaluations).where(
+      and(eq(evaluations.targetType, "plan_item"), eq(evaluations.targetId, id))
+    );
     await db.delete(planItems).where(eq(planItems.id, id));
 
     revalidatePath(`/plans/${item.planId}`);

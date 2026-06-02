@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useMemo } from "react";
-import { Eye, Pencil, CalendarDays } from "lucide-react";
-import { DataTable, StatusBadge, type ColumnDef } from "@/components/shared";
+import { useState, useMemo, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Eye, Pencil, CalendarDays, Trash2 } from "lucide-react";
+import { DataTable, StatusBadge, ConfirmDialog, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import type { TaskRow } from "@/server/actions/tasks";
+import { deleteTask } from "@/server/actions/tasks";
 import { formatDate } from "@/lib/utils";
 
 // ── Maps ──────────────────────────────────────────────────────
@@ -31,13 +33,17 @@ const ALL_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 // ── Component ─────────────────────────────────────────────────
 
 export function TasksTable({ data }: { data: TaskRow[] }) {
+  const router = useRouter();
   const perms = usePermissions();
   const canUpdate = perms.includes("*") || perms.includes("tasks:update");
+  const canDelete = perms.includes("*") || perms.includes("tasks:delete");
 
   const [statusFilter, setStatusFilter]     = useState<string>("");
   const [priorityFilter, setPriorityFilter] = useState<string>("");
+  const [deleteTarget, setDeleteTarget]     = useState<TaskRow | null>(null);
+  const [deleteError, setDeleteError]       = useState<string | null>(null);
+  const [, startTransition] = useTransition();
 
-  // Compute sub-task counts from the full (unfiltered) data so badges are accurate
   const subTaskCounts = useMemo(() => {
     const map: Record<string, number> = {};
     data.forEach((row) => {
@@ -55,6 +61,24 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
       return true;
     });
   }, [data, statusFilter, priorityFilter]);
+
+  function handleDeleteConfirm() {
+    if (!deleteTarget) return Promise.resolve();
+    setDeleteError(null);
+    return new Promise<void>((resolve) => {
+      startTransition(async () => {
+        const result = await deleteTask(deleteTarget.id);
+        if (!result.ok) {
+          setDeleteError(result.error);
+          resolve();
+          return;
+        }
+        setDeleteTarget(null);
+        router.refresh();
+        resolve();
+      });
+    });
+  }
 
   const columns: ColumnDef<TaskRow>[] = [
     {
@@ -175,7 +199,7 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
     {
       key: "id",
       header: "Үйлдэл",
-      width: "60px",
+      width: "80px",
       render: (row) => (
         <div className="flex items-center gap-1">
           <Link
@@ -193,6 +217,15 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
             >
               <Pencil className="h-3.5 w-3.5" />
             </Link>
+          )}
+          {canDelete && (
+            <button
+              onClick={() => { setDeleteError(null); setDeleteTarget(row); }}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              title="Устгах"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
           )}
         </div>
       ),
@@ -234,6 +267,16 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
         rowKey="id"
         emptyTitle="Даалгавар олдсонгүй"
         emptyDescription="Шинэ даалгавар нэмнэ үү."
+      />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) { setDeleteTarget(null); setDeleteError(null); } }}
+        title={`"${deleteTarget?.title ?? ""}" даалгаврыг устгах уу?`}
+        description={deleteError ?? "Устгасан даалгаврыг сэргээх боломжгүй."}
+        onConfirm={handleDeleteConfirm}
+        variant="destructive"
+        confirmLabel="Устгах"
       />
     </div>
   );

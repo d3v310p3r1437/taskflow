@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, desc, and, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { tasks, taskProgress, users, orgUnits, planItems, plans, meetings, userOrgUnits } from "@/db/schema";
+import { tasks, taskProgress, users, orgUnits, planItems, plans, meetings, userOrgUnits, evaluations } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId, requireSession } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
@@ -719,6 +719,9 @@ export async function deleteTask(id: string): Promise<ActionResult> {
       };
     }
 
+    await db.delete(evaluations).where(
+      and(eq(evaluations.targetType, "task"), eq(evaluations.targetId, id))
+    );
     await db.delete(tasks).where(eq(tasks.id, id));
 
     await logAudit({

@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Eye, Pencil } from "lucide-react";
-import { DataTable, StatusBadge, type ColumnDef } from "@/components/shared";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Eye, Pencil, Trash2 } from "lucide-react";
+import { DataTable, StatusBadge, ConfirmDialog, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { formatDate } from "@/lib/utils";
+import { deletePlan } from "@/server/actions/plans";
 
 type PlanRow = Record<string, unknown> & {
   id: string;
@@ -37,8 +40,32 @@ function planStatusBadge(status: PlanRow["status"]) {
 }
 
 export function PlansTable({ data }: { data: PlanRow[] }) {
+  const router = useRouter();
   const perms = usePermissions();
   const canUpdate = perms.includes("*") || perms.includes("plans:update");
+  const canDelete = perms.includes("*") || perms.includes("plans:delete");
+
+  const [deleteTarget, setDeleteTarget] = useState<PlanRow | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+
+  function handleDeleteConfirm() {
+    if (!deleteTarget) return Promise.resolve();
+    setDeleteError(null);
+    return new Promise<void>((resolve) => {
+      startTransition(async () => {
+        const result = await deletePlan(deleteTarget.id);
+        if (!result.ok) {
+          setDeleteError(result.error);
+          resolve();
+          return;
+        }
+        setDeleteTarget(null);
+        router.refresh();
+        resolve();
+      });
+    });
+  }
 
   const columns: ColumnDef<PlanRow>[] = [
     {
@@ -104,7 +131,7 @@ export function PlansTable({ data }: { data: PlanRow[] }) {
     {
       key: "id",
       header: "Үйлдэл",
-      width: "60px",
+      width: "80px",
       render: (row) => (
         <div className="flex items-center gap-1">
           <Link
@@ -123,20 +150,41 @@ export function PlansTable({ data }: { data: PlanRow[] }) {
               <Pencil className="h-3.5 w-3.5" />
             </Link>
           )}
+          {canDelete && (
+            <button
+              onClick={() => { setDeleteError(null); setDeleteTarget(row); }}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              title="Устгах"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       ),
     },
   ];
 
   return (
-    <DataTable
-      columns={columns}
-      data={data}
-      searchKey="title"
-      searchPlaceholder="Гарчгаар хайх..."
-      rowKey="id"
-      emptyTitle="Төлөвлөгөө олдсонгүй"
-      emptyDescription="Шинэ төлөвлөгөө нэмнэ үү."
-    />
+    <>
+      <DataTable
+        columns={columns}
+        data={data}
+        searchKey="title"
+        searchPlaceholder="Гарчгаар хайх..."
+        rowKey="id"
+        emptyTitle="Төлөвлөгөө олдсонгүй"
+        emptyDescription="Шинэ төлөвлөгөө нэмнэ үү."
+      />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) { setDeleteTarget(null); setDeleteError(null); } }}
+        title={`"${deleteTarget?.title ?? ""}" төлөвлөгөөг устгах уу?`}
+        description={deleteError ?? "Устгасан төлөвлөгөөг сэргээх боломжгүй."}
+        onConfirm={handleDeleteConfirm}
+        variant="destructive"
+        confirmLabel="Устгах"
+      />
+    </>
   );
 }

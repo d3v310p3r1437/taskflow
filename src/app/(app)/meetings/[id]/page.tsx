@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { MeetingSummary } from "../_components";
 import { MeetingDetailClient } from "./_components/MeetingDetailClient";
+import { DeleteMeetingButton } from "./_components/DeleteMeetingButton";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -31,6 +32,7 @@ export default async function MeetingDetailPage({ params }: Props) {
         ]}
         actions={
           <div className="flex items-center gap-2">
+            <DeleteMeetingButton meetingId={meeting.id} meetingTitle={meeting.title} />
             <PermissionGate permission="meetings:update">
               <Link
                 href={`/meetings/${meeting.id}/edit`}
@@ -39,7 +41,6 @@ export default async function MeetingDetailPage({ params }: Props) {
                 Засах
               </Link>
             </PermissionGate>
-            {/* Add tasks button rendered by client component below */}
           </div>
         }
       />

@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Hash } from "lucide-react";
-import { DataTable, type ColumnDef, StatusBadge } from "@/components/shared";
+import { CalendarDays, Hash, Trash2 } from "lucide-react";
+import { DataTable, ConfirmDialog, type ColumnDef, StatusBadge } from "@/components/shared";
 import { useHasPermission } from "@/components/providers/permissions-provider";
+import { deleteMeeting } from "@/server/actions/meetings";
 import type { MeetingRow } from "@/server/actions/meetings";
 
 function ProgressBadge({ done, total }: { done: number; total: number }) {
@@ -23,6 +25,29 @@ function ProgressBadge({ done, total }: { done: number; total: number }) {
 export function MeetingsTable({ data }: { data: MeetingRow[] }) {
   const router = useRouter();
   const canUpdate = useHasPermission("meetings:update");
+  const canDelete = useHasPermission("meetings:delete");
+
+  const [deleteTarget, setDeleteTarget] = useState<MeetingRow | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+
+  function handleDeleteConfirm() {
+    if (!deleteTarget) return Promise.resolve();
+    setDeleteError(null);
+    return new Promise<void>((resolve) => {
+      startTransition(async () => {
+        const result = await deleteMeeting(deleteTarget.id);
+        if (!result.ok) {
+          setDeleteError(result.error);
+          resolve();
+          return;
+        }
+        setDeleteTarget(null);
+        router.refresh();
+        resolve();
+      });
+    });
+  }
 
   const columns: ColumnDef<MeetingRow>[] = [
     {
@@ -75,28 +100,52 @@ export function MeetingsTable({ data }: { data: MeetingRow[] }) {
     {
       key: "id",
       header: "",
-      width: "80px",
-      render: (row) =>
-        canUpdate ? (
-          <button
-            onClick={() => router.push(`/meetings/${row.id}/edit`)}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Засах
-          </button>
-        ) : null,
+      width: "96px",
+      render: (row) => (
+        <div className="flex items-center gap-1">
+          {canUpdate && (
+            <button
+              onClick={() => router.push(`/meetings/${row.id}/edit`)}
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1"
+            >
+              Засах
+            </button>
+          )}
+          {canDelete && (
+            <button
+              onClick={() => { setDeleteError(null); setDeleteTarget(row); }}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              title="Устгах"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      ),
     },
   ];
 
   return (
-    <DataTable
-      columns={columns}
-      data={data}
-      searchKey="title"
-      searchPlaceholder="Хурал хайх..."
-      rowKey="id"
-      emptyTitle="Хурал бүртгэгдээгүй байна"
-      emptyDescription="«Хурал нэмэх» товч дарж хурал бүртгэнэ үү."
-    />
+    <>
+      <DataTable
+        columns={columns}
+        data={data}
+        searchKey="title"
+        searchPlaceholder="Хурал хайх..."
+        rowKey="id"
+        emptyTitle="Хурал бүртгэгдээгүй байна"
+        emptyDescription="«Хурал нэмэх» товч дарж хурал бүртгэнэ үү."
+      />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => { if (!o) { setDeleteTarget(null); setDeleteError(null); } }}
+        title={`"${deleteTarget?.title ?? ""}" хуралыг устгах уу?`}
+        description={deleteError ?? "Устгасан хуралыг сэргээх боломжгүй."}
+        onConfirm={handleDeleteConfirm}
+        variant="destructive"
+        confirmLabel="Устгах"
+      />
+    </>
   );
 }

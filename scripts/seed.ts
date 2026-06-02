@@ -90,6 +90,7 @@ async function seed() {
     { key: "plans:update",         description: "Төлөвлөгөө засах" },
     { key: "plans:status",         description: "Төлөвлөгөөний статус өөрчлөх" },
     { key: "plans:reopen",         description: "Хаагдсан төлөвлөгөөг дахин нээх" },
+    { key: "plans:delete",         description: "Төлөвлөгөө устгах" },
     // Plan items
     { key: "plan-items:create",    description: "Зорилт нэмэх" },
     { key: "plan-items:update",    description: "Зорилт засах" },
@@ -118,6 +119,7 @@ async function seed() {
     { key: "meetings:list",        description: "Хурлын жагсаалт харах" },
     { key: "meetings:create",      description: "Хурал нэмэх / үүрэг хуваарилах" },
     { key: "meetings:update",      description: "Хурлын мэдээлэл засах" },
+    { key: "meetings:delete",      description: "Хурал устгах" },
     // Reports
     { key: "reports:view",         description: "Тайлан харах" },
     { key: "reports:export",       description: "Тайлан экспорт хийх" },
@@ -159,14 +161,14 @@ async function seed() {
     "users:list", "users:create", "users:update", "users:toggle",
     "positions:list", "positions:create", "positions:update",
     "roles:list", "roles:create", "roles:update",
-    "plans:list", "plans:create", "plans:update", "plans:status", "plans:reopen",
+    "plans:list", "plans:create", "plans:update", "plans:status", "plans:reopen", "plans:delete",
     "plan-items:create", "plan-items:update", "plan-items:delete",
     "tasks:list", "tasks:create", "tasks:update", "tasks:delete", "tasks:progress",
     "fulfillments:list", "fulfillments:create", "fulfillments:update",
     "fulfillments:submit", "fulfillments:approve",
     "evaluations:list", "evaluations:create", "evaluations:update", "evaluations:finalize",
     "evaluation-config:read", "evaluation-config:update",
-    "meetings:list", "meetings:create", "meetings:update",
+    "meetings:list", "meetings:create", "meetings:update", "meetings:delete",
     "reports:view", "reports:export",
   ];
   await db.insert(schema.rolePermissions).values(
