@@ -18,24 +18,63 @@ import {
   FileBarChart2,
   Award,
   CalendarDays,
+  UserCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
 
-const navItems = [
-  { href: "/dashboard",     label: "Хяналтын самбар", icon: LayoutDashboard },
-  { href: "/organizations", label: "Байгууллагууд",   icon: Building2,      permission: "organizations:list" },
-  { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid,     permission: "units:list" },
-  { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,      permission: "positions:list" },
-  { href: "/users",         label: "Хэрэглэгчид",    icon: Users,          permission: "users:list" },
-  { href: "/roles",         label: "Дүрүүд",         icon: Shield,         permission: "roles:list" },
-  { href: "/plans",         label: "Төлөвлөгөөнүүд", icon: ClipboardList,  permission: "plans:list" },
-  { href: "/tasks",         label: "Даалгаврууд",    icon: CheckSquare,    permission: "tasks:list" },
-  { href: "/meetings",      label: "Хурлууд",        icon: CalendarDays,   permission: "meetings:list" },
-  { href: "/reports",       label: "Тайлан",         icon: FileBarChart2,  permission: "reports:view" },
-  { href: "/evaluations",   label: "Нийлмэл үнэлгээ", icon: Award,          permission: "evaluations:list" },
-  { href: "/settings",      label: "Тохиргоо",       icon: Settings,       permission: "evaluation-config:read" },
+type NavItem = {
+  href: string;
+  label: string;
+  icon: React.ElementType;
+  permission?: string;
+};
+
+type NavGroup = {
+  label?: string;
+  items: NavItem[];
+};
+
+const navGroups: NavGroup[] = [
+  {
+    items: [
+      { href: "/dashboard", label: "Хяналтын самбар", icon: LayoutDashboard },
+      { href: "/my-work",   label: "Миний ажил",       icon: UserCheck },
+    ],
+  },
+  {
+    label: "УДИРДЛАГА",
+    items: [
+      { href: "/organizations", label: "Байгууллагууд",   icon: Building2,     permission: "organizations:list" },
+      { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid,    permission: "units:list" },
+      { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,     permission: "positions:list" },
+      { href: "/users",         label: "Хэрэглэгчид",    icon: Users,         permission: "users:list" },
+      { href: "/roles",         label: "Дүрүүд",         icon: Shield,        permission: "roles:list" },
+    ],
+  },
+  {
+    label: "АЖИЛ",
+    items: [
+      { href: "/plans",    label: "Төлөвлөгөөнүүд",  icon: ClipboardList, permission: "plans:list" },
+      { href: "/tasks",    label: "Даалгаврууд",      icon: CheckSquare,   permission: "tasks:list" },
+      { href: "/meetings", label: "Хурлууд",          icon: CalendarDays,  permission: "meetings:list" },
+    ],
+  },
+  {
+    label: "ҮНЭЛГЭЭ БА ТАЙЛАН",
+    items: [
+      { href: "/evaluations", label: "Нийлмэл үнэлгээ", icon: Award,        permission: "evaluations:list" },
+      { href: "/reports",     label: "Тайлан",           icon: FileBarChart2, permission: "reports:view" },
+    ],
+  },
 ];
+
+const settingsItem: NavItem = {
+  href: "/settings",
+  label: "Тохиргоо",
+  icon: Settings,
+  permission: "evaluation-config:read",
+};
 
 interface SidebarProps {
   orgName: string | null;
@@ -47,9 +86,31 @@ export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
   const pathname = usePathname();
   const perms = usePermissions();
 
-  const visible = navItems.filter(({ permission }) =>
-    !permission || perms.includes("*") || perms.includes(permission)
-  );
+  const canSee = ({ permission }: NavItem) =>
+    !permission || perms.includes("*") || perms.includes(permission);
+
+  const renderItem = (item: NavItem) => {
+    const active = pathname.startsWith(item.href);
+    const Icon = item.icon;
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        title={collapsed ? item.label : undefined}
+        className={cn(
+          "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
+          active
+            ? "bg-primary text-primary-foreground"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+        )}
+      >
+        <Icon className="h-4 w-4 shrink-0" />
+        {!collapsed && <span>{item.label}</span>}
+      </Link>
+    );
+  };
+
+  const settingsVisible = canSee(settingsItem);
 
   return (
     <aside
@@ -79,26 +140,31 @@ export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 space-y-1 p-2">
-        {visible.map(({ href, label, icon: Icon }) => {
-          const active = pathname.startsWith(href);
+      <nav className="flex-1 overflow-y-auto p-2 space-y-4">
+        {navGroups.map((group, gi) => {
+          const visibleItems = group.items.filter(canSee);
+          if (visibleItems.length === 0) return null;
           return (
-            <Link
-              key={href}
-              href={href}
-              className={cn(
-                "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
-                active
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            <div key={gi}>
+              {group.label && !collapsed && (
+                <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 select-none">
+                  {group.label}
+                </p>
               )}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {!collapsed && <span>{label}</span>}
-            </Link>
+              <div className="space-y-0.5">
+                {visibleItems.map(renderItem)}
+              </div>
+            </div>
           );
         })}
       </nav>
+
+      {/* Settings pinned at bottom */}
+      {settingsVisible && (
+        <div className="border-t border-border p-2">
+          {renderItem(settingsItem)}
+        </div>
+      )}
 
       {/* Collapse toggle */}
       <button
