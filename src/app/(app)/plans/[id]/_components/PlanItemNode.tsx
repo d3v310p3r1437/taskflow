@@ -18,7 +18,7 @@ import {
   XCircle,
   Star,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { StatusBadge, ConfirmDialog } from "@/components/shared";
 import { deletePlanItem, type PlanItemRow } from "@/server/actions/plan-items";
 import type { FulfillmentRow } from "@/server/actions/fulfillments";
@@ -194,7 +194,7 @@ export function PlanItemNode({
         {/* Due date */}
         {node.dueDate && (
           <span className="hidden text-xs text-muted-foreground sm:block">
-            {new Date(node.dueDate).toLocaleDateString("mn-MN")}
+            {formatDate(node.dueDate)}
           </span>
         )}
 

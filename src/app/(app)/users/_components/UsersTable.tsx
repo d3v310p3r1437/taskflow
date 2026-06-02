@@ -8,6 +8,7 @@ import { Pencil, Power } from "lucide-react";
 import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleUserActive } from "@/server/actions/users";
+import { formatDateTime } from "@/lib/utils";
 
 type UserRow = Record<string, unknown> & {
   id: string;
@@ -23,16 +24,6 @@ type UserRow = Record<string, unknown> & {
   assignmentCount: number;
 };
 
-function fmtDate(d: Date | string | null): string | null {
-  if (!d) return null;
-  const dt = new Date(d);
-  const y = dt.getFullYear();
-  const mo = String(dt.getMonth() + 1).padStart(2, "0");
-  const day = String(dt.getDate()).padStart(2, "0");
-  const h = String(dt.getHours()).padStart(2, "0");
-  const m = String(dt.getMinutes()).padStart(2, "0");
-  return `${y}-${mo}-${day} ${h}:${m}`;
-}
 
 export function UsersTable({ data }: { data: UserRow[] }) {
   const router = useRouter();
@@ -138,7 +129,7 @@ export function UsersTable({ data }: { data: UserRow[] }) {
       key: "lastLoginAt",
       header: "Сүүлд нэвтэрсэн",
       render: (row) => {
-        const formatted = fmtDate(row.lastLoginAt);
+        const formatted = row.lastLoginAt ? formatDateTime(row.lastLoginAt) : null;
         return formatted ? (
           <span className="text-sm tabular-nums text-muted-foreground">{formatted}</span>
         ) : (

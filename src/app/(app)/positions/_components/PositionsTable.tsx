@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Pencil, Trash2 } from "lucide-react";
 import { DataTable, ConfirmDialog, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
+import { formatDate } from "@/lib/utils";
 import { deletePosition } from "@/server/actions/positions";
 
 type PositionRow = Record<string, unknown> & {
@@ -73,7 +74,7 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
       sortable: true,
       render: (row) => (
         <span className="text-muted-foreground">
-          {new Date(row.createdAt).toLocaleDateString("mn-MN")}
+          {formatDate(row.createdAt)}
         </span>
       ),
     },

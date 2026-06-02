@@ -39,7 +39,7 @@ function formatRelative(date: Date): string {
   if (minutes < 60) return `${minutes} минутын өмнө`;
   if (hours < 24) return `${hours} цагийн өмнө`;
   if (days < 7) return `${days} өдрийн өмнө`;
-  return new Date(date).toLocaleDateString("mn-MN");
+  return new Date(date).toISOString().slice(0, 10);
 }
 
 function actionLabel(action: string, entityType: string): string {

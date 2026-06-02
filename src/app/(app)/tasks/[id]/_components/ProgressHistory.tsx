@@ -1,4 +1,5 @@
 import type { TaskProgressRow } from "@/server/actions/tasks";
+import { formatDateTime } from "@/lib/utils";
 
 interface ProgressHistoryProps {
   rows: TaskProgressRow[];
@@ -49,10 +50,7 @@ export function ProgressHistory({ rows }: ProgressHistoryProps) {
                 {row.progressPercent}%
               </span>
               <time className="text-xs text-muted-foreground">
-                {new Date(row.reportedAt).toLocaleString("mn-MN", {
-                  year: "numeric", month: "2-digit", day: "2-digit",
-                  hour: "2-digit", minute: "2-digit",
-                })}
+                {formatDateTime(row.reportedAt)}
               </time>
             </div>
           </div>

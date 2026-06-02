@@ -6,6 +6,7 @@ import { Eye, Pencil, CalendarDays } from "lucide-react";
 import { DataTable, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import type { TaskRow } from "@/server/actions/tasks";
+import { formatDate } from "@/lib/utils";
 
 // ── Maps ──────────────────────────────────────────────────────
 
@@ -125,7 +126,7 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
         const overdue = row.status !== "done" && row.status !== "cancelled" && d < new Date();
         return (
           <span className={overdue ? "text-destructive text-sm font-medium" : "text-muted-foreground text-sm"}>
-            {d.toLocaleDateString("mn-MN")}
+            {formatDate(d)}
           </span>
         );
       },

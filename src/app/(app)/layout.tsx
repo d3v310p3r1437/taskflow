@@ -1,4 +1,4 @@
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -8,13 +8,13 @@ import { getMyPermissions } from "@/lib/rbac";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { getOrgBranding } from "@/lib/get-org-branding";
+import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [hdrs, cookieStore] = await Promise.all([headers(), cookies()]);
+  const hdrs = await headers();
   const session = await auth.api.getSession({ headers: hdrs });
 
-  // Force password change check — before any other work
+  // Force password change check — must run before anything else
   if (session?.user) {
     const [userRow] = await db
       .select({ mustChangePassword: users.mustChangePassword })
@@ -26,15 +26,26 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     }
   }
 
-  const sessionToken = cookieStore.get("better-auth.session_token")?.value;
+  // Fetch permissions + org branding in parallel.
+  // Use session.user.id directly — no cookie lookup needed since auth is already verified.
   const [permissions, branding] = await Promise.all([
     getMyPermissions(),
-    getOrgBranding(sessionToken),
+    session?.user ? getOrgBrandingByUserId(session.user.id) : Promise.resolve(null),
   ]);
 
   return (
     <PermissionsProvider permissions={permissions}>
-      <div className="flex h-screen overflow-hidden bg-background">
+      <div
+        className="flex h-screen overflow-hidden bg-background"
+        style={
+          branding?.brandAccentHsl
+            ? ({
+                "--primary": branding.brandAccentHsl,
+                "--brand-accent": branding.brandAccentHsl,
+              } as React.CSSProperties)
+            : undefined
+        }
+      >
         <Sidebar orgName={branding?.name ?? null} orgLogoUrl={branding?.logoUrl ?? null} />
         <div className="flex flex-1 flex-col overflow-hidden">
           <Header />

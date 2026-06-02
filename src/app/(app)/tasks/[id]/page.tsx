@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil, CalendarDays, User, Link2, GitBranch } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/shared";
+import { formatDate } from "@/lib/utils";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { TaskProgressForm, ProgressHistory, TaskStatusActions, SubTasksSection } from "./_components";
 import {
@@ -98,7 +99,7 @@ export default async function TaskDetailPage({ params }: Props) {
           {task.dueDate && (
             <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <CalendarDays className="h-4 w-4" />
-              {new Date(task.dueDate).toLocaleDateString("mn-MN")}
+              {formatDate(task.dueDate)}
             </span>
           )}
           {task.assigneeName && (

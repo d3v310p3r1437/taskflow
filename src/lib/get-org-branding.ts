@@ -1,11 +1,11 @@
 import { db } from "@/db";
-import { organizations, sessions } from "@/db/schema";
+import { organizations, sessions, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
 export interface OrgBranding {
   name: string;
   logoUrl: string | null;
-  /** HSL components string e.g. "217 91% 60%" — ready for var(--brand-accent) */
+  /** HSL components string e.g. "217 91% 60%" — ready for --brand-accent CSS var */
   brandAccentHsl: string | null;
 }
 
@@ -35,35 +35,65 @@ function hexToHslComponents(hex: string): string | null {
   return `${Math.round(h * 360)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`;
 }
 
+/**
+ * Resolves org branding from a session token.
+ * Joins sessions → users → organizations (sessions.organizationId is never set by Better-Auth,
+ * so we always go through users.organizationId).
+ */
 export async function getOrgBranding(
   sessionToken: string | undefined
 ): Promise<OrgBranding | null> {
   if (!sessionToken) return null;
   try {
-    const [session] = await db
-      .select({ organizationId: sessions.organizationId })
-      .from(sessions)
-      .where(eq(sessions.token, sessionToken))
-      .limit(1);
-
-    if (!session?.organizationId) return null;
-
-    const [org] = await db
+    const [row] = await db
       .select({
         name: organizations.name,
         logoUrl: organizations.logoUrl,
         brandColor: organizations.brandColor,
       })
-      .from(organizations)
-      .where(eq(organizations.id, session.organizationId))
+      .from(sessions)
+      .innerJoin(users, eq(sessions.userId, users.id))
+      .innerJoin(organizations, eq(users.organizationId, organizations.id))
+      .where(eq(sessions.token, sessionToken))
       .limit(1);
 
-    if (!org) return null;
+    if (!row) return null;
 
     return {
-      name: org.name,
-      logoUrl: org.logoUrl ?? null,
-      brandAccentHsl: org.brandColor ? hexToHslComponents(org.brandColor) : null,
+      name: row.name,
+      logoUrl: row.logoUrl ?? null,
+      brandAccentHsl: row.brandColor ? hexToHslComponents(row.brandColor) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves org branding directly from a user ID.
+ * Use this when the authenticated session is already available (no cookie lookup needed).
+ */
+export async function getOrgBrandingByUserId(
+  userId: string
+): Promise<OrgBranding | null> {
+  try {
+    const [row] = await db
+      .select({
+        name: organizations.name,
+        logoUrl: organizations.logoUrl,
+        brandColor: organizations.brandColor,
+      })
+      .from(users)
+      .innerJoin(organizations, eq(users.organizationId, organizations.id))
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!row) return null;
+
+    return {
+      name: row.name,
+      logoUrl: row.logoUrl ?? null,
+      brandAccentHsl: row.brandColor ? hexToHslComponents(row.brandColor) : null,
     };
   } catch {
     return null;

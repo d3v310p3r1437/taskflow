@@ -8,6 +8,7 @@ import { Pencil, Power } from "lucide-react";
 import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleOrganizationActive } from "@/server/actions/organizations";
+import { formatDate } from "@/lib/utils";
 import type { Organization } from "@/types";
 
 interface OrganizationsTableProps {
@@ -98,7 +99,7 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
       sortable: true,
       render: (row) => (
         <span className="text-muted-foreground">
-          {new Date(row.createdAt).toLocaleDateString("mn-MN")}
+          {formatDate(row.createdAt)}
         </span>
       ),
     },

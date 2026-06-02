@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil, CalendarDays, Building2, Scale } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/shared";
+import { formatDate } from "@/lib/utils";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { StatusActions } from "@/app/(app)/plans/_components";
 import { PlanItemTree, PlanCompletionBar } from "./_components";
@@ -109,8 +110,8 @@ export default async function PlanDetailPage({ params }: Props) {
           </span>
           {plan.startDate && plan.endDate && (
             <span>
-              {new Date(plan.startDate).toLocaleDateString("mn-MN")} —{" "}
-              {new Date(plan.endDate).toLocaleDateString("mn-MN")}
+              {formatDate(plan.startDate)} —{" "}
+              {formatDate(plan.endDate)}
             </span>
           )}
           {plan.usesWeighting && (

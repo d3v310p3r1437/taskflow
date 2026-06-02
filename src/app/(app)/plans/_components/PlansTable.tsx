@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Eye, Pencil } from "lucide-react";
 import { DataTable, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
+import { formatDate } from "@/lib/utils";
 
 type PlanRow = Record<string, unknown> & {
   id: string;
@@ -73,7 +74,7 @@ export function PlansTable({ data }: { data: PlanRow[] }) {
       header: "Эхлэх",
       render: (row) => (
         <span className="text-muted-foreground">
-          {new Date(row.startDate).toLocaleDateString("mn-MN")}
+          {formatDate(row.startDate)}
         </span>
       ),
     },
@@ -82,7 +83,7 @@ export function PlansTable({ data }: { data: PlanRow[] }) {
       header: "Дуусах",
       render: (row) => (
         <span className="text-muted-foreground">
-          {new Date(row.endDate).toLocaleDateString("mn-MN")}
+          {formatDate(row.endDate)}
         </span>
       ),
     },

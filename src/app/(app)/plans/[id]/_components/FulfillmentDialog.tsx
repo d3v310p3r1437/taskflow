@@ -17,7 +17,7 @@ import {
   Lock,
   User,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import {
   upsertFulfillment,
   submitFulfillment,
@@ -149,7 +149,7 @@ function EvalSection({
             {isFinal && <Lock className="h-3 w-3 opacity-60" />}
             {evaluation?.evaluatedAt && (
               <span className="ml-1 font-normal text-muted-foreground">
-                {new Date(evaluation.evaluatedAt).toLocaleDateString("mn-MN")}
+                {formatDate(evaluation.evaluatedAt)}
               </span>
             )}
           </div>
@@ -680,7 +680,7 @@ export function FulfillmentDialog({
                     {fStatusInfo.label}
                     {fulfillment?.approvedAt && fulfillment.status === "approved" && (
                       <span className="ml-auto text-xs font-normal text-muted-foreground">
-                        {new Date(fulfillment.approvedAt).toLocaleDateString("mn-MN")}
+                        {formatDate(fulfillment.approvedAt)}
                         {fulfillment.approverName ? ` · ${fulfillment.approverName}` : ""}
                       </span>
                     )}
