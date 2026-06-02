@@ -6,11 +6,14 @@ import {
   tasks,
   users,
   auditLogs,
+  meetings,
 } from "@/db/schema";
 import { eq, and, inArray, notInArray, count, desc } from "drizzle-orm";
 import { requireSession, isSuperAdmin, getMyPermissions } from "@/lib/rbac";
 import { computePlanCompletion } from "@/lib/fulfillment-utils";
 import type { FulfillmentMapEntry } from "@/lib/fulfillment-utils";
+import { getMeetingById } from "./meetings";
+export type { MeetingDetail } from "./meetings";
 
 export type DashboardMetrics = {
   activePlansCount: number;
@@ -255,4 +258,229 @@ export async function getDashboardData(): Promise<DashboardData> {
     recentActivity,
     canViewPlans,
   };
+}
+
+// ── Filter options ────────────────────────────────────────────
+
+export type DashboardFilterOptions = {
+  plans: {
+    id: string;
+    title: string;
+    periodType: "yearly" | "quarterly" | "monthly";
+    periodYear: number;
+  }[];
+  meetings: {
+    id: string;
+    title: string;
+    meetingDate: string;
+    meetingNo: string | null;
+  }[];
+  canViewPlans: boolean;
+  canViewMeetings: boolean;
+};
+
+export async function getDashboardFilterOptions(): Promise<DashboardFilterOptions> {
+  const session = await requireSession();
+  const userId = session.user.id;
+  const superAdmin = await isSuperAdmin(userId);
+
+  const [userRow] = await db
+    .select({ organizationId: users.organizationId })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  const orgId = userRow?.organizationId;
+
+  const myPermissions = superAdmin ? ["*"] : await getMyPermissions();
+  const canViewPlans =
+    superAdmin || myPermissions.includes("*") || myPermissions.includes("plans:list");
+  const canViewMeetings =
+    superAdmin || myPermissions.includes("*") || myPermissions.includes("meetings:list");
+
+  const [planRows, meetingRows] = await Promise.all([
+    canViewPlans
+      ? db
+          .select({
+            id: plans.id,
+            title: plans.title,
+            periodType: plans.periodType,
+            periodYear: plans.periodYear,
+          })
+          .from(plans)
+          .where(
+            and(
+              eq(plans.status, "active"),
+              superAdmin ? undefined : eq(plans.organizationId, orgId),
+            ),
+          )
+          .orderBy(desc(plans.periodYear), desc(plans.createdAt))
+      : Promise.resolve([]),
+    canViewMeetings
+      ? db
+          .select({
+            id: meetings.id,
+            title: meetings.title,
+            meetingDate: meetings.meetingDate,
+            meetingNo: meetings.meetingNo,
+          })
+          .from(meetings)
+          .where(superAdmin ? undefined : eq(meetings.organizationId, orgId))
+          .orderBy(desc(meetings.meetingDate), desc(meetings.createdAt))
+          .limit(30)
+      : Promise.resolve([]),
+  ]);
+
+  return {
+    plans: planRows as DashboardFilterOptions["plans"],
+    meetings: meetingRows as DashboardFilterOptions["meetings"],
+    canViewPlans,
+    canViewMeetings,
+  };
+}
+
+// ── Plan-filtered dashboard ───────────────────────────────────
+
+export type PlanDashboardData = {
+  plan: {
+    id: string;
+    title: string;
+    periodType: "yearly" | "quarterly" | "monthly";
+    periodYear: number;
+  };
+  officialPct: number;
+  preliminaryPct: number;
+  itemStatusCounts: { not_started: number; in_progress: number; done: number };
+  taskStatusCounts: TaskStatusCounts;
+  openTasksCount: number;
+  totalItemsCount: number;
+};
+
+export async function getDashboardPlanData(
+  planId: string,
+): Promise<PlanDashboardData | null> {
+  const session = await requireSession();
+  const userId = session.user.id;
+  const superAdmin = await isSuperAdmin(userId);
+
+  const myPermissions = superAdmin ? ["*"] : await getMyPermissions();
+  const canViewPlans =
+    superAdmin || myPermissions.includes("*") || myPermissions.includes("plans:list");
+  if (!canViewPlans) return null;
+
+  const [userRow] = await db
+    .select({ organizationId: users.organizationId })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  const orgId = userRow?.organizationId;
+
+  const [planRow] = await db
+    .select({
+      id: plans.id,
+      title: plans.title,
+      periodType: plans.periodType,
+      periodYear: plans.periodYear,
+      usesWeighting: plans.usesWeighting,
+      organizationId: plans.organizationId,
+    })
+    .from(plans)
+    .where(eq(plans.id, planId))
+    .limit(1);
+
+  if (!planRow) return null;
+  if (!superAdmin && planRow.organizationId !== orgId) return null;
+
+  // Plan items + their latest fulfillments via LEFT JOIN
+  const planItemsJoined = await db
+    .select({
+      id: planItems.id,
+      parentId: planItems.parentId,
+      weight: planItems.weight,
+      status: planItems.status,
+      fulfillmentPct: fulfillments.percentage,
+      fulfillmentStatus: fulfillments.status,
+    })
+    .from(planItems)
+    .leftJoin(fulfillments, eq(fulfillments.planItemId, planItems.id))
+    .where(eq(planItems.planId, planId));
+
+  // Deduplicate items (LEFT JOIN may produce multiple rows per item when multiple fulfillments exist)
+  // Priority: approved > submitted > others
+  const fulfillmentMap = new Map<string, FulfillmentMapEntry>();
+  const uniqueItemMap = new Map<string, (typeof planItemsJoined)[0]>();
+  for (const item of planItemsJoined) {
+    if (!uniqueItemMap.has(item.id)) uniqueItemMap.set(item.id, item);
+    if (item.fulfillmentPct !== null && item.fulfillmentStatus !== null) {
+      const existing = fulfillmentMap.get(item.id);
+      const isApproved = item.fulfillmentStatus === "approved";
+      const existingIsApproved = existing?.status === "approved";
+      if (!existing || (isApproved && !existingIsApproved)) {
+        fulfillmentMap.set(item.id, {
+          percentage: item.fulfillmentPct,
+          status: item.fulfillmentStatus,
+        });
+      }
+    }
+  }
+  const uniqueItems = Array.from(uniqueItemMap.values());
+
+  // Task status counts for tasks linked to plan items
+  const itemIds = uniqueItems.map((i) => i.id);
+  const taskStatusRaw =
+    itemIds.length > 0
+      ? await db
+          .select({ status: tasks.status, cnt: count() })
+          .from(tasks)
+          .where(inArray(tasks.planItemId, itemIds))
+          .groupBy(tasks.status)
+      : [];
+
+  const { officialPct, preliminaryPct } = computePlanCompletion(
+    uniqueItems.map((i) => ({ id: i.id, parentId: i.parentId, weight: i.weight })),
+    fulfillmentMap,
+    planRow.usesWeighting,
+  );
+
+  const itemStatusCounts = { not_started: 0, in_progress: 0, done: 0 };
+  for (const item of uniqueItems) {
+    itemStatusCounts[item.status as keyof typeof itemStatusCounts]++;
+  }
+
+  const taskStatusCounts: TaskStatusCounts = {
+    todo: 0,
+    in_progress: 0,
+    review: 0,
+    done: 0,
+    cancelled: 0,
+  };
+  for (const row of taskStatusRaw) {
+    taskStatusCounts[row.status as keyof TaskStatusCounts] = Number(row.cnt);
+  }
+
+  return {
+    plan: {
+      id: planRow.id,
+      title: planRow.title,
+      periodType: planRow.periodType,
+      periodYear: planRow.periodYear,
+    },
+    officialPct: Math.round(officialPct),
+    preliminaryPct: Math.round(preliminaryPct),
+    itemStatusCounts,
+    taskStatusCounts,
+    openTasksCount: taskStatusCounts.todo + taskStatusCounts.in_progress + taskStatusCounts.review,
+    totalItemsCount: uniqueItems.length,
+  };
+}
+
+// ── Meeting-filtered dashboard ────────────────────────────────
+
+export async function getDashboardMeetingData(
+  meetingId: string,
+): Promise<import("./meetings").MeetingDetail | null> {
+  try {
+    return await getMeetingById(meetingId);
+  } catch {
+    return null;
+  }
 }
