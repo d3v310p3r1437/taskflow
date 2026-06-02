@@ -731,6 +731,8 @@ export async function changeTaskStatus(
       .select({
         organizationId: tasks.organizationId,
         assignedTo:     tasks.assignedTo,
+        assignedBy:     tasks.assignedBy,
+        title:          tasks.title,
         status:         tasks.status,
         startedAt:      tasks.startedAt,
       })
@@ -813,6 +815,17 @@ export async function changeTaskStatus(
       metadata:       { from: current.status, to: newStatus },
     });
 
+    // Notify assigner when assignee changes status
+    void notify({
+      organizationId: current.organizationId,
+      userId:         current.assignedBy,
+      actorId:        session.user.id,
+      type:           "task_status_changed",
+      title:          "Даалгаврын статус өөрчлөгдлөө",
+      body:           `"${current.title}" даалгаврын статус "${STATUS_LABEL[newStatus]}" болж өөрчлөгдлөө.`,
+      link:           `/tasks/${taskId}`,
+    });
+
     revalidatePath("/tasks");
     revalidatePath(`/tasks/${taskId}`);
     return { ok: true, data: undefined };
@@ -851,6 +864,8 @@ export async function addTaskProgress(
       .select({
         organizationId: tasks.organizationId,
         assignedTo:     tasks.assignedTo,
+        assignedBy:     tasks.assignedBy,
+        title:          tasks.title,
         status:         tasks.status,
       })
       .from(tasks)
@@ -902,6 +917,17 @@ export async function addTaskProgress(
       entityType:     "task",
       entityId:       d.taskId,
       metadata:       { progressPercent: d.progressPercent },
+    });
+
+    // Notify assigner when assignee reports progress
+    void notify({
+      organizationId: task.organizationId,
+      userId:         task.assignedBy,
+      actorId:        session.user.id,
+      type:           "task_progress_reported",
+      title:          "Даалгаврын явц шинэчлэгдлээ",
+      body:           `"${task.title}" даалгаварт ${d.progressPercent}% явц тайлагналаа.`,
+      link:           `/tasks/${d.taskId}`,
     });
 
     revalidatePath(`/tasks/${d.taskId}`);

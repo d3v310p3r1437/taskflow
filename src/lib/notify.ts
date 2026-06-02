@@ -6,7 +6,7 @@ export interface NotifyParams {
   userId: string;
   /** The user performing the action — notification is skipped if they equal userId. */
   actorId: string;
-  type: "task_assigned" | "fulfillment_approved" | "fulfillment_rejected" | "evaluation_received";
+  type: "task_assigned" | "task_progress_reported" | "task_status_changed" | "fulfillment_submitted" | "fulfillment_approved" | "fulfillment_rejected" | "evaluation_received";
   title: string;
   body: string;
   link?: string;

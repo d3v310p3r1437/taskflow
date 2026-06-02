@@ -390,7 +390,7 @@ export async function submitFulfillment(id: string): Promise<ActionResult> {
     }
 
     const [item] = await db
-      .select({ ownerId: planItems.ownerId })
+      .select({ ownerId: planItems.ownerId, title: planItems.title })
       .from(planItems)
       .where(eq(planItems.id, row.planItemId))
       .limit(1);
@@ -424,6 +424,19 @@ export async function submitFulfillment(id: string): Promise<ActionResult> {
       .where(eq(planItems.id, row.planItemId))
       .limit(1);
     if (planRow) revalidatePath(`/plans/${planRow.planId}`);
+
+    // Notify plan item owner when fulfillment is submitted for review
+    if (item?.ownerId) {
+      void notify({
+        organizationId: row.organizationId,
+        userId:         item.ownerId,
+        actorId:        session.user.id,
+        type:           "fulfillment_submitted",
+        title:          "Биелэлт хянуулахаар ирлээ",
+        body:           `"${item.title}" зорилтын биелэлт батлуулахаар ирүүлэгдлээ.`,
+        link:           planRow ? `/plans/${planRow.planId}` : undefined,
+      });
+    }
 
     return { ok: true, data: undefined };
   } catch (err: unknown) {
