@@ -1,10 +1,13 @@
 import { PageHeader } from "@/components/shared";
 import { getOrgUnits } from "@/server/actions/org-units";
-import { getSessionOrgId } from "@/lib/rbac";
+import { getSessionOrgId, getSessionPrimaryUnitId } from "@/lib/rbac";
 import { PlanForm } from "../_components";
 
 export default async function NewPlanPage() {
-  const orgId = await getSessionOrgId();
+  const [orgId, primaryUnitId] = await Promise.all([
+    getSessionOrgId(),
+    getSessionPrimaryUnitId(),
+  ]);
   const units = await getOrgUnits(orgId);
 
   return (
@@ -16,7 +19,10 @@ export default async function NewPlanPage() {
           { label: "Нэмэх" },
         ]}
       />
-      <PlanForm orgUnits={units.map((u) => ({ id: u.id, name: u.name }))} />
+      <PlanForm
+        orgUnits={units.map((u) => ({ id: u.id, name: u.name }))}
+        defaultOrgUnitId={primaryUnitId ?? undefined}
+      />
     </div>
   );
 }

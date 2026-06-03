@@ -28,6 +28,7 @@ interface PlanItemTreeProps {
   currentUserId: string;
   fulfillmentMap: Map<string, FulfillmentRow>;
   evaluationMap: Map<string, EvaluationPair>;
+  planEndDate?: string | null;
 }
 
 function buildTree(items: PlanItemRow[], parentId: string | null = null): PlanItemTreeNode[] {
@@ -41,7 +42,7 @@ export function PlanItemTree({
   items, planId, usesWeighting, planStatus, orgUsers,
   canCreate, canUpdate, canDelete,
   canFulfill, canApprove, canEvaluate, canFinalize,
-  currentUserId, fulfillmentMap, evaluationMap,
+  currentUserId, fulfillmentMap, evaluationMap, planEndDate,
 }: PlanItemTreeProps) {
   const [addRootOpen, setAddRootOpen] = useState(false);
   const tree = useMemo(() => buildTree(items), [items]);
@@ -75,6 +76,7 @@ export function PlanItemTree({
           planStatus={planStatus}
           allItems={items}
           orgUsers={orgUsers}
+          planEndDate={planEndDate}
         />
       </>
     );
@@ -128,6 +130,7 @@ export function PlanItemTree({
               currentUserId={currentUserId}
               fulfillmentMap={fulfillmentMap}
               evaluationMap={evaluationMap}
+              planEndDate={planEndDate}
             />
           ))}
         </ul>
@@ -141,6 +144,7 @@ export function PlanItemTree({
         planStatus={planStatus}
         allItems={items}
         orgUsers={orgUsers}
+        planEndDate={planEndDate}
       />
     </div>
   );

@@ -14,9 +14,10 @@ interface Position { id: string; name: string; description: string | null; orgUn
 interface PositionFormProps {
   position?: Position;
   orgUnits: OrgUnit[];
+  defaultOrgUnitId?: string;
 }
 
-export function PositionForm({ position, orgUnits }: PositionFormProps) {
+export function PositionForm({ position, orgUnits, defaultOrgUnitId }: PositionFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -26,7 +27,7 @@ export function PositionForm({ position, orgUnits }: PositionFormProps) {
     defaultValues: {
       name:        position?.name ?? "",
       description: position?.description ?? "",
-      orgUnitId:   position?.orgUnitId ?? "",
+      orgUnitId:   position?.orgUnitId ?? defaultOrgUnitId ?? "",
     },
   });
 

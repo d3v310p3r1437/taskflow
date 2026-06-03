@@ -1,10 +1,13 @@
 import { PageHeader } from "@/components/shared";
-import { getSessionOrgId } from "@/lib/rbac";
+import { getSessionOrgId, getSessionPrimaryUnitId } from "@/lib/rbac";
 import { getOrgUnits } from "@/server/actions/org-units";
 import { PositionForm } from "../_components/PositionForm";
 
 export default async function NewPositionPage() {
-  const orgId = await getSessionOrgId();
+  const [orgId, primaryUnitId] = await Promise.all([
+    getSessionOrgId(),
+    getSessionPrimaryUnitId(),
+  ]);
   const units = await getOrgUnits(orgId);
 
   return (
@@ -16,7 +19,10 @@ export default async function NewPositionPage() {
           { label: "Нэмэх" },
         ]}
       />
-      <PositionForm orgUnits={units.map((u) => ({ id: u.id, name: u.name }))} />
+      <PositionForm
+        orgUnits={units.map((u) => ({ id: u.id, name: u.name }))}
+        defaultOrgUnitId={primaryUnitId ?? undefined}
+      />
     </div>
   );
 }

@@ -53,6 +53,7 @@ interface PlanItemNodeProps {
   currentUserId: string;
   fulfillmentMap: Map<string, FulfillmentRow>;
   evaluationMap: Map<string, EvaluationPair>;
+  planEndDate?: string | null;
 }
 
 const ITEM_STATUS_MAP: Record<string, { variant: "neutral" | "info" | "success"; label: string }> = {
@@ -72,7 +73,7 @@ export function PlanItemNode({
   node, depth, isFirst, isLast, planId, usesWeighting, planStatus,
   allItems, orgUsers, canCreate, canUpdate, canDelete,
   canFulfill, canApprove, canEvaluate, canFinalize,
-  currentUserId, fulfillmentMap, evaluationMap,
+  currentUserId, fulfillmentMap, evaluationMap, planEndDate,
 }: PlanItemNodeProps) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(depth < 2);
@@ -363,6 +364,7 @@ export function PlanItemNode({
               currentUserId={currentUserId}
               fulfillmentMap={fulfillmentMap}
               evaluationMap={evaluationMap}
+              planEndDate={planEndDate}
             />
           ))}
         </ul>
@@ -387,6 +389,7 @@ export function PlanItemNode({
         allItems={allItems}
         presetParentId={node.id}
         orgUsers={orgUsers}
+        planEndDate={planEndDate}
       />
 
       <PlanItemForm

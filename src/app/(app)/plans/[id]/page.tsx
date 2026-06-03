@@ -160,6 +160,7 @@ export default async function PlanDetailPage({ params }: Props) {
           currentUserId={currentUserId}
           fulfillmentMap={fulfillmentsResult}
           evaluationMap={evaluationsResult}
+          planEndDate={plan.endDate}
         />
       </section>
     </div>

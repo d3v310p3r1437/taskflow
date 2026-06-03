@@ -29,6 +29,7 @@ interface PlanData {
 interface PlanFormProps {
   plan?: PlanData;
   orgUnits: OrgUnitOption[];
+  defaultOrgUnitId?: string;
 }
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -103,7 +104,7 @@ function computeAutoFillDates(
 
 // ── Component ─────────────────────────────────────────────────
 
-export function PlanForm({ plan, orgUnits }: PlanFormProps) {
+export function PlanForm({ plan, orgUnits, defaultOrgUnitId }: PlanFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -118,7 +119,7 @@ export function PlanForm({ plan, orgUnits }: PlanFormProps) {
       periodQuarter: plan?.periodQuarter ?? null,
       periodMonth:   plan?.periodMonth ?? null,
       // Use "" so <select> renders the empty first option for null orgUnitId
-      orgUnitId:     plan?.orgUnitId ?? "",
+      orgUnitId:     plan?.orgUnitId ?? defaultOrgUnitId ?? "",
       startDate:     plan?.startDate ?? "",
       endDate:       plan?.endDate ?? "",
       usesWeighting: plan?.usesWeighting ?? false,

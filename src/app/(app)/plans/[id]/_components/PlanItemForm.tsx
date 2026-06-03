@@ -26,6 +26,8 @@ interface PlanItemFormProps {
   /** When editing, the item to pre-fill */
   editItem?: PlanItemRow;
   orgUsers: OrgUser[];
+  /** Default due date for new items — plan's end_date */
+  planEndDate?: string | null;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -60,6 +62,7 @@ export function PlanItemForm({
   presetParentId,
   editItem,
   orgUsers,
+  planEndDate,
 }: PlanItemFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -91,7 +94,7 @@ export function PlanItemForm({
       parentId:          editItem?.parentId ?? presetParentId ?? null,
       ownerId:           editItem?.ownerId ?? null,
       collaboratorIds:   editItem?.collaborators?.map((c) => c.id) ?? [],
-      dueDate:           editItem?.dueDate ?? null,
+      dueDate:           editItem?.dueDate ?? planEndDate ?? null,
       status:            editItem?.status ?? "not_started",
     },
   });

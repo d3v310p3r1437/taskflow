@@ -9,8 +9,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
-import { users, userRoles, roles, rolePermissions, permissions } from "@/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { users, userRoles, roles, rolePermissions, permissions, userOrgUnits } from "@/db/schema";
+import { and, eq, inArray } from "drizzle-orm";
 
 export class AuthError extends Error {
   constructor(
@@ -95,6 +95,20 @@ export async function getMyPermissions(): Promise<string[]> {
     .where(inArray(rolePermissions.roleId, roleIds));
 
   return [...new Set(granted.map((p) => p.key))];
+}
+
+/**
+ * Returns the org_unit_id of the authenticated user's primary assignment, or null.
+ * Used to pre-fill org unit selects in create forms.
+ */
+export async function getSessionPrimaryUnitId(): Promise<string | null> {
+  const session = await requireSession();
+  const [row] = await db
+    .select({ orgUnitId: userOrgUnits.orgUnitId })
+    .from(userOrgUnits)
+    .where(and(eq(userOrgUnits.userId, session.user.id), eq(userOrgUnits.isPrimary, true)))
+    .limit(1);
+  return row?.orgUnitId ?? null;
 }
 
 /**
