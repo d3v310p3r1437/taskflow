@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ChevronRight,
   ChevronDown,
+  ChevronUp,
   Plus,
   Pencil,
   Trash2,
@@ -20,7 +21,7 @@ import {
 } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
 import { StatusBadge, ConfirmDialog } from "@/components/shared";
-import { deletePlanItem, type PlanItemRow } from "@/server/actions/plan-items";
+import { deletePlanItem, movePlanItem, type PlanItemRow } from "@/server/actions/plan-items";
 import type { FulfillmentRow } from "@/server/actions/fulfillments";
 import type { EvaluationPair } from "@/server/actions/evaluations";
 import { PlanItemForm } from "./PlanItemForm";
@@ -35,6 +36,8 @@ interface OrgUser { id: string; name: string; avatarUrl: string | null }
 interface PlanItemNodeProps {
   node: PlanItemTreeNode;
   depth: number;
+  isFirst: boolean;
+  isLast: boolean;
   planId: string;
   usesWeighting: boolean;
   planStatus: "draft" | "active" | "closed";
@@ -66,7 +69,7 @@ const FULFILLMENT_STATUS_ICON = {
 };
 
 export function PlanItemNode({
-  node, depth, planId, usesWeighting, planStatus,
+  node, depth, isFirst, isLast, planId, usesWeighting, planStatus,
   allItems, orgUsers, canCreate, canUpdate, canDelete,
   canFulfill, canApprove, canEvaluate, canFinalize,
   currentUserId, fulfillmentMap, evaluationMap,
@@ -78,6 +81,13 @@ export function PlanItemNode({
   const [addOpen, setAddOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [fulfillOpen, setFulfillOpen] = useState(false);
+
+  function handleMove(direction: "up" | "down") {
+    startTransition(async () => {
+      await movePlanItem(node.id, direction);
+      router.refresh();
+    });
+  }
 
   const hasChildren = node.children.length > 0;
   const statusInfo = ITEM_STATUS_MAP[node.status] ?? ITEM_STATUS_MAP.not_started;
@@ -258,6 +268,28 @@ export function PlanItemNode({
           "ml-2 flex items-center gap-1 transition-opacity",
           isPending ? "opacity-50" : "opacity-0 group-hover:opacity-100"
         )}>
+          {!isClosed && canUpdate && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleMove("up")}
+                disabled={isPending || isFirst}
+                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                title="Дээш зөөх"
+              >
+                <ChevronUp className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleMove("down")}
+                disabled={isPending || isLast}
+                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                title="Доош зөөх"
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
           {showFulfillBtn && (
             <button
               type="button"
@@ -309,11 +341,13 @@ export function PlanItemNode({
       {/* Children */}
       {hasChildren && expanded && (
         <ul>
-          {node.children.map((child) => (
+          {node.children.map((child, idx) => (
             <PlanItemNode
               key={child.id}
               node={child}
               depth={depth + 1}
+              isFirst={idx === 0}
+              isLast={idx === node.children.length - 1}
               planId={planId}
               usesWeighting={usesWeighting}
               planStatus={planStatus}

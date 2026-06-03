@@ -384,6 +384,56 @@ export async function updatePlanItem(
   }
 }
 
+// ── Move (swap order_index with neighbour) ────────────────────
+
+export async function movePlanItem(
+  id: string,
+  direction: "up" | "down"
+): Promise<ActionResult> {
+  try {
+    await requirePermission("plan-items:update");
+
+    const [item] = await db
+      .select({ id: planItems.id, planId: planItems.planId, parentId: planItems.parentId, orderIndex: planItems.orderIndex })
+      .from(planItems)
+      .where(eq(planItems.id, id))
+      .limit(1);
+    if (!item) return { ok: false, error: "Зорилт олдсонгүй." };
+
+    const siblings = await db
+      .select({ id: planItems.id, orderIndex: planItems.orderIndex })
+      .from(planItems)
+      .where(
+        and(
+          eq(planItems.planId, item.planId),
+          item.parentId ? eq(planItems.parentId, item.parentId) : isNull(planItems.parentId)
+        )
+      )
+      .orderBy(planItems.orderIndex, planItems.createdAt);
+
+    const pos = siblings.findIndex((s) => s.id === id);
+    const neighborPos = direction === "up" ? pos - 1 : pos + 1;
+    if (neighborPos < 0 || neighborPos >= siblings.length) {
+      return { ok: true, data: undefined };
+    }
+
+    const current = siblings[pos];
+    const neighbor = siblings[neighborPos];
+    const newCurrent = current.orderIndex === neighbor.orderIndex ? neighborPos : neighbor.orderIndex;
+    const newNeighbor = current.orderIndex === neighbor.orderIndex ? pos : current.orderIndex;
+
+    await db.transaction(async (tx) => {
+      await tx.update(planItems).set({ orderIndex: newCurrent, updatedAt: new Date() }).where(eq(planItems.id, id));
+      await tx.update(planItems).set({ orderIndex: newNeighbor, updatedAt: new Date() }).where(eq(planItems.id, neighbor.id));
+    });
+
+    revalidatePath(`/plans/${item.planId}`);
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
 // ── Delete ────────────────────────────────────────────────────
 
 export async function deletePlanItem(id: string): Promise<ActionResult> {

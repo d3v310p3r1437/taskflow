@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import {
   Building2, LayoutGrid, Layers, DoorOpen, Users, Briefcase,
   FolderOpen, Globe,
-  ChevronRight, ChevronDown, Pencil, Power, Trash2, Plus,
+  ChevronRight, ChevronDown, ChevronUp, Pencil, Power, Trash2, Plus,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { StatusBadge, ConfirmDialog } from "@/components/shared";
-import { toggleOrgUnitActive, deleteOrgUnit } from "@/server/actions/org-units";
+import { usePermissions } from "@/components/providers/permissions-provider";
+import { toggleOrgUnitActive, deleteOrgUnit, moveOrgUnit } from "@/server/actions/org-units";
 import type { OrgUnitWithCounts, UnitType } from "@/types";
 
 const ICON_MAP: Record<string, LucideIcon> = {
@@ -25,17 +26,29 @@ export interface TreeNode extends OrgUnitWithCounts {
 interface OrgUnitNodeProps {
   node: TreeNode;
   depth: number;
+  isFirst: boolean;
+  isLast: boolean;
   canDelete: boolean;
   orgId: string;
   unitTypes: UnitType[];
 }
 
-export function OrgUnitNode({ node, depth, canDelete, orgId, unitTypes }: OrgUnitNodeProps) {
+export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, unitTypes }: OrgUnitNodeProps) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(depth < 2);
   const [isPending, startTransition] = useTransition();
   const [toggleOpen, setToggleOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  const perms = usePermissions();
+  const canMove = perms.includes("*") || perms.includes("units:update");
+
+  function handleMove(direction: "up" | "down") {
+    startTransition(async () => {
+      await moveOrgUnit(node.id, direction);
+      router.refresh();
+    });
+  }
 
   const unitType = node.unitTypeId ? unitTypes.find((t) => t.id === node.unitTypeId) : null;
   const Icon: LucideIcon = unitType?.icon ? (ICON_MAP[unitType.icon] ?? Building2) : Building2;
@@ -113,6 +126,28 @@ export function OrgUnitNode({ node, depth, canDelete, orgId, unitTypes }: OrgUni
 
         {/* Actions (visible on hover) */}
         <div className="ml-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          {canMove && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleMove("up")}
+                disabled={isPending || isFirst}
+                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                title="Дээш зөөх"
+              >
+                <ChevronUp className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleMove("down")}
+                disabled={isPending || isLast}
+                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                title="Доош зөөх"
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
           <Link
             href={`/units/new?parent=${node.id}&org=${orgId}`}
             className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -151,11 +186,13 @@ export function OrgUnitNode({ node, depth, canDelete, orgId, unitTypes }: OrgUni
       {/* Children */}
       {hasChildren && expanded && (
         <ul>
-          {node.children.map((child) => (
+          {node.children.map((child, idx) => (
             <OrgUnitNode
               key={child.id}
               node={child}
               depth={depth + 1}
+              isFirst={idx === 0}
+              isLast={idx === node.children.length - 1}
               canDelete={canDelete}
               orgId={orgId}
               unitTypes={unitTypes}

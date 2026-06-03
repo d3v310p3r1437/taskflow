@@ -106,11 +106,13 @@ export function PlanItemTree({
           </div>
         )}
         <ul className="p-2">
-          {tree.map((node) => (
+          {tree.map((node, idx) => (
             <PlanItemNode
               key={node.id}
               node={node}
               depth={0}
+              isFirst={idx === 0}
+              isLast={idx === tree.length - 1}
               planId={planId}
               usesWeighting={usesWeighting}
               planStatus={planStatus}

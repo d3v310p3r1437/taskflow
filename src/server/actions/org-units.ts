@@ -273,6 +273,56 @@ export async function toggleOrgUnitActive(id: string): Promise<ActionResult> {
   }
 }
 
+// ── Move (swap order_index with neighbour) ───────────────────
+
+export async function moveOrgUnit(
+  id: string,
+  direction: "up" | "down"
+): Promise<ActionResult> {
+  try {
+    await requirePermission("units:update");
+
+    const [unit] = await db
+      .select({ id: orgUnits.id, organizationId: orgUnits.organizationId, parentId: orgUnits.parentId, orderIndex: orgUnits.orderIndex })
+      .from(orgUnits)
+      .where(eq(orgUnits.id, id))
+      .limit(1);
+    if (!unit) return { ok: false, error: "Нэгж олдсонгүй." };
+
+    const siblings = await db
+      .select({ id: orgUnits.id, orderIndex: orgUnits.orderIndex })
+      .from(orgUnits)
+      .where(
+        and(
+          eq(orgUnits.organizationId, unit.organizationId),
+          unit.parentId ? eq(orgUnits.parentId, unit.parentId) : isNull(orgUnits.parentId)
+        )
+      )
+      .orderBy(orgUnits.orderIndex, orgUnits.name);
+
+    const pos = siblings.findIndex((s) => s.id === id);
+    const neighborPos = direction === "up" ? pos - 1 : pos + 1;
+    if (neighborPos < 0 || neighborPos >= siblings.length) {
+      return { ok: true, data: undefined };
+    }
+
+    const current = siblings[pos];
+    const neighbor = siblings[neighborPos];
+    const newCurrent = current.orderIndex === neighbor.orderIndex ? neighborPos : neighbor.orderIndex;
+    const newNeighbor = current.orderIndex === neighbor.orderIndex ? pos : current.orderIndex;
+
+    await db.transaction(async (tx) => {
+      await tx.update(orgUnits).set({ orderIndex: newCurrent, updatedAt: new Date() }).where(eq(orgUnits.id, id));
+      await tx.update(orgUnits).set({ orderIndex: newNeighbor, updatedAt: new Date() }).where(eq(orgUnits.id, neighbor.id));
+    });
+
+    revalidate();
+    return { ok: true, data: undefined };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
 // ── Delete (blocked if has children) ────────────────────────
 
 export async function deleteOrgUnit(id: string): Promise<ActionResult> {

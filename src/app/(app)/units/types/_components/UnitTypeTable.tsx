@@ -1,16 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Building2, LayoutGrid, Layers, DoorOpen, Users, Briefcase, FolderOpen, Globe,
-  Pencil, Power, Trash2,
+  Pencil, Power, Trash2, ChevronUp, ChevronDown,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
-import { toggleUnitTypeActive, deleteUnitType } from "@/server/actions/unit-types";
+import { toggleUnitTypeActive, deleteUnitType, moveUnitType } from "@/server/actions/unit-types";
 import type { UnitType } from "@/types";
 
 const ICON_MAP: Record<string, LucideIcon> = {
@@ -32,6 +32,18 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
   const perms = usePermissions();
   const canUpdate = perms.includes("*") || perms.includes("unit-types:update");
   const canDelete = perms.includes("*") || perms.includes("unit-types:delete");
+
+  const sortedIds = useMemo(
+    () => [...data].sort((a, b) => a.orderIndex - b.orderIndex || a.name.localeCompare(b.name, "mn")).map((r) => r.id),
+    [data]
+  );
+
+  function handleMove(id: string, direction: "up" | "down") {
+    startTransition(async () => {
+      await moveUnitType(id, direction);
+      router.refresh();
+    });
+  }
 
   function handleToggleConfirm() {
     if (!toggleTarget) return Promise.resolve();
@@ -99,40 +111,61 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
     {
       key: "id",
       header: "Үйлдэл",
-      width: "100px",
-      render: (row) => (
-        <div className="flex items-center gap-1">
-          {canUpdate && (
-            <Link
-              href={`/units/types/${row.id}/edit?org=${orgId}`}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title="Засах"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </Link>
-          )}
-          {canUpdate && (
-            <button
-              onClick={() => setToggleTarget(row)}
-              disabled={isPending}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-              title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
-            >
-              <Power className="h-3.5 w-3.5" />
-            </button>
-          )}
-          {canDelete && (
-            <button
-              onClick={() => { setDeleteError(null); setDeleteTarget(row); }}
-              disabled={isPending}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-              title="Устгах"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      ),
+      width: "140px",
+      render: (row) => {
+        const pos = sortedIds.indexOf(row.id);
+        const isFirst = pos === 0;
+        const isLast = pos === sortedIds.length - 1;
+        return (
+          <div className="flex items-center gap-1">
+            {canUpdate && (
+              <>
+                <button
+                  onClick={() => handleMove(row.id, "up")}
+                  disabled={isPending || isFirst}
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                  title="Дээш зөөх"
+                >
+                  <ChevronUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  onClick={() => handleMove(row.id, "down")}
+                  disabled={isPending || isLast}
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                  title="Доош зөөх"
+                >
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+                <Link
+                  href={`/units/types/${row.id}/edit?org=${orgId}`}
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  title="Засах"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </Link>
+                <button
+                  onClick={() => setToggleTarget(row)}
+                  disabled={isPending}
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                  title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
+                >
+                  <Power className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+            {canDelete && (
+              <button
+                onClick={() => { setDeleteError(null); setDeleteTarget(row); }}
+                disabled={isPending}
+                className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                title="Устгах"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        );
+      },
     },
   ];
 

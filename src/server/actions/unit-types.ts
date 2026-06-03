@@ -95,6 +95,51 @@ export async function updateUnitType(id: string, formData: FormData): Promise<Ac
   }
 }
 
+// ── Move (swap order_index with neighbour) ───────────────────
+
+export async function moveUnitType(
+  id: string,
+  direction: "up" | "down"
+): Promise<ActionResult> {
+  try {
+    await requirePermission("unit-types:update");
+
+    const [ut] = await db
+      .select({ id: unitTypes.id, organizationId: unitTypes.organizationId, orderIndex: unitTypes.orderIndex })
+      .from(unitTypes)
+      .where(eq(unitTypes.id, id))
+      .limit(1);
+    if (!ut) return { ok: false, error: "Нэгжийн төрөл олдсонгүй." };
+
+    const siblings = await db
+      .select({ id: unitTypes.id, orderIndex: unitTypes.orderIndex })
+      .from(unitTypes)
+      .where(eq(unitTypes.organizationId, ut.organizationId))
+      .orderBy(unitTypes.orderIndex, unitTypes.name);
+
+    const pos = siblings.findIndex((s) => s.id === id);
+    const neighborPos = direction === "up" ? pos - 1 : pos + 1;
+    if (neighborPos < 0 || neighborPos >= siblings.length) {
+      return { ok: true, data: undefined };
+    }
+
+    const current = siblings[pos];
+    const neighbor = siblings[neighborPos];
+    const newCurrent = current.orderIndex === neighbor.orderIndex ? neighborPos : neighbor.orderIndex;
+    const newNeighbor = current.orderIndex === neighbor.orderIndex ? pos : current.orderIndex;
+
+    await db.transaction(async (tx) => {
+      await tx.update(unitTypes).set({ orderIndex: newCurrent, updatedAt: new Date() }).where(eq(unitTypes.id, id));
+      await tx.update(unitTypes).set({ orderIndex: newNeighbor, updatedAt: new Date() }).where(eq(unitTypes.id, neighbor.id));
+    });
+
+    revalidate();
+    return { ok: true, data: undefined };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
 // ── Delete (blocked if in use) ───────────────────────────────
 
 export async function deleteUnitType(id: string): Promise<ActionResult> {

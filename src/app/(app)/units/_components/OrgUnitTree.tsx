@@ -38,11 +38,13 @@ export function OrgUnitTree({ units, unitTypes, canDelete, orgId, onAddRoot }: O
   return (
     <div className="rounded-lg border border-border bg-card">
       <ul className="p-2">
-        {tree.map((node) => (
+        {tree.map((node, idx) => (
           <OrgUnitNode
             key={node.id}
             node={node}
             depth={0}
+            isFirst={idx === 0}
+            isLast={idx === tree.length - 1}
             canDelete={canDelete}
             orgId={orgId}
             unitTypes={unitTypes}
