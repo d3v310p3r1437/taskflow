@@ -50,7 +50,6 @@ export const tasks = pgTable("tasks", {
   title: varchar("title", { length: 255 }).notNull(),
   description: text("description"),
   assignedTo: uuid("assigned_to")
-    .notNull()
     .references(() => users.id, { onDelete: "restrict" }),
   assignedBy: uuid("assigned_by")
     .notNull()

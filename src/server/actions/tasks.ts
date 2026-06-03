@@ -29,7 +29,7 @@ export type TaskRow = {
   meetingTitle: string | null;
   title: string;
   description: string | null;
-  assignedTo: string;
+  assignedTo: string | null;
   assignedBy: string;
   priority: "low" | "medium" | "high" | "urgent";
   status: "todo" | "in_progress" | "review" | "done" | "cancelled";
@@ -53,7 +53,7 @@ export type SubTaskRow = {
   status: "todo" | "in_progress" | "review" | "done" | "cancelled";
   priority: "low" | "medium" | "high" | "urgent";
   progressPercent: number;
-  assignedTo: string;
+  assignedTo: string | null;
   assigneeName: string | null;
   assigneeAvatar: string | null;
   dueDate: string | null;
@@ -80,7 +80,7 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
-  todo:        "Хийгдэхгүй",
+  todo:        "Хийгдээгүй",
   in_progress: "Хийгдэж байна",
   review:      "Хянагдаж байна",
   done:        "Дууссан",
@@ -219,7 +219,11 @@ export async function getTasks() {
 
   if (rows.length === 0) return [];
 
-  const userIds = [...new Set([...rows.map((r) => r.assignedTo), ...rows.map((r) => r.assignedBy)])];
+  const rawIds = [
+    ...rows.map((r) => r.assignedTo),
+    ...rows.map((r) => r.assignedBy),
+  ];
+  const userIds = [...new Set(rawIds.filter((id): id is string => id !== null))];
   const allUsers = await db
     .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
     .from(users)
@@ -231,8 +235,8 @@ export async function getTasks() {
     ...row,
     parentTaskTitle: null,
     allSubTasksDone: false,
-    assigneeName:   userMap[row.assignedTo]?.name ?? null,
-    assigneeAvatar: userMap[row.assignedTo]?.avatarUrl ?? null,
+    assigneeName:   row.assignedTo ? (userMap[row.assignedTo]?.name ?? null) : null,
+    assigneeAvatar: row.assignedTo ? (userMap[row.assignedTo]?.avatarUrl ?? null) : null,
     assignedByName: userMap[row.assignedBy]?.name ?? null,
   })) as TaskRow[];
 }
@@ -274,11 +278,13 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
 
   if (!row) return null;
 
+  const userIdsToFetch = [...new Set([row.assignedBy, ...(row.assignedTo ? [row.assignedTo] : [])])];
+
   const [allUsers, subTaskStatuses, parentInfo] = await Promise.all([
     db
       .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
       .from(users)
-      .where(inArray(users.id, [row.assignedTo, row.assignedBy])),
+      .where(inArray(users.id, userIdsToFetch)),
 
     db
       .select({ status: tasks.status })
@@ -303,8 +309,8 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
     ...row,
     parentTaskTitle: parentInfo[0]?.title ?? null,
     allSubTasksDone,
-    assigneeName:   userMap[row.assignedTo]?.name ?? null,
-    assigneeAvatar: userMap[row.assignedTo]?.avatarUrl ?? null,
+    assigneeName:   row.assignedTo ? (userMap[row.assignedTo]?.name ?? null) : null,
+    assigneeAvatar: row.assignedTo ? (userMap[row.assignedTo]?.avatarUrl ?? null) : null,
     assignedByName: userMap[row.assignedBy]?.name ?? null,
   } as TaskRow;
 }
@@ -341,18 +347,23 @@ export async function getSubTasks(parentId: string): Promise<SubTaskRow[]> {
 
   if (rows.length === 0) return [];
 
-  const assigneeIds = [...new Set(rows.map((r) => r.assignedTo))];
-  const assignees = await db
-    .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
-    .from(users)
-    .where(inArray(users.id, assigneeIds));
+  const assigneeIds = [
+    ...new Set(rows.map((r) => r.assignedTo).filter((id): id is string => id !== null)),
+  ];
+  const assignees =
+    assigneeIds.length > 0
+      ? await db
+          .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
+          .from(users)
+          .where(inArray(users.id, assigneeIds))
+      : [];
 
   const assigneeMap = Object.fromEntries(assignees.map((u) => [u.id, u]));
 
   return rows.map((row) => ({
     ...row,
-    assigneeName: assigneeMap[row.assignedTo]?.name ?? null,
-    assigneeAvatar: assigneeMap[row.assignedTo]?.avatarUrl ?? null,
+    assigneeName:   row.assignedTo ? (assigneeMap[row.assignedTo]?.name ?? null) : null,
+    assigneeAvatar: row.assignedTo ? (assigneeMap[row.assignedTo]?.avatarUrl ?? null) : null,
   }));
 }
 
@@ -906,6 +917,11 @@ export async function addTaskProgress(
       if (task.organizationId !== orgId) {
         return { ok: false, error: "Энэ даалгаврын явцыг тайлагнах эрх байхгүй." };
       }
+    }
+
+    // Group parent tasks (assigned_to = null) get progress auto-calculated from children
+    if (!task.assignedTo) {
+      return { ok: false, error: "Бүлгийн үүрэгт шууд явц нэмэх боломжгүй. Дэд үүрэгт явц бүртгэнэ үү." };
     }
 
     const isSelf = task.assignedTo === session.user.id;

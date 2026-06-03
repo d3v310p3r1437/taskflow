@@ -18,7 +18,7 @@ interface TaskData {
   id: string;
   title: string;
   description: string | null;
-  assignedTo: string;
+  assignedTo: string | null;
   orgUnitId: string | null;
   planItemId: string | null;
   parentTaskId: string | null;
@@ -194,7 +194,7 @@ export function TaskForm({ task, orgUsers, orgUnits, planItems, parentTasks }: T
               className={inputClass}
               disabled={isLocked}
             >
-              <option value="todo">Хийгдэхгүй</option>
+              <option value="todo">Хийгдээгүй</option>
               <option value="in_progress">Хийгдэж байна</option>
               <option value="review">Хянагдаж байна</option>
               <option value="done">Дууссан</option>
@@ -209,6 +209,7 @@ export function TaskForm({ task, orgUsers, orgUnits, planItems, parentTasks }: T
             id="dueDate"
             type="date"
             {...form.register("dueDate")}
+            min={!task ? new Date().toISOString().split('T')[0] : undefined}
             className={inputClass}
             disabled={isLocked}
           />

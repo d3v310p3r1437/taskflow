@@ -41,7 +41,7 @@ export function MeetingSummary({ meeting }: MeetingSummaryProps) {
       <div className="flex flex-wrap gap-3 text-sm">
         <Chip icon={<CheckCircle2 className="h-4 w-4 text-[hsl(142_72%_40%)]" />} label="Дууссан" count={taskDone} total={taskTotal} />
         <Chip icon={<Clock className="h-4 w-4 text-[hsl(214_80%_50%)]" />} label="Хийгдэж байна" count={taskInProgress} total={taskTotal} />
-        <Chip icon={<Circle className="h-4 w-4 text-muted-foreground" />} label="Хийгдэхгүй" count={taskTodo} total={taskTotal} />
+        <Chip icon={<Circle className="h-4 w-4 text-muted-foreground" />} label="Хийгдээгүй" count={taskTodo} total={taskTotal} />
         {taskCancelled > 0 && (
           <Chip icon={<XCircle className="h-4 w-4 text-[hsl(0_72%_50%)]" />} label="Цуцлагдсан" count={taskCancelled} total={taskTotal} />
         )}

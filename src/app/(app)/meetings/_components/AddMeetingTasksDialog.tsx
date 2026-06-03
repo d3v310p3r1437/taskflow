@@ -52,7 +52,6 @@ export function AddMeetingTasksDialog({ meetingId, data, open, onClose }: Props)
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Task fields
   const [title, setTitle]             = useState("");
@@ -132,14 +131,13 @@ export function AddMeetingTasksDialog({ meetingId, data, open, onClose }: Props)
 
   function handleSubmit() {
     setServerError(null);
-    setSuccessMsg(null);
 
     if (!title.trim()) {
       setServerError("Үүргийн гарчиг оруулна уу.");
       return;
     }
-    if (resolvedUserIds.length === 0) {
-      setServerError("Хамгийн багадаа 1 хүн сонгоно уу.");
+    if (groups.length === 0 && resolvedUserIds.length === 0) {
+      setServerError("Хамгийн багадаа 1 хүлээн авагч сонгоно уу.");
       return;
     }
 
@@ -158,19 +156,8 @@ export function AddMeetingTasksDialog({ meetingId, data, open, onClose }: Props)
         return;
       }
 
-      const { created, skipped } = result.data;
-      setSuccessMsg(
-        `${created} үүрэг амжилттай нэмэгдлээ.` +
-        (skipped > 0 ? ` (${skipped} хэрэглэгч зөвшөөрөгдөөгүй тул орхигдлоо)` : "")
-      );
-
-      // Reset form
-      setTitle("");
-      setDescription("");
-      setDueDate("");
-      setPriority("medium");
-      setGroups([]);
       router.refresh();
+      onClose();
     });
   }
 
@@ -198,12 +185,13 @@ export function AddMeetingTasksDialog({ meetingId, data, open, onClose }: Props)
 
             <div>
               <label className="mb-1 block text-sm font-medium text-foreground">
-                Гарчиг <span className="text-destructive">*</span>
+                Үүрэг <span className="text-destructive">*</span>
               </label>
-              <input
+              <textarea
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Үүргийн гарчиг..."
+                placeholder="Үүргийн агуулга..."
+                rows={3}
                 className={inputClass}
               />
             </div>
@@ -226,6 +214,7 @@ export function AddMeetingTasksDialog({ meetingId, data, open, onClose }: Props)
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
+                  min={new Date().toISOString().split('T')[0]}
                   className={inputClass}
                 />
               </div>
@@ -405,11 +394,6 @@ export function AddMeetingTasksDialog({ meetingId, data, open, onClose }: Props)
               {serverError}
             </p>
           )}
-          {successMsg && (
-            <p className="rounded-md border border-[hsl(142_76%_80%)] bg-[hsl(142_76%_96%)] px-3 py-2 text-sm text-[hsl(142_72%_29%)] dark:bg-[hsl(142_40%_12%)] dark:text-[hsl(142_60%_60%)]">
-              {successMsg}
-            </p>
-          )}
         </div>
 
         {/* Footer */}
@@ -424,13 +408,15 @@ export function AddMeetingTasksDialog({ meetingId, data, open, onClose }: Props)
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={isPending || resolvedUserIds.length === 0 || !title.trim()}
+            disabled={isPending || (groups.length === 0 && resolvedUserIds.length === 0) || !title.trim()}
             className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {isPending
               ? "Нэмж байна..."
-              : resolvedUserIds.length > 0
-              ? `${resolvedUserIds.length} task үүсгэх`
+              : resolvedUserIds.length >= 2
+              ? `1 бүлгийн үүрэг үүсгэх (${resolvedUserIds.length} хүн)`
+              : resolvedUserIds.length === 1
+              ? "1 task үүсгэх"
               : "Task үүсгэх"}
           </button>
         </div>

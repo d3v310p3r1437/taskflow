@@ -2,21 +2,21 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { StatusBadge } from "@/components/shared";
 import { AddMeetingTasksDialog } from "../../_components";
 import { useHasPermission } from "@/components/providers/permissions-provider";
-import type { MeetingDetail, MeetingDialogData } from "@/server/actions/meetings";
+import type { MeetingDetail, MeetingDialogData, MeetingTaskRow } from "@/server/actions/meetings";
 
 const PRIORITY_LABEL: Record<string, string> = {
   low: "Бага", medium: "Дунд", high: "Өндөр", urgent: "Яаралтай",
 };
 const STATUS_META: Record<string, { label: string; variant: "neutral"|"info"|"warning"|"success"|"danger" }> = {
-  todo:        { label: "Хийгдэхгүй",      variant: "neutral" },
-  in_progress: { label: "Хийгдэж байна",   variant: "info" },
-  review:      { label: "Хянагдаж байна",  variant: "warning" },
-  done:        { label: "Дууссан",          variant: "success" },
-  cancelled:   { label: "Цуцлагдсан",      variant: "danger" },
+  todo:        { label: "Хийгдээгүй",      variant: "neutral" },
+  in_progress: { label: "Хийгдэж байна",  variant: "info" },
+  review:      { label: "Хянагдаж байна", variant: "warning" },
+  done:        { label: "Дууссан",         variant: "success" },
+  cancelled:   { label: "Цуцлагдсан",     variant: "danger" },
 };
 const PRIORITY_VARIANT: Record<string, "neutral"|"info"|"warning"|"danger"> = {
   low: "neutral", medium: "info", high: "warning", urgent: "danger",
@@ -28,12 +28,30 @@ interface Props {
 }
 
 export function MeetingDetailClient({ meeting, dialogData }: Props) {
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogOpen, setDialogOpen]       = useState(false);
+  const [collapsed, setCollapsed]         = useState<Set<string>>(new Set());
   const canCreate = useHasPermission("meetings:create");
+
+  // Separate top-level tasks from children
+  const topLevel   = meeting.taskList.filter((t) => !t.parentTaskId);
+  const childrenOf = new Map<string, MeetingTaskRow[]>();
+  for (const t of meeting.taskList) {
+    if (t.parentTaskId) {
+      if (!childrenOf.has(t.parentTaskId)) childrenOf.set(t.parentTaskId, []);
+      childrenOf.get(t.parentTaskId)!.push(t);
+    }
+  }
+
+  function toggleCollapse(id: string) {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
 
   return (
     <>
-      {/* Add tasks button */}
       {canCreate && (
         <button
           onClick={() => setDialogOpen(true)}
@@ -43,7 +61,6 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
         </button>
       )}
 
-      {/* Task list table */}
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="bg-muted/50">
@@ -58,53 +75,124 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
             </tr>
           </thead>
           <tbody>
-            {meeting.taskList.length === 0 ? (
+            {topLevel.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
                   Үүрэг байхгүй байна. «Үүрэг нэмэх» товч дарж нэмнэ үү.
                 </td>
               </tr>
             ) : (
-              meeting.taskList.map((t) => {
+              topLevel.map((t) => {
                 const sm = STATUS_META[t.status] ?? STATUS_META.todo;
+                const children = childrenOf.get(t.id) ?? [];
+                const isGroupParent = t.assignedTo === null;
+                const isCollapsed   = collapsed.has(t.id);
+
                 return (
-                  <tr key={t.id} className="border-t border-border hover:bg-muted/20 transition-colors">
-                    <td className="px-4 py-3">
-                      <span className="font-medium text-foreground">
-                        {t.assigneeName ?? "—"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="text-foreground">{t.title}</span>
-                      {t.parentTaskId && (
-                        <span className="ml-1.5 text-xs text-muted-foreground">(дэд үүрэг)</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge variant={sm.variant} label={sm.label} />
-                    </td>
-                    <td className="px-4 py-3 text-foreground">
-                      {t.progressPercent}%
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge
-                        variant={PRIORITY_VARIANT[t.priority] ?? "neutral"}
-                        label={PRIORITY_LABEL[t.priority] ?? t.priority}
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground text-xs">
-                      {t.dueDate ?? "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Link
-                        href={`/tasks/${t.id}`}
-                        className="text-muted-foreground hover:text-primary transition-colors"
-                        title="Дэлгэрэнгүй харах"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </Link>
-                    </td>
-                  </tr>
+                  <>
+                    {/* Top-level row */}
+                    <tr
+                      key={t.id}
+                      className={`border-t border-border transition-colors ${
+                        isGroupParent ? "bg-muted/10 hover:bg-muted/25" : "hover:bg-muted/20"
+                      }`}
+                    >
+                      {/* Assignee column */}
+                      <td className="px-4 py-3">
+                        {isGroupParent ? (
+                          <button
+                            onClick={() => toggleCollapse(t.id)}
+                            className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline underline-offset-2"
+                          >
+                            {isCollapsed
+                              ? <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                              : <ChevronDown  className="h-3.5 w-3.5 shrink-0" />
+                            }
+                            <Users className="h-3.5 w-3.5 shrink-0" />
+                            Бүлэг ({children.length} хүн)
+                          </button>
+                        ) : (
+                          <span className="font-medium text-foreground">
+                            {t.assigneeName ?? "—"}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Title column */}
+                      <td className="px-4 py-3">
+                        <span className={`text-foreground ${isGroupParent ? "font-medium" : ""}`}>
+                          {t.title}
+                        </span>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <StatusBadge variant={sm.variant} label={sm.label} />
+                      </td>
+                      <td className="px-4 py-3 text-foreground">{t.progressPercent}%</td>
+                      <td className="px-4 py-3">
+                        <StatusBadge
+                          variant={PRIORITY_VARIANT[t.priority] ?? "neutral"}
+                          label={PRIORITY_LABEL[t.priority] ?? t.priority}
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground text-xs">{t.dueDate ?? "—"}</td>
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/tasks/${t.id}`}
+                          className="text-muted-foreground hover:text-primary transition-colors"
+                          title="Дэлгэрэнгүй харах"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </Link>
+                      </td>
+                    </tr>
+
+                    {/* Child rows — shown when parent is expanded */}
+                    {isGroupParent && !isCollapsed &&
+                      children.map((child) => {
+                        const csm = STATUS_META[child.status] ?? STATUS_META.todo;
+                        return (
+                          <tr
+                            key={child.id}
+                            className="border-t border-border/50 bg-muted/5 hover:bg-muted/15 transition-colors"
+                          >
+                            <td className="py-2.5 pl-10 pr-4">
+                              <span className="text-sm text-foreground/80">
+                                {child.assigneeName ?? "—"}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <span className="text-sm text-foreground/80">{child.title}</span>
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <StatusBadge variant={csm.variant} label={csm.label} />
+                            </td>
+                            <td className="px-4 py-2.5 text-sm text-foreground/80">
+                              {child.progressPercent}%
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <StatusBadge
+                                variant={PRIORITY_VARIANT[child.priority] ?? "neutral"}
+                                label={PRIORITY_LABEL[child.priority] ?? child.priority}
+                              />
+                            </td>
+                            <td className="px-4 py-2.5 text-muted-foreground text-xs">
+                              {child.dueDate ?? "—"}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <Link
+                                href={`/tasks/${child.id}`}
+                                className="text-muted-foreground hover:text-primary transition-colors"
+                                title="Дэлгэрэнгүй харах"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </Link>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    }
+                  </>
                 );
               })
             )}

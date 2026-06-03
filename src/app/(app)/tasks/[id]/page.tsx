@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Pencil, CalendarDays, User, Link2, GitBranch } from "lucide-react";
+import { Pencil, CalendarDays, User, Link2, GitBranch, Users } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import { formatDate } from "@/lib/utils";
 import { PermissionGate } from "@/components/providers/permissions-provider";
@@ -25,7 +25,7 @@ const PRIORITY_MAP = {
 };
 
 const STATUS_MAP = {
-  todo:        { variant: "neutral"  as const, label: "Хийгдэхгүй" },
+  todo:        { variant: "neutral"  as const, label: "Хийгдээгүй" },
   in_progress: { variant: "info"     as const, label: "Хийгдэж байна" },
   review:      { variant: "warning"  as const, label: "Хянагдаж байна" },
   done:        { variant: "success"  as const, label: "Дууссан" },
@@ -46,12 +46,13 @@ export default async function TaskDetailPage({ params }: Props) {
 
   if (!task) notFound();
 
-  const hasPerm    = (key: string) => perms.includes("*") || perms.includes(key);
-  const canUpdate  = hasPerm("tasks:update");
-  const canDelete  = hasPerm("tasks:delete");
-  const canCreate  = hasPerm("tasks:create");
-  const isSelf     = task.assignedTo === session.user.id;
-  const canProgress = isSelf || hasPerm("tasks:progress");
+  const hasPerm     = (key: string) => perms.includes("*") || perms.includes(key);
+  const canUpdate   = hasPerm("tasks:update");
+  const canDelete   = hasPerm("tasks:delete");
+  const canCreate   = hasPerm("tasks:create");
+  const isGroupParent = task.assignedTo === null;
+  const isSelf      = !isGroupParent && task.assignedTo === session.user.id;
+  const canProgress = (isSelf || hasPerm("tasks:progress")) && !isGroupParent;
   const isTerminal  = task.status === "done" || task.status === "cancelled";
 
   const priorityInfo = PRIORITY_MAP[task.priority] ?? PRIORITY_MAP.medium;
@@ -71,7 +72,7 @@ export default async function TaskDetailPage({ params }: Props) {
         actions={
           <div className="flex items-center gap-2">
             <DeleteTaskButton taskId={id} taskTitle={task.title} canDelete={canDelete} />
-            {canUpdate && !isTerminal && (
+            {canUpdate && !isTerminal && !isGroupParent && (
               <Link
                 href={`/tasks/${id}/edit`}
                 className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
@@ -103,12 +104,17 @@ export default async function TaskDetailPage({ params }: Props) {
               {formatDate(task.dueDate)}
             </span>
           )}
-          {task.assigneeName && (
+          {isGroupParent ? (
+            <span className="flex items-center gap-1.5 text-sm font-medium text-primary">
+              <Users className="h-4 w-4" />
+              Бүлгийн үүрэг
+            </span>
+          ) : task.assigneeName ? (
             <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <User className="h-4 w-4" />
               {task.assigneeName}
             </span>
-          )}
+          ) : null}
           {task.planItemTitle && (
             <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <Link2 className="h-4 w-4" />

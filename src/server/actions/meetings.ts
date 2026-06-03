@@ -46,7 +46,7 @@ export type MeetingTaskRow = {
   priority: "low" | "medium" | "high" | "urgent";
   progressPercent: number;
   dueDate: string | null;
-  assignedTo: string;
+  assignedTo: string | null;
   assigneeName: string | null;
   assigneeAvatar: string | null;
   parentTaskId: string | null;
@@ -81,8 +81,8 @@ export async function getMeetings(): Promise<MeetingRow[]> {
       createdBy:      meetings.createdBy,
       createdAt:      meetings.createdAt,
       updatedAt:      meetings.updatedAt,
-      taskTotal: sql<number>`count(${tasks.id})::int`,
-      taskDone:  sql<number>`count(${tasks.id}) filter (where ${tasks.status} = 'done')::int`,
+      taskTotal: sql<number>`count(${tasks.id}) filter (where ${tasks.assignedTo} is not null)::int`,
+      taskDone:  sql<number>`count(${tasks.id}) filter (where ${tasks.status} = 'done' and ${tasks.assignedTo} is not null)::int`,
     })
     .from(meetings)
     .leftJoin(tasks, eq(tasks.meetingId, meetings.id))
@@ -141,25 +141,32 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
 
   let taskList: MeetingTaskRow[] = [];
   if (taskRows.length > 0) {
-    const assigneeIds = [...new Set(taskRows.map((t) => t.assignedTo))];
-    const assignees = await db
-      .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
-      .from(users)
-      .where(inArray(users.id, assigneeIds));
+    const assigneeIds = [
+      ...new Set(taskRows.map((t) => t.assignedTo).filter((id): id is string => id !== null)),
+    ];
+    const assignees =
+      assigneeIds.length > 0
+        ? await db
+            .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
+            .from(users)
+            .where(inArray(users.id, assigneeIds))
+        : [];
     const assigneeMap = Object.fromEntries(assignees.map((u) => [u.id, u]));
 
     taskList = taskRows.map((t) => ({
       ...t,
-      assigneeName:   assigneeMap[t.assignedTo]?.name ?? null,
-      assigneeAvatar: assigneeMap[t.assignedTo]?.avatarUrl ?? null,
+      assigneeName:   t.assignedTo ? (assigneeMap[t.assignedTo]?.name ?? null) : null,
+      assigneeAvatar: t.assignedTo ? (assigneeMap[t.assignedTo]?.avatarUrl ?? null) : null,
     }));
   }
 
-  const nonCancelled = taskList.filter((t) => t.status !== "cancelled");
-  const taskTotal      = taskList.length;
-  const taskDone       = taskList.filter((t) => t.status === "done").length;
-  const taskInProgress = taskList.filter((t) => t.status === "in_progress").length;
-  const taskCancelled  = taskList.filter((t) => t.status === "cancelled").length;
+  // Stats count only individual (child/single) tasks — parent group tasks (assignedTo=null) excluded
+  const individualTasks = taskList.filter((t) => t.assignedTo !== null);
+  const nonCancelled   = individualTasks.filter((t) => t.status !== "cancelled");
+  const taskTotal      = individualTasks.length;
+  const taskDone       = individualTasks.filter((t) => t.status === "done").length;
+  const taskInProgress = individualTasks.filter((t) => t.status === "in_progress").length;
+  const taskCancelled  = individualTasks.filter((t) => t.status === "cancelled").length;
   const avgProgress =
     nonCancelled.length > 0
       ? Math.round(nonCancelled.reduce((s, t) => s + t.progressPercent, 0) / nonCancelled.length)
@@ -428,31 +435,57 @@ export async function addMeetingTasks(
       return { ok: false, error: "Зөвшөөрөгдсөн идэвхтэй хэрэглэгч олдсонгүй." };
     }
 
-    // Batch-insert one task per validated user
-    const insertValues = validUserIds.map((userId) => ({
-      organizationId:  meeting.organizationId,
-      meetingId:       d.meetingId,
-      title:           d.title,
-      description:     d.description ?? null,
-      assignedTo:      userId,
-      assignedBy:      session.user.id,
-      priority:        d.priority,
-      dueDate:         d.dueDate ?? null,
-    }));
+    const commonFields = {
+      organizationId: meeting.organizationId,
+      meetingId:      d.meetingId,
+      title:          d.title,
+      description:    d.description ?? null,
+      assignedBy:     session.user.id,
+      priority:       d.priority,
+      dueDate:        d.dueDate ?? null,
+    };
 
-    const created = await db.insert(tasks).values(insertValues).returning({ id: tasks.id });
+    let individualTaskIds: { id: string; userId: string }[];
 
-    // Notify each assignee (fire-and-forget per user)
+    if (validUserIds.length === 1) {
+      // Single user — direct task (no parent/child hierarchy)
+      const [created] = await db
+        .insert(tasks)
+        .values({ ...commonFields, assignedTo: validUserIds[0] })
+        .returning({ id: tasks.id });
+      individualTaskIds = [{ id: created.id, userId: validUserIds[0] }];
+    } else {
+      // Multiple users — one parent task (assignedTo=null) + one child per user
+      const [parent] = await db
+        .insert(tasks)
+        .values({ ...commonFields, assignedTo: null })
+        .returning({ id: tasks.id });
+
+      const children = await db
+        .insert(tasks)
+        .values(
+          validUserIds.map((userId) => ({
+            ...commonFields,
+            assignedTo:   userId,
+            parentTaskId: parent.id,
+          }))
+        )
+        .returning({ id: tasks.id });
+
+      individualTaskIds = children.map((c, i) => ({ id: c.id, userId: validUserIds[i] }));
+    }
+
+    // Notify each individual assignee
     await Promise.all(
-      created.map((t, i) =>
+      individualTaskIds.map(({ id: taskId, userId }) =>
         notify({
           organizationId: meeting.organizationId,
-          userId:         validUserIds[i],
+          userId,
           actorId:        session.user.id,
           type:           "task_assigned",
           title:          "Хуралд үүрэг хуваарилагдлаа",
           body:           `«${d.title}» үүрэг танд хуваарилагдлаа.`,
-          link:           `/tasks/${t.id}`,
+          link:           `/tasks/${taskId}`,
         })
       )
     );
@@ -463,12 +496,12 @@ export async function addMeetingTasks(
       action:         "meeting.tasks.add",
       entityType:     "meeting",
       entityId:       d.meetingId,
-      metadata:       { title: d.title, count: created.length, skipped },
+      metadata:       { title: d.title, count: individualTaskIds.length, skipped },
     });
 
     revalidatePath(`/meetings/${d.meetingId}`);
     revalidatePath("/tasks");
-    return { ok: true, data: { created: created.length, skipped } };
+    return { ok: true, data: { created: individualTaskIds.length, skipped } };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
   }

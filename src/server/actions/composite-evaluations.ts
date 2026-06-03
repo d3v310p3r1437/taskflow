@@ -267,6 +267,7 @@ export async function getCompositeEvaluations(
     .where(
       and(
         eq(tasks.organizationId, targetOrgId),
+        isNotNull(tasks.assignedTo),
         inArray(tasks.assignedTo, userIds),
         sql`COALESCE(${tasks.dueDate}, ${tasks.createdAt}::date) BETWEEN ${planRow.startDate}::date AND ${planRow.endDate}::date`
       )
@@ -274,6 +275,7 @@ export async function getCompositeEvaluations(
 
   const taskMap = new Map<string, { done: number; cancelled: number; total: number }>();
   for (const task of taskRows) {
+    if (!task.assignedTo) continue;
     const entry = taskMap.get(task.assignedTo) ?? { done: 0, cancelled: 0, total: 0 };
     entry.total++;
     if (task.status === "done") entry.done++;

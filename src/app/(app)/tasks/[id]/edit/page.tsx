@@ -26,6 +26,8 @@ export default async function EditTaskPage({ params }: Props) {
   ]);
 
   if (!task) notFound();
+  // Group parent tasks (assignedTo=null) are not editable via the standard form
+  if (!task.assignedTo) notFound();
 
   return (
     <div className="space-y-6">

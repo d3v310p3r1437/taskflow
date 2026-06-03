@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, Pencil, CalendarDays, Trash2 } from "lucide-react";
+import { Eye, Pencil, CalendarDays, Trash2, Users } from "lucide-react";
 import { DataTable, StatusBadge, ConfirmDialog, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import type { TaskRow } from "@/server/actions/tasks";
@@ -20,7 +20,7 @@ const PRIORITY_MAP: Record<string, { variant: "neutral" | "info" | "warning" | "
 };
 
 const STATUS_MAP: Record<string, { variant: "neutral" | "info" | "warning" | "success" | "danger"; label: string }> = {
-  todo:        { variant: "neutral", label: "Хийгдэхгүй" },
+  todo:        { variant: "neutral", label: "Хийгдээгүй" },
   in_progress: { variant: "info",    label: "Хийгдэж байна" },
   review:      { variant: "warning", label: "Хянагдаж байна" },
   done:        { variant: "success", label: "Дууссан" },
@@ -83,7 +83,7 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
   const columns: ColumnDef<TaskRow>[] = [
     {
       key: "title",
-      header: "Гарчиг",
+      header: "Үүрэг",
       sortable: true,
       render: (row) => (
         <div className="flex flex-col gap-0.5">
@@ -107,22 +107,35 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
     {
       key: "assigneeName",
       header: "Гүйцэтгэгч",
-      render: (row) => (
-        <div className="flex items-center gap-2">
-          {row.assigneeAvatar ? (
-            <img
-              src={row.assigneeAvatar}
-              alt={row.assigneeName ?? ""}
-              className="h-6 w-6 rounded-full object-cover"
-            />
-          ) : (
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
-              {(row.assigneeName ?? "?")[0]?.toUpperCase()}
-            </span>
-          )}
-          <span className="text-sm text-foreground">{row.assigneeName ?? "—"}</span>
-        </div>
-      ),
+      render: (row) => {
+        if (row.assignedTo === null) {
+          const n = subTaskCounts[row.id] ?? 0;
+          return (
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10">
+                <Users className="h-3.5 w-3.5 text-primary" />
+              </span>
+              <span className="text-sm font-medium text-primary">Бүлэг ({n} хүн)</span>
+            </div>
+          );
+        }
+        return (
+          <div className="flex items-center gap-2">
+            {row.assigneeAvatar ? (
+              <img
+                src={row.assigneeAvatar}
+                alt={row.assigneeName ?? ""}
+                className="h-6 w-6 rounded-full object-cover"
+              />
+            ) : (
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
+                {(row.assigneeName ?? "?")[0]?.toUpperCase()}
+              </span>
+            )}
+            <span className="text-sm text-foreground">{row.assigneeName ?? "—"}</span>
+          </div>
+        );
+      },
     },
     {
       key: "priority",
@@ -209,7 +222,7 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
           >
             <Eye className="h-3.5 w-3.5" />
           </Link>
-          {canUpdate && row.status !== "done" && row.status !== "cancelled" && (
+          {canUpdate && row.status !== "done" && row.status !== "cancelled" && row.assignedTo !== null && (
             <Link
               href={`/tasks/${row.id}/edit`}
               className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

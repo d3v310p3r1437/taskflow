@@ -60,6 +60,9 @@ export function MeetingsTable({ data }: { data: MeetingRow[] }) {
           className="font-medium text-foreground hover:text-primary transition-colors"
         >
           {row.title}
+          {row.meetingNo && (
+            <span className="ml-1.5 text-xs font-normal text-muted-foreground">#{row.meetingNo}</span>
+          )}
         </Link>
       ),
     },
@@ -67,7 +70,7 @@ export function MeetingsTable({ data }: { data: MeetingRow[] }) {
       key: "meetingDate",
       header: "Огноо",
       sortable: true,
-      width: "120px",
+      width: "150px",
       render: (row) => (
         <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <CalendarDays className="h-3.5 w-3.5" />

@@ -30,7 +30,7 @@ export function MeetingForm({ meeting }: MeetingFormProps) {
     resolver: zodResolver(meetingFormSchema) as Resolver<MeetingFormValues>,
     defaultValues: {
       title:       meeting?.title ?? "",
-      meetingDate: meeting?.meetingDate ?? "",
+      meetingDate: meeting?.meetingDate ?? new Date().toISOString().split('T')[0],
       meetingNo:   meeting?.meetingNo ?? "",
       note:        meeting?.note ?? "",
     },

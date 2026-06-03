@@ -9,7 +9,7 @@ import { StatusBadge } from "@/components/shared";
 import type { SubTaskRow } from "@/server/actions/tasks";
 
 const STATUS_MAP: Record<string, { variant: "neutral" | "info" | "warning" | "success" | "danger"; label: string }> = {
-  todo:        { variant: "neutral", label: "Хийгдэхгүй" },
+  todo:        { variant: "neutral", label: "Хийгдээгүй" },
   in_progress: { variant: "info",    label: "Хийгдэж байна" },
   review:      { variant: "warning", label: "Хянагдаж байна" },
   done:        { variant: "success", label: "Дууссан" },
