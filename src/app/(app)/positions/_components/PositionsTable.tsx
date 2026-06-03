@@ -56,7 +56,7 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
       key: "unitName",
       header: "Нэгж",
       render: (row) => (
-        <span className="text-muted-foreground">{row.unitName ?? "—"}</span>
+        <span className="text-muted-foreground">{row.unitName ?? "Нийтлэг"}</span>
       ),
     },
     {

@@ -76,9 +76,9 @@ export function AssignmentsSection({
 
   const flatUnits = buildFlatOptions(orgUnits);
 
-  // Positions belonging to the currently selected unit
+  // Common (null) positions + positions scoped to the selected unit
   const unitPositions = selectedUnitId
-    ? positions.filter((p) => p.orgUnitId === selectedUnitId)
+    ? positions.filter((p) => p.orgUnitId === null || p.orgUnitId === selectedUnitId)
     : [];
 
   function handleUnitChange(unitId: string) {

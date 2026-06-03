@@ -68,9 +68,9 @@ export function PositionForm({ position, orgUnits }: PositionFormProps) {
           />
         </FormField>
 
-        <FormField name="orgUnitId" label="Нэгж (заавал биш)">
+        <FormField name="orgUnitId" label="Нэгж" hint="Хоосон үлдээвэл бүх нэгжид нийтлэг">
           <select id="orgUnitId" {...form.register("orgUnitId")} className={inputClass}>
-            <option value="">— Нэгж сонгохгүй —</option>
+            <option value="">— Нэгж сонгохгүй (нийтлэг) —</option>
             {orgUnits.map((u) => (
               <option key={u.id} value={u.id}>{u.name}</option>
             ))}
