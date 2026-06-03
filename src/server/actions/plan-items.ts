@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, isNull, ne, count } from "drizzle-orm";
+import { eq, and, isNull, ne, count, max } from "drizzle-orm";
 import { db } from "@/db";
 import { plans, planItems, planItemCollaborators, users, evaluations } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
@@ -241,6 +241,20 @@ export async function createPlanItem(
       }
     }
 
+    // Auto-assign order_index: MAX within same plan + parent scope + 1
+    const [maxRow] = await db
+      .select({ maxIdx: max(planItems.orderIndex) })
+      .from(planItems)
+      .where(
+        and(
+          eq(planItems.planId, planId),
+          d.parentId
+            ? eq(planItems.parentId, d.parentId)
+            : isNull(planItems.parentId)
+        )
+      );
+    const nextOrderIndex = (maxRow?.maxIdx ?? -1) + 1;
+
     const [created] = await db
       .insert(planItems)
       .values({
@@ -253,7 +267,7 @@ export async function createPlanItem(
         targetValue:       d.targetValue !== null ? String(d.targetValue) : null,
         unitOfMeasure:     d.unitOfMeasure || null,
         weight:            String(d.weight),
-        orderIndex:        d.orderIndex,
+        orderIndex:        nextOrderIndex,
         status:            d.status,
         ownerId:           d.ownerId ?? null,
         dueDate:           d.dueDate ?? null,

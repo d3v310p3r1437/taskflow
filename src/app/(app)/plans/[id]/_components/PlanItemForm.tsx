@@ -384,16 +384,19 @@ export function PlanItemForm({
                     disabled={isClosed}
                   />
                 </FormField>
-                <FormField name="orderIndex" label="Дараалал">
-                  <input
-                    id="orderIndex"
-                    type="number"
-                    min="0"
-                    {...form.register("orderIndex")}
-                    className={inputClass}
-                    disabled={isClosed}
-                  />
-                </FormField>
+                {/* Order index — edit mode only; auto-assigned on create */}
+                {editItem && (
+                  <FormField name="orderIndex" label="Дараалал">
+                    <input
+                      id="orderIndex"
+                      type="number"
+                      min="0"
+                      {...form.register("orderIndex")}
+                      className={inputClass}
+                      disabled={isClosed}
+                    />
+                  </FormField>
+                )}
               </div>
 
               {/* Статус */}

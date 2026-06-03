@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and } from "drizzle-orm";
+import { eq, and, max } from "drizzle-orm";
 import { db } from "@/db";
 import { unitTypes, orgUnits } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
@@ -51,9 +51,15 @@ export async function createUnitType(formData: FormData): Promise<ActionResult<{
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
 
+    const [maxRow] = await db
+      .select({ maxIdx: max(unitTypes.orderIndex) })
+      .from(unitTypes)
+      .where(eq(unitTypes.organizationId, organizationId));
+    const nextOrderIndex = (maxRow?.maxIdx ?? -1) + 1;
+
     const [created] = await db
       .insert(unitTypes)
-      .values({ organizationId, name: parsed.data.name, icon: parsed.data.icon || null, orderIndex: parsed.data.orderIndex, isActive: parsed.data.isActive })
+      .values({ organizationId, name: parsed.data.name, icon: parsed.data.icon || null, orderIndex: nextOrderIndex, isActive: parsed.data.isActive })
       .returning({ id: unitTypes.id });
 
     revalidate();

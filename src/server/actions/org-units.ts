@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, isNull, sql, inArray } from "drizzle-orm";
+import { eq, and, isNull, sql, inArray, max } from "drizzle-orm";
 import { db } from "@/db";
 import { orgUnits, userOrgUnits } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
@@ -124,6 +124,20 @@ export async function createOrgUnit(
       }
     }
 
+    // Auto-assign order_index: MAX within same org + parent scope + 1
+    const [maxRow] = await db
+      .select({ maxIdx: max(orgUnits.orderIndex) })
+      .from(orgUnits)
+      .where(
+        and(
+          eq(orgUnits.organizationId, organizationId),
+          parsed.data.parentId
+            ? eq(orgUnits.parentId, parsed.data.parentId)
+            : isNull(orgUnits.parentId)
+        )
+      );
+    const nextOrderIndex = (maxRow?.maxIdx ?? -1) + 1;
+
     const [created] = await db
       .insert(orgUnits)
       .values({
@@ -132,7 +146,7 @@ export async function createOrgUnit(
         code:       parsed.data.code || null,
         unitTypeId: parsed.data.unitTypeId ?? null,
         parentId:   parsed.data.parentId ?? null,
-        orderIndex: parsed.data.orderIndex,
+        orderIndex: nextOrderIndex,
         isActive:   parsed.data.isActive,
       })
       .returning({ id: orgUnits.id });

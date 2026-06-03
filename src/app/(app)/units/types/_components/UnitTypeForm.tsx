@@ -110,16 +110,18 @@ export function UnitTypeForm({ unitType, organizationId, returnUrl }: UnitTypeFo
           </div>
         </FormField>
 
-        {/* Order index */}
-        <FormField name="orderIndex" label="Эрэмбэ" hint="Жагсаалтад харагдах дараалал (0 = эхний)">
-          <input
-            id="orderIndex"
-            type="number"
-            min={0}
-            {...form.register("orderIndex")}
-            className={`${inputClass} w-28`}
-          />
-        </FormField>
+        {/* Order index — edit mode only; auto-assigned on create */}
+        {unitType && (
+          <FormField name="orderIndex" label="Эрэмбэ" hint="Жагсаалтад харагдах дараалал (0 = эхний)">
+            <input
+              id="orderIndex"
+              type="number"
+              min={0}
+              {...form.register("orderIndex")}
+              className={`${inputClass} w-28`}
+            />
+          </FormField>
+        )}
 
         {/* Is active */}
         <div className="flex items-center gap-3">
