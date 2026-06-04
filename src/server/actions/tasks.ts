@@ -13,6 +13,7 @@ import {
   changeTaskStatusSchema,
   addTaskProgressSchema,
 } from "@/lib/validators/tasks";
+import { evaluationFormSchema } from "@/lib/validators/evaluations";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -1123,6 +1124,205 @@ export async function addTaskProgress(
     revalidatePath(`/tasks/${d.taskId}`);
     revalidatePath("/tasks");
     return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Task Evaluation ───────────────────────────────────────────
+
+export type TaskEvaluationRow = {
+  id: string;
+  score: string;
+  maxScore: string;
+  scorePercentage: string;
+  comment: string | null;
+  status: "draft" | "final";
+  evaluatorId: string;
+  evaluatorName: string | null;
+  evaluatedAt: Date;
+};
+
+export async function getTaskEvaluation(taskId: string): Promise<TaskEvaluationRow | null> {
+  await requirePermission("tasks:list");
+
+  const [row] = await db
+    .select({
+      id:              evaluations.id,
+      score:           evaluations.score,
+      maxScore:        evaluations.maxScore,
+      scorePercentage: evaluations.scorePercentage,
+      comment:         evaluations.comment,
+      status:          evaluations.status,
+      evaluatorId:     evaluations.evaluatorId,
+      evaluatedAt:     evaluations.evaluatedAt,
+    })
+    .from(evaluations)
+    .where(
+      and(
+        eq(evaluations.targetType, "task"),
+        eq(evaluations.targetId, taskId),
+        eq(evaluations.evaluationType, "manager"),
+      )
+    )
+    .limit(1);
+
+  if (!row) return null;
+
+  const [evaluator] = await db
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, row.evaluatorId))
+    .limit(1);
+
+  return {
+    ...row,
+    status: row.status as "draft" | "final",
+    evaluatorName: evaluator?.name ?? null,
+  };
+}
+
+export async function evaluateTask(
+  taskId: string,
+  formData: FormData
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await requirePermission("tasks:evaluate");
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    const [task] = await db
+      .select({
+        organizationId:     tasks.organizationId,
+        assignedTo:         tasks.assignedTo,
+        meetingId:          tasks.meetingId,
+        title:              tasks.title,
+        status:             tasks.status,
+        awaitingEvaluation: tasks.awaitingEvaluation,
+      })
+      .from(tasks)
+      .where(eq(tasks.id, taskId))
+      .limit(1);
+
+    if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
+
+    if (!task.meetingId || !task.assignedTo) {
+      return { ok: false, error: "Зөвхөн хурлын шуурхай үүрэгт үнэлгээ өгч болно." };
+    }
+    if (task.status !== "done") {
+      return { ok: false, error: "Зөвхөн дууссан үүрэгт үнэлгээ өгч болно." };
+    }
+    if (task.assignedTo === session.user.id) {
+      return { ok: false, error: "Өөрийн гүйцэтгэсэн үүрэгт үнэлгээ өгч болохгүй." };
+    }
+
+    if (!superAdmin) {
+      const orgId = await getSessionOrgId();
+      if (task.organizationId !== orgId) {
+        return { ok: false, error: "Энэ үүрэгт үнэлгээ өгөх эрх байхгүй." };
+      }
+    }
+
+    const raw = {
+      score:    formData.get("score"),
+      maxScore: formData.get("maxScore"),
+      comment:  (formData.get("comment") as string) || "",
+    };
+
+    const parsed = evaluationFormSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.",
+        fieldErrors: zodFieldErrors(parsed.error.issues),
+      };
+    }
+
+    const d = parsed.data;
+    const maxS = d.maxScore;
+    const scorePercentage = maxS === 0
+      ? "0"
+      : String(Math.min(100, Math.round((d.score / maxS) * 100 * 100) / 100));
+
+    const [existing] = await db
+      .select({ id: evaluations.id, status: evaluations.status })
+      .from(evaluations)
+      .where(
+        and(
+          eq(evaluations.targetType, "task"),
+          eq(evaluations.targetId, taskId),
+          eq(evaluations.evaluationType, "manager"),
+        )
+      )
+      .limit(1);
+
+    if (existing?.status === "final") {
+      return { ok: false, error: "Дүгнэлт болгосон үнэлгээг засах боломжгүй." };
+    }
+
+    const now = new Date();
+    let evalId: string;
+
+    if (existing) {
+      await db
+        .update(evaluations)
+        .set({
+          evaluatorId:     session.user.id,
+          score:           String(d.score),
+          maxScore:        String(d.maxScore),
+          scorePercentage,
+          comment:         d.comment || null,
+          evaluatedAt:     now,
+          updatedAt:       now,
+        })
+        .where(eq(evaluations.id, existing.id));
+      evalId = existing.id;
+    } else {
+      const [created] = await db
+        .insert(evaluations)
+        .values({
+          organizationId:  task.organizationId,
+          targetType:      "task",
+          targetId:        taskId,
+          evaluatorId:     session.user.id,
+          evaluationType:  "manager",
+          score:           String(d.score),
+          maxScore:        String(d.maxScore),
+          scorePercentage,
+          comment:         d.comment || null,
+          status:          "draft",
+        })
+        .returning({ id: evaluations.id });
+      evalId = created.id;
+    }
+
+    // Clear the awaiting flag now that evaluation exists
+    await db
+      .update(tasks)
+      .set({ awaitingEvaluation: false, updatedAt: now })
+      .where(eq(tasks.id, taskId));
+
+    await logAudit({
+      organizationId: task.organizationId,
+      userId:         session.user.id,
+      action:         existing ? "evaluation.update" : "evaluation.create",
+      entityType:     "evaluation",
+      entityId:       evalId,
+      metadata:       { targetType: "task", targetId: taskId, score: d.score, maxScore: d.maxScore },
+    });
+
+    void notify({
+      organizationId: task.organizationId,
+      userId:         task.assignedTo,
+      actorId:        session.user.id,
+      type:           "evaluation_received",
+      title:          "Таны үүрэгт үнэлгээ өгөгдлөө",
+      body:           `"${task.title}" үүрэгт үнэлгээ өгсөн. Оноо: ${d.score}/${d.maxScore}.`,
+      link:           `/tasks/${taskId}`,
+    });
+
+    revalidatePath(`/tasks/${taskId}`);
+    revalidatePath("/tasks");
+    return { ok: true, data: { id: evalId } };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
   }

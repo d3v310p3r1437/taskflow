@@ -5,11 +5,13 @@ import { PageHeader, StatusBadge } from "@/components/shared";
 import { formatDate } from "@/lib/utils";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { TaskProgressForm, ProgressHistory, TaskStatusActions, SubTasksSection, DeleteTaskButton } from "./_components";
+import { TaskEvaluationSection } from "./_components/TaskEvaluationSection";
 import {
   getTaskById,
   getTaskProgress,
   getSubTasks,
   getTaskOrgUsers,
+  getTaskEvaluation,
 } from "@/server/actions/tasks";
 import { guard, getMyPermissions, requireSession } from "@/lib/rbac";
 
@@ -35,11 +37,12 @@ const STATUS_MAP = {
 export default async function TaskDetailPage({ params }: Props) {
   const { id } = await params;
 
-  const [task, progressHistory, subTasks, orgUsers, perms, session] = await Promise.all([
+  const [task, progressHistory, subTasks, orgUsers, evaluation, perms, session] = await Promise.all([
     guard(getTaskById(id)),
     guard(getTaskProgress(id)),
     guard(getSubTasks(id)),
     guard(getTaskOrgUsers()),
+    getTaskEvaluation(id),
     getMyPermissions(),
     requireSession(),
   ]);
@@ -54,6 +57,7 @@ export default async function TaskDetailPage({ params }: Props) {
   const isSelf      = !isGroupParent && task.assignedTo === session.user.id;
   const canProgress = (isSelf || hasPerm("tasks:progress")) && !isGroupParent;
   const isTerminal  = task.status === "done" || task.status === "cancelled";
+  const canEvaluate = hasPerm("tasks:evaluate") && !isSelf;
 
   const priorityInfo = PRIORITY_MAP[task.priority] ?? PRIORITY_MAP.medium;
   const statusInfo   = STATUS_MAP[task.status]     ?? STATUS_MAP.todo;
@@ -161,6 +165,17 @@ export default async function TaskDetailPage({ params }: Props) {
           canCreate={canCreate && !isTerminal}
         />
       </div>
+
+      {/* Evaluation section — meeting tasks only */}
+      {(task.awaitingEvaluation || evaluation) && (
+        <TaskEvaluationSection
+          taskId={id}
+          awaitingEvaluation={task.awaitingEvaluation}
+          evaluation={evaluation}
+          canEvaluate={canEvaluate}
+          assigneeName={task.assigneeName}
+        />
+      )}
 
       {/* Progress section */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

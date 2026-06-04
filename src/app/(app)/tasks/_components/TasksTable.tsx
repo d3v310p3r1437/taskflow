@@ -171,7 +171,14 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
       header: "Статус",
       render: (row) => {
         const s = STATUS_MAP[row.status] ?? STATUS_MAP.todo;
-        return <StatusBadge variant={s.variant} label={s.label} dot />;
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge variant={s.variant} label={s.label} dot />
+            {row.awaitingEvaluation && (
+              <StatusBadge variant="warning" label="Үнэлгээ хүлээж буй" />
+            )}
+          </div>
+        );
       },
     },
     {
