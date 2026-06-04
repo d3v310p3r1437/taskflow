@@ -78,6 +78,13 @@
       "when": 1780310325293,
       "tag": "0010_normal_talisman",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1780562261292,
+      "tag": "0011_wet_karen_page",
+      "breakpoints": true
     }
   ]
 }

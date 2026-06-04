@@ -5,6 +5,7 @@ import {
   text,
   timestamp,
   integer,
+  boolean,
   date,
   pgEnum,
 } from "drizzle-orm/pg-core";
@@ -60,6 +61,7 @@ export const tasks = pgTable("tasks", {
   startedAt: timestamp("started_at", { withTimezone: true }),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   progressPercent: integer("progress_percent").notNull().default(0),
+  awaitingEvaluation: boolean("awaiting_evaluation").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

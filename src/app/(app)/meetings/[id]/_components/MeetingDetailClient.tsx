@@ -66,7 +66,7 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
           <thead className="bg-muted/50">
             <tr>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground">Гүйцэтгэгч</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground">Үүргийн гарчиг</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground">Өгөгдсөн үүрэг</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground w-28">Статус</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground w-16">Явц</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground w-24">Эрэмбэ</th>

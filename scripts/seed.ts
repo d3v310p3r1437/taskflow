@@ -101,6 +101,7 @@ async function seed() {
     { key: "tasks:update",         description: "Даалгавар засах" },
     { key: "tasks:delete",         description: "Даалгавар цуцлах" },
     { key: "tasks:progress",       description: "Бусдын даалгаврын явцыг тайлагнах" },
+    { key: "tasks:evaluate",       description: "Шуурхай үүргийн үнэлгээ өгөх" },
     // Fulfillments
     { key: "fulfillments:list",    description: "Биелэлтийн жагсаалт харах" },
     { key: "fulfillments:create",  description: "Биелэлт бүртгэх" },
@@ -163,7 +164,7 @@ async function seed() {
     "roles:list", "roles:create", "roles:update",
     "plans:list", "plans:create", "plans:update", "plans:status", "plans:reopen", "plans:delete",
     "plan-items:create", "plan-items:update", "plan-items:delete",
-    "tasks:list", "tasks:create", "tasks:update", "tasks:delete", "tasks:progress",
+    "tasks:list", "tasks:create", "tasks:update", "tasks:delete", "tasks:progress", "tasks:evaluate",
     "fulfillments:list", "fulfillments:create", "fulfillments:update",
     "fulfillments:submit", "fulfillments:approve",
     "evaluations:list", "evaluations:create", "evaluations:update", "evaluations:finalize",

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, Pencil, CalendarDays, Trash2, Users } from "lucide-react";
+import { Eye, Pencil, CalendarDays, Trash2, Users, ChevronDown, ChevronRight } from "lucide-react";
 import { DataTable, StatusBadge, ConfirmDialog, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import type { TaskRow } from "@/server/actions/tasks";
@@ -42,18 +42,22 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
   const [priorityFilter, setPriorityFilter] = useState<string>("");
   const [deleteTarget, setDeleteTarget]     = useState<TaskRow | null>(null);
   const [deleteError, setDeleteError]       = useState<string | null>(null);
+  const [expanded, setExpanded]             = useState<Set<string>>(new Set());
   const [, startTransition] = useTransition();
 
-  const subTaskCounts = useMemo(() => {
-    const map: Record<string, number> = {};
-    data.forEach((row) => {
+  // Build children map from ALL data (not filtered) for expand content
+  const childrenOf = useMemo(() => {
+    const map = new Map<string, TaskRow[]>();
+    for (const row of data) {
       if (row.parentTaskId) {
-        map[row.parentTaskId] = (map[row.parentTaskId] ?? 0) + 1;
+        if (!map.has(row.parentTaskId)) map.set(row.parentTaskId, []);
+        map.get(row.parentTaskId)!.push(row);
       }
-    });
+    }
     return map;
   }, [data]);
 
+  // Status/priority filtered result
   const filtered = useMemo(() => {
     return data.filter((row) => {
       if (statusFilter   && row.status   !== statusFilter)   return false;
@@ -61,6 +65,21 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
       return true;
     });
   }, [data, statusFilter, priorityFilter]);
+
+  // Only top-level rows: no parentTaskId, or parent not visible in filtered set
+  const filteredParentIds = useMemo(() => new Set(filtered.map((r) => r.id)), [filtered]);
+  const topLevel = useMemo(
+    () => filtered.filter((r) => !r.parentTaskId || !filteredParentIds.has(r.parentTaskId)),
+    [filtered, filteredParentIds],
+  );
+
+  function toggleExpanded(id: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
 
   function handleDeleteConfirm() {
     if (!deleteTarget) return Promise.resolve();
@@ -93,14 +112,6 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
           >
             {row.title}
           </Link>
-          {(subTaskCounts[row.id] ?? 0) > 0 && (
-            <span className="text-xs text-muted-foreground">
-              {subTaskCounts[row.id]} дэд үүрэг
-            </span>
-          )}
-          {row.parentTaskId && (
-            <span className="text-xs text-muted-foreground/60">дэд үүрэг</span>
-          )}
         </div>
       ),
     },
@@ -109,14 +120,23 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
       header: "Гүйцэтгэгч",
       render: (row) => {
         if (row.assignedTo === null) {
-          const n = subTaskCounts[row.id] ?? 0;
+          const isExpd = expanded.has(row.id);
           return (
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10">
+            <button
+              onClick={() => toggleExpanded(row.id)}
+              className="flex items-center gap-1.5 text-left hover:opacity-80 transition-opacity"
+            >
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 shrink-0">
                 <Users className="h-3.5 w-3.5 text-primary" />
               </span>
-              <span className="text-sm font-medium text-primary">Бүлэг ({n} хүн)</span>
-            </div>
+              <span className="text-sm font-medium text-primary">
+                Бүлэг ({row.childCount} хүн)
+              </span>
+              {isExpd
+                ? <ChevronDown  className="h-3.5 w-3.5 text-primary shrink-0" />
+                : <ChevronRight className="h-3.5 w-3.5 text-primary shrink-0" />
+              }
+            </button>
           );
         }
         return (
@@ -274,12 +294,93 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
 
       <DataTable
         columns={columns}
-        data={filtered}
+        data={topLevel}
         searchKey="title"
         searchPlaceholder="Гарчгаар хайх..."
         rowKey="id"
         emptyTitle="Даалгавар олдсонгүй"
         emptyDescription="Шинэ даалгавар нэмнэ үү."
+        renderChildRows={(row) => {
+          if (row.assignedTo !== null || !expanded.has(row.id)) return null;
+          const children = childrenOf.get(row.id) ?? [];
+          if (children.length === 0) return null;
+          return (
+            <>
+              {children.map((child) => {
+                const sm = STATUS_MAP[child.status]   ?? STATUS_MAP.todo;
+                const pm = PRIORITY_MAP[child.priority] ?? PRIORITY_MAP.medium;
+                return (
+                  <tr key={child.id} className="border-t border-border/50 bg-muted/5 hover:bg-muted/15 transition-colors">
+                    {/* Title — indented */}
+                    <td className="py-2.5 pl-10 pr-4">
+                      <Link
+                        href={`/tasks/${child.id}`}
+                        className="text-sm text-foreground/80 hover:text-primary hover:underline underline-offset-2 transition-colors"
+                      >
+                        {child.title}
+                      </Link>
+                    </td>
+                    {/* Assignee */}
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-2">
+                        {child.assigneeAvatar ? (
+                          <img src={child.assigneeAvatar} alt="" className="h-6 w-6 rounded-full object-cover" />
+                        ) : (
+                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs text-muted-foreground">
+                            {(child.assigneeName ?? "?")[0]?.toUpperCase()}
+                          </span>
+                        )}
+                        <span className="text-sm text-foreground/80">{child.assigneeName ?? "—"}</span>
+                      </div>
+                    </td>
+                    {/* Priority */}
+                    <td className="px-4 py-2.5">
+                      <StatusBadge variant={pm.variant} label={pm.label} />
+                    </td>
+                    {/* Status */}
+                    <td className="px-4 py-2.5">
+                      <StatusBadge variant={sm.variant} label={sm.label} dot />
+                    </td>
+                    {/* Due date */}
+                    <td className="px-4 py-2.5 text-sm text-muted-foreground">
+                      {child.dueDate ? formatDate(new Date(child.dueDate)) : "—"}
+                    </td>
+                    {/* Progress */}
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-2 min-w-[80px]">
+                        <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-primary transition-all"
+                            style={{ width: `${child.progressPercent}%` }}
+                          />
+                        </div>
+                        <span className="text-xs text-muted-foreground w-8 text-right">{child.progressPercent}%</span>
+                      </div>
+                    </td>
+                    {/* Plan item */}
+                    <td className="px-4 py-2.5 text-sm text-muted-foreground truncate max-w-[140px]">
+                      {child.planItemTitle ?? "—"}
+                    </td>
+                    {/* Meeting */}
+                    <td className="px-4 py-2.5 text-sm text-muted-foreground">
+                      {child.meetingTitle ?? "—"}
+                    </td>
+                    {/* Actions */}
+                    <td className="px-4 py-2.5">
+                      <Link
+                        href={`/tasks/${child.id}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        title="Дэлгэрэнгүй харах"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </>
+          );
+        }}
       />
 
       <ConfirmDialog

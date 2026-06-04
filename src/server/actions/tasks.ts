@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, desc, and, inArray, ne } from "drizzle-orm";
+import { eq, desc, and, inArray, ne, or, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { tasks, taskProgress, users, orgUnits, planItems, plans, meetings, userOrgUnits, evaluations } from "@/db/schema";
-import { requirePermission, isSuperAdmin, getSessionOrgId, requireSession } from "@/lib/rbac";
+import { tasks, taskProgress, users, orgUnits, planItems, plans, meetings, userOrgUnits, evaluations, permissions, rolePermissions, userRoles } from "@/db/schema";
+import { requirePermission, isSuperAdmin, getSessionOrgId, requireSession, getMyPermissions } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import {
@@ -37,6 +37,7 @@ export type TaskRow = {
   startedAt: Date | null;
   completedAt: Date | null;
   progressPercent: number;
+  awaitingEvaluation: boolean;
   createdAt: Date;
   updatedAt: Date;
   assigneeName: string | null;
@@ -45,6 +46,7 @@ export type TaskRow = {
   planItemTitle: string | null;
   orgUnitName: string | null;
   allSubTasksDone: boolean;
+  childCount: number;
 };
 
 export type SubTaskRow = {
@@ -179,13 +181,104 @@ async function getTaskScoped(taskId: string) {
   return { task: row, session, superAdmin };
 }
 
+/** Find active user IDs in an org that hold a given permission key. */
+async function getUsersWithPermission(organizationId: string, permKey: string): Promise<string[]> {
+  const rows = await db
+    .select({ userId: userRoles.userId })
+    .from(userRoles)
+    .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
+    .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
+    .innerJoin(users, eq(users.id, userRoles.userId))
+    .where(
+      and(
+        eq(permissions.key, permKey),
+        eq(users.organizationId, organizationId),
+        eq(users.isActive, true),
+      )
+    );
+  return [...new Set(rows.map((r) => r.userId))];
+}
+
 // ── Read ──────────────────────────────────────────────────────
 
 export async function getTasks() {
   const session = await requirePermission("tasks:list");
-  const superAdmin = await isSuperAdmin(session.user.id);
+  const userId = session.user.id;
+
+  const [superAdmin, myPerms] = await Promise.all([
+    isSuperAdmin(userId),
+    getMyPermissions(),
+  ]);
   const orgId = superAdmin ? null : await getSessionOrgId();
 
+  // ── Determine scope filter based on role ─────────────────────
+  let scopeFilter: ReturnType<typeof and> | undefined;
+
+  if (!superAdmin && orgId) {
+    const isAdmin = myPerms.includes("*") || myPerms.includes("tasks:update");
+
+    if (isAdmin) {
+      // Org admin: all tasks in their org
+      scopeFilter = eq(tasks.organizationId, orgId);
+    } else {
+      // Check if user is a unit manager
+      const managedUnitRows = await db
+        .select({ orgUnitId: userOrgUnits.orgUnitId })
+        .from(userOrgUnits)
+        .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isManager, true)));
+
+      const managedUnitIds = managedUnitRows.map((r) => r.orgUnitId);
+      let unitMemberIds: string[] = [];
+
+      if (managedUnitIds.length > 0) {
+        const memberRows = await db
+          .select({ userId: userOrgUnits.userId })
+          .from(userOrgUnits)
+          .where(inArray(userOrgUnits.orgUnitId, managedUnitIds));
+        unitMemberIds = [...new Set(memberRows.map((r) => r.userId))];
+      }
+
+      // Find group parent IDs where the visible assignees have child tasks
+      const visibleAssigneeIds = managedUnitIds.length > 0
+        ? [...new Set([userId, ...unitMemberIds])]
+        : [userId];
+
+      const parentIdRows = await db
+        .select({ parentTaskId: tasks.parentTaskId })
+        .from(tasks)
+        .where(and(
+          eq(tasks.organizationId, orgId),
+          inArray(tasks.assignedTo, visibleAssigneeIds),
+          isNotNull(tasks.parentTaskId),
+        ));
+      const parentTaskIds = [...new Set(
+        parentIdRows.map((r) => r.parentTaskId).filter((id): id is string => id !== null),
+      )];
+
+      if (managedUnitIds.length > 0) {
+        scopeFilter = and(
+          eq(tasks.organizationId, orgId),
+          or(
+            eq(tasks.assignedBy, userId),
+            unitMemberIds.length > 0 ? inArray(tasks.assignedTo, unitMemberIds) : undefined,
+            parentTaskIds.length > 0 ? inArray(tasks.id, parentTaskIds) : undefined,
+          ),
+        );
+      } else {
+        scopeFilter = and(
+          eq(tasks.organizationId, orgId),
+          or(
+            eq(tasks.assignedTo, userId),
+            eq(tasks.assignedBy, userId),
+            parentTaskIds.length > 0 ? inArray(tasks.id, parentTaskIds) : undefined,
+          ),
+        );
+      }
+    }
+  }
+  // superAdmin: scopeFilter stays undefined → no org filter applied
+
+  // ── Main query ────────────────────────────────────────────────
   const rows = await db
     .select({
       id: tasks.id,
@@ -204,6 +297,7 @@ export async function getTasks() {
       startedAt: tasks.startedAt,
       completedAt: tasks.completedAt,
       progressPercent: tasks.progressPercent,
+      awaitingEvaluation: tasks.awaitingEvaluation,
       createdAt: tasks.createdAt,
       updatedAt: tasks.updatedAt,
       planItemTitle: planItems.title,
@@ -214,27 +308,50 @@ export async function getTasks() {
     .leftJoin(planItems, eq(tasks.planItemId, planItems.id))
     .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
     .leftJoin(meetings, eq(tasks.meetingId, meetings.id))
-    .where(orgId ? eq(tasks.organizationId, orgId) : undefined)
+    .where(scopeFilter)
     .orderBy(desc(tasks.createdAt));
 
   if (rows.length === 0) return [];
 
+  // ── User lookup ───────────────────────────────────────────────
   const rawIds = [
     ...rows.map((r) => r.assignedTo),
     ...rows.map((r) => r.assignedBy),
   ];
   const userIds = [...new Set(rawIds.filter((id): id is string => id !== null))];
-  const allUsers = await db
-    .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
-    .from(users)
-    .where(inArray(users.id, userIds));
-
+  const allUsers = userIds.length > 0
+    ? await db
+        .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
+        .from(users)
+        .where(inArray(users.id, userIds))
+    : [];
   const userMap = Object.fromEntries(allUsers.map((u) => [u.id, u]));
+
+  // ── Child counts for group parent tasks ───────────────────────
+  const groupParentIds = rows.filter((r) => r.assignedTo === null).map((r) => r.id);
+  let childCountMap: Record<string, number> = {};
+  if (groupParentIds.length > 0) {
+    const countRows = await db
+      .select({
+        parentId: tasks.parentTaskId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(tasks)
+      .where(and(
+        inArray(tasks.parentTaskId, groupParentIds),
+        isNotNull(tasks.assignedTo),
+      ))
+      .groupBy(tasks.parentTaskId);
+    childCountMap = Object.fromEntries(
+      countRows.map((r) => [r.parentId!, r.count]),
+    );
+  }
 
   return rows.map((row) => ({
     ...row,
     parentTaskTitle: null,
     allSubTasksDone: false,
+    childCount:     row.assignedTo === null ? (childCountMap[row.id] ?? 0) : 0,
     assigneeName:   row.assignedTo ? (userMap[row.assignedTo]?.name ?? null) : null,
     assigneeAvatar: row.assignedTo ? (userMap[row.assignedTo]?.avatarUrl ?? null) : null,
     assignedByName: userMap[row.assignedBy]?.name ?? null,
@@ -263,6 +380,7 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
       startedAt: tasks.startedAt,
       completedAt: tasks.completedAt,
       progressPercent: tasks.progressPercent,
+      awaitingEvaluation: tasks.awaitingEvaluation,
       createdAt: tasks.createdAt,
       updatedAt: tasks.updatedAt,
       planItemTitle: planItems.title,
@@ -300,6 +418,12 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
       : Promise.resolve([] as { title: string }[]),
   ]);
 
+  const childCountRows = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(tasks)
+    .where(and(eq(tasks.parentTaskId, id), isNotNull(tasks.assignedTo)));
+  const childCount = childCountRows[0]?.count ?? 0;
+
   const userMap = Object.fromEntries(allUsers.map((u) => [u.id, u]));
   const nonCancelledSubs = subTaskStatuses.filter((s) => s.status !== "cancelled");
   const allSubTasksDone =
@@ -309,6 +433,7 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
     ...row,
     parentTaskTitle: parentInfo[0]?.title ?? null,
     allSubTasksDone,
+    childCount,
     assigneeName:   row.assignedTo ? (userMap[row.assignedTo]?.name ?? null) : null,
     assigneeAvatar: row.assignedTo ? (userMap[row.assignedTo]?.avatarUrl ?? null) : null,
     assignedByName: userMap[row.assignedBy]?.name ?? null,
@@ -771,6 +896,7 @@ export async function changeTaskStatus(
         organizationId: tasks.organizationId,
         assignedTo:     tasks.assignedTo,
         assignedBy:     tasks.assignedBy,
+        meetingId:      tasks.meetingId,
         title:          tasks.title,
         status:         tasks.status,
         startedAt:      tasks.startedAt,
@@ -817,6 +943,10 @@ export async function changeTaskStatus(
     if (newStatus === "done") {
       updates.completedAt = now;
       updates.progressPercent = 100;
+      // Meeting tasks (шуурхай үүрэг) with a real assignee enter evaluation queue
+      if (current.meetingId && current.assignedTo) {
+        updates.awaitingEvaluation = true;
+      }
     }
 
     await db.update(tasks).set(updates).where(eq(tasks.id, taskId));
@@ -864,6 +994,22 @@ export async function changeTaskStatus(
       body:           `"${current.title}" даалгаврын статус "${STATUS_LABEL[newStatus]}" болж өөрчлөгдлөө.`,
       link:           `/tasks/${taskId}`,
     });
+
+    // Meeting task done → notify all users with tasks:evaluate permission
+    if (newStatus === "done" && current.meetingId && current.assignedTo) {
+      const evaluatorIds = await getUsersWithPermission(current.organizationId, "tasks:evaluate");
+      for (const evaluatorId of evaluatorIds) {
+        void notify({
+          organizationId: current.organizationId,
+          userId:         evaluatorId,
+          actorId:        session.user.id,
+          type:           "task_awaiting_evaluation",
+          title:          "Үүрэг үнэлгээ хүлээж байна",
+          body:           `"${current.title}" шуурхай үүрэг дууссан. Үнэлгээ өгнө үү.`,
+          link:           `/tasks/${taskId}`,
+        });
+      }
+    }
 
     revalidatePath("/tasks");
     revalidatePath(`/tasks/${taskId}`);

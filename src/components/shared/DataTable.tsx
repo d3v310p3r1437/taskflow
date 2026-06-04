@@ -9,7 +9,7 @@
  */
 "use client";
 
-import { useState, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import { ChevronUp, ChevronDown, ChevronsUpDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "./EmptyState";
@@ -32,6 +32,7 @@ interface DataTableProps<T> {
   emptyTitle?: string;
   emptyDescription?: string;
   rowKey?: keyof T & string;
+  renderChildRows?: (row: T) => React.ReactNode;
 }
 
 type SortDir = "asc" | "desc" | null;
@@ -48,6 +49,7 @@ export function DataTable<T extends Record<string, unknown>>({
   emptyTitle = "Өгөгдөл олдсонгүй",
   emptyDescription,
   rowKey,
+  renderChildRows,
 }: DataTableProps<T>) {
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<string | null>(null);
@@ -151,14 +153,18 @@ export function DataTable<T extends Record<string, unknown>>({
             ) : (
               paginated.map((row, ri) => {
                 const key = rowKey ? String(row[rowKey]) : ri;
+                const childRows = renderChildRows ? renderChildRows(row) : null;
                 return (
-                  <tr key={key} className="border-t border-border transition-colors duration-150 hover:bg-muted/60">
-                    {columns.map((col) => (
-                      <td key={col.key} className="px-4 py-3 text-foreground">
-                        {col.render ? col.render(row) : String(row[col.key] ?? "")}
-                      </td>
-                    ))}
-                  </tr>
+                  <React.Fragment key={key}>
+                    <tr className="border-t border-border transition-colors duration-150 hover:bg-muted/60">
+                      {columns.map((col) => (
+                        <td key={col.key} className="px-4 py-3 text-foreground">
+                          {col.render ? col.render(row) : String(row[col.key] ?? "")}
+                        </td>
+                      ))}
+                    </tr>
+                    {childRows}
+                  </React.Fragment>
                 );
               })
             )}
