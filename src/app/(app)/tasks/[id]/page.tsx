@@ -54,7 +54,8 @@ export default async function TaskDetailPage({ params }: Props) {
   const canDelete   = hasPerm("tasks:delete");
   const canCreate   = hasPerm("tasks:create");
   const isGroupParent = task.assignedTo === null;
-  const isSelf      = !isGroupParent && task.assignedTo === session.user.id;
+  const isSelf        = !isGroupParent && task.assignedTo === session.user.id;
+  const isAssignedBy  = task.assignedBy === session.user.id;
   const canProgress = (isSelf || hasPerm("tasks:progress")) && !isGroupParent;
   const isTerminal  = task.status === "done" || task.status === "cancelled";
   const canEvaluate = hasPerm("tasks:evaluate") && !isSelf;
@@ -91,6 +92,7 @@ export default async function TaskDetailPage({ params }: Props) {
               canUpdate={canUpdate}
               canDelete={canDelete}
               isSelf={isSelf}
+              isAssignedBy={isAssignedBy}
               allSubTasksDone={task.allSubTasksDone}
             />
           </div>
@@ -159,6 +161,7 @@ export default async function TaskDetailPage({ params }: Props) {
       <div className="rounded-lg border border-border bg-card p-4">
         <SubTasksSection
           parentTaskId={id}
+          parentTaskTitle={task.title}
           parentOrgId={task.organizationId}
           subTasks={subTasks}
           orgUsers={orgUsers}

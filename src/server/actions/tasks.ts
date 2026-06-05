@@ -117,7 +117,8 @@ function collectDescendants(
  * Skips cancelled and done ancestors (their progress is finalized).
  * Stops when there are no active children left to average (all cancelled).
  */
-async function recalcAncestorProgress(childTaskId: string): Promise<void> {
+async function recalcAncestorProgress(childTaskId: string): Promise<string[]> {
+  const updatedIds: string[] = [];
   let id: string = childTaskId;
   for (let depth = 0; depth < 20; depth++) {
     const [row] = await db
@@ -154,8 +155,10 @@ async function recalcAncestorProgress(childTaskId: string): Promise<void> {
       .set({ progressPercent: avg, updatedAt: new Date() })
       .where(eq(tasks.id, parentId));
 
+    updatedIds.push(parentId);
     id = parentId;
   }
+  return updatedIds;
 }
 
 async function getTaskScoped(taskId: string) {
@@ -881,7 +884,8 @@ export async function deleteTask(id: string): Promise<ActionResult> {
 
 export async function changeTaskStatus(
   taskId: string,
-  newStatus: "todo" | "in_progress" | "review" | "done" | "cancelled"
+  newStatus: "todo" | "in_progress" | "review" | "done" | "cancelled",
+  note?: string
 ): Promise<ActionResult> {
   try {
     const session = await requireSession();
@@ -894,13 +898,14 @@ export async function changeTaskStatus(
 
     const [current] = await db
       .select({
-        organizationId: tasks.organizationId,
-        assignedTo:     tasks.assignedTo,
-        assignedBy:     tasks.assignedBy,
-        meetingId:      tasks.meetingId,
-        title:          tasks.title,
-        status:         tasks.status,
-        startedAt:      tasks.startedAt,
+        organizationId:  tasks.organizationId,
+        assignedTo:      tasks.assignedTo,
+        assignedBy:      tasks.assignedBy,
+        meetingId:       tasks.meetingId,
+        title:           tasks.title,
+        status:          tasks.status,
+        startedAt:       tasks.startedAt,
+        progressPercent: tasks.progressPercent,
       })
       .from(tasks)
       .where(eq(tasks.id, taskId))
@@ -914,14 +919,22 @@ export async function changeTaskStatus(
       }
     }
 
-    // Cancellation requires tasks:delete unless user is the assignee
+    const isSelf       = current.assignedTo === session.user.id;
+    const isAssignedBy = current.assignedBy === session.user.id;
+
+    // Permission matrix:
+    // - cancelled: assignee (isSelf) or tasks:delete
+    // - review (submit): assignee (isSelf) or tasks:update
+    // - review → done/in_progress (approve/reject): assigner (isAssignedBy) or tasks:update
+    // - all others: tasks:update
     if (newStatus === "cancelled") {
-      const isSelf = current.assignedTo === session.user.id;
-      if (!isSelf) {
-        await requirePermission("tasks:delete");
-      }
+      if (!isSelf && !superAdmin) await requirePermission("tasks:delete");
+    } else if (newStatus === "review") {
+      if (!isSelf && !superAdmin) await requirePermission("tasks:update");
+    } else if (current.status === "review" && (newStatus === "done" || newStatus === "in_progress")) {
+      if (!isAssignedBy && !superAdmin) await requirePermission("tasks:update");
     } else {
-      await requirePermission("tasks:update");
+      if (!superAdmin) await requirePermission("tasks:update");
     }
 
     const allowed = ALLOWED_TRANSITIONS[current.status] ?? [];
@@ -944,13 +957,22 @@ export async function changeTaskStatus(
     if (newStatus === "done") {
       updates.completedAt = now;
       updates.progressPercent = 100;
-      // Meeting tasks (шуурхай үүрэг) with a real assignee enter evaluation queue
       if (current.meetingId && current.assignedTo) {
         updates.awaitingEvaluation = true;
       }
     }
 
     await db.update(tasks).set(updates).where(eq(tasks.id, taskId));
+
+    // When rejecting (review → in_progress), save optional note in progress history
+    if (current.status === "review" && newStatus === "in_progress" && note?.trim()) {
+      await db.insert(taskProgress).values({
+        taskId:          taskId,
+        reportedBy:      session.user.id,
+        progressPercent: current.progressPercent,
+        note:            `[Буцаасан] ${note.trim()}`,
+      });
+    }
 
     // Cascade-cancel all non-terminal descendants when cancelling
     if (newStatus === "cancelled") {
@@ -973,8 +995,8 @@ export async function changeTaskStatus(
       }
     }
 
-    // Recalculate ancestors after any status change
-    await recalcAncestorProgress(taskId);
+    // Recalculate ancestors and revalidate all updated ancestor pages
+    const updatedAncestorIds = await recalcAncestorProgress(taskId);
 
     await logAudit({
       organizationId: current.organizationId,
@@ -982,21 +1004,65 @@ export async function changeTaskStatus(
       action:         "task.status",
       entityType:     "task",
       entityId:       taskId,
-      metadata:       { from: current.status, to: newStatus },
+      metadata:       { from: current.status, to: newStatus, note: note ?? null },
     });
 
-    // Notify assigner when assignee changes status
-    void notify({
-      organizationId: current.organizationId,
-      userId:         current.assignedBy,
-      actorId:        session.user.id,
-      type:           "task_status_changed",
-      title:          "Даалгаврын статус өөрчлөгдлөө",
-      body:           `"${current.title}" даалгаврын статус "${STATUS_LABEL[newStatus]}" болж өөрчлөгдлөө.`,
-      link:           `/tasks/${taskId}`,
-    });
+    // Context-specific notifications
+    if (newStatus === "review") {
+      // Assignee submitted for review → notify assigner
+      if (current.assignedBy !== session.user.id) {
+        void notify({
+          organizationId: current.organizationId,
+          userId:         current.assignedBy,
+          actorId:        session.user.id,
+          type:           "task_status_changed",
+          title:          "Үүрэг хянуулахаар ирлээ",
+          body:           `"${current.title}" үүрэг хянуулахаар ирлээ.`,
+          link:           `/tasks/${taskId}`,
+        });
+      }
+    } else if (current.status === "review" && newStatus === "done") {
+      // Assigner approved → notify assignee
+      if (current.assignedTo && current.assignedTo !== session.user.id) {
+        void notify({
+          organizationId: current.organizationId,
+          userId:         current.assignedTo,
+          actorId:        session.user.id,
+          type:           "task_status_changed",
+          title:          "Үүрэг батлагдлаа",
+          body:           `"${current.title}" үүрэг батлагдлаа.`,
+          link:           `/tasks/${taskId}`,
+        });
+      }
+    } else if (current.status === "review" && newStatus === "in_progress") {
+      // Assigner rejected → notify assignee
+      if (current.assignedTo && current.assignedTo !== session.user.id) {
+        void notify({
+          organizationId: current.organizationId,
+          userId:         current.assignedTo,
+          actorId:        session.user.id,
+          type:           "task_status_changed",
+          title:          "Үүрэг буцаагдлаа",
+          body:           note?.trim()
+            ? `"${current.title}" үүрэг буцаагдлаа. Шалтгаан: ${note.trim()}`
+            : `"${current.title}" үүрэг буцаагдлаа.`,
+          link:           `/tasks/${taskId}`,
+        });
+      }
+    } else if (current.assignedBy !== session.user.id) {
+      // Other transitions → notify assigner (skip self-notification)
+      void notify({
+        organizationId: current.organizationId,
+        userId:         current.assignedBy,
+        actorId:        session.user.id,
+        type:           "task_status_changed",
+        title:          "Даалгаврын статус өөрчлөгдлөө",
+        body:           `"${current.title}" даалгаврын статус "${STATUS_LABEL[newStatus]}" болж өөрчлөгдлөө.`,
+        link:           `/tasks/${taskId}`,
+      });
+    }
 
-    // Meeting task done → notify all users with tasks:evaluate permission
+    // Meeting task done → notify evaluators
     if (newStatus === "done" && current.meetingId && current.assignedTo) {
       const evaluatorIds = await getUsersWithPermission(current.organizationId, "tasks:evaluate");
       for (const evaluatorId of evaluatorIds) {
@@ -1014,6 +1080,9 @@ export async function changeTaskStatus(
 
     revalidatePath("/tasks");
     revalidatePath(`/tasks/${taskId}`);
+    for (const ancestorId of updatedAncestorIds) {
+      revalidatePath(`/tasks/${ancestorId}`);
+    }
     return { ok: true, data: undefined };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
@@ -1098,8 +1167,8 @@ export async function addTaskProgress(
 
     await db.update(tasks).set(statusUpdate).where(eq(tasks.id, d.taskId));
 
-    // Propagate progress up the ancestor chain
-    await recalcAncestorProgress(d.taskId);
+    // Propagate progress up the ancestor chain, revalidate each updated ancestor
+    const updatedAncestorIds = await recalcAncestorProgress(d.taskId);
 
     await logAudit({
       organizationId: task.organizationId,
@@ -1110,18 +1179,23 @@ export async function addTaskProgress(
       metadata:       { progressPercent: d.progressPercent },
     });
 
-    // Notify assigner when assignee reports progress
-    void notify({
-      organizationId: task.organizationId,
-      userId:         task.assignedBy,
-      actorId:        session.user.id,
-      type:           "task_progress_reported",
-      title:          "Даалгаврын явц шинэчлэгдлээ",
-      body:           `"${task.title}" даалгаварт ${d.progressPercent}% явц тайлагналаа.`,
-      link:           `/tasks/${d.taskId}`,
-    });
+    // Notify assigner when assignee reports progress (skip self-notification)
+    if (task.assignedBy !== session.user.id) {
+      void notify({
+        organizationId: task.organizationId,
+        userId:         task.assignedBy,
+        actorId:        session.user.id,
+        type:           "task_progress_reported",
+        title:          "Даалгаврын явц шинэчлэгдлээ",
+        body:           `"${task.title}" даалгаварт ${d.progressPercent}% явц тайлагналаа.`,
+        link:           `/tasks/${d.taskId}`,
+      });
+    }
 
     revalidatePath(`/tasks/${d.taskId}`);
+    for (const ancestorId of updatedAncestorIds) {
+      revalidatePath(`/tasks/${ancestorId}`);
+    }
     revalidatePath("/tasks");
     return { ok: true, data: undefined };
   } catch (err: unknown) {

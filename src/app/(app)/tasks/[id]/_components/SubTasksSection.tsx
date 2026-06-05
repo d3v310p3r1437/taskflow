@@ -20,6 +20,7 @@ interface OrgUser { id: string; name: string }
 
 interface SubTasksSectionProps {
   parentTaskId: string;
+  parentTaskTitle: string;
   parentOrgId: string;
   subTasks: SubTaskRow[];
   orgUsers: OrgUser[];
@@ -28,6 +29,7 @@ interface SubTasksSectionProps {
 
 export function SubTasksSection({
   parentTaskId,
+  parentTaskTitle,
   parentOrgId,
   subTasks,
   orgUsers,
@@ -36,15 +38,10 @@ export function SubTasksSection({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [showForm, setShowForm]     = useState(false);
-  const [title, setTitle]           = useState("");
   const [assignedTo, setAssignedTo] = useState("");
   const [error, setError]           = useState<string | null>(null);
 
   function handleAdd() {
-    if (!title.trim()) {
-      setError("Гарчиг заавал шаардлагатай.");
-      return;
-    }
     if (!assignedTo) {
       setError("Гүйцэтгэгч заавал шаардлагатай.");
       return;
@@ -52,7 +49,7 @@ export function SubTasksSection({
     setError(null);
 
     const fd = new FormData();
-    fd.append("title",        title.trim());
+    fd.append("title",        parentTaskTitle);
     fd.append("assignedTo",   assignedTo);
     fd.append("parentTaskId", parentTaskId);
     fd.append("organizationId", parentOrgId);
@@ -63,7 +60,6 @@ export function SubTasksSection({
         setError(result.error);
         return;
       }
-      setTitle("");
       setAssignedTo("");
       setShowForm(false);
       router.refresh();
@@ -92,23 +88,19 @@ export function SubTasksSection({
         )}
       </div>
 
-      {/* Inline add form */}
+      {/* Inline add form — assignee only, title inherited from parent */}
       {showForm && (
         <div className="rounded-lg border border-border bg-card p-4 space-y-3">
           <div className="space-y-2">
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Дэд үүргийн гарчиг..."
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-              disabled={isPending}
-              autoFocus
-            />
+            <p className="text-sm text-muted-foreground">
+              Гарчиг: <span className="font-medium text-foreground">{parentTaskTitle}</span>
+            </p>
             <select
               value={assignedTo}
               onChange={(e) => setAssignedTo(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               disabled={isPending}
+              autoFocus
             >
               <option value="">— Гүйцэтгэгч сонгох —</option>
               {orgUsers.map((u) => (
@@ -128,7 +120,7 @@ export function SubTasksSection({
               {isPending ? "Хадгалж байна..." : "Хадгалах"}
             </button>
             <button
-              onClick={() => { setShowForm(false); setError(null); setTitle(""); setAssignedTo(""); }}
+              onClick={() => { setShowForm(false); setError(null); setAssignedTo(""); }}
               disabled={isPending}
               className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted transition-colors"
             >
