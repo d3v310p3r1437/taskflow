@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, desc, and, inArray, sql } from "drizzle-orm";
+import { eq, desc, and, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { meetings, tasks, users, orgUnits, positions, userOrgUnits } from "@/db/schema";
+import { meetings, tasks, taskProgress, users, orgUnits, positions, userOrgUnits, evaluations } from "@/db/schema";
 import { requirePermission, requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
@@ -36,6 +36,10 @@ export type MeetingDetail = MeetingRow & {
   taskInProgress: number;
   taskCancelled: number;
   avgProgress: number;
+  avgEvalScore: number | null;
+  fullScoreCount: number;
+  incompleteEvalCount: number;
+  noEvalCount: number;
   taskList: MeetingTaskRow[];
 };
 
@@ -50,6 +54,11 @@ export type MeetingTaskRow = {
   assigneeName: string | null;
   assigneeAvatar: string | null;
   parentTaskId: string | null;
+  childCount: number;
+  awaitingEvaluation: boolean;
+  lastProgressNote: string | null;
+  evaluationScore: string | null;
+  evaluationMaxScore: string | null;
 };
 
 export type MeetingDialogData = {
@@ -125,14 +134,15 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
       .limit(1),
     db
       .select({
-        id:              tasks.id,
-        title:           tasks.title,
-        status:          tasks.status,
-        priority:        tasks.priority,
-        progressPercent: tasks.progressPercent,
-        dueDate:         tasks.dueDate,
-        assignedTo:      tasks.assignedTo,
-        parentTaskId:    tasks.parentTaskId,
+        id:                 tasks.id,
+        title:              tasks.title,
+        status:             tasks.status,
+        priority:           tasks.priority,
+        progressPercent:    tasks.progressPercent,
+        dueDate:            tasks.dueDate,
+        assignedTo:         tasks.assignedTo,
+        parentTaskId:       tasks.parentTaskId,
+        awaitingEvaluation: tasks.awaitingEvaluation,
       })
       .from(tasks)
       .where(eq(tasks.meetingId, id))
@@ -141,27 +151,116 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
 
   let taskList: MeetingTaskRow[] = [];
   if (taskRows.length > 0) {
-    const assigneeIds = [
-      ...new Set(taskRows.map((t) => t.assignedTo).filter((id): id is string => id !== null)),
-    ];
-    const assignees =
+    // Compute childCountMap and collect assignee IDs in one pass
+    const childCountMap = new Map<string, number>();
+    const assigneeIdSet = new Set<string>();
+    for (const t of taskRows) {
+      if (t.parentTaskId) {
+        childCountMap.set(t.parentTaskId, (childCountMap.get(t.parentTaskId) ?? 0) + 1);
+      }
+      if (t.assignedTo) assigneeIdSet.add(t.assignedTo);
+    }
+
+    // Individual tasks: leaf nodes with an actual assignee
+    const individualIds = taskRows
+      .filter((t) => (childCountMap.get(t.id) ?? 0) === 0 && t.assignedTo !== null)
+      .map((t) => t.id);
+
+    const assigneeIds = [...assigneeIdSet];
+
+    // Parallel: assignees + latest progress note per individual task + evaluations
+    const [assignees, progressRows, evalRows] = await Promise.all([
       assigneeIds.length > 0
-        ? await db
+        ? db
             .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
             .from(users)
             .where(inArray(users.id, assigneeIds))
-        : [];
+        : Promise.resolve([] as { id: string; name: string; avatarUrl: string | null }[]),
+      individualIds.length > 0
+        ? db
+            .select({
+              taskId:     taskProgress.taskId,
+              note:       taskProgress.note,
+              reportedAt: taskProgress.reportedAt,
+            })
+            .from(taskProgress)
+            .where(and(
+              inArray(taskProgress.taskId, individualIds),
+              isNotNull(taskProgress.note),
+            ))
+            .orderBy(desc(taskProgress.reportedAt))
+        : Promise.resolve([] as { taskId: string; note: string | null; reportedAt: Date }[]),
+      individualIds.length > 0
+        ? db
+            .select({
+              targetId: evaluations.targetId,
+              score:    evaluations.score,
+              maxScore: evaluations.maxScore,
+            })
+            .from(evaluations)
+            .where(
+              and(
+                eq(evaluations.targetType, "task"),
+                inArray(evaluations.targetId, individualIds),
+                eq(evaluations.evaluationType, "manager"),
+              )
+            )
+        : Promise.resolve([] as { targetId: string; score: string; maxScore: string }[]),
+    ]);
+
     const assigneeMap = Object.fromEntries(assignees.map((u) => [u.id, u]));
 
-    taskList = taskRows.map((t) => ({
-      ...t,
-      assigneeName:   t.assignedTo ? (assigneeMap[t.assignedTo]?.name ?? null) : null,
-      assigneeAvatar: t.assignedTo ? (assigneeMap[t.assignedTo]?.avatarUrl ?? null) : null,
-    }));
+    // Latest progress note + time per individual task (progressRows ordered desc)
+    const lastProgressMap = new Map<string, { note: string; at: Date }>();
+    for (const p of progressRows) {
+      if (!lastProgressMap.has(p.taskId) && p.note) {
+        lastProgressMap.set(p.taskId, { note: p.note, at: p.reportedAt });
+      }
+    }
+
+    const evalMap = new Map<string, { score: string; maxScore: string }>();
+    for (const e of evalRows) {
+      evalMap.set(e.targetId, { score: e.score, maxScore: e.maxScore });
+    }
+
+    taskList = taskRows.map((t) => {
+      const childCount = childCountMap.get(t.id) ?? 0;
+      const isIndividual = childCount === 0;
+      const ev = isIndividual ? evalMap.get(t.id) : undefined;
+      return {
+        ...t,
+        assigneeName:      t.assignedTo ? (assigneeMap[t.assignedTo]?.name ?? null) : null,
+        assigneeAvatar:    t.assignedTo ? (assigneeMap[t.assignedTo]?.avatarUrl ?? null) : null,
+        childCount,
+        lastProgressNote:  isIndividual ? (lastProgressMap.get(t.id)?.note ?? null) : null,
+        evaluationScore:   ev?.score ?? null,
+        evaluationMaxScore: ev?.maxScore ?? null,
+      };
+    });
+
+    // Group parents: derive lastProgressNote from the most recently noted child
+    for (let i = 0; i < taskList.length; i++) {
+      const t = taskList[i];
+      if (t.childCount === 0) continue;
+      let bestNote: string | null = null;
+      let bestAt: Date | null = null;
+      for (const child of taskList) {
+        if (child.parentTaskId !== t.id || !child.lastProgressNote) continue;
+        const entry = lastProgressMap.get(child.id);
+        if (!entry) continue;
+        if (!bestAt || entry.at > bestAt) {
+          bestNote = child.lastProgressNote;
+          bestAt   = entry.at;
+        }
+      }
+      if (bestNote !== null) {
+        taskList[i] = { ...t, lastProgressNote: bestNote };
+      }
+    }
   }
 
-  // Stats count only individual (child/single) tasks — parent group tasks (assignedTo=null) excluded
-  const individualTasks = taskList.filter((t) => t.assignedTo !== null);
+  // Stats: only leaf tasks (childCount=0) with a real assignee
+  const individualTasks = taskList.filter((t) => t.childCount === 0 && t.assignedTo !== null);
   const nonCancelled   = individualTasks.filter((t) => t.status !== "cancelled");
   const taskTotal      = individualTasks.length;
   const taskDone       = individualTasks.filter((t) => t.status === "done").length;
@@ -172,14 +271,47 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
       ? Math.round(nonCancelled.reduce((s, t) => s + t.progressPercent, 0) / nonCancelled.length)
       : 0;
 
+  // Evaluation metrics: done individual tasks only
+  const doneTasks = individualTasks.filter((t) => t.status === "done");
+  let fullScoreCount = 0;
+  let evalScoreSum   = 0;
+  let evaluatedCount = 0;
+  for (const t of doneTasks) {
+    if (t.evaluationScore !== null && t.evaluationMaxScore !== null) {
+      const score    = parseFloat(t.evaluationScore);
+      const maxScore = parseFloat(t.evaluationMaxScore);
+      if (maxScore > 0) {
+        evalScoreSum += (score / maxScore) * 100;
+        evaluatedCount++;
+        if (score >= maxScore) fullScoreCount++;
+      }
+    }
+  }
+  const avgEvalScore = evaluatedCount > 0 ? Math.round(evalScoreSum / evaluatedCount) : null;
+  // noEvalCount: дууссан ч огт үнэлгээ аваагүй (score null) эсвэл awaiting_evaluation
+  const noEvalCount = doneTasks.filter((t) =>
+    t.awaitingEvaluation || t.evaluationScore === null
+  ).length;
+  // incompleteEvalCount: үнэлэгдсэн ч оноо < max
+  const incompleteEvalCount = doneTasks.filter((t) =>
+    !t.awaitingEvaluation &&
+    t.evaluationScore !== null &&
+    t.evaluationMaxScore !== null &&
+    parseFloat(t.evaluationScore) < parseFloat(t.evaluationMaxScore)
+  ).length;
+
   return {
     ...row,
-    creatorName:    creator[0]?.name ?? null,
+    creatorName:         creator[0]?.name ?? null,
     taskTotal,
     taskDone,
     taskInProgress,
     taskCancelled,
     avgProgress,
+    avgEvalScore,
+    fullScoreCount,
+    incompleteEvalCount,
+    noEvalCount,
     taskList,
   };
 }

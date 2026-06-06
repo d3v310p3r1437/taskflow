@@ -19,6 +19,7 @@ import {
   Award,
   CalendarDays,
   UserCheck,
+  ListChecks,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -57,7 +58,8 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/plans",    label: "Төлөвлөгөөнүүд",  icon: ClipboardList, permission: "plans:list" },
       { href: "/tasks",    label: "Даалгаврууд",      icon: CheckSquare,   permission: "tasks:list" },
-      { href: "/meetings", label: "Хурлууд",          icon: CalendarDays,  permission: "meetings:list" },
+      { href: "/meetings",      label: "Хурлууд",          icon: CalendarDays,  permission: "meetings:list" },
+      { href: "/meeting-tasks", label: "Хурлын үүрэг",    icon: ListChecks,    permission: "tasks:list" },
     ],
   },
   {

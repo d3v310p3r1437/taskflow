@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import Link from "next/link";
 import { ExternalLink, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { StatusBadge } from "@/components/shared";
@@ -67,17 +67,19 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
             <tr>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground">Гүйцэтгэгч</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground">Өгөгдсөн үүрэг</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground w-36">Биелэлт</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground w-28">Статус</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground w-16">Явц</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground w-24">Эрэмбэ</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground w-28">Хугацаа</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-muted-foreground w-28">Үнэлгээ</th>
               <th className="px-4 py-3 w-10" />
             </tr>
           </thead>
           <tbody>
             {topLevel.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
+                <td colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
                   Үүрэг байхгүй байна. «Үүрэг нэмэх» товч дарж нэмнэ үү.
                 </td>
               </tr>
@@ -85,14 +87,13 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
               topLevel.map((t) => {
                 const sm = STATUS_META[t.status] ?? STATUS_META.todo;
                 const children = childrenOf.get(t.id) ?? [];
-                const isGroupParent = t.assignedTo === null;
+                const isGroupParent = t.childCount > 0;
                 const isCollapsed   = collapsed.has(t.id);
 
                 return (
-                  <>
+                  <Fragment key={t.id}>
                     {/* Top-level row */}
                     <tr
-                      key={t.id}
                       className={`border-t border-border transition-colors ${
                         isGroupParent ? "bg-muted/10 hover:bg-muted/25" : "hover:bg-muted/20"
                       }`}
@@ -125,6 +126,27 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
                         </span>
                       </td>
 
+                      {/* Биелэлт: сүүлийн явцын тэмдэглэл */}
+                      <td className="px-4 py-3">
+                        {t.lastProgressNote ? (
+                          <span
+                            className="text-sm text-foreground block max-w-[180px] truncate"
+                            title={t.lastProgressNote}
+                          >
+                            {t.lastProgressNote.length > 50
+                              ? t.lastProgressNote.slice(0, 50) + "…"
+                              : t.lastProgressNote}
+                          </span>
+                        ) : isGroupParent ? (
+                          <span className="text-sm text-muted-foreground">
+                            {children.filter((c) => c.status === "done").length}/{children.length} даалгавар
+                          </span>
+                        ) : t.progressPercent > 0 ? (
+                          <span className="text-sm text-muted-foreground">{t.progressPercent}%</span>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">—</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3">
                         <StatusBadge variant={sm.variant} label={sm.label} />
                       </td>
@@ -136,6 +158,19 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
                         />
                       </td>
                       <td className="px-4 py-3 text-muted-foreground text-xs">{t.dueDate ?? "—"}</td>
+                      <td className="px-4 py-3">
+                        {isGroupParent ? (
+                          <span className="text-sm text-muted-foreground">—</span>
+                        ) : t.awaitingEvaluation ? (
+                          <StatusBadge variant="warning" label="Хүлээж буй" />
+                        ) : t.evaluationScore !== null && t.evaluationMaxScore !== null ? (
+                          <span className="text-sm font-medium text-foreground">
+                            {t.evaluationScore}/{t.evaluationMaxScore}
+                          </span>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">—</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3">
                         <Link
                           href={`/tasks/${t.id}`}
@@ -164,6 +199,23 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
                             <td className="px-4 py-2.5">
                               <span className="text-sm text-foreground/80">{child.title}</span>
                             </td>
+                            {/* Биелэлт: дэд үүрэгт сүүлийн явцын тэмдэглэл */}
+                            <td className="px-4 py-2.5">
+                              {child.lastProgressNote ? (
+                                <span
+                                  className="text-sm text-foreground/80 block max-w-[180px] truncate"
+                                  title={child.lastProgressNote}
+                                >
+                                  {child.lastProgressNote.length > 50
+                                    ? child.lastProgressNote.slice(0, 50) + "…"
+                                    : child.lastProgressNote}
+                                </span>
+                              ) : child.progressPercent > 0 ? (
+                                <span className="text-sm text-muted-foreground">{child.progressPercent}%</span>
+                              ) : (
+                                <span className="text-sm text-muted-foreground">—</span>
+                              )}
+                            </td>
                             <td className="px-4 py-2.5">
                               <StatusBadge variant={csm.variant} label={csm.label} />
                             </td>
@@ -180,6 +232,17 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
                               {child.dueDate ?? "—"}
                             </td>
                             <td className="px-4 py-2.5">
+                              {child.awaitingEvaluation ? (
+                                <StatusBadge variant="warning" label="Хүлээж буй" />
+                              ) : child.evaluationScore !== null && child.evaluationMaxScore !== null ? (
+                                <span className="text-sm font-medium text-foreground">
+                                  {child.evaluationScore}/{child.evaluationMaxScore}
+                                </span>
+                              ) : (
+                                <span className="text-sm text-muted-foreground">—</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5">
                               <Link
                                 href={`/tasks/${child.id}`}
                                 className="text-muted-foreground hover:text-primary transition-colors"
@@ -192,7 +255,7 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
                         );
                       })
                     }
-                  </>
+                  </Fragment>
                 );
               })
             )}

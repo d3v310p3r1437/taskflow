@@ -119,7 +119,7 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
       key: "assigneeName",
       header: "Гүйцэтгэгч",
       render: (row) => {
-        if (row.assignedTo === null) {
+        if (row.childCount > 0) {
           const isExpd = expanded.has(row.id);
           return (
             <button
@@ -211,6 +211,24 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
       ),
     },
     {
+      key: "evaluationScore",
+      header: "Үнэлгээ",
+      render: (row) => {
+        if (row.childCount > 0) return <span className="text-sm text-muted-foreground">—</span>;
+        if (row.awaitingEvaluation) {
+          return <StatusBadge variant="warning" label="Хүлээж буй" />;
+        }
+        if (row.evaluationScore !== null && row.evaluationMaxScore !== null) {
+          return (
+            <span className="text-sm font-medium text-foreground">
+              {row.evaluationScore}/{row.evaluationMaxScore}
+            </span>
+          );
+        }
+        return <span className="text-sm text-muted-foreground">—</span>;
+      },
+    },
+    {
       key: "planItemTitle",
       header: "Холбоо зорилт",
       render: (row) => (
@@ -249,7 +267,7 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
           >
             <Eye className="h-3.5 w-3.5" />
           </Link>
-          {canUpdate && row.status !== "done" && row.status !== "cancelled" && row.assignedTo !== null && (
+          {canUpdate && row.status !== "done" && row.status !== "cancelled" && row.childCount === 0 && (
             <Link
               href={`/tasks/${row.id}/edit`}
               className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -308,7 +326,7 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
         emptyTitle="Даалгавар олдсонгүй"
         emptyDescription="Шинэ даалгавар нэмнэ үү."
         renderChildRows={(row) => {
-          if (row.assignedTo !== null || !expanded.has(row.id)) return null;
+          if (row.childCount === 0 || !expanded.has(row.id)) return null;
           const children = childrenOf.get(row.id) ?? [];
           if (children.length === 0) return null;
           return (
@@ -363,6 +381,18 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
                         </div>
                         <span className="text-xs text-muted-foreground w-8 text-right">{child.progressPercent}%</span>
                       </div>
+                    </td>
+                    {/* Evaluation */}
+                    <td className="px-4 py-2.5">
+                      {child.awaitingEvaluation ? (
+                        <StatusBadge variant="warning" label="Хүлээж буй" />
+                      ) : child.evaluationScore !== null && child.evaluationMaxScore !== null ? (
+                        <span className="text-sm font-medium text-foreground">
+                          {child.evaluationScore}/{child.evaluationMaxScore}
+                        </span>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">—</span>
+                      )}
                     </td>
                     {/* Plan item */}
                     <td className="px-4 py-2.5 text-sm text-muted-foreground truncate max-w-[140px]">

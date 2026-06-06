@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, desc, and, inArray, ne, or, isNotNull, sql } from "drizzle-orm";
+import { eq, desc, and, inArray, ne, or, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { tasks, taskProgress, users, orgUnits, planItems, plans, meetings, userOrgUnits, evaluations, permissions, rolePermissions, userRoles } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId, requireSession, getMyPermissions } from "@/lib/rbac";
@@ -48,7 +48,11 @@ export type TaskRow = {
   orgUnitName: string | null;
   allSubTasksDone: boolean;
   childCount: number;
+  evaluationScore: string | null;
+  evaluationMaxScore: string | null;
 };
+
+export type MeetingTasksRow = TaskRow & { lastProgressNote: string | null; meetingDate: string | null };
 
 export type SubTaskRow = {
   id: string;
@@ -60,6 +64,9 @@ export type SubTaskRow = {
   assigneeName: string | null;
   assigneeAvatar: string | null;
   dueDate: string | null;
+  lastProgressNote: string | null;
+  lastProgressAt: Date | null;
+  lastProgressReporterName: string | null;
 };
 
 export type TaskProgressRow = {
@@ -140,7 +147,7 @@ async function recalcAncestorProgress(childTaskId: string): Promise<string[]> {
     if (!parent || parent.status === "cancelled" || parent.status === "done") break;
 
     const children = await db
-      .select({ progressPercent: tasks.progressPercent })
+      .select({ progressPercent: tasks.progressPercent, status: tasks.status })
       .from(tasks)
       .where(and(eq(tasks.parentTaskId, parentId), ne(tasks.status, "cancelled")));
 
@@ -150,10 +157,20 @@ async function recalcAncestorProgress(childTaskId: string): Promise<string[]> {
     const avg = Math.round(
       children.reduce((sum, c) => sum + c.progressPercent, 0) / children.length
     );
-    await db
-      .update(tasks)
-      .set({ progressPercent: avg, updatedAt: new Date() })
-      .where(eq(tasks.id, parentId));
+
+    // Auto-advance parent status: todo → in_progress when any child is active
+    const anyStarted = children.some((c) => c.status !== "todo");
+    if (parent.status === "todo" && anyStarted) {
+      await db
+        .update(tasks)
+        .set({ progressPercent: avg, status: "in_progress", updatedAt: new Date() })
+        .where(eq(tasks.id, parentId));
+    } else {
+      await db
+        .update(tasks)
+        .set({ progressPercent: avg, updatedAt: new Date() })
+        .where(eq(tasks.id, parentId));
+    }
 
     updatedIds.push(parentId);
     id = parentId;
@@ -304,15 +321,25 @@ export async function getTasks() {
       awaitingEvaluation: tasks.awaitingEvaluation,
       createdAt: tasks.createdAt,
       updatedAt: tasks.updatedAt,
-      planItemTitle: planItems.title,
-      orgUnitName: orgUnits.name,
-      meetingTitle: meetings.title,
+      planItemTitle:      planItems.title,
+      orgUnitName:        orgUnits.name,
+      meetingTitle:       meetings.title,
+      evaluationScore:    evaluations.score,
+      evaluationMaxScore: evaluations.maxScore,
     })
     .from(tasks)
     .leftJoin(planItems, eq(tasks.planItemId, planItems.id))
     .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
     .leftJoin(meetings, eq(tasks.meetingId, meetings.id))
-    .where(scopeFilter)
+    .leftJoin(
+      evaluations,
+      and(
+        eq(evaluations.targetType, "task"),
+        eq(evaluations.targetId, tasks.id),
+        eq(evaluations.evaluationType, "manager"),
+      ),
+    )
+    .where(scopeFilter ? and(scopeFilter, isNull(tasks.meetingId)) : isNull(tasks.meetingId))
     .orderBy(desc(tasks.createdAt));
 
   if (rows.length === 0) return [];
@@ -331,20 +358,17 @@ export async function getTasks() {
     : [];
   const userMap = Object.fromEntries(allUsers.map((u) => [u.id, u]));
 
-  // ── Child counts for group parent tasks ───────────────────────
-  const groupParentIds = rows.filter((r) => r.assignedTo === null).map((r) => r.id);
+  // ── Child counts for all tasks (any task with subtasks is a parent) ───────────────────────
+  const allTaskIds = rows.map((r) => r.id);
   let childCountMap: Record<string, number> = {};
-  if (groupParentIds.length > 0) {
+  if (allTaskIds.length > 0) {
     const countRows = await db
       .select({
         parentId: tasks.parentTaskId,
         count: sql<number>`count(*)::int`,
       })
       .from(tasks)
-      .where(and(
-        inArray(tasks.parentTaskId, groupParentIds),
-        isNotNull(tasks.assignedTo),
-      ))
+      .where(inArray(tasks.parentTaskId, allTaskIds))
       .groupBy(tasks.parentTaskId);
     childCountMap = Object.fromEntries(
       countRows.map((r) => [r.parentId!, r.count]),
@@ -355,11 +379,205 @@ export async function getTasks() {
     ...row,
     parentTaskTitle: null,
     allSubTasksDone: false,
-    childCount:     row.assignedTo === null ? (childCountMap[row.id] ?? 0) : 0,
+    childCount:     childCountMap[row.id] ?? 0,
     assigneeName:   row.assignedTo ? (userMap[row.assignedTo]?.name ?? null) : null,
     assigneeAvatar: row.assignedTo ? (userMap[row.assignedTo]?.avatarUrl ?? null) : null,
     assignedByName: userMap[row.assignedBy]?.name ?? null,
   })) as TaskRow[];
+}
+
+export async function getMeetingTasks(): Promise<MeetingTasksRow[]> {
+  const session = await requirePermission("tasks:list");
+  const userId = session.user.id;
+
+  const [superAdmin, myPerms] = await Promise.all([
+    isSuperAdmin(userId),
+    getMyPermissions(),
+  ]);
+  const orgId = superAdmin ? null : await getSessionOrgId();
+
+  let scopeFilter: ReturnType<typeof and> | undefined;
+
+  if (!superAdmin && orgId) {
+    const isAdmin = myPerms.includes("*") || myPerms.includes("tasks:update");
+
+    if (isAdmin) {
+      scopeFilter = eq(tasks.organizationId, orgId);
+    } else {
+      const managedUnitRows = await db
+        .select({ orgUnitId: userOrgUnits.orgUnitId })
+        .from(userOrgUnits)
+        .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isManager, true)));
+
+      const managedUnitIds = managedUnitRows.map((r) => r.orgUnitId);
+      let unitMemberIds: string[] = [];
+
+      if (managedUnitIds.length > 0) {
+        const memberRows = await db
+          .select({ userId: userOrgUnits.userId })
+          .from(userOrgUnits)
+          .where(inArray(userOrgUnits.orgUnitId, managedUnitIds));
+        unitMemberIds = [...new Set(memberRows.map((r) => r.userId))];
+      }
+
+      const visibleAssigneeIds = managedUnitIds.length > 0
+        ? [...new Set([userId, ...unitMemberIds])]
+        : [userId];
+
+      const parentIdRows = await db
+        .select({ parentTaskId: tasks.parentTaskId })
+        .from(tasks)
+        .where(and(
+          eq(tasks.organizationId, orgId),
+          isNotNull(tasks.meetingId),
+          inArray(tasks.assignedTo, visibleAssigneeIds),
+          isNotNull(tasks.parentTaskId),
+        ));
+      const parentTaskIds = [...new Set(
+        parentIdRows.map((r) => r.parentTaskId).filter((id): id is string => id !== null),
+      )];
+
+      if (managedUnitIds.length > 0) {
+        scopeFilter = and(
+          eq(tasks.organizationId, orgId),
+          or(
+            eq(tasks.assignedBy, userId),
+            unitMemberIds.length > 0 ? inArray(tasks.assignedTo, unitMemberIds) : undefined,
+            parentTaskIds.length > 0 ? inArray(tasks.id, parentTaskIds) : undefined,
+          ),
+        );
+      } else {
+        scopeFilter = and(
+          eq(tasks.organizationId, orgId),
+          or(
+            eq(tasks.assignedTo, userId),
+            eq(tasks.assignedBy, userId),
+            parentTaskIds.length > 0 ? inArray(tasks.id, parentTaskIds) : undefined,
+          ),
+        );
+      }
+    }
+  }
+
+  const rows = await db
+    .select({
+      id:                 tasks.id,
+      organizationId:     tasks.organizationId,
+      orgUnitId:          tasks.orgUnitId,
+      planItemId:         tasks.planItemId,
+      parentTaskId:       tasks.parentTaskId,
+      meetingId:          tasks.meetingId,
+      title:              tasks.title,
+      description:        tasks.description,
+      assignedTo:         tasks.assignedTo,
+      assignedBy:         tasks.assignedBy,
+      priority:           tasks.priority,
+      status:             tasks.status,
+      dueDate:            tasks.dueDate,
+      startedAt:          tasks.startedAt,
+      completedAt:        tasks.completedAt,
+      progressPercent:    tasks.progressPercent,
+      awaitingEvaluation: tasks.awaitingEvaluation,
+      createdAt:          tasks.createdAt,
+      updatedAt:          tasks.updatedAt,
+      planItemTitle:      planItems.title,
+      orgUnitName:        orgUnits.name,
+      meetingTitle:       meetings.title,
+      meetingDate:        meetings.meetingDate,
+      evaluationScore:    evaluations.score,
+      evaluationMaxScore: evaluations.maxScore,
+    })
+    .from(tasks)
+    .leftJoin(planItems, eq(tasks.planItemId, planItems.id))
+    .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
+    .leftJoin(meetings, eq(tasks.meetingId, meetings.id))
+    .leftJoin(
+      evaluations,
+      and(
+        eq(evaluations.targetType, "task"),
+        eq(evaluations.targetId, tasks.id),
+        eq(evaluations.evaluationType, "manager"),
+      ),
+    )
+    .where(scopeFilter ? and(scopeFilter, isNotNull(tasks.meetingId)) : isNotNull(tasks.meetingId))
+    .orderBy(meetings.meetingDate, tasks.createdAt);
+
+  if (rows.length === 0) return [];
+
+  const rawIds = [
+    ...rows.map((r) => r.assignedTo),
+    ...rows.map((r) => r.assignedBy),
+  ];
+  const userIds = [...new Set(rawIds.filter((id): id is string => id !== null))];
+  const allUsers = userIds.length > 0
+    ? await db
+        .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
+        .from(users)
+        .where(inArray(users.id, userIds))
+    : [];
+  const userMap = Object.fromEntries(allUsers.map((u) => [u.id, u]));
+
+  const allTaskIds = rows.map((r) => r.id);
+  let childCountMap: Record<string, number> = {};
+  if (allTaskIds.length > 0) {
+    const countRows = await db
+      .select({
+        parentId: tasks.parentTaskId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(tasks)
+      .where(inArray(tasks.parentTaskId, allTaskIds))
+      .groupBy(tasks.parentTaskId);
+    childCountMap = Object.fromEntries(
+      countRows.map((r) => [r.parentId!, r.count]),
+    );
+  }
+
+  // Latest progress note per leaf task
+  const individualIds = rows
+    .filter((r) => (childCountMap[r.id] ?? 0) === 0 && r.assignedTo !== null)
+    .map((r) => r.id);
+
+  const lastProgressMap = new Map<string, string>();
+  if (individualIds.length > 0) {
+    const progRows = await db
+      .select({ taskId: taskProgress.taskId, note: taskProgress.note })
+      .from(taskProgress)
+      .where(and(inArray(taskProgress.taskId, individualIds), isNotNull(taskProgress.note)))
+      .orderBy(desc(taskProgress.reportedAt));
+    for (const p of progRows) {
+      if (!lastProgressMap.has(p.taskId) && p.note) {
+        lastProgressMap.set(p.taskId, p.note);
+      }
+    }
+  }
+
+  const baseList = rows.map((row) => ({
+    ...row,
+    parentTaskTitle: null,
+    allSubTasksDone: false,
+    childCount:      childCountMap[row.id] ?? 0,
+    assigneeName:    row.assignedTo ? (userMap[row.assignedTo]?.name ?? null) : null,
+    assigneeAvatar:  row.assignedTo ? (userMap[row.assignedTo]?.avatarUrl ?? null) : null,
+    assignedByName:  userMap[row.assignedBy]?.name ?? null,
+    lastProgressNote: (childCountMap[row.id] ?? 0) === 0
+      ? (lastProgressMap.get(row.id) ?? null)
+      : null,
+  })) as MeetingTasksRow[];
+
+  // Group parents: use most recently noted child's note
+  for (let i = 0; i < baseList.length; i++) {
+    const t = baseList[i];
+    if (t.childCount === 0) continue;
+    let bestNote: string | null = null;
+    for (const child of baseList) {
+      if (child.parentTaskId !== t.id) continue;
+      if (child.lastProgressNote && !bestNote) bestNote = child.lastProgressNote;
+    }
+    if (bestNote) baseList[i] = { ...t, lastProgressNote: bestNote };
+  }
+
+  return baseList;
 }
 
 export async function getTaskById(id: string): Promise<TaskRow | null> {
@@ -425,7 +643,7 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
   const childCountRows = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(tasks)
-    .where(and(eq(tasks.parentTaskId, id), isNotNull(tasks.assignedTo)));
+    .where(eq(tasks.parentTaskId, id));
   const childCount = childCountRows[0]?.count ?? 0;
 
   const userMap = Object.fromEntries(allUsers.map((u) => [u.id, u]));
@@ -435,12 +653,14 @@ export async function getTaskById(id: string): Promise<TaskRow | null> {
 
   return {
     ...row,
-    parentTaskTitle: parentInfo[0]?.title ?? null,
+    parentTaskTitle:    parentInfo[0]?.title ?? null,
     allSubTasksDone,
     childCount,
-    assigneeName:   row.assignedTo ? (userMap[row.assignedTo]?.name ?? null) : null,
-    assigneeAvatar: row.assignedTo ? (userMap[row.assignedTo]?.avatarUrl ?? null) : null,
-    assignedByName: userMap[row.assignedBy]?.name ?? null,
+    assigneeName:       row.assignedTo ? (userMap[row.assignedTo]?.name ?? null) : null,
+    assigneeAvatar:     row.assignedTo ? (userMap[row.assignedTo]?.avatarUrl ?? null) : null,
+    assignedByName:     userMap[row.assignedBy]?.name ?? null,
+    evaluationScore:    null,
+    evaluationMaxScore: null,
   } as TaskRow;
 }
 
@@ -489,11 +709,52 @@ export async function getSubTasks(parentId: string): Promise<SubTaskRow[]> {
 
   const assigneeMap = Object.fromEntries(assignees.map((u) => [u.id, u]));
 
-  return rows.map((row) => ({
-    ...row,
-    assigneeName:   row.assignedTo ? (assigneeMap[row.assignedTo]?.name ?? null) : null,
-    assigneeAvatar: row.assignedTo ? (assigneeMap[row.assignedTo]?.avatarUrl ?? null) : null,
-  }));
+  // Fetch latest task_progress per subtask
+  const subTaskIds = rows.map((r) => r.id);
+  const progressRows =
+    subTaskIds.length > 0
+      ? await db
+          .select({
+            taskId:     taskProgress.taskId,
+            note:       taskProgress.note,
+            reportedAt: taskProgress.reportedAt,
+            reportedBy: taskProgress.reportedBy,
+          })
+          .from(taskProgress)
+          .where(inArray(taskProgress.taskId, subTaskIds))
+          .orderBy(desc(taskProgress.reportedAt))
+      : [];
+
+  // Pick latest entry per task
+  const latestProgressMap = new Map<string, typeof progressRows[0]>();
+  for (const p of progressRows) {
+    if (!latestProgressMap.has(p.taskId)) latestProgressMap.set(p.taskId, p);
+  }
+
+  // Fetch reporter names
+  const reporterIds = [...new Set(
+    [...latestProgressMap.values()].map((p) => p.reportedBy),
+  )];
+  const reporters =
+    reporterIds.length > 0
+      ? await db
+          .select({ id: users.id, name: users.name })
+          .from(users)
+          .where(inArray(users.id, reporterIds))
+      : [];
+  const reporterMap = Object.fromEntries(reporters.map((u) => [u.id, u.name]));
+
+  return rows.map((row) => {
+    const lp = latestProgressMap.get(row.id) ?? null;
+    return {
+      ...row,
+      assigneeName:             row.assignedTo ? (assigneeMap[row.assignedTo]?.name ?? null) : null,
+      assigneeAvatar:           row.assignedTo ? (assigneeMap[row.assignedTo]?.avatarUrl ?? null) : null,
+      lastProgressNote:         lp?.note ?? null,
+      lastProgressAt:           lp?.reportedAt ?? null,
+      lastProgressReporterName: lp ? (reporterMap[lp.reportedBy] ?? null) : null,
+    };
+  });
 }
 
 export async function getTaskProgress(taskId: string): Promise<TaskProgressRow[]> {
@@ -956,7 +1217,6 @@ export async function changeTaskStatus(
     }
     if (newStatus === "done") {
       updates.completedAt = now;
-      updates.progressPercent = 100;
       if (current.meetingId && current.assignedTo) {
         updates.awaitingEvaluation = true;
       }

@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { CalendarDays, Hash, FileText } from "lucide-react";
-import { getMeetingById, getMeetingDialogData } from "@/server/actions/meetings";
+import { getMeetingById, getMeetingDialogData, type MeetingDialogData } from "@/server/actions/meetings";
+import { getMyPermissions } from "@/lib/rbac";
 import { PageHeader } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { MeetingSummary } from "../_components";
@@ -14,12 +15,17 @@ interface Props {
 
 export default async function MeetingDetailPage({ params }: Props) {
   const { id } = await params;
-  const [meeting, dialogData] = await Promise.all([
+  const [meeting, perms] = await Promise.all([
     getMeetingById(id),
-    getMeetingDialogData(),
+    getMyPermissions(),
   ]);
 
   if (!meeting) notFound();
+
+  const canCreate = perms.includes("*") || perms.includes("meetings:create");
+  const dialogData: MeetingDialogData = canCreate
+    ? await getMeetingDialogData()
+    : { positions: [], orgUnits: [], users: [] };
 
   return (
     <div className="space-y-6">

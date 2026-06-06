@@ -1,15 +1,19 @@
-import { CheckCircle2, Clock, Circle, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Circle, XCircle, Star, AlertCircle, HelpCircle } from "lucide-react";
 import type { MeetingDetail } from "@/server/actions/meetings";
 
 interface MeetingSummaryProps {
   meeting: Pick<
     MeetingDetail,
-    "taskTotal" | "taskDone" | "taskInProgress" | "taskCancelled" | "avgProgress"
+    | "taskTotal" | "taskDone" | "taskInProgress" | "taskCancelled" | "avgProgress"
+    | "avgEvalScore" | "fullScoreCount" | "incompleteEvalCount" | "noEvalCount"
   >;
 }
 
 export function MeetingSummary({ meeting }: MeetingSummaryProps) {
-  const { taskTotal, taskDone, taskInProgress, taskCancelled, avgProgress } = meeting;
+  const {
+    taskTotal, taskDone, taskInProgress, taskCancelled, avgProgress,
+    avgEvalScore, fullScoreCount, incompleteEvalCount, noEvalCount,
+  } = meeting;
   const taskTodo = taskTotal - taskDone - taskInProgress - taskCancelled;
 
   if (taskTotal === 0) {
@@ -19,6 +23,8 @@ export function MeetingSummary({ meeting }: MeetingSummaryProps) {
       </div>
     );
   }
+
+  const showEvalSection = taskDone > 0 && (avgEvalScore !== null || fullScoreCount > 0 || incompleteEvalCount > 0 || noEvalCount > 0);
 
   return (
     <div className="rounded-lg border border-border bg-card p-5 space-y-4">
@@ -46,6 +52,41 @@ export function MeetingSummary({ meeting }: MeetingSummaryProps) {
           <Chip icon={<XCircle className="h-4 w-4 text-[hsl(0_72%_50%)]" />} label="Цуцлагдсан" count={taskCancelled} total={taskTotal} />
         )}
       </div>
+
+      {/* Evaluation metrics */}
+      {showEvalSection && (
+        <div className="border-t border-border pt-3 space-y-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Үнэлгээ</h3>
+          <div className="flex flex-wrap gap-3 text-sm">
+            {avgEvalScore !== null && (
+              <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-1.5">
+                <Star className="h-4 w-4 text-amber-500" />
+                <span className="font-medium text-foreground">{avgEvalScore}%</span>
+                <span className="text-muted-foreground">Дундаж оноо</span>
+              </div>
+            )}
+            <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-1.5">
+              <CheckCircle2 className="h-4 w-4 text-[hsl(142_72%_40%)]" />
+              <span className="font-medium text-foreground">{fullScoreCount}</span>
+              <span className="text-muted-foreground">Бүрэн оноо</span>
+            </div>
+            {noEvalCount > 0 && (
+              <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-1.5">
+                <HelpCircle className="h-4 w-4 text-muted-foreground" />
+                <span className="font-medium text-foreground">{noEvalCount}</span>
+                <span className="text-muted-foreground">Үнэлгээгүй</span>
+              </div>
+            )}
+            {incompleteEvalCount > 0 && (
+              <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-1.5">
+                <AlertCircle className="h-4 w-4 text-orange-500" />
+                <span className="font-medium text-foreground">{incompleteEvalCount}</span>
+                <span className="text-muted-foreground">Дутуу үнэлгээ</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

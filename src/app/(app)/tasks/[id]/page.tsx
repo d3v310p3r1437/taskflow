@@ -5,6 +5,7 @@ import { PageHeader, StatusBadge } from "@/components/shared";
 import { formatDate } from "@/lib/utils";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { TaskProgressForm, ProgressHistory, TaskStatusActions, SubTasksSection, DeleteTaskButton } from "./_components";
+import { SubtaskProgressHistory } from "./_components/SubtaskProgressHistory";
 import { TaskEvaluationSection } from "./_components/TaskEvaluationSection";
 import {
   getTaskById,
@@ -53,7 +54,7 @@ export default async function TaskDetailPage({ params }: Props) {
   const canUpdate   = hasPerm("tasks:update");
   const canDelete   = hasPerm("tasks:delete");
   const canCreate   = hasPerm("tasks:create");
-  const isGroupParent = task.assignedTo === null;
+  const isGroupParent = task.childCount > 0;
   const isSelf        = !isGroupParent && task.assignedTo === session.user.id;
   const isAssignedBy  = task.assignedBy === session.user.id;
   const canProgress = (isSelf || hasPerm("tasks:progress")) && !isGroupParent;
@@ -194,10 +195,15 @@ export default async function TaskDetailPage({ params }: Props) {
           </section>
         )}
 
-        <section className="space-y-3">
-          <h2 className="text-base font-semibold text-foreground">Явцын түүх</h2>
+        <section className={`space-y-3 ${isGroupParent ? "lg:col-span-2" : ""}`}>
+          <h2 className="text-base font-semibold text-foreground">
+            {isGroupParent ? "Дэдүүдийн явцын тойм" : "Явцын түүх"}
+          </h2>
           <div className="rounded-lg border border-border bg-card p-4">
-            <ProgressHistory rows={progressHistory} />
+            {isGroupParent
+              ? <SubtaskProgressHistory subTasks={subTasks} />
+              : <ProgressHistory rows={progressHistory} />
+            }
           </div>
         </section>
       </div>

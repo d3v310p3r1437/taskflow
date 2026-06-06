@@ -78,7 +78,7 @@ export function TaskStatusActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {allSubTasksDone && !isTerminal && (
+      {allSubTasksDone && !isTerminal && currentStatus !== "review" && (
         <span className="flex items-center gap-1.5 rounded-md border border-[hsl(142_76%_36%/0.3)] bg-[hsl(142_76%_36%/0.08)] px-3 py-1.5 text-sm text-[hsl(142_76%_28%)] dark:text-[hsl(142_60%_55%)]">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           Бүх дэд үүрэг биелсэн — баталж дуусгах уу?
