@@ -140,13 +140,20 @@ export function MeetingTasksTable({ data }: Props) {
                             {isGroupParent ? (
                               <button
                                 onClick={() => toggleCollapse(t.id)}
-                                className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline underline-offset-2"
+                                className="flex items-center gap-1.5 text-sm font-medium hover:text-primary transition-colors"
                               >
                                 {isCollapsed
-                                  ? <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                                  : <ChevronDown  className="h-3.5 w-3.5 shrink-0" />}
-                                <Users className="h-3.5 w-3.5 shrink-0" />
-                                Бүлэг ({children.length} хүн)
+                                  ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                  : <ChevronDown  className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                                {t.assigneeName ? (
+                                  <span className="text-foreground">{t.assigneeName}</span>
+                                ) : (
+                                  <>
+                                    <Users className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                    <span className="text-muted-foreground">Бүлэг</span>
+                                  </>
+                                )}
+                                <span className="text-xs text-muted-foreground">({children.length})</span>
                               </button>
                             ) : (
                               <span className="font-medium text-foreground">{t.assigneeName ?? "—"}</span>
@@ -219,7 +226,7 @@ export function MeetingTasksTable({ data }: Props) {
                           {/* Холбоос */}
                           <td className="px-4 py-3">
                             <Link
-                              href={`/tasks/${t.id}`}
+                              href={`/meeting-tasks/${t.id}`}
                               className="text-muted-foreground hover:text-primary transition-colors"
                               title="Дэлгэрэнгүй харах"
                             >

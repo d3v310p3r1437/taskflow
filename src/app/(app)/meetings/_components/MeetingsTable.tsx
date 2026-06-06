@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Hash, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { DataTable, ConfirmDialog, type ColumnDef, StatusBadge } from "@/components/shared";
 import { useHasPermission } from "@/components/providers/permissions-provider";
 import { deleteMeeting } from "@/server/actions/meetings";
@@ -28,17 +29,16 @@ export function MeetingsTable({ data }: { data: MeetingRow[] }) {
   const canDelete = useHasPermission("meetings:delete");
 
   const [deleteTarget, setDeleteTarget] = useState<MeetingRow | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   function handleDeleteConfirm() {
     if (!deleteTarget) return Promise.resolve();
-    setDeleteError(null);
     return new Promise<void>((resolve) => {
       startTransition(async () => {
         const result = await deleteMeeting(deleteTarget.id);
         if (!result.ok) {
-          setDeleteError(result.error);
+          toast.error(result.error);
+          setDeleteTarget(null);
           resolve();
           return;
         }
@@ -116,7 +116,7 @@ export function MeetingsTable({ data }: { data: MeetingRow[] }) {
           )}
           {canDelete && (
             <button
-              onClick={() => { setDeleteError(null); setDeleteTarget(row); }}
+              onClick={() => setDeleteTarget(row)}
               className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
               title="Устгах"
             >
@@ -142,9 +142,9 @@ export function MeetingsTable({ data }: { data: MeetingRow[] }) {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        onOpenChange={(o) => { if (!o) { setDeleteTarget(null); setDeleteError(null); } }}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
         title={`"${deleteTarget?.title ?? ""}" хуралыг устгах уу?`}
-        description={deleteError ?? "Устгасан хуралыг сэргээх боломжгүй."}
+        description="Устгасан хуралыг сэргээх боломжгүй."
         onConfirm={handleDeleteConfirm}
         variant="destructive"
         confirmLabel="Устгах"

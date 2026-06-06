@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import { StatusBadge, ConfirmDialog } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleOrgUnitActive, deleteOrgUnit, moveOrgUnit } from "@/server/actions/org-units";
@@ -69,8 +70,11 @@ export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, un
     return new Promise<void>((resolve) => {
       startTransition(async () => {
         const result = await deleteOrgUnit(node.id);
-        if (!result.ok) alert(result.error);
-        else router.refresh();
+        if (!result.ok) {
+          toast.error(result.error);
+        } else {
+          router.refresh();
+        }
         resolve();
       });
     });

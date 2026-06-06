@@ -151,24 +151,43 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
 
   let taskList: MeetingTaskRow[] = [];
   if (taskRows.length > 0) {
-    // Compute childCountMap and collect assignee IDs in one pass
-    const childCountMap = new Map<string, number>();
+    // Delegate subtask = parent has a real assignee (manager → specialist hand-off).
+    // Excluded from taskList; their progress bubbles up to the parent row.
+    const assignedToByTaskId = new Map(taskRows.map((t) => [t.id, t.assignedTo]));
+    const delegateSet = new Set<string>();
+    for (const t of taskRows) {
+      if (t.parentTaskId !== null) {
+        const parentAssignedTo = assignedToByTaskId.get(t.parentTaskId);
+        if (parentAssignedTo !== undefined && parentAssignedTo !== null) {
+          delegateSet.add(t.id);
+        }
+      }
+    }
+
+    // Visible child count excludes delegates so group-parent detection stays accurate.
+    const visibleChildCountMap = new Map<string, number>();
     const assigneeIdSet = new Set<string>();
     for (const t of taskRows) {
-      if (t.parentTaskId) {
-        childCountMap.set(t.parentTaskId, (childCountMap.get(t.parentTaskId) ?? 0) + 1);
+      if (t.parentTaskId && !delegateSet.has(t.id)) {
+        visibleChildCountMap.set(t.parentTaskId, (visibleChildCountMap.get(t.parentTaskId) ?? 0) + 1);
       }
       if (t.assignedTo) assigneeIdSet.add(t.assignedTo);
     }
 
-    // Individual tasks: leaf nodes with an actual assignee
-    const individualIds = taskRows
-      .filter((t) => (childCountMap.get(t.id) ?? 0) === 0 && t.assignedTo !== null)
-      .map((t) => t.id);
+    const visibleTaskRows = taskRows.filter((t) => !delegateSet.has(t.id));
+
+    // Visible leaf tasks + delegates → progress targets (delegates bubble up).
+    const visibleLeafSet = new Set(
+      visibleTaskRows
+        .filter((t) => (visibleChildCountMap.get(t.id) ?? 0) === 0 && t.assignedTo !== null)
+        .map((t) => t.id),
+    );
+    const delegateIds = [...delegateSet];
+    const progressTargetIds = [...new Set([...visibleLeafSet, ...delegateIds])];
+    const evalTargetIds = [...visibleLeafSet];
 
     const assigneeIds = [...assigneeIdSet];
 
-    // Parallel: assignees + latest progress note per individual task + evaluations
     const [assignees, progressRows, evalRows] = await Promise.all([
       assigneeIds.length > 0
         ? db
@@ -176,7 +195,7 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
             .from(users)
             .where(inArray(users.id, assigneeIds))
         : Promise.resolve([] as { id: string; name: string; avatarUrl: string | null }[]),
-      individualIds.length > 0
+      progressTargetIds.length > 0
         ? db
             .select({
               taskId:     taskProgress.taskId,
@@ -185,12 +204,12 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
             })
             .from(taskProgress)
             .where(and(
-              inArray(taskProgress.taskId, individualIds),
+              inArray(taskProgress.taskId, progressTargetIds),
               isNotNull(taskProgress.note),
             ))
             .orderBy(desc(taskProgress.reportedAt))
         : Promise.resolve([] as { taskId: string; note: string | null; reportedAt: Date }[]),
-      individualIds.length > 0
+      evalTargetIds.length > 0
         ? db
             .select({
               targetId: evaluations.targetId,
@@ -201,7 +220,7 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
             .where(
               and(
                 eq(evaluations.targetType, "task"),
-                inArray(evaluations.targetId, individualIds),
+                inArray(evaluations.targetId, evalTargetIds),
                 eq(evaluations.evaluationType, "manager"),
               )
             )
@@ -210,11 +229,28 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
 
     const assigneeMap = Object.fromEntries(assignees.map((u) => [u.id, u]));
 
-    // Latest progress note + time per individual task (progressRows ordered desc)
-    const lastProgressMap = new Map<string, { note: string; at: Date }>();
+    // Own progress (visible leaves) and delegate progress (for bubbling).
+    const ownProgressMap = new Map<string, { note: string; at: Date }>();
+    const delegateProgressByTask = new Map<string, { note: string; at: Date }>();
     for (const p of progressRows) {
-      if (!lastProgressMap.has(p.taskId) && p.note) {
-        lastProgressMap.set(p.taskId, { note: p.note, at: p.reportedAt });
+      if (!p.note) continue;
+      if (visibleLeafSet.has(p.taskId) && !ownProgressMap.has(p.taskId)) {
+        ownProgressMap.set(p.taskId, { note: p.note, at: p.reportedAt });
+      }
+      if (delegateSet.has(p.taskId) && !delegateProgressByTask.has(p.taskId)) {
+        delegateProgressByTask.set(p.taskId, { note: p.note, at: p.reportedAt });
+      }
+    }
+
+    // Among multiple delegates per parent, keep the most recently written note.
+    const bestDelegateForParent = new Map<string, { note: string; at: Date }>();
+    for (const t of taskRows) {
+      if (!delegateSet.has(t.id) || !t.parentTaskId) continue;
+      const entry = delegateProgressByTask.get(t.id);
+      if (!entry) continue;
+      const existing = bestDelegateForParent.get(t.parentTaskId);
+      if (!existing || entry.at > existing.at) {
+        bestDelegateForParent.set(t.parentTaskId, entry);
       }
     }
 
@@ -223,22 +259,31 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
       evalMap.set(e.targetId, { score: e.score, maxScore: e.maxScore });
     }
 
-    taskList = taskRows.map((t) => {
-      const childCount = childCountMap.get(t.id) ?? 0;
-      const isIndividual = childCount === 0;
+    taskList = visibleTaskRows.map((t) => {
+      const childCount = visibleChildCountMap.get(t.id) ?? 0;
+      const isIndividual = childCount === 0 && t.assignedTo !== null;
       const ev = isIndividual ? evalMap.get(t.id) : undefined;
+      const delegateEntry = bestDelegateForParent.get(t.id);
+      const ownEntry = isIndividual ? ownProgressMap.get(t.id) : undefined;
       return {
         ...t,
-        assigneeName:      t.assignedTo ? (assigneeMap[t.assignedTo]?.name ?? null) : null,
-        assigneeAvatar:    t.assignedTo ? (assigneeMap[t.assignedTo]?.avatarUrl ?? null) : null,
+        assigneeName:       t.assignedTo ? (assigneeMap[t.assignedTo]?.name ?? null) : null,
+        assigneeAvatar:     t.assignedTo ? (assigneeMap[t.assignedTo]?.avatarUrl ?? null) : null,
         childCount,
-        lastProgressNote:  isIndividual ? (lastProgressMap.get(t.id)?.note ?? null) : null,
-        evaluationScore:   ev?.score ?? null,
+        lastProgressNote:   delegateEntry?.note ?? ownEntry?.note ?? null,
+        evaluationScore:    ev?.score ?? null,
         evaluationMaxScore: ev?.maxScore ?? null,
       };
     });
 
-    // Group parents: derive lastProgressNote from the most recently noted child
+    // Effective progress time per visible task (used for group-parent bubble-up ordering).
+    const effectiveProgressAt = new Map<string, Date>();
+    for (const [id, entry] of bestDelegateForParent) effectiveProgressAt.set(id, entry.at);
+    for (const [id, entry] of ownProgressMap) {
+      if (!effectiveProgressAt.has(id)) effectiveProgressAt.set(id, entry.at);
+    }
+
+    // Group parents: derive lastProgressNote from the most recently noted child.
     for (let i = 0; i < taskList.length; i++) {
       const t = taskList[i];
       if (t.childCount === 0) continue;
@@ -246,11 +291,10 @@ export async function getMeetingById(id: string): Promise<MeetingDetail | null> 
       let bestAt: Date | null = null;
       for (const child of taskList) {
         if (child.parentTaskId !== t.id || !child.lastProgressNote) continue;
-        const entry = lastProgressMap.get(child.id);
-        if (!entry) continue;
-        if (!bestAt || entry.at > bestAt) {
+        const at = effectiveProgressAt.get(child.id) ?? null;
+        if (!bestAt || (at && at > bestAt)) {
           bestNote = child.lastProgressNote;
-          bestAt   = entry.at;
+          bestAt   = at;
         }
       }
       if (bestNote !== null) {

@@ -8,6 +8,7 @@ import {
   Pencil, Power, Trash2, ChevronUp, ChevronDown,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { toast } from "sonner";
 import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleUnitTypeActive, deleteUnitType, moveUnitType } from "@/server/actions/unit-types";
@@ -27,7 +28,6 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
   const [isPending, startTransition] = useTransition();
   const [toggleTarget, setToggleTarget] = useState<UnitType | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UnitType | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const perms = usePermissions();
   const canUpdate = perms.includes("*") || perms.includes("unit-types:update");
@@ -58,16 +58,17 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
 
   function handleDeleteConfirm() {
     if (!deleteTarget) return Promise.resolve();
-    setDeleteError(null);
     return new Promise<void>((resolve) => {
       startTransition(async () => {
         const result = await deleteUnitType(deleteTarget.id);
         if (!result.ok) {
-          setDeleteError(result.error);
-        } else {
+          toast.error(result.error);
           setDeleteTarget(null);
-          router.refresh();
+          resolve();
+          return;
         }
+        setDeleteTarget(null);
+        router.refresh();
         resolve();
       });
     });
@@ -155,7 +156,7 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
             )}
             {canDelete && (
               <button
-                onClick={() => { setDeleteError(null); setDeleteTarget(row); }}
+                onClick={() => setDeleteTarget(row)}
                 disabled={isPending}
                 className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                 title="Устгах"
@@ -197,13 +198,9 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        onOpenChange={(open) => { if (!open) { setDeleteTarget(null); setDeleteError(null); } }}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
         title="Нэгжийн төрөл устгах уу?"
-        description={
-          deleteError
-            ? deleteError
-            : `"${deleteTarget?.name}" төрлийг бүрмөсөн устгах гэж байна. Энэ төрлийг ашиглаж буй нэгж байвал устгах боломжгүй.`
-        }
+        description={`"${deleteTarget?.name}" төрлийг бүрмөсөн устгах гэж байна. Энэ төрлийг ашиглаж буй нэгж байвал устгах боломжгүй.`}
         onConfirm={handleDeleteConfirm}
         variant="destructive"
         confirmLabel="Устгах"

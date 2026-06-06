@@ -517,64 +517,95 @@ export async function getMeetingTasks(): Promise<MeetingTasksRow[]> {
     : [];
   const userMap = Object.fromEntries(allUsers.map((u) => [u.id, u]));
 
-  const allTaskIds = rows.map((r) => r.id);
-  let childCountMap: Record<string, number> = {};
-  if (allTaskIds.length > 0) {
-    const countRows = await db
-      .select({
-        parentId: tasks.parentTaskId,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(tasks)
-      .where(inArray(tasks.parentTaskId, allTaskIds))
-      .groupBy(tasks.parentTaskId);
-    childCountMap = Object.fromEntries(
-      countRows.map((r) => [r.parentId!, r.count]),
-    );
-  }
-
-  // Latest progress note per leaf task
-  const individualIds = rows
-    .filter((r) => (childCountMap[r.id] ?? 0) === 0 && r.assignedTo !== null)
-    .map((r) => r.id);
-
-  const lastProgressMap = new Map<string, string>();
-  if (individualIds.length > 0) {
-    const progRows = await db
-      .select({ taskId: taskProgress.taskId, note: taskProgress.note })
-      .from(taskProgress)
-      .where(and(inArray(taskProgress.taskId, individualIds), isNotNull(taskProgress.note)))
-      .orderBy(desc(taskProgress.reportedAt));
-    for (const p of progRows) {
-      if (!lastProgressMap.has(p.taskId) && p.note) {
-        lastProgressMap.set(p.taskId, p.note);
+  // Delegate subtask = parent has a real assignee (manager → specialist hand-off).
+  // These are hidden from the list; their progress bubbles up to the parent row.
+  const assignedToByTaskId = new Map(rows.map((r) => [r.id, r.assignedTo]));
+  const delegateSet = new Set<string>();
+  for (const row of rows) {
+    if (row.parentTaskId !== null) {
+      const parentAssignedTo = assignedToByTaskId.get(row.parentTaskId);
+      if (parentAssignedTo !== undefined && parentAssignedTo !== null) {
+        delegateSet.add(row.id);
       }
     }
   }
 
-  const baseList = rows.map((row) => ({
-    ...row,
-    parentTaskTitle: null,
-    allSubTasksDone: false,
-    childCount:      childCountMap[row.id] ?? 0,
-    assigneeName:    row.assignedTo ? (userMap[row.assignedTo]?.name ?? null) : null,
-    assigneeAvatar:  row.assignedTo ? (userMap[row.assignedTo]?.avatarUrl ?? null) : null,
-    assignedByName:  userMap[row.assignedBy]?.name ?? null,
-    lastProgressNote: (childCountMap[row.id] ?? 0) === 0
-      ? (lastProgressMap.get(row.id) ?? null)
-      : null,
-  })) as MeetingTasksRow[];
+  // Visible child count excludes delegates so group-parent detection stays accurate.
+  const visibleChildCountMap: Record<string, number> = {};
+  for (const row of rows) {
+    if (row.parentTaskId && !delegateSet.has(row.id)) {
+      visibleChildCountMap[row.parentTaskId] = (visibleChildCountMap[row.parentTaskId] ?? 0) + 1;
+    }
+  }
 
-  // Group parents: use most recently noted child's note
+  const visibleRows = rows.filter((r) => !delegateSet.has(r.id));
+
+  // Fetch progress for visible leaf tasks AND delegates (to bubble delegate notes up).
+  const visibleLeafSet = new Set(
+    visibleRows
+      .filter((r) => (visibleChildCountMap[r.id] ?? 0) === 0 && r.assignedTo !== null)
+      .map((r) => r.id),
+  );
+  const delegateIds = [...delegateSet];
+  const progressTargetIds = [...new Set([...visibleLeafSet, ...delegateIds])];
+
+  const ownProgressMap  = new Map<string, string>();
+  const delegateProgressByTask = new Map<string, { note: string; at: Date }>();
+
+  if (progressTargetIds.length > 0) {
+    const progRows = await db
+      .select({ taskId: taskProgress.taskId, note: taskProgress.note, reportedAt: taskProgress.reportedAt })
+      .from(taskProgress)
+      .where(and(inArray(taskProgress.taskId, progressTargetIds), isNotNull(taskProgress.note)))
+      .orderBy(desc(taskProgress.reportedAt));
+    for (const p of progRows) {
+      if (!p.note) continue;
+      if (visibleLeafSet.has(p.taskId) && !ownProgressMap.has(p.taskId)) {
+        ownProgressMap.set(p.taskId, p.note);
+      }
+      if (delegateSet.has(p.taskId) && !delegateProgressByTask.has(p.taskId)) {
+        delegateProgressByTask.set(p.taskId, { note: p.note, at: p.reportedAt });
+      }
+    }
+  }
+
+  // Among multiple delegates per parent, keep the most recently written note.
+  const bestDelegateForParent = new Map<string, string>();
+  const bestDelegateAtForParent = new Map<string, Date>();
+  for (const row of rows) {
+    if (!delegateSet.has(row.id) || !row.parentTaskId) continue;
+    const entry = delegateProgressByTask.get(row.id);
+    if (!entry) continue;
+    const existingAt = bestDelegateAtForParent.get(row.parentTaskId);
+    if (!existingAt || entry.at > existingAt) {
+      bestDelegateForParent.set(row.parentTaskId, entry.note);
+      bestDelegateAtForParent.set(row.parentTaskId, entry.at);
+    }
+  }
+
+  const baseList = visibleRows.map((row) => {
+    const visibleChildCount = visibleChildCountMap[row.id] ?? 0;
+    return {
+      ...row,
+      parentTaskTitle:  null,
+      allSubTasksDone:  false,
+      childCount:       visibleChildCount,
+      assigneeName:     row.assignedTo ? (userMap[row.assignedTo]?.name ?? null) : null,
+      assigneeAvatar:   row.assignedTo ? (userMap[row.assignedTo]?.avatarUrl ?? null) : null,
+      assignedByName:   userMap[row.assignedBy]?.name ?? null,
+      lastProgressNote: bestDelegateForParent.get(row.id) ?? ownProgressMap.get(row.id) ?? null,
+    };
+  }) as MeetingTasksRow[];
+
+  // Group parents: bubble up any child's lastProgressNote (delegates already bubbled above).
   for (let i = 0; i < baseList.length; i++) {
     const t = baseList[i];
-    if (t.childCount === 0) continue;
-    let bestNote: string | null = null;
+    if (t.childCount === 0 || t.lastProgressNote) continue;
     for (const child of baseList) {
-      if (child.parentTaskId !== t.id) continue;
-      if (child.lastProgressNote && !bestNote) bestNote = child.lastProgressNote;
+      if (child.parentTaskId !== t.id || !child.lastProgressNote) continue;
+      baseList[i] = { ...t, lastProgressNote: child.lastProgressNote };
+      break;
     }
-    if (bestNote) baseList[i] = { ...t, lastProgressNote: bestNote };
   }
 
   return baseList;
@@ -927,16 +958,18 @@ export async function createTask(
     // Always derive org unit from the assignee's primary unit — never trust client input
     const resolvedOrgUnitId = await resolveAssigneeOrgUnit(d.assignedTo);
 
-    // Validate parentTaskId belongs to same org
+    // Validate parentTaskId belongs to same org; inherit meetingId
+    let inheritedMeetingId: string | null = null;
     if (d.parentTaskId) {
       const [parentTask] = await db
-        .select({ organizationId: tasks.organizationId })
+        .select({ organizationId: tasks.organizationId, meetingId: tasks.meetingId })
         .from(tasks)
         .where(eq(tasks.id, d.parentTaskId))
         .limit(1);
       if (!parentTask || parentTask.organizationId !== d.organizationId) {
         return { ok: false, error: "Эцэг даалгавар энэ байгууллагад харьяалагддаггүй." };
       }
+      inheritedMeetingId = parentTask.meetingId ?? null;
     }
 
     const [created] = await db
@@ -946,6 +979,7 @@ export async function createTask(
         orgUnitId:      resolvedOrgUnitId,
         planItemId:     d.planItemId ?? null,
         parentTaskId:   d.parentTaskId ?? null,
+        meetingId:      inheritedMeetingId,
         title:          d.title,
         description:    d.description || null,
         assignedTo:     d.assignedTo,
@@ -1135,6 +1169,7 @@ export async function deleteTask(id: string): Promise<ActionResult> {
     });
 
     revalidatePath("/tasks");
+    revalidatePath("/meeting-tasks");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };

@@ -20,6 +20,7 @@ import {
   Star,
 } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
+import { toast } from "sonner";
 import { StatusBadge, ConfirmDialog } from "@/components/shared";
 import { deletePlanItem, movePlanItem, type PlanItemRow } from "@/server/actions/plan-items";
 import type { FulfillmentRow } from "@/server/actions/fulfillments";
@@ -105,8 +106,11 @@ export function PlanItemNode({
     return new Promise<void>((resolve) => {
       startTransition(async () => {
         const result = await deletePlanItem(node.id);
-        if (!result.ok) alert(result.error);
-        else router.refresh();
+        if (!result.ok) {
+          toast.error(result.error);
+        } else {
+          router.refresh();
+        }
         resolve();
       });
     });

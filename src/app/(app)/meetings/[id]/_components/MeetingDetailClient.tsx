@@ -103,14 +103,21 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
                         {isGroupParent ? (
                           <button
                             onClick={() => toggleCollapse(t.id)}
-                            className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline underline-offset-2"
+                            className="flex items-center gap-1.5 text-sm font-medium hover:text-primary transition-colors"
                           >
                             {isCollapsed
-                              ? <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-                              : <ChevronDown  className="h-3.5 w-3.5 shrink-0" />
+                              ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              : <ChevronDown  className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                             }
-                            <Users className="h-3.5 w-3.5 shrink-0" />
-                            Бүлэг ({children.length} хүн)
+                            {t.assigneeName ? (
+                              <span className="text-foreground">{t.assigneeName}</span>
+                            ) : (
+                              <>
+                                <Users className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                <span className="text-muted-foreground">Бүлэг</span>
+                              </>
+                            )}
+                            <span className="text-xs text-muted-foreground">({children.length})</span>
                           </button>
                         ) : (
                           <span className="font-medium text-foreground">
@@ -173,7 +180,7 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
                       </td>
                       <td className="px-4 py-3">
                         <Link
-                          href={`/tasks/${t.id}`}
+                          href={`/meeting-tasks/${t.id}`}
                           className="text-muted-foreground hover:text-primary transition-colors"
                           title="Дэлгэрэнгүй харах"
                         >
@@ -244,7 +251,7 @@ export function MeetingDetailClient({ meeting, dialogData }: Props) {
                             </td>
                             <td className="px-4 py-2.5">
                               <Link
-                                href={`/tasks/${child.id}`}
+                                href={`/meeting-tasks/${child.id}`}
                                 className="text-muted-foreground hover:text-primary transition-colors"
                                 title="Дэлгэрэнгүй харах"
                               >

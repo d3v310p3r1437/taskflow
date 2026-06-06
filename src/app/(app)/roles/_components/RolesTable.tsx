@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Pencil, Trash2, Shield, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { StatusBadge, ConfirmDialog, EmptyState } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { deleteRole } from "@/server/actions/roles";
@@ -24,7 +25,6 @@ export function RolesTable({ roles }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
-  const [error, setError] = useState("");
 
   const perms = usePermissions();
   const canUpdate = perms.includes("*") || perms.includes("roles:update");
@@ -35,12 +35,14 @@ export function RolesTable({ roles }: Props) {
     return new Promise<void>((resolve) => {
       startTransition(async () => {
         const result = await deleteRole(deleteTarget);
-        if (!result.ok) setError(result.error);
-        else {
-          setError("");
-          router.refresh();
+        if (!result.ok) {
+          toast.error(result.error);
+          setDeleteTarget(null);
+          resolve();
+          return;
         }
         setDeleteTarget(null);
+        router.refresh();
         resolve();
       });
     });
@@ -58,11 +60,6 @@ export function RolesTable({ roles }: Props) {
 
   return (
     <>
-      {error && (
-        <p className="mb-3 rounded-md bg-destructive/10 px-4 py-2 text-sm text-destructive">
-          {error}
-        </p>
-      )}
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-muted/40">

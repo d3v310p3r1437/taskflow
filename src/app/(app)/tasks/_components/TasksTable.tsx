@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, Pencil, CalendarDays, Trash2, Users, ChevronDown, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
 import { DataTable, StatusBadge, ConfirmDialog, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import type { TaskRow } from "@/server/actions/tasks";
@@ -41,7 +42,6 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
   const [statusFilter, setStatusFilter]     = useState<string>("");
   const [priorityFilter, setPriorityFilter] = useState<string>("");
   const [deleteTarget, setDeleteTarget]     = useState<TaskRow | null>(null);
-  const [deleteError, setDeleteError]       = useState<string | null>(null);
   const [expanded, setExpanded]             = useState<Set<string>>(new Set());
   const [, startTransition] = useTransition();
 
@@ -83,12 +83,12 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
 
   function handleDeleteConfirm() {
     if (!deleteTarget) return Promise.resolve();
-    setDeleteError(null);
     return new Promise<void>((resolve) => {
       startTransition(async () => {
         const result = await deleteTask(deleteTarget.id);
         if (!result.ok) {
-          setDeleteError(result.error);
+          toast.error(result.error);
+          setDeleteTarget(null);
           resolve();
           return;
         }
@@ -278,7 +278,7 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
           )}
           {canDelete && (
             <button
-              onClick={() => { setDeleteError(null); setDeleteTarget(row); }}
+              onClick={() => setDeleteTarget(row)}
               className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
               title="Устгах"
             >
@@ -422,9 +422,9 @@ export function TasksTable({ data }: { data: TaskRow[] }) {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        onOpenChange={(o) => { if (!o) { setDeleteTarget(null); setDeleteError(null); } }}
+        onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}
         title={`"${deleteTarget?.title ?? ""}" даалгаврыг устгах уу?`}
-        description={deleteError ?? "Устгасан даалгаврыг сэргээх боломжгүй."}
+        description="Устгасан даалгаврыг сэргээх боломжгүй."
         onConfirm={handleDeleteConfirm}
         variant="destructive"
         confirmLabel="Устгах"
