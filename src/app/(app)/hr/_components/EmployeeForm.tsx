@@ -6,10 +6,11 @@ import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Info } from "lucide-react";
-import { FormField, FormActions, inputClass } from "@/components/shared";
+import { FormField, FormActions, inputClass, LocationCombobox } from "@/components/shared";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { m } from "@/lib/validators/messages";
 import { createEmployee, updateEmployee } from "@/server/actions/employees";
+import { mongoliaLocations, aimags } from "@/lib/data/mongolia-locations";
 
 // ── Lightweight client schema (strings only, no transforms) ──
 const REGISTER_NO_REGEX = /^[А-ЯӨҮ]{2}[0-9]{8}$/;
@@ -84,6 +85,25 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
 
   const isEdit = !!employee;
 
+  // Cascade province → sum options
+  const [sumOptions, setSumOptions] = useState<string[]>(
+    () => mongoliaLocations[employee?.birthProvince ?? ""] ?? []
+  );
+
+  function handleProvinceChange(val: string) {
+    form.setValue("birthProvince", val, { shouldDirty: true });
+    const newSums = mongoliaLocations[val] ?? [];
+    setSumOptions(newSums);
+    // Reset sum only when province changes to a different known province
+    if (newSums.length > 0) {
+      form.setValue("birthSum", "", { shouldDirty: true });
+    }
+  }
+
+  function handleSumChange(val: string) {
+    form.setValue("birthSum", val, { shouldDirty: true });
+  }
+
   const form = useForm<FormValues>({
     resolver: zodResolver(uiSchema),
     defaultValues: {
@@ -93,7 +113,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
       phone:                    employee?.phone             ?? "",
       email:                    employee?.email             ?? "",
       initialPassword:          "",
-      citizenship:              employee?.citizenship       ?? "",
+      citizenship:              employee?.citizenship       ?? "Монгол",
       clanName:                 employee?.clanName          ?? "",
       gender:                   employee?.gender            ?? "",
       birthDate:                employee?.birthDate         ?? "",
@@ -308,10 +328,22 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <FormField name="birthProvince" label="Төрсөн аймаг/хот">
-                <input id="birthProvince" {...form.register("birthProvince")} placeholder="Улаанбаатар" className={inputClass} />
+                <LocationCombobox
+                  id="birthProvince"
+                  value={form.watch("birthProvince") ?? ""}
+                  onChange={handleProvinceChange}
+                  options={aimags}
+                  placeholder="Аймаг/хот хайх..."
+                />
               </FormField>
               <FormField name="birthSum" label="Төрсөн сум/дүүрэг">
-                <input id="birthSum" {...form.register("birthSum")} placeholder="Сүхбаатар" className={inputClass} />
+                <LocationCombobox
+                  id="birthSum"
+                  value={form.watch("birthSum") ?? ""}
+                  onChange={handleSumChange}
+                  options={sumOptions}
+                  placeholder={sumOptions.length ? "Сум/дүүрэг хайх..." : "Эхлээд аймаг сонгоно уу"}
+                />
               </FormField>
             </div>
             <FormField name="permanentAddress" label="Байнгын оршин суух хаяг">

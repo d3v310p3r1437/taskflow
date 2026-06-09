@@ -13,3 +13,4 @@ export type { StatusVariant } from "./StatusBadge";
 // Form primitives (custom wrappers only — import react-hook-form directly in forms)
 export { FormField, FormError, FormLabel, inputClass } from "./form/FormField";
 export { FormActions } from "./form/FormActions";
+export { LocationCombobox } from "./LocationCombobox";
