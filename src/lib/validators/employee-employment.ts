@@ -1,0 +1,58 @@
+import { z } from "zod";
+import { m } from "./messages";
+import {
+  POSITION_CATEGORIES,
+  POSITION_TYPES,
+  APPOINTMENT_TYPES,
+  APPOINTMENT_SUBTYPES,
+} from "@/db/schema/employee-employment";
+
+const optStr = (max: number) =>
+  z.string().max(max, m.max(max)).optional().or(z.literal("")).transform(v => v || undefined);
+
+const optDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD хэлбэрт огноо оруулна уу.")
+  .optional()
+  .or(z.literal(""))
+  .transform(v => v || undefined);
+
+const reqDate = z
+  .string()
+  .min(1, m.required)
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD хэлбэрт огноо оруулна уу.");
+
+// ── Employment History ─────────────────────────────────────────
+export const employmentHistorySchema = z.object({
+  id:               z.string().uuid().optional(),
+  organizationName: z.string().min(1, m.required).max(300, m.max(300)),
+  unitName:         optStr(300),
+  positionName:     z.string().min(1, m.required).max(300, m.max(300)),
+  positionCategory: z.enum(POSITION_CATEGORIES).optional().or(z.literal("")).transform(v => v || undefined),
+  positionType:     z.enum(POSITION_TYPES).optional().or(z.literal("")).transform(v => v || undefined),
+  startDate:        reqDate,
+  startOrderNo:     optStr(100),
+  endDate:          optDate,
+  endOrderNo:       optStr(100),
+  reason:           optStr(1000),
+  isCurrent:        z.boolean().default(false),
+  isInternal:       z.boolean().default(false),
+});
+
+export type EmploymentHistoryInput = z.output<typeof employmentHistorySchema>;
+
+// ── Appointment ───────────────────────────────────────────────
+export const appointmentSchema = z.object({
+  id:                 z.string().uuid().optional(),
+  appointmentType:    z.enum(APPOINTMENT_TYPES, { message: m.enum }).default("tomilgoo"),
+  appointmentSubtype: z.enum(APPOINTMENT_SUBTYPES).optional().or(z.literal("")).transform(v => v || undefined),
+  orgUnitId:          z.string().uuid(m.uuid).optional().or(z.literal("")).transform(v => v || undefined),
+  positionId:         z.string().uuid(m.uuid).optional().or(z.literal("")).transform(v => v || undefined),
+  rankOrTitle:        optStr(200),
+  appointedDate:      reqDate,
+  orderNo:            optStr(100),
+  endDate:            optDate,
+  isCurrent:          z.boolean().default(false),
+});
+
+export type AppointmentInput = z.output<typeof appointmentSchema>;

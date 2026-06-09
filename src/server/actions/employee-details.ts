@@ -1,0 +1,392 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq, and, max } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  employeeEducation,
+  employeeTrainings,
+  employeeCompetencies,
+  employeeLanguages,
+  employeeProfiles,
+  users,
+  COMPETENCY_KEYS,
+} from "@/db/schema";
+import type { CompetencyKey } from "@/db/schema";
+import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import {
+  educationSchema,
+  trainingSchema,
+  competencySchema,
+  languageSchema,
+} from "@/lib/validators/employee-details";
+import { zodFieldErrors } from "./types";
+import type { ActionResult } from "./types";
+
+// ── Normalized competency row type ────────────────────────────
+export type CompetencyEntry = {
+  id: string | null;
+  competencyKey: CompetencyKey;
+  score: number | null;
+  assessedDate: string | null;
+  assessedByName: string | null;
+};
+
+// ── Internal helpers ──────────────────────────────────────────
+
+async function resolveProfile(profileId: string) {
+  const [row] = await db
+    .select({ orgId: employeeProfiles.organizationId, userId: employeeProfiles.userId })
+    .from(employeeProfiles)
+    .where(eq(employeeProfiles.id, profileId))
+    .limit(1);
+  return row ?? null;
+}
+
+async function getReadScope() {
+  const session = await requirePermission("hr:read");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = superAdmin ? null : await getSessionOrgId();
+  return { orgId };
+}
+
+async function getWriteScope() {
+  const session = await requirePermission("hr:write");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = superAdmin ? null : await getSessionOrgId();
+  return { orgId, userId: session.user.id };
+}
+
+function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
+  return sessionOrgId === null || profileOrgId === sessionOrgId;
+}
+
+// ─────────────────────────────────────────────────────────────
+// EDUCATION
+// ─────────────────────────────────────────────────────────────
+
+export async function listEducation(employeeProfileId: string) {
+  const { orgId } = await getReadScope();
+  const profile = await resolveProfile(employeeProfileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
+
+  return db
+    .select()
+    .from(employeeEducation)
+    .where(eq(employeeEducation.employeeId, employeeProfileId))
+    .orderBy(employeeEducation.orderIndex, employeeEducation.createdAt);
+}
+
+export async function upsertEducation(
+  employeeProfileId: string,
+  formData: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const { orgId } = await getWriteScope();
+    const profile = await resolveProfile(employeeProfileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+
+    const raw = Object.fromEntries(formData.entries());
+    const parsed = educationSchema.safeParse({
+      ...raw,
+      hasScholarship: raw.hasScholarship === "true" || raw.hasScholarship === "on",
+    });
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const { id, ...data } = parsed.data;
+
+    if (id) {
+      await db
+        .update(employeeEducation)
+        .set({ ...data, updatedAt: new Date() })
+        .where(and(eq(employeeEducation.id, id), eq(employeeEducation.employeeId, employeeProfileId)));
+      revalidatePath(`/hr/${profile.userId}`);
+      return { ok: true, data: { id } };
+    }
+
+    const [maxRow] = await db
+      .select({ m: max(employeeEducation.orderIndex) })
+      .from(employeeEducation)
+      .where(eq(employeeEducation.employeeId, employeeProfileId));
+    const orderIndex = (maxRow?.m ?? -1) + 1;
+
+    const [inserted] = await db
+      .insert(employeeEducation)
+      .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
+      .returning({ id: employeeEducation.id });
+
+    revalidatePath(`/hr/${profile.userId}`);
+    return { ok: true, data: { id: inserted.id } };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+export async function deleteEducation(id: string, employeeProfileId: string): Promise<ActionResult> {
+  try {
+    const { orgId } = await getWriteScope();
+    const profile = await resolveProfile(employeeProfileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+    await db
+      .delete(employeeEducation)
+      .where(and(eq(employeeEducation.id, id), eq(employeeEducation.employeeId, employeeProfileId)));
+    revalidatePath(`/hr/${profile.userId}`);
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// TRAINING
+// ─────────────────────────────────────────────────────────────
+
+export async function listTrainings(employeeProfileId: string) {
+  const { orgId } = await getReadScope();
+  const profile = await resolveProfile(employeeProfileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
+
+  return db
+    .select()
+    .from(employeeTrainings)
+    .where(eq(employeeTrainings.employeeId, employeeProfileId))
+    .orderBy(employeeTrainings.orderIndex, employeeTrainings.createdAt);
+}
+
+export async function upsertTraining(
+  employeeProfileId: string,
+  formData: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const { orgId } = await getWriteScope();
+    const profile = await resolveProfile(employeeProfileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+
+    const raw = Object.fromEntries(formData.entries());
+    const parsed = trainingSchema.safeParse({
+      ...raw,
+      hasScholarship: raw.hasScholarship === "true" || raw.hasScholarship === "on",
+    });
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const { id, ...data } = parsed.data;
+
+    if (id) {
+      await db
+        .update(employeeTrainings)
+        .set({ ...data, updatedAt: new Date() })
+        .where(and(eq(employeeTrainings.id, id), eq(employeeTrainings.employeeId, employeeProfileId)));
+      revalidatePath(`/hr/${profile.userId}`);
+      return { ok: true, data: { id } };
+    }
+
+    const [maxRow] = await db
+      .select({ m: max(employeeTrainings.orderIndex) })
+      .from(employeeTrainings)
+      .where(eq(employeeTrainings.employeeId, employeeProfileId));
+    const orderIndex = (maxRow?.m ?? -1) + 1;
+
+    const [inserted] = await db
+      .insert(employeeTrainings)
+      .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
+      .returning({ id: employeeTrainings.id });
+
+    revalidatePath(`/hr/${profile.userId}`);
+    return { ok: true, data: { id: inserted.id } };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+export async function deleteTraining(id: string, employeeProfileId: string): Promise<ActionResult> {
+  try {
+    const { orgId } = await getWriteScope();
+    const profile = await resolveProfile(employeeProfileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+    await db
+      .delete(employeeTrainings)
+      .where(and(eq(employeeTrainings.id, id), eq(employeeTrainings.employeeId, employeeProfileId)));
+    revalidatePath(`/hr/${profile.userId}`);
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// COMPETENCY (upsert — 11 fixed keys)
+// ─────────────────────────────────────────────────────────────
+
+export async function listCompetencies(employeeProfileId: string): Promise<CompetencyEntry[]> {
+  const { orgId } = await getReadScope();
+  const profile = await resolveProfile(employeeProfileId);
+
+  const empty: CompetencyEntry[] = COMPETENCY_KEYS.map(key => ({
+    id: null, competencyKey: key, score: null, assessedDate: null, assessedByName: null,
+  }));
+
+  if (!profile || !isAuthorized(profile.orgId, orgId)) return empty;
+
+  const rows = await db
+    .select({
+      id:            employeeCompetencies.id,
+      competencyKey: employeeCompetencies.competencyKey,
+      score:         employeeCompetencies.score,
+      assessedDate:  employeeCompetencies.assessedDate,
+      assessedByLastName:  users.lastName,
+      assessedByFirstName: users.firstName,
+    })
+    .from(employeeCompetencies)
+    .leftJoin(users, eq(employeeCompetencies.assessedBy, users.id))
+    .where(eq(employeeCompetencies.employeeId, employeeProfileId));
+
+  const byKey = Object.fromEntries(rows.map(r => [r.competencyKey, r]));
+
+  return COMPETENCY_KEYS.map(key => {
+    const row = byKey[key];
+    const name = row?.assessedByLastName || row?.assessedByFirstName
+      ? `${row.assessedByLastName ?? ""} ${row.assessedByFirstName ?? ""}`.trim()
+      : null;
+    return {
+      id: row?.id ?? null,
+      competencyKey: key,
+      score: row?.score ?? null,
+      assessedDate: row?.assessedDate ?? null,
+      assessedByName: name,
+    };
+  });
+}
+
+export async function upsertCompetency(
+  employeeProfileId: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    const { orgId, userId: assessedBy } = await getWriteScope();
+    const profile = await resolveProfile(employeeProfileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+
+    const raw = Object.fromEntries(formData.entries());
+    const parsed = competencySchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const { competencyKey, score, assessedDate } = parsed.data;
+    const orderIndex = COMPETENCY_KEYS.indexOf(competencyKey);
+
+    await db
+      .insert(employeeCompetencies)
+      .values({
+        employeeId: employeeProfileId,
+        organizationId: profile.orgId,
+        competencyKey,
+        score,
+        assessedDate: assessedDate ?? null,
+        assessedBy,
+        orderIndex,
+      })
+      .onConflictDoUpdate({
+        target: [employeeCompetencies.employeeId, employeeCompetencies.competencyKey],
+        set: { score, assessedDate: assessedDate ?? null, assessedBy, updatedAt: new Date() },
+      });
+
+    revalidatePath(`/hr/${profile.userId}`);
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// LANGUAGE
+// ─────────────────────────────────────────────────────────────
+
+export async function listLanguages(employeeProfileId: string) {
+  const { orgId } = await getReadScope();
+  const profile = await resolveProfile(employeeProfileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
+
+  return db
+    .select()
+    .from(employeeLanguages)
+    .where(eq(employeeLanguages.employeeId, employeeProfileId))
+    .orderBy(employeeLanguages.orderIndex, employeeLanguages.createdAt);
+}
+
+export async function upsertLanguage(
+  employeeProfileId: string,
+  formData: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const { orgId } = await getWriteScope();
+    const profile = await resolveProfile(employeeProfileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+
+    const raw = Object.fromEntries(formData.entries());
+    const parsed = languageSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const { id, ...data } = parsed.data;
+
+    if (id) {
+      await db
+        .update(employeeLanguages)
+        .set({ ...data, updatedAt: new Date() })
+        .where(and(eq(employeeLanguages.id, id), eq(employeeLanguages.employeeId, employeeProfileId)));
+      revalidatePath(`/hr/${profile.userId}`);
+      return { ok: true, data: { id } };
+    }
+
+    const [maxRow] = await db
+      .select({ m: max(employeeLanguages.orderIndex) })
+      .from(employeeLanguages)
+      .where(eq(employeeLanguages.employeeId, employeeProfileId));
+    const orderIndex = (maxRow?.m ?? -1) + 1;
+
+    const [inserted] = await db
+      .insert(employeeLanguages)
+      .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
+      .returning({ id: employeeLanguages.id });
+
+    revalidatePath(`/hr/${profile.userId}`);
+    return { ok: true, data: { id: inserted.id } };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+export async function deleteLanguage(id: string, employeeProfileId: string): Promise<ActionResult> {
+  try {
+    const { orgId } = await getWriteScope();
+    const profile = await resolveProfile(employeeProfileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+    await db
+      .delete(employeeLanguages)
+      .where(and(eq(employeeLanguages.id, id), eq(employeeLanguages.employeeId, employeeProfileId)));
+    revalidatePath(`/hr/${profile.userId}`);
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
