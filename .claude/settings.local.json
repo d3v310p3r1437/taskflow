@@ -7,7 +7,9 @@
       "PowerShell(New-Item -ItemType Directory -Force \"d:\\\\taskflow\\\\components\\\\ui\")",
       "PowerShell(New-Item -ItemType Directory -Force \"d:\\\\taskflow\\\\components\\\\layout\")",
       "Skill(fewer-permission-prompts)",
-      "Skill(fewer-permission-prompts:*)"
+      "Skill(fewer-permission-prompts:*)",
+      "Skill(run)",
+      "Skill(run:*)"
     ]
   }
 }

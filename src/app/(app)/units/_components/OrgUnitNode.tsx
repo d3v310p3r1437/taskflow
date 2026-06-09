@@ -84,7 +84,7 @@ export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, un
     <li className="select-none">
       <div
         className={cn(
-          "group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted/50",
+          "group flex items-center gap-2 rounded-lg px-2 py-2 text-sm transition-colors hover:bg-muted/50",
           !node.isActive && "opacity-50"
         )}
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
@@ -136,7 +136,7 @@ export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, un
                 type="button"
                 onClick={() => handleMove("up")}
                 disabled={isPending || isFirst}
-                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
                 title="Дээш зөөх"
               >
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -145,7 +145,7 @@ export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, un
                 type="button"
                 onClick={() => handleMove("down")}
                 disabled={isPending || isLast}
-                className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
                 title="Доош зөөх"
               >
                 <ChevronDown className="h-3.5 w-3.5" />
@@ -154,14 +154,14 @@ export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, un
           )}
           <Link
             href={`/units/new?parent=${node.id}&org=${orgId}`}
-            className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
             title="Дэд нэгж нэмэх"
           >
             <Plus className="h-3.5 w-3.5" />
           </Link>
           <Link
             href={`/units/${node.id}/edit?org=${orgId}`}
-            className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
             title="Засах"
           >
             <Pencil className="h-3.5 w-3.5" />
@@ -178,7 +178,7 @@ export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, un
             <button
               onClick={() => setDeleteOpen(true)}
               disabled={isPending}
-              className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
               title="Устгах"
             >
               <Trash2 className="h-3.5 w-3.5" />

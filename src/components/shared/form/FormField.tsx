@@ -71,8 +71,8 @@ export function FormLabel({
 
 /** Shared input class — apply to any <input>, <select>, <textarea> inside a FormField. */
 export const inputClass = cn(
-  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground",
+  "w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground",
   "placeholder:text-muted-foreground outline-none",
-  "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+  "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 transition-shadow",
   "disabled:cursor-not-allowed disabled:opacity-50"
 );

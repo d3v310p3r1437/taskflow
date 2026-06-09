@@ -35,7 +35,7 @@ export function FormActions({
           type="button"
           onClick={onCancel}
           disabled={isLoading}
-          className="rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+          className="rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
         >
           {cancelLabel}
         </button>
@@ -44,7 +44,7 @@ export function FormActions({
         type="submit"
         disabled={isLoading}
         className={cn(
-          "flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+          "flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
           submitVariant === "destructive"
             ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
             : "bg-primary text-primary-foreground hover:bg-primary/90"

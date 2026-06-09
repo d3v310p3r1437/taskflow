@@ -1,12 +1,3 @@
-/**
- * Usage:
- *   const columns: ColumnDef<User>[] = [
- *     { key: "name", header: "Нэр", sortable: true },
- *     { key: "email", header: "Имэйл" },
- *     { key: "status", header: "Төлөв", render: (row) => <StatusBadge variant="success" label="Идэвхтэй" /> },
- *   ];
- *   <DataTable columns={columns} data={users} searchKey="name" loading={isLoading} />
- */
 "use client";
 
 import React, { useState, useMemo } from "react";
@@ -56,7 +47,6 @@ export function DataTable<T extends Record<string, unknown>>({
   const [sortDir, setSortDir] = useState<SortDir>(null);
   const [page, setPage] = useState(1);
 
-  // Filter
   const filtered = useMemo(() => {
     if (!searchKey || !search.trim()) return data;
     const q = search.toLowerCase();
@@ -65,7 +55,6 @@ export function DataTable<T extends Record<string, unknown>>({
     );
   }, [data, search, searchKey]);
 
-  // Sort
   const sorted = useMemo(() => {
     if (!sortKey || !sortDir) return filtered;
     return [...filtered].sort((a, b) => {
@@ -76,7 +65,6 @@ export function DataTable<T extends Record<string, unknown>>({
     });
   }, [filtered, sortKey, sortDir]);
 
-  // Paginate
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const paginated = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize);
@@ -89,43 +77,43 @@ export function DataTable<T extends Record<string, unknown>>({
   }
 
   function SortIcon({ colKey }: { colKey: string }) {
-    if (sortKey !== colKey) return <ChevronsUpDown className="h-3.5 w-3.5 opacity-40" />;
-    if (sortDir === "asc") return <ChevronUp className="h-3.5 w-3.5" />;
-    return <ChevronDown className="h-3.5 w-3.5" />;
+    if (sortKey !== colKey) return <ChevronsUpDown className="h-3.5 w-3.5 opacity-30" />;
+    if (sortDir === "asc") return <ChevronUp className="h-3.5 w-3.5 text-primary" />;
+    return <ChevronDown className="h-3.5 w-3.5 text-primary" />;
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       {/* Search */}
       {searchKey && (
-        <div className="relative w-full max-w-xs">
-          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="relative w-full max-w-sm">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder={searchPlaceholder}
-            className="w-full rounded-md border border-input bg-background py-2 pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full rounded-lg border border-input bg-background py-2.5 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 transition-shadow"
           />
         </div>
       )}
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto rounded-xl border border-border bg-card" style={{ boxShadow: "var(--shadow-sm)" }}>
         <table className="w-full text-sm">
-          <thead className="bg-muted/50">
-            <tr>
+          <thead>
+            <tr className="border-b border-border bg-muted/40">
               {columns.map((col) => (
                 <th
                   key={col.key}
                   style={col.width ? { width: col.width } : undefined}
                   className={cn(
                     "px-4 py-3 text-left text-xs font-semibold tracking-wide text-muted-foreground select-none",
-                    col.sortable && "cursor-pointer hover:text-foreground"
+                    col.sortable && "cursor-pointer hover:text-foreground transition-colors"
                   )}
                   onClick={() => col.sortable && toggleSort(col.key)}
                 >
-                  <span className="flex items-center gap-1">
+                  <span className="flex items-center gap-1.5">
                     {col.header}
                     {col.sortable && <SortIcon colKey={col.key} />}
                   </span>
@@ -138,8 +126,11 @@ export function DataTable<T extends Record<string, unknown>>({
               Array.from({ length: SKELETON_ROWS }).map((_, ri) => (
                 <tr key={ri} className="border-t border-border">
                   {columns.map((col) => (
-                    <td key={col.key} className="px-4 py-3">
-                      <div className="h-4 animate-shimmer rounded" style={{ width: `${60 + ((ri * col.key.length) % 30)}%` }} />
+                    <td key={col.key} className="px-4 py-3.5">
+                      <div
+                        className="h-4 animate-shimmer rounded-md"
+                        style={{ width: `${60 + ((ri * col.key.length) % 30)}%` }}
+                      />
                     </td>
                   ))}
                 </tr>
@@ -156,9 +147,9 @@ export function DataTable<T extends Record<string, unknown>>({
                 const childRows = renderChildRows ? renderChildRows(row) : null;
                 return (
                   <React.Fragment key={key}>
-                    <tr className="border-t border-border transition-colors duration-150 hover:bg-muted/60">
+                    <tr className="border-t border-border transition-colors duration-100 hover:bg-muted/50">
                       {columns.map((col) => (
-                        <td key={col.key} className="px-4 py-3 text-foreground">
+                        <td key={col.key} className="px-4 py-3.5 text-foreground">
                           {col.render ? col.render(row) : String(row[col.key] ?? "")}
                         </td>
                       ))}
@@ -176,7 +167,7 @@ export function DataTable<T extends Record<string, unknown>>({
       {!loading && totalPages > 1 && (
         <div className="flex items-center justify-between text-sm text-muted-foreground">
           <span>
-            Нийт {sorted.length} бичлэгийн{" "}
+            Нийт <span className="font-medium text-foreground">{sorted.length}</span> бичлэгийн{" "}
             {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, sorted.length)}-г харуулж байна
           </span>
           <div className="flex items-center gap-1">
@@ -191,7 +182,7 @@ export function DataTable<T extends Record<string, unknown>>({
               }, [])
               .map((p, i) =>
                 p === "…" ? (
-                  <span key={`ellipsis-${i}`} className="px-1">…</span>
+                  <span key={`ellipsis-${i}`} className="px-1.5 text-muted-foreground">…</span>
                 ) : (
                   <PaginationButton key={p} onClick={() => setPage(p as number)} active={currentPage === p}>
                     {p}
@@ -223,9 +214,9 @@ function PaginationButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex h-8 min-w-8 items-center justify-center rounded px-2 text-sm transition-colors",
+        "flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-sm transition-colors",
         active
-          ? "bg-primary text-primary-foreground"
+          ? "bg-primary text-primary-foreground font-medium"
           : "hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
       )}
     >

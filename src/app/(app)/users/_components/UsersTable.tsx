@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil, Power } from "lucide-react";
 import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { getUnitColor, getUserColor } from "@/lib/utils/unit-colors";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleUserActive } from "@/server/actions/users";
 import { formatDateTime } from "@/lib/utils";
@@ -52,12 +53,29 @@ export function UsersTable({ data }: { data: UserRow[] }) {
       width: "48px",
       render: (row) => {
         const initials = `${row.lastName.charAt(0)}${row.firstName.charAt(0)}`.toUpperCase();
-        return row.avatarUrl ? (
-          <div className="relative h-9 w-9 overflow-hidden rounded-full border border-border">
-            <Image src={row.avatarUrl} alt={initials} fill className="object-cover" unoptimized />
-          </div>
-        ) : (
-          <div className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-muted text-xs font-bold text-muted-foreground">
+        if (row.avatarUrl) {
+          return (
+            <div className="relative h-9 w-9 overflow-hidden rounded-full border border-border">
+              <Image src={row.avatarUrl} alt={initials} fill className="object-cover" unoptimized />
+            </div>
+          );
+        }
+        // Unit-based color: users in the same unit share the same avatar color.
+        // primaryUnitName is used as the hash key so all unit members get the same color.
+        // Fall back to user ID hash if no unit assignment.
+        const color = row.primaryUnitName
+          ? getUnitColor(row.primaryUnitName)
+          : getUserColor(row.id);
+        return (
+          <div
+            className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold"
+            style={{
+              backgroundColor: color.bg,
+              color: color.text,
+              outline: `2px solid ${color.ring}`,
+              outlineOffset: "1px",
+            }}
+          >
             {initials}
           </div>
         );

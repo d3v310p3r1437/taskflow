@@ -159,7 +159,7 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+                className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
               >
                 {avatarPreview ? "Сольх" : "Зураг оруулах"}
               </button>
@@ -245,7 +245,7 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
 
         {/* Password hint — edit mode */}
         {isEdit && (
-          <div className="flex items-start gap-2 rounded-md border border-border bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
+          <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>Нууц үг солихыг энд дэмжихгүй. Хэрэглэгч өөрийн профайлаас солих боломжтой.</span>
           </div>
@@ -265,7 +265,7 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
         </div>
 
         {serverError && (
-          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {serverError}
           </p>
         )}

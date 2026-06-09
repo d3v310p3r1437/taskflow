@@ -75,54 +75,69 @@ export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
         href={item.href}
         title={collapsed ? item.label : undefined}
         className={cn(
-          "flex items-center gap-3 rounded-md pl-[9px] pr-3 py-2 text-sm transition-colors border-l-[3px]",
+          "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-150",
           active
-            ? "border-primary bg-primary/10 text-primary font-medium"
-            : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+            ? "bg-primary/10 text-primary font-semibold"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground"
         )}
       >
-        <Icon className="h-4 w-4 shrink-0" />
-        {!collapsed && <span>{item.label}</span>}
+        <Icon
+          className={cn(
+            "h-4 w-4 shrink-0 transition-colors",
+            active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+          )}
+        />
+        {!collapsed && <span className="leading-none">{item.label}</span>}
       </Link>
     );
   };
+
+  const orgInitial = orgName ? orgName.charAt(0).toUpperCase() : "T";
 
   return (
     <aside
       className={cn(
         "relative flex h-full flex-col border-r border-border bg-card transition-all duration-300",
-        collapsed ? "w-16" : "w-64"
+        collapsed ? "w-[72px]" : "w-64"
       )}
     >
       {/* Org identity */}
-      <div className="flex h-16 items-center border-b border-border px-4 gap-3 overflow-hidden">
+      <div
+        className={cn(
+          "flex h-16 items-center border-b border-border overflow-hidden",
+          collapsed ? "justify-center px-0" : "px-4 gap-3"
+        )}
+      >
         {orgLogoUrl ? (
           <img
             src={orgLogoUrl}
             alt={orgName ?? "Лого"}
-            className="h-8 w-8 shrink-0 rounded object-contain"
+            className="h-9 w-9 shrink-0 rounded-xl object-contain"
           />
         ) : (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-primary text-primary-foreground text-sm font-bold">
-            {orgName ? orgName.charAt(0).toUpperCase() : "T"}
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground text-sm font-bold shadow-sm">
+            {orgInitial}
           </div>
         )}
         {!collapsed && (
-          <span className="truncate text-sm font-semibold tracking-tight text-foreground">
-            {orgName ?? "TaskFlow"}
-          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold tracking-tight text-foreground leading-snug">
+              {orgName ?? "TaskFlow"}
+            </p>
+            <p className="text-[10px] text-muted-foreground leading-none mt-0.5">Удирдлагын систем</p>
+          </div>
         )}
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 overflow-y-auto p-2 space-y-4">
+      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
         {navGroups.map((group, gi) => {
           const visibleItems = group.items.filter(canSee);
           if (visibleItems.length === 0) return null;
           return (
             <div key={gi}>
               {group.label && !collapsed && (
-                <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 select-none">
+                <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/50 select-none">
                   {group.label}
                 </p>
               )}
@@ -135,14 +150,14 @@ export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
       </nav>
 
       {/* Settings pinned at bottom */}
-      <div className="border-t border-border p-2">
+      <div className="border-t border-border px-2 py-2">
         {renderItem(settingsItem)}
       </div>
 
       {/* Collapse toggle */}
       <button
         onClick={() => setCollapsed((c) => !c)}
-        className="absolute -right-3 top-20 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm hover:text-foreground"
+        className="absolute -right-3 top-[72px] flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm hover:text-foreground hover:bg-muted transition-colors"
         aria-label={collapsed ? "Дэлгэх" : "Хураах"}
       >
         {collapsed ? (

@@ -40,18 +40,23 @@ export default async function DashboardPage() {
           description="Нийт бүртгэлтэй идэвхтэй хэрэглэгч"
           icon={<Users className="h-5 w-5" />}
           highlight
+          color="blue"
         />
         <MetricCard
           title="Нэгжийн тоо"
           value={unitCount}
           description="Идэвхтэй байгууллагын нэгжүүд"
           icon={<LayoutGrid className="h-5 w-5" />}
+          highlight
+          color="teal"
         />
         <MetricCard
           title="Албан тушаал"
           value={positionCount}
           description="Нийт бүртгэлтэй албан тушаал"
           icon={<Briefcase className="h-5 w-5" />}
+          highlight
+          color="violet"
         />
       </div>
     </div>

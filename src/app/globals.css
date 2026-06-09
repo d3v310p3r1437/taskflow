@@ -35,53 +35,91 @@
 
 /* ── Light mode design tokens ─────────────────────────────── */
 :root {
-  --radius: 0.5rem;
+  /* Base radius: 10px → sm=6px, md=10px, lg=14px, xl=18px */
+  --radius: 0.625rem;
 
-  --background:         0 0% 100%;
-  --foreground:         0 0% 3.9%;
+  /* Warm off-white background — less harsh than pure white */
+  --background:         220 20% 97%;
+  --foreground:         222 25% 12%;
+
+  /* Cards slightly elevated above background */
   --card:               0 0% 100%;
-  --card-foreground:    0 0% 3.9%;
+  --card-foreground:    222 25% 12%;
+
   --popover:            0 0% 100%;
-  --popover-foreground: 0 0% 3.9%;
-  --primary:            0 0% 9%;
-  --primary-foreground: 0 0% 98%;
-  --secondary:          0 0% 96.1%;
-  --secondary-foreground: 0 0% 9%;
-  --muted:              0 0% 96.1%;
-  --muted-foreground:   0 0% 45.1%;
+  --popover-foreground: 222 25% 12%;
+
+  /* Primary: near-black with warm undertone */
+  --primary:            222 47% 18%;
+  --primary-foreground: 0 0% 100%;
+
+  /* Secondary: soft warm gray */
+  --secondary:          220 14% 92%;
+  --secondary-foreground: 222 25% 20%;
+
+  /* Muted: warm light gray for backgrounds */
+  --muted:              220 14% 93%;
+  --muted-foreground:   220 10% 46%;
+
+  /* Accent: brand blue (overridden per-org at runtime) */
   --accent:             213 80% 52%;
   --accent-foreground:  0 0% 100%;
-  --destructive:        0 84.2% 60.2%;
-  --destructive-foreground: 0 0% 98%;
-  --border:             0 0% 89.8%;
-  --input:              0 0% 89.8%;
-  --ring:               0 0% 3.9%;
 
-  /* --primary and --brand-accent are overridden at runtime on <body> by root layout
+  --destructive:        0 78% 55%;
+  --destructive-foreground: 0 0% 100%;
+
+  /* Border: soft — not sharp */
+  --border:             220 13% 88%;
+  --input:              220 13% 88%;
+  --ring:               213 80% 52%;
+
+  /* Shadows */
+  --shadow-sm:  0 1px 2px 0 hsl(220 20% 12% / 0.04);
+  --shadow:     0 1px 3px 0 hsl(220 20% 12% / 0.07), 0 1px 2px -1px hsl(220 20% 12% / 0.05);
+  --shadow-md:  0 4px 6px -1px hsl(220 20% 12% / 0.07), 0 2px 4px -2px hsl(220 20% 12% / 0.05);
+  --shadow-lg:  0 10px 15px -3px hsl(220 20% 12% / 0.08), 0 4px 6px -4px hsl(220 20% 12% / 0.04);
+
+  /* --primary and --accent are overridden at runtime on <body> by root layout
      when the org has a brand color (inline style wins over :root for body descendants) */
 }
 
 /* ── Dark mode design tokens ──────────────────────────────── */
 .dark {
-  --background:         0 0% 3.9%;
-  --foreground:         0 0% 98%;
-  --card:               0 0% 3.9%;
-  --card-foreground:    0 0% 98%;
-  --popover:            0 0% 3.9%;
-  --popover-foreground: 0 0% 98%;
-  --primary:            0 0% 98%;
-  --primary-foreground: 0 0% 9%;
-  --secondary:          0 0% 14.9%;
-  --secondary-foreground: 0 0% 98%;
-  --muted:              0 0% 14.9%;
-  --muted-foreground:   0 0% 63.9%;
+  /* Deep navy-dark — warmer than pure black */
+  --background:         224 20% 10%;
+  --foreground:         220 15% 94%;
+
+  /* Cards slightly elevated */
+  --card:               224 18% 13%;
+  --card-foreground:    220 15% 94%;
+
+  --popover:            224 18% 13%;
+  --popover-foreground: 220 15% 94%;
+
+  --primary:            220 15% 94%;
+  --primary-foreground: 224 20% 10%;
+
+  --secondary:          224 15% 20%;
+  --secondary-foreground: 220 15% 90%;
+
+  --muted:              224 15% 18%;
+  --muted-foreground:   220 10% 58%;
+
   --accent:             213 70% 58%;
   --accent-foreground:  0 0% 100%;
-  --destructive:        0 62.8% 30.6%;
-  --destructive-foreground: 0 0% 98%;
-  --border:             0 0% 14.9%;
-  --input:              0 0% 14.9%;
-  --ring:               0 0% 83.1%;
+
+  --destructive:        0 60% 45%;
+  --destructive-foreground: 0 0% 100%;
+
+  --border:             224 15% 22%;
+  --input:              224 15% 22%;
+  --ring:               213 70% 58%;
+
+  /* Dark shadows — subtle */
+  --shadow-sm:  0 1px 2px 0 hsl(0 0% 0% / 0.18);
+  --shadow:     0 1px 3px 0 hsl(0 0% 0% / 0.25), 0 1px 2px -1px hsl(0 0% 0% / 0.15);
+  --shadow-md:  0 4px 6px -1px hsl(0 0% 0% / 0.28), 0 2px 4px -2px hsl(0 0% 0% / 0.18);
+  --shadow-lg:  0 10px 15px -3px hsl(0 0% 0% / 0.32), 0 4px 6px -4px hsl(0 0% 0% / 0.20);
 
   /* --primary overridden at runtime on <body> when org brand color is set */
 }
@@ -98,6 +136,7 @@
     color: hsl(var(--foreground));
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
 
@@ -112,11 +151,19 @@
     background: linear-gradient(
       90deg,
       hsl(var(--muted)) 25%,
-      hsl(var(--muted-foreground) / 0.15) 50%,
+      hsl(var(--muted-foreground) / 0.12) 50%,
       hsl(var(--muted)) 75%
     );
     background-size: 200% 100%;
-    animation: shimmer 1.5s ease-in-out infinite;
+    animation: shimmer 1.6s ease-in-out infinite;
+  }
+
+  /* Card elevation — applies our shadow token */
+  .card-elevated {
+    box-shadow: var(--shadow);
+  }
+  .card-elevated-md {
+    box-shadow: var(--shadow-md);
   }
 }
 

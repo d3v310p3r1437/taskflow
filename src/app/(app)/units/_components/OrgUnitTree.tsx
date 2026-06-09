@@ -36,7 +36,7 @@ export function OrgUnitTree({ units, unitTypes, canDelete, orgId, onAddRoot }: O
   }
 
   return (
-    <div className="rounded-lg border border-border bg-card">
+    <div className="rounded-xl border border-border bg-card" style={{ boxShadow: "var(--shadow-sm)" }}>
       <ul className="p-2">
         {tree.map((node, idx) => (
           <OrgUnitNode

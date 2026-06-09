@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { signOut, useSession } from "@/lib/auth/client";
-import { LogOut, User } from "lucide-react";
+import { LogOut } from "lucide-react";
+import { getUserColor } from "@/lib/utils/unit-colors";
 
 export function Header() {
   const { data: session } = useSession();
@@ -21,26 +22,59 @@ export function Header() {
     });
   }
 
+  const user = session?.user;
+  const initials = user?.name
+    ? user.name
+        .split(" ")
+        .map((w) => w[0])
+        .slice(0, 2)
+        .join("")
+        .toUpperCase()
+    : "?";
+  const color = user ? getUserColor(user.id) : null;
+
   return (
     <header className="flex h-16 items-center justify-between border-b border-border bg-card px-6">
       <div />
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <NotificationBell />
         <ThemeToggle />
-        {session?.user && (
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm">
-              <User className="h-3.5 w-3.5 text-muted-foreground" />
-              <span className="text-foreground">{session.user.name}</span>
+
+        {user && (
+          <>
+            <div className="mx-1 h-6 w-px bg-border" />
+
+            {/* User avatar + name */}
+            <div className="flex items-center gap-2.5">
+              <div
+                className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold shrink-0"
+                style={
+                  color
+                    ? {
+                        backgroundColor: color.bg,
+                        color: color.text,
+                        outline: `2px solid ${color.ring}`,
+                        outlineOffset: "1px",
+                      }
+                    : undefined
+                }
+              >
+                {initials}
+              </div>
+              <span className="hidden sm:block text-sm font-medium text-foreground leading-none">
+                {user.name}
+              </span>
             </div>
+
             <button
               onClick={handleSignOut}
-              className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label="Гарах"
+              title="Гарах"
             >
               <LogOut className="h-4 w-4" />
             </button>
-          </div>
+          </>
         )}
       </div>
     </header>

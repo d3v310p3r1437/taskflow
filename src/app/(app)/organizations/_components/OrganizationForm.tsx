@@ -129,7 +129,7 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+                className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
               >
                 {logoPreview ? "Сольх" : "Зураг оруулах"}
               </button>
@@ -157,7 +157,7 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
                   value={field.value ?? "#6366f1"}
                   onChange={(e) => field.onChange(e.target.value)}
                   onBlur={field.onBlur}
-                  className="h-9 w-16 cursor-pointer rounded-md border border-input bg-background p-0.5"
+                  className="h-9 w-16 cursor-pointer rounded-lg border border-input bg-background p-0.5"
                 />
                 <input
                   value={field.value ?? ""}
@@ -185,7 +185,7 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
         </div>
 
         {serverError && (
-          <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {serverError}
           </p>
         )}

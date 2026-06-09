@@ -42,11 +42,11 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
       width: "64px",
       render: (row) =>
         row.logoUrl ? (
-          <div className="relative h-9 w-9 overflow-hidden rounded-md border border-border">
+          <div className="relative h-9 w-9 overflow-hidden rounded-xl border border-border">
             <Image src={row.logoUrl} alt={row.name} fill className="object-cover" unoptimized />
           </div>
         ) : (
-          <div className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-muted text-xs font-bold text-muted-foreground">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-muted text-xs font-bold text-muted-foreground">
             {row.name.charAt(0).toUpperCase()}
           </div>
         ),
@@ -112,7 +112,7 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
           {canUpdate && (
             <Link
               href={`/organizations/${row.id}/edit`}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               title="Засах"
             >
               <Pencil className="h-3.5 w-3.5" />
@@ -122,7 +122,7 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
             <button
               onClick={() => setToggleTarget(row)}
               disabled={isPending}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
               title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
             >
               <Power className="h-3.5 w-3.5" />
