@@ -1,0 +1,77 @@
+import { z } from "zod";
+import { m } from "./messages";
+import {
+  FAMILY_CATEGORIES,
+  FAMILY_RELATION_TYPES,
+  AWARD_TYPES,
+  LEGAL_RECORD_TYPES,
+  WORK_TYPES,
+} from "@/db/schema/employee-extra";
+
+const optStr = (max: number) =>
+  z.string().max(max, m.max(max)).optional().or(z.literal("")).transform(v => v || undefined);
+
+const optDate = z
+  .string()
+  .optional()
+  .or(z.literal(""))
+  .transform(v => v || undefined);
+
+const optYear = z.coerce
+  .number()
+  .int()
+  .min(1900, "1900-аас их байх ёстой")
+  .max(2100, "2100-аас бага байх ёстой")
+  .optional()
+  .or(z.literal(""))
+  .transform(v => (v === "" || v === undefined ? undefined : Number(v)));
+
+// ── Family ────────────────────────────────────────────────────
+export const familySchema = z.object({
+  id:           z.string().uuid().optional(),
+  category:     z.enum(FAMILY_CATEGORIES, { error: m.required }),
+  relationType: z.enum(FAMILY_RELATION_TYPES, { error: m.required }),
+  name:         z.string().min(1, m.required).max(200, m.max(200)),
+  birthYear:    optYear,
+  birthPlace:   optStr(200),
+  occupation:   optStr(300),
+});
+export type FamilyFormValues = z.output<typeof familySchema>;
+
+// ── Military ──────────────────────────────────────────────────
+export const militarySchema = z.object({
+  served:       z.boolean().default(false),
+  militaryIdNo: optStr(100),
+  serviceType:  z.string().max(1000, m.max(1000)).optional().or(z.literal("")).transform(v => v || undefined),
+});
+export type MilitaryFormValues = z.output<typeof militarySchema>;
+
+// ── Award ─────────────────────────────────────────────────────
+export const awardSchema = z.object({
+  id:          z.string().uuid().optional(),
+  awardType:   z.enum(AWARD_TYPES, { error: m.required }),
+  awardName:   z.string().min(1, m.required).max(300, m.max(300)),
+  orderNo:     optStr(100),
+  awardedDate: optDate,
+});
+export type AwardFormValues = z.output<typeof awardSchema>;
+
+// ── Legal record ──────────────────────────────────────────────
+export const legalRecordSchema = z.object({
+  id:          z.string().uuid().optional(),
+  recordType:  z.enum(LEGAL_RECORD_TYPES, { error: m.required }),
+  description: z.string().min(1, m.required).max(2000, m.max(2000)),
+  recordDate:  optDate,
+  resolution:  z.string().max(2000, m.max(2000)).optional().or(z.literal("")).transform(v => v || undefined),
+});
+export type LegalRecordFormValues = z.output<typeof legalRecordSchema>;
+
+// ── Work / publication ────────────────────────────────────────
+export const workSchema = z.object({
+  id:            z.string().uuid().optional(),
+  workTitle:     z.string().min(1, m.required).max(500, m.max(500)),
+  workType:      z.enum(WORK_TYPES, { error: m.required }),
+  publishedDate: optDate,
+  description:   z.string().max(2000, m.max(2000)).optional().or(z.literal("")).transform(v => v || undefined),
+});
+export type WorkFormValues = z.output<typeof workSchema>;

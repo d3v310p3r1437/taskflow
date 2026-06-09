@@ -79,6 +79,7 @@ async function seed() {
     // HR
     { key: "hr:read",              description: "Ажилчдын жагсаалт, дэлгэрэнгүй харах" },
     { key: "hr:write",             description: "Ажилтан нэмэх, засах, архивлах" },
+    { key: "hr:read-sensitive",    description: "Хууль зүйн мэдээлэл харах, засах (эмзэг)" },
     { key: "employee:read-own",    description: "Өөрийн ажилтаны бүртгэл харах" },
   ];
   const insertedPerms = await db
@@ -118,7 +119,7 @@ async function seed() {
     "users:list", "users:create", "users:update", "users:toggle",
     "positions:list", "positions:create", "positions:update",
     "roles:list", "roles:create", "roles:update",
-    "hr:read", "hr:write",
+    "hr:read", "hr:write", "hr:read-sensitive",
   ];
   await db.insert(schema.rolePermissions).values(
     orgAdminKeys.map((key) => ({ roleId: orgAdminRole.id, permissionId: permMap[key] }))

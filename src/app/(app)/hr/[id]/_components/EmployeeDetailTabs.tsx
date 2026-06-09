@@ -1,12 +1,20 @@
 "use client";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BasicInfoTab } from "./BasicInfoTab";
-import { EducationTab } from "./EducationTab";
+import { BasicInfoTab }  from "./BasicInfoTab";
+import { EducationTab }  from "./EducationTab";
 import { CompetencyTab } from "./CompetencyTab";
 import { EmploymentTab } from "./EmploymentTab";
+import { FamilyTab }     from "./FamilyTab";
+import { ExtraTab }      from "./ExtraTab";
+import { LegalTab }      from "./LegalTab";
 import type { CompetencyEntry } from "@/server/actions/employee-details";
-import type { EmployeeEducation, EmployeeTraining, EmployeeLanguage, EmploymentHistory, EmployeeAppointment } from "@/db/schema";
+import type {
+  EmployeeEducation, EmployeeTraining, EmployeeLanguage,
+  EmploymentHistory, EmployeeAppointment,
+  EmployeeFamily, EmployeeMilitary, EmployeeAward,
+  EmployeeLegalRecord, EmployeeWork,
+} from "@/db/schema";
 
 type EmployeeData = {
   clanName?: string | null;
@@ -35,6 +43,7 @@ interface Props {
   employee: EmployeeData;
   profileId: string;
   canWrite: boolean;
+  canReadSensitive: boolean;
   educations: EmployeeEducation[];
   trainings: EmployeeTraining[];
   competencies: CompetencyEntry[];
@@ -43,16 +52,22 @@ interface Props {
   appointments: EmployeeAppointment[];
   orgUnits: OrgUnitSimple[];
   positionList: PositionSimple[];
+  familyItems: EmployeeFamily[];
+  military: EmployeeMilitary | null;
+  awards: EmployeeAward[];
+  legalRecords: EmployeeLegalRecord[];
+  works: EmployeeWork[];
 }
 
 export function EmployeeDetailTabs({
-  employee, profileId, canWrite,
+  employee, profileId, canWrite, canReadSensitive,
   educations, trainings, competencies, languages,
   employmentHistory, appointments, orgUnits, positionList,
+  familyItems, military, awards, legalRecords, works,
 }: Props) {
   return (
     <Tabs defaultValue="basic">
-      <TabsList className="mb-6 h-auto p-1 rounded-lg bg-muted/50 border border-border gap-0.5">
+      <TabsList className="mb-6 h-auto p-1 rounded-lg bg-muted/50 border border-border gap-0.5 flex-wrap">
         <TabsTrigger value="basic" className="rounded-md px-4 py-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm">
           Үндсэн мэдээлэл
         </TabsTrigger>
@@ -65,6 +80,17 @@ export function EmployeeDetailTabs({
         <TabsTrigger value="competency" className="rounded-md px-4 py-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm">
           Чадамж &amp; Хэл
         </TabsTrigger>
+        <TabsTrigger value="family" className="rounded-md px-4 py-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm">
+          Гэр бүл, садан
+        </TabsTrigger>
+        <TabsTrigger value="extra" className="rounded-md px-4 py-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm">
+          Бусад
+        </TabsTrigger>
+        {canReadSensitive && (
+          <TabsTrigger value="legal" className="rounded-md px-4 py-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm text-destructive data-[state=active]:text-destructive">
+            Хууль зүй
+          </TabsTrigger>
+        )}
       </TabsList>
 
       <TabsContent value="basic">
@@ -99,6 +125,34 @@ export function EmployeeDetailTabs({
           languages={languages}
         />
       </TabsContent>
+
+      <TabsContent value="family">
+        <FamilyTab
+          profileId={profileId}
+          canWrite={canWrite}
+          items={familyItems}
+        />
+      </TabsContent>
+
+      <TabsContent value="extra">
+        <ExtraTab
+          profileId={profileId}
+          canWrite={canWrite}
+          military={military}
+          awards={awards}
+          works={works}
+        />
+      </TabsContent>
+
+      {canReadSensitive && (
+        <TabsContent value="legal">
+          <LegalTab
+            profileId={profileId}
+            canWrite={canReadSensitive}
+            legalRecords={legalRecords}
+          />
+        </TabsContent>
+      )}
     </Tabs>
   );
 }

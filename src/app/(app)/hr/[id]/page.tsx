@@ -10,6 +10,9 @@ import {
   listEmploymentHistory, listAppointments,
   listOrgUnitsSimple, listPositionsSimple,
 } from "@/server/actions/employee-employment";
+import {
+  listFamily, getMilitary, listAwards, listLegalRecords, listWorks,
+} from "@/server/actions/employee-extra";
 import { guard, getMyPermissions } from "@/lib/rbac";
 import { StatusBadge } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
@@ -22,25 +25,34 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
   if (!employee) notFound();
 
   const profileId = employee.profileId;
+  const myPerms = await getMyPermissions();
+
+  const isStar             = myPerms.includes("*");
+  const canWrite           = isStar || myPerms.includes("hr:write");
+  const canReadSensitive   = isStar || myPerms.includes("hr:read-sensitive");
 
   const [
     educations, trainings, competencies, languages,
     employmentHistory, appointments,
     orgUnits, positionList,
-    myPerms,
+    familyItems, military, awards, works,
+    legalRecords,
   ] = await Promise.all([
-    profileId ? listEducation(profileId)          : Promise.resolve([]),
-    profileId ? listTrainings(profileId)           : Promise.resolve([]),
-    profileId ? listCompetencies(profileId)        : Promise.resolve([]),
-    profileId ? listLanguages(profileId)           : Promise.resolve([]),
-    profileId ? listEmploymentHistory(profileId)   : Promise.resolve([]),
-    profileId ? listAppointments(profileId)        : Promise.resolve([]),
-    profileId ? listOrgUnitsSimple(profileId)      : Promise.resolve([]),
-    profileId ? listPositionsSimple(profileId)     : Promise.resolve([]),
-    getMyPermissions(),
+    profileId ? listEducation(profileId)        : Promise.resolve([]),
+    profileId ? listTrainings(profileId)         : Promise.resolve([]),
+    profileId ? listCompetencies(profileId)      : Promise.resolve([]),
+    profileId ? listLanguages(profileId)         : Promise.resolve([]),
+    profileId ? listEmploymentHistory(profileId) : Promise.resolve([]),
+    profileId ? listAppointments(profileId)      : Promise.resolve([]),
+    profileId ? listOrgUnitsSimple(profileId)    : Promise.resolve([]),
+    profileId ? listPositionsSimple(profileId)   : Promise.resolve([]),
+    profileId ? listFamily(profileId)            : Promise.resolve([]),
+    profileId ? getMilitary(profileId)           : Promise.resolve(null),
+    profileId ? listAwards(profileId)            : Promise.resolve([]),
+    profileId ? listWorks(profileId)             : Promise.resolve([]),
+    // Sensitive: only fetch if the current user has the permission
+    profileId && canReadSensitive ? listLegalRecords(profileId) : Promise.resolve([]),
   ]);
-
-  const canWrite = myPerms.includes("*") || myPerms.includes("hr:write");
 
   const initials = `${employee.lastName.charAt(0)}${employee.firstName.charAt(0)}`.toUpperCase();
   const color    = getUserColor(employee.id);
@@ -109,6 +121,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
         employee={employee}
         profileId={profileId ?? ""}
         canWrite={canWrite && !!profileId}
+        canReadSensitive={canReadSensitive && !!profileId}
         educations={educations}
         trainings={trainings}
         competencies={competencies}
@@ -117,6 +130,11 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
         appointments={appointments}
         orgUnits={orgUnits}
         positionList={positionList}
+        familyItems={familyItems}
+        military={military}
+        awards={awards}
+        legalRecords={legalRecords}
+        works={works}
       />
     </div>
   );

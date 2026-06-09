@@ -6,3 +6,4 @@ export * from "./notifications";
 export * from "./employee-profiles";
 export * from "./employee-details";
 export * from "./employee-employment";
+export * from "./employee-extra";
