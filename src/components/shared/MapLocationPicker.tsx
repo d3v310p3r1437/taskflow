@@ -11,7 +11,7 @@ const MapLocationPickerClient = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-[280px] w-full animate-pulse rounded-lg border border-border bg-muted" />
+      <div className="h-[340px] w-full animate-pulse rounded-lg border border-border bg-muted" />
     ),
   }
 );

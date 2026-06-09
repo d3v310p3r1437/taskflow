@@ -56,7 +56,7 @@ export interface MapLocationPickerProps {
   onLngChange: (v: string) => void;
 }
 
-const UB_CENTER: [number, number] = [47.9, 106.9];
+const UB_CENTER: [number, number] = [47.9065, 106.9175]; // Сүхбаатар талбай
 
 export function MapLocationPickerClient({
   lat,
@@ -83,12 +83,12 @@ export function MapLocationPickerClient({
   return (
     <div className="space-y-3">
       {/* Map */}
-      <div className="relative overflow-hidden rounded-lg border border-border" style={{ height: 280 }}>
+      <div className="relative overflow-hidden rounded-lg border border-border" style={{ height: 340 }}>
         <MapContainer
           center={validCoords ? [latNum, lngNum] : UB_CENTER}
-          zoom={validCoords ? 13 : 5}
+          zoom={validCoords ? 14 : 11}
           style={{ height: "100%", width: "100%" }}
-          scrollWheelZoom={false}
+          scrollWheelZoom={true}
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
