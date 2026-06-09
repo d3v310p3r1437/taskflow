@@ -1,0 +1,205 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Eye, Pencil, Power } from "lucide-react";
+import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { getUnitColor, getUserColor } from "@/lib/utils/unit-colors";
+import { usePermissions } from "@/components/providers/permissions-provider";
+import { toggleEmployeeActive } from "@/server/actions/employees";
+
+type EmployeeRow = Record<string, unknown> & {
+  id: string;
+  lastName: string;
+  firstName: string;
+  registerNo: string | null;
+  email: string;
+  avatarUrl: string | null;
+  isActive: boolean;
+  profileStatus: string | null;
+  gender: string | null;
+  primaryUnitName: string | null;
+  positionName: string | null;
+};
+
+const GENDER_LABEL: Record<string, string> = { male: "Эрэгтэй", female: "Эмэгтэй" };
+const MARITAL_LABEL: Record<string, string> = { single: "Гэрлээгүй", married: "Гэрлэсэн", other: "Бусад" };
+
+export { GENDER_LABEL, MARITAL_LABEL };
+
+export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [toggleTarget, setToggleTarget] = useState<EmployeeRow | null>(null);
+
+  const perms = usePermissions();
+  const canWrite  = perms.includes("*") || perms.includes("hr:write");
+
+  function handleToggleConfirm() {
+    if (!toggleTarget) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      startTransition(async () => {
+        await toggleEmployeeActive(toggleTarget.id);
+        router.refresh();
+        resolve();
+      });
+    });
+  }
+
+  const columns: ColumnDef<EmployeeRow>[] = [
+    {
+      key: "avatarUrl",
+      header: "",
+      width: "48px",
+      render: (row) => {
+        const initials = `${row.lastName.charAt(0)}${row.firstName.charAt(0)}`.toUpperCase();
+        if (row.avatarUrl) {
+          return (
+            <div className="relative h-9 w-9 overflow-hidden rounded-full border border-border">
+              <Image src={row.avatarUrl} alt={initials} fill className="object-cover" unoptimized />
+            </div>
+          );
+        }
+        const color = row.primaryUnitName
+          ? getUnitColor(row.primaryUnitName)
+          : getUserColor(row.id);
+        return (
+          <div
+            className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold"
+            style={{ backgroundColor: color.bg, color: color.text, outline: `2px solid ${color.ring}`, outlineOffset: "1px" }}
+          >
+            {initials}
+          </div>
+        );
+      },
+    },
+    {
+      key: "lastName",
+      header: "Ажилтан",
+      sortable: true,
+      render: (row) => (
+        <div>
+          <p className="font-medium text-foreground">{row.lastName} {row.firstName}</p>
+          {row.positionName && (
+            <p className="text-xs text-muted-foreground mt-0.5">{row.positionName}</p>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "registerNo",
+      header: "Регистр",
+      render: (row) => (
+        <span className="font-mono text-sm text-muted-foreground">{row.registerNo ?? "—"}</span>
+      ),
+    },
+    {
+      key: "primaryUnitName",
+      header: "Нэгж",
+      render: (row) => (
+        <span className="text-sm text-foreground">{row.primaryUnitName ?? "—"}</span>
+      ),
+    },
+    {
+      key: "gender",
+      header: "Хүйс",
+      render: (row) => (
+        <span className="text-sm text-muted-foreground">
+          {row.gender ? GENDER_LABEL[row.gender] ?? "—" : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "profileStatus",
+      header: "Бүртгэлийн төлөв",
+      render: (row) => {
+        if (!row.profileStatus) {
+          return <StatusBadge variant="neutral" label="Профайлгүй" />;
+        }
+        return (
+          <StatusBadge
+            variant={row.profileStatus === "active" ? "success" : "neutral"}
+            label={row.profileStatus === "active" ? "Идэвхтэй" : "Архив"}
+            dot
+          />
+        );
+      },
+    },
+    {
+      key: "isActive",
+      header: "Хандалт",
+      render: (row) => (
+        <StatusBadge
+          variant={row.isActive ? "success" : "neutral"}
+          label={row.isActive ? "Нэвтрэх боломжтой" : "Хаалттай"}
+          dot
+        />
+      ),
+    },
+    {
+      key: "id",
+      header: "Үйлдэл",
+      width: "100px",
+      render: (row) => (
+        <div className="flex items-center gap-1">
+          <Link
+            href={`/hr/${row.id}`}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="Харах"
+          >
+            <Eye className="h-3.5 w-3.5" />
+          </Link>
+          {canWrite && (
+            <Link
+              href={`/hr/${row.id}/edit`}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Засах"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Link>
+          )}
+          {canWrite && (
+            <button
+              onClick={() => setToggleTarget(row)}
+              disabled={isPending}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+              title={row.isActive ? "Хандалт хаах" : "Хандалт нээх"}
+            >
+              <Power className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <DataTable
+        columns={columns}
+        data={data}
+        searchKey="lastName"
+        searchPlaceholder="Овог нэрээр хайх..."
+        rowKey="id"
+        emptyTitle="Ажилтан олдсонгүй"
+        emptyDescription="Шинэ ажилтан бүртгэнэ үү."
+      />
+
+      <ConfirmDialog
+        open={!!toggleTarget}
+        onOpenChange={(open) => !open && setToggleTarget(null)}
+        title={toggleTarget?.isActive ? "Хандалт хаах уу?" : "Хандалт нээх үү?"}
+        description={
+          toggleTarget?.isActive
+            ? `"${toggleTarget?.lastName} ${toggleTarget?.firstName}" ажилтаны системд нэвтрэх боломжийг хаана.`
+            : `"${toggleTarget?.lastName} ${toggleTarget?.firstName}" ажилтаны нэвтрэх боломжийг дахин нээнэ.`
+        }
+        onConfirm={handleToggleConfirm}
+        variant={toggleTarget?.isActive ? "destructive" : "default"}
+        confirmLabel={toggleTarget?.isActive ? "Хаах" : "Нээх"}
+      />
+    </>
+  );
+}

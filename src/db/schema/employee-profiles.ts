@@ -1,0 +1,37 @@
+import { pgTable, uuid, varchar, text, timestamp, date } from "drizzle-orm/pg-core";
+import { organizations } from "./organizations";
+import { users } from "./users";
+
+export const employeeProfiles = pgTable("employee_profiles", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  organizationId: uuid("organization_id")
+    .notNull()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+
+  citizenship:              varchar("citizenship", { length: 100 }),
+  clanName:                 varchar("clan_name", { length: 100 }),
+  gender:                   varchar("gender", { length: 10 }),
+  birthDate:                date("birth_date"),
+  ethnicity:                varchar("ethnicity", { length: 100 }),
+  birthProvince:            varchar("birth_province", { length: 100 }),
+  birthSum:                 varchar("birth_sum", { length: 100 }),
+  permanentAddress:         text("permanent_address"),
+  temporaryAddress:         text("temporary_address"),
+  phone2:                   varchar("phone_2", { length: 20 }),
+  emergencyContactName:     varchar("emergency_contact_name", { length: 100 }),
+  emergencyContactRelation: varchar("emergency_contact_relation", { length: 100 }),
+  emergencyContactPhone:    varchar("emergency_contact_phone", { length: 20 }),
+  maritalStatus:            varchar("marital_status", { length: 20 }),
+  socialInsuranceNo:        varchar("social_insurance_no", { length: 20 }),
+  profileStatus:            varchar("profile_status", { length: 20 }).notNull().default("active"),
+
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type EmployeeProfile    = typeof employeeProfiles.$inferSelect;
+export type NewEmployeeProfile = typeof employeeProfiles.$inferInsert;

@@ -1,0 +1,380 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useForm, FormProvider } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Info } from "lucide-react";
+import { FormField, FormActions, inputClass } from "@/components/shared";
+import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
+import { m } from "@/lib/validators/messages";
+import { createEmployee, updateEmployee } from "@/server/actions/employees";
+
+// ── Lightweight client schema (strings only, no transforms) ──
+const REGISTER_NO_REGEX = /^[А-ЯӨҮ]{2}[0-9]{8}$/;
+
+const uiSchema = z.object({
+  lastName:                 z.string().min(1, m.required),
+  firstName:                z.string().min(1, m.required),
+  registerNo:               z.string().min(1, m.required).regex(REGISTER_NO_REGEX, m.registerNo),
+  phone:                    z.string().optional(),
+  email:                    z.string().min(1, m.required).email(m.email),
+  initialPassword:          z.string().optional(),
+  citizenship:              z.string().optional(),
+  clanName:                 z.string().optional(),
+  gender:                   z.string().optional(),
+  birthDate:                z.string().optional(),
+  ethnicity:                z.string().optional(),
+  birthProvince:            z.string().optional(),
+  birthSum:                 z.string().optional(),
+  permanentAddress:         z.string().optional(),
+  temporaryAddress:         z.string().optional(),
+  phone2:                   z.string().optional(),
+  emergencyContactName:     z.string().optional(),
+  emergencyContactRelation: z.string().optional(),
+  emergencyContactPhone:    z.string().optional(),
+  maritalStatus:            z.string().optional(),
+  socialInsuranceNo:        z.string().optional(),
+  profileStatus:            z.string(),
+});
+type FormValues = z.infer<typeof uiSchema>;
+
+interface EmployeeData {
+  id: string;
+  lastName: string;
+  firstName: string;
+  registerNo: string | null;
+  phone: string | null;
+  email: string;
+  citizenship: string | null;
+  clanName: string | null;
+  gender: string | null;
+  birthDate: string | null;
+  ethnicity: string | null;
+  birthProvince: string | null;
+  birthSum: string | null;
+  permanentAddress: string | null;
+  temporaryAddress: string | null;
+  phone2: string | null;
+  emergencyContactName: string | null;
+  emergencyContactRelation: string | null;
+  emergencyContactPhone: string | null;
+  maritalStatus: string | null;
+  socialInsuranceNo: string | null;
+  profileStatus: string | null;
+}
+
+interface EmployeeFormProps {
+  employee?: EmployeeData;
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="border-b border-border pb-2 mb-4">
+      <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">{children}</h3>
+    </div>
+  );
+}
+
+export function EmployeeForm({ employee }: EmployeeFormProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const isEdit = !!employee;
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(uiSchema),
+    defaultValues: {
+      lastName:                 employee?.lastName          ?? "",
+      firstName:                employee?.firstName         ?? "",
+      registerNo:               employee?.registerNo        ?? "",
+      phone:                    employee?.phone             ?? "",
+      email:                    employee?.email             ?? "",
+      initialPassword:          "",
+      citizenship:              employee?.citizenship       ?? "",
+      clanName:                 employee?.clanName          ?? "",
+      gender:                   employee?.gender            ?? "",
+      birthDate:                employee?.birthDate         ?? "",
+      ethnicity:                employee?.ethnicity         ?? "",
+      birthProvince:            employee?.birthProvince     ?? "",
+      birthSum:                 employee?.birthSum          ?? "",
+      permanentAddress:         employee?.permanentAddress  ?? "",
+      temporaryAddress:         employee?.temporaryAddress  ?? "",
+      phone2:                   employee?.phone2            ?? "",
+      emergencyContactName:     employee?.emergencyContactName     ?? "",
+      emergencyContactRelation: employee?.emergencyContactRelation ?? "",
+      emergencyContactPhone:    employee?.emergencyContactPhone    ?? "",
+      maritalStatus:            employee?.maritalStatus     ?? "",
+      socialInsuranceNo:        employee?.socialInsuranceNo ?? "",
+      profileStatus:            employee?.profileStatus     ?? "active",
+    },
+  });
+
+  // Auto-fill gender + birthDate when register is fully entered
+  function handleRegisterChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const val = e.target.value.toUpperCase();
+    form.setValue("registerNo", val, { shouldValidate: false });
+    if (val.length === 10) {
+      const parsed = parseRegisterNo(val);
+      if (parsed) {
+        if (!form.getValues("gender")) {
+          form.setValue("gender", parsed.gender, { shouldDirty: true });
+        }
+        if (!form.getValues("birthDate")) {
+          form.setValue("birthDate", toDateInputValue(parsed.birthDate), { shouldDirty: true });
+        }
+      }
+    }
+  }
+
+  function onSubmit(values: FormValues) {
+    if (!isEdit && (!values.initialPassword || values.initialPassword.length < 8)) {
+      form.setError("initialPassword", { message: m.min(8) });
+      return;
+    }
+
+    setServerError(null);
+    const fd = new FormData();
+    const append = (k: string, v: string | undefined | null) => {
+      if (v !== undefined && v !== null) fd.append(k, v);
+    };
+
+    append("lastName",                 values.lastName);
+    append("firstName",                values.firstName);
+    append("registerNo",               values.registerNo);
+    append("phone",                    values.phone);
+    append("email",                    values.email);
+    append("citizenship",              values.citizenship);
+    append("clanName",                 values.clanName);
+    append("gender",                   values.gender);
+    append("birthDate",                values.birthDate);
+    append("ethnicity",                values.ethnicity);
+    append("birthProvince",            values.birthProvince);
+    append("birthSum",                 values.birthSum);
+    append("permanentAddress",         values.permanentAddress);
+    append("temporaryAddress",         values.temporaryAddress);
+    append("phone2",                   values.phone2);
+    append("emergencyContactName",     values.emergencyContactName);
+    append("emergencyContactRelation", values.emergencyContactRelation);
+    append("emergencyContactPhone",    values.emergencyContactPhone);
+    append("maritalStatus",            values.maritalStatus);
+    append("socialInsuranceNo",        values.socialInsuranceNo);
+    append("profileStatus",            values.profileStatus);
+    if (values.initialPassword) fd.append("initialPassword", values.initialPassword);
+
+    startTransition(async () => {
+      const result = isEdit
+        ? await updateEmployee(employee!.id, fd)
+        : await createEmployee(fd);
+
+      if (!result.ok) {
+        if (result.fieldErrors) {
+          for (const [field, message] of Object.entries(result.fieldErrors)) {
+            form.setError(field as keyof FormValues, { message });
+          }
+        }
+        setServerError(result.error);
+        return;
+      }
+      router.push("/hr");
+      router.refresh();
+    });
+  }
+
+  return (
+    <FormProvider {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="max-w-2xl space-y-8">
+
+        {/* ── 1. Үндсэн мэдээлэл ─────────────────────────────── */}
+        <section>
+          <SectionTitle>Үндсэн мэдээлэл</SectionTitle>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <FormField name="lastName" label="Овог (эцэг/эхийн нэр)" required>
+                <input id="lastName" {...form.register("lastName")} placeholder="Дорж" className={inputClass} />
+              </FormField>
+              <FormField name="firstName" label="Өөрийн нэр" required>
+                <input id="firstName" {...form.register("firstName")} placeholder="Болд" className={inputClass} />
+              </FormField>
+            </div>
+
+            <FormField
+              name="registerNo"
+              label="Регистрийн дугаар"
+              required
+              hint="Жишээ: УБ95123456 — оруулахад хүйс, төрсөн огноо автоматаар бөглөгдөнө"
+            >
+              <input
+                id="registerNo"
+                value={form.watch("registerNo")}
+                onChange={handleRegisterChange}
+                onBlur={() => form.trigger("registerNo")}
+                placeholder="УБ95123456"
+                maxLength={10}
+                className={`${inputClass} font-mono uppercase`}
+              />
+            </FormField>
+
+            <div className="grid grid-cols-2 gap-4">
+              <FormField name="email" label="И-мэйл хаяг" required>
+                <input id="email" type="email" {...form.register("email")} placeholder="example@mail.com" className={inputClass} />
+              </FormField>
+              <FormField name="phone" label="Утасны дугаар (үндсэн)">
+                <input id="phone" {...form.register("phone")} placeholder="99001234" className={inputClass} />
+              </FormField>
+            </div>
+
+            {!isEdit && (
+              <FormField name="initialPassword" label="Анхны нууц үг" required hint="Хэрэглэгч эхний нэвтрэлтэд солих хэрэгтэй.">
+                <input
+                  id="initialPassword"
+                  type="password"
+                  {...form.register("initialPassword")}
+                  placeholder="Хамгийн багадаа 8 тэмдэгт"
+                  className={inputClass}
+                />
+              </FormField>
+            )}
+            {isEdit && (
+              <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>Нууц үг энд засах боломжгүй. Хэрэглэгч өөрийн профайлаас солих боломжтой.</span>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* ── 2. Хувийн мэдээлэл ─────────────────────────────── */}
+        <section>
+          <SectionTitle>Хувийн мэдээлэл</SectionTitle>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <FormField name="clanName" label="Ургийн овог">
+                <input id="clanName" {...form.register("clanName")} placeholder="Боржигон" className={inputClass} />
+              </FormField>
+              <FormField name="citizenship" label="Иргэншил">
+                <input id="citizenship" {...form.register("citizenship")} placeholder="Монгол" className={inputClass} />
+              </FormField>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <FormField name="gender" label="Хүйс">
+                <select id="gender" {...form.register("gender")} className={inputClass}>
+                  <option value="">— Сонгох —</option>
+                  <option value="male">Эрэгтэй</option>
+                  <option value="female">Эмэгтэй</option>
+                </select>
+              </FormField>
+              <FormField name="birthDate" label="Төрсөн огноо">
+                <input id="birthDate" type="date" {...form.register("birthDate")} className={inputClass} />
+              </FormField>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <FormField name="ethnicity" label="Үндэс угсаа">
+                <input id="ethnicity" {...form.register("ethnicity")} placeholder="Халх" className={inputClass} />
+              </FormField>
+              <FormField name="maritalStatus" label="Гэрлэлтийн байдал">
+                <select id="maritalStatus" {...form.register("maritalStatus")} className={inputClass}>
+                  <option value="">— Сонгох —</option>
+                  <option value="single">Гэрлээгүй</option>
+                  <option value="married">Гэрлэсэн</option>
+                  <option value="other">Бусад</option>
+                </select>
+              </FormField>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <FormField name="socialInsuranceNo" label="НДД дугаар">
+                <input id="socialInsuranceNo" {...form.register("socialInsuranceNo")} className={inputClass} />
+              </FormField>
+              {isEdit && (
+                <FormField name="profileStatus" label="Бүртгэлийн төлөв">
+                  <select id="profileStatus" {...form.register("profileStatus")} className={inputClass}>
+                    <option value="active">Идэвхтэй</option>
+                    <option value="archive">Архив</option>
+                  </select>
+                </FormField>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* ── 3. Хаяг ────────────────────────────────────────── */}
+        <section>
+          <SectionTitle>Хаяг</SectionTitle>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <FormField name="birthProvince" label="Төрсөн аймаг/хот">
+                <input id="birthProvince" {...form.register("birthProvince")} placeholder="Улаанбаатар" className={inputClass} />
+              </FormField>
+              <FormField name="birthSum" label="Төрсөн сум/дүүрэг">
+                <input id="birthSum" {...form.register("birthSum")} placeholder="Сүхбаатар" className={inputClass} />
+              </FormField>
+            </div>
+            <FormField name="permanentAddress" label="Байнгын оршин суух хаяг">
+              <textarea
+                id="permanentAddress"
+                {...form.register("permanentAddress")}
+                rows={2}
+                placeholder="Аймаг, сум, гудамж, байр, тоот..."
+                className={`${inputClass} resize-none`}
+              />
+            </FormField>
+            <FormField name="temporaryAddress" label="Одоогийн оршин суух хаяг">
+              <textarea
+                id="temporaryAddress"
+                {...form.register("temporaryAddress")}
+                rows={2}
+                placeholder="Аймаг, сум, гудамж, байр, тоот..."
+                className={`${inputClass} resize-none`}
+              />
+            </FormField>
+          </div>
+        </section>
+
+        {/* ── 4. Яаралтай холбоо барих ───────────────────────── */}
+        <section>
+          <SectionTitle>Яаралтай холбоо барих</SectionTitle>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <FormField name="emergencyContactName" label="Холбоо барих хүний нэр">
+                <input id="emergencyContactName" {...form.register("emergencyContactName")} className={inputClass} />
+              </FormField>
+              <FormField name="emergencyContactRelation" label="Хамаарал">
+                <input id="emergencyContactRelation" {...form.register("emergencyContactRelation")} placeholder="Эхнэр, нөхөр, эцэг..." className={inputClass} />
+              </FormField>
+            </div>
+            <FormField name="emergencyContactPhone" label="Яаралтай холбооны утас">
+              <input id="emergencyContactPhone" {...form.register("emergencyContactPhone")} placeholder="99001234" className={inputClass} />
+            </FormField>
+          </div>
+        </section>
+
+        {/* ── 5. Нэмэлт утас ─────────────────────────────────── */}
+        <section>
+          <SectionTitle>Нэмэлт мэдээлэл</SectionTitle>
+          <div className="space-y-4">
+            <FormField name="phone2" label="Нэмэлт утасны дугаар">
+              <input id="phone2" {...form.register("phone2")} placeholder="88001234" className={inputClass} />
+            </FormField>
+          </div>
+        </section>
+
+        {serverError && (
+          <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {serverError}
+          </p>
+        )}
+
+        <FormActions
+          onCancel={() => router.push("/hr")}
+          submitLabel={isEdit ? "Хадгалах" : "Бүртгэх"}
+          isLoading={isPending}
+        />
+      </form>
+    </FormProvider>
+  );
+}

@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Briefcase,
   Shield,
+  UserRound,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -43,6 +44,12 @@ const navGroups: NavGroup[] = [
       { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,  permission: "positions:list" },
       { href: "/users",         label: "Хэрэглэгчид",    icon: Users,      permission: "users:list" },
       { href: "/roles",         label: "Дүрүүд",         icon: Shield,     permission: "roles:list" },
+    ],
+  },
+  {
+    label: "ХҮНИЙ НӨӨЦ",
+    items: [
+      { href: "/hr", label: "Ажилчид", icon: UserRound, permission: "hr:read" },
     ],
   },
 ];

@@ -17,6 +17,7 @@ async function seed() {
   await db.delete(schema.userRoles);
   await db.delete(schema.rolePermissions);
   await db.delete(schema.userOrgUnits);
+  await db.delete(schema.employeeProfiles);
   await db.delete(schema.users);
   await db.delete(schema.roles);
   await db.delete(schema.permissions);
@@ -75,6 +76,10 @@ async function seed() {
     { key: "roles:create",         description: "Дүр нэмэх" },
     { key: "roles:update",         description: "Дүр засах" },
     { key: "roles:delete",         description: "Дүр устгах" },
+    // HR
+    { key: "hr:read",              description: "Ажилчдын жагсаалт, дэлгэрэнгүй харах" },
+    { key: "hr:write",             description: "Ажилтан нэмэх, засах, архивлах" },
+    { key: "employee:read-own",    description: "Өөрийн ажилтаны бүртгэл харах" },
   ];
   const insertedPerms = await db
     .insert(schema.permissions)
@@ -113,10 +118,27 @@ async function seed() {
     "users:list", "users:create", "users:update", "users:toggle",
     "positions:list", "positions:create", "positions:update",
     "roles:list", "roles:create", "roles:update",
+    "hr:read", "hr:write",
   ];
   await db.insert(schema.rolePermissions).values(
     orgAdminKeys.map((key) => ({ roleId: orgAdminRole.id, permissionId: permMap[key] }))
   );
+
+  // HR staff role
+  const [hrRole] = await db
+    .insert(schema.roles)
+    .values({
+      organizationId: org.id,
+      name: "Хүний нөөцийн ажилтан",
+      description: "Хүний нөөцийн модулийн бүрэн эрх",
+      isSystem: false,
+    })
+    .returning();
+  await db.insert(schema.rolePermissions).values([
+    { roleId: hrRole.id, permissionId: permMap["hr:read"] },
+    { roleId: hrRole.id, permissionId: permMap["hr:write"] },
+    { roleId: hrRole.id, permissionId: permMap["employee:read-own"] },
+  ]);
   console.log("✅ Role permissions зааглагдлаа.");
 
   // ── 6. Admin хэрэглэгч ────────────────────────────────────

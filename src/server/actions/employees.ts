@@ -1,0 +1,435 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq, and } from "drizzle-orm";
+import { hashPassword } from "better-auth/crypto";
+import { db } from "@/db";
+import {
+  users,
+  accounts,
+  userOrgUnits,
+  orgUnits,
+  positions,
+  employeeProfiles,
+} from "@/db/schema";
+import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
+import { employeeCreateSchema, employeeUpdateSchema } from "@/lib/validators/employees";
+import { m } from "@/lib/validators/messages";
+import { zodFieldErrors } from "./types";
+import type { ActionResult } from "./types";
+
+// ── Read ─────────────────────────────────────────────────────
+
+export async function getEmployees() {
+  const session = await requirePermission("hr:read");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = superAdmin ? null : await getSessionOrgId();
+
+  const rows = await db
+    .select({
+      id:              users.id,
+      organizationId:  users.organizationId,
+      lastName:        users.lastName,
+      firstName:       users.firstName,
+      registerNo:      users.registerNo,
+      email:           users.email,
+      avatarUrl:       users.avatarUrl,
+      isActive:        users.isActive,
+      profileStatus:   employeeProfiles.profileStatus,
+      gender:          employeeProfiles.gender,
+      primaryUnitName: orgUnits.name,
+      positionName:    positions.name,
+    })
+    .from(users)
+    .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+    .leftJoin(
+      userOrgUnits,
+      and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true))
+    )
+    .leftJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
+    .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
+    .where(orgId ? eq(users.organizationId, orgId) : undefined)
+    .orderBy(users.lastName, users.firstName);
+
+  return rows;
+}
+
+export async function getEmployeeById(id: string) {
+  const session = await requirePermission("hr:read");
+  const superAdmin = await isSuperAdmin(session.user.id);
+
+  const [row] = await db
+    .select({
+      id:              users.id,
+      organizationId:  users.organizationId,
+      lastName:        users.lastName,
+      firstName:       users.firstName,
+      registerNo:      users.registerNo,
+      phone:           users.phone,
+      email:           users.email,
+      avatarUrl:       users.avatarUrl,
+      isActive:        users.isActive,
+      createdAt:       users.createdAt,
+      // profile fields
+      profileId:               employeeProfiles.id,
+      citizenship:             employeeProfiles.citizenship,
+      clanName:                employeeProfiles.clanName,
+      gender:                  employeeProfiles.gender,
+      birthDate:               employeeProfiles.birthDate,
+      ethnicity:               employeeProfiles.ethnicity,
+      birthProvince:           employeeProfiles.birthProvince,
+      birthSum:                employeeProfiles.birthSum,
+      permanentAddress:        employeeProfiles.permanentAddress,
+      temporaryAddress:        employeeProfiles.temporaryAddress,
+      phone2:                  employeeProfiles.phone2,
+      emergencyContactName:    employeeProfiles.emergencyContactName,
+      emergencyContactRelation:employeeProfiles.emergencyContactRelation,
+      emergencyContactPhone:   employeeProfiles.emergencyContactPhone,
+      maritalStatus:           employeeProfiles.maritalStatus,
+      socialInsuranceNo:       employeeProfiles.socialInsuranceNo,
+      profileStatus:           employeeProfiles.profileStatus,
+    })
+    .from(users)
+    .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+    .where(eq(users.id, id))
+    .limit(1);
+
+  if (!row) return null;
+  if (!superAdmin) {
+    const orgId = await getSessionOrgId();
+    if (row.organizationId !== orgId) return null;
+  }
+  return row;
+}
+
+// ── Create ───────────────────────────────────────────────────
+
+export async function createEmployee(
+  formData: FormData
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await requirePermission("hr:write");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    const orgId = superAdmin
+      ? ((formData.get("organizationId") as string) || (await getSessionOrgId()))
+      : await getSessionOrgId();
+
+    const raw = {
+      lastName:                 formData.get("lastName"),
+      firstName:                formData.get("firstName"),
+      registerNo:               ((formData.get("registerNo") as string) ?? "").toUpperCase(),
+      phone:                    formData.get("phone") || undefined,
+      email:                    formData.get("email"),
+      initialPassword:          formData.get("initialPassword"),
+      citizenship:              formData.get("citizenship") || undefined,
+      clanName:                 formData.get("clanName") || undefined,
+      gender:                   formData.get("gender") || undefined,
+      birthDate:                formData.get("birthDate") || undefined,
+      ethnicity:                formData.get("ethnicity") || undefined,
+      birthProvince:            formData.get("birthProvince") || undefined,
+      birthSum:                 formData.get("birthSum") || undefined,
+      permanentAddress:         formData.get("permanentAddress") || undefined,
+      temporaryAddress:         formData.get("temporaryAddress") || undefined,
+      phone2:                   formData.get("phone2") || undefined,
+      emergencyContactName:     formData.get("emergencyContactName") || undefined,
+      emergencyContactRelation: formData.get("emergencyContactRelation") || undefined,
+      emergencyContactPhone:    formData.get("emergencyContactPhone") || undefined,
+      maritalStatus:            formData.get("maritalStatus") || undefined,
+      socialInsuranceNo:        formData.get("socialInsuranceNo") || undefined,
+      profileStatus:            formData.get("profileStatus") || "active",
+    };
+
+    const parsed = employeeCreateSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.",
+        fieldErrors: zodFieldErrors(parsed.error.issues),
+      };
+    }
+
+    const d = parsed.data;
+
+    // Auto-derive birthDate / gender from register when not manually provided
+    const regParsed = parseRegisterNo(d.registerNo);
+    const birthDate = d.birthDate || (regParsed ? toDateInputValue(regParsed.birthDate) : null);
+    const gender    = d.gender    || regParsed?.gender || null;
+
+    // Email uniqueness (global — Better-Auth requires unique email)
+    const [emailExists] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, d.email))
+      .limit(1);
+    if (emailExists) {
+      return {
+        ok: false,
+        error: m.duplicate("И-мэйл хаяг"),
+        fieldErrors: { email: m.duplicate("И-мэйл хаяг") },
+      };
+    }
+
+    // Register uniqueness within org
+    const [regExists] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.organizationId, orgId), eq(users.registerNo, d.registerNo)))
+      .limit(1);
+    if (regExists) {
+      return {
+        ok: false,
+        error: m.duplicate("Регистрийн дугаар"),
+        fieldErrors: { registerNo: m.duplicate("Регистрийн дугаар") },
+      };
+    }
+
+    // Create user record
+    const [created] = await db
+      .insert(users)
+      .values({
+        organizationId: orgId,
+        lastName:       d.lastName,
+        firstName:      d.firstName,
+        registerNo:     d.registerNo,
+        phone:          d.phone || null,
+        email:          d.email,
+        name:           `${d.lastName} ${d.firstName}`,
+        emailVerified:  false,
+        isActive:       true,
+        mustChangePassword: true,
+      })
+      .returning({ id: users.id });
+
+    // Create Better-Auth credential account
+    const passwordHash = await hashPassword(d.initialPassword);
+    await db.insert(accounts).values({
+      id:          crypto.randomUUID(),
+      userId:      created.id,
+      accountId:   created.id,
+      providerId:  "credential",
+      password:    passwordHash,
+    });
+
+    // Create employee profile
+    await db.insert(employeeProfiles).values({
+      userId:                  created.id,
+      organizationId:          orgId,
+      citizenship:             d.citizenship || null,
+      clanName:                d.clanName || null,
+      gender,
+      birthDate,
+      ethnicity:               d.ethnicity || null,
+      birthProvince:           d.birthProvince || null,
+      birthSum:                d.birthSum || null,
+      permanentAddress:        d.permanentAddress || null,
+      temporaryAddress:        d.temporaryAddress || null,
+      phone2:                  d.phone2 || null,
+      emergencyContactName:    d.emergencyContactName || null,
+      emergencyContactRelation:d.emergencyContactRelation || null,
+      emergencyContactPhone:   d.emergencyContactPhone || null,
+      maritalStatus:           d.maritalStatus || null,
+      socialInsuranceNo:       d.socialInsuranceNo || null,
+      profileStatus:           d.profileStatus,
+    });
+
+    revalidatePath("/hr");
+    return { ok: true, data: { id: created.id } };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Update ───────────────────────────────────────────────────
+
+export async function updateEmployee(
+  id: string,
+  formData: FormData
+): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("hr:write");
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    const [current] = await db
+      .select({ organizationId: users.organizationId, registerNo: users.registerNo, email: users.email })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Ажилтан олдсонгүй." };
+
+    if (!superAdmin) {
+      const orgId = await getSessionOrgId();
+      if (current.organizationId !== orgId) {
+        return { ok: false, error: "Энэ ажилтаны мэдээллийг засах эрх байхгүй." };
+      }
+    }
+
+    const raw = {
+      lastName:                 formData.get("lastName"),
+      firstName:                formData.get("firstName"),
+      registerNo:               ((formData.get("registerNo") as string) ?? "").toUpperCase(),
+      phone:                    formData.get("phone") || undefined,
+      email:                    formData.get("email"),
+      citizenship:              formData.get("citizenship") || undefined,
+      clanName:                 formData.get("clanName") || undefined,
+      gender:                   formData.get("gender") || undefined,
+      birthDate:                formData.get("birthDate") || undefined,
+      ethnicity:                formData.get("ethnicity") || undefined,
+      birthProvince:            formData.get("birthProvince") || undefined,
+      birthSum:                 formData.get("birthSum") || undefined,
+      permanentAddress:         formData.get("permanentAddress") || undefined,
+      temporaryAddress:         formData.get("temporaryAddress") || undefined,
+      phone2:                   formData.get("phone2") || undefined,
+      emergencyContactName:     formData.get("emergencyContactName") || undefined,
+      emergencyContactRelation: formData.get("emergencyContactRelation") || undefined,
+      emergencyContactPhone:    formData.get("emergencyContactPhone") || undefined,
+      maritalStatus:            formData.get("maritalStatus") || undefined,
+      socialInsuranceNo:        formData.get("socialInsuranceNo") || undefined,
+      profileStatus:            formData.get("profileStatus") || "active",
+    };
+
+    const parsed = employeeUpdateSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.",
+        fieldErrors: zodFieldErrors(parsed.error.issues),
+      };
+    }
+
+    const d = parsed.data;
+
+    // Auto-derive birthDate / gender when not manually provided
+    const regParsed = parseRegisterNo(d.registerNo);
+    const birthDate = d.birthDate || (regParsed ? toDateInputValue(regParsed.birthDate) : null);
+    const gender    = d.gender    || regParsed?.gender || null;
+
+    // Email uniqueness (exclude self)
+    if (d.email !== current.email) {
+      const [taken] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, d.email))
+        .limit(1);
+      if (taken) {
+        return {
+          ok: false,
+          error: m.duplicate("И-мэйл хаяг"),
+          fieldErrors: { email: m.duplicate("И-мэйл хаяг") },
+        };
+      }
+    }
+
+    // Register uniqueness within org (exclude self)
+    if (d.registerNo !== current.registerNo) {
+      const [taken] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            eq(users.organizationId, current.organizationId),
+            eq(users.registerNo, d.registerNo)
+          )
+        )
+        .limit(1);
+      if (taken) {
+        return {
+          ok: false,
+          error: m.duplicate("Регистрийн дугаар"),
+          fieldErrors: { registerNo: m.duplicate("Регистрийн дугаар") },
+        };
+      }
+    }
+
+    // Update users table
+    await db
+      .update(users)
+      .set({
+        lastName:  d.lastName,
+        firstName: d.firstName,
+        registerNo:d.registerNo,
+        phone:     d.phone || null,
+        email:     d.email,
+        name:      `${d.lastName} ${d.firstName}`,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, id));
+
+    // Upsert employee_profiles
+    const profilePayload = {
+      userId:                  id,
+      organizationId:          current.organizationId,
+      citizenship:             d.citizenship || null,
+      clanName:                d.clanName || null,
+      gender,
+      birthDate,
+      ethnicity:               d.ethnicity || null,
+      birthProvince:           d.birthProvince || null,
+      birthSum:                d.birthSum || null,
+      permanentAddress:        d.permanentAddress || null,
+      temporaryAddress:        d.temporaryAddress || null,
+      phone2:                  d.phone2 || null,
+      emergencyContactName:    d.emergencyContactName || null,
+      emergencyContactRelation:d.emergencyContactRelation || null,
+      emergencyContactPhone:   d.emergencyContactPhone || null,
+      maritalStatus:           d.maritalStatus || null,
+      socialInsuranceNo:       d.socialInsuranceNo || null,
+      profileStatus:           d.profileStatus,
+      updatedAt:               new Date(),
+    };
+
+    const [existing] = await db
+      .select({ id: employeeProfiles.id })
+      .from(employeeProfiles)
+      .where(eq(employeeProfiles.userId, id))
+      .limit(1);
+
+    if (existing) {
+      await db
+        .update(employeeProfiles)
+        .set(profilePayload)
+        .where(eq(employeeProfiles.userId, id));
+    } else {
+      await db.insert(employeeProfiles).values(profilePayload);
+    }
+
+    revalidatePath("/hr");
+    revalidatePath(`/hr/${id}`);
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Toggle active ─────────────────────────────────────────────
+
+export async function toggleEmployeeActive(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("hr:write");
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    const [current] = await db
+      .select({ isActive: users.isActive, organizationId: users.organizationId })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Ажилтан олдсонгүй." };
+
+    if (!superAdmin) {
+      const orgId = await getSessionOrgId();
+      if (current.organizationId !== orgId) {
+        return { ok: false, error: "Энэ ажилтаны төлөвийг өөрчлөх эрх байхгүй." };
+      }
+    }
+
+    await db
+      .update(users)
+      .set({ isActive: !current.isActive, updatedAt: new Date() })
+      .where(eq(users.id, id));
+
+    revalidatePath("/hr");
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
