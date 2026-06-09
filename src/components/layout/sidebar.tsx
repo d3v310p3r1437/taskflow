@@ -13,13 +13,6 @@ import {
   ChevronRight,
   Briefcase,
   Shield,
-  ClipboardList,
-  CheckSquare,
-  FileBarChart2,
-  Award,
-  CalendarDays,
-  UserCheck,
-  ListChecks,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -40,33 +33,16 @@ const navGroups: NavGroup[] = [
   {
     items: [
       { href: "/dashboard", label: "Хяналтын самбар", icon: LayoutDashboard },
-      { href: "/my-work",   label: "Миний ажил",       icon: UserCheck },
     ],
   },
   {
     label: "УДИРДЛАГА",
     items: [
-      { href: "/organizations", label: "Байгууллагууд",   icon: Building2,     permission: "organizations:list" },
-      { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid,    permission: "units:list" },
-      { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,     permission: "positions:list" },
-      { href: "/users",         label: "Хэрэглэгчид",    icon: Users,         permission: "users:list" },
-      { href: "/roles",         label: "Дүрүүд",         icon: Shield,        permission: "roles:list" },
-    ],
-  },
-  {
-    label: "АЖИЛ",
-    items: [
-      { href: "/plans",    label: "Төлөвлөгөөнүүд",  icon: ClipboardList, permission: "plans:list" },
-      { href: "/tasks",    label: "Даалгаврууд",      icon: CheckSquare,   permission: "tasks:list" },
-      { href: "/meetings",      label: "Хурлууд",          icon: CalendarDays,  permission: "meetings:list" },
-      { href: "/meeting-tasks", label: "Хурлын үүрэг",    icon: ListChecks,    permission: "tasks:list" },
-    ],
-  },
-  {
-    label: "ҮНЭЛГЭЭ БА ТАЙЛАН",
-    items: [
-      { href: "/evaluations", label: "Нийлмэл үнэлгээ", icon: Award,        permission: "evaluations:list" },
-      { href: "/reports",     label: "Тайлан",           icon: FileBarChart2, permission: "reports:view" },
+      { href: "/organizations", label: "Байгууллагууд",   icon: Building2,  permission: "organizations:list" },
+      { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid, permission: "units:list" },
+      { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,  permission: "positions:list" },
+      { href: "/users",         label: "Хэрэглэгчид",    icon: Users,      permission: "users:list" },
+      { href: "/roles",         label: "Дүрүүд",         icon: Shield,     permission: "roles:list" },
     ],
   },
 ];
@@ -75,7 +51,6 @@ const settingsItem: NavItem = {
   href: "/settings",
   label: "Тохиргоо",
   icon: Settings,
-  permission: "evaluation-config:read",
 };
 
 interface SidebarProps {
@@ -111,8 +86,6 @@ export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
       </Link>
     );
   };
-
-  const settingsVisible = canSee(settingsItem);
 
   return (
     <aside
@@ -162,11 +135,9 @@ export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
       </nav>
 
       {/* Settings pinned at bottom */}
-      {settingsVisible && (
-        <div className="border-t border-border p-2">
-          {renderItem(settingsItem)}
-        </div>
-      )}
+      <div className="border-t border-border p-2">
+        {renderItem(settingsItem)}
+      </div>
 
       {/* Collapse toggle */}
       <button

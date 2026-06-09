@@ -17,15 +17,6 @@ async function seed() {
   await db.delete(schema.userRoles);
   await db.delete(schema.rolePermissions);
   await db.delete(schema.userOrgUnits);
-  await db.delete(schema.taskProgress);
-  await db.delete(schema.tasks);
-  await db.delete(schema.meetings);
-  await db.delete(schema.evaluations);
-  await db.delete(schema.fulfillments);
-  await db.delete(schema.planItems);
-  await db.delete(schema.plans);
-  await db.delete(schema.gradeScale);
-  await db.delete(schema.evaluationCriteria);
   await db.delete(schema.users);
   await db.delete(schema.roles);
   await db.delete(schema.permissions);
@@ -84,46 +75,6 @@ async function seed() {
     { key: "roles:create",         description: "Дүр нэмэх" },
     { key: "roles:update",         description: "Дүр засах" },
     { key: "roles:delete",         description: "Дүр устгах" },
-    // Plans
-    { key: "plans:list",           description: "Төлөвлөгөөний жагсаалт харах" },
-    { key: "plans:create",         description: "Төлөвлөгөө нэмэх" },
-    { key: "plans:update",         description: "Төлөвлөгөө засах" },
-    { key: "plans:status",         description: "Төлөвлөгөөний статус өөрчлөх" },
-    { key: "plans:reopen",         description: "Хаагдсан төлөвлөгөөг дахин нээх" },
-    { key: "plans:delete",         description: "Төлөвлөгөө устгах" },
-    // Plan items
-    { key: "plan-items:create",    description: "Зорилт нэмэх" },
-    { key: "plan-items:update",    description: "Зорилт засах" },
-    { key: "plan-items:delete",    description: "Зорилт устгах" },
-    // Tasks
-    { key: "tasks:list",           description: "Даалгаврын жагсаалт харах" },
-    { key: "tasks:create",         description: "Даалгавар нэмэх" },
-    { key: "tasks:update",         description: "Даалгавар засах" },
-    { key: "tasks:delete",         description: "Даалгавар цуцлах" },
-    { key: "tasks:progress",       description: "Бусдын даалгаврын явцыг тайлагнах" },
-    { key: "tasks:evaluate",       description: "Шуурхай үүргийн үнэлгээ өгөх" },
-    // Fulfillments
-    { key: "fulfillments:list",    description: "Биелэлтийн жагсаалт харах" },
-    { key: "fulfillments:create",  description: "Биелэлт бүртгэх" },
-    { key: "fulfillments:update",  description: "Биелэлт засах" },
-    { key: "fulfillments:submit",  description: "Биелэлт илгээх" },
-    { key: "fulfillments:approve", description: "Биелэлт баталгаажуулах/татгалзах" },
-    // Evaluations
-    { key: "evaluations:list",     description: "Үнэлгээний жагсаалт харах" },
-    { key: "evaluations:create",   description: "Үнэлгээ өгөх" },
-    { key: "evaluations:update",   description: "Үнэлгээ засах" },
-    { key: "evaluations:finalize", description: "Үнэлгээг дүгнэлт болгох/дахин нээх" },
-    // Evaluation config
-    { key: "evaluation-config:read",   description: "Үнэлгээний тохиргоо харах" },
-    { key: "evaluation-config:update", description: "Үнэлгээний тохиргоо засах" },
-    // Meetings
-    { key: "meetings:list",        description: "Хурлын жагсаалт харах" },
-    { key: "meetings:create",      description: "Хурал нэмэх / үүрэг хуваарилах" },
-    { key: "meetings:update",      description: "Хурлын мэдээлэл засах" },
-    { key: "meetings:delete",      description: "Хурал устгах" },
-    // Reports
-    { key: "reports:view",         description: "Тайлан харах" },
-    { key: "reports:export",       description: "Тайлан экспорт хийх" },
   ];
   const insertedPerms = await db
     .insert(schema.permissions)
@@ -162,15 +113,6 @@ async function seed() {
     "users:list", "users:create", "users:update", "users:toggle",
     "positions:list", "positions:create", "positions:update",
     "roles:list", "roles:create", "roles:update",
-    "plans:list", "plans:create", "plans:update", "plans:status", "plans:reopen", "plans:delete",
-    "plan-items:create", "plan-items:update", "plan-items:delete",
-    "tasks:list", "tasks:create", "tasks:update", "tasks:delete", "tasks:progress", "tasks:evaluate",
-    "fulfillments:list", "fulfillments:create", "fulfillments:update",
-    "fulfillments:submit", "fulfillments:approve",
-    "evaluations:list", "evaluations:create", "evaluations:update", "evaluations:finalize",
-    "evaluation-config:read", "evaluation-config:update",
-    "meetings:list", "meetings:create", "meetings:update", "meetings:delete",
-    "reports:view", "reports:export",
   ];
   await db.insert(schema.rolePermissions).values(
     orgAdminKeys.map((key) => ({ roleId: orgAdminRole.id, permissionId: permMap[key] }))
@@ -212,34 +154,7 @@ async function seed() {
   });
   console.log("✅ Super-admin роль зааглагдлаа.");
 
-  // ── 9. Evaluation config (criteria + grade scale) ────────
-  await db.insert(schema.evaluationCriteria).values([
-    {
-      organizationId: org.id,
-      key: "plan_fulfillment",
-      label: "Төлөвлөгөөний биелэлт",
-      weight: "70",
-      orderIndex: 0,
-    },
-    {
-      organizationId: org.id,
-      key: "director_tasks",
-      label: "Захирлын үүргийн биелэлт",
-      weight: "30",
-      orderIndex: 1,
-    },
-  ]);
-
-  await db.insert(schema.gradeScale).values([
-    { organizationId: org.id, grade: "A", minScore: "90", maxScore: "100", label: "Маш сайн",  orderIndex: 0 },
-    { organizationId: org.id, grade: "B", minScore: "80", maxScore: "89",  label: "Сайн",      orderIndex: 1 },
-    { organizationId: org.id, grade: "C", minScore: "70", maxScore: "79",  label: "Дунд",      orderIndex: 2 },
-    { organizationId: org.id, grade: "D", minScore: "60", maxScore: "69",  label: "Хангалттай", orderIndex: 3 },
-    { organizationId: org.id, grade: "F", minScore: "0",  maxScore: "59",  label: "Хангалтгүй", orderIndex: 4 },
-  ]);
-  console.log("✅ Анхдагч үнэлгээний тохиргоо үүслээ.");
-
-  // ── 10. Demo org units (hierarchical) ─────────────────────
+  // ── 9. Demo org units (hierarchical) ─────────────────────
   const [branch] = await db
     .insert(schema.orgUnits)
     .values({
