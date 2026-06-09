@@ -6,7 +6,7 @@ import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Info } from "lucide-react";
-import { FormField, FormActions, inputClass, LocationCombobox } from "@/components/shared";
+import { FormField, FormActions, inputClass, LocationCombobox, MapLocationPicker } from "@/components/shared";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { m } from "@/lib/validators/messages";
 import { createEmployee, updateEmployee } from "@/server/actions/employees";
@@ -30,6 +30,8 @@ const uiSchema = z.object({
   birthProvince:            z.string().optional(),
   birthSum:                 z.string().optional(),
   permanentAddress:         z.string().optional(),
+  permanentLat:             z.string().optional(),
+  permanentLng:             z.string().optional(),
   temporaryAddress:         z.string().optional(),
   phone2:                   z.string().optional(),
   emergencyContactName:     z.string().optional(),
@@ -56,6 +58,8 @@ interface EmployeeData {
   birthProvince: string | null;
   birthSum: string | null;
   permanentAddress: string | null;
+  permanentLat: number | null;
+  permanentLng: number | null;
   temporaryAddress: string | null;
   phone2: string | null;
   emergencyContactName: string | null;
@@ -121,6 +125,8 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
       birthProvince:            employee?.birthProvince     ?? "",
       birthSum:                 employee?.birthSum          ?? "",
       permanentAddress:         employee?.permanentAddress  ?? "",
+      permanentLat:             employee?.permanentLat != null ? String(employee.permanentLat) : "",
+      permanentLng:             employee?.permanentLng != null ? String(employee.permanentLng) : "",
       temporaryAddress:         employee?.temporaryAddress  ?? "",
       phone2:                   employee?.phone2            ?? "",
       emergencyContactName:     employee?.emergencyContactName     ?? "",
@@ -174,6 +180,8 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
     append("birthProvince",            values.birthProvince);
     append("birthSum",                 values.birthSum);
     append("permanentAddress",         values.permanentAddress);
+    append("permanentLat",             values.permanentLat);
+    append("permanentLng",             values.permanentLng);
     append("temporaryAddress",         values.temporaryAddress);
     append("phone2",                   values.phone2);
     append("emergencyContactName",     values.emergencyContactName);
@@ -355,6 +363,20 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
                 className={`${inputClass} resize-none`}
               />
             </FormField>
+
+            {/* Map coordinate picker */}
+            <div>
+              <p className="mb-2 text-sm font-medium text-foreground">
+                Байршлын координат
+                <span className="ml-1.5 text-xs font-normal text-muted-foreground">(заавал биш)</span>
+              </p>
+              <MapLocationPicker
+                lat={form.watch("permanentLat") ?? ""}
+                lng={form.watch("permanentLng") ?? ""}
+                onLatChange={(v) => form.setValue("permanentLat", v, { shouldDirty: true })}
+                onLngChange={(v) => form.setValue("permanentLng", v, { shouldDirty: true })}
+              />
+            </div>
             <FormField name="temporaryAddress" label="Одоогийн оршин суух хаяг">
               <textarea
                 id="temporaryAddress"

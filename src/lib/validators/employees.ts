@@ -34,6 +34,14 @@ export const employeeProfileSchema = z.object({
   birthProvince:            optStr(100),
   birthSum:                 optStr(100),
   permanentAddress:         z.string().optional().or(z.literal("")),
+  permanentLat:             z.preprocess(
+    (v) => (v === "" || v == null) ? undefined : Number(v),
+    z.number().min(-90).max(90).optional()
+  ),
+  permanentLng:             z.preprocess(
+    (v) => (v === "" || v == null) ? undefined : Number(v),
+    z.number().min(-180).max(180).optional()
+  ),
   temporaryAddress:         z.string().optional().or(z.literal("")),
   phone2:                   optStr(20),
   emergencyContactName:     optStr(100),

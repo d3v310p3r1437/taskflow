@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, date, doublePrecision } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
 
@@ -20,6 +20,8 @@ export const employeeProfiles = pgTable("employee_profiles", {
   birthProvince:            varchar("birth_province", { length: 100 }),
   birthSum:                 varchar("birth_sum", { length: 100 }),
   permanentAddress:         text("permanent_address"),
+  permanentLat:             doublePrecision("permanent_lat"),
+  permanentLng:             doublePrecision("permanent_lng"),
   temporaryAddress:         text("temporary_address"),
   phone2:                   varchar("phone_2", { length: 20 }),
   emergencyContactName:     varchar("emergency_contact_name", { length: 100 }),

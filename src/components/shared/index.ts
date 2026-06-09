@@ -14,3 +14,5 @@ export type { StatusVariant } from "./StatusBadge";
 export { FormField, FormError, FormLabel, inputClass } from "./form/FormField";
 export { FormActions } from "./form/FormActions";
 export { LocationCombobox } from "./LocationCombobox";
+export { MapLocationPicker } from "./MapLocationPicker";
+export type { MapLocationPickerProps } from "./MapLocationPicker";
