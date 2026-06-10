@@ -1,0 +1,138 @@
+import Image from "next/image";
+import { User } from "lucide-react";
+import { getMyFullEmployeeData } from "@/server/actions/my-profile";
+import { getUserColor } from "@/lib/utils/unit-colors";
+import { StatusBadge } from "@/components/shared";
+import { EmployeeDetailTabs } from "@/app/(app)/hr/[id]/_components/EmployeeDetailTabs";
+
+export default async function MyProfilePage() {
+  const data = await getMyFullEmployeeData();
+
+  if (!data) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-center">
+        <User className="h-12 w-12 text-muted-foreground mb-4" />
+        <p className="text-lg font-medium text-foreground">Нэвтэрсэн хэрэглэгч олдсонгүй</p>
+      </div>
+    );
+  }
+
+  const { employee } = data;
+  const initials = `${employee.lastName?.charAt(0) ?? ""}${employee.firstName?.charAt(0) ?? ""}`.toUpperCase();
+  const color = getUserColor(employee.id);
+  const photo = employee.profilePhotoUrl ?? employee.avatarUrl;
+
+  if (data.noProfile) {
+    return (
+      <div className="space-y-6 max-w-2xl">
+        {/* Hero */}
+        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+          <div className="flex items-center gap-5">
+            {photo ? (
+              <div className="relative h-16 w-16 overflow-hidden rounded-full border border-border">
+                <Image src={photo} alt={initials} fill className="object-cover" unoptimized />
+              </div>
+            ) : (
+              <div
+                className="flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold"
+                style={{ backgroundColor: color.bg, color: color.text, outline: `2px solid ${color.ring}`, outlineOffset: "2px" }}
+              >
+                {initials}
+              </div>
+            )}
+            <div>
+              <h1 className="text-xl font-semibold text-foreground">
+                {employee.lastName} {employee.firstName}
+              </h1>
+              <p className="mt-0.5 font-mono text-sm text-muted-foreground">{employee.registerNo ?? "—"}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-10 text-center">
+          <User className="mx-auto h-10 w-10 text-muted-foreground mb-3" />
+          <p className="text-base font-medium text-foreground">Таны хувийн хэрэг бүртгэгдээгүй байна</p>
+          <p className="mt-1 text-sm text-muted-foreground">HR ажилтантай холбогдож хувийн хэрэгээ бүрдүүлнэ үү.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const {
+    profileId,
+    educations,
+    trainings,
+    competencies,
+    languages,
+    employmentHistory,
+    appointments,
+    familyItems,
+    military,
+    awards,
+    legalRecords,
+    works,
+  } = data;
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      {/* Hero card */}
+      <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+        <div className="flex items-center gap-5">
+          {photo ? (
+            <div className="relative h-16 w-16 overflow-hidden rounded-full border border-border">
+              <Image src={photo} alt={initials} fill className="object-cover" unoptimized />
+            </div>
+          ) : (
+            <div
+              className="flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold"
+              style={{ backgroundColor: color.bg, color: color.text, outline: `2px solid ${color.ring}`, outlineOffset: "2px" }}
+            >
+              {initials}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-semibold text-foreground">
+              {employee.lastName} {employee.firstName}
+            </h1>
+            <p className="mt-0.5 font-mono text-sm text-muted-foreground">{employee.registerNo ?? "—"}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <StatusBadge
+                variant={employee.isActive ? "success" : "neutral"}
+                label={employee.isActive ? "Нэвтрэх боломжтой" : "Хандалт хаалттай"}
+                dot
+              />
+              {employee.profileStatus && (
+                <StatusBadge
+                  variant={employee.profileStatus === "active" ? "success" : "neutral"}
+                  label={employee.profileStatus === "active" ? "Идэвхтэй бүртгэл" : "Архив"}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs — бүгд read-only, хууль зүй харагдана */}
+      <EmployeeDetailTabs
+        employee={employee}
+        profileId={profileId}
+        canWrite={false}
+        canReadSensitive={true}
+        canWriteSensitive={false}
+        educations={educations}
+        trainings={trainings}
+        competencies={competencies}
+        languages={languages}
+        employmentHistory={employmentHistory}
+        appointments={appointments}
+        orgUnits={[]}
+        positionList={[]}
+        familyItems={familyItems}
+        military={military}
+        awards={awards}
+        legalRecords={legalRecords}
+        works={works}
+      />
+    </div>
+  );
+}

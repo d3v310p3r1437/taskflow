@@ -14,6 +14,7 @@ import {
   Briefcase,
   Shield,
   UserRound,
+  CircleUser,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -49,7 +50,8 @@ const navGroups: NavGroup[] = [
   {
     label: "ХҮНИЙ НӨӨЦ",
     items: [
-      { href: "/hr", label: "Ажилчид", icon: UserRound, permission: "hr:read" },
+      { href: "/hr",         label: "Ажилчид",      icon: UserRound,   permission: "hr:read" },
+      { href: "/my-profile", label: "Миний профайл", icon: CircleUser },
     ],
   },
 ];

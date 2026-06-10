@@ -37,6 +37,7 @@ export const employmentHistorySchema = z.object({
   reason:           optStr(1000),
   isCurrent:        z.boolean().default(false),
   isInternal:       z.boolean().default(false),
+  orderFileUrl:     optStr(500),
 });
 
 export type EmploymentHistoryInput = z.output<typeof employmentHistorySchema>;
@@ -51,6 +52,7 @@ export const appointmentSchema = z.object({
   rankOrTitle:        optStr(200),
   appointedDate:      reqDate,
   orderNo:            optStr(100),
+  orderFileUrl:       optStr(500),
   endDate:            optDate,
   isCurrent:          z.boolean().default(false),
 });

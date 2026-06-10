@@ -45,6 +45,7 @@ interface Props {
   profileId: string;
   canWrite: boolean;
   canReadSensitive: boolean;
+  canWriteSensitive?: boolean;
   educations: EmployeeEducation[];
   trainings: EmployeeTraining[];
   competencies: CompetencyEntry[];
@@ -61,11 +62,12 @@ interface Props {
 }
 
 export function EmployeeDetailTabs({
-  employee, profileId, canWrite, canReadSensitive,
+  employee, profileId, canWrite, canReadSensitive, canWriteSensitive,
   educations, trainings, competencies, languages,
   employmentHistory, appointments, orgUnits, positionList,
   familyItems, military, awards, legalRecords, works,
 }: Props) {
+  const legalCanWrite = canWriteSensitive ?? canReadSensitive;
   return (
     <Tabs defaultValue="basic">
       <TabsList className="mb-6 h-auto p-1 rounded-lg bg-muted/50 border border-border gap-0.5 flex-wrap">
@@ -149,7 +151,7 @@ export function EmployeeDetailTabs({
         <TabsContent value="legal">
           <LegalTab
             profileId={profileId}
-            canWrite={canReadSensitive}
+            canWrite={legalCanWrite}
             legalRecords={legalRecords}
           />
         </TabsContent>

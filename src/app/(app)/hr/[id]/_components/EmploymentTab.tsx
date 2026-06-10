@@ -19,7 +19,7 @@ import {
   SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { ConfirmDialog } from "@/components/shared";
+import { ConfirmDialog, FileAttachment } from "@/components/shared";
 import {
   upsertEmploymentHistory, deleteEmploymentHistory,
   upsertAppointment, deleteAppointment,
@@ -94,6 +94,7 @@ type HistFields = {
   endOrderNo: string;
   reason: string;
   isInternal: boolean;
+  orderFileUrl: string;
 };
 
 const emptyHist = (): HistFields => ({
@@ -102,6 +103,7 @@ const emptyHist = (): HistFields => ({
   startDate: "", startOrderNo: "",
   endDate: "", endOrderNo: "",
   reason: "", isInternal: true,
+  orderFileUrl: "",
 });
 
 function HistoryDialog({
@@ -129,6 +131,7 @@ function HistoryDialog({
           endOrderNo: initial.endOrderNo ?? "",
           reason: initial.reason ?? "",
           isInternal: initial.isInternal,
+          orderFileUrl: initial.orderFileUrl ?? "",
         }
       : emptyHist(),
   );
@@ -153,6 +156,7 @@ function HistoryDialog({
       endOrderNo: initial.endOrderNo ?? "",
       reason: initial.reason ?? "",
       isInternal: initial.isInternal,
+      orderFileUrl: initial.orderFileUrl ?? "",
     } : emptyHist());
     setErrors({});
     onClose();
@@ -329,6 +333,17 @@ function HistoryDialog({
             />
           </div>
 
+          {/* Тушаалын файл */}
+          <div className="space-y-1.5">
+            <Label>Тушаалын файл</Label>
+            <FileAttachment
+              value={fields.orderFileUrl || null}
+              onChange={url => set("orderFileUrl", url ?? "")}
+              folder="hr-docs"
+              label="Тушаал хавсаргах"
+            />
+          </div>
+
           {/* Checkboxes */}
           <div className="flex items-center gap-2">
             <Checkbox
@@ -366,6 +381,7 @@ type AptFields = {
   rankOrTitle: string;
   appointedDate: string;
   orderNo: string;
+  orderFileUrl: string;
   endDate: string;
 };
 
@@ -373,7 +389,7 @@ const emptyApt = (): AptFields => ({
   appointmentSubtype: "",
   orgUnitId: "", positionId: "",
   rankOrTitle: "", appointedDate: "", orderNo: "",
-  endDate: "",
+  orderFileUrl: "", endDate: "",
 });
 
 function AppointmentDialog({
@@ -398,6 +414,7 @@ function AppointmentDialog({
           rankOrTitle: initial.rankOrTitle ?? "",
           appointedDate: initial.appointedDate ?? "",
           orderNo: initial.orderNo ?? "",
+          orderFileUrl: initial.orderFileUrl ?? "",
           endDate: initial.endDate ?? "",
         }
       : emptyApt(),
@@ -417,6 +434,7 @@ function AppointmentDialog({
       positionId: initial.positionId ?? "",
       rankOrTitle: initial.rankOrTitle ?? "",
       appointedDate: initial.appointedDate ?? "",
+      orderFileUrl: initial.orderFileUrl ?? "",
       orderNo: initial.orderNo ?? "",
       endDate: initial.endDate ?? "",
     } : emptyApt());
@@ -552,6 +570,17 @@ function AppointmentDialog({
                 onChange={e => set("endDate", e.target.value)}
               />
             </div>
+          </div>
+
+          {/* Тушаалын файл */}
+          <div className="space-y-1.5">
+            <Label>Тушаалын файл</Label>
+            <FileAttachment
+              value={fields.orderFileUrl || null}
+              onChange={url => set("orderFileUrl", url ?? "")}
+              folder="hr-docs"
+              label="Тушаал хавсаргах"
+            />
           </div>
         </div>
 

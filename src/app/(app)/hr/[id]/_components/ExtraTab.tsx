@@ -15,7 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ConfirmDialog } from "@/components/shared";
+import { ConfirmDialog, FileAttachment } from "@/components/shared";
 import {
   upsertMilitary,
   upsertAward, deleteAward,
@@ -160,8 +160,8 @@ function MilitarySection({
 
 // ── Awards section ────────────────────────────────────────────
 
-type AwardForm = { id?: string; awardType: string; awardName: string; orderNo: string; awardedDate: string };
-const AWARD_EMPTY: AwardForm = { awardType: "tor", awardName: "", orderNo: "", awardedDate: "" };
+type AwardForm = { id?: string; awardType: string; awardName: string; orderNo: string; awardedDate: string; awardFileUrl: string };
+const AWARD_EMPTY: AwardForm = { awardType: "tor", awardName: "", orderNo: "", awardedDate: "", awardFileUrl: "" };
 
 const AWARD_COLORS: Record<string, string> = {
   tor:         "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
@@ -180,7 +180,7 @@ function AwardsSection({
 
   const openAdd  = () => { setForm(AWARD_EMPTY); setOpen(true); };
   const openEdit = (a: EmployeeAward) => {
-    setForm({ id: a.id, awardType: a.awardType, awardName: a.awardName, orderNo: a.orderNo ?? "", awardedDate: a.awardedDate ?? "" });
+    setForm({ id: a.id, awardType: a.awardType, awardName: a.awardName, orderNo: a.orderNo ?? "", awardedDate: a.awardedDate ?? "", awardFileUrl: a.awardFileUrl ?? "" });
     setOpen(true);
   };
 
@@ -233,6 +233,9 @@ function AwardsSection({
                   {a.orderNo     && <span>Тушаал: {a.orderNo}</span>}
                   {a.awardedDate && <span>Огноо: {a.awardedDate}</span>}
                 </div>
+                {a.awardFileUrl && (
+                  <FileAttachment value={a.awardFileUrl} onChange={() => {}} folder="hr-docs" canEdit={false} />
+                )}
               </div>
               {canWrite && (
                 <div className="flex shrink-0 gap-1">
@@ -281,6 +284,15 @@ function AwardsSection({
                 <Label>Шагнасан огноо</Label>
                 <Input type="date" value={form.awardedDate} onChange={e => setForm(f => ({ ...f, awardedDate: e.target.value }))} />
               </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Шагналын баримт</Label>
+              <FileAttachment
+                value={form.awardFileUrl || null}
+                onChange={url => setForm(f => ({ ...f, awardFileUrl: url ?? "" }))}
+                folder="hr-docs"
+                label="Баримт хавсаргах"
+              />
             </div>
           </div>
           <DialogFooter>

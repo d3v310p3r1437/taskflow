@@ -48,11 +48,12 @@ export type MilitaryFormValues = z.output<typeof militarySchema>;
 
 // ── Award ─────────────────────────────────────────────────────
 export const awardSchema = z.object({
-  id:          z.string().uuid().optional(),
-  awardType:   z.enum(AWARD_TYPES, { error: m.required }),
-  awardName:   z.string().min(1, m.required).max(300, m.max(300)),
-  orderNo:     optStr(100),
-  awardedDate: optDate,
+  id:           z.string().uuid().optional(),
+  awardType:    z.enum(AWARD_TYPES, { error: m.required }),
+  awardName:    z.string().min(1, m.required).max(300, m.max(300)),
+  orderNo:      optStr(100),
+  awardedDate:  optDate,
+  awardFileUrl: optStr(500),
 });
 export type AwardFormValues = z.output<typeof awardSchema>;
 

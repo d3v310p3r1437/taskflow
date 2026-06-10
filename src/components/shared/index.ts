@@ -16,3 +16,4 @@ export { FormActions } from "./form/FormActions";
 export { LocationCombobox } from "./LocationCombobox";
 export { MapLocationPicker } from "./MapLocationPicker";
 export type { MapLocationPickerProps } from "./MapLocationPicker";
+export { FileAttachment } from "./FileAttachment";

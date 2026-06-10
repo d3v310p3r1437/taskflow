@@ -18,6 +18,7 @@ import { StatusBadge } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { getUserColor } from "@/lib/utils/unit-colors";
 import { EmployeeDetailTabs } from "./_components/EmployeeDetailTabs";
+import { PhotoUploadButton } from "./_components/PhotoUploadButton";
 
 export default async function EmployeeDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -82,16 +83,19 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
       {/* Hero card */}
       <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
         <div className="flex items-center gap-5">
-          {employee.avatarUrl ? (
-            <div className="relative h-16 w-16 overflow-hidden rounded-full border border-border">
-              <Image src={employee.avatarUrl} alt={initials} fill className="object-cover" unoptimized />
+          {/* Цээж зураг: profilePhotoUrl эхлээд, дараа avatarUrl, эцэст инициал */}
+          {(employee.profilePhotoUrl ?? employee.avatarUrl) ? (
+            <div className={`relative h-16 w-16 overflow-hidden rounded-full border border-border${canWrite && profileId ? " group cursor-pointer" : ""}`}>
+              <Image src={(employee.profilePhotoUrl ?? employee.avatarUrl)!} alt={initials} fill className="object-cover" unoptimized />
+              {canWrite && profileId && <PhotoUploadButton profileId={profileId} />}
             </div>
           ) : (
             <div
-              className="flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold"
+              className={`relative flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold${canWrite && profileId ? " group cursor-pointer" : ""}`}
               style={{ backgroundColor: color.bg, color: color.text, outline: `2px solid ${color.ring}`, outlineOffset: "2px" }}
             >
               {initials}
+              {canWrite && profileId && <PhotoUploadButton profileId={profileId} />}
             </div>
           )}
           <div className="min-w-0 flex-1">

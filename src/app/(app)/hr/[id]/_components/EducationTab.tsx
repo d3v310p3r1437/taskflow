@@ -14,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ConfirmDialog } from "@/components/shared";
+import { ConfirmDialog, FileAttachment } from "@/components/shared";
 import {
   upsertEducation, deleteEducation, upsertTraining, deleteTraining,
 } from "@/server/actions/employee-details";
@@ -44,12 +44,14 @@ type EduFields = {
   hasScholarship: boolean;
   scholarshipType: string;
   thesisTopic: string;
+  diplomaFileUrl: string;
 };
 
 const emptyEdu = (): EduFields => ({
   level: "", country: "", schoolName: "", major: "",
   enrolledYear: "", graduatedYear: "", diplomaNo: "",
   hasScholarship: false, scholarshipType: "", thesisTopic: "",
+  diplomaFileUrl: "",
 });
 
 function EducationDialog({
@@ -76,6 +78,7 @@ function EducationDialog({
           hasScholarship: initial.hasScholarship,
           scholarshipType: initial.scholarshipType ?? "",
           thesisTopic: initial.thesisTopic ?? "",
+          diplomaFileUrl: initial.diplomaFileUrl ?? "",
         }
       : emptyEdu()
   );
@@ -98,6 +101,7 @@ function EducationDialog({
       fd.append("hasScholarship", fields.hasScholarship ? "true" : "false");
       fd.append("scholarshipType", fields.scholarshipType);
       fd.append("thesisTopic", fields.thesisTopic);
+      if (fields.diplomaFileUrl) fd.append("diplomaFileUrl", fields.diplomaFileUrl);
 
       const result = await upsertEducation(profileId, fd);
       if (!result.ok) {
@@ -184,6 +188,16 @@ function EducationDialog({
             <Label>Дипломын ажлын сэдэв</Label>
             <Input value={fields.thesisTopic} onChange={e => set("thesisTopic", e.target.value)} placeholder="Бакалавр/магистр/докторын ажлын сэдэв" />
           </div>
+
+          <div className="space-y-1.5">
+            <Label>Дипломын файл</Label>
+            <FileAttachment
+              value={fields.diplomaFileUrl || null}
+              onChange={url => set("diplomaFileUrl", url ?? "")}
+              folder="hr-docs"
+              label="Диплом хавсаргах"
+            />
+          </div>
         </div>
 
         <DialogFooter className="gap-2 pt-2">
@@ -209,11 +223,13 @@ type TrainFields = {
   certificateNo: string;
   hasScholarship: boolean;
   scholarshipType: string;
+  certificateFileUrl: string;
 };
 
 const emptyTrain = (): TrainFields => ({
   trainingName: "", institution: "", year: "", duration: "",
   certificateNo: "", hasScholarship: false, scholarshipType: "",
+  certificateFileUrl: "",
 });
 
 function TrainingDialog({
@@ -237,6 +253,7 @@ function TrainingDialog({
           certificateNo: initial.certificateNo ?? "",
           hasScholarship: initial.hasScholarship,
           scholarshipType: initial.scholarshipType ?? "",
+          certificateFileUrl: initial.certificateFileUrl ?? "",
         }
       : emptyTrain()
   );
@@ -256,6 +273,7 @@ function TrainingDialog({
       fd.append("certificateNo", fields.certificateNo);
       fd.append("hasScholarship", fields.hasScholarship ? "true" : "false");
       fd.append("scholarshipType", fields.scholarshipType);
+      if (fields.certificateFileUrl) fd.append("certificateFileUrl", fields.certificateFileUrl);
 
       const result = await upsertTraining(profileId, fd);
       if (!result.ok) {
@@ -320,6 +338,16 @@ function TrainingDialog({
               <Input value={fields.scholarshipType} onChange={e => set("scholarshipType", e.target.value)} />
             </div>
           )}
+
+          <div className="space-y-1.5">
+            <Label>Гэрчилгээний файл</Label>
+            <FileAttachment
+              value={fields.certificateFileUrl || null}
+              onChange={url => set("certificateFileUrl", url ?? "")}
+              folder="hr-docs"
+              label="Гэрчилгээ хавсаргах"
+            />
+          </div>
         </div>
 
         <DialogFooter className="gap-2 pt-2">
@@ -428,6 +456,9 @@ export function EducationTab({ profileId, canWrite, educations, trainings }: Pro
                   {edu.thesisTopic && (
                     <p className="text-xs text-muted-foreground italic">{edu.thesisTopic}</p>
                   )}
+                  {edu.diplomaFileUrl && (
+                    <FileAttachment value={edu.diplomaFileUrl} onChange={() => {}} folder="hr-docs" canEdit={false} />
+                  )}
                 </div>
                 {canWrite && (
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-3 shrink-0">
@@ -486,6 +517,9 @@ export function EducationTab({ profileId, canWrite, educations, trainings }: Pro
                       <span className="text-[hsl(32_95%_44%)]">Тэтгэлэгтэй</span>
                     )}
                   </div>
+                  {tr.certificateFileUrl && (
+                    <FileAttachment value={tr.certificateFileUrl} onChange={() => {}} folder="hr-docs" canEdit={false} />
+                  )}
                 </div>
                 {canWrite && (
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-3 shrink-0">

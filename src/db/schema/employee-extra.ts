@@ -119,11 +119,12 @@ export const employeeAwards = pgTable("employee_awards", {
   employeeId:     uuid("employee_id").notNull().references(() => employeeProfiles.id, { onDelete: "cascade" }),
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
 
-  awardType:   varchar("award_type",  { length: 30 }).notNull(),
-  awardName:   varchar("award_name",  { length: 300 }).notNull(),
-  orderNo:     varchar("order_no",    { length: 100 }),
-  awardedDate: date("awarded_date"),
-  orderIndex:  integer("order_index").notNull().default(0),
+  awardType:    varchar("award_type",    { length: 30 }).notNull(),
+  awardName:    varchar("award_name",    { length: 300 }).notNull(),
+  orderNo:      varchar("order_no",      { length: 100 }),
+  awardedDate:  date("awarded_date"),
+  awardFileUrl: text("award_file_url"),
+  orderIndex:   integer("order_index").notNull().default(0),
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

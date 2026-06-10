@@ -30,6 +30,7 @@ export const employeeProfiles = pgTable("employee_profiles", {
   maritalStatus:            varchar("marital_status", { length: 20 }),
   socialInsuranceNo:        varchar("social_insurance_no", { length: 20 }),
   profileStatus:            varchar("profile_status", { length: 20 }).notNull().default("active"),
+  photoUrl:                 text("photo_url"),
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

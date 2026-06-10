@@ -91,6 +91,7 @@ export async function getEmployeeById(id: string) {
       maritalStatus:           employeeProfiles.maritalStatus,
       socialInsuranceNo:       employeeProfiles.socialInsuranceNo,
       profileStatus:           employeeProfiles.profileStatus,
+      profilePhotoUrl:         employeeProfiles.photoUrl,
     })
     .from(users)
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
