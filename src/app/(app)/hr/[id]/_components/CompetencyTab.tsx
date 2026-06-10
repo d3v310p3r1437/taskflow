@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Brain, Languages, Loader2, Clock } from "lucide-react";
+import { Plus, Pencil, Trash2, Brain, Languages, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ConfirmDialog } from "@/components/shared";
+import { ConfirmDialog, StatusBadge } from "@/components/shared";
 import {
   upsertCompetency, upsertLanguage, deleteLanguage,
 } from "@/server/actions/employee-details";
@@ -167,16 +167,12 @@ function CompetencyScoreDialog({
 function LevelBadge({ level }: { level: string | null | undefined }) {
   if (!level) return <span className="text-xs text-muted-foreground/50">—</span>;
   const label = LANGUAGE_LEVEL_LABELS[level as keyof typeof LANGUAGE_LEVEL_LABELS] ?? level;
-  const styles: Record<string, string> = {
-    beginner:     "bg-muted text-muted-foreground",
-    intermediate: "bg-[hsl(214_95%_93%)] text-[hsl(214_80%_35%)] dark:bg-[hsl(214_40%_18%)] dark:text-[hsl(214_70%_65%)]",
-    advanced:     "bg-[hsl(142_76%_93%)] text-[hsl(142_72%_29%)] dark:bg-[hsl(142_40%_18%)] dark:text-[hsl(142_60%_60%)]",
+  const variantMap: Record<string, "neutral" | "info" | "success"> = {
+    beginner:     "neutral",
+    intermediate: "info",
+    advanced:     "success",
   };
-  return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${styles[level] ?? "bg-muted text-muted-foreground"}`}>
-      {label}
-    </span>
-  );
+  return <StatusBadge variant={variantMap[level] ?? "neutral"} label={label} />;
 }
 
 // ── Language dialog ───────────────────────────────────────────
@@ -287,7 +283,7 @@ function LanguageDialog({
         </DialogHeader>
 
         {isOwnProfile && (
-          <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+          <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 rounded-lg px-3 py-2">
             Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
           </p>
         )}
@@ -342,12 +338,7 @@ function LanguageDialog({
 // ── Pending badge ─────────────────────────────────────────────
 
 function PendingBadge() {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-      <Clock className="h-2.5 w-2.5" />
-      Хүлээгдэж буй
-    </span>
-  );
+  return <StatusBadge variant="warning" label="Хүлээгдэж буй" />;
 }
 
 // ── Main tab ──────────────────────────────────────────────────

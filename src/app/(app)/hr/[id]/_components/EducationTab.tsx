@@ -14,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ConfirmDialog, FileAttachment } from "@/components/shared";
+import { ConfirmDialog, FileAttachment, StatusBadge } from "@/components/shared";
 import {
   upsertEducation, deleteEducation, upsertTraining, deleteTraining,
 } from "@/server/actions/employee-details";
@@ -401,12 +401,8 @@ export function EducationTab({ profileId, canWrite, educations, trainings }: Pro
 
   const levelBadge = (level: string | null) => {
     if (!level) return null;
-    const label = EDUCATION_LEVEL_LABELS[level as keyof typeof EDUCATION_LEVEL_LABELS];
-    return (
-      <span className="inline-flex items-center rounded-full bg-[hsl(214_95%_93%)] text-[hsl(214_80%_35%)] dark:bg-[hsl(214_40%_18%)] dark:text-[hsl(214_70%_65%)] px-2 py-0.5 text-xs font-medium">
-        {label ?? level}
-      </span>
-    );
+    const label = EDUCATION_LEVEL_LABELS[level as keyof typeof EDUCATION_LEVEL_LABELS] ?? level;
+    return <StatusBadge variant="info" label={label} />;
   };
 
   return (

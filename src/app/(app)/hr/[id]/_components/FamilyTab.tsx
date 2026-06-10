@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Users, Loader2, Clock } from "lucide-react";
+import { Plus, Pencil, Trash2, Users, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ConfirmDialog } from "@/components/shared";
+import { ConfirmDialog, StatusBadge } from "@/components/shared";
 import { upsertFamily, deleteFamily } from "@/server/actions/employee-extra";
 import { requestEntityChange } from "@/server/actions/employee-change-requests";
 import type { PendingRequestRef } from "@/server/actions/employee-change-requests";
@@ -44,12 +44,7 @@ type FormState = {
 // ── Pending badge ─────────────────────────────────────────────
 
 function PendingBadge() {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-      <Clock className="h-2.5 w-2.5" />
-      Хүлээгдэж буй
-    </span>
-  );
+  return <StatusBadge variant="warning" label="Хүлээгдэж буй" />;
 }
 
 // ── Small badge ───────────────────────────────────────────────
@@ -203,7 +198,7 @@ function FamilyDialog({
         </DialogHeader>
 
         {isOwnProfile && (
-          <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+          <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 rounded-lg px-3 py-2">
             Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
           </p>
         )}

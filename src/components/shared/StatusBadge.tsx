@@ -10,7 +10,7 @@
 
 import { cn } from "@/lib/utils";
 
-export type StatusVariant = "success" | "warning" | "danger" | "info" | "neutral";
+export type StatusVariant = "success" | "warning" | "danger" | "info" | "neutral" | "purple";
 
 interface StatusBadgeProps {
   variant: StatusVariant;
@@ -19,19 +19,23 @@ interface StatusBadgeProps {
   className?: string;
 }
 
+// Light: soft tinted bg (low saturation, very high lightness) + legible dark tinted text
+// Dark:  deep tinted bg + bright tinted text
 const variantStyles: Record<StatusVariant, string> = {
-  success: "bg-[hsl(142_76%_93%)] text-[hsl(142_72%_29%)] dark:bg-[hsl(142_40%_18%)] dark:text-[hsl(142_60%_60%)]",
-  warning: "bg-[hsl(38_95%_92%)] text-[hsl(32_95%_35%)] dark:bg-[hsl(38_40%_18%)] dark:text-[hsl(38_80%_60%)]",
-  danger:  "bg-[hsl(0_93%_94%)] text-[hsl(0_72%_40%)] dark:bg-[hsl(0_40%_18%)] dark:text-[hsl(0_70%_65%)]",
-  info:    "bg-[hsl(214_95%_93%)] text-[hsl(214_80%_35%)] dark:bg-[hsl(214_40%_18%)] dark:text-[hsl(214_70%_65%)]",
+  success: "bg-[hsl(142_45%_92%)] text-[hsl(142_55%_30%)] dark:bg-[hsl(142_38%_16%)] dark:text-[hsl(142_55%_58%)]",
+  warning: "bg-[hsl(38_55%_92%)]  text-[hsl(32_60%_34%)]  dark:bg-[hsl(38_38%_16%)]  dark:text-[hsl(38_70%_58%)]",
+  danger:  "bg-[hsl(0_55%_93%)]   text-[hsl(0_60%_38%)]   dark:bg-[hsl(0_38%_16%)]   dark:text-[hsl(0_65%_62%)]",
+  info:    "bg-[hsl(214_50%_93%)]  text-[hsl(214_60%_34%)]  dark:bg-[hsl(214_38%_16%)]  dark:text-[hsl(214_65%_62%)]",
+  purple:  "bg-[hsl(270_45%_93%)]  text-[hsl(270_50%_35%)]  dark:bg-[hsl(270_38%_16%)]  dark:text-[hsl(270_55%_62%)]",
   neutral: "bg-muted text-muted-foreground",
 };
 
 const dotStyles: Record<StatusVariant, string> = {
-  success: "bg-[hsl(142_72%_40%)]",
-  warning: "bg-[hsl(32_95%_44%)]",
-  danger:  "bg-[hsl(0_72%_50%)]",
-  info:    "bg-[hsl(214_80%_50%)]",
+  success: "bg-[hsl(142_55%_38%)]",
+  warning: "bg-[hsl(32_60%_42%)]",
+  danger:  "bg-[hsl(0_60%_48%)]",
+  info:    "bg-[hsl(214_60%_48%)]",
+  purple:  "bg-[hsl(270_50%_45%)]",
   neutral: "bg-muted-foreground",
 };
 

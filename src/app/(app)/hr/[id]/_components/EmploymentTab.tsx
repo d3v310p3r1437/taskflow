@@ -19,7 +19,7 @@ import {
   SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { ConfirmDialog, FileAttachment } from "@/components/shared";
+import { ConfirmDialog, FileAttachment, StatusBadge, type StatusVariant } from "@/components/shared";
 import {
   upsertEmploymentHistory, deleteEmploymentHistory,
   upsertAppointment, deleteAppointment,
@@ -56,26 +56,18 @@ interface Props {
 // Category / Type badge helpers
 // ─────────────────────────────────────────────────────────────
 
-const CAT_COLORS: Record<string, string> = {
-  tut: "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300",
-  tz:  "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
-  tt:  "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
-  tu:  "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
+const CAT_VARIANT: Record<string, StatusVariant> = {
+  tut: "purple",
+  tz:  "info",
+  tt:  "warning",
+  tu:  "success",
 };
-const APT_COLORS: Record<string, string> = {
-  tomilgoo:   "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
-  tsol_olgoh: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
-  zereg_dev:  "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
-  shiljuuleg: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+const APT_VARIANT: Record<string, StatusVariant> = {
+  tomilgoo:   "info",
+  tsol_olgoh: "warning",
+  zereg_dev:  "success",
+  shiljuuleg: "neutral",
 };
-
-function Badge({ label, colorClass }: { label: string; colorClass: string }) {
-  return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${colorClass}`}>
-      {label}
-    </span>
-  );
-}
 
 // ─────────────────────────────────────────────────────────────
 // Employment History Dialog
@@ -676,15 +668,15 @@ function HistoryItem({
         </div>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {row.positionCategory && (
-            <Badge
+            <StatusBadge
+              variant={CAT_VARIANT[row.positionCategory] ?? "neutral"}
               label={POSITION_CATEGORY_SHORT[row.positionCategory as keyof typeof POSITION_CATEGORY_SHORT] ?? row.positionCategory}
-              colorClass={CAT_COLORS[row.positionCategory] ?? "bg-muted text-muted-foreground"}
             />
           )}
           {row.positionType && (
-            <Badge
+            <StatusBadge
+              variant="neutral"
               label={POSITION_TYPE_LABELS[row.positionType as keyof typeof POSITION_TYPE_LABELS] ?? row.positionType}
-              colorClass="bg-muted text-muted-foreground"
             />
           )}
         </div>
@@ -742,14 +734,14 @@ function AppointmentItem({
       )}
       <div className="pr-20">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge
+          <StatusBadge
+            variant={APT_VARIANT[row.appointmentType] ?? "neutral"}
             label={APPOINTMENT_TYPE_LABELS[row.appointmentType as keyof typeof APPOINTMENT_TYPE_LABELS] ?? row.appointmentType}
-            colorClass={APT_COLORS[row.appointmentType] ?? "bg-muted text-muted-foreground"}
           />
           {row.appointmentSubtype && (
-            <Badge
+            <StatusBadge
+              variant="neutral"
               label={APPOINTMENT_SUBTYPE_LABELS[row.appointmentSubtype as keyof typeof APPOINTMENT_SUBTYPE_LABELS] ?? row.appointmentSubtype}
-              colorClass="bg-muted text-muted-foreground"
             />
           )}
           {row.rankOrTitle && (

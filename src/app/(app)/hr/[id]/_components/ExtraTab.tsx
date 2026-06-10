@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Shield, Medal, BookOpen, Loader2, Clock } from "lucide-react";
+import { Plus, Pencil, Trash2, Shield, Medal, BookOpen, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -15,7 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ConfirmDialog, FileAttachment } from "@/components/shared";
+import { ConfirmDialog, FileAttachment, StatusBadge, type StatusVariant } from "@/components/shared";
 import {
   upsertMilitary,
   upsertAward, deleteAward,
@@ -42,12 +42,7 @@ interface Props {
 // ── Pending badge ─────────────────────────────────────────────
 
 function PendingBadge() {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-      <Clock className="h-2.5 w-2.5" />
-      Хүлээгдэж буй
-    </span>
-  );
+  return <StatusBadge variant="warning" label="Хүлээгдэж буй" />;
 }
 
 // ── Military section ──────────────────────────────────────────
@@ -161,7 +156,7 @@ function MilitarySection({
           </DialogHeader>
 
           {isOwnProfile && (
-            <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+            <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 rounded-lg px-3 py-2">
               Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
             </p>
           )}
@@ -212,10 +207,10 @@ function MilitarySection({
 type AwardForm = { id?: string; awardType: string; awardName: string; orderNo: string; awardedDate: string; awardFileUrl: string };
 const AWARD_EMPTY: AwardForm = { awardType: "tor", awardName: "", orderNo: "", awardedDate: "", awardFileUrl: "" };
 
-const AWARD_COLORS: Record<string, string> = {
-  tor:         "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
-  salbur:      "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
-  baiguullaga: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
+const AWARD_VARIANT: Record<string, StatusVariant> = {
+  tor:         "warning",
+  salbur:      "info",
+  baiguullaga: "success",
 };
 
 function AwardsSection({
@@ -307,9 +302,10 @@ function AwardsSection({
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-medium text-sm text-foreground">{a.awardName}</span>
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${AWARD_COLORS[a.awardType] ?? ""}`}>
-                    {AWARD_TYPE_LABELS[a.awardType as keyof typeof AWARD_TYPE_LABELS] ?? a.awardType}
-                  </span>
+                  <StatusBadge
+                    variant={AWARD_VARIANT[a.awardType] ?? "neutral"}
+                    label={AWARD_TYPE_LABELS[a.awardType as keyof typeof AWARD_TYPE_LABELS] ?? a.awardType}
+                  />
                   {hasAwardPending(a.id) && <PendingBadge />}
                 </div>
                 <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
@@ -343,7 +339,7 @@ function AwardsSection({
           </DialogHeader>
 
           {isOwnProfile && (
-            <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+            <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 rounded-lg px-3 py-2">
               Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
             </p>
           )}
@@ -412,11 +408,11 @@ function AwardsSection({
 type WorkForm = { id?: string; workTitle: string; workType: string; publishedDate: string; description: string };
 const WORK_EMPTY: WorkForm = { workTitle: "", workType: "oguulel", publishedDate: "", description: "" };
 
-const WORK_COLORS: Record<string, string> = {
-  nom:      "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300",
-  oguulel:  "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
-  sudalgaa: "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
-  busad:    "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+const WORK_VARIANT: Record<string, StatusVariant> = {
+  nom:      "purple",
+  oguulel:  "info",
+  sudalgaa: "success",
+  busad:    "neutral",
 };
 
 function WorksSection({
@@ -507,9 +503,10 @@ function WorksSection({
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-medium text-sm text-foreground">{w.workTitle}</span>
-                  <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${WORK_COLORS[w.workType] ?? ""}`}>
-                    {WORK_TYPE_LABELS[w.workType as keyof typeof WORK_TYPE_LABELS] ?? w.workType}
-                  </span>
+                  <StatusBadge
+                    variant={WORK_VARIANT[w.workType] ?? "neutral"}
+                    label={WORK_TYPE_LABELS[w.workType as keyof typeof WORK_TYPE_LABELS] ?? w.workType}
+                  />
                   {hasWorkPending(w.id) && <PendingBadge />}
                 </div>
                 <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
@@ -540,7 +537,7 @@ function WorksSection({
           </DialogHeader>
 
           {isOwnProfile && (
-            <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+            <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 rounded-lg px-3 py-2">
               Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
             </p>
           )}

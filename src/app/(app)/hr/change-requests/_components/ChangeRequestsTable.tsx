@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { approveChangeRequest, rejectChangeRequest } from "@/server/actions/employee-change-requests";
 import type { ChangeRequestRow } from "@/server/actions/employee-change-requests";
+import { StatusBadge } from "@/components/shared";
 
 // ── Field label maps per entity type ─────────────────────────
 
@@ -140,7 +141,7 @@ function EntityDiff({
         {filledKeys.map(key => (
           <div key={key} className="text-sm">
             <p className="text-xs text-muted-foreground mb-0.5">{labels[key]}</p>
-            <span className="rounded bg-green-500/10 px-1.5 py-0.5 text-xs text-green-700 dark:text-green-400 font-medium">
+            <span className="rounded bg-[hsl(142_45%_92%)] px-1.5 py-0.5 text-xs text-[hsl(142_55%_30%)] dark:bg-[hsl(142_38%_16%)] dark:text-[hsl(142_55%_58%)] font-medium">
               {fmtVal(key, payload[key])}
             </span>
           </div>
@@ -170,7 +171,7 @@ function EntityDiff({
               {fmtVal(key, oldPayload[key])}
             </span>
             <span className="text-muted-foreground text-xs">→</span>
-            <span className="rounded bg-green-500/10 px-1.5 py-0.5 text-xs text-green-700 dark:text-green-400 font-medium">
+            <span className="rounded bg-[hsl(142_45%_92%)] px-1.5 py-0.5 text-xs text-[hsl(142_55%_30%)] dark:bg-[hsl(142_38%_16%)] dark:text-[hsl(142_55%_58%)] font-medium">
               {fmtVal(key, payload[key])}
             </span>
           </div>
@@ -319,14 +320,10 @@ export function ChangeRequestsTable({ requests: initial }: Props) {
                   <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
                     {ENTITY_LABELS[req.entityType] ?? req.entityType}
                   </span>
-                  <span className={cn(
-                    "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-                    req.action === "add"    && "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
-                    req.action === "update" && "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
-                    req.action === "delete" && "bg-destructive/10 text-destructive",
-                  )}>
-                    {ACTION_LABELS[req.action] ?? req.action}
-                  </span>
+                  <StatusBadge
+                    variant={req.action === "add" ? "success" : req.action === "update" ? "info" : "danger"}
+                    label={ACTION_LABELS[req.action] ?? req.action}
+                  />
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Илгээсэн: {req.requestedByName} &middot;{" "}
