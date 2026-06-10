@@ -13,6 +13,7 @@ import {
   employeeProfiles,
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { notify } from "@/lib/notify";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { employeeCreateSchema, employeeUpdateSchema } from "@/lib/validators/employees";
 import { m } from "@/lib/validators/messages";
@@ -406,6 +407,15 @@ export async function updateEmployee(
 
     revalidatePath("/hr");
     revalidatePath(`/hr/${id}`);
+    void notify({
+      organizationId: current.organizationId,
+      userId:         id,
+      actorId:        session.user.id,
+      type:           "hr_profile_updated",
+      title:          "Мэдээлэл шинэчлэгдлээ",
+      body:           "Таны үндсэн мэдээлэл шинэчлэгдлээ",
+      link:           `/hr/${id}`,
+    });
     return { ok: true, data: undefined };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };

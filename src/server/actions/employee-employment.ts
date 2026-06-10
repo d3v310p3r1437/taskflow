@@ -13,6 +13,7 @@ import {
   organizations,
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { notify } from "@/lib/notify";
 import {
   employmentHistorySchema,
   appointmentSchema,
@@ -45,7 +46,7 @@ async function getWriteScope() {
   const session = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
-  return { orgId };
+  return { orgId, actorId: session.user.id };
 }
 
 function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
@@ -183,7 +184,7 @@ export async function upsertEmploymentHistory(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    const { orgId } = await getWriteScope();
+    const { orgId, actorId } = await getWriteScope();
     const profile = await resolveProfile(employeeProfileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -215,6 +216,7 @@ export async function upsertEmploymentHistory(
           eq(employmentHistory.employeeId, employeeProfileId),
         ));
       revalidatePath(`/hr/${profile.userId}`);
+      if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны ажлын туршлагын мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
       return { ok: true, data: { id } };
     }
 
@@ -240,6 +242,7 @@ export async function upsertEmploymentHistory(
       .returning({ id: employmentHistory.id });
 
     revalidatePath(`/hr/${profile.userId}`);
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны ажлын туршлагын мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
     return { ok: true, data: { id: inserted.id } };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -251,7 +254,7 @@ export async function deleteEmploymentHistory(
   employeeProfileId: string,
 ): Promise<ActionResult> {
   try {
-    const { orgId } = await getWriteScope();
+    const { orgId, actorId } = await getWriteScope();
     const profile = await resolveProfile(employeeProfileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -263,6 +266,7 @@ export async function deleteEmploymentHistory(
         eq(employmentHistory.employeeId, employeeProfileId),
       ));
     revalidatePath(`/hr/${profile.userId}`);
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны ажлын туршлагын мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -317,7 +321,7 @@ export async function upsertAppointment(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    const { orgId } = await getWriteScope();
+    const { orgId, actorId } = await getWriteScope();
     const profile = await resolveProfile(employeeProfileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -379,6 +383,7 @@ export async function upsertAppointment(
       }
 
       revalidatePath(`/hr/${profile.userId}`);
+      if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
       return { ok: true, data: { id } };
     }
 
@@ -410,6 +415,7 @@ export async function upsertAppointment(
     }
 
     revalidatePath(`/hr/${profile.userId}`);
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
     return { ok: true, data: { id: inserted.id } };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -421,7 +427,7 @@ export async function deleteAppointment(
   employeeProfileId: string,
 ): Promise<ActionResult> {
   try {
-    const { orgId } = await getWriteScope();
+    const { orgId, actorId } = await getWriteScope();
     const profile = await resolveProfile(employeeProfileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -448,6 +454,7 @@ export async function deleteAppointment(
     }
 
     revalidatePath(`/hr/${profile.userId}`);
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -463,7 +470,7 @@ export async function dismissAppointment(
   input: unknown,
 ): Promise<ActionResult> {
   try {
-    const { orgId } = await getWriteScope();
+    const { orgId, actorId } = await getWriteScope();
     const profile = await resolveProfile(profileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -528,6 +535,7 @@ export async function dismissAppointment(
     });
 
     revalidatePath(`/hr/${profile.userId}`);
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -539,7 +547,7 @@ export async function transferAppointment(
   input: unknown,
 ): Promise<ActionResult> {
   try {
-    const { orgId } = await getWriteScope();
+    const { orgId, actorId } = await getWriteScope();
     const profile = await resolveProfile(profileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -626,6 +634,7 @@ export async function transferAppointment(
     });
 
     revalidatePath(`/hr/${profile.userId}`);
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -637,7 +646,7 @@ export async function changePositionAppointment(
   input: unknown,
 ): Promise<ActionResult> {
   try {
-    const { orgId } = await getWriteScope();
+    const { orgId, actorId } = await getWriteScope();
     const profile = await resolveProfile(profileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -722,6 +731,7 @@ export async function changePositionAppointment(
     });
 
     revalidatePath(`/hr/${profile.userId}`);
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };

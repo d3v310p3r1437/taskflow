@@ -12,6 +12,7 @@ import {
   employeeProfiles,
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { notify } from "@/lib/notify";
 import {
   familySchema,
   militarySchema,
@@ -26,7 +27,7 @@ import type { ActionResult } from "./types";
 
 async function resolveProfile(profileId: string) {
   const [row] = await db
-    .select({ orgId: employeeProfiles.organizationId })
+    .select({ orgId: employeeProfiles.organizationId, userId: employeeProfiles.userId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, profileId))
     .limit(1);
@@ -44,14 +45,14 @@ async function getWriteScope() {
   const session = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
-  return { orgId };
+  return { orgId, actorId: session.user.id };
 }
 
 async function getSensitiveReadScope() {
   const session = await requirePermission("hr:read-sensitive");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
-  return { orgId };
+  return { orgId, actorId: session.user.id };
 }
 
 function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
@@ -92,7 +93,7 @@ export async function upsertFamily(
   profileId: string,
   data: unknown,
 ): Promise<ActionResult> {
-  const { orgId } = await getWriteScope();
+  const { orgId, actorId } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -121,6 +122,7 @@ export async function upsertFamily(
   }
 
   revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны гэр бүлийн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -128,7 +130,7 @@ export async function deleteFamily(
   profileId: string,
   id: string,
 ): Promise<ActionResult> {
-  const { orgId } = await getWriteScope();
+  const { orgId, actorId } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -137,6 +139,7 @@ export async function deleteFamily(
     .delete(employeeFamily)
     .where(and(eq(employeeFamily.id, id), eq(employeeFamily.employeeId, profileId)));
   revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны гэр бүлийн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -160,7 +163,7 @@ export async function upsertMilitary(
   profileId: string,
   data: unknown,
 ): Promise<ActionResult> {
-  const { orgId } = await getWriteScope();
+  const { orgId, actorId } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -191,6 +194,7 @@ export async function upsertMilitary(
   }
 
   revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны цэргийн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -213,7 +217,7 @@ export async function upsertAward(
   profileId: string,
   data: unknown,
 ): Promise<ActionResult> {
-  const { orgId } = await getWriteScope();
+  const { orgId, actorId } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -242,6 +246,7 @@ export async function upsertAward(
   }
 
   revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны шагналын мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -249,7 +254,7 @@ export async function deleteAward(
   profileId: string,
   id: string,
 ): Promise<ActionResult> {
-  const { orgId } = await getWriteScope();
+  const { orgId, actorId } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -258,6 +263,7 @@ export async function deleteAward(
     .delete(employeeAwards)
     .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId)));
   revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны шагналын мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -281,7 +287,7 @@ export async function upsertLegalRecord(
   data: unknown,
 ): Promise<ActionResult> {
   // hr:read-sensitive required for both read and write
-  const { orgId } = await getSensitiveReadScope();
+  const { orgId, actorId } = await getSensitiveReadScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -310,6 +316,7 @@ export async function upsertLegalRecord(
   }
 
   revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны хууль эрх зүйн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -317,7 +324,7 @@ export async function deleteLegalRecord(
   profileId: string,
   id: string,
 ): Promise<ActionResult> {
-  const { orgId } = await getSensitiveReadScope();
+  const { orgId, actorId } = await getSensitiveReadScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -326,6 +333,7 @@ export async function deleteLegalRecord(
     .delete(employeeLegalRecords)
     .where(and(eq(employeeLegalRecords.id, id), eq(employeeLegalRecords.employeeId, profileId)));
   revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны хууль эрх зүйн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -348,7 +356,7 @@ export async function upsertWork(
   profileId: string,
   data: unknown,
 ): Promise<ActionResult> {
-  const { orgId } = await getWriteScope();
+  const { orgId, actorId } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -377,6 +385,7 @@ export async function upsertWork(
   }
 
   revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны бүтээлийн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -384,7 +393,7 @@ export async function deleteWork(
   profileId: string,
   id: string,
 ): Promise<ActionResult> {
-  const { orgId } = await getWriteScope();
+  const { orgId, actorId } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -393,5 +402,6 @@ export async function deleteWork(
     .delete(employeeWorks)
     .where(and(eq(employeeWorks.id, id), eq(employeeWorks.employeeId, profileId)));
   revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны бүтээлийн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
