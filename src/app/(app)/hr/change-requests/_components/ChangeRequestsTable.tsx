@@ -23,33 +23,32 @@ function formatVal(v: string | null | undefined): string {
 }
 
 function FieldDiff({ payload, oldPayload }: { payload: Record<string, string | null>; oldPayload: Record<string, string | null> }) {
-  const keys = Object.keys(FIELD_LABELS).filter((k) => k in payload);
+  const changedKeys = Object.keys(FIELD_LABELS).filter((k) => {
+    const o = formatVal(oldPayload[k]);
+    const n = formatVal(payload[k]);
+    return o !== n;
+  });
+
+  if (changedKeys.length === 0) {
+    return <p className="text-xs text-muted-foreground italic">Өөрчлөлт байхгүй.</p>;
+  }
+
   return (
     <div className="space-y-2">
-      {keys.map((key) => {
-        const oldVal = formatVal(oldPayload[key]);
-        const newVal = formatVal(payload[key]);
-        const changed = oldVal !== newVal;
-        return (
-          <div key={key} className="text-sm">
-            <p className="text-xs text-muted-foreground mb-0.5">{FIELD_LABELS[key]}</p>
-            <div className={cn("flex items-center gap-2 flex-wrap", changed ? "" : "opacity-50")}>
-              <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive line-through">
-                {oldVal}
-              </span>
-              <span className="text-muted-foreground text-xs">→</span>
-              <span className={cn(
-                "rounded px-1.5 py-0.5 text-xs",
-                changed
-                  ? "bg-green-500/10 text-green-700 dark:text-green-400 font-medium"
-                  : "bg-muted text-muted-foreground"
-              )}>
-                {newVal}
-              </span>
-            </div>
+      {changedKeys.map((key) => (
+        <div key={key} className="text-sm">
+          <p className="text-xs text-muted-foreground mb-0.5">{FIELD_LABELS[key]}</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive line-through">
+              {formatVal(oldPayload[key])}
+            </span>
+            <span className="text-muted-foreground text-xs">→</span>
+            <span className="rounded bg-green-500/10 px-1.5 py-0.5 text-xs text-green-700 dark:text-green-400 font-medium">
+              {formatVal(payload[key])}
+            </span>
           </div>
-        );
-      })}
+        </div>
+      ))}
     </div>
   );
 }

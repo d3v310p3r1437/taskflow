@@ -110,6 +110,14 @@ export async function requestProfileChange(
     temporaryAddress:         profile.temporaryAddress         ?? null,
   };
 
+  // Abort early if nothing actually changed
+  const hasChange = (Object.keys(payload) as (keyof typeof payload)[]).some(
+    (k) => (payload[k] ?? null) !== (oldPayload[k] ?? null)
+  );
+  if (!hasChange) {
+    return { ok: false, error: "Өөрчлөгдсөн мэдээлэл байхгүй байна." };
+  }
+
   await db.transaction(async (tx) => {
     // Supersede previous pending requests for same employee+entity+action
     await tx
