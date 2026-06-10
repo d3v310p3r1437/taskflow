@@ -7,13 +7,18 @@ import {
   employmentHistory,
   employeeAppointments,
   employeeProfiles,
+  userOrgUnits,
   orgUnits,
   positions,
+  organizations,
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import {
   employmentHistorySchema,
   appointmentSchema,
+  dismissSchema,
+  transferSchema,
+  changePositionSchema,
 } from "@/lib/validators/employee-employment";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -47,32 +52,98 @@ function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
   return sessionOrgId === null || profileOrgId === sessionOrgId;
 }
 
+// ── Sync helpers ──────────────────────────────────────────────
+
+async function syncPrimaryAssignment(
+  userId: string,
+  orgUnitId: string | undefined,
+  positionId: string | undefined,
+) {
+  await db.delete(userOrgUnits).where(and(
+    eq(userOrgUnits.userId, userId),
+    eq(userOrgUnits.isPrimary, true),
+  ));
+  if (orgUnitId) {
+    await db.insert(userOrgUnits).values({
+      userId,
+      orgUnitId,
+      positionId: positionId ?? null,
+      isPrimary: true,
+      isManager: false,
+    });
+  }
+}
+
 // ─────────────────────────────────────────────────────────────
 // ORG UNIT + POSITION LISTS (for appointment form selects)
 // ─────────────────────────────────────────────────────────────
 
-export async function listOrgUnitsSimple(employeeProfileId: string) {
-  const { orgId } = await getReadScope();
-  const profile = await resolveProfile(employeeProfileId);
-  if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
-
+export async function listOrgUnitsForHr(organizationId: string) {
+  await requirePermission("hr:read");
   return db
     .select({ id: orgUnits.id, name: orgUnits.name })
     .from(orgUnits)
-    .where(eq(orgUnits.organizationId, profile.orgId))
+    .where(and(eq(orgUnits.organizationId, organizationId), eq(orgUnits.isActive, true)))
     .orderBy(orgUnits.name);
 }
 
-export async function listPositionsSimple(employeeProfileId: string) {
-  const { orgId } = await getReadScope();
-  const profile = await resolveProfile(employeeProfileId);
-  if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
-
+export async function listPositionsForHr(organizationId: string) {
+  await requirePermission("hr:read");
   return db
     .select({ id: positions.id, name: positions.name, orgUnitId: positions.orgUnitId })
     .from(positions)
-    .where(eq(positions.organizationId, profile.orgId))
+    .where(eq(positions.organizationId, organizationId))
     .orderBy(positions.name);
+}
+
+// ─────────────────────────────────────────────────────────────
+// INTERNAL HELPERS FOR APPOINTMENT ACTIONS
+// ─────────────────────────────────────────────────────────────
+
+async function buildHistoryNames(
+  profileOrgId: string,
+  orgUnitId: string | null | undefined,
+  positionId: string | null | undefined,
+) {
+  const [orgRow] = await db
+    .select({ name: organizations.name })
+    .from(organizations)
+    .where(eq(organizations.id, profileOrgId))
+    .limit(1);
+
+  let unitName: string | null = null;
+  let positionName: string | null = null;
+
+  if (orgUnitId) {
+    const [r] = await db.select({ name: orgUnits.name }).from(orgUnits).where(eq(orgUnits.id, orgUnitId)).limit(1);
+    unitName = r?.name ?? null;
+  }
+  if (positionId) {
+    const [r] = await db.select({ name: positions.name }).from(positions).where(eq(positions.id, positionId)).limit(1);
+    positionName = r?.name ?? null;
+  }
+
+  return {
+    organizationName: orgRow?.name ?? "",
+    unitName,
+    positionName: positionName ?? "Тодорхойгүй",
+  };
+}
+
+async function nextHistoryOrderIndex(profileId: string) {
+  const [row] = await db
+    .select({ m: max(employmentHistory.orderIndex) })
+    .from(employmentHistory)
+    .where(eq(employmentHistory.employeeId, profileId));
+  return (row?.m ?? -1) + 1;
+}
+
+async function nextAppointmentOrderIndex(profileId: string) {
+  const [row] = await db
+    .select({ m: max(employeeAppointments.orderIndex) })
+    .from(employeeAppointments)
+    .where(eq(employeeAppointments.employeeId, profileId));
+  return (row?.m ?? -1) + 1;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -192,11 +263,35 @@ export async function listAppointments(employeeProfileId: string) {
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
 
   return db
-    .select()
+    .select({
+      id:                 employeeAppointments.id,
+      employeeId:         employeeAppointments.employeeId,
+      organizationId:     employeeAppointments.organizationId,
+      appointmentType:    employeeAppointments.appointmentType,
+      appointmentSubtype: employeeAppointments.appointmentSubtype,
+      orgUnitId:          employeeAppointments.orgUnitId,
+      positionId:         employeeAppointments.positionId,
+      rankOrTitle:        employeeAppointments.rankOrTitle,
+      appointedDate:      employeeAppointments.appointedDate,
+      orderNo:            employeeAppointments.orderNo,
+      orderDate:          employeeAppointments.orderDate,
+      endDate:            employeeAppointments.endDate,
+      isCurrent:          employeeAppointments.isCurrent,
+      orderFileUrl:       employeeAppointments.orderFileUrl,
+      orderIndex:         employeeAppointments.orderIndex,
+      createdAt:          employeeAppointments.createdAt,
+      updatedAt:          employeeAppointments.updatedAt,
+      unitName:           orgUnits.name,
+      positionName:       positions.name,
+    })
     .from(employeeAppointments)
+    .leftJoin(orgUnits,    eq(employeeAppointments.orgUnitId,  orgUnits.id))
+    .leftJoin(positions,   eq(employeeAppointments.positionId, positions.id))
     .where(eq(employeeAppointments.employeeId, employeeProfileId))
     .orderBy(employeeAppointments.appointedDate, employeeAppointments.orderIndex);
 }
+
+export type AppointmentWithNames = Awaited<ReturnType<typeof listAppointments>>[number];
 
 export async function upsertAppointment(
   employeeProfileId: string,
@@ -217,6 +312,14 @@ export async function upsertAppointment(
     const { id, ...data } = parsed.data;
 
     if (id) {
+      // Check old isCurrent state before overwriting
+      const [oldApt] = await db
+        .select({ isCurrent: employeeAppointments.isCurrent })
+        .from(employeeAppointments)
+        .where(and(eq(employeeAppointments.id, id), eq(employeeAppointments.employeeId, employeeProfileId)))
+        .limit(1);
+      const wasCurrent = oldApt?.isCurrent ?? false;
+
       if (data.isCurrent) {
         await db
           .update(employeeAppointments)
@@ -233,6 +336,18 @@ export async function upsertAppointment(
           eq(employeeAppointments.id, id),
           eq(employeeAppointments.employeeId, employeeProfileId),
         ));
+
+      if (profile.userId) {
+        if (data.isCurrent) {
+          await syncPrimaryAssignment(profile.userId, data.orgUnitId, data.positionId);
+        } else if (wasCurrent) {
+          await db.delete(userOrgUnits).where(and(
+            eq(userOrgUnits.userId, profile.userId),
+            eq(userOrgUnits.isPrimary, true),
+          ));
+        }
+      }
+
       revalidatePath(`/hr/${profile.userId}`);
       return { ok: true, data: { id } };
     }
@@ -258,6 +373,10 @@ export async function upsertAppointment(
       .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
       .returning({ id: employeeAppointments.id });
 
+    if (data.isCurrent && profile.userId) {
+      await syncPrimaryAssignment(profile.userId, data.orgUnitId, data.positionId);
+    }
+
     revalidatePath(`/hr/${profile.userId}`);
     return { ok: true, data: { id: inserted.id } };
   } catch {
@@ -275,12 +394,295 @@ export async function deleteAppointment(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+
+    const [apt] = await db
+      .select({ isCurrent: employeeAppointments.isCurrent })
+      .from(employeeAppointments)
+      .where(and(eq(employeeAppointments.id, id), eq(employeeAppointments.employeeId, employeeProfileId)))
+      .limit(1);
+
     await db
       .delete(employeeAppointments)
       .where(and(
         eq(employeeAppointments.id, id),
         eq(employeeAppointments.employeeId, employeeProfileId),
       ));
+
+    if (apt?.isCurrent && profile.userId) {
+      await db.delete(userOrgUnits).where(and(
+        eq(userOrgUnits.userId, profile.userId),
+        eq(userOrgUnits.isPrimary, true),
+      ));
+    }
+
+    revalidatePath(`/hr/${profile.userId}`);
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// APPOINTMENT TRANSITION ACTIONS
+// ─────────────────────────────────────────────────────────────
+
+export async function dismissAppointment(
+  profileId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  try {
+    const { orgId } = await getWriteScope();
+    const profile = await resolveProfile(profileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+
+    const parsed = dismissSchema.safeParse(input);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+    const { appointmentId, endDate, endOrderNo, reason } = parsed.data;
+
+    const [apt] = await db
+      .select({
+        orgUnitId:     employeeAppointments.orgUnitId,
+        positionId:    employeeAppointments.positionId,
+        appointedDate: employeeAppointments.appointedDate,
+        orderNo:       employeeAppointments.orderNo,
+      })
+      .from(employeeAppointments)
+      .where(and(
+        eq(employeeAppointments.id, appointmentId),
+        eq(employeeAppointments.employeeId, profileId),
+        eq(employeeAppointments.isCurrent, true),
+      ))
+      .limit(1);
+
+    if (!apt) return { ok: false, error: "Идэвхтэй томилгоо олдсонгүй." };
+
+    const names = await buildHistoryNames(profile.orgId, apt.orgUnitId, apt.positionId);
+    const histIdx = await nextHistoryOrderIndex(profileId);
+
+    await db.transaction(async tx => {
+      await tx
+        .update(employeeAppointments)
+        .set({ isCurrent: false, endDate, updatedAt: new Date() })
+        .where(eq(employeeAppointments.id, appointmentId));
+
+      await tx.insert(employmentHistory).values({
+        employeeId:       profileId,
+        organizationId:   profile.orgId,
+        organizationName: names.organizationName,
+        unitName:         names.unitName,
+        positionName:     names.positionName,
+        startDate:        apt.appointedDate ?? undefined,
+        startOrderNo:     apt.orderNo ?? undefined,
+        endDate,
+        endOrderNo:       endOrderNo ?? null,
+        reason:           reason ?? null,
+        isCurrent:        false,
+        isInternal:       true,
+        orderIndex:       histIdx,
+      });
+
+      if (profile.userId) {
+        await tx.delete(userOrgUnits).where(and(
+          eq(userOrgUnits.userId, profile.userId),
+          eq(userOrgUnits.isPrimary, true),
+        ));
+      }
+    });
+
+    revalidatePath(`/hr/${profile.userId}`);
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+export async function transferAppointment(
+  profileId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  try {
+    const { orgId } = await getWriteScope();
+    const profile = await resolveProfile(profileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+
+    const parsed = transferSchema.safeParse(input);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+    const { appointmentId, endDate, endOrderNo, newOrgUnitId, newPositionId, newAppointedDate, newOrderNo, newSubtype } = parsed.data;
+
+    const [apt] = await db
+      .select({
+        orgUnitId:     employeeAppointments.orgUnitId,
+        positionId:    employeeAppointments.positionId,
+        appointedDate: employeeAppointments.appointedDate,
+        orderNo:       employeeAppointments.orderNo,
+      })
+      .from(employeeAppointments)
+      .where(and(
+        eq(employeeAppointments.id, appointmentId),
+        eq(employeeAppointments.employeeId, profileId),
+        eq(employeeAppointments.isCurrent, true),
+      ))
+      .limit(1);
+
+    if (!apt) return { ok: false, error: "Идэвхтэй томилгоо олдсонгүй." };
+
+    const names = await buildHistoryNames(profile.orgId, apt.orgUnitId, apt.positionId);
+    const histIdx = await nextHistoryOrderIndex(profileId);
+    const aptIdx  = await nextAppointmentOrderIndex(profileId);
+
+    await db.transaction(async tx => {
+      await tx
+        .update(employeeAppointments)
+        .set({ isCurrent: false, endDate, updatedAt: new Date() })
+        .where(eq(employeeAppointments.id, appointmentId));
+
+      await tx.insert(employmentHistory).values({
+        employeeId:       profileId,
+        organizationId:   profile.orgId,
+        organizationName: names.organizationName,
+        unitName:         names.unitName,
+        positionName:     names.positionName,
+        startDate:        apt.appointedDate ?? undefined,
+        startOrderNo:     apt.orderNo ?? undefined,
+        endDate,
+        endOrderNo:       endOrderNo ?? null,
+        isCurrent:        false,
+        isInternal:       true,
+        orderIndex:       histIdx,
+      });
+
+      await tx.insert(employeeAppointments).values({
+        employeeId:         profileId,
+        organizationId:     profile.orgId,
+        appointmentType:    "tomilgoo",
+        appointmentSubtype: newSubtype ?? null,
+        orgUnitId:          newOrgUnitId ?? null,
+        positionId:         newPositionId ?? null,
+        appointedDate:      newAppointedDate,
+        orderNo:            newOrderNo ?? null,
+        isCurrent:          true,
+        orderIndex:         aptIdx,
+      });
+
+      if (profile.userId) {
+        await tx.delete(userOrgUnits).where(and(
+          eq(userOrgUnits.userId, profile.userId),
+          eq(userOrgUnits.isPrimary, true),
+        ));
+        if (newOrgUnitId) {
+          await tx.insert(userOrgUnits).values({
+            userId:     profile.userId,
+            orgUnitId:  newOrgUnitId,
+            positionId: newPositionId ?? null,
+            isPrimary:  true,
+            isManager:  false,
+          });
+        }
+      }
+    });
+
+    revalidatePath(`/hr/${profile.userId}`);
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+export async function changePositionAppointment(
+  profileId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  try {
+    const { orgId } = await getWriteScope();
+    const profile = await resolveProfile(profileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+
+    const parsed = changePositionSchema.safeParse(input);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+    const { appointmentId, appointedDate, endOrderNo, newPositionId, newOrderNo, newSubtype } = parsed.data;
+
+    const [apt] = await db
+      .select({
+        orgUnitId:     employeeAppointments.orgUnitId,
+        positionId:    employeeAppointments.positionId,
+        appointedDate: employeeAppointments.appointedDate,
+        orderNo:       employeeAppointments.orderNo,
+      })
+      .from(employeeAppointments)
+      .where(and(
+        eq(employeeAppointments.id, appointmentId),
+        eq(employeeAppointments.employeeId, profileId),
+        eq(employeeAppointments.isCurrent, true),
+      ))
+      .limit(1);
+
+    if (!apt) return { ok: false, error: "Идэвхтэй томилгоо олдсонгүй." };
+
+    const names = await buildHistoryNames(profile.orgId, apt.orgUnitId, apt.positionId);
+    const histIdx = await nextHistoryOrderIndex(profileId);
+    const aptIdx  = await nextAppointmentOrderIndex(profileId);
+
+    await db.transaction(async tx => {
+      await tx
+        .update(employeeAppointments)
+        .set({ isCurrent: false, endDate: appointedDate, updatedAt: new Date() })
+        .where(eq(employeeAppointments.id, appointmentId));
+
+      await tx.insert(employmentHistory).values({
+        employeeId:       profileId,
+        organizationId:   profile.orgId,
+        organizationName: names.organizationName,
+        unitName:         names.unitName,
+        positionName:     names.positionName,
+        startDate:        apt.appointedDate ?? undefined,
+        startOrderNo:     apt.orderNo ?? undefined,
+        endDate:          appointedDate,
+        endOrderNo:       endOrderNo ?? null,
+        isCurrent:        false,
+        isInternal:       true,
+        orderIndex:       histIdx,
+      });
+
+      await tx.insert(employeeAppointments).values({
+        employeeId:         profileId,
+        organizationId:     profile.orgId,
+        appointmentType:    "tomilgoo",
+        appointmentSubtype: newSubtype ?? null,
+        orgUnitId:          apt.orgUnitId ?? null,
+        positionId:         newPositionId ?? null,
+        appointedDate:      appointedDate,
+        orderNo:            newOrderNo ?? null,
+        isCurrent:          true,
+        orderIndex:         aptIdx,
+      });
+
+      if (profile.userId && apt.orgUnitId) {
+        await tx.delete(userOrgUnits).where(and(
+          eq(userOrgUnits.userId, profile.userId),
+          eq(userOrgUnits.isPrimary, true),
+        ));
+        await tx.insert(userOrgUnits).values({
+          userId:     profile.userId,
+          orgUnitId:  apt.orgUnitId,
+          positionId: newPositionId ?? null,
+          isPrimary:  true,
+          isManager:  false,
+        });
+      }
+    });
+
     revalidatePath(`/hr/${profile.userId}`);
     return { ok: true, data: undefined };
   } catch {

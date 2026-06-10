@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Pencil, Trash2, Shield, Medal, BookOpen, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -115,6 +115,7 @@ function MilitarySection({
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Цэргийн алба засах</DialogTitle>
+          <DialogDescription>Цэргийн алба хааж байсан эсэх болон дэлгэрэнгүй мэдээлэл</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-1">
             <div className="flex items-center gap-2">
@@ -253,6 +254,7 @@ function AwardsSection({
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{form.id ? "Шагнал засах" : "Шагнал нэмэх"}</DialogTitle>
+          <DialogDescription>Төрийн болон байгууллагын шагнал, тэмдэглэлийн мэдээлэл</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-1">
             <div className="space-y-1.5">
@@ -401,6 +403,7 @@ function WorksSection({
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{form.id ? "Бүтээл засах" : "Бүтээл нэмэх"}</DialogTitle>
+          <DialogDescription>Ном, өгүүлэл, судалгаа болон бусад бүтээлийн мэдээлэл</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-1">
             <div className="space-y-1.5">

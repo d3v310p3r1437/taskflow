@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Plus, Trash2, X, Loader2, Users } from "lucide-react";
+import { Plus, Trash2, X, Loader2, Users, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { StatusBadge, ConfirmDialog, EmptyState, inputClass } from "@/components/shared";
 import {
@@ -38,6 +38,7 @@ interface Props {
   initialAssignments: AssignmentRow[];
   orgUnits: OrgUnit[];
   positions: PositionOption[];
+  canEdit: boolean;
 }
 
 // ── Flat hierarchy for <select> ──────────────────────────────
@@ -61,6 +62,7 @@ export function AssignmentsSection({
   initialAssignments,
   orgUnits,
   positions,
+  canEdit,
 }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -155,16 +157,28 @@ export function AssignmentsSection({
             Хэрэглэгчийг хамаарах нэгж болон албан тушаалд бүртгэнэ
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setDialogOpen(true)}
-          disabled={isPending}
-          className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-        >
-          <Plus className="h-4 w-4" />
-          Нэмэх
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setDialogOpen(true)}
+            disabled={isPending}
+            className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" />
+            Нэмэх
+          </button>
+        )}
       </div>
+
+      {!canEdit && (
+        <div className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            Томилгоо нь HR модулийн <strong className="font-medium text-foreground">Ажил эрхлэлт</strong> табаас автоматаар шинэчлэгдэнэ.
+            Өөрчлөхийг хүсвэл HR → Ажил эрхлэлт → Томилгоо хэсгийг ашиглана уу.
+          </span>
+        </div>
+      )}
 
       {/* Table */}
       {initialAssignments.length === 0 ? (
@@ -182,7 +196,7 @@ export function AssignmentsSection({
                 <th className="pb-2 pr-4 font-medium">Албан тушаал</th>
                 <th className="pb-2 pr-4 font-medium">Үндсэн</th>
                 <th className="pb-2 pr-4 font-medium">Менежер</th>
-                <th className="pb-2" />
+                {canEdit && <th className="pb-2" />}
               </tr>
             </thead>
             <tbody>
@@ -193,7 +207,7 @@ export function AssignmentsSection({
                   <td className="py-2 pr-4">
                     {a.isPrimary ? (
                       <StatusBadge variant="success" label="Үндсэн" />
-                    ) : (
+                    ) : canEdit ? (
                       <button
                         type="button"
                         onClick={() => handleSetPrimary(a.id)}
@@ -202,22 +216,26 @@ export function AssignmentsSection({
                       >
                         Үндсэн болгох
                       </button>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
                     )}
                   </td>
                   <td className="py-2 pr-4">
                     {a.isManager ? <StatusBadge variant="info" label="Менежер" /> : "—"}
                   </td>
-                  <td className="py-2 text-right">
-                    <button
-                      type="button"
-                      onClick={() => setRemoveTarget(a.id)}
-                      disabled={isPending}
-                      className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-                      title="Устгах"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </td>
+                  {canEdit && (
+                    <td className="py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setRemoveTarget(a.id)}
+                        disabled={isPending}
+                        className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                        title="Устгах"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

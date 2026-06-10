@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { eq, and, isNull } from "drizzle-orm";
 import { hashPassword } from "@better-auth/utils/password";
 import * as schema from "../src/db/schema";
 import { getDefaultUnitTypeValues } from "../src/lib/unit-types-defaults";
@@ -8,110 +9,168 @@ import { getDefaultUnitTypeValues } from "../src/lib/unit-types-defaults";
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema });
 
-async function seed() {
-  console.log("🌱 Seed эхэлж байна...");
+// Ensure roleId has every permissionId in the list; skip existing ones.
+async function ensureRolePerms(roleId: string, permIds: string[]): Promise<number> {
+  const existing = await db
+    .select({ permissionId: schema.rolePermissions.permissionId })
+    .from(schema.rolePermissions)
+    .where(eq(schema.rolePermissions.roleId, roleId));
+  const existingSet = new Set(existing.map((r) => r.permissionId));
+  const missing = permIds.filter((id) => id && !existingSet.has(id));
+  if (missing.length > 0) {
+    await db.insert(schema.rolePermissions).values(
+      missing.map((permissionId) => ({ roleId, permissionId })),
+    );
+  }
+  return missing.length;
+}
 
-  // Clean in FK order
-  await db.delete(schema.accounts);
-  await db.delete(schema.sessions);
-  await db.delete(schema.userRoles);
-  await db.delete(schema.rolePermissions);
-  await db.delete(schema.userOrgUnits);
-  await db.delete(schema.employeeProfiles);
-  await db.delete(schema.users);
-  await db.delete(schema.roles);
-  await db.delete(schema.permissions);
-  await db.delete(schema.positions);
-  await db.delete(schema.orgUnits);
-  await db.delete(schema.unitTypes);
-  await db.delete(schema.organizations);
-  console.log("🗑️  Хуучин өгөгдөл устгагдлаа.");
+async function seed() {
+  console.log("🌱 Seed эхэлж байна (идемпотент — өгөгдөл устгахгүй)...\n");
 
   // ── 1. Байгууллага ──────────────────────────────────────────
-  const [org] = await db
-    .insert(schema.organizations)
-    .values({ name: "TaskFlow Demo", slug: "taskflow-demo", brandColor: "#6366f1" })
-    .returning();
-  console.log("✅ Байгууллага:", org.name);
+  const SLUG = "taskflow-demo";
+  let [org] = await db
+    .select()
+    .from(schema.organizations)
+    .where(eq(schema.organizations.slug, SLUG))
+    .limit(1);
+  if (!org) {
+    [org] = await db
+      .insert(schema.organizations)
+      .values({ name: "TaskFlow Demo", slug: SLUG, brandColor: "#6366f1" })
+      .returning();
+    console.log("✅ Байгууллага үүслээ:", org.name);
+  } else {
+    console.log("ℹ️  Байгууллага байна:", org.name);
+  }
 
   // ── 2. Нэгжийн төрлүүд ─────────────────────────────────────
-  const insertedUnitTypes = await db
-    .insert(schema.unitTypes)
-    .values(getDefaultUnitTypeValues(org.id))
-    .returning();
-  const typeMap = Object.fromEntries(insertedUnitTypes.map((t) => [t.name, t.id]));
-  console.log(`✅ ${insertedUnitTypes.length} нэгжийн төрөл үүслээ.`);
+  const defaultTypes = getDefaultUnitTypeValues(org.id);
+  const existingTypes = await db
+    .select()
+    .from(schema.unitTypes)
+    .where(eq(schema.unitTypes.organizationId, org.id));
+  const existingTypeNames = new Set(existingTypes.map((t) => t.name));
+  const missingTypes = defaultTypes.filter((t) => !existingTypeNames.has(t.name));
+  if (missingTypes.length > 0) {
+    await db.insert(schema.unitTypes).values(missingTypes);
+    console.log(`✅ ${missingTypes.length} нэгжийн төрөл нэмэгдлээ.`);
+  }
+  const allUnitTypes = await db
+    .select()
+    .from(schema.unitTypes)
+    .where(eq(schema.unitTypes.organizationId, org.id));
+  const typeMap = Object.fromEntries(allUnitTypes.map((t) => [t.name, t.id]));
+  console.log(`ℹ️  Нэгжийн төрөл: ${allUnitTypes.length} нийт.`);
 
-  // ── 3. Permissions ─────────────────────────────────────────
+  // ── 3. Permissions (key is UNIQUE — onConflictDoNothing аюулгүй) ─
   const permDefs = [
-    // Organizations
     { key: "organizations:list",   description: "Байгууллагуудын жагсаалт харах" },
     { key: "organizations:create", description: "Байгууллага нэмэх" },
     { key: "organizations:update", description: "Байгууллага засах" },
     { key: "organizations:toggle", description: "Байгууллагын төлөв өөрчлөх" },
-    // Org units
     { key: "units:list",           description: "Нэгжийн бүтэц харах" },
     { key: "units:create",         description: "Нэгж нэмэх" },
     { key: "units:update",         description: "Нэгж засах" },
     { key: "units:toggle",         description: "Нэгжийн төлөв өөрчлөх" },
     { key: "units:delete",         description: "Нэгж устгах" },
-    // Unit types
     { key: "unit-types:list",      description: "Нэгжийн төрлийн жагсаалт" },
     { key: "unit-types:create",    description: "Нэгжийн төрөл нэмэх" },
     { key: "unit-types:update",    description: "Нэгжийн төрөл засах" },
     { key: "unit-types:delete",    description: "Нэгжийн төрөл устгах" },
-    // Users
     { key: "users:list",           description: "Хэрэглэгчдийн жагсаалт" },
     { key: "users:create",         description: "Хэрэглэгч нэмэх" },
     { key: "users:update",         description: "Хэрэглэгч засах" },
     { key: "users:toggle",         description: "Хэрэглэгчийн төлөв өөрчлөх" },
     { key: "users:delete",         description: "Хэрэглэгч устгах" },
-    // Positions
     { key: "positions:list",       description: "Албан тушаалын жагсаалт" },
     { key: "positions:create",     description: "Албан тушаал нэмэх" },
     { key: "positions:update",     description: "Албан тушаал засах" },
     { key: "positions:delete",     description: "Албан тушаал устгах" },
-    // Roles
     { key: "roles:list",           description: "Дүрүүдийн жагсаалт" },
     { key: "roles:create",         description: "Дүр нэмэх" },
     { key: "roles:update",         description: "Дүр засах" },
     { key: "roles:delete",         description: "Дүр устгах" },
-    // HR
     { key: "hr:read",              description: "Ажилчдын жагсаалт, дэлгэрэнгүй харах" },
     { key: "hr:write",             description: "Ажилтан нэмэх, засах, архивлах" },
     { key: "hr:read-sensitive",    description: "Хууль зүйн мэдээлэл харах, засах (эмзэг)" },
     { key: "employee:read-own",    description: "Өөрийн ажилтаны бүртгэл харах" },
+    { key: "meetings:list",        description: "Зөвлөлгөөний жагсаалт харах" },
+    { key: "meetings:create",      description: "Зөвлөлгөөн нэмэх" },
+    { key: "meetings:update",      description: "Зөвлөлгөөн засах" },
+    { key: "evaluation-config:read",   description: "Үнэлгээний тохиргоо харах" },
+    { key: "evaluation-config:update", description: "Үнэлгээний тохиргоо засах" },
   ];
-  const insertedPerms = await db
-    .insert(schema.permissions)
-    .values(permDefs)
-    .returning();
-  console.log(`✅ ${insertedPerms.length} permission үүслээ.`);
+  await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
+  const allPerms = await db.select().from(schema.permissions);
+  const permMap = Object.fromEntries(allPerms.map((p) => [p.key, p.id]));
+  console.log(`ℹ️  Permission: ${allPerms.length} нийт.`);
 
-  const permMap = Object.fromEntries(insertedPerms.map((p) => [p.key, p.id]));
+  // ── 4. Roles (no unique constraint — select-first) ──────────
+  let [superAdminRole] = await db
+    .select()
+    .from(schema.roles)
+    .where(
+      and(
+        eq(schema.roles.name, "super-admin"),
+        eq(schema.roles.isSystem, true),
+        isNull(schema.roles.organizationId),
+      ),
+    )
+    .limit(1);
+  if (!superAdminRole) {
+    [superAdminRole] = await db
+      .insert(schema.roles)
+      .values({ name: "super-admin", description: "Системийн супер админ", isSystem: true })
+      .returning();
+    console.log("✅ super-admin роль үүслээ.");
+  }
 
-  // ── 4. Roles ───────────────────────────────────────────────
-  const [superAdminRole] = await db
-    .insert(schema.roles)
-    .values({ name: "super-admin", description: "Системийн супер админ", isSystem: true })
-    .returning();
+  let [orgAdminRole] = await db
+    .select()
+    .from(schema.roles)
+    .where(
+      and(eq(schema.roles.name, "org-admin"), eq(schema.roles.organizationId, org.id)),
+    )
+    .limit(1);
+  if (!orgAdminRole) {
+    [orgAdminRole] = await db
+      .insert(schema.roles)
+      .values({
+        organizationId: org.id,
+        name: "org-admin",
+        description: "Байгууллагын администратор",
+        isSystem: false,
+      })
+      .returning();
+    console.log("✅ org-admin роль үүслээ.");
+  }
 
-  const [orgAdminRole] = await db
-    .insert(schema.roles)
-    .values({
-      organizationId: org.id,
-      name: "org-admin",
-      description: "Байгууллагын администратор",
-      isSystem: false,
-    })
-    .returning();
-  console.log("✅ Roles: super-admin, org-admin үүслээ.");
+  let [hrRole] = await db
+    .select()
+    .from(schema.roles)
+    .where(
+      and(
+        eq(schema.roles.name, "Хүний нөөцийн ажилтан"),
+        eq(schema.roles.organizationId, org.id),
+      ),
+    )
+    .limit(1);
+  if (!hrRole) {
+    [hrRole] = await db
+      .insert(schema.roles)
+      .values({
+        organizationId: org.id,
+        name: "Хүний нөөцийн ажилтан",
+        description: "Хүний нөөцийн модулийн бүрэн эрх",
+        isSystem: false,
+      })
+      .returning();
+    console.log("✅ HR роль үүслээ.");
+  }
 
-  // ── 5. Role permissions ────────────────────────────────────
-  await db.insert(schema.rolePermissions).values(
-    insertedPerms.map((p) => ({ roleId: superAdminRole.id, permissionId: p.id }))
-  );
-
+  // ── 5. Role permissions (select-first, insert missing) ──────
   const orgAdminKeys = [
     "organizations:list", "organizations:update",
     "units:list", "units:create", "units:update", "units:toggle",
@@ -120,132 +179,125 @@ async function seed() {
     "positions:list", "positions:create", "positions:update",
     "roles:list", "roles:create", "roles:update",
     "hr:read", "hr:write", "hr:read-sensitive",
+    "meetings:list", "meetings:create", "meetings:update",
+    "evaluation-config:read", "evaluation-config:update",
   ];
-  await db.insert(schema.rolePermissions).values(
-    orgAdminKeys.map((key) => ({ roleId: orgAdminRole.id, permissionId: permMap[key] }))
-  );
+  const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
 
-  // HR staff role
-  const [hrRole] = await db
-    .insert(schema.roles)
-    .values({
-      organizationId: org.id,
-      name: "Хүний нөөцийн ажилтан",
-      description: "Хүний нөөцийн модулийн бүрэн эрх",
-      isSystem: false,
-    })
-    .returning();
-  await db.insert(schema.rolePermissions).values([
-    { roleId: hrRole.id, permissionId: permMap["hr:read"] },
-    { roleId: hrRole.id, permissionId: permMap["hr:write"] },
-    { roleId: hrRole.id, permissionId: permMap["employee:read-own"] },
+  const [saAdded, oaAdded, hrAdded] = await Promise.all([
+    ensureRolePerms(superAdminRole.id, allPerms.map((p) => p.id)),
+    ensureRolePerms(orgAdminRole.id, orgAdminKeys.map((k) => permMap[k]).filter(Boolean)),
+    ensureRolePerms(hrRole.id, hrKeys.map((k) => permMap[k]).filter(Boolean)),
   ]);
-  console.log("✅ Role permissions зааглагдлаа.");
+  if (saAdded + oaAdded + hrAdded > 0) {
+    console.log(`✅ Role permissions нэмэгдлээ: super-admin +${saAdded}, org-admin +${oaAdded}, hr +${hrAdded}.`);
+  } else {
+    console.log("ℹ️  Role permissions бүгд байна.");
+  }
 
-  // ── 6. Admin хэрэглэгч ────────────────────────────────────
-  const password = "Admin1234!";
-  const hashed = await hashPassword(password);
+  // ── 6. Admin хэрэглэгч (email is UNIQUE) ───────────────────
+  const ADMIN_EMAIL = "admin@taskflow.mn";
+  let [user] = await db
+    .select()
+    .from(schema.users)
+    .where(eq(schema.users.email, ADMIN_EMAIL))
+    .limit(1);
+  if (!user) {
+    const hashed = await hashPassword("Admin1234!");
+    [user] = await db
+      .insert(schema.users)
+      .values({
+        organizationId: org.id,
+        email: ADMIN_EMAIL,
+        lastName: "Админ",
+        firstName: "Систем",
+        name: "Систем Админ",
+        emailVerified: true,
+        passwordHash: hashed,
+      })
+      .returning();
+    console.log("✅ Хэрэглэгч үүслээ:", user.email);
 
-  const [user] = await db
-    .insert(schema.users)
-    .values({
-      organizationId: org.id,
-      email: "admin@taskflow.mn",
-      lastName: "Админ",
-      firstName: "Систем",
-      name: "Систем Админ",
-      emailVerified: true,
-      passwordHash: hashed,
-    })
-    .returning();
-  console.log("✅ Хэрэглэгч:", user.email);
+    // Better-Auth account — create alongside the user
+    const { randomUUID } = await import("crypto");
+    await db.insert(schema.accounts).values({
+      id: randomUUID(),
+      userId: user.id,
+      accountId: user.id,
+      providerId: "credential",
+      password: hashed,
+    });
+  } else {
+    console.log("ℹ️  Хэрэглэгч байна:", user.email);
+  }
 
-  // ── 7. Better-Auth account ────────────────────────────────
-  const { randomUUID } = await import("crypto");
-  await db.insert(schema.accounts).values({
-    id: randomUUID(),
-    userId: user.id,
-    accountId: user.id,
-    providerId: "credential",
-    password: hashed,
+  // ── 7. User role ────────────────────────────────────────────
+  const [existingUserRole] = await db
+    .select()
+    .from(schema.userRoles)
+    .where(
+      and(
+        eq(schema.userRoles.userId, user.id),
+        eq(schema.userRoles.roleId, superAdminRole.id),
+      ),
+    )
+    .limit(1);
+  if (!existingUserRole) {
+    await db.insert(schema.userRoles).values({ userId: user.id, roleId: superAdminRole.id });
+    console.log("✅ Super-admin роль зааглагдлаа.");
+  }
+
+  // ── 8. Org units (select-or-insert by code) ─────────────────
+  async function getOrCreateUnit(values: {
+    code: string;
+    name: string;
+    unitTypeId?: string | null;
+    parentId?: string | null;
+    orderIndex: number;
+  }) {
+    const [existing] = await db
+      .select()
+      .from(schema.orgUnits)
+      .where(
+        and(
+          eq(schema.orgUnits.organizationId, org.id),
+          eq(schema.orgUnits.code, values.code),
+        ),
+      )
+      .limit(1);
+    if (existing) return existing;
+    const [created] = await db
+      .insert(schema.orgUnits)
+      .values({ ...values, organizationId: org.id, isActive: true })
+      .returning();
+    return created;
+  }
+
+  const branch = await getOrCreateUnit({
+    name: "Төв салбар", code: "HQ",
+    unitTypeId: typeMap["Газ"] ?? null, orderIndex: 0,
   });
-
-  // ── 8. Assign super-admin role ───────────────────────────
-  await db.insert(schema.userRoles).values({
-    userId: user.id,
-    roleId: superAdminRole.id,
+  const dept1 = await getOrCreateUnit({
+    name: "Санхүүгийн хэлтэс", code: "FIN",
+    unitTypeId: typeMap["Хэлтэс"] ?? null, parentId: branch.id, orderIndex: 0,
   });
-  console.log("✅ Super-admin роль зааглагдлаа.");
-
-  // ── 9. Demo org units (hierarchical) ─────────────────────
-  const [branch] = await db
-    .insert(schema.orgUnits)
-    .values({
-      organizationId: org.id,
-      name: "Төв салбар",
-      code: "HQ",
-      unitTypeId: typeMap["Газ"] ?? null,
-      orderIndex: 0,
-      isActive: true,
-    })
-    .returning();
-
-  const [dept1] = await db
-    .insert(schema.orgUnits)
-    .values({
-      organizationId: org.id,
-      parentId: branch.id,
-      name: "Санхүүгийн хэлтэс",
-      code: "FIN",
-      unitTypeId: typeMap["Хэлтэс"] ?? null,
-      orderIndex: 0,
-      isActive: true,
-    })
-    .returning();
-
-  const [dept2] = await db
-    .insert(schema.orgUnits)
-    .values({
-      organizationId: org.id,
-      parentId: branch.id,
-      name: "Хүний нөөцийн хэлтэс",
-      code: "HR",
-      unitTypeId: typeMap["Хэлтэс"] ?? null,
-      orderIndex: 1,
-      isActive: true,
-    })
-    .returning();
-
-  await db.insert(schema.orgUnits).values([
-    {
-      organizationId: org.id,
-      parentId: dept1.id,
-      name: "Нягтлан бодох алба",
-      code: "ACC",
-      unitTypeId: typeMap["Алба"] ?? null,
-      orderIndex: 0,
-      isActive: true,
-    },
-    {
-      organizationId: org.id,
-      parentId: dept1.id,
-      name: "Төлөвлөлтийн алба",
-      code: "PLAN",
-      unitTypeId: typeMap["Алба"] ?? null,
-      orderIndex: 1,
-      isActive: true,
-    },
-    {
-      organizationId: org.id,
-      parentId: dept2.id,
-      name: "Сургалтын алба",
-      code: "TRN",
-      unitTypeId: typeMap["Алба"] ?? null,
-      orderIndex: 0,
-      isActive: true,
-    },
-  ]);
-  console.log("✅ Demo нэгжийн бүтэц үүслээ (газ → хэлтэс → алба).");
+  const dept2 = await getOrCreateUnit({
+    name: "Хүний нөөцийн хэлтэс", code: "HR",
+    unitTypeId: typeMap["Хэлтэс"] ?? null, parentId: branch.id, orderIndex: 1,
+  });
+  await getOrCreateUnit({
+    name: "Нягтлан бодох алба", code: "ACC",
+    unitTypeId: typeMap["Алба"] ?? null, parentId: dept1.id, orderIndex: 0,
+  });
+  await getOrCreateUnit({
+    name: "Төлөвлөлтийн алба", code: "PLAN",
+    unitTypeId: typeMap["Алба"] ?? null, parentId: dept1.id, orderIndex: 1,
+  });
+  await getOrCreateUnit({
+    name: "Сургалтын алба", code: "TRN",
+    unitTypeId: typeMap["Алба"] ?? null, parentId: dept2.id, orderIndex: 0,
+  });
+  console.log("✅ Нэгжийн бүтэц (газ → хэлтэс → алба).");
 
   console.log("\n──────────────────────────────────");
   console.log("  Нэвтрэх мэдээлэл:");

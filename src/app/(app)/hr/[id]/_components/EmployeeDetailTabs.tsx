@@ -9,9 +9,10 @@ import { FamilyTab }     from "./FamilyTab";
 import { ExtraTab }      from "./ExtraTab";
 import { LegalTab }      from "./LegalTab";
 import type { CompetencyEntry } from "@/server/actions/employee-details";
+import type { AppointmentWithNames } from "@/server/actions/employee-employment";
 import type {
   EmployeeEducation, EmployeeTraining, EmployeeLanguage,
-  EmploymentHistory, EmployeeAppointment,
+  EmploymentHistory,
   EmployeeFamily, EmployeeMilitary, EmployeeAward,
   EmployeeLegalRecord, EmployeeWork,
 } from "@/db/schema";
@@ -49,7 +50,7 @@ interface Props {
   competencies: CompetencyEntry[];
   languages: EmployeeLanguage[];
   employmentHistory: EmploymentHistory[];
-  appointments: EmployeeAppointment[];
+  appointments: AppointmentWithNames[];
   orgUnits: OrgUnitSimple[];
   positionList: PositionSimple[];
   familyItems: EmployeeFamily[];

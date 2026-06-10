@@ -56,3 +56,36 @@ export const appointmentSchema = z.object({
 });
 
 export type AppointmentInput = z.output<typeof appointmentSchema>;
+
+// ── Dismiss (Чөлөөлөх) ───────────────────────────────────────
+export const dismissSchema = z.object({
+  appointmentId: z.string().uuid(),
+  endDate:       reqDate,
+  endOrderNo:    optStr(100),
+  reason:        optStr(1000),
+});
+export type DismissInput = z.output<typeof dismissSchema>;
+
+// ── Transfer (Шилжүүлэх) ─────────────────────────────────────
+export const transferSchema = z.object({
+  appointmentId:    z.string().uuid(),
+  endDate:          reqDate,
+  endOrderNo:       optStr(100),
+  newOrgUnitId:     z.string().uuid(m.uuid).optional().or(z.literal("")).transform(v => v || undefined),
+  newPositionId:    z.string().uuid(m.uuid).optional().or(z.literal("")).transform(v => v || undefined),
+  newAppointedDate: reqDate,
+  newOrderNo:       optStr(100),
+  newSubtype:       z.enum(APPOINTMENT_SUBTYPES).optional().or(z.literal("")).transform(v => v || undefined),
+});
+export type TransferInput = z.output<typeof transferSchema>;
+
+// ── Change Position (Албан тушаал өөрчлөх) ───────────────────
+export const changePositionSchema = z.object({
+  appointmentId: z.string().uuid(),
+  appointedDate: reqDate,
+  endOrderNo:    optStr(100),
+  newPositionId: z.string().uuid(m.uuid).optional().or(z.literal("")).transform(v => v || undefined),
+  newOrderNo:    optStr(100),
+  newSubtype:    z.enum(APPOINTMENT_SUBTYPES).optional().or(z.literal("")).transform(v => v || undefined),
+});
+export type ChangePositionInput = z.output<typeof changePositionSchema>;

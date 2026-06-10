@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { eq } from "drizzle-orm";
 import { PageHeader } from "@/components/shared";
 import { getUserById } from "@/server/actions/users";
 import { getUserAssignments } from "@/server/actions/assignments";
@@ -7,6 +8,8 @@ import { getPositions } from "@/server/actions/positions";
 import { getUserRoles, getRoles } from "@/server/actions/roles";
 import { getOrganizationsLight } from "@/server/actions/organizations";
 import { guard, requireSession, isSuperAdmin } from "@/lib/rbac";
+import { db } from "@/db";
+import { employeeProfiles } from "@/db/schema";
 import { UserForm } from "../../_components/UserForm";
 import { AssignmentsSection } from "./_components/AssignmentsSection";
 import { UserRolesSection } from "./_components/UserRolesSection";
@@ -22,7 +25,7 @@ export default async function EditUserPage({ params }: Props) {
   const user = await guard(getUserById(id));
   if (!user) notFound();
 
-  const [assignments, allUnits, allPositions, userRoles, allRoles, orgOptions] = await guard(
+  const [assignments, allUnits, allPositions, userRoles, allRoles, orgOptions, hrProfileRow] = await guard(
     Promise.all([
       getUserAssignments(id),
       getOrgUnits(user.organizationId),
@@ -30,8 +33,12 @@ export default async function EditUserPage({ params }: Props) {
       getUserRoles(id),
       getRoles(),
       superAdmin ? getOrganizationsLight() : Promise.resolve([]),
+      db.select({ id: employeeProfiles.id }).from(employeeProfiles).where(eq(employeeProfiles.userId, id)).limit(1),
     ])
   );
+
+  const hasHrProfile    = hrProfileRow.length > 0;
+  const canEditAssignment = superAdmin || !hasHrProfile;
 
   return (
     <div className="space-y-6">
@@ -52,6 +59,7 @@ export default async function EditUserPage({ params }: Props) {
           orgUnitId: p.orgUnitId,
           name: p.name,
         }))}
+        canEdit={canEditAssignment}
       />
       <UserRolesSection
         userId={id}

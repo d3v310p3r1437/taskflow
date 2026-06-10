@@ -23,7 +23,9 @@ import { ConfirmDialog } from "@/components/shared";
 import {
   upsertEmploymentHistory, deleteEmploymentHistory,
   upsertAppointment, deleteAppointment,
+  dismissAppointment, transferAppointment, changePositionAppointment,
 } from "@/server/actions/employee-employment";
+import type { AppointmentWithNames } from "@/server/actions/employee-employment";
 import {
   POSITION_CATEGORIES, POSITION_CATEGORY_LABELS, POSITION_CATEGORY_SHORT,
   POSITION_TYPES, POSITION_TYPE_LABELS,
@@ -32,7 +34,7 @@ import {
   GOVERNMENT_CATEGORIES,
 } from "@/db/schema/employee-employment";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
-import type { EmploymentHistory, EmployeeAppointment } from "@/db/schema";
+import type { EmploymentHistory } from "@/db/schema";
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -45,7 +47,7 @@ interface Props {
   profileId:   string;
   canWrite:    boolean;
   history:     EmploymentHistory[];
-  appointments: EmployeeAppointment[];
+  appointments: AppointmentWithNames[];
   orgUnits:    OrgUnitSimple[];
   positionList: PositionSimple[];
 }
@@ -91,7 +93,6 @@ type HistFields = {
   endDate: string;
   endOrderNo: string;
   reason: string;
-  isCurrent: boolean;
   isInternal: boolean;
 };
 
@@ -100,7 +101,7 @@ const emptyHist = (): HistFields => ({
   positionCategory: "", positionType: "",
   startDate: "", startOrderNo: "",
   endDate: "", endOrderNo: "",
-  reason: "", isCurrent: false, isInternal: false,
+  reason: "", isInternal: true,
 });
 
 function HistoryDialog({
@@ -127,7 +128,6 @@ function HistoryDialog({
           endDate: initial.endDate ?? "",
           endOrderNo: initial.endOrderNo ?? "",
           reason: initial.reason ?? "",
-          isCurrent: initial.isCurrent,
           isInternal: initial.isInternal,
         }
       : emptyHist(),
@@ -152,7 +152,6 @@ function HistoryDialog({
       endDate: initial.endDate ?? "",
       endOrderNo: initial.endOrderNo ?? "",
       reason: initial.reason ?? "",
-      isCurrent: initial.isCurrent,
       isInternal: initial.isInternal,
     } : emptyHist());
     setErrors({});
@@ -275,7 +274,6 @@ function HistoryDialog({
                 type="date"
                 value={fields.endDate}
                 onChange={e => set("endDate", e.target.value)}
-                disabled={fields.isCurrent}
               />
             </div>
             <div className="space-y-1.5">
@@ -284,7 +282,6 @@ function HistoryDialog({
                 value={fields.endOrderNo}
                 onChange={e => set("endOrderNo", e.target.value)}
                 placeholder="Тушаалын дугаар"
-                disabled={fields.isCurrent}
               />
             </div>
           </div>
@@ -301,30 +298,15 @@ function HistoryDialog({
           </div>
 
           {/* Checkboxes */}
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="isCurrent"
-                checked={fields.isCurrent}
-                onCheckedChange={v => {
-                  set("isCurrent", !!v);
-                  if (v) { set("endDate", ""); set("endOrderNo", ""); }
-                }}
-              />
-              <Label htmlFor="isCurrent" className="font-normal cursor-pointer">
-                Одоогийн ажлын газар
-              </Label>
-            </div>
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="isInternal"
-                checked={fields.isInternal}
-                onCheckedChange={v => set("isInternal", !!v)}
-              />
-              <Label htmlFor="isInternal" className="font-normal cursor-pointer">
-                Энэ байгуулагад ажилласан (хугацаа тооцоонд оруулах)
-              </Label>
-            </div>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="isInternal"
+              checked={fields.isInternal}
+              onCheckedChange={v => set("isInternal", !!v)}
+            />
+            <Label htmlFor="isInternal" className="font-normal cursor-pointer">
+              Энэ байгуулагад ажилласан (хугацаа тооцоонд оруулах)
+            </Label>
           </div>
         </div>
 
@@ -369,7 +351,7 @@ function AppointmentDialog({
   open: boolean;
   onClose: () => void;
   profileId: string;
-  initial?: EmployeeAppointment | null;
+  initial?: AppointmentWithNames | null;
   orgUnits: OrgUnitSimple[];
   positionList: PositionSimple[];
 }) {
@@ -679,21 +661,16 @@ function HistoryItem({
 // ─────────────────────────────────────────────────────────────
 
 function AppointmentItem({
-  row, canWrite, orgUnits, positionList, onEdit, onDelete,
+  row, canWrite, onEdit, onDelete, onAction,
 }: {
-  row: EmployeeAppointment;
+  row: AppointmentWithNames;
   canWrite: boolean;
-  orgUnits: OrgUnitSimple[];
-  positionList: PositionSimple[];
   onEdit: () => void;
   onDelete: () => void;
+  onAction?: () => void;
 }) {
-  const unitName = row.orgUnitId
-    ? orgUnits.find(u => u.id === row.orgUnitId)?.name
-    : null;
-  const posName = row.positionId
-    ? positionList.find(p => p.id === row.positionId)?.name
-    : null;
+  const unitName = row.unitName ?? null;
+  const posName  = row.positionName ?? null;
 
   return (
     <div className={`relative rounded-lg border p-4 transition-colors ${
@@ -739,7 +716,12 @@ function AppointmentItem({
         </p>
       </div>
       {canWrite && (
-        <div className="absolute bottom-3 right-3 flex gap-1">
+        <div className="absolute bottom-3 right-3 flex items-center gap-1">
+          {row.isCurrent && onAction && (
+            <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={onAction}>
+              Үйлдэл ▾
+            </Button>
+          )}
           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onEdit}>
             <Pencil className="h-3.5 w-3.5" />
           </Button>
@@ -749,6 +731,344 @@ function AppointmentItem({
         </div>
       )}
     </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Dismiss Dialog
+// ─────────────────────────────────────────────────────────────
+
+function DismissDialog({
+  open, onClose, profileId, appointment,
+}: {
+  open: boolean;
+  onClose: () => void;
+  profileId: string;
+  appointment: AppointmentWithNames;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [endDate, setEndDate] = useState("");
+  const [endOrderNo, setEndOrderNo] = useState("");
+  const [reason, setReason] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function handleClose() {
+    setEndDate(""); setEndOrderNo(""); setReason(""); setErrors({});
+    onClose();
+  }
+
+  function handleSubmit() {
+    startTransition(async () => {
+      const result = await dismissAppointment(profileId, {
+        appointmentId: appointment.id,
+        endDate, endOrderNo, reason,
+      });
+      if (!result.ok) {
+        if (result.fieldErrors) setErrors(result.fieldErrors);
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Ажилтан чөлөөлөгдлөө. Ажлын түүхэд бичигдлээ.");
+      router.refresh();
+      handleClose();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Ажилтан чөлөөлөх</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+            <p className="font-medium text-foreground">{appointment.positionName ?? "Томилгоо"}</p>
+            {appointment.unitName && <p className="mt-0.5 text-muted-foreground">{appointment.unitName}</p>}
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {appointment.appointedDate ?? "—"} <ChevronRight className="inline h-3 w-3" /> Одоо
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Чөлөөлөх огноо <span className="text-destructive">*</span></Label>
+              <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
+              {errors.endDate && <p className="text-xs text-destructive">{errors.endDate}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Тушаалын дугаар</Label>
+              <Input value={endOrderNo} onChange={e => setEndOrderNo(e.target.value)} placeholder="№" />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Шалтгаан</Label>
+            <Textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="Гарсан шалтгаан..." />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={handleClose} disabled={isPending}>Болих</Button>
+          <Button variant="destructive" onClick={handleSubmit} disabled={isPending}>
+            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Чөлөөлөх
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Transfer Dialog
+// ─────────────────────────────────────────────────────────────
+
+function TransferDialog({
+  open, onClose, profileId, appointment, orgUnits, positionList,
+}: {
+  open: boolean;
+  onClose: () => void;
+  profileId: string;
+  appointment: AppointmentWithNames;
+  orgUnits: OrgUnitSimple[];
+  positionList: PositionSimple[];
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [endDate, setEndDate] = useState("");
+  const [endOrderNo, setEndOrderNo] = useState("");
+  const [newOrgUnitId, setNewOrgUnitId] = useState("");
+  const [newPositionId, setNewPositionId] = useState("");
+  const [newAppointedDate, setNewAppointedDate] = useState("");
+  const [newOrderNo, setNewOrderNo] = useState("");
+  const [newSubtype, setNewSubtype] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function handleClose() {
+    setEndDate(""); setEndOrderNo(""); setNewOrgUnitId(""); setNewPositionId("");
+    setNewAppointedDate(""); setNewOrderNo(""); setNewSubtype(""); setErrors({});
+    onClose();
+  }
+
+  const filteredPositions = newOrgUnitId
+    ? positionList.filter(p => !p.orgUnitId || p.orgUnitId === newOrgUnitId)
+    : positionList;
+
+  function handleSubmit() {
+    startTransition(async () => {
+      const result = await transferAppointment(profileId, {
+        appointmentId: appointment.id,
+        endDate, endOrderNo,
+        newOrgUnitId, newPositionId,
+        newAppointedDate, newOrderNo, newSubtype,
+      });
+      if (!result.ok) {
+        if (result.fieldErrors) setErrors(result.fieldErrors);
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Шилжүүлэг хийгдлээ. Ажлын түүхэд бичигдлээ.");
+      router.refresh();
+      handleClose();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Ажилтан шилжүүлэх</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+            <p className="font-medium text-foreground">{appointment.positionName ?? "Томилгоо"}</p>
+            {appointment.unitName && <p className="mt-0.5 text-muted-foreground">{appointment.unitName}</p>}
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Хуучин томилгоо хаах</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Хаах огноо <span className="text-destructive">*</span></Label>
+                <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
+                {errors.endDate && <p className="text-xs text-destructive">{errors.endDate}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label>Тушаалын дугаар</Label>
+                <Input value={endOrderNo} onChange={e => setEndOrderNo(e.target.value)} placeholder="№" />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Шинэ томилгоо</p>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Шинэ нэгж</Label>
+                  <Select value={newOrgUnitId || "__none__"} onValueChange={v => {
+                    setNewOrgUnitId(v === "__none__" ? "" : v);
+                    setNewPositionId("");
+                  }}>
+                    <SelectTrigger><SelectValue placeholder="Нэгж сонгох" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
+                      {orgUnits.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Шинэ албан тушаал</Label>
+                  <Select value={newPositionId || "__none__"} onValueChange={v => setNewPositionId(v === "__none__" ? "" : v)}>
+                    <SelectTrigger><SelectValue placeholder="Сонгох" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
+                      {filteredPositions.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Томилгооны огноо <span className="text-destructive">*</span></Label>
+                  <Input type="date" value={newAppointedDate} onChange={e => setNewAppointedDate(e.target.value)} />
+                  {errors.newAppointedDate && <p className="text-xs text-destructive">{errors.newAppointedDate}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Тушаалын дугаар</Label>
+                  <Input value={newOrderNo} onChange={e => setNewOrderNo(e.target.value)} placeholder="№" />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Томилгооны хэлбэр</Label>
+                <Select value={newSubtype || "__none__"} onValueChange={v => setNewSubtype(v === "__none__" ? "" : v)}>
+                  <SelectTrigger><SelectValue placeholder="Хэлбэр" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
+                    {APPOINTMENT_SUBTYPES.map(s => <SelectItem key={s} value={s}>{APPOINTMENT_SUBTYPE_LABELS[s]}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={handleClose} disabled={isPending}>Болих</Button>
+          <Button onClick={handleSubmit} disabled={isPending}>
+            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Шилжүүлэх
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Change Position Dialog
+// ─────────────────────────────────────────────────────────────
+
+function ChangePositionDialog({
+  open, onClose, profileId, appointment, positionList,
+}: {
+  open: boolean;
+  onClose: () => void;
+  profileId: string;
+  appointment: AppointmentWithNames;
+  positionList: PositionSimple[];
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [appointedDate, setAppointedDate] = useState("");
+  const [endOrderNo, setEndOrderNo] = useState("");
+  const [newPositionId, setNewPositionId] = useState("");
+  const [newOrderNo, setNewOrderNo] = useState("");
+  const [newSubtype, setNewSubtype] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const unitPositions = positionList.filter(p =>
+    !p.orgUnitId || p.orgUnitId === appointment.orgUnitId,
+  );
+
+  function handleClose() {
+    setAppointedDate(""); setEndOrderNo(""); setNewPositionId("");
+    setNewOrderNo(""); setNewSubtype(""); setErrors({});
+    onClose();
+  }
+
+  function handleSubmit() {
+    startTransition(async () => {
+      const result = await changePositionAppointment(profileId, {
+        appointmentId: appointment.id,
+        appointedDate, endOrderNo, newPositionId, newOrderNo, newSubtype,
+      });
+      if (!result.ok) {
+        if (result.fieldErrors) setErrors(result.fieldErrors);
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Албан тушаал өөрчлөгдлөө. Ажлын түүхэд бичигдлээ.");
+      router.refresh();
+      handleClose();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Албан тушаал өөрчлөх</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+            <p className="font-medium text-foreground">{appointment.positionName ?? "Томилгоо"}</p>
+            {appointment.unitName && <p className="mt-0.5 text-muted-foreground">{appointment.unitName}</p>}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Хүчин төгөлдөр огноо <span className="text-destructive">*</span></Label>
+              <Input type="date" value={appointedDate} onChange={e => setAppointedDate(e.target.value)} />
+              {errors.appointedDate && <p className="text-xs text-destructive">{errors.appointedDate}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Хаах тушаал №</Label>
+              <Input value={endOrderNo} onChange={e => setEndOrderNo(e.target.value)} placeholder="№" />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Шинэ албан тушаал</Label>
+            <Select value={newPositionId || "__none__"} onValueChange={v => setNewPositionId(v === "__none__" ? "" : v)}>
+              <SelectTrigger><SelectValue placeholder="Тушаал сонгох" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
+                {unitPositions.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Шинэ тушаалын дугаар</Label>
+              <Input value={newOrderNo} onChange={e => setNewOrderNo(e.target.value)} placeholder="№" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Томилгооны хэлбэр</Label>
+              <Select value={newSubtype || "__none__"} onValueChange={v => setNewSubtype(v === "__none__" ? "" : v)}>
+                <SelectTrigger><SelectValue placeholder="Хэлбэр" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
+                  {APPOINTMENT_SUBTYPES.map(s => <SelectItem key={s} value={s}>{APPOINTMENT_SUBTYPE_LABELS[s]}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={handleClose} disabled={isPending}>Болих</Button>
+          <Button onClick={handleSubmit} disabled={isPending}>
+            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Өөрчлөх
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -769,8 +1089,21 @@ export function EmploymentTab({
 
   // Appointment state
   const [aptOpen, setAptOpen]       = useState(false);
-  const [editApt, setEditApt]       = useState<EmployeeAppointment | null>(null);
+  const [editApt, setEditApt]       = useState<AppointmentWithNames | null>(null);
   const [deleteAptId, setDeleteAptId] = useState<string | null>(null);
+
+  // Appointment action flow
+  const [actionApt, setActionApt]   = useState<AppointmentWithNames | null>(null);
+  const [actionType, setActionType] = useState<"dismiss" | "transfer" | "changePosition" | null>(null);
+
+  function openAction(apt: AppointmentWithNames) {
+    setActionApt(apt);
+    setActionType(null);
+  }
+  function closeAction() {
+    setActionApt(null);
+    setActionType(null);
+  }
 
   function handleDeleteHist() {
     if (!deleteHistId) return;
@@ -888,10 +1221,9 @@ export function EmploymentTab({
                 key={row.id}
                 row={row}
                 canWrite={canWrite}
-                orgUnits={orgUnits}
-                positionList={positionList}
                 onEdit={() => { setEditApt(row); setAptOpen(true); }}
                 onDelete={() => setDeleteAptId(row.id)}
+                onAction={row.isCurrent ? () => openAction(row) : undefined}
               />
             ))}
           </div>
@@ -933,6 +1265,67 @@ export function EmploymentTab({
         variant="destructive"
         onConfirm={handleDeleteApt}
       />
+
+      {/* Action chooser dialog */}
+      <Dialog open={actionApt !== null && actionType === null} onOpenChange={v => { if (!v) closeAction(); }}>
+        <DialogContent className="max-w-xs">
+          <DialogHeader>
+            <DialogTitle>Томилгооны өөрчлөлт</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-1">
+            <button
+              onClick={() => setActionType("dismiss")}
+              className="w-full rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted/50"
+            >
+              <p className="text-sm font-medium text-foreground">Чөлөөлөх</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Ажлаас гарсан / чөлөөлөгдсөн</p>
+            </button>
+            <button
+              onClick={() => setActionType("transfer")}
+              className="w-full rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted/50"
+            >
+              <p className="text-sm font-medium text-foreground">Шилжүүлэх</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Өөр нэгж / хэлтэст шилжүүлэх</p>
+            </button>
+            <button
+              onClick={() => setActionType("changePosition")}
+              className="w-full rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted/50"
+            >
+              <p className="text-sm font-medium text-foreground">Албан тушаал өөрчлөх</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Мөн нэгжид шинэ тушаалд томилох</p>
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Action dialogs */}
+      {actionApt && actionType === "dismiss" && (
+        <DismissDialog
+          open
+          onClose={closeAction}
+          profileId={profileId}
+          appointment={actionApt}
+        />
+      )}
+      {actionApt && actionType === "transfer" && (
+        <TransferDialog
+          open
+          onClose={closeAction}
+          profileId={profileId}
+          appointment={actionApt}
+          orgUnits={orgUnits}
+          positionList={positionList}
+        />
+      )}
+      {actionApt && actionType === "changePosition" && (
+        <ChangePositionDialog
+          open
+          onClose={closeAction}
+          profileId={profileId}
+          appointment={actionApt}
+          positionList={positionList}
+        />
+      )}
     </div>
   );
 }

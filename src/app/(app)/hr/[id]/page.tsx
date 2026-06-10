@@ -8,7 +8,7 @@ import {
 } from "@/server/actions/employee-details";
 import {
   listEmploymentHistory, listAppointments,
-  listOrgUnitsSimple, listPositionsSimple,
+  listOrgUnitsForHr, listPositionsForHr,
 } from "@/server/actions/employee-employment";
 import {
   listFamily, getMilitary, listAwards, listLegalRecords, listWorks,
@@ -44,8 +44,8 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     profileId ? listLanguages(profileId)         : Promise.resolve([]),
     profileId ? listEmploymentHistory(profileId) : Promise.resolve([]),
     profileId ? listAppointments(profileId)      : Promise.resolve([]),
-    profileId ? listOrgUnitsSimple(profileId)    : Promise.resolve([]),
-    profileId ? listPositionsSimple(profileId)   : Promise.resolve([]),
+    employee.organizationId ? listOrgUnitsForHr(employee.organizationId) : Promise.resolve([]),
+    employee.organizationId ? listPositionsForHr(employee.organizationId) : Promise.resolve([]),
     profileId ? listFamily(profileId)            : Promise.resolve([]),
     profileId ? getMilitary(profileId)           : Promise.resolve(null),
     profileId ? listAwards(profileId)            : Promise.resolve([]),

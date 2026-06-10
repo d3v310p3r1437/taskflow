@@ -12,17 +12,21 @@ export const FAMILY_CATEGORY_LABELS: Record<FamilyCategory, string> = {
   sadan:   "Садан төрөл",
 };
 
-// Relation types (used for both categories)
+// Relation types — гэр бүл болон садан тус тусдаа
 export const FAMILY_RELATION_TYPES = [
-  "exner",       // Эхнэр
-  "nohör",       // Нөхөр
-  "huuhed",      // Хүүхэд
-  "eceg",        // Эцэг
-  "eh",          // Эх
-  "ah",          // Ах
-  "eguuch",      // Эгч
-  "duu",         // Дүү
-  "busad",       // Бусад
+  // Гэр бүл
+  "exner",    // Эхнэр
+  "nohör",    // Нөхөр
+  "huuhed",   // Хүүхэд
+  // Садан төрөл
+  "eceg",     // Эцэг
+  "eh",       // Эх
+  "ah",       // Ах
+  "eguuch",   // Эгч
+  "duu",      // Дүү
+  "avga",     // Авга
+  "nagats",   // Нагац
+  "busad",    // Бусад
 ] as const;
 export type FamilyRelationType = (typeof FAMILY_RELATION_TYPES)[number];
 export const FAMILY_RELATION_LABELS: Record<FamilyRelationType, string> = {
@@ -34,7 +38,15 @@ export const FAMILY_RELATION_LABELS: Record<FamilyRelationType, string> = {
   ah:      "Ах",
   eguuch:  "Эгч",
   duu:     "Дүү",
+  avga:    "Авга",
+  nagats:  "Нагац",
   busad:   "Бусад",
+};
+
+// Категориор ялгасан хамааралын төрлүүд
+export const FAMILY_RELATIONS_BY_CATEGORY: Record<FamilyCategory, FamilyRelationType[]> = {
+  ger_bul: ["exner", "nohör", "huuhed"],
+  sadan:   ["eceg", "eh", "ah", "eguuch", "duu", "avga", "nagats", "busad"],
 };
 
 // ── Award type ────────────────────────────────────────────────
