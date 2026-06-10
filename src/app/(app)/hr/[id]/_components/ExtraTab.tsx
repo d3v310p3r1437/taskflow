@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Shield, Medal, BookOpen, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Shield, Medal, BookOpen, Loader2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -21,6 +21,8 @@ import {
   upsertAward, deleteAward,
   upsertWork, deleteWork,
 } from "@/server/actions/employee-extra";
+import { requestEntityChange } from "@/server/actions/employee-change-requests";
+import type { PendingRequestRef } from "@/server/actions/employee-change-requests";
 import {
   AWARD_TYPES, AWARD_TYPE_LABELS,
   WORK_TYPES,  WORK_TYPE_LABELS,
@@ -28,18 +30,37 @@ import {
 import type { EmployeeMilitary, EmployeeAward, EmployeeWork } from "@/db/schema";
 
 interface Props {
-  profileId: string;
-  canWrite:  boolean;
-  military:  EmployeeMilitary | null;
-  awards:    EmployeeAward[];
-  works:     EmployeeWork[];
+  profileId:        string;
+  canWrite:         boolean;
+  military:         EmployeeMilitary | null;
+  awards:           EmployeeAward[];
+  works:            EmployeeWork[];
+  isOwnProfile?:    boolean;
+  pendingRequests?: PendingRequestRef[];
+}
+
+// ── Pending badge ─────────────────────────────────────────────
+
+function PendingBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+      <Clock className="h-2.5 w-2.5" />
+      Хүлээгдэж буй
+    </span>
+  );
 }
 
 // ── Military section ──────────────────────────────────────────
 
 function MilitarySection({
-  profileId, canWrite, military,
-}: { profileId: string; canWrite: boolean; military: EmployeeMilitary | null }) {
+  profileId, canWrite, military, isOwnProfile, pendingRequests,
+}: {
+  profileId:       string;
+  canWrite:        boolean;
+  military:        EmployeeMilitary | null;
+  isOwnProfile?:   boolean;
+  pendingRequests: PendingRequestRef[];
+}) {
   const router = useRouter();
   const [edit, setEdit] = useState(false);
   const [form, setForm] = useState({
@@ -48,6 +69,8 @@ function MilitarySection({
     serviceType:  military?.serviceType  ?? "",
   });
   const [pending, start] = useTransition();
+
+  const hasMilPending = pendingRequests.some(r => r.entityType === "military");
 
   const openEdit = () => {
     setForm({
@@ -60,16 +83,34 @@ function MilitarySection({
 
   const handleSave = () => {
     start(async () => {
-      const r = await upsertMilitary(profileId, form);
-      if (r.ok) {
-        toast.success("Хадгалагдлаа");
-        setEdit(false);
-        router.refresh();
+      if (isOwnProfile) {
+        const payload: Record<string, string | null> = {
+          served:       form.served ? "true" : "false",
+          militaryIdNo: form.militaryIdNo || null,
+          serviceType:  form.serviceType  || null,
+        };
+        const r = await requestEntityChange("military", "update", null, payload);
+        if (r.ok) {
+          toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ.");
+          setEdit(false);
+          router.refresh();
+        } else {
+          toast.error(r.error);
+        }
       } else {
-        toast.error(r.error);
+        const r = await upsertMilitary(profileId, form);
+        if (r.ok) {
+          toast.success("Хадгалагдлаа");
+          setEdit(false);
+          router.refresh();
+        } else {
+          toast.error(r.error);
+        }
       }
     });
   };
+
+  const showEdit = canWrite || !!isOwnProfile;
 
   return (
     <div className="rounded-xl border border-border bg-card">
@@ -77,11 +118,12 @@ function MilitarySection({
         <div className="flex items-center gap-2 font-medium text-foreground">
           <Shield className="h-4 w-4 text-primary" />
           Цэргийн алба
+          {hasMilPending && <PendingBadge />}
         </div>
-        {canWrite && (
+        {showEdit && (
           <Button size="sm" variant="outline" onClick={openEdit} className="gap-1.5">
             <Pencil className="h-3.5 w-3.5" />
-            Засах
+            {isOwnProfile ? "Хүсэлт гаргах" : "Засах"}
           </Button>
         )}
       </div>
@@ -115,8 +157,15 @@ function MilitarySection({
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Цэргийн алба засах</DialogTitle>
-          <DialogDescription>Цэргийн алба хааж байсан эсэх болон дэлгэрэнгүй мэдээлэл</DialogDescription>
+            <DialogDescription>Цэргийн алба хааж байсан эсэх болон дэлгэрэнгүй мэдээлэл</DialogDescription>
           </DialogHeader>
+
+          {isOwnProfile && (
+            <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+              Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
+            </p>
+          )}
+
           <div className="space-y-4 py-1">
             <div className="flex items-center gap-2">
               <Checkbox
@@ -149,7 +198,7 @@ function MilitarySection({
             <Button variant="outline" onClick={() => setEdit(false)} disabled={pending}>Цуцлах</Button>
             <Button onClick={handleSave} disabled={pending}>
               {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Хадгалах
+              {isOwnProfile ? "Хүсэлт илгээх" : "Хадгалах"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -170,13 +219,23 @@ const AWARD_COLORS: Record<string, string> = {
 };
 
 function AwardsSection({
-  profileId, canWrite, awards,
-}: { profileId: string; canWrite: boolean; awards: EmployeeAward[] }) {
+  profileId, canWrite, awards, isOwnProfile, pendingRequests,
+}: {
+  profileId:       string;
+  canWrite:        boolean;
+  awards:          EmployeeAward[];
+  isOwnProfile?:   boolean;
+  pendingRequests: PendingRequestRef[];
+}) {
   const router = useRouter();
-  const [open, setOpen]     = useState(false);
-  const [form, setForm]     = useState<AwardForm>(AWARD_EMPTY);
+  const [open, setOpen]         = useState(false);
+  const [form, setForm]         = useState<AwardForm>(AWARD_EMPTY);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [pending, start]    = useTransition();
+  const [pending, start]        = useTransition();
+
+  const hasAwardPending = (id: string) =>
+    pendingRequests.some(r => r.entityType === "award" && r.targetId === id);
+  const hasPendingAdd = pendingRequests.some(r => r.entityType === "award" && r.action === "add");
 
   const openAdd  = () => { setForm(AWARD_EMPTY); setOpen(true); };
   const openEdit = (a: EmployeeAward) => {
@@ -186,19 +245,41 @@ function AwardsSection({
 
   const handleSave = () => {
     start(async () => {
-      const r = await upsertAward(profileId, form);
-      if (r.ok) { toast.success("Хадгалагдлаа"); setOpen(false); router.refresh(); }
-      else toast.error(r.error);
+      if (isOwnProfile) {
+        const action = form.id ? "update" : "add";
+        const payload: Record<string, string | null> = {
+          awardType:    form.awardType    || null,
+          awardName:    form.awardName    || null,
+          orderNo:      form.orderNo      || null,
+          awardedDate:  form.awardedDate  || null,
+          awardFileUrl: form.awardFileUrl || null,
+        };
+        const r = await requestEntityChange("award", action, form.id ?? null, payload);
+        if (r.ok) { toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ."); setOpen(false); router.refresh(); }
+        else toast.error(r.error);
+      } else {
+        const r = await upsertAward(profileId, form);
+        if (r.ok) { toast.success("Хадгалагдлаа"); setOpen(false); router.refresh(); }
+        else toast.error(r.error);
+      }
     });
   };
 
   const handleDelete = (id: string) => {
     start(async () => {
-      const r = await deleteAward(profileId, id);
-      if (r.ok) { toast.success("Устгагдлаа"); setDeleteId(null); router.refresh(); }
-      else toast.error(r.error);
+      if (isOwnProfile) {
+        const r = await requestEntityChange("award", "delete", id, {});
+        if (r.ok) { toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ."); setDeleteId(null); router.refresh(); }
+        else toast.error(r.error);
+      } else {
+        const r = await deleteAward(profileId, id);
+        if (r.ok) { toast.success("Устгагдлаа"); setDeleteId(null); router.refresh(); }
+        else toast.error(r.error);
+      }
     });
   };
+
+  const showEdit = canWrite || !!isOwnProfile;
 
   return (
     <div className="rounded-xl border border-border bg-card">
@@ -207,11 +288,12 @@ function AwardsSection({
           <Medal className="h-4 w-4 text-primary" />
           Шагнал, тэмдэглэл
           <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{awards.length}</span>
+          {hasPendingAdd && <PendingBadge />}
         </div>
-        {canWrite && (
+        {showEdit && (
           <Button size="sm" variant="outline" onClick={openAdd} className="gap-1.5">
             <Plus className="h-3.5 w-3.5" />
-            Нэмэх
+            {isOwnProfile ? "Хүсэлт гаргах" : "Нэмэх"}
           </Button>
         )}
       </div>
@@ -228,6 +310,7 @@ function AwardsSection({
                   <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${AWARD_COLORS[a.awardType] ?? ""}`}>
                     {AWARD_TYPE_LABELS[a.awardType as keyof typeof AWARD_TYPE_LABELS] ?? a.awardType}
                   </span>
+                  {hasAwardPending(a.id) && <PendingBadge />}
                 </div>
                 <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
                   {a.orderNo     && <span>Тушаал: {a.orderNo}</span>}
@@ -237,7 +320,7 @@ function AwardsSection({
                   <FileAttachment value={a.awardFileUrl} onChange={() => {}} folder="hr-docs" canEdit={false} />
                 )}
               </div>
-              {canWrite && (
+              {showEdit && (
                 <div className="flex shrink-0 gap-1">
                   <button onClick={() => openEdit(a)} className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
                     <Pencil className="h-3.5 w-3.5" />
@@ -252,13 +335,19 @@ function AwardsSection({
         </ul>
       )}
 
-      {/* Dialog */}
       <Dialog open={open} onOpenChange={v => { if (!v) setOpen(false); }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{form.id ? "Шагнал засах" : "Шагнал нэмэх"}</DialogTitle>
-          <DialogDescription>Төрийн болон байгууллагын шагнал, тэмдэглэлийн мэдээлэл</DialogDescription>
+            <DialogDescription>Төрийн болон байгууллагын шагнал, тэмдэглэлийн мэдээлэл</DialogDescription>
           </DialogHeader>
+
+          {isOwnProfile && (
+            <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+              Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
+            </p>
+          )}
+
           <div className="space-y-4 py-1">
             <div className="space-y-1.5">
               <Label>Шагналын төрөл <span className="text-destructive">*</span></Label>
@@ -299,7 +388,7 @@ function AwardsSection({
             <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>Цуцлах</Button>
             <Button onClick={handleSave} disabled={pending || !form.awardName}>
               {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Хадгалах
+              {isOwnProfile ? "Хүсэлт илгээх" : "Хадгалах"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -308,8 +397,8 @@ function AwardsSection({
       <ConfirmDialog
         open={!!deleteId}
         onOpenChange={v => { if (!v) setDeleteId(null); }}
-        title="Устгах уу?"
-        description="Энэ шагналын бүртгэлийг устгах уу?"
+        title={isOwnProfile ? "Устгах хүсэлт илгээх үү?" : "Устгах уу?"}
+        description={isOwnProfile ? "HR батласны дараа устгагдана." : "Энэ шагналын бүртгэлийг устгах уу?"}
         confirmLabel="Устгах"
         variant="destructive"
         onConfirm={async () => { if (deleteId) { await handleDelete(deleteId); } }}
@@ -331,13 +420,23 @@ const WORK_COLORS: Record<string, string> = {
 };
 
 function WorksSection({
-  profileId, canWrite, works,
-}: { profileId: string; canWrite: boolean; works: EmployeeWork[] }) {
+  profileId, canWrite, works, isOwnProfile, pendingRequests,
+}: {
+  profileId:       string;
+  canWrite:        boolean;
+  works:           EmployeeWork[];
+  isOwnProfile?:   boolean;
+  pendingRequests: PendingRequestRef[];
+}) {
   const router = useRouter();
-  const [open, setOpen]     = useState(false);
-  const [form, setForm]     = useState<WorkForm>(WORK_EMPTY);
+  const [open, setOpen]         = useState(false);
+  const [form, setForm]         = useState<WorkForm>(WORK_EMPTY);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [pending, start]    = useTransition();
+  const [pending, start]        = useTransition();
+
+  const hasWorkPending = (id: string) =>
+    pendingRequests.some(r => r.entityType === "work" && r.targetId === id);
+  const hasPendingAdd = pendingRequests.some(r => r.entityType === "work" && r.action === "add");
 
   const openAdd  = () => { setForm(WORK_EMPTY); setOpen(true); };
   const openEdit = (w: EmployeeWork) => {
@@ -347,19 +446,40 @@ function WorksSection({
 
   const handleSave = () => {
     start(async () => {
-      const r = await upsertWork(profileId, form);
-      if (r.ok) { toast.success("Хадгалагдлаа"); setOpen(false); router.refresh(); }
-      else toast.error(r.error);
+      if (isOwnProfile) {
+        const action = form.id ? "update" : "add";
+        const payload: Record<string, string | null> = {
+          workTitle:     form.workTitle     || null,
+          workType:      form.workType      || null,
+          publishedDate: form.publishedDate || null,
+          description:   form.description   || null,
+        };
+        const r = await requestEntityChange("work", action, form.id ?? null, payload);
+        if (r.ok) { toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ."); setOpen(false); router.refresh(); }
+        else toast.error(r.error);
+      } else {
+        const r = await upsertWork(profileId, form);
+        if (r.ok) { toast.success("Хадгалагдлаа"); setOpen(false); router.refresh(); }
+        else toast.error(r.error);
+      }
     });
   };
 
   const handleDelete = (id: string) => {
     start(async () => {
-      const r = await deleteWork(profileId, id);
-      if (r.ok) { toast.success("Устгагдлаа"); setDeleteId(null); router.refresh(); }
-      else toast.error(r.error);
+      if (isOwnProfile) {
+        const r = await requestEntityChange("work", "delete", id, {});
+        if (r.ok) { toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ."); setDeleteId(null); router.refresh(); }
+        else toast.error(r.error);
+      } else {
+        const r = await deleteWork(profileId, id);
+        if (r.ok) { toast.success("Устгагдлаа"); setDeleteId(null); router.refresh(); }
+        else toast.error(r.error);
+      }
     });
   };
+
+  const showEdit = canWrite || !!isOwnProfile;
 
   return (
     <div className="rounded-xl border border-border bg-card">
@@ -368,11 +488,12 @@ function WorksSection({
           <BookOpen className="h-4 w-4 text-primary" />
           Бүтээл, нийтлэл
           <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{works.length}</span>
+          {hasPendingAdd && <PendingBadge />}
         </div>
-        {canWrite && (
+        {showEdit && (
           <Button size="sm" variant="outline" onClick={openAdd} className="gap-1.5">
             <Plus className="h-3.5 w-3.5" />
-            Нэмэх
+            {isOwnProfile ? "Хүсэлт гаргах" : "Нэмэх"}
           </Button>
         )}
       </div>
@@ -389,13 +510,14 @@ function WorksSection({
                   <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${WORK_COLORS[w.workType] ?? ""}`}>
                     {WORK_TYPE_LABELS[w.workType as keyof typeof WORK_TYPE_LABELS] ?? w.workType}
                   </span>
+                  {hasWorkPending(w.id) && <PendingBadge />}
                 </div>
                 <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
                   {w.publishedDate && <span>Огноо: {w.publishedDate}</span>}
                   {w.description   && <span className="line-clamp-1">{w.description}</span>}
                 </div>
               </div>
-              {canWrite && (
+              {showEdit && (
                 <div className="flex shrink-0 gap-1">
                   <button onClick={() => openEdit(w)} className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
                     <Pencil className="h-3.5 w-3.5" />
@@ -410,13 +532,19 @@ function WorksSection({
         </ul>
       )}
 
-      {/* Dialog */}
       <Dialog open={open} onOpenChange={v => { if (!v) setOpen(false); }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{form.id ? "Бүтээл засах" : "Бүтээл нэмэх"}</DialogTitle>
-          <DialogDescription>Ном, өгүүлэл, судалгаа болон бусад бүтээлийн мэдээлэл</DialogDescription>
+            <DialogDescription>Ном, өгүүлэл, судалгаа болон бусад бүтээлийн мэдээлэл</DialogDescription>
           </DialogHeader>
+
+          {isOwnProfile && (
+            <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+              Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
+            </p>
+          )}
+
           <div className="space-y-4 py-1">
             <div className="space-y-1.5">
               <Label>Гарчиг <span className="text-destructive">*</span></Label>
@@ -448,7 +576,7 @@ function WorksSection({
             <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>Цуцлах</Button>
             <Button onClick={handleSave} disabled={pending || !form.workTitle}>
               {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Хадгалах
+              {isOwnProfile ? "Хүсэлт илгээх" : "Хадгалах"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -457,8 +585,8 @@ function WorksSection({
       <ConfirmDialog
         open={!!deleteId}
         onOpenChange={v => { if (!v) setDeleteId(null); }}
-        title="Устгах уу?"
-        description="Энэ бүтээлийн бүртгэлийг устгах уу?"
+        title={isOwnProfile ? "Устгах хүсэлт илгээх үү?" : "Устгах уу?"}
+        description={isOwnProfile ? "HR батласны дараа устгагдана." : "Энэ бүтээлийн бүртгэлийг устгах уу?"}
         confirmLabel="Устгах"
         variant="destructive"
         onConfirm={async () => { if (deleteId) { await handleDelete(deleteId); } }}
@@ -469,12 +597,30 @@ function WorksSection({
 
 // ── Main ExtraTab ─────────────────────────────────────────────
 
-export function ExtraTab({ profileId, canWrite, military, awards, works }: Props) {
+export function ExtraTab({ profileId, canWrite, military, awards, works, isOwnProfile, pendingRequests = [] }: Props) {
   return (
     <div className="space-y-5">
-      <MilitarySection profileId={profileId} canWrite={canWrite} military={military} />
-      <AwardsSection   profileId={profileId} canWrite={canWrite} awards={awards} />
-      <WorksSection    profileId={profileId} canWrite={canWrite} works={works} />
+      <MilitarySection
+        profileId={profileId}
+        canWrite={canWrite}
+        military={military}
+        isOwnProfile={isOwnProfile}
+        pendingRequests={pendingRequests}
+      />
+      <AwardsSection
+        profileId={profileId}
+        canWrite={canWrite}
+        awards={awards}
+        isOwnProfile={isOwnProfile}
+        pendingRequests={pendingRequests}
+      />
+      <WorksSection
+        profileId={profileId}
+        canWrite={canWrite}
+        works={works}
+        isOwnProfile={isOwnProfile}
+        pendingRequests={pendingRequests}
+      />
     </div>
   );
 }

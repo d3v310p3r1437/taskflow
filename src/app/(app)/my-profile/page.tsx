@@ -12,6 +12,7 @@ export default async function MyProfilePage() {
     getMyPendingChangeRequests(),
   ]);
   const pendingCount = pendingRequests.length;
+  // pendingRequests carries entityType/action/targetId for per-record badges
 
   if (!data) {
     return (
@@ -126,6 +127,7 @@ export default async function MyProfilePage() {
         canWriteSensitive={false}
         isOwnProfile={true}
         pendingCount={pendingCount}
+        pendingRequests={pendingRequests}
         educations={educations}
         trainings={trainings}
         competencies={competencies}

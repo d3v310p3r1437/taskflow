@@ -10,6 +10,7 @@ import { ExtraTab }      from "./ExtraTab";
 import { LegalTab }      from "./LegalTab";
 import type { CompetencyEntry } from "@/server/actions/employee-details";
 import type { AppointmentWithNames } from "@/server/actions/employee-employment";
+import type { PendingRequestRef } from "@/server/actions/employee-change-requests";
 import type {
   EmployeeEducation, EmployeeTraining, EmployeeLanguage,
   EmploymentHistory,
@@ -48,6 +49,7 @@ interface Props {
   canWriteSensitive?: boolean;
   isOwnProfile?: boolean;
   pendingCount?: number;
+  pendingRequests?: PendingRequestRef[];
   educations: EmployeeEducation[];
   trainings: EmployeeTraining[];
   competencies: CompetencyEntry[];
@@ -65,7 +67,7 @@ interface Props {
 
 export function EmployeeDetailTabs({
   employee, profileId, canWrite, canReadSensitive, canWriteSensitive,
-  isOwnProfile, pendingCount,
+  isOwnProfile, pendingCount, pendingRequests = [],
   educations, trainings, competencies, languages,
   employmentHistory, appointments, orgUnits, positionList,
   familyItems, military, awards, legalRecords, works,
@@ -129,6 +131,8 @@ export function EmployeeDetailTabs({
           canWrite={canWrite}
           competencies={competencies}
           languages={languages}
+          isOwnProfile={isOwnProfile}
+          pendingRequests={pendingRequests}
         />
       </TabsContent>
 
@@ -137,6 +141,8 @@ export function EmployeeDetailTabs({
           profileId={profileId}
           canWrite={canWrite}
           items={familyItems}
+          isOwnProfile={isOwnProfile}
+          pendingRequests={pendingRequests}
         />
       </TabsContent>
 
@@ -147,6 +153,8 @@ export function EmployeeDetailTabs({
           military={military}
           awards={awards}
           works={works}
+          isOwnProfile={isOwnProfile}
+          pendingRequests={pendingRequests}
         />
       </TabsContent>
 

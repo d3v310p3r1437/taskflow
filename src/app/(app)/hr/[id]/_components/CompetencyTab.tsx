@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Brain, Languages, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Brain, Languages, Loader2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -17,6 +17,8 @@ import { ConfirmDialog } from "@/components/shared";
 import {
   upsertCompetency, upsertLanguage, deleteLanguage,
 } from "@/server/actions/employee-details";
+import { requestEntityChange } from "@/server/actions/employee-change-requests";
+import type { PendingRequestRef } from "@/server/actions/employee-change-requests";
 import type { CompetencyEntry } from "@/server/actions/employee-details";
 import {
   COMPETENCY_KEYS, COMPETENCY_LABELS,
@@ -25,10 +27,12 @@ import {
 import type { CompetencyKey, EmployeeLanguage } from "@/db/schema";
 
 interface Props {
-  profileId: string;
-  canWrite: boolean;
-  competencies: CompetencyEntry[];
-  languages: EmployeeLanguage[];
+  profileId:       string;
+  canWrite:        boolean;
+  competencies:    CompetencyEntry[];
+  languages:       EmployeeLanguage[];
+  isOwnProfile?:   boolean;
+  pendingRequests?: PendingRequestRef[];
 }
 
 // ── Score bar ─────────────────────────────────────────────────
@@ -195,12 +199,13 @@ const emptyLang = (): LangFields => ({
 });
 
 function LanguageDialog({
-  open, onClose, profileId, initial,
+  open, onClose, profileId, initial, isOwnProfile,
 }: {
-  open: boolean;
-  onClose: () => void;
-  profileId: string;
-  initial?: EmployeeLanguage | null;
+  open:          boolean;
+  onClose:       () => void;
+  profileId:     string;
+  initial?:      EmployeeLanguage | null;
+  isOwnProfile?: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -226,18 +231,35 @@ function LanguageDialog({
 
   function handleSubmit() {
     startTransition(async () => {
-      const fd = new FormData();
-      if (fields.id) fd.append("id", fields.id);
-      Object.entries(fields).forEach(([k, v]) => { if (k !== "id") fd.append(k, v as string); });
-
-      const result = await upsertLanguage(profileId, fd);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
+      if (isOwnProfile) {
+        // Route through change request
+        const action = fields.id ? "update" : "add";
+        const payload: Record<string, string | null> = {
+          language:  fields.language  || null,
+          listening: fields.listening || null,
+          speaking:  fields.speaking  || null,
+          reading:   fields.reading   || null,
+          writing:   fields.writing   || null,
+          examName:  fields.examName  || null,
+          examScore: fields.examScore || null,
+          examDate:  fields.examDate  || null,
+        };
+        const result = await requestEntityChange("language", action, fields.id ?? null, payload);
+        if (!result.ok) { toast.error(result.error); return; }
+        toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ.");
+        router.refresh();
+        onClose();
+      } else {
+        // HR direct upsert
+        const fd = new FormData();
+        if (fields.id) fd.append("id", fields.id);
+        Object.entries(fields).forEach(([k, v]) => { if (k !== "id") fd.append(k, v as string); });
+        const result = await upsertLanguage(profileId, fd);
+        if (!result.ok) { toast.error(result.error); return; }
+        toast.success(fields.id ? "Хэл шинэчлэгдлээ" : "Хэл нэмэгдлээ");
+        router.refresh();
+        onClose();
       }
-      toast.success(fields.id ? "Хэл шинэчлэгдлээ" : "Хэл нэмэгдлээ");
-      router.refresh();
-      onClose();
     });
   }
 
@@ -263,6 +285,12 @@ function LanguageDialog({
         <DialogHeader>
           <DialogTitle>{fields.id ? "Хэл засах" : "Хэл нэмэх"}</DialogTitle>
         </DialogHeader>
+
+        {isOwnProfile && (
+          <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+            Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
+          </p>
+        )}
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
@@ -303,7 +331,7 @@ function LanguageDialog({
           <Button variant="outline" onClick={onClose} disabled={isPending}>Цуцлах</Button>
           <Button onClick={handleSubmit} disabled={isPending || !fields.language.trim()}>
             {isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
-            Хадгалах
+            {isOwnProfile ? "Хүсэлт илгээх" : "Хадгалах"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -311,11 +339,28 @@ function LanguageDialog({
   );
 }
 
+// ── Pending badge ─────────────────────────────────────────────
+
+function PendingBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+      <Clock className="h-2.5 w-2.5" />
+      Хүлээгдэж буй
+    </span>
+  );
+}
+
 // ── Main tab ──────────────────────────────────────────────────
 
-export function CompetencyTab({ profileId, canWrite, competencies, languages }: Props) {
+export function CompetencyTab({ profileId, canWrite, competencies, languages, isOwnProfile, pendingRequests = [] }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+
+  // Whether there's a pending request for a specific language record
+  const hasLangPending = (langId: string) =>
+    pendingRequests.some(r => r.entityType === "language" && r.targetId === langId);
+  // Any pending "add language" request
+  const hasPendingAddLang = pendingRequests.some(r => r.entityType === "language" && r.action === "add");
 
   const [scoreDialog, setScoreDialog] = useState<{
     open: boolean;
@@ -331,18 +376,27 @@ export function CompetencyTab({ profileId, canWrite, competencies, languages }: 
     if (!deleteLangTarget) return Promise.resolve();
     return new Promise<void>(resolve => {
       startTransition(async () => {
-        const result = await deleteLanguage(deleteLangTarget, profileId);
-        if (!result.ok) toast.error(result.error);
-        else { toast.success("Устгагдлаа"); router.refresh(); }
+        if (isOwnProfile) {
+          const result = await requestEntityChange("language", "delete", deleteLangTarget, {});
+          if (!result.ok) toast.error(result.error);
+          else { toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ."); router.refresh(); }
+        } else {
+          const result = await deleteLanguage(deleteLangTarget, profileId);
+          if (!result.ok) toast.error(result.error);
+          else { toast.success("Устгагдлаа"); router.refresh(); }
+        }
         setDeleteLangTarget(null);
         resolve();
       });
     });
   }
 
+  // canWrite determines HR edit access; isOwnProfile enables change-request editing
+  const showLangEdit = canWrite || isOwnProfile;
+
   return (
     <div className="space-y-6">
-      {/* Чадамж */}
+      {/* Чадамж — HR only (canWrite), never change-request */}
       <div className="rounded-xl border border-border bg-card shadow-sm">
         <div className="flex items-center gap-2 px-5 py-4 border-b border-border">
           <Brain className="h-4 w-4 text-muted-foreground" />
@@ -389,18 +443,19 @@ export function CompetencyTab({ profileId, canWrite, competencies, languages }: 
         </div>
       </div>
 
-      {/* Хэл */}
+      {/* Хэл — canWrite (HR direct) OR isOwnProfile (change request) */}
       <div className="rounded-xl border border-border bg-card shadow-sm">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <div className="flex items-center gap-2">
             <Languages className="h-4 w-4 text-muted-foreground" />
             <h3 className="text-sm font-semibold text-foreground">Хэлний чадамж</h3>
             <span className="text-xs text-muted-foreground">({languages.length})</span>
+            {hasPendingAddLang && <PendingBadge />}
           </div>
-          {canWrite && (
+          {showLangEdit && (
             <Button size="sm" variant="outline" onClick={() => setLangDialog({ open: true, item: null })}>
               <Plus className="h-3.5 w-3.5 mr-1" />
-              Нэмэх
+              {isOwnProfile ? "Хүсэлт гаргах" : "Нэмэх"}
             </Button>
           )}
         </div>
@@ -411,7 +466,6 @@ export function CompetencyTab({ profileId, canWrite, competencies, languages }: 
           </div>
         ) : (
           <div className="divide-y divide-border">
-            {/* Header row */}
             <div className="grid grid-cols-[1fr_repeat(4,_6rem)_auto] gap-x-3 px-5 py-2 text-xs font-medium text-muted-foreground">
               <span>Хэл</span>
               <span className="text-center">Сонсох</span>
@@ -423,7 +477,10 @@ export function CompetencyTab({ profileId, canWrite, competencies, languages }: 
             {languages.map(lang => (
               <div key={lang.id} className="grid grid-cols-[1fr_repeat(4,_6rem)_auto] gap-x-3 items-center px-5 py-3 group">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">{lang.language}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-medium text-foreground">{lang.language}</p>
+                    {hasLangPending(lang.id) && <PendingBadge />}
+                  </div>
                   {lang.examName && (
                     <p className="text-xs text-muted-foreground">
                       {lang.examName} {lang.examScore ? `· ${lang.examScore}` : ""}
@@ -434,7 +491,7 @@ export function CompetencyTab({ profileId, canWrite, competencies, languages }: 
                 <div className="flex justify-center"><LevelBadge level={lang.speaking} /></div>
                 <div className="flex justify-center"><LevelBadge level={lang.reading} /></div>
                 <div className="flex justify-center"><LevelBadge level={lang.writing} /></div>
-                {canWrite ? (
+                {showLangEdit ? (
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     <button
                       onClick={() => setLangDialog({ open: true, item: lang })}
@@ -473,11 +530,13 @@ export function CompetencyTab({ profileId, canWrite, competencies, languages }: 
         onClose={() => setLangDialog({ open: false })}
         profileId={profileId}
         initial={langDialog.item}
+        isOwnProfile={isOwnProfile}
       />
       <ConfirmDialog
         open={!!deleteLangTarget}
         onOpenChange={v => !v && setDeleteLangTarget(null)}
-        title="Хэлний бичлэг устгах уу?"
+        title={isOwnProfile ? "Устгах хүсэлт илгээх үү?" : "Хэлний бичлэг устгах уу?"}
+        description={isOwnProfile ? "HR батласны дараа устгагдана." : undefined}
         onConfirm={handleDeleteLang}
         variant="destructive"
       />

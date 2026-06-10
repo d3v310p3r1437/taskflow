@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Users, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Users, Loader2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/shared";
 import { upsertFamily, deleteFamily } from "@/server/actions/employee-extra";
+import { requestEntityChange } from "@/server/actions/employee-change-requests";
+import type { PendingRequestRef } from "@/server/actions/employee-change-requests";
 import {
   FAMILY_RELATION_LABELS,
   FAMILY_RELATIONS_BY_CATEGORY,
@@ -22,9 +24,11 @@ import {
 import type { EmployeeFamily } from "@/db/schema";
 
 interface Props {
-  profileId: string;
-  canWrite:  boolean;
-  items:     EmployeeFamily[];
+  profileId:        string;
+  canWrite:         boolean;
+  items:            EmployeeFamily[];
+  isOwnProfile?:    boolean;
+  pendingRequests?: PendingRequestRef[];
 }
 
 type FormState = {
@@ -36,6 +40,17 @@ type FormState = {
   birthPlace:   string;
   occupation:   string;
 };
+
+// ── Pending badge ─────────────────────────────────────────────
+
+function PendingBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+      <Clock className="h-2.5 w-2.5" />
+      Хүлээгдэж буй
+    </span>
+  );
+}
 
 // ── Small badge ───────────────────────────────────────────────
 
@@ -51,17 +66,25 @@ function RelBadge({ type }: { type: string }) {
 // ── Section ───────────────────────────────────────────────────
 
 function FamilySection({
-  title, icon, items, canWrite, onAdd, onEdit, onDelete,
+  title, icon, items, showEdit, isOwnProfile, pendingRequests, onAdd, onEdit, onDelete,
 }: {
-  title:    string;
-  icon:     React.ReactNode;
-  items:    EmployeeFamily[];
-  canWrite: boolean;
+  title:           string;
+  icon:            React.ReactNode;
+  items:           EmployeeFamily[];
+  showEdit:        boolean;
+  isOwnProfile?:   boolean;
+  pendingRequests: PendingRequestRef[];
   onAdd:    () => void;
   onEdit:   (item: EmployeeFamily) => void;
   onDelete: (id: string) => void;
 }) {
   const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  const hasPending = (id: string) =>
+    pendingRequests.some(r => r.entityType === "family" && r.targetId === id);
+  const hasPendingAdd = pendingRequests.some(
+    r => r.entityType === "family" && r.action === "add"
+  );
 
   return (
     <div className="rounded-xl border border-border bg-card">
@@ -72,11 +95,12 @@ function FamilySection({
           <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
             {items.length}
           </span>
+          {hasPendingAdd && <PendingBadge />}
         </div>
-        {canWrite && (
+        {showEdit && (
           <Button size="sm" variant="outline" onClick={onAdd} className="gap-1.5">
             <Plus className="h-3.5 w-3.5" />
-            Нэмэх
+            {isOwnProfile ? "Хүсэлт гаргах" : "Нэмэх"}
           </Button>
         )}
       </div>
@@ -91,6 +115,7 @@ function FamilySection({
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-medium text-sm text-foreground">{item.name}</span>
                   <RelBadge type={item.relationType} />
+                  {hasPending(item.id) && <PendingBadge />}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                   {item.birthYear  && <span>Төрсөн он: {item.birthYear}</span>}
@@ -98,7 +123,7 @@ function FamilySection({
                   {item.occupation && <span>Мэргэжил/ажил: {item.occupation}</span>}
                 </div>
               </div>
-              {canWrite && (
+              {showEdit && (
                 <div className="flex shrink-0 gap-1">
                   <button
                     onClick={() => onEdit(item)}
@@ -122,8 +147,8 @@ function FamilySection({
       <ConfirmDialog
         open={!!deleteId}
         onOpenChange={v => { if (!v) setDeleteId(null); }}
-        title="Устгах уу?"
-        description="Энэ бүртгэлийг устгах уу? Буцаах боломжгүй."
+        title={isOwnProfile ? "Устгах хүсэлт илгээх үү?" : "Устгах уу?"}
+        description={isOwnProfile ? "HR батласны дараа устгагдана." : "Энэ бүртгэлийг устгах уу? Буцаах боломжгүй."}
         confirmLabel="Устгах"
         variant="destructive"
         onConfirm={async () => {
@@ -136,25 +161,24 @@ function FamilySection({
   );
 }
 
-// ── Dialog — category-аас хамааран хамааралын жагсаалт ялгана ──
+// ── Dialog ────────────────────────────────────────────────────
 
 function FamilyDialog({
-  open, initial, onClose, onSave,
+  open, initial, isOwnProfile, onClose, onSave,
 }: {
-  open:    boolean;
-  initial: FormState;
-  onClose: () => void;
-  onSave:  (data: FormState) => Promise<void>;
+  open:          boolean;
+  initial:       FormState;
+  isOwnProfile?: boolean;
+  onClose:       () => void;
+  onSave:        (data: FormState) => Promise<void>;
 }) {
   const [form, setForm] = useState<FormState>(initial);
   const [pending, start] = useTransition();
 
-  // open=true болоход initial-аас шинэчлэх (programmatic open үед onOpenChange(true) дуудагддаггүй)
   useEffect(() => { if (open) setForm(initial); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (k: keyof FormState, v: string) => setForm(f => ({ ...f, [k]: v }));
 
-  // Энэ категорид харгалзах хамааралын төрлүүд
   const relationOptions =
     FAMILY_RELATIONS_BY_CATEGORY[form.category as keyof typeof FAMILY_RELATIONS_BY_CATEGORY] ?? [];
 
@@ -178,8 +202,13 @@ function FamilyDialog({
           <DialogDescription>{dialogDesc}</DialogDescription>
         </DialogHeader>
 
+        {isOwnProfile && (
+          <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+            Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
+          </p>
+        )}
+
         <div className="space-y-4 py-1">
-          {/* Хамаарал — category-аас шүүгдсэн жагсаалт */}
           <div className="space-y-1.5">
             <Label>Хамаарал <span className="text-destructive">*</span></Label>
             <Select value={form.relationType} onValueChange={v => set("relationType", v)}>
@@ -196,7 +225,6 @@ function FamilyDialog({
             </Select>
           </div>
 
-          {/* Нэр */}
           <div className="space-y-1.5">
             <Label>Овог нэр <span className="text-destructive">*</span></Label>
             <Input
@@ -245,7 +273,7 @@ function FamilyDialog({
             disabled={pending || !form.name || !form.relationType}
           >
             {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Хадгалах
+            {isOwnProfile ? "Хүсэлт илгээх" : "Хадгалах"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -255,7 +283,7 @@ function FamilyDialog({
 
 // ── Main tab ──────────────────────────────────────────────────
 
-export function FamilyTab({ profileId, canWrite, items }: Props) {
+export function FamilyTab({ profileId, canWrite, items, isOwnProfile, pendingRequests = [] }: Props) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<FormState>({
@@ -265,6 +293,9 @@ export function FamilyTab({ profileId, canWrite, items }: Props) {
 
   const gerBul = items.filter(i => i.category === "ger_bul");
   const sadan  = items.filter(i => i.category === "sadan");
+
+  // canWrite = HR direct; isOwnProfile = change request mode
+  const showEdit = canWrite || !!isOwnProfile;
 
   const openAdd = (category: string) => {
     setEditing({ category, relationType: "", name: "", birthYear: "", birthPlace: "", occupation: "" });
@@ -285,20 +316,46 @@ export function FamilyTab({ profileId, canWrite, items }: Props) {
   };
 
   const handleSave = async (data: FormState) => {
-    const result = await upsertFamily(profileId, data);
-    if (result.ok) {
-      toast.success("Амжилттай хадгалагдлаа");
-      setDialogOpen(false);
-      router.refresh();
+    if (isOwnProfile) {
+      const action = data.id ? "update" : "add";
+      const payload: Record<string, string | null> = {
+        category:     data.category     || null,
+        relationType: data.relationType || null,
+        name:         data.name         || null,
+        birthYear:    data.birthYear    || null,
+        birthPlace:   data.birthPlace   || null,
+        occupation:   data.occupation   || null,
+      };
+      const result = await requestEntityChange("family", action, data.id ?? null, payload);
+      if (result.ok) {
+        toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ.");
+        setDialogOpen(false);
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
     } else {
-      toast.error(result.error);
+      const result = await upsertFamily(profileId, data);
+      if (result.ok) {
+        toast.success("Амжилттай хадгалагдлаа");
+        setDialogOpen(false);
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
     }
   };
 
   const handleDelete = async (id: string) => {
-    const result = await deleteFamily(profileId, id);
-    if (result.ok) { toast.success("Устгагдлаа"); router.refresh(); }
-    else toast.error(result.error);
+    if (isOwnProfile) {
+      const result = await requestEntityChange("family", "delete", id, {});
+      if (result.ok) { toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ."); router.refresh(); }
+      else toast.error(result.error);
+    } else {
+      const result = await deleteFamily(profileId, id);
+      if (result.ok) { toast.success("Устгагдлаа"); router.refresh(); }
+      else toast.error(result.error);
+    }
   };
 
   return (
@@ -307,7 +364,9 @@ export function FamilyTab({ profileId, canWrite, items }: Props) {
         title="Гэр бүл"
         icon={<Users className="h-4 w-4 text-primary" />}
         items={gerBul}
-        canWrite={canWrite}
+        showEdit={showEdit}
+        isOwnProfile={isOwnProfile}
+        pendingRequests={pendingRequests}
         onAdd={() => openAdd("ger_bul")}
         onEdit={openEdit}
         onDelete={handleDelete}
@@ -317,7 +376,9 @@ export function FamilyTab({ profileId, canWrite, items }: Props) {
         title="Садан төрөл"
         icon={<Users className="h-4 w-4 text-muted-foreground" />}
         items={sadan}
-        canWrite={canWrite}
+        showEdit={showEdit}
+        isOwnProfile={isOwnProfile}
+        pendingRequests={pendingRequests}
         onAdd={() => openAdd("sadan")}
         onEdit={openEdit}
         onDelete={handleDelete}
@@ -326,6 +387,7 @@ export function FamilyTab({ profileId, canWrite, items }: Props) {
       <FamilyDialog
         open={dialogOpen}
         initial={editing}
+        isOwnProfile={isOwnProfile}
         onClose={() => setDialogOpen(false)}
         onSave={handleSave}
       />

@@ -1,12 +1,17 @@
 "use server";
 
-import { and, eq, desc, inArray, count } from "drizzle-orm";
+import { and, eq, desc, count } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   users,
   employeeProfiles,
   employeeChangeRequests,
+  employeeLanguages,
+  employeeFamily,
+  employeeMilitary,
+  employeeAwards,
+  employeeWorks,
   userRoles,
   roles,
   rolePermissions,
@@ -19,22 +24,32 @@ import type { ActionResult } from "./types";
 
 // ── Types ──────────────────────────────────────────────────────
 
+export type PendingRequestRef = {
+  id:         string;
+  createdAt:  Date;
+  entityType: string;
+  action:     string;
+  targetId:   string | null;
+};
+
 export type ChangeRequestRow = {
-  id: string;
-  employeeId: string;
-  payload: Record<string, string | null>;
-  oldPayload: Record<string, string | null>;
-  status: string;
-  createdAt: Date;
-  reviewNote: string | null;
-  reviewedAt: Date | null;
-  employeeName: string;
+  id:              string;
+  employeeId:      string;
+  entityType:      string;
+  action:          string;
+  targetId:        string | null;
+  payload:         Record<string, string | null>;
+  oldPayload:      Record<string, string | null>;
+  status:          string;
+  createdAt:       Date;
+  reviewNote:      string | null;
+  reviewedAt:      Date | null;
+  employeeName:    string;
   requestedByName: string;
 };
 
 // ── Helpers ────────────────────────────────────────────────────
 
-/** Find all active users with hr:write permission in the given org. */
 async function getHrUserIds(orgId: string): Promise<string[]> {
   const rows = await db
     .selectDistinct({ userId: userRoles.userId })
@@ -52,7 +67,6 @@ async function getHrUserIds(orgId: string): Promise<string[]> {
   return rows.map((r) => r.userId);
 }
 
-/** Find the own employee profile for the current session user. */
 async function getOwnProfile(userId: string) {
   const [row] = await db
     .select({
@@ -71,27 +85,44 @@ async function getOwnProfile(userId: string) {
   return row ?? null;
 }
 
-// ── Employee: request a contact/address change ─────────────────
+// Supersede pending requests for same (employeeId, entityType, action, targetId)
+async function supersedePending(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  employeeId: string,
+  entityType: string,
+  action:     string,
+  targetId:   string | null,
+) {
+  const conditions = [
+    eq(employeeChangeRequests.employeeId,  employeeId),
+    eq(employeeChangeRequests.entityType,  entityType),
+    eq(employeeChangeRequests.action,      action),
+    eq(employeeChangeRequests.status,      "pending"),
+  ];
+  if (targetId) {
+    conditions.push(eq(employeeChangeRequests.targetId, targetId));
+  }
+  await tx
+    .update(employeeChangeRequests)
+    .set({ status: "superseded", updatedAt: new Date() })
+    .where(and(...conditions));
+}
+
+// ── Employee: request a contact/address change (profile/update) ─
 
 export async function requestProfileChange(
   data: unknown
 ): Promise<ActionResult> {
   const session = await requireSession();
-  const userId = session.user.id;
+  const userId  = session.user.id;
 
   const profile = await getOwnProfile(userId);
-  if (!profile) {
-    return { ok: false, error: "Таны ажилтны бүртгэл олдсонгүй." };
-  }
+  if (!profile) return { ok: false, error: "Таны ажилтны бүртгэл олдсонгүй." };
 
   const parsed = contactAddressSchema.safeParse(data);
-  if (!parsed.success) {
-    return { ok: false, error: "Оруулсан мэдээлэл буруу байна." };
-  }
+  if (!parsed.success) return { ok: false, error: "Оруулсан мэдээлэл буруу байна." };
 
   const p = parsed.data;
-
-  // Normalize empty strings → null
   const payload: Record<string, string | null> = {
     phone2:                   p.phone2?.trim()                   || null,
     emergencyContactName:     p.emergencyContactName?.trim()     || null,
@@ -100,7 +131,6 @@ export async function requestProfileChange(
     permanentAddress:         p.permanentAddress?.trim()         || null,
     temporaryAddress:         p.temporaryAddress?.trim()         || null,
   };
-
   const oldPayload: Record<string, string | null> = {
     phone2:                   profile.phone2                   ?? null,
     emergencyContactName:     profile.emergencyContactName     ?? null,
@@ -110,28 +140,13 @@ export async function requestProfileChange(
     temporaryAddress:         profile.temporaryAddress         ?? null,
   };
 
-  // Abort early if nothing actually changed
   const hasChange = (Object.keys(payload) as (keyof typeof payload)[]).some(
     (k) => (payload[k] ?? null) !== (oldPayload[k] ?? null)
   );
-  if (!hasChange) {
-    return { ok: false, error: "Өөрчлөгдсөн мэдээлэл байхгүй байна." };
-  }
+  if (!hasChange) return { ok: false, error: "Өөрчлөгдсөн мэдээлэл байхгүй байна." };
 
   await db.transaction(async (tx) => {
-    // Supersede previous pending requests for same employee+entity+action
-    await tx
-      .update(employeeChangeRequests)
-      .set({ status: "superseded", updatedAt: new Date() })
-      .where(
-        and(
-          eq(employeeChangeRequests.employeeId, profile.id),
-          eq(employeeChangeRequests.entityType, "profile"),
-          eq(employeeChangeRequests.action, "update"),
-          eq(employeeChangeRequests.status, "pending"),
-        )
-      );
-
+    await supersedePending(tx, profile.id, "profile", "update", null);
     await tx.insert(employeeChangeRequests).values({
       employeeId:     profile.id,
       requestedBy:    userId,
@@ -144,7 +159,6 @@ export async function requestProfileChange(
     });
   });
 
-  // Notify HR users (fire-and-forget)
   const hrUserIds = await getHrUserIds(profile.organizationId);
   for (const hrUserId of hrUserIds) {
     void notify({
@@ -161,23 +175,176 @@ export async function requestProfileChange(
   return { ok: true, data: undefined };
 }
 
+// ── Employee: generic entity change request ────────────────────
+
+const ENTITY_TYPE_LABELS: Record<string, string> = {
+  profile:  "Холбоо/хаяг",
+  language: "Хэлний мэдээлэл",
+  family:   "Гэр бүл, садан",
+  military: "Цэргийн алба",
+  award:    "Шагнал",
+  work:     "Бүтээл",
+};
+
+export async function requestEntityChange(
+  entityType: string,
+  action:     "add" | "update" | "delete",
+  targetId:   string | null,
+  payload:    Record<string, string | null>
+): Promise<ActionResult> {
+  const session = await requireSession();
+  const userId  = session.user.id;
+
+  const profile = await getOwnProfile(userId);
+  if (!profile) return { ok: false, error: "Таны ажилтны бүртгэл олдсонгүй." };
+
+  // Build oldPayload by fetching the current record
+  let oldPayload: Record<string, string | null> = {};
+
+  if (action !== "add") {
+    if (!targetId && entityType !== "military") {
+      return { ok: false, error: "Бичлэгийн ID олдсонгүй." };
+    }
+
+    switch (entityType) {
+      case "language": {
+        const [row] = await db.select().from(employeeLanguages)
+          .where(and(eq(employeeLanguages.id, targetId!), eq(employeeLanguages.employeeId, profile.id)))
+          .limit(1);
+        if (!row) return { ok: false, error: "Хэлний бичлэг олдсонгүй." };
+        oldPayload = {
+          language:  row.language,
+          listening: row.listening  ?? null,
+          speaking:  row.speaking   ?? null,
+          reading:   row.reading    ?? null,
+          writing:   row.writing    ?? null,
+          examName:  row.examName   ?? null,
+          examScore: row.examScore  ?? null,
+          examDate:  row.examDate   ?? null,
+        };
+        break;
+      }
+      case "family": {
+        const [row] = await db.select().from(employeeFamily)
+          .where(and(eq(employeeFamily.id, targetId!), eq(employeeFamily.employeeId, profile.id)))
+          .limit(1);
+        if (!row) return { ok: false, error: "Гэр бүлийн бичлэг олдсонгүй." };
+        oldPayload = {
+          category:     row.category,
+          relationType: row.relationType,
+          name:         row.name,
+          birthYear:    row.birthYear?.toString() ?? null,
+          birthPlace:   row.birthPlace  ?? null,
+          occupation:   row.occupation  ?? null,
+        };
+        break;
+      }
+      case "military": {
+        const [row] = await db.select().from(employeeMilitary)
+          .where(eq(employeeMilitary.employeeId, profile.id))
+          .limit(1);
+        // military may not exist yet (first-time request) — oldPayload stays {}
+        if (row) {
+          oldPayload = {
+            served:       row.served ? "true" : "false",
+            militaryIdNo: row.militaryIdNo ?? null,
+            serviceType:  row.serviceType  ?? null,
+          };
+        }
+        break;
+      }
+      case "award": {
+        const [row] = await db.select().from(employeeAwards)
+          .where(and(eq(employeeAwards.id, targetId!), eq(employeeAwards.employeeId, profile.id)))
+          .limit(1);
+        if (!row) return { ok: false, error: "Шагналын бичлэг олдсонгүй." };
+        oldPayload = {
+          awardType:    row.awardType,
+          awardName:    row.awardName,
+          orderNo:      row.orderNo      ?? null,
+          awardedDate:  row.awardedDate  ?? null,
+          awardFileUrl: row.awardFileUrl ?? null,
+        };
+        break;
+      }
+      case "work": {
+        const [row] = await db.select().from(employeeWorks)
+          .where(and(eq(employeeWorks.id, targetId!), eq(employeeWorks.employeeId, profile.id)))
+          .limit(1);
+        if (!row) return { ok: false, error: "Бүтээлийн бичлэг олдсонгүй." };
+        oldPayload = {
+          workTitle:     row.workTitle,
+          workType:      row.workType,
+          publishedDate: row.publishedDate  ?? null,
+          description:   row.description    ?? null,
+        };
+        break;
+      }
+      default:
+        return { ok: false, error: "Тодорхойгүй entity төрөл." };
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    // Supersede for update/delete (add requests don't supersede each other)
+    if (action === "update" || action === "delete") {
+      await supersedePending(tx, profile.id, entityType, action, targetId);
+    }
+    await tx.insert(employeeChangeRequests).values({
+      employeeId:     profile.id,
+      requestedBy:    userId,
+      organizationId: profile.organizationId,
+      entityType,
+      action,
+      targetId:       targetId ?? undefined,
+      payload,
+      oldPayload,
+      status: "pending",
+    });
+  });
+
+  const entityLabel = ENTITY_TYPE_LABELS[entityType] ?? entityType;
+  const hrUserIds   = await getHrUserIds(profile.organizationId);
+  for (const hrUserId of hrUserIds) {
+    void notify({
+      organizationId: profile.organizationId,
+      userId:         hrUserId,
+      actorId:        userId,
+      type:           "change_request_submitted",
+      title:          "Мэдээлэл засах хүсэлт ирлээ",
+      body:           `Ажилтан "${entityLabel}" мэдээллийг өөрчлөх хүсэлт илгээлээ.`,
+      link:           "/hr/change-requests",
+    });
+  }
+
+  return { ok: true, data: undefined };
+}
+
 // ── Employee: get own pending change requests ──────────────────
 
-export async function getMyPendingChangeRequests(): Promise<{ id: string; createdAt: Date }[]> {
+export async function getMyPendingChangeRequests(): Promise<PendingRequestRef[]> {
   const session = await requireSession();
   const profile = await getOwnProfile(session.user.id);
   if (!profile) return [];
 
-  return db
-    .select({ id: employeeChangeRequests.id, createdAt: employeeChangeRequests.createdAt })
+  const rows = await db
+    .select({
+      id:         employeeChangeRequests.id,
+      createdAt:  employeeChangeRequests.createdAt,
+      entityType: employeeChangeRequests.entityType,
+      action:     employeeChangeRequests.action,
+      targetId:   employeeChangeRequests.targetId,
+    })
     .from(employeeChangeRequests)
     .where(
       and(
         eq(employeeChangeRequests.employeeId, profile.id),
-        eq(employeeChangeRequests.status, "pending"),
+        eq(employeeChangeRequests.status,     "pending"),
       )
     )
     .orderBy(desc(employeeChangeRequests.createdAt));
+
+  return rows;
 }
 
 // ── HR: list pending change requests ──────────────────────────
@@ -193,6 +360,9 @@ export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
     .select({
       id:          employeeChangeRequests.id,
       employeeId:  employeeChangeRequests.employeeId,
+      entityType:  employeeChangeRequests.entityType,
+      action:      employeeChangeRequests.action,
+      targetId:    employeeChangeRequests.targetId,
       payload:     employeeChangeRequests.payload,
       oldPayload:  employeeChangeRequests.oldPayload,
       status:      employeeChangeRequests.status,
@@ -217,20 +387,23 @@ export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
     .orderBy(desc(employeeChangeRequests.createdAt));
 
   return rows.map((r) => ({
-    id:          r.id,
-    employeeId:  r.employeeId,
-    payload:     r.payload as Record<string, string | null>,
-    oldPayload:  r.oldPayload as Record<string, string | null>,
-    status:      r.status,
-    createdAt:   r.createdAt,
-    reviewNote:  r.reviewNote,
-    reviewedAt:  r.reviewedAt,
+    id:              r.id,
+    employeeId:      r.employeeId,
+    entityType:      r.entityType,
+    action:          r.action,
+    targetId:        r.targetId,
+    payload:         r.payload    as Record<string, string | null>,
+    oldPayload:      r.oldPayload as Record<string, string | null>,
+    status:          r.status,
+    createdAt:       r.createdAt,
+    reviewNote:      r.reviewNote,
+    reviewedAt:      r.reviewedAt,
     employeeName:    `${r.empLastName ?? ""} ${r.empFirstName ?? ""}`.trim(),
     requestedByName: `${r.reqLastName ?? ""} ${r.reqFirstName ?? ""}`.trim(),
   }));
 }
 
-// ── HR: get pending count (used by layout for badge) ──────────
+// ── HR: get pending count (used by layout badge) ───────────────
 
 export async function getPendingChangeRequestsCount(orgId: string): Promise<number> {
   const [row] = await db
@@ -248,11 +421,11 @@ export async function getPendingChangeRequestsCount(orgId: string): Promise<numb
 // ── HR: approve ────────────────────────────────────────────────
 
 export async function approveChangeRequest(
-  id: string,
+  id:    string,
   note?: string
 ): Promise<ActionResult> {
   const session = await requirePermission("hr:write");
-  const orgId = await getSessionOrgId();
+  const orgId   = await getSessionOrgId();
 
   const [request] = await db
     .select()
@@ -260,31 +433,169 @@ export async function approveChangeRequest(
     .where(eq(employeeChangeRequests.id, id))
     .limit(1);
 
-  if (!request) return { ok: false, error: "Хүсэлт олдсонгүй." };
-  if (request.organizationId !== orgId) return { ok: false, error: "Зөвшөөрөлгүй." };
-  if (request.status !== "pending") return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
+  if (!request)                          return { ok: false, error: "Хүсэлт олдсонгүй." };
+  if (request.organizationId !== orgId)  return { ok: false, error: "Зөвшөөрөлгүй." };
+  if (request.status !== "pending")      return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
-  const payload = request.payload as Record<string, string | null>;
-
-  // Build the update patch — only include keys from payload
-  const patch: Partial<typeof employeeProfiles.$inferInsert> = {
-    updatedAt: new Date(),
-  };
-  if ("phone2" in payload)                   patch.phone2                   = payload.phone2;
-  if ("emergencyContactName" in payload)     patch.emergencyContactName     = payload.emergencyContactName;
-  if ("emergencyContactRelation" in payload) patch.emergencyContactRelation = payload.emergencyContactRelation;
-  if ("emergencyContactPhone" in payload)    patch.emergencyContactPhone    = payload.emergencyContactPhone;
-  if ("permanentAddress" in payload)         patch.permanentAddress         = payload.permanentAddress;
-  if ("temporaryAddress" in payload)         patch.temporaryAddress         = payload.temporaryAddress;
-
-  const now = new Date();
+  const payload  = request.payload  as Record<string, string | null>;
+  const now      = new Date();
+  const targetId = request.targetId;
 
   await db.transaction(async (tx) => {
-    await tx
-      .update(employeeProfiles)
-      .set(patch)
-      .where(eq(employeeProfiles.id, request.employeeId));
+    // ── Apply payload to the correct table ───────────────────
+    switch (request.entityType) {
 
+      case "profile": {
+        const patch: Partial<typeof employeeProfiles.$inferInsert> = { updatedAt: now };
+        if ("phone2"                   in payload) patch.phone2                   = payload.phone2;
+        if ("emergencyContactName"     in payload) patch.emergencyContactName     = payload.emergencyContactName;
+        if ("emergencyContactRelation" in payload) patch.emergencyContactRelation = payload.emergencyContactRelation;
+        if ("emergencyContactPhone"    in payload) patch.emergencyContactPhone    = payload.emergencyContactPhone;
+        if ("permanentAddress"         in payload) patch.permanentAddress         = payload.permanentAddress;
+        if ("temporaryAddress"         in payload) patch.temporaryAddress         = payload.temporaryAddress;
+        await tx.update(employeeProfiles).set(patch).where(eq(employeeProfiles.id, request.employeeId));
+        break;
+      }
+
+      case "language": {
+        if (request.action === "add") {
+          await tx.insert(employeeLanguages).values({
+            employeeId:     request.employeeId,
+            organizationId: request.organizationId,
+            language:  payload.language  ?? "",
+            listening: payload.listening ?? undefined,
+            speaking:  payload.speaking  ?? undefined,
+            reading:   payload.reading   ?? undefined,
+            writing:   payload.writing   ?? undefined,
+            examName:  payload.examName  ?? undefined,
+            examScore: payload.examScore ?? undefined,
+            examDate:  payload.examDate  ?? undefined,
+          });
+        } else if (request.action === "update" && targetId) {
+          await tx.update(employeeLanguages).set({
+            language:   payload.language  ?? "",
+            listening:  payload.listening ?? null,
+            speaking:   payload.speaking  ?? null,
+            reading:    payload.reading   ?? null,
+            writing:    payload.writing   ?? null,
+            examName:   payload.examName  ?? null,
+            examScore:  payload.examScore ?? null,
+            examDate:   payload.examDate  ?? null,
+            updatedAt:  now,
+          }).where(eq(employeeLanguages.id, targetId));
+        } else if (request.action === "delete" && targetId) {
+          await tx.delete(employeeLanguages).where(eq(employeeLanguages.id, targetId));
+        }
+        break;
+      }
+
+      case "family": {
+        if (request.action === "add") {
+          await tx.insert(employeeFamily).values({
+            employeeId:     request.employeeId,
+            organizationId: request.organizationId,
+            category:     payload.category     ?? "ger_bul",
+            relationType: payload.relationType ?? "",
+            name:         payload.name         ?? "",
+            birthYear:    payload.birthYear ? parseInt(payload.birthYear, 10) : undefined,
+            birthPlace:   payload.birthPlace   ?? undefined,
+            occupation:   payload.occupation   ?? undefined,
+          });
+        } else if (request.action === "update" && targetId) {
+          await tx.update(employeeFamily).set({
+            category:     payload.category     ?? "ger_bul",
+            relationType: payload.relationType ?? "",
+            name:         payload.name         ?? "",
+            birthYear:    payload.birthYear ? parseInt(payload.birthYear, 10) : null,
+            birthPlace:   payload.birthPlace   ?? null,
+            occupation:   payload.occupation   ?? null,
+            updatedAt:    now,
+          }).where(eq(employeeFamily.id, targetId));
+        } else if (request.action === "delete" && targetId) {
+          await tx.delete(employeeFamily).where(eq(employeeFamily.id, targetId));
+        }
+        break;
+      }
+
+      case "military": {
+        // Always upsert (1:1)
+        const served = payload.served === "true";
+        const existing = await tx.select({ id: employeeMilitary.id })
+          .from(employeeMilitary)
+          .where(eq(employeeMilitary.employeeId, request.employeeId))
+          .limit(1);
+
+        if (existing.length > 0) {
+          await tx.update(employeeMilitary).set({
+            served,
+            militaryIdNo: payload.militaryIdNo ?? null,
+            serviceType:  payload.serviceType  ?? null,
+            updatedAt:    now,
+          }).where(eq(employeeMilitary.employeeId, request.employeeId));
+        } else {
+          await tx.insert(employeeMilitary).values({
+            employeeId:     request.employeeId,
+            organizationId: request.organizationId,
+            served,
+            militaryIdNo: payload.militaryIdNo ?? undefined,
+            serviceType:  payload.serviceType  ?? undefined,
+          });
+        }
+        break;
+      }
+
+      case "award": {
+        if (request.action === "add") {
+          await tx.insert(employeeAwards).values({
+            employeeId:     request.employeeId,
+            organizationId: request.organizationId,
+            awardType:    payload.awardType    ?? "tor",
+            awardName:    payload.awardName    ?? "",
+            orderNo:      payload.orderNo      ?? undefined,
+            awardedDate:  payload.awardedDate  ?? undefined,
+            awardFileUrl: payload.awardFileUrl ?? undefined,
+          });
+        } else if (request.action === "update" && targetId) {
+          await tx.update(employeeAwards).set({
+            awardType:    payload.awardType    ?? "tor",
+            awardName:    payload.awardName    ?? "",
+            orderNo:      payload.orderNo      ?? null,
+            awardedDate:  payload.awardedDate  ?? null,
+            awardFileUrl: payload.awardFileUrl ?? null,
+            updatedAt:    now,
+          }).where(eq(employeeAwards.id, targetId));
+        } else if (request.action === "delete" && targetId) {
+          await tx.delete(employeeAwards).where(eq(employeeAwards.id, targetId));
+        }
+        break;
+      }
+
+      case "work": {
+        if (request.action === "add") {
+          await tx.insert(employeeWorks).values({
+            employeeId:     request.employeeId,
+            organizationId: request.organizationId,
+            workTitle:     payload.workTitle     ?? "",
+            workType:      payload.workType      ?? "oguulel",
+            publishedDate: payload.publishedDate ?? undefined,
+            description:   payload.description   ?? undefined,
+          });
+        } else if (request.action === "update" && targetId) {
+          await tx.update(employeeWorks).set({
+            workTitle:     payload.workTitle     ?? "",
+            workType:      payload.workType      ?? "oguulel",
+            publishedDate: payload.publishedDate ?? null,
+            description:   payload.description   ?? null,
+            updatedAt:     now,
+          }).where(eq(employeeWorks.id, targetId));
+        } else if (request.action === "delete" && targetId) {
+          await tx.delete(employeeWorks).where(eq(employeeWorks.id, targetId));
+        }
+        break;
+      }
+    }
+
+    // ── Mark request as approved ─────────────────────────────
     await tx
       .update(employeeChangeRequests)
       .set({
@@ -297,7 +608,7 @@ export async function approveChangeRequest(
       .where(eq(employeeChangeRequests.id, id));
   });
 
-  // Notify the employee
+  // Notify the employee (fire-and-forget, outside transaction)
   const [profileRow] = await db
     .select({ userId: employeeProfiles.userId, organizationId: employeeProfiles.organizationId })
     .from(employeeProfiles)
@@ -305,13 +616,14 @@ export async function approveChangeRequest(
     .limit(1);
 
   if (profileRow) {
+    const entityLabel = ENTITY_TYPE_LABELS[request.entityType] ?? request.entityType;
     void notify({
       organizationId: profileRow.organizationId,
       userId:         profileRow.userId,
       actorId:        session.user.id,
       type:           "change_request_approved",
       title:          "Таны өөрчлөлт батлагдлаа",
-      body:           "Та холбоо/хаяг мэдээлэл өөрчлөх хүсэлт гаргасан бөгөөд батлагдлаа.",
+      body:           `"${entityLabel}" мэдээлэл өөрчлөх таны хүсэлт батлагдлаа.`,
       link:           "/my-profile",
     });
   }
@@ -322,15 +634,13 @@ export async function approveChangeRequest(
 // ── HR: reject ─────────────────────────────────────────────────
 
 export async function rejectChangeRequest(
-  id: string,
+  id:   string,
   note: string
 ): Promise<ActionResult> {
   const session = await requirePermission("hr:write");
-  const orgId = await getSessionOrgId();
+  const orgId   = await getSessionOrgId();
 
-  if (!note?.trim()) {
-    return { ok: false, error: "Татгалзах шалтгааныг оруулна уу." };
-  }
+  if (!note?.trim()) return { ok: false, error: "Татгалзах шалтгааныг оруулна уу." };
 
   const [request] = await db
     .select()
@@ -338,9 +648,9 @@ export async function rejectChangeRequest(
     .where(eq(employeeChangeRequests.id, id))
     .limit(1);
 
-  if (!request) return { ok: false, error: "Хүсэлт олдсонгүй." };
+  if (!request)                         return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (request.organizationId !== orgId) return { ok: false, error: "Зөвшөөрөлгүй." };
-  if (request.status !== "pending") return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
+  if (request.status !== "pending")     return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
   const now = new Date();
 
@@ -355,7 +665,6 @@ export async function rejectChangeRequest(
     })
     .where(eq(employeeChangeRequests.id, id));
 
-  // Notify the employee
   const [profileRow] = await db
     .select({ userId: employeeProfiles.userId, organizationId: employeeProfiles.organizationId })
     .from(employeeProfiles)
@@ -363,13 +672,14 @@ export async function rejectChangeRequest(
     .limit(1);
 
   if (profileRow) {
+    const entityLabel = ENTITY_TYPE_LABELS[request.entityType] ?? request.entityType;
     void notify({
       organizationId: profileRow.organizationId,
       userId:         profileRow.userId,
       actorId:        session.user.id,
       type:           "change_request_rejected",
       title:          "Таны өөрчлөлт татгалзагдлаа",
-      body:           `Таны холбоо/хаяг өөрчлөх хүсэлт татгалзагдлаа. Шалтгаан: ${note.trim()}`,
+      body:           `"${entityLabel}" мэдээлэл өөрчлөх таны хүсэлт татгалзагдлаа. Шалтгаан: ${note.trim()}`,
       link:           "/my-profile",
     });
   }

@@ -9,23 +9,150 @@ import { cn } from "@/lib/utils";
 import { approveChangeRequest, rejectChangeRequest } from "@/server/actions/employee-change-requests";
 import type { ChangeRequestRow } from "@/server/actions/employee-change-requests";
 
-const FIELD_LABELS: Record<string, string> = {
-  phone2:                   "Нэмэлт утас",
-  emergencyContactName:     "Яаралтай холбооны нэр",
-  emergencyContactRelation: "Яаралтай холбооны хамаарал",
-  emergencyContactPhone:    "Яаралтай холбооны утас",
-  permanentAddress:         "Байнгын оршин суух хаяг",
-  temporaryAddress:         "Одоогийн оршин суух хаяг",
+// ── Field label maps per entity type ─────────────────────────
+
+const ENTITY_LABELS: Record<string, string> = {
+  profile:  "Холбоо / хаяг",
+  language: "Хэл",
+  family:   "Гэр бүл, садан",
+  military: "Цэргийн алба",
+  award:    "Шагнал",
+  work:     "Бүтээл",
 };
 
-function formatVal(v: string | null | undefined): string {
-  return v?.trim() ? v.trim() : "—";
+const ACTION_LABELS: Record<string, string> = {
+  add:    "Нэмэх",
+  update: "Засах",
+  delete: "Устгах",
+};
+
+const FIELD_LABELS: Record<string, Record<string, string>> = {
+  profile: {
+    phone2:                   "Нэмэлт утас",
+    emergencyContactName:     "Яаралтай холбооны нэр",
+    emergencyContactRelation: "Яаралтай холбооны хамаарал",
+    emergencyContactPhone:    "Яаралтай холбооны утас",
+    permanentAddress:         "Байнгын оршин суух хаяг",
+    temporaryAddress:         "Одоогийн оршин суух хаяг",
+  },
+  language: {
+    language:  "Хэл",
+    listening: "Сонсох",
+    speaking:  "Ярих",
+    reading:   "Унших",
+    writing:   "Бичих",
+    examName:  "Шалгалтын нэр",
+    examScore: "Оноо / Зэрэг",
+    examDate:  "Шалгалтын огноо",
+  },
+  family: {
+    category:     "Категори",
+    relationType: "Хамаарал",
+    name:         "Овог нэр",
+    birthYear:    "Төрсөн он",
+    birthPlace:   "Төрсөн газар",
+    occupation:   "Мэргэжил / ажил",
+  },
+  military: {
+    served:       "Алба хааж байсан",
+    militaryIdNo: "Цэргийн дэвтрийн дугаар",
+    serviceType:  "Албаны төрөл / тэмдэглэл",
+  },
+  award: {
+    awardType:    "Шагналын төрөл",
+    awardName:    "Шагналын нэр",
+    orderNo:      "Тушаалын дугаар",
+    awardedDate:  "Шагнасан огноо",
+    awardFileUrl: "Баримт",
+  },
+  work: {
+    workTitle:     "Гарчиг",
+    workType:      "Төрөл",
+    publishedDate: "Нийтэлсэн огноо",
+    description:   "Тайлбар",
+  },
+};
+
+// Readable display values for enum-ish fields
+const VALUE_LABELS: Record<string, Record<string, string>> = {
+  served:      { true: "Тийм", false: "Үгүй" },
+  category:    { ger_bul: "Гэр бүл", sadan: "Садан төрөл" },
+  relationType: {
+    exner: "Эхнэр", nohör: "Нөхөр", huuhed: "Хүүхэд",
+    eceg: "Эцэг", eh: "Эх", ah: "Ах", eguuch: "Эгч",
+    duu: "Дүү", avga: "Авга", nagats: "Нагац", busad: "Бусад",
+  },
+  awardType:   { tor: "Төрийн шагнал", salbur: "Салбарын шагнал", baiguullaga: "Байгууллагын шагнал" },
+  workType:    { nom: "Ном", oguulel: "Өгүүлэл", sudalgaa: "Судалгаа", busad: "Бусад" },
+  listening:   { beginner: "Анхан", intermediate: "Дунд", advanced: "Ахисан" },
+  speaking:    { beginner: "Анхан", intermediate: "Дунд", advanced: "Ахисан" },
+  reading:     { beginner: "Анхан", intermediate: "Дунд", advanced: "Ахисан" },
+  writing:     { beginner: "Анхан", intermediate: "Дунд", advanced: "Ахисан" },
+};
+
+function fmtVal(key: string, v: string | null | undefined): string {
+  if (!v?.trim()) return "—";
+  return VALUE_LABELS[key]?.[v] ?? v.trim();
 }
 
-function FieldDiff({ payload, oldPayload }: { payload: Record<string, string | null>; oldPayload: Record<string, string | null> }) {
-  const changedKeys = Object.keys(FIELD_LABELS).filter((k) => {
-    const o = formatVal(oldPayload[k]);
-    const n = formatVal(payload[k]);
+// ── Entity diff component ─────────────────────────────────────
+
+function EntityDiff({
+  entityType,
+  action,
+  payload,
+  oldPayload,
+}: {
+  entityType: string;
+  action:     string;
+  payload:    Record<string, string | null>;
+  oldPayload: Record<string, string | null>;
+}) {
+  const labels = FIELD_LABELS[entityType] ?? {};
+  const keys   = Object.keys(labels);
+
+  if (action === "delete") {
+    // Show what will be deleted
+    return (
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-destructive mb-2">Устгагдах бичлэг:</p>
+        {keys.filter(k => fmtVal(k, oldPayload[k]) !== "—").map(key => (
+          <div key={key} className="text-sm">
+            <p className="text-xs text-muted-foreground mb-0.5">{labels[key]}</p>
+            <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive line-through">
+              {fmtVal(key, oldPayload[key])}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (action === "add") {
+    // Show new values
+    const filledKeys = keys.filter(k => fmtVal(k, payload[k]) !== "—");
+    if (filledKeys.length === 0) {
+      return <p className="text-xs text-muted-foreground italic">Мэдээлэл байхгүй.</p>;
+    }
+    return (
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-green-600 dark:text-green-400 mb-2">Нэмэгдэх бичлэг:</p>
+        {filledKeys.map(key => (
+          <div key={key} className="text-sm">
+            <p className="text-xs text-muted-foreground mb-0.5">{labels[key]}</p>
+            <span className="rounded bg-green-500/10 px-1.5 py-0.5 text-xs text-green-700 dark:text-green-400 font-medium">
+              {fmtVal(key, payload[key])}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // update — show only changed fields
+  const changedKeys = keys.filter(k => {
+    const o = fmtVal(k, oldPayload[k]);
+    const n = fmtVal(k, payload[k]);
     return o !== n;
   });
 
@@ -35,16 +162,16 @@ function FieldDiff({ payload, oldPayload }: { payload: Record<string, string | n
 
   return (
     <div className="space-y-2">
-      {changedKeys.map((key) => (
+      {changedKeys.map(key => (
         <div key={key} className="text-sm">
-          <p className="text-xs text-muted-foreground mb-0.5">{FIELD_LABELS[key]}</p>
+          <p className="text-xs text-muted-foreground mb-0.5">{labels[key]}</p>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive line-through">
-              {formatVal(oldPayload[key])}
+              {fmtVal(key, oldPayload[key])}
             </span>
             <span className="text-muted-foreground text-xs">→</span>
             <span className="rounded bg-green-500/10 px-1.5 py-0.5 text-xs text-green-700 dark:text-green-400 font-medium">
-              {formatVal(payload[key])}
+              {fmtVal(key, payload[key])}
             </span>
           </div>
         </div>
@@ -56,15 +183,15 @@ function FieldDiff({ payload, oldPayload }: { payload: Record<string, string | n
 // ── Review Dialog ──────────────────────────────────────────────
 
 interface ReviewDialogProps {
-  open: boolean;
+  open:         boolean;
   onOpenChange: (v: boolean) => void;
-  mode: "approve" | "reject";
-  requestId: string;
-  onDone: () => void;
+  mode:         "approve" | "reject";
+  requestId:    string;
+  onDone:       () => void;
 }
 
 function ReviewDialog({ open, onOpenChange, mode, requestId, onDone }: ReviewDialogProps) {
-  const [note, setNote] = useState("");
+  const [note, setNote]           = useState("");
   const [isPending, startTransition] = useTransition();
 
   const isReject = mode === "reject";
@@ -105,7 +232,7 @@ function ReviewDialog({ open, onOpenChange, mode, requestId, onDone }: ReviewDia
           <Dialog.Description className="mt-1.5 text-sm text-muted-foreground">
             {isReject
               ? "Татгалзах шалтгааныг заавал оруулна уу. Ажилтанд мэдэгдэл илгээгдэнэ."
-              : "Батлахад ажилтны мэдээлэл шууд шинэчлэгдэнэ. Тайлбар (заавал биш):"}
+              : "Батлахад мэдээлэл шууд шинэчлэгдэнэ. Тайлбар (заавал биш):"}
           </Dialog.Description>
 
           <textarea
@@ -154,8 +281,8 @@ interface Props {
 export function ChangeRequestsTable({ requests: initial }: Props) {
   const router = useRouter();
   const [dialogState, setDialogState] = useState<{
-    open: boolean;
-    mode: "approve" | "reject";
+    open:      boolean;
+    mode:      "approve" | "reject";
     requestId: string;
   }>({ open: false, mode: "approve", requestId: "" });
 
@@ -186,8 +313,21 @@ export function ChangeRequestsTable({ requests: initial }: Props) {
             className="rounded-xl border border-border bg-card p-5 shadow-sm"
           >
             <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 <p className="text-sm font-semibold text-foreground">{req.employeeName}</p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
+                    {ENTITY_LABELS[req.entityType] ?? req.entityType}
+                  </span>
+                  <span className={cn(
+                    "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+                    req.action === "add"    && "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300",
+                    req.action === "update" && "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
+                    req.action === "delete" && "bg-destructive/10 text-destructive",
+                  )}>
+                    {ACTION_LABELS[req.action] ?? req.action}
+                  </span>
+                </div>
                 <p className="text-xs text-muted-foreground">
                   Илгээсэн: {req.requestedByName} &middot;{" "}
                   {new Date(req.createdAt).toLocaleDateString("mn-MN", {
@@ -214,7 +354,12 @@ export function ChangeRequestsTable({ requests: initial }: Props) {
             </div>
 
             <div className="mt-4 rounded-lg border border-border bg-muted/30 p-4">
-              <FieldDiff payload={req.payload} oldPayload={req.oldPayload} />
+              <EntityDiff
+                entityType={req.entityType}
+                action={req.action}
+                payload={req.payload}
+                oldPayload={req.oldPayload}
+              />
             </div>
           </div>
         ))}
