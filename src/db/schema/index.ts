@@ -7,3 +7,4 @@ export * from "./employee-profiles";
 export * from "./employee-details";
 export * from "./employee-employment";
 export * from "./employee-extra";
+export * from "./employee-change-requests";

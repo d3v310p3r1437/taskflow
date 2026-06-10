@@ -1,12 +1,17 @@
 import Image from "next/image";
 import { User } from "lucide-react";
 import { getMyFullEmployeeData } from "@/server/actions/my-profile";
+import { getMyPendingChangeRequests } from "@/server/actions/employee-change-requests";
 import { getUserColor } from "@/lib/utils/unit-colors";
 import { StatusBadge } from "@/components/shared";
 import { EmployeeDetailTabs } from "@/app/(app)/hr/[id]/_components/EmployeeDetailTabs";
 
 export default async function MyProfilePage() {
-  const data = await getMyFullEmployeeData();
+  const [data, pendingRequests] = await Promise.all([
+    getMyFullEmployeeData(),
+    getMyPendingChangeRequests(),
+  ]);
+  const pendingCount = pendingRequests.length;
 
   if (!data) {
     return (
@@ -112,13 +117,15 @@ export default async function MyProfilePage() {
         </div>
       </div>
 
-      {/* Tabs — бүгд read-only, хууль зүй харагдана */}
+      {/* Tabs — read-only except own contact/address */}
       <EmployeeDetailTabs
         employee={employee}
         profileId={profileId}
         canWrite={false}
         canReadSensitive={true}
         canWriteSensitive={false}
+        isOwnProfile={true}
+        pendingCount={pendingCount}
         educations={educations}
         trainings={trainings}
         competencies={competencies}

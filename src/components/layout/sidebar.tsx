@@ -15,6 +15,7 @@ import {
   Shield,
   UserRound,
   CircleUser,
+  ClipboardList,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -40,18 +41,19 @@ const navGroups: NavGroup[] = [
   {
     label: "УДИРДЛАГА",
     items: [
-      { href: "/organizations", label: "Байгууллагууд",   icon: Building2,  permission: "organizations:list" },
-      { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid, permission: "units:list" },
-      { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,  permission: "positions:list" },
-      { href: "/users",         label: "Хэрэглэгчид",    icon: Users,      permission: "users:list" },
-      { href: "/roles",         label: "Дүрүүд",         icon: Shield,     permission: "roles:list" },
+      { href: "/organizations", label: "Байгууллагууд",   icon: Building2,     permission: "organizations:list" },
+      { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid,    permission: "units:list" },
+      { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,     permission: "positions:list" },
+      { href: "/users",         label: "Хэрэглэгчид",    icon: Users,         permission: "users:list" },
+      { href: "/roles",         label: "Дүрүүд",         icon: Shield,        permission: "roles:list" },
     ],
   },
   {
     label: "ХҮНИЙ НӨӨЦ",
     items: [
-      { href: "/hr",         label: "Ажилчид",      icon: UserRound,   permission: "hr:read" },
-      { href: "/my-profile", label: "Миний профайл", icon: CircleUser },
+      { href: "/hr",                 label: "Ажилчид",              icon: UserRound,    permission: "hr:read" },
+      { href: "/hr/change-requests", label: "Өөрчлөлтийн хүсэлт",  icon: ClipboardList, permission: "hr:write" },
+      { href: "/my-profile",         label: "Миний профайл",        icon: CircleUser },
     ],
   },
 ];
@@ -65,9 +67,10 @@ const settingsItem: NavItem = {
 interface SidebarProps {
   orgName: string | null;
   orgLogoUrl: string | null;
+  hrPendingCount?: number;
 }
 
-export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
+export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const perms = usePermissions();
@@ -76,8 +79,10 @@ export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
     !permission || perms.includes("*") || perms.includes(permission);
 
   const renderItem = (item: NavItem) => {
-    const active = pathname.startsWith(item.href);
+    const active = pathname.startsWith(item.href) && (item.href !== "/hr" || pathname === "/hr" || !pathname.startsWith("/hr/change-requests"));
     const Icon = item.icon;
+    const badge = item.href === "/hr/change-requests" && hrPendingCount > 0 ? hrPendingCount : 0;
+
     return (
       <Link
         key={item.href}
@@ -96,7 +101,19 @@ export function Sidebar({ orgName, orgLogoUrl }: SidebarProps) {
             active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
           )}
         />
-        {!collapsed && <span className="leading-none">{item.label}</span>}
+        {!collapsed && (
+          <>
+            <span className="flex-1 leading-none">{item.label}</span>
+            {badge > 0 && (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                {badge > 99 ? "99+" : badge}
+              </span>
+            )}
+          </>
+        )}
+        {collapsed && badge > 0 && (
+          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
+        )}
       </Link>
     );
   };

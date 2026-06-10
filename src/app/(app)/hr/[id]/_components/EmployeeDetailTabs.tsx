@@ -46,6 +46,8 @@ interface Props {
   canWrite: boolean;
   canReadSensitive: boolean;
   canWriteSensitive?: boolean;
+  isOwnProfile?: boolean;
+  pendingCount?: number;
   educations: EmployeeEducation[];
   trainings: EmployeeTraining[];
   competencies: CompetencyEntry[];
@@ -63,6 +65,7 @@ interface Props {
 
 export function EmployeeDetailTabs({
   employee, profileId, canWrite, canReadSensitive, canWriteSensitive,
+  isOwnProfile, pendingCount,
   educations, trainings, competencies, languages,
   employmentHistory, appointments, orgUnits, positionList,
   familyItems, military, awards, legalRecords, works,
@@ -97,7 +100,7 @@ export function EmployeeDetailTabs({
       </TabsList>
 
       <TabsContent value="basic">
-        <BasicInfoTab employee={employee} />
+        <BasicInfoTab employee={employee} isOwnProfile={isOwnProfile} pendingCount={pendingCount} />
       </TabsContent>
 
       <TabsContent value="employment">
