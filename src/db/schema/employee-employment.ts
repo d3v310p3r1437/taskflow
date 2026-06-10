@@ -12,6 +12,7 @@ export const POSITION_CATEGORIES = [
   "tt",     // Төрийн тусгай
   "tu",     // Төрийн үйлчилгээний
   "huviin", // Хувийн байгуулага
+  "tob",    // Төрийн өмчит байгуулага
   "tbb",    // Төрийн бус байгуулага
   "ols",    // Олон улсын байгуулага
   "busad",  // Бусад
@@ -23,6 +24,7 @@ export const POSITION_CATEGORY_LABELS: Record<PositionCategory, string> = {
   tt:     "ТТ — Төрийн тусгай",
   tu:     "ТҮ — Төрийн үйлчилгээний",
   huviin: "Хувийн байгуулага",
+  tob:    "Төрийн өмчит байгуулага (ТӨБ)",
   tbb:    "Төрийн бус байгуулага (ТББ)",
   ols:    "Олон улсын байгуулага",
   busad:  "Бусад",
@@ -33,6 +35,7 @@ export const POSITION_CATEGORY_SHORT: Record<PositionCategory, string> = {
   tt:     "ТТ",
   tu:     "ТҮ",
   huviin: "Хувийн",
+  tob:    "ТӨБ",
   tbb:    "ТББ",
   ols:    "Олон улс",
   busad:  "Бусад",
@@ -43,12 +46,13 @@ export const GOVERNMENT_CATEGORIES: ReadonlySet<string> = new Set([
 ]);
 
 // ── Position type constants ───────────────────────────────────
-export const POSITION_TYPES = ["u", "g", "t"] as const; // Удирдах / Гүйцэтгэх / Туслах
+export const POSITION_TYPES = ["u", "g", "eb", "t"] as const; // Удирдах / Гүйцэтгэх / Эрх бүхий / Туслах
 export type PositionType = (typeof POSITION_TYPES)[number];
 export const POSITION_TYPE_LABELS: Record<PositionType, string> = {
-  u: "Удирдах",
-  g: "Гүйцэтгэх",
-  t: "Туслах",
+  u:  "Удирдах",
+  g:  "Гүйцэтгэх",
+  eb: "Эрх бүхий",
+  t:  "Туслах",
 };
 
 // ── Appointment type constants ────────────────────────────────

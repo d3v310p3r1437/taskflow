@@ -468,6 +468,7 @@ export function CompetencyTab({ profileId, canWrite, competencies, languages }: 
         />
       )}
       <LanguageDialog
+        key={langDialog.item?.id ?? "new-lang"}
         open={langDialog.open}
         onClose={() => setLangDialog({ open: false })}
         profileId={profileId}

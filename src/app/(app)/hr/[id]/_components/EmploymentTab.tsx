@@ -33,7 +33,7 @@ import {
   APPOINTMENT_SUBTYPES, APPOINTMENT_SUBTYPE_LABELS,
   GOVERNMENT_CATEGORIES,
 } from "@/db/schema/employee-employment";
-import { calcServiceDuration } from "@/lib/utils/service-duration";
+import { calcServiceDuration, type AppointmentRow } from "@/lib/utils/service-duration";
 import type { EmploymentHistory } from "@/db/schema";
 
 // ─────────────────────────────────────────────────────────────
@@ -216,36 +216,68 @@ function HistoryDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Ангилал</Label>
-              <Select value={fields.positionCategory || "__none__"} onValueChange={v => set("positionCategory", v === "__none__" ? "" : v)}>
-                <SelectTrigger><SelectValue placeholder="Ангилал сонгох" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">— Ангилалгүй —</SelectItem>
-                  <SelectGroup>
-                    <SelectLabel className="text-xs text-muted-foreground">Төрийн алба</SelectLabel>
-                    {POSITION_CATEGORIES.filter(c => GOVERNMENT_CATEGORIES.has(c)).map(c => (
-                      <SelectItem key={c} value={c}>{POSITION_CATEGORY_LABELS[c]}</SelectItem>
-                    ))}
-                  </SelectGroup>
-                  <SelectGroup>
-                    <SelectLabel className="text-xs text-muted-foreground">Бусад байгуулага</SelectLabel>
-                    {POSITION_CATEGORIES.filter(c => !GOVERNMENT_CATEGORIES.has(c)).map(c => (
-                      <SelectItem key={c} value={c}>{POSITION_CATEGORY_LABELS[c]}</SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              {fields.isInternal ? (
+                <div className="flex items-center gap-2">
+                  <Select value={fields.positionCategory || "__none__"} disabled>
+                    <SelectTrigger className="opacity-60"><SelectValue placeholder="—" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">— Ангилалгүй —</SelectItem>
+                      {POSITION_CATEGORIES.map(c => (
+                        <SelectItem key={c} value={c}>{POSITION_CATEGORY_LABELS[c]}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : (
+                <Select value={fields.positionCategory || "__none__"} onValueChange={v => set("positionCategory", v === "__none__" ? "" : v)}>
+                  <SelectTrigger><SelectValue placeholder="Ангилал сонгох" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">— Ангилалгүй —</SelectItem>
+                    <SelectGroup>
+                      <SelectLabel className="text-xs text-muted-foreground">Төрийн алба</SelectLabel>
+                      {POSITION_CATEGORIES.filter(c => GOVERNMENT_CATEGORIES.has(c)).map(c => (
+                        <SelectItem key={c} value={c}>{POSITION_CATEGORY_LABELS[c]}</SelectItem>
+                      ))}
+                    </SelectGroup>
+                    <SelectGroup>
+                      <SelectLabel className="text-xs text-muted-foreground">Бусад байгуулага</SelectLabel>
+                      {POSITION_CATEGORIES.filter(c => !GOVERNMENT_CATEGORIES.has(c)).map(c => (
+                        <SelectItem key={c} value={c}>{POSITION_CATEGORY_LABELS[c]}</SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              )}
+              {fields.isInternal && (
+                <p className="text-xs text-muted-foreground">Байгуулагаас автомат</p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label>Төрөл</Label>
-              <Select value={fields.positionType || "__none__"} onValueChange={v => set("positionType", v === "__none__" ? "" : v)}>
-                <SelectTrigger><SelectValue placeholder="Төрөл сонгох" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
-                  {POSITION_TYPES.map(t => (
-                    <SelectItem key={t} value={t}>{POSITION_TYPE_LABELS[t]}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {fields.isInternal ? (
+                <Select value={fields.positionType || "__none__"} disabled>
+                  <SelectTrigger className="opacity-60"><SelectValue placeholder="—" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
+                    {POSITION_TYPES.map(t => (
+                      <SelectItem key={t} value={t}>{POSITION_TYPE_LABELS[t]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Select value={fields.positionType || "__none__"} onValueChange={v => set("positionType", v === "__none__" ? "" : v)}>
+                  <SelectTrigger><SelectValue placeholder="Төрөл сонгох" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
+                    {POSITION_TYPES.map(t => (
+                      <SelectItem key={t} value={t}>{POSITION_TYPE_LABELS[t]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              {fields.isInternal && (
+                <p className="text-xs text-muted-foreground">Тушаалаас автомат</p>
+              )}
             </div>
           </div>
 
@@ -335,14 +367,13 @@ type AptFields = {
   appointedDate: string;
   orderNo: string;
   endDate: string;
-  isCurrent: boolean;
 };
 
 const emptyApt = (): AptFields => ({
   appointmentSubtype: "",
   orgUnitId: "", positionId: "",
   rankOrTitle: "", appointedDate: "", orderNo: "",
-  endDate: "", isCurrent: false,
+  endDate: "",
 });
 
 function AppointmentDialog({
@@ -368,7 +399,6 @@ function AppointmentDialog({
           appointedDate: initial.appointedDate ?? "",
           orderNo: initial.orderNo ?? "",
           endDate: initial.endDate ?? "",
-          isCurrent: initial.isCurrent,
         }
       : emptyApt(),
   );
@@ -389,7 +419,6 @@ function AppointmentDialog({
       appointedDate: initial.appointedDate ?? "",
       orderNo: initial.orderNo ?? "",
       endDate: initial.endDate ?? "",
-      isCurrent: initial.isCurrent,
     } : emptyApt());
     setErrors({});
     onClose();
@@ -400,6 +429,7 @@ function AppointmentDialog({
       const result = await upsertAppointment(profileId, {
         ...fields,
         appointmentType: "tomilgoo",
+        isCurrent: true,
         orgUnitId: fields.orgUnitId || undefined,
         positionId: fields.positionId || undefined,
       });
@@ -520,24 +550,8 @@ function AppointmentDialog({
                 type="date"
                 value={fields.endDate}
                 onChange={e => set("endDate", e.target.value)}
-                disabled={fields.isCurrent}
               />
             </div>
-          </div>
-
-          {/* is_current */}
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="aptCurrent"
-              checked={fields.isCurrent}
-              onCheckedChange={v => {
-                set("isCurrent", !!v);
-                if (v) set("endDate", "");
-              }}
-            />
-            <Label htmlFor="aptCurrent" className="font-normal cursor-pointer">
-              Одоогийн томилгоо / цол
-            </Label>
           </div>
         </div>
 
@@ -557,7 +571,13 @@ function AppointmentDialog({
 // Duration card
 // ─────────────────────────────────────────────────────────────
 
-function DurationCard({ history }: { history: EmploymentHistory[] }) {
+function DurationCard({
+  history,
+  appointments,
+}: {
+  history:      EmploymentHistory[];
+  appointments: AppointmentRow[];
+}) {
   const dur = calcServiceDuration(
     history.map(h => ({
       startDate:        h.startDate,
@@ -566,6 +586,7 @@ function DurationCard({ history }: { history: EmploymentHistory[] }) {
       isInternal:       h.isInternal,
       positionCategory: h.positionCategory,
     })),
+    appointments,
   );
 
   return (
@@ -574,15 +595,21 @@ function DurationCard({ history }: { history: EmploymentHistory[] }) {
         <Clock className="h-4 w-4 text-muted-foreground" />
         <span className="text-sm font-medium text-foreground">Ажилласан хугацаа</span>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border border-border bg-background p-3">
-          <p className="text-xs text-muted-foreground">Төрийн алба нийт</p>
-          <p className="mt-1 text-lg font-semibold text-foreground">{dur.publicServiceLabel}</p>
-        </div>
-        <div className="rounded-lg border border-border bg-background p-3">
-          <p className="text-xs text-muted-foreground">Байгуулагад</p>
-          <p className="mt-1 text-lg font-semibold text-foreground">{dur.orgServiceLabel}</p>
-        </div>
+      <div className="flex flex-wrap gap-3">
+        {[
+          { label: "Нийт ажилласан",  value: dur.totalServiceLabel,  always: true },
+          { label: "Байгуулагад",      value: dur.orgServiceLabel,    always: true },
+          { label: "Төрийн алба нийт", value: dur.publicServiceLabel, always: false, months: dur.publicServiceMonths },
+          { label: "Бусад",            value: dur.otherServiceLabel,  always: false, months: dur.otherServiceMonths },
+        ]
+          .filter(c => c.always || (c.months ?? 0) > 0)
+          .map(c => (
+            <div key={c.label} className="flex-1 basis-36 rounded-lg border border-border bg-background p-3">
+              <p className="text-xs text-muted-foreground">{c.label}</p>
+              <p className="mt-1 text-lg font-semibold text-foreground">{c.value}</p>
+            </div>
+          ))
+        }
       </div>
     </div>
   );
@@ -1141,7 +1168,17 @@ export function EmploymentTab({
   return (
     <div className="space-y-6">
       {/* Duration card */}
-      {history.length > 0 && <DurationCard history={history} />}
+      {(history.length > 0 || appointments.length > 0) && (
+        <DurationCard
+          history={history}
+          appointments={appointments.map(a => ({
+            appointedDate:      a.appointedDate,
+            endDate:            a.endDate,
+            isCurrent:          a.isCurrent,
+            appointmentSubtype: a.appointmentSubtype,
+          }))}
+        />
+      )}
 
       {/* Employment History */}
       <section className="space-y-3">
@@ -1232,12 +1269,14 @@ export function EmploymentTab({
 
       {/* Dialogs */}
       <HistoryDialog
+        key={editHist?.id ?? "new-hist"}
         open={histOpen}
         onClose={() => { setHistOpen(false); setEditHist(null); }}
         profileId={profileId}
         initial={editHist}
       />
       <AppointmentDialog
+        key={editApt?.id ?? "new-apt"}
         open={aptOpen}
         onClose={() => { setAptOpen(false); setEditApt(null); }}
         profileId={profileId}

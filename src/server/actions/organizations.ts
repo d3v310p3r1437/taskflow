@@ -89,10 +89,11 @@ export async function createOrganization(
     await requirePermission("organizations:create");
 
     const raw = {
-      name: formData.get("name") as string,
+      name:       formData.get("name") as string,
       registerNo: (formData.get("registerNo") as string) || undefined,
       brandColor: (formData.get("brandColor") as string) || undefined,
-      isActive: formData.get("isActive") === "true",
+      category:   (formData.get("category") as string) || undefined,
+      isActive:   formData.get("isActive") === "true",
     };
 
     const parsed = orgCreateSchema.safeParse({
@@ -122,7 +123,7 @@ export async function createOrganization(
 
     const [created] = await db
       .insert(organizations)
-      .values({ ...parsed.data, slug, logoUrl })
+      .values({ ...parsed.data, slug, logoUrl, category: parsed.data.category || null })
       .returning({ id: organizations.id });
 
     // Auto-seed default unit types and standard roles for the new organization
@@ -163,10 +164,11 @@ export async function updateOrganization(
     if (!current) return { ok: false, error: "Байгууллага олдсонгүй." };
 
     const raw = {
-      name: formData.get("name") as string,
+      name:       formData.get("name") as string,
       registerNo: (formData.get("registerNo") as string) || undefined,
       brandColor: (formData.get("brandColor") as string) || undefined,
-      isActive: formData.get("isActive") === "true",
+      category:   (formData.get("category") as string) || undefined,
+      isActive:   formData.get("isActive") === "true",
     };
 
     const parsed = orgUpdateSchema.safeParse(raw);
@@ -195,7 +197,7 @@ export async function updateOrganization(
 
     await db
       .update(organizations)
-      .set({ ...parsed.data, logoUrl, updatedAt: new Date() })
+      .set({ ...parsed.data, logoUrl, category: parsed.data.category || null, updatedAt: new Date() })
       .where(eq(organizations.id, id));
 
     // Force middleware to re-fetch brand color on next request

@@ -511,12 +511,14 @@ export function EducationTab({ profileId, canWrite, educations, trainings }: Pro
 
       {/* Dialogs */}
       <EducationDialog
+        key={eduDialog.item?.id ?? "new-edu"}
         open={eduDialog.open}
         onClose={() => setEduDialog({ open: false })}
         profileId={profileId}
         initial={eduDialog.item}
       />
       <TrainingDialog
+        key={trainDialog.item?.id ?? "new-train"}
         open={trainDialog.open}
         onClose={() => setTrainDialog({ open: false })}
         profileId={profileId}

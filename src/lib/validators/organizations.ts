@@ -7,6 +7,7 @@ export const orgFormSchema = z.object({
   name:        z.string().min(1, m.required).max(255, m.max(255)),
   registerNo:  z.string().max(50, m.max(50)).optional().or(z.literal("")),
   brandColor:  z.string().regex(HEX_COLOR, m.hexColor).optional().or(z.literal("")),
+  category:    z.string().optional().or(z.literal("")),
   isActive:    z.boolean(),
 });
 

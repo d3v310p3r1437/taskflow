@@ -1,5 +1,24 @@
 import { pgTable, uuid, varchar, text, timestamp, boolean, integer } from "drizzle-orm/pg-core";
 
+// ── Org category constants ────────────────────────────────────
+export const ORG_CATEGORIES = [
+  "tut", "tz", "tt", "tu",
+  "huviin", "tob", "tbb", "ols", "busad",
+] as const;
+export type OrgCategory = (typeof ORG_CATEGORIES)[number];
+export const ORG_CATEGORY_LABELS: Record<OrgCategory, string> = {
+  tut:    "ТУТ — Төрийн улс төрийн",
+  tz:     "ТЗ — Төрийн захиргааны",
+  tt:     "ТТ — Төрийн тусгай",
+  tu:     "ТҮ — Төрийн үйлчилгээний",
+  huviin: "Хувийн байгуулага",
+  tob:    "Төрийн өмчит байгуулага (ТӨБ)",
+  tbb:    "Төрийн бус байгуулага (ТББ)",
+  ols:    "Олон улсын байгуулага",
+  busad:  "Бусад",
+};
+export const GOVERNMENT_ORG_CATEGORIES: ReadonlySet<string> = new Set(["tut", "tz", "tt", "tu"]);
+
 export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: varchar("name", { length: 255 }).notNull(),
@@ -7,6 +26,7 @@ export const organizations = pgTable("organizations", {
   registerNo: varchar("register_no", { length: 50 }),
   logoUrl: text("logo_url"),
   brandColor: varchar("brand_color", { length: 7 }),
+  category: varchar("category", { length: 10 }),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -54,6 +74,7 @@ export const positions = pgTable("positions", {
   orgUnitId: uuid("org_unit_id").references(() => orgUnits.id, { onDelete: "set null" }),
   name: varchar("name", { length: 255 }).notNull(),
   description: text("description"),
+  positionType: varchar("position_type", { length: 5 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

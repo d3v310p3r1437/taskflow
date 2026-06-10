@@ -34,7 +34,7 @@ function mergeIntervals(intervals: Interval[]): Interval[] {
  * Хоёр огноо хоорондын бүтэн саруудыг тооцно.
  * Жишээ: 2020-01-15 → 2023-04-15 = 39 сар
  */
-function monthsBetween(start: Date, end: Date): number {
+export function monthsBetween(start: Date, end: Date): number {
   let months = (end.getFullYear() - start.getFullYear()) * 12
     + (end.getMonth() - start.getMonth());
   if (end.getDate() < start.getDate()) months -= 1;
@@ -47,6 +47,7 @@ function sumMonths(intervals: Interval[]): number {
     0,
   );
 }
+
 
 /** Нийт саруудыг "X жил Y сар" хэлбэрт оруулна. */
 export function formatMonths(totalMonths: number): string {
@@ -68,45 +69,96 @@ type HistoryRow = {
   positionCategory: string | null;
 };
 
+export type AppointmentRow = {
+  appointedDate:      string | null;
+  endDate:            string | null;
+  isCurrent:          boolean;
+  appointmentSubtype: string | null;
+};
+
 export type ServiceDuration = {
-  publicServiceMonths: number;  // Төрийн алба нийт (position_category ≠ null)
-  orgServiceMonths:    number;  // Байгуулагад ажилласан (is_internal)
+  totalServiceMonths:  number;  // Нийт (history + appointments, merged)
+  publicServiceMonths: number;  // Төрийн алба нийт
+  orgServiceMonths:    number;  // Байгуулагад (одоогийн үндсэн томилгооноос)
+  otherServiceMonths:  number;  // Бусад (govt бус + energy байгуулага бус)
+  totalServiceLabel:   string;
   publicServiceLabel:  string;
   orgServiceLabel:     string;
+  otherServiceLabel:   string;
 };
 
 /**
- * employment_history мөрүүдээс хугацааг тооцно.
- * Одоогийн ажил (isCurrent=true, endDate=null) → today хүртэл тооцно.
+ * employment_history + appointments-аас хугацааг тооцно.
+ *
+ * Нийт: history болон appointments-ийн бүх интервал merge хийж тооцно.
+ * Төрийн алба: history-ийн government категорийн интервалууд.
+ * Байгуулагад: is_current=true томилгооны хамгийн эрт appointedDate-аас өнөөдөр
+ *   (appointmentSubtype='undsen' байвал тэргүүлэн ашиглана).
  */
-export function calcServiceDuration(rows: HistoryRow[]): ServiceDuration {
+export function calcServiceDuration(
+  rows: HistoryRow[],
+  appointments: AppointmentRow[] = [],
+): ServiceDuration {
   const today = new Date();
 
-  function toInterval(row: HistoryRow): Interval | null {
-    const start = parseDate(row.startDate);
-    if (!start) return null;
-    const end = row.isCurrent && !row.endDate ? today : parseDate(row.endDate);
-    if (!end || end <= start) return null;
-    return { start, end };
+  function toInterval(start: string | null, end: string | null, isCurrent: boolean): Interval | null {
+    const s = parseDate(start);
+    if (!s) return null;
+    const e = isCurrent && !end ? today : parseDate(end);
+    if (!e || e <= s) return null;
+    return { start: s, end: e };
   }
 
+  const allIntervals:    Interval[] = [];
   const publicIntervals: Interval[] = [];
-  const orgIntervals:    Interval[] = [];
+  const otherIntervals:  Interval[] = [];
 
   for (const row of rows) {
-    const iv = toInterval(row);
+    const iv = toInterval(row.startDate, row.endDate, row.isCurrent);
     if (!iv) continue;
-    if (row.positionCategory && GOVERNMENT_CATEGORIES.has(row.positionCategory)) publicIntervals.push(iv);
-    if (row.isInternal)       orgIntervals.push(iv);
+    allIntervals.push(iv);
+    const isGovt = row.positionCategory && GOVERNMENT_CATEGORIES.has(row.positionCategory);
+    if (isGovt) {
+      publicIntervals.push(iv);
+    } else {
+      otherIntervals.push(iv);
+    }
   }
 
+  for (const apt of appointments) {
+    const iv = toInterval(apt.appointedDate, apt.endDate, apt.isCurrent);
+    if (iv) allIntervals.push(iv);
+  }
+
+  // Байгуулагад: одоогийн үндсэн томилгооны appointedDate → өнөөдөр.
+  // undsen subtype-ыг тэргүүлж, үгүй бол хамгийн эрт огноотойг ашиглана.
+  const currentApts = appointments.filter(a => a.isCurrent);
+  currentApts.sort((a, b) => {
+    const aUndsen = a.appointmentSubtype === "undsen" ? 0 : 1;
+    const bUndsen = b.appointmentSubtype === "undsen" ? 0 : 1;
+    if (aUndsen !== bUndsen) return aUndsen - bUndsen;
+    return (a.appointedDate ?? "").localeCompare(b.appointedDate ?? "");
+  });
+  const primaryApt = currentApts[0];
+
+  let orgServiceMonths = 0;
+  if (primaryApt?.appointedDate) {
+    const start = parseDate(primaryApt.appointedDate);
+    if (start) orgServiceMonths = monthsBetween(start, today);
+  }
+
+  const totalServiceMonths  = sumMonths(allIntervals);
   const publicServiceMonths = sumMonths(publicIntervals);
-  const orgServiceMonths    = sumMonths(orgIntervals);
+  const otherServiceMonths  = sumMonths(otherIntervals);
 
   return {
+    totalServiceMonths,
     publicServiceMonths,
     orgServiceMonths,
+    otherServiceMonths,
+    totalServiceLabel:  formatMonths(totalServiceMonths),
     publicServiceLabel: formatMonths(publicServiceMonths),
     orgServiceLabel:    formatMonths(orgServiceMonths),
+    otherServiceLabel:  formatMonths(otherServiceMonths),
   };
 }

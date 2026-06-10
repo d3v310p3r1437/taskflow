@@ -9,6 +9,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { FormField, FormActions, inputClass } from "@/components/shared";
 import { orgFormSchema, type OrgFormValues } from "@/lib/validators/organizations";
 import { createOrganization, updateOrganization } from "@/server/actions/organizations";
+import { ORG_CATEGORIES, ORG_CATEGORY_LABELS } from "@/db/schema/organizations";
 import type { Organization } from "@/types";
 
 interface OrganizationFormProps {
@@ -30,10 +31,11 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
   const form = useForm<OrgFormValues>({
     resolver: zodResolver(orgFormSchema),
     defaultValues: {
-      name: org?.name ?? "",
+      name:       org?.name ?? "",
       registerNo: org?.registerNo ?? "",
       brandColor: org?.brandColor ?? "#6366f1",
-      isActive: org?.isActive ?? true,
+      category:   org?.category ?? "",
+      isActive:   org?.isActive ?? true,
     },
   });
 
@@ -58,6 +60,7 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
     fd.append("name", values.name);
     if (values.registerNo) fd.append("registerNo", values.registerNo);
     if (values.brandColor) fd.append("brandColor", values.brandColor);
+    if (values.category)   fd.append("category", values.category);
     fd.append("isActive", String(values.isActive));
     if (logoFile) fd.append("logo", logoFile);
     if (removeLogo) fd.append("removeLogo", "true");
@@ -103,6 +106,23 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
             placeholder="1234567"
             className={inputClass}
           />
+        </FormField>
+
+        {/* Ангилал */}
+        <FormField name="category" label="Байгууллагын ангилал" hint="Ажлын түүхийн хугацаа тооцоонд ашиглана.">
+          <select id="category" {...form.register("category")} className={inputClass}>
+            <option value="">— Тодорхойгүй —</option>
+            <optgroup label="Төрийн алба">
+              {ORG_CATEGORIES.filter(c => ["tut", "tz", "tt", "tu"].includes(c)).map(c => (
+                <option key={c} value={c}>{ORG_CATEGORY_LABELS[c]}</option>
+              ))}
+            </optgroup>
+            <optgroup label="Бусад байгуулага">
+              {ORG_CATEGORIES.filter(c => !["tut", "tz", "tt", "tu"].includes(c)).map(c => (
+                <option key={c} value={c}>{ORG_CATEGORY_LABELS[c]}</option>
+              ))}
+            </optgroup>
+          </select>
         </FormField>
 
         {/* Logo upload */}

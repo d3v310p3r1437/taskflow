@@ -63,9 +63,10 @@ export async function createPosition(
     const orgId = await getSessionOrgId();
 
     const raw = {
-      name:        formData.get("name") as string,
-      description: (formData.get("description") as string) || undefined,
-      orgUnitId:   (formData.get("orgUnitId") as string) || undefined,
+      name:         formData.get("name") as string,
+      description:  (formData.get("description") as string) || undefined,
+      orgUnitId:    (formData.get("orgUnitId") as string) || undefined,
+      positionType: (formData.get("positionType") as string) || undefined,
     };
 
     const parsed = positionFormSchema.safeParse(raw);
@@ -81,9 +82,10 @@ export async function createPosition(
       .insert(positions)
       .values({
         organizationId: orgId,
-        name: parsed.data.name,
-        description: parsed.data.description || null,
-        orgUnitId: parsed.data.orgUnitId || null,
+        name:         parsed.data.name,
+        description:  parsed.data.description || null,
+        orgUnitId:    parsed.data.orgUnitId || null,
+        positionType: parsed.data.positionType || null,
       })
       .returning({ id: positions.id });
 
@@ -119,9 +121,10 @@ export async function updatePosition(
     }
 
     const raw = {
-      name:        formData.get("name") as string,
-      description: (formData.get("description") as string) || undefined,
-      orgUnitId:   (formData.get("orgUnitId") as string) || undefined,
+      name:         formData.get("name") as string,
+      description:  (formData.get("description") as string) || undefined,
+      orgUnitId:    (formData.get("orgUnitId") as string) || undefined,
+      positionType: (formData.get("positionType") as string) || undefined,
     };
 
     const parsed = positionFormSchema.safeParse(raw);
@@ -136,10 +139,11 @@ export async function updatePosition(
     await db
       .update(positions)
       .set({
-        name: parsed.data.name,
-        description: parsed.data.description || null,
-        orgUnitId: parsed.data.orgUnitId || null,
-        updatedAt: new Date(),
+        name:         parsed.data.name,
+        description:  parsed.data.description || null,
+        orgUnitId:    parsed.data.orgUnitId || null,
+        positionType: parsed.data.positionType || null,
+        updatedAt:    new Date(),
       })
       .where(eq(positions.id, id));
 

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, max } from "drizzle-orm";
+import { eq, and, max, not, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import {
   employmentHistory,
@@ -50,6 +50,14 @@ async function getWriteScope() {
 
 function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
   return sessionOrgId === null || profileOrgId === sessionOrgId;
+}
+
+// Subtypes that can coexist with a primary appointment (don't displace it)
+const SECONDARY_SUBTYPES = ["havsran", "tur_orlon", "hunii_oron_tur"] as const;
+const PRIMARY_SUBTYPES   = ["undsen", "geree", "turshilt"] as const;
+
+function isPrimarySubtype(subtype: string | null | undefined): boolean {
+  return !subtype || !(SECONDARY_SUBTYPES as readonly string[]).includes(subtype);
 }
 
 // ── Sync helpers ──────────────────────────────────────────────
@@ -106,27 +114,35 @@ async function buildHistoryNames(
   positionId: string | null | undefined,
 ) {
   const [orgRow] = await db
-    .select({ name: organizations.name })
+    .select({ name: organizations.name, category: organizations.category })
     .from(organizations)
     .where(eq(organizations.id, profileOrgId))
     .limit(1);
 
   let unitName: string | null = null;
   let positionName: string | null = null;
+  let positionType: string | null = null;
 
   if (orgUnitId) {
     const [r] = await db.select({ name: orgUnits.name }).from(orgUnits).where(eq(orgUnits.id, orgUnitId)).limit(1);
     unitName = r?.name ?? null;
   }
   if (positionId) {
-    const [r] = await db.select({ name: positions.name }).from(positions).where(eq(positions.id, positionId)).limit(1);
+    const [r] = await db
+      .select({ name: positions.name, positionType: positions.positionType })
+      .from(positions)
+      .where(eq(positions.id, positionId))
+      .limit(1);
     positionName = r?.name ?? null;
+    positionType = r?.positionType ?? null;
   }
 
   return {
     organizationName: orgRow?.name ?? "",
     unitName,
-    positionName: positionName ?? "Тодорхойгүй",
+    positionName:     positionName ?? "",
+    orgCategory:      orgRow?.category ?? null,
+    positionType,
   };
 }
 
@@ -287,7 +303,10 @@ export async function listAppointments(employeeProfileId: string) {
     .from(employeeAppointments)
     .leftJoin(orgUnits,    eq(employeeAppointments.orgUnitId,  orgUnits.id))
     .leftJoin(positions,   eq(employeeAppointments.positionId, positions.id))
-    .where(eq(employeeAppointments.employeeId, employeeProfileId))
+    .where(and(
+      eq(employeeAppointments.employeeId, employeeProfileId),
+      eq(employeeAppointments.isCurrent, true),
+    ))
     .orderBy(employeeAppointments.appointedDate, employeeAppointments.orderIndex);
 }
 
@@ -311,8 +330,16 @@ export async function upsertAppointment(
 
     const { id, ...data } = parsed.data;
 
+    const existingPrimaryCondition = and(
+      eq(employeeAppointments.employeeId, employeeProfileId),
+      eq(employeeAppointments.isCurrent, true),
+      or(
+        isNull(employeeAppointments.appointmentSubtype),
+        inArray(employeeAppointments.appointmentSubtype, [...PRIMARY_SUBTYPES]),
+      ),
+    );
+
     if (id) {
-      // Check old isCurrent state before overwriting
       const [oldApt] = await db
         .select({ isCurrent: employeeAppointments.isCurrent })
         .from(employeeAppointments)
@@ -320,15 +347,18 @@ export async function upsertAppointment(
         .limit(1);
       const wasCurrent = oldApt?.isCurrent ?? false;
 
-      if (data.isCurrent) {
-        await db
-          .update(employeeAppointments)
-          .set({ isCurrent: false, updatedAt: new Date() })
-          .where(and(
-            eq(employeeAppointments.employeeId, employeeProfileId),
-            eq(employeeAppointments.isCurrent, true),
-          ));
+      // Засварлахдаа: одоогийн биш байсан томилгоог үндсэн болгох гэж байвал давхардал шалгана
+      if (data.isCurrent && !wasCurrent && isPrimarySubtype(data.appointmentSubtype)) {
+        const [conflict] = await db
+          .select({ id: employeeAppointments.id })
+          .from(employeeAppointments)
+          .where(and(existingPrimaryCondition, not(eq(employeeAppointments.id, id))))
+          .limit(1);
+        if (conflict) {
+          return { ok: false, error: "Аль хэдийн идэвхтэй үндсэн томилгоо байна. Шинэ томилгоо нэмэхийн өмнө одоогийн томилгоог Чөлөөлөх эсвэл Шилжүүлэх үйлдлээр дуусгавар болгоно уу." };
+        }
       }
+
       await db
         .update(employeeAppointments)
         .set({ ...data, updatedAt: new Date() })
@@ -352,14 +382,16 @@ export async function upsertAppointment(
       return { ok: true, data: { id } };
     }
 
-    if (data.isCurrent) {
-      await db
-        .update(employeeAppointments)
-        .set({ isCurrent: false, updatedAt: new Date() })
-        .where(and(
-          eq(employeeAppointments.employeeId, employeeProfileId),
-          eq(employeeAppointments.isCurrent, true),
-        ));
+    // Шинэ үндсэн томилгоо оруулахдаа давхардал шалгана
+    if (data.isCurrent && isPrimarySubtype(data.appointmentSubtype)) {
+      const [conflict] = await db
+        .select({ id: employeeAppointments.id })
+        .from(employeeAppointments)
+        .where(existingPrimaryCondition)
+        .limit(1);
+      if (conflict) {
+        return { ok: false, error: "Аль хэдийн идэвхтэй үндсэн томилгоо байна. Шинэ томилгоо нэмэхийн өмнө одоогийн томилгоог Чөлөөлөх эсвэл Шилжүүлэх үйлдлээр дуусгавар болгоно уу." };
+      }
     }
 
     const [maxRow] = await db
@@ -475,6 +507,8 @@ export async function dismissAppointment(
         organizationName: names.organizationName,
         unitName:         names.unitName,
         positionName:     names.positionName,
+        positionCategory: names.orgCategory ?? null,
+        positionType:     names.positionType ?? null,
         startDate:        apt.appointedDate ?? undefined,
         startOrderNo:     apt.orderNo ?? undefined,
         endDate,
@@ -550,6 +584,8 @@ export async function transferAppointment(
         organizationName: names.organizationName,
         unitName:         names.unitName,
         positionName:     names.positionName,
+        positionCategory: names.orgCategory ?? null,
+        positionType:     names.positionType ?? null,
         startDate:        apt.appointedDate ?? undefined,
         startOrderNo:     apt.orderNo ?? undefined,
         endDate,
@@ -646,6 +682,8 @@ export async function changePositionAppointment(
         organizationName: names.organizationName,
         unitName:         names.unitName,
         positionName:     names.positionName,
+        positionCategory: names.orgCategory ?? null,
+        positionType:     names.positionType ?? null,
         startDate:        apt.appointedDate ?? undefined,
         startOrderNo:     apt.orderNo ?? undefined,
         endDate:          appointedDate,

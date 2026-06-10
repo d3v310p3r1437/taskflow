@@ -7,9 +7,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { FormField, FormActions, inputClass } from "@/components/shared";
 import { positionFormSchema, type PositionFormValues } from "@/lib/validators/positions";
 import { createPosition, updatePosition } from "@/server/actions/positions";
+import { POSITION_TYPES, POSITION_TYPE_LABELS } from "@/db/schema/employee-employment";
 
 interface OrgUnit { id: string; name: string }
-interface Position { id: string; name: string; description: string | null; orgUnitId: string | null }
+interface Position { id: string; name: string; description: string | null; orgUnitId: string | null; positionType: string | null }
 
 interface PositionFormProps {
   position?: Position;
@@ -25,9 +26,10 @@ export function PositionForm({ position, orgUnits, defaultOrgUnitId }: PositionF
   const form = useForm<PositionFormValues>({
     resolver: zodResolver(positionFormSchema),
     defaultValues: {
-      name:        position?.name ?? "",
-      description: position?.description ?? "",
-      orgUnitId:   position?.orgUnitId ?? defaultOrgUnitId ?? "",
+      name:         position?.name ?? "",
+      description:  position?.description ?? "",
+      orgUnitId:    position?.orgUnitId ?? defaultOrgUnitId ?? "",
+      positionType: position?.positionType ?? "",
     },
   });
 
@@ -35,8 +37,9 @@ export function PositionForm({ position, orgUnits, defaultOrgUnitId }: PositionF
     setServerError(null);
     const fd = new FormData();
     fd.append("name", values.name);
-    if (values.description) fd.append("description", values.description);
-    if (values.orgUnitId)   fd.append("orgUnitId", values.orgUnitId);
+    if (values.description)  fd.append("description", values.description);
+    if (values.orgUnitId)    fd.append("orgUnitId", values.orgUnitId);
+    if (values.positionType) fd.append("positionType", values.positionType);
 
     startTransition(async () => {
       const result = position
@@ -74,6 +77,15 @@ export function PositionForm({ position, orgUnits, defaultOrgUnitId }: PositionF
             <option value="">— Нэгж сонгохгүй (нийтлэг) —</option>
             {orgUnits.map((u) => (
               <option key={u.id} value={u.id}>{u.name}</option>
+            ))}
+          </select>
+        </FormField>
+
+        <FormField name="positionType" label="Төрөл" hint="Албан тушаалын ангилал төрөл">
+          <select id="positionType" {...form.register("positionType")} className={inputClass}>
+            <option value="">— Тодорхойгүй —</option>
+            {POSITION_TYPES.map(t => (
+              <option key={t} value={t}>{POSITION_TYPE_LABELS[t]}</option>
             ))}
           </select>
         </FormField>
