@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useRef, useTransition } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Paperclip, Play, Send, RotateCcw, CheckCircle, XCircle, CalendarPlus, ThumbsUp, ThumbsDown } from "lucide-react";
+import { Paperclip, Send, RotateCcw, CheckCircle, XCircle, CalendarPlus, ThumbsUp, ThumbsDown } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
-  startTask,
   submitTask,
   returnTask,
   closeTask,
@@ -70,7 +69,6 @@ function StarPicker({
 
 export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
   const router = useRouter();
-  const [, startTransitionFn] = useTransition();
 
   const isAssignee = task.assignedTo === currentUserId;
   const isAssigner = task.assignedBy === currentUserId;
@@ -109,18 +107,6 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
   const [reviewing,    setReviewing]    = useState(false);
 
   // ── Handlers ────────────────────────────────────────────────
-
-  async function handleStart() {
-    startTransitionFn(async () => {
-      const result = await startTask(task.id);
-      if (result.ok) {
-        toast.success("Ажил эхэллээ.");
-        router.refresh();
-      } else {
-        toast.error(result.error);
-      }
-    });
-  }
 
   async function handleSubmit() {
     if (!submitNote.trim()) {
@@ -273,7 +259,6 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
 
   // ── Determine which buttons to show ─────────────────────────
 
-  const showStart   = isAssignee && task.status === "new";
   const showSubmit  = isAssignee && ["new", "in_progress", "returned"].includes(task.status);
   const showReturn  = isAssigner && task.status === "submitted";
   const showClose   = isAssigner && task.status === "submitted";
@@ -285,19 +270,12 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
     !hasPendingExtension;
   const showExtReview = isAssigner && hasPendingExtension;
 
-  const hasActions = showStart || showSubmit || showReturn || showClose || showCancel || showExtRequest || showExtReview;
+  const hasActions = showSubmit || showReturn || showClose || showCancel || showExtRequest || showExtReview;
   if (!hasActions) return null;
 
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {showStart && (
-          <Button variant="outline" size="sm" onClick={handleStart}>
-            <Play className="h-4 w-4 mr-1.5" />
-            Эхлэх
-          </Button>
-        )}
-
         {showSubmit && (
           <Button size="sm" onClick={() => setSubmitOpen(true)}>
             <Send className="h-4 w-4 mr-1.5" />

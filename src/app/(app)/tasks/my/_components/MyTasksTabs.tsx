@@ -1,0 +1,205 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { CalendarClock, User } from "lucide-react";
+import { StatusBadge } from "@/components/shared";
+import { EmptyState } from "@/components/shared";
+import {
+  TASK_PRIORITY_LABELS,
+  TASK_STATUS_LABELS,
+  type TaskPriority,
+  type TaskStatus,
+} from "@/db/schema/tasks";
+import type { MyTask } from "@/server/actions/tasks";
+import type { StatusVariant } from "@/components/shared";
+import { cn } from "@/lib/utils";
+
+const PRIORITY_VARIANT: Record<TaskPriority, StatusVariant> = {
+  normal:      "neutral",
+  urgent:      "warning",
+  very_urgent: "danger",
+};
+
+const STATUS_VARIANT: Record<TaskStatus, StatusVariant> = {
+  new:         "info",
+  in_progress: "purple",
+  submitted:   "warning",
+  returned:    "danger",
+  closed:      "success",
+  cancelled:   "neutral",
+};
+
+function formatDate(date: Date): string {
+  return new Intl.DateTimeFormat("mn-MN", {
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit",
+  }).format(new Date(date));
+}
+
+function dueDateColor(date: Date | null): string {
+  if (!date) return "text-muted-foreground";
+  const diff = new Date(date).getTime() - Date.now();
+  if (diff < 0) return "text-red-600 dark:text-red-400 font-semibold";
+  if (diff <= 2 * 24 * 60 * 60 * 1000) return "text-amber-600 dark:text-amber-400 font-semibold";
+  return "text-muted-foreground";
+}
+
+function StarRow({ rating }: { rating: number }) {
+  return (
+    <span className="inline-flex gap-0.5 text-sm">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <span key={n} className={n <= rating ? "text-yellow-400" : "text-muted-foreground/20"}>★</span>
+      ))}
+    </span>
+  );
+}
+
+function sortActive(tasks: MyTask[]): MyTask[] {
+  const now = Date.now();
+  return [...tasks].sort((a, b) => {
+    const aMs = a.dueDate ? new Date(a.dueDate).getTime() : null;
+    const bMs = b.dueDate ? new Date(b.dueDate).getTime() : null;
+    const aOver = aMs !== null && aMs < now;
+    const bOver = bMs !== null && bMs < now;
+    if (aOver && bOver) return aMs! - bMs!;
+    if (aOver) return -1;
+    if (bOver) return 1;
+    if (aMs !== null && bMs !== null) return aMs - bMs;
+    if (aMs !== null) return -1;
+    if (bMs !== null) return 1;
+    return 0;
+  });
+}
+
+const ACTIVE_STATUSES: TaskStatus[] = ["new", "in_progress", "returned"];
+
+type TabId = "active" | "submitted" | "closed" | "cancelled";
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: "active",    label: "Идэвхтэй"    },
+  { id: "submitted", label: "Илгээсэн"    },
+  { id: "closed",    label: "Хаагдсан"    },
+  { id: "cancelled", label: "Цуцлагдсан"  },
+];
+
+function TaskCard({ task }: { task: MyTask }) {
+  const now = Date.now();
+  const dueMs = task.dueDate ? new Date(task.dueDate).getTime() : null;
+  const isOverdue = dueMs !== null && dueMs < now && ACTIVE_STATUSES.includes(task.status);
+
+  return (
+    <Link
+      href={`/tasks/${task.id}`}
+      className="group block rounded-xl border border-border bg-card p-4 shadow-sm transition-all hover:border-primary/40 hover:shadow-md"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium text-foreground group-hover:text-primary transition-colors">
+            {task.title}
+          </p>
+          {task.description && (
+            <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{task.description}</p>
+          )}
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          {isOverdue ? (
+            <StatusBadge variant="danger" label="Хугацаа хэтэрсэн" />
+          ) : (
+            <StatusBadge variant={STATUS_VARIANT[task.status]} label={TASK_STATUS_LABELS[task.status]} />
+          )}
+          <StatusBadge variant={PRIORITY_VARIANT[task.priority]} label={TASK_PRIORITY_LABELS[task.priority]} />
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <span className="flex items-center gap-1 text-muted-foreground">
+          <User className="h-3.5 w-3.5" />
+          {task.assignerLastName} {task.assignerFirstName}
+        </span>
+        {task.dueDate && (
+          <span className={cn("flex items-center gap-1", dueDateColor(task.dueDate))}>
+            <CalendarClock className="h-3.5 w-3.5" />
+            {formatDate(task.dueDate)}
+          </span>
+        )}
+        {task.status === "closed" && task.starRating !== null && (
+          <StarRow rating={task.starRating} />
+        )}
+      </div>
+    </Link>
+  );
+}
+
+interface Props {
+  tasks: MyTask[];
+  defaultTab?: TabId;
+}
+
+export function MyTasksTabs({ tasks, defaultTab = "active" }: Props) {
+  const grouped = useMemo(() => ({
+    active:    sortActive(tasks.filter((t) => ACTIVE_STATUSES.includes(t.status))),
+    submitted: tasks.filter((t) => t.status === "submitted"),
+    closed:    tasks.filter((t) => t.status === "closed"),
+    cancelled: tasks.filter((t) => t.status === "cancelled"),
+  }), [tasks]);
+
+  const [activeTab, setActiveTab] = useState<TabId>(defaultTab);
+
+  const currentTasks = grouped[activeTab];
+
+  return (
+    <div className="space-y-4">
+      {/* Tab bar */}
+      <div className="flex gap-1 border-b border-border">
+        {TABS.map((tab) => {
+          const count = grouped[tab.id].length;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                "flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px",
+                isActive
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {tab.label}
+              {count > 0 && (
+                <span className={cn(
+                  "rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none",
+                  isActive
+                    ? "bg-primary/10 text-primary"
+                    : tab.id === "active" && grouped.active.some((t) => {
+                        const ms = t.dueDate ? new Date(t.dueDate).getTime() : null;
+                        return ms !== null && ms < Date.now();
+                      })
+                    ? "bg-destructive/10 text-destructive"
+                    : "bg-muted text-muted-foreground"
+                )}>
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tab content */}
+      {currentTasks.length === 0 ? (
+        <EmptyState
+          title="Даалгавар байхгүй"
+          description={`${TABS.find((t) => t.id === activeTab)?.label} даалгавар байхгүй байна.`}
+        />
+      ) : (
+        <div className="grid gap-3">
+          {currentTasks.map((task) => (
+            <TaskCard key={task.id} task={task} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

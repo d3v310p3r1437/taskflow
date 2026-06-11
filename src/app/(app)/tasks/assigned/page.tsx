@@ -1,38 +1,10 @@
 import Link from "next/link";
-import { Plus, CalendarClock, ChevronDown } from "lucide-react";
-import { PageHeader } from "@/components/shared";
-import { StatusBadge } from "@/components/shared";
-import { EmptyState } from "@/components/shared";
+import { Plus } from "lucide-react";
+import { PageHeader, EmptyState } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { guard } from "@/lib/rbac";
 import { getAssignedByMe } from "@/server/actions/tasks";
-import {
-  TASK_PRIORITY_LABELS,
-  TASK_STATUS_LABELS,
-  type TaskPriority,
-  type TaskStatus,
-} from "@/db/schema/tasks";
-import type { StatusVariant } from "@/components/shared";
-import { BatchList } from "./_components/BatchList";
-
-const PRIORITY_VARIANT: Record<TaskPriority, StatusVariant> = {
-  normal:     "neutral",
-  urgent:     "warning",
-  very_urgent: "danger",
-};
-
-export { PRIORITY_VARIANT };
-
-const STATUS_VARIANT: Record<TaskStatus, StatusVariant> = {
-  new:        "info",
-  in_progress: "purple",
-  submitted:  "warning",
-  returned:   "danger",
-  closed:     "success",
-  cancelled:  "neutral",
-};
-
-export { STATUS_VARIANT };
+import { AssignedTasksTabs } from "./_components/AssignedTasksTabs";
 
 export default async function AssignedTasksPage() {
   const batches = await guard(getAssignedByMe());
@@ -41,7 +13,7 @@ export default async function AssignedTasksPage() {
     <div className="space-y-6">
       <PageHeader
         title="Өгсөн даалгавар"
-        description="Миний өгсөн даалгаврууд (batch-аар бүлэглэсэн)"
+        description="Миний өгсөн даалгаврууд"
         actions={
           <PermissionGate permission="tasks:assign">
             <Link
@@ -61,7 +33,7 @@ export default async function AssignedTasksPage() {
           description="Та одоогоор ямар ч даалгавар өгөөгүй байна."
         />
       ) : (
-        <BatchList batches={batches} />
+        <AssignedTasksTabs batches={batches} />
       )}
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import {
   Dialog,
@@ -18,19 +18,30 @@ interface Props {
   overdueTasks: OverdueTask[];
 }
 
-const SESSION_KEY = "overdue_modal_shown";
-
 export function OverdueModal({ overdueTasks }: Props) {
+  const pathname = usePathname();
+  const router   = useRouter();
   const [open, setOpen] = useState(false);
+
+  const KNOWN_TASK_PAGES = ["my", "assigned", "new"];
+  const isTaskDetail =
+    pathname.startsWith("/tasks/") &&
+    !KNOWN_TASK_PAGES.some((p) => pathname === `/tasks/${p}` || pathname.startsWith(`/tasks/${p}/`));
+  const isSuppressed = pathname === "/tasks/my" || isTaskDetail;
 
   useEffect(() => {
     if (overdueTasks.length === 0) return;
-    if (sessionStorage.getItem(SESSION_KEY)) return;
+    if (isSuppressed) return;
     setOpen(true);
-    sessionStorage.setItem(SESSION_KEY, "1");
-  }, [overdueTasks.length]);
+  }, [pathname]); // reopen on every page navigation
 
   if (overdueTasks.length === 0) return null;
+
+  const isSingle = overdueTasks.length === 1;
+  const message  = isSingle
+    ? `"${overdueTasks[0].title}"-ын ажлын гүйцэтгэх хугацаа дууссан. Хийж дуусгана уу.`
+    : `Доорх ${overdueTasks.length} даалгаврын ажлын гүйцэтгэх хугацаа дууссан. Хийж дуусгана уу.`;
+  const targetHref = isSingle ? `/tasks/${overdueTasks[0].id}` : "/tasks/my";
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -42,30 +53,30 @@ export function OverdueModal({ overdueTasks }: Props) {
           </DialogTitle>
         </DialogHeader>
 
-        <p className="text-sm text-muted-foreground">
-          Танд хугацаа хэтэрсэн{" "}
-          <span className="font-semibold text-destructive">{overdueTasks.length}</span>{" "}
-          даалгавар байна. Аль болох хурдан хийж дуусгана уу.
-        </p>
+        <p className="text-sm text-foreground">{message}</p>
 
-        <ul className="space-y-2 max-h-60 overflow-y-auto">
-          {overdueTasks.map((task) => (
-            <li key={task.id}>
-              <Link
-                href={`/tasks/${task.id}`}
-                onClick={() => setOpen(false)}
-                className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted transition-colors"
-              >
+        {!isSingle && (
+          <ul className="space-y-2 max-h-52 overflow-y-auto">
+            {overdueTasks.map((task) => (
+              <li key={task.id} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
                 <span className="truncate text-foreground">{task.title}</span>
-                <StatusBadge variant="danger" label="Хугацаа хэтэрсэн" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+                <StatusBadge variant="danger" label="Хэтэрсэн" />
+              </li>
+            ))}
+          </ul>
+        )}
 
-        <DialogFooter>
+        <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => setOpen(false)}>
             Хаах
+          </Button>
+          <Button
+            onClick={() => {
+              setOpen(false);
+              router.push(targetHref);
+            }}
+          >
+            Даалгавар руу очих
           </Button>
         </DialogFooter>
       </DialogContent>

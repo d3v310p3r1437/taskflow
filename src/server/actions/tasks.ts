@@ -152,6 +152,7 @@ export type MyTask = {
   dueDate: Date | null;
   priority: TaskPriority;
   status: TaskStatus;
+  starRating: number | null;
   assignerLastName: string;
   assignerFirstName: string;
   createdAt: Date;
@@ -170,6 +171,7 @@ export async function getMyTasks(): Promise<MyTask[]> {
       dueDate:           tasks.dueDate,
       priority:          tasks.priority,
       status:            tasks.status,
+      starRating:        tasks.starRating,
       assignerLastName:  assigner.lastName,
       assignerFirstName: assigner.firstName,
       createdAt:         tasks.createdAt,
@@ -742,14 +744,19 @@ export async function checkDueSoonNotifications(
       );
 
     for (const task of dueSoon) {
-      const hoursLeft = Math.max(1, Math.ceil((task.dueDate!.getTime() - now.getTime()) / 3_600_000));
+      const totalMinutes = Math.max(1, Math.ceil((task.dueDate!.getTime() - now.getTime()) / 60_000));
+      const h = Math.floor(totalMinutes / 60);
+      const m = totalMinutes % 60;
+      const timeStr = h > 0 && m > 0 ? `${h} цаг ${m} минут`
+                    : h > 0            ? `${h} цаг`
+                    :                    `${m} минут`;
       await notify({
         organizationId: orgId,
         userId,
         actorId: task.assignedBy,
         type:    "task_due_soon",
         title:   "Хугацаа дөхж байна",
-        body:    `"${task.title}" — ${hoursLeft} цаг үлдлээ.`,
+        body:    `"${task.title}" — ${timeStr} үлдлээ.`,
         link:    `/tasks/${task.id}`,
       });
       await db.update(tasks).set({ dueWarningSent: true }).where(eq(tasks.id, task.id));
