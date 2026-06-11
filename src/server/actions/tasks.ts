@@ -22,7 +22,13 @@ import {
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { storage } from "@/lib/storage";
-import { createTasksSchema } from "@/lib/validators/tasks";
+import {
+  createTasksSchema,
+  submitTaskSchema,
+  returnTaskSchema,
+  closeTaskSchema,
+  cancelTaskSchema,
+} from "@/lib/validators/tasks";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import type { TaskPriority, TaskStatus } from "@/db/schema/tasks";
@@ -254,6 +260,8 @@ export type TaskDetail = {
   starRating: number | null;
   closedAt: Date | null;
   createdAt: Date;
+  assignedBy: string;
+  assignedTo: string;
   assignerLastName: string;
   assignerFirstName: string;
   assigneeLastName: string;
@@ -469,4 +477,235 @@ export async function createTasks(
 
   revalidatePath("/tasks/assigned");
   return { ok: true, data: { batchId, count: validAssignees.length } };
+}
+
+// ── Submission file upload (for assignees) ───────────────────
+
+export async function uploadSubmissionFile(
+  formData: FormData
+): Promise<ActionResult<{ url: string }>> {
+  try {
+    await requireSession();
+
+    const file = formData.get("file") as File | null;
+    if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна" };
+    if (file.size > 5 * 1024 * 1024) return { ok: false, error: "Файлын хэмжээ 5MB-аас хэтрэхгүй байх ёстой" };
+    if (!TASK_ALLOWED_TYPES.includes(file.type)) {
+      return { ok: false, error: "PDF, зураг (JPG/PNG/WebP), Word болон Excel файл зөвшөөрнө" };
+    }
+
+    const { url } = await storage.uploadFile(file, "tasks");
+    return { ok: true, data: { url } };
+  } catch {
+    return { ok: false, error: "Файл хуулахад алдаа гарлаа" };
+  }
+}
+
+// ── Task lifecycle mutations ─────────────────────────────────
+
+export async function startTask(taskId: string): Promise<ActionResult<void>> {
+  const session = await requireSession();
+  const orgId = await getSessionOrgId();
+
+  const [task] = await db
+    .select({ assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status, title: tasks.title })
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
+    .limit(1);
+
+  if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
+  if (task.assignedTo !== session.user.id) return { ok: false, error: "Зөвхөн авагч эхлүүлж болно." };
+  if (task.status !== "new") return { ok: false, error: "Зөвхөн шинэ статустай даалгаврыг эхлүүлж болно." };
+
+  await db.transaction(async (tx) => {
+    await tx.update(tasks).set({ status: "in_progress", updatedAt: new Date() }).where(eq(tasks.id, taskId));
+    await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "started" });
+  });
+
+  revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/tasks/my");
+  return { ok: true, data: undefined };
+}
+
+export async function submitTask(input: unknown): Promise<ActionResult<void>> {
+  const session = await requireSession();
+  const orgId = await getSessionOrgId();
+
+  const parsed = submitTaskSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Оролт буруу байна." };
+
+  const { taskId, note, attachmentUrl } = parsed.data;
+
+  const [task] = await db
+    .select({ assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status, title: tasks.title })
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
+    .limit(1);
+
+  if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
+  if (task.assignedTo !== session.user.id) return { ok: false, error: "Зөвхөн авагч биелэлт илгээж болно." };
+  if (!["new", "in_progress", "returned"].includes(task.status)) {
+    return { ok: false, error: "Одоогийн статусаас биелэлт илгээх боломжгүй." };
+  }
+
+  const cleanUrl = attachmentUrl || null;
+
+  await db.transaction(async (tx) => {
+    await tx.update(tasks).set({ status: "submitted", updatedAt: new Date() }).where(eq(tasks.id, taskId));
+    await tx.insert(taskActions).values({
+      taskId,
+      actorId:       session.user.id,
+      actionType:    "submitted",
+      note,
+      attachmentUrl: cleanUrl,
+    });
+
+    await notify({
+      organizationId: orgId,
+      userId:   task.assignedBy,
+      actorId:  session.user.id,
+      type:     "task_submitted",
+      title:    "Биелэлт илгээгдлээ",
+      body:     `"${task.title}" даалгаварт биелэлт илгээгдлээ.`,
+      link:     `/tasks/${taskId}`,
+    });
+  });
+
+  revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/tasks/my");
+  revalidatePath("/tasks/assigned");
+  return { ok: true, data: undefined };
+}
+
+export async function returnTask(input: unknown): Promise<ActionResult<void>> {
+  const session = await requireSession();
+  const orgId = await getSessionOrgId();
+
+  const parsed = returnTaskSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Оролт буруу байна." };
+
+  const { taskId, note } = parsed.data;
+
+  const [task] = await db
+    .select({ assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status, title: tasks.title })
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
+    .limit(1);
+
+  if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
+  if (task.assignedBy !== session.user.id) return { ok: false, error: "Зөвхөн өгөгч буцааж болно." };
+  if (task.status !== "submitted") return { ok: false, error: "Зөвхөн илгээсэн даалгаврыг буцааж болно." };
+
+  await db.transaction(async (tx) => {
+    await tx.update(tasks).set({ status: "returned", updatedAt: new Date() }).where(eq(tasks.id, taskId));
+    await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "returned", note });
+
+    await notify({
+      organizationId: orgId,
+      userId:   task.assignedTo,
+      actorId:  session.user.id,
+      type:     "task_returned",
+      title:    "Даалгавар буцаагдлаа",
+      body:     `"${task.title}" даалгавар буцаагдлаа.`,
+      link:     `/tasks/${taskId}`,
+    });
+  });
+
+  revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/tasks/my");
+  revalidatePath("/tasks/assigned");
+  return { ok: true, data: undefined };
+}
+
+export async function closeTask(input: unknown): Promise<ActionResult<void>> {
+  const session = await requireSession();
+  const orgId = await getSessionOrgId();
+
+  const parsed = closeTaskSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Оролт буруу байна." };
+
+  const { taskId, starRating, note } = parsed.data;
+
+  const [task] = await db
+    .select({ assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status, title: tasks.title })
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
+    .limit(1);
+
+  if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
+  if (task.assignedBy !== session.user.id) return { ok: false, error: "Зөвхөн өгөгч хааж болно." };
+  if (task.status !== "submitted") return { ok: false, error: "Зөвхөн илгээсэн даалгаврыг хааж болно." };
+
+  const cleanNote = note || null;
+  const now = new Date();
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(tasks)
+      .set({ status: "closed", starRating, closedAt: now, updatedAt: now })
+      .where(eq(tasks.id, taskId));
+    await tx.insert(taskActions).values({
+      taskId,
+      actorId:    session.user.id,
+      actionType: "closed",
+      note:       cleanNote,
+    });
+
+    await notify({
+      organizationId: orgId,
+      userId:   task.assignedTo,
+      actorId:  session.user.id,
+      type:     "task_closed",
+      title:    "Даалгавар хаагдлаа",
+      body:     `"${task.title}" даалгавар ${"★".repeat(starRating)} үнэлгээтэйгээр хаагдлаа.`,
+      link:     `/tasks/${taskId}`,
+    });
+  });
+
+  revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/tasks/my");
+  revalidatePath("/tasks/assigned");
+  return { ok: true, data: undefined };
+}
+
+export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
+  const session = await requireSession();
+  const orgId = await getSessionOrgId();
+
+  const parsed = cancelTaskSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Оролт буруу байна." };
+
+  const { taskId } = parsed.data;
+
+  const [task] = await db
+    .select({ assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status, title: tasks.title })
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
+    .limit(1);
+
+  if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
+  if (task.assignedBy !== session.user.id) return { ok: false, error: "Зөвхөн өгөгч цуцалж болно." };
+  if (!["new", "in_progress"].includes(task.status)) {
+    return { ok: false, error: "Зөвхөн шинэ эсвэл хийгдэж буй даалгаврыг цуцалж болно." };
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.update(tasks).set({ status: "cancelled", updatedAt: new Date() }).where(eq(tasks.id, taskId));
+    await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "cancelled" });
+
+    await notify({
+      organizationId: orgId,
+      userId:   task.assignedTo,
+      actorId:  session.user.id,
+      type:     "task_cancelled",
+      title:    "Даалгавар цуцлагдлаа",
+      body:     `"${task.title}" даалгавар цуцлагдлаа.`,
+      link:     `/tasks/${taskId}`,
+    });
+  });
+
+  revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/tasks/my");
+  revalidatePath("/tasks/assigned");
+  return { ok: true, data: undefined };
 }

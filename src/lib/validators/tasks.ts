@@ -22,3 +22,29 @@ export const createTasksSchema = z
   });
 
 export type CreateTasksInput = z.output<typeof createTasksSchema>;
+
+export const submitTaskSchema = z.object({
+  taskId:        z.string().uuid(m.uuid),
+  note:          z.string().min(1, "Биелэлтийн тайлбар заавал шаардлагатай."),
+  attachmentUrl: z.string().optional().or(z.literal("")),
+});
+
+export const returnTaskSchema = z.object({
+  taskId: z.string().uuid(m.uuid),
+  note:   z.string().min(1, "Буцаалтын тайлбар заавал шаардлагатай."),
+});
+
+export const closeTaskSchema = z.object({
+  taskId:     z.string().uuid(m.uuid),
+  starRating: z.coerce.number().int().min(1, "Одны үнэлгээ заавал сонгоно уу.").max(5),
+  note:       z.string().optional().or(z.literal("")),
+});
+
+export const cancelTaskSchema = z.object({
+  taskId: z.string().uuid(m.uuid),
+});
+
+export type SubmitTaskInput = z.output<typeof submitTaskSchema>;
+export type ReturnTaskInput = z.output<typeof returnTaskSchema>;
+export type CloseTaskInput  = z.output<typeof closeTaskSchema>;
+export type CancelTaskInput = z.output<typeof cancelTaskSchema>;
