@@ -16,6 +16,8 @@ import {
   UserRound,
   CircleUser,
   ClipboardList,
+  CheckSquare,
+  ListTodo,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -56,6 +58,13 @@ const navGroups: NavGroup[] = [
       { href: "/my-profile",         label: "Миний профайл",        icon: CircleUser },
     ],
   },
+  {
+    label: "ДААЛГАВАР",
+    items: [
+      { href: "/tasks/my",       label: "Миний даалгавар", icon: CheckSquare },
+      { href: "/tasks/assigned", label: "Өгсөн даалгавар", icon: ListTodo,   permission: "tasks:assign" },
+    ],
+  },
 ];
 
 const settingsItem: NavItem = {
@@ -79,7 +88,10 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0 }: SidebarProp
     !permission || perms.includes("*") || perms.includes(permission);
 
   const renderItem = (item: NavItem) => {
-    const active = pathname.startsWith(item.href) && (item.href !== "/hr" || pathname === "/hr" || !pathname.startsWith("/hr/change-requests"));
+    const active =
+      pathname.startsWith(item.href) &&
+      (item.href !== "/hr" || pathname === "/hr" || !pathname.startsWith("/hr/change-requests")) &&
+      (item.href !== "/tasks/my" || !pathname.startsWith("/tasks/assigned"));
     const Icon = item.icon;
     const badge = item.href === "/hr/change-requests" && hrPendingCount > 0 ? hrPendingCount : 0;
 

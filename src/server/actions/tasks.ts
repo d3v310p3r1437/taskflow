@@ -1,0 +1,451 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { randomUUID } from "crypto";
+import { eq, and, inArray, desc } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  tasks,
+  taskActions,
+  users,
+  userOrgUnits,
+  orgUnits,
+  positions,
+} from "@/db/schema";
+import {
+  requirePermission,
+  requireSession,
+  isSuperAdmin,
+  getMyPermissions,
+  getSessionOrgId,
+} from "@/lib/rbac";
+import { notify } from "@/lib/notify";
+import { createTasksSchema } from "@/lib/validators/tasks";
+import { zodFieldErrors } from "./types";
+import type { ActionResult } from "./types";
+import type { TaskPriority, TaskStatus } from "@/db/schema/tasks";
+
+// ── Helpers ──────────────────────────────────────────────────
+
+/** Collect all descendant unit IDs (inclusive of roots) via one DB query + JS BFS. */
+async function collectDescendantUnitIds(
+  orgId: string,
+  rootIds: string[]
+): Promise<string[]> {
+  const allUnits = await db
+    .select({ id: orgUnits.id, parentId: orgUnits.parentId })
+    .from(orgUnits)
+    .where(eq(orgUnits.organizationId, orgId));
+
+  const childMap = new Map<string, string[]>();
+  for (const u of allUnits) {
+    if (u.parentId) {
+      if (!childMap.has(u.parentId)) childMap.set(u.parentId, []);
+      childMap.get(u.parentId)!.push(u.id);
+    }
+  }
+
+  const result = new Set<string>();
+  const queue = [...rootIds];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (result.has(id)) continue;
+    result.add(id);
+    for (const child of childMap.get(id) ?? []) queue.push(child);
+  }
+  return [...result];
+}
+
+type AssignerScope =
+  | { type: "wide" }
+  | { type: "unit"; unitIds: string[] }
+  | { type: "none" };
+
+async function resolveAssignerScope(
+  userId: string,
+  orgId: string
+): Promise<AssignerScope> {
+  if (await isSuperAdmin(userId)) return { type: "wide" };
+
+  const perms = await getMyPermissions();
+  // org-admin indicator: has organizations:update (only org-admin has this outside super-admin)
+  if (perms.includes("organizations:update")) return { type: "wide" };
+
+  const [primary] = await db
+    .select({ orgUnitId: userOrgUnits.orgUnitId })
+    .from(userOrgUnits)
+    .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)))
+    .limit(1);
+
+  if (!primary) return { type: "none" };
+
+  const unitIds = await collectDescendantUnitIds(orgId, [primary.orgUnitId]);
+  return { type: "unit", unitIds };
+}
+
+// ── Read ─────────────────────────────────────────────────────
+
+export type AssignableUser = {
+  id: string;
+  lastName: string;
+  firstName: string;
+  unitId: string | null;
+  unitName: string | null;
+  positionName: string | null;
+};
+
+export type AssignableUsersResult =
+  | { scope: "wide" | "unit"; users: AssignableUser[] }
+  | { scope: "none"; users: [] };
+
+export async function getAssignableUsers(): Promise<AssignableUsersResult> {
+  const session = await requirePermission("tasks:assign");
+  const orgId = await getSessionOrgId();
+
+  const scope = await resolveAssignerScope(session.user.id, orgId);
+
+  if (scope.type === "none") return { scope: "none", users: [] };
+
+  const baseCondition =
+    scope.type === "wide"
+      ? and(eq(users.organizationId, orgId), eq(users.isActive, true))
+      : and(
+          eq(users.organizationId, orgId),
+          eq(users.isActive, true),
+          inArray(userOrgUnits.orgUnitId, scope.unitIds)
+        );
+
+  const rows = await db
+    .selectDistinctOn([users.id], {
+      id:           users.id,
+      lastName:     users.lastName,
+      firstName:    users.firstName,
+      unitId:       orgUnits.id,
+      unitName:     orgUnits.name,
+      positionName: positions.name,
+    })
+    .from(users)
+    .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+    .leftJoin(orgUnits,   eq(userOrgUnits.orgUnitId, orgUnits.id))
+    .leftJoin(positions,  eq(userOrgUnits.positionId, positions.id))
+    .where(baseCondition as ReturnType<typeof and>)
+    .orderBy(users.id, users.lastName, users.firstName);
+
+  return { scope: scope.type, users: rows };
+}
+
+export type MyTask = {
+  id: string;
+  title: string;
+  description: string | null;
+  dueDate: Date | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  assignerLastName: string;
+  assignerFirstName: string;
+  createdAt: Date;
+};
+
+export async function getMyTasks(): Promise<MyTask[]> {
+  const session = await requireSession();
+
+  const assigner = db.$with("assigner").as(
+    db.select({ id: users.id, lastName: users.lastName, firstName: users.firstName }).from(users)
+  );
+
+  const rows = await db
+    .select({
+      id:               tasks.id,
+      title:            tasks.title,
+      description:      tasks.description,
+      dueDate:          tasks.dueDate,
+      priority:         tasks.priority,
+      status:           tasks.status,
+      assignerLastName:  assigner.lastName,
+      assignerFirstName: assigner.firstName,
+      createdAt:        tasks.createdAt,
+    })
+    .from(tasks)
+    .innerJoin(assigner, eq(assigner.id, tasks.assignedBy))
+    .where(
+      and(
+        eq(tasks.assignedTo, session.user.id),
+        // Exclude cancelled so as not to clutter the list — still visible from detail
+      )
+    )
+    .orderBy(desc(tasks.createdAt));
+
+  return rows as MyTask[];
+}
+
+export type BatchTask = {
+  taskId: string;
+  assigneeId: string;
+  assigneeLastName: string;
+  assigneeFirstName: string;
+  unitName: string | null;
+  status: TaskStatus;
+};
+
+export type AssignedBatch = {
+  batchId: string;
+  title: string;
+  priority: TaskPriority;
+  dueDate: Date | null;
+  createdAt: Date;
+  tasks: BatchTask[];
+};
+
+export async function getAssignedByMe(): Promise<AssignedBatch[]> {
+  const session = await requireSession();
+
+  const assignee = db.$with("assignee").as(
+    db.select({ id: users.id, lastName: users.lastName, firstName: users.firstName }).from(users)
+  );
+
+  const rows = await db
+    .select({
+      taskId:            tasks.id,
+      batchId:           tasks.batchId,
+      title:             tasks.title,
+      priority:          tasks.priority,
+      dueDate:           tasks.dueDate,
+      createdAt:         tasks.createdAt,
+      status:            tasks.status,
+      assigneeId:        tasks.assignedTo,
+      assigneeLastName:  assignee.lastName,
+      assigneeFirstName: assignee.firstName,
+      unitName:          orgUnits.name,
+    })
+    .from(tasks)
+    .innerJoin(assignee, eq(assignee.id, tasks.assignedTo))
+    .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
+    .where(eq(tasks.assignedBy, session.user.id))
+    .orderBy(desc(tasks.createdAt));
+
+  // Group by batchId (preserve insertion order = newest first)
+  const batchMap = new Map<string, AssignedBatch>();
+  for (const row of rows) {
+    if (!batchMap.has(row.batchId)) {
+      batchMap.set(row.batchId, {
+        batchId:  row.batchId,
+        title:    row.title,
+        priority: row.priority as TaskPriority,
+        dueDate:  row.dueDate,
+        createdAt: row.createdAt,
+        tasks:    [],
+      });
+    }
+    batchMap.get(row.batchId)!.tasks.push({
+      taskId:            row.taskId,
+      assigneeId:        row.assigneeId,
+      assigneeLastName:  row.assigneeLastName,
+      assigneeFirstName: row.assigneeFirstName,
+      unitName:          row.unitName ?? null,
+      status:            row.status as TaskStatus,
+    });
+  }
+
+  return [...batchMap.values()];
+}
+
+export type TaskDetail = {
+  id: string;
+  batchId: string;
+  title: string;
+  description: string | null;
+  dueDate: Date | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  attachmentUrl: string | null;
+  starRating: number | null;
+  closedAt: Date | null;
+  createdAt: Date;
+  assignerLastName: string;
+  assignerFirstName: string;
+  assigneeLastName: string;
+  assigneeFirstName: string;
+  unitName: string | null;
+  actions: {
+    id: string;
+    actorLastName: string;
+    actorFirstName: string;
+    actionType: string;
+    note: string | null;
+    attachmentUrl: string | null;
+    createdAt: Date;
+  }[];
+};
+
+export async function getTaskById(
+  taskId: string
+): Promise<TaskDetail | null> {
+  const session = await requireSession();
+
+  const [row] = await db
+    .select({
+      id:               tasks.id,
+      batchId:          tasks.batchId,
+      title:            tasks.title,
+      description:      tasks.description,
+      dueDate:          tasks.dueDate,
+      priority:         tasks.priority,
+      status:           tasks.status,
+      attachmentUrl:    tasks.attachmentUrl,
+      starRating:       tasks.starRating,
+      closedAt:         tasks.closedAt,
+      createdAt:        tasks.createdAt,
+      assignedBy:       tasks.assignedBy,
+      assignedTo:       tasks.assignedTo,
+      unitName:         orgUnits.name,
+    })
+    .from(tasks)
+    .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
+    .where(eq(tasks.id, taskId))
+    .limit(1);
+
+  if (!row) return null;
+
+  // Access check: must be assignee, assigner, or have tasks:assign in same org
+  const uid = session.user.id;
+  const isParty = row.assignedBy === uid || row.assignedTo === uid;
+  if (!isParty) {
+    const perms = await getMyPermissions();
+    const canSeeAll = perms.includes("*") || perms.includes("tasks:assign");
+    if (!canSeeAll) return null;
+  }
+
+  // Fetch assigner + assignee names
+  const [assignerRow, assigneeRow] = await Promise.all([
+    db.select({ lastName: users.lastName, firstName: users.firstName }).from(users).where(eq(users.id, row.assignedBy)).limit(1),
+    db.select({ lastName: users.lastName, firstName: users.firstName }).from(users).where(eq(users.id, row.assignedTo)).limit(1),
+  ]);
+
+  // Fetch timeline
+  const actor = db.$with("actor").as(
+    db.select({ id: users.id, lastName: users.lastName, firstName: users.firstName }).from(users)
+  );
+  const actionRows = await db
+    .select({
+      id:             taskActions.id,
+      actorLastName:  actor.lastName,
+      actorFirstName: actor.firstName,
+      actionType:     taskActions.actionType,
+      note:           taskActions.note,
+      attachmentUrl:  taskActions.attachmentUrl,
+      createdAt:      taskActions.createdAt,
+    })
+    .from(taskActions)
+    .innerJoin(actor, eq(actor.id, taskActions.actorId))
+    .where(eq(taskActions.taskId, taskId))
+    .orderBy(taskActions.createdAt);
+
+  return {
+    ...row,
+    priority:         row.priority as TaskPriority,
+    status:           row.status as TaskStatus,
+    assignerLastName:  assignerRow[0]?.lastName ?? "",
+    assignerFirstName: assignerRow[0]?.firstName ?? "",
+    assigneeLastName:  assigneeRow[0]?.lastName ?? "",
+    assigneeFirstName: assigneeRow[0]?.firstName ?? "",
+    actions:          actionRows,
+  };
+}
+
+// ── Mutations ────────────────────────────────────────────────
+
+export async function createTasks(
+  formData: unknown
+): Promise<ActionResult<{ batchId: string; count: number }>> {
+  const session = await requirePermission("tasks:assign");
+  const orgId = await getSessionOrgId();
+
+  const parsed = createTasksSchema.safeParse(formData);
+  if (!parsed.success) {
+    return { ok: false, error: "Оролтын утга буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+
+  const { title, description, dueDate, priority, assigneeIds, attachmentUrl } = parsed.data;
+
+  // Verify all assignees belong to org and are active
+  const validAssignees = await db
+    .select({
+      id:        users.id,
+      unitId:    userOrgUnits.orgUnitId,
+    })
+    .from(users)
+    .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+    .where(
+      and(
+        eq(users.organizationId, orgId),
+        eq(users.isActive, true),
+        inArray(users.id, assigneeIds)
+      )
+    );
+
+  const validIds = new Set(validAssignees.map((u) => u.id));
+  const invalidCount = assigneeIds.filter((id) => !validIds.has(id)).length;
+  if (invalidCount > 0) {
+    return { ok: false, error: "Зарим хүн энэ байгууллагад харьяалагддаггүй эсвэл идэвхгүй байна." };
+  }
+
+  // Verify scope: assignees must be within assigner's scope
+  const scope = await resolveAssignerScope(session.user.id, orgId);
+  if (scope.type === "none") {
+    return { ok: false, error: "Танд нэгж тодорхойлогдоогүй тул даалгавар өгөх боломжгүй." };
+  }
+  if (scope.type === "unit") {
+    const scopeSet = new Set(scope.unitIds);
+    const outOfScope = validAssignees.filter((u) => u.unitId && !scopeSet.has(u.unitId));
+    if (outOfScope.length > 0) {
+      return { ok: false, error: "Зарим хүн таны нэгжийн хамрах хүрээнд ороогүй байна." };
+    }
+  }
+
+  const batchId = randomUUID();
+  const parsedDue = dueDate ? new Date(dueDate) : null;
+  const cleanUrl = attachmentUrl || null;
+
+  await db.transaction(async (tx) => {
+    const newTasks = validAssignees.map((assignee) => ({
+      organizationId: orgId,
+      batchId,
+      title,
+      description: description || null,
+      dueDate:     parsedDue,
+      priority,
+      status:      "new" as const,
+      assignedBy:  session.user.id,
+      assignedTo:  assignee.id,
+      orgUnitId:   assignee.unitId ?? null,
+      attachmentUrl: cleanUrl,
+    }));
+
+    const inserted = await tx.insert(tasks).values(newTasks).returning({ id: tasks.id, assignedTo: tasks.assignedTo });
+
+    // task_actions: "created" entry per task
+    await tx.insert(taskActions).values(
+      inserted.map((t) => ({
+        taskId:     t.id,
+        actorId:    session.user.id,
+        actionType: "created" as const,
+      }))
+    );
+
+    // Notifications — fire after insert, within transaction so they're consistent
+    for (const t of inserted) {
+      await notify({
+        organizationId: orgId,
+        userId:   t.assignedTo,
+        actorId:  session.user.id,
+        type:     "task_assigned",
+        title:    "Шинэ даалгавар",
+        body:     `"${title}" гэсэн даалгавар танд өгөгдлөө.`,
+        link:     `/tasks/${t.id}`,
+      });
+    }
+  });
+
+  revalidatePath("/tasks/assigned");
+  return { ok: true, data: { batchId, count: validAssignees.length } };
+}
