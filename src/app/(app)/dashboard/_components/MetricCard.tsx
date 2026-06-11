@@ -6,6 +6,11 @@ interface Trend {
   label?: string;
 }
 
+interface BreakdownItem {
+  label: string;
+  count: number;
+}
+
 interface Props {
   title: string;
   value: string | number;
@@ -14,6 +19,7 @@ interface Props {
   highlight?: boolean;
   color?: "blue" | "green" | "amber" | "rose" | "violet" | "teal";
   trend?: Trend;
+  breakdown?: BreakdownItem[];
 }
 
 const colorMap = {
@@ -25,7 +31,7 @@ const colorMap = {
   teal:   { bg: "bg-[hsl(176_60%_38%/0.12)]", text: "text-[hsl(176_55%_32%)]", darkText: "dark:text-[hsl(176_50%_55%)]" },
 };
 
-export function MetricCard({ title, value, description, icon, highlight, color = "blue", trend }: Props) {
+export function MetricCard({ title, value, description, icon, highlight, color = "blue", trend, breakdown }: Props) {
   const c = highlight ? colorMap[color] : null;
 
   return (
@@ -52,8 +58,21 @@ export function MetricCard({ title, value, description, icon, highlight, color =
           {trend && <TrendIndicator trend={trend} />}
         </div>
       </div>
-      <div className="border-t border-border bg-muted/30 px-5 py-2.5">
+      <div className="border-t border-border bg-muted/30 px-5 py-2.5 space-y-1.5">
         <p className="text-xs text-muted-foreground">{description}</p>
+        {breakdown && breakdown.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {breakdown.map((item) => (
+              <span
+                key={item.label}
+                className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background px-2 py-0.5 text-[11px] text-muted-foreground"
+              >
+                <span className="font-semibold text-foreground tabular-nums">{item.count}</span>
+                {item.label}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
