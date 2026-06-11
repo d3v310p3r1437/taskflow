@@ -48,3 +48,27 @@ export type SubmitTaskInput = z.output<typeof submitTaskSchema>;
 export type ReturnTaskInput = z.output<typeof returnTaskSchema>;
 export type CloseTaskInput  = z.output<typeof closeTaskSchema>;
 export type CancelTaskInput = z.output<typeof cancelTaskSchema>;
+
+export const requestExtensionSchema = z
+  .object({
+    taskId:     z.string().uuid(m.uuid),
+    newDueDate: z.string().min(1, m.required),
+    reason:     z.string().min(1, m.required),
+  })
+  .superRefine((data, ctx) => {
+    const d = new Date(data.newDueDate);
+    if (isNaN(d.getTime())) {
+      ctx.addIssue({ code: "custom", path: ["newDueDate"], message: "Огноо буруу форматтай байна" });
+    } else if (d <= new Date()) {
+      ctx.addIssue({ code: "custom", path: ["newDueDate"], message: "Шинэ хугацаа өнгөрсөн байж болохгүй" });
+    }
+  });
+
+export const reviewExtensionSchema = z.object({
+  requestId:  z.string().uuid(m.uuid),
+  action:     z.enum(["approved", "rejected"]),
+  reviewNote: z.string().optional().or(z.literal("")),
+});
+
+export type RequestExtensionInput = z.output<typeof requestExtensionSchema>;
+export type ReviewExtensionInput  = z.output<typeof reviewExtensionSchema>;

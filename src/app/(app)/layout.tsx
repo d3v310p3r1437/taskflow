@@ -9,6 +9,8 @@ import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import { users, employeeChangeRequests } from "@/db/schema";
 import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
+import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
+import { OverdueModal } from "@/components/shared/OverdueModal";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const hdrs = await headers();
@@ -26,10 +28,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       redirect("/change-password");
     }
 
-    // Fetch permissions + org branding in parallel
-    const [permissions, branding] = await Promise.all([
+    // Fetch permissions, branding, overdue tasks, and send due-soon notifications in parallel
+    const orgId = userRow?.organizationId ?? "";
+    const [permissions, branding, overdueTasks] = await Promise.all([
       getMyPermissions(),
       getOrgBrandingByUserId(session.user.id),
+      orgId ? getOverdueTasks(session.user.id, orgId) : Promise.resolve([]),
+      orgId ? checkDueSoonNotifications(session.user.id, orgId) : Promise.resolve(),
     ]);
 
     // Pending change-request count — only for HR users (avoids the query for everyone)
@@ -71,6 +76,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <main className="flex-1 overflow-auto p-6">{children}</main>
           </div>
         </div>
+        <OverdueModal overdueTasks={overdueTasks} />
       </PermissionsProvider>
     );
   }

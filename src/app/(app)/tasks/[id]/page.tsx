@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
-import { CalendarClock, User, Building2, Paperclip, Star, RotateCcw } from "lucide-react";
+import { CalendarClock, User, Building2, Paperclip, Star, RotateCcw, Clock } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import { requireSession } from "@/lib/rbac";
-import { getTaskById } from "@/server/actions/tasks";
+import { getTaskById, getLatestExtensionRequest } from "@/server/actions/tasks";
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
@@ -73,7 +73,10 @@ export default async function TaskDetailPage({
 }) {
   const session = await requireSession();
   const { id } = await params;
-  const task = await getTaskById(id);
+  const [task, extensionRequest] = await Promise.all([
+    getTaskById(id),
+    getLatestExtensionRequest(id),
+  ]);
   if (!task) notFound();
 
   const currentUserId = session.user.id;
@@ -105,7 +108,7 @@ export default async function TaskDetailPage({
         ]}
       />
 
-      <TaskActions task={task} currentUserId={currentUserId} />
+      <TaskActions task={task} currentUserId={currentUserId} extensionRequest={extensionRequest} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Left: task info + submissions */}
@@ -200,6 +203,49 @@ export default async function TaskDetailPage({
               )}
             </div>
           </div>
+
+          {/* ── Хугацаа сунгалтын хүсэлт ─────────────────── */}
+          {extensionRequest && (
+            <div className={`rounded-xl border p-5 shadow-sm space-y-3 ${
+              extensionRequest.status === "pending"
+                ? "border-amber-400/50 bg-amber-50/40 dark:bg-amber-950/20"
+                : extensionRequest.status === "approved"
+                ? "border-green-400/50 bg-green-50/40 dark:bg-green-950/20"
+                : "border-destructive/30 bg-destructive/5"
+            }`}>
+              <div className="flex items-center gap-2">
+                <Clock className={`h-4 w-4 shrink-0 ${
+                  extensionRequest.status === "pending"   ? "text-amber-600 dark:text-amber-400" :
+                  extensionRequest.status === "approved"  ? "text-green-600 dark:text-green-500"  :
+                  "text-destructive"
+                }`} />
+                <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+                  Хугацаа сунгалтын хүсэлт
+                </span>
+                <div className="ml-auto">
+                  {extensionRequest.status === "pending"  && <StatusBadge variant="warning" label="Хүлээгдэж байна" dot />}
+                  {extensionRequest.status === "approved" && <StatusBadge variant="success" label="Зөвшөөрөгдсөн" />}
+                  {extensionRequest.status === "rejected" && <StatusBadge variant="danger"  label="Татгалзагдсан" />}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                <div>
+                  <span className="text-muted-foreground">Шинэ хугацаа: </span>
+                  <span className="font-medium">{formatDate(extensionRequest.newDueDate)}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Гаргасан: </span>
+                  <span className="font-medium">{formatDate(extensionRequest.createdAt)}</span>
+                </div>
+              </div>
+              <p className="text-sm text-foreground whitespace-pre-wrap">{extensionRequest.reason}</p>
+              {extensionRequest.reviewNote && (
+                <p className="text-sm text-muted-foreground italic border-t border-border pt-2">
+                  Шийдвэр: {extensionRequest.reviewNote}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* ── Биелэлт ───────────────────────────────────── */}
           {submissions.length > 0 && (

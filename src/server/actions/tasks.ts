@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
-import { eq, and, inArray, desc } from "drizzle-orm";
+import { eq, and, inArray, desc, lte, gt, lt } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   tasks,
   taskActions,
+  taskExtensionRequests,
   users,
   userOrgUnits,
   orgUnits,
@@ -28,10 +29,12 @@ import {
   returnTaskSchema,
   closeTaskSchema,
   cancelTaskSchema,
+  requestExtensionSchema,
+  reviewExtensionSchema,
 } from "@/lib/validators/tasks";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
-import type { TaskPriority, TaskStatus } from "@/db/schema/tasks";
+import type { TaskPriority, TaskStatus, ExtensionRequestStatus } from "@/db/schema/tasks";
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -707,5 +710,250 @@ export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks/my");
   revalidatePath("/tasks/assigned");
+  return { ok: true, data: undefined };
+}
+
+// ── Due-soon / overdue helpers (called from layout) ──────────
+
+/**
+ * Creates "due soon" notifications for tasks due within 24h.
+ * Called in layout alongside other parallel queries; errors are swallowed.
+ */
+export async function checkDueSoonNotifications(
+  userId: string,
+  orgId: string
+): Promise<void> {
+  try {
+    const now  = new Date();
+    const soon = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    const dueSoon = await db
+      .select({ id: tasks.id, title: tasks.title, assignedBy: tasks.assignedBy, dueDate: tasks.dueDate })
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.assignedTo, userId),
+          eq(tasks.organizationId, orgId),
+          inArray(tasks.status, ["new", "in_progress", "returned"]),
+          eq(tasks.dueWarningSent, false),
+          lte(tasks.dueDate, soon),
+          gt(tasks.dueDate, now),
+        )
+      );
+
+    for (const task of dueSoon) {
+      const hoursLeft = Math.max(1, Math.ceil((task.dueDate!.getTime() - now.getTime()) / 3_600_000));
+      await notify({
+        organizationId: orgId,
+        userId,
+        actorId: task.assignedBy,
+        type:    "task_due_soon",
+        title:   "Хугацаа дөхж байна",
+        body:    `"${task.title}" — ${hoursLeft} цаг үлдлээ.`,
+        link:    `/tasks/${task.id}`,
+      });
+      await db.update(tasks).set({ dueWarningSent: true }).where(eq(tasks.id, task.id));
+    }
+  } catch {
+    // Never surface to caller
+  }
+}
+
+export type OverdueTask = { id: string; title: string; dueDate: Date };
+
+/** Returns active tasks that are past their due date. */
+export async function getOverdueTasks(
+  userId: string,
+  orgId: string
+): Promise<OverdueTask[]> {
+  try {
+    const rows = await db
+      .select({ id: tasks.id, title: tasks.title, dueDate: tasks.dueDate })
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.assignedTo, userId),
+          eq(tasks.organizationId, orgId),
+          inArray(tasks.status, ["new", "in_progress", "returned"]),
+          lt(tasks.dueDate, new Date()),
+        )
+      )
+      .orderBy(tasks.dueDate);
+    return rows.filter((r) => r.dueDate !== null) as OverdueTask[];
+  } catch {
+    return [];
+  }
+}
+
+// ── Extension requests ───────────────────────────────────────
+
+export type ExtensionRequest = {
+  id: string;
+  newDueDate: Date;
+  reason: string;
+  status: ExtensionRequestStatus;
+  requestedBy: string;
+  reviewNote: string | null;
+  reviewedAt: Date | null;
+  createdAt: Date;
+};
+
+/** Returns the most recent extension request for a task (any status), or null. */
+export async function getLatestExtensionRequest(
+  taskId: string
+): Promise<ExtensionRequest | null> {
+  await requireSession();
+  const [row] = await db
+    .select()
+    .from(taskExtensionRequests)
+    .where(eq(taskExtensionRequests.taskId, taskId))
+    .orderBy(desc(taskExtensionRequests.createdAt))
+    .limit(1);
+  if (!row) return null;
+  return {
+    id:          row.id,
+    newDueDate:  row.newDueDate,
+    reason:      row.reason,
+    status:      row.status as ExtensionRequestStatus,
+    requestedBy: row.requestedBy,
+    reviewNote:  row.reviewNote,
+    reviewedAt:  row.reviewedAt,
+    createdAt:   row.createdAt,
+  };
+}
+
+export async function requestExtension(input: unknown): Promise<ActionResult<void>> {
+  const session = await requireSession();
+  const orgId   = await getSessionOrgId();
+
+  const parsed = requestExtensionSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Оролт буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+
+  const { taskId, newDueDate, reason } = parsed.data;
+
+  const [task] = await db
+    .select({ assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status, title: tasks.title })
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
+    .limit(1);
+
+  if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
+  if (task.assignedTo !== session.user.id) return { ok: false, error: "Зөвхөн авагч хугацаа сунгах хүсэлт гаргаж болно." };
+  if (!["new", "in_progress", "returned"].includes(task.status)) {
+    return { ok: false, error: "Одоогийн статусаас хүсэлт гаргах боломжгүй." };
+  }
+
+  const [pending] = await db
+    .select({ id: taskExtensionRequests.id })
+    .from(taskExtensionRequests)
+    .where(and(eq(taskExtensionRequests.taskId, taskId), eq(taskExtensionRequests.status, "pending")))
+    .limit(1);
+  if (pending) return { ok: false, error: "Аль хэдийн хүлээгдэж буй сунгалтын хүсэлт байна." };
+
+  await db.insert(taskExtensionRequests).values({
+    organizationId: orgId,
+    taskId,
+    requestedBy:    session.user.id,
+    newDueDate:     new Date(newDueDate),
+    reason,
+    status:         "pending",
+  });
+
+  await notify({
+    organizationId: orgId,
+    userId:   task.assignedBy,
+    actorId:  session.user.id,
+    type:     "task_extension_requested",
+    title:    "Хугацаа сунгалтын хүсэлт",
+    body:     `"${task.title}" даалгаварт хугацаа сунгах хүсэлт ирлээ.`,
+    link:     `/tasks/${taskId}`,
+  });
+
+  revalidatePath(`/tasks/${taskId}`);
+  return { ok: true, data: undefined };
+}
+
+export async function reviewExtensionRequest(input: unknown): Promise<ActionResult<void>> {
+  const session = await requireSession();
+  const orgId   = await getSessionOrgId();
+
+  const parsed = reviewExtensionSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Оролт буруу байна." };
+  }
+
+  const { requestId, action, reviewNote } = parsed.data;
+
+  if (action === "rejected" && !reviewNote?.trim()) {
+    return { ok: false, error: "Татгалзсан шалтгаан заавал шаардлагатай." };
+  }
+
+  const [req] = await db
+    .select({
+      id:          taskExtensionRequests.id,
+      taskId:      taskExtensionRequests.taskId,
+      requestedBy: taskExtensionRequests.requestedBy,
+      newDueDate:  taskExtensionRequests.newDueDate,
+      status:      taskExtensionRequests.status,
+    })
+    .from(taskExtensionRequests)
+    .where(and(eq(taskExtensionRequests.id, requestId), eq(taskExtensionRequests.organizationId, orgId)))
+    .limit(1);
+
+  if (!req) return { ok: false, error: "Хүсэлт олдсонгүй." };
+  if (req.status !== "pending") return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
+
+  const [task] = await db
+    .select({ assignedBy: tasks.assignedBy, assignedTo: tasks.assignedTo, title: tasks.title })
+    .from(tasks)
+    .where(and(eq(tasks.id, req.taskId), eq(tasks.organizationId, orgId)))
+    .limit(1);
+
+  if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
+  if (task.assignedBy !== session.user.id) return { ok: false, error: "Зөвхөн өгөгч хүсэлтийг шийдвэрлэж болно." };
+
+  const now = new Date();
+
+  if (action === "approved") {
+    if (req.newDueDate <= now) {
+      return { ok: false, error: "Хүсэлтэд дурдсан шинэ хугацаа аль хэдийн өнгөрсөн байна. Татгалзана уу." };
+    }
+    await db.transaction(async (tx) => {
+      await tx.update(tasks)
+        .set({ dueDate: req.newDueDate, dueWarningSent: false, updatedAt: now })
+        .where(eq(tasks.id, req.taskId));
+      await tx.update(taskExtensionRequests)
+        .set({ status: "approved", reviewedBy: session.user.id, reviewedAt: now, updatedAt: now })
+        .where(eq(taskExtensionRequests.id, requestId));
+      await notify({
+        organizationId: orgId,
+        userId:   task.assignedTo,
+        actorId:  session.user.id,
+        type:     "task_extension_approved",
+        title:    "Хугацаа сунгалт зөвшөөрөгдлөө",
+        body:     `"${task.title}" даалгаврын хугацаа сунгах хүсэлт зөвшөөрөгдлөө.`,
+        link:     `/tasks/${req.taskId}`,
+      });
+    });
+  } else {
+    await db.transaction(async (tx) => {
+      await tx.update(taskExtensionRequests)
+        .set({ status: "rejected", reviewedBy: session.user.id, reviewedAt: now, reviewNote: reviewNote || null, updatedAt: now })
+        .where(eq(taskExtensionRequests.id, requestId));
+      await notify({
+        organizationId: orgId,
+        userId:   task.assignedTo,
+        actorId:  session.user.id,
+        type:     "task_extension_rejected",
+        title:    "Хугацаа сунгалт татгалзагдлаа",
+        body:     `"${task.title}" даалгаврын хугацаа сунгах хүсэлт татгалзагдлаа.`,
+        link:     `/tasks/${req.taskId}`,
+      });
+    });
+  }
+
+  revalidatePath(`/tasks/${req.taskId}`);
   return { ok: true, data: undefined };
 }

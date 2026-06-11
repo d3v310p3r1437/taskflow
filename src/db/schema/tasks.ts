@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
 // title is text (not varchar) — stores the full task body typed in one textarea
 import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
@@ -41,9 +41,28 @@ export const tasks = pgTable("tasks", {
   assignedBy:     uuid("assigned_by").notNull().references(() => users.id, { onDelete: "cascade" }),
   assignedTo:     uuid("assigned_to").notNull().references(() => users.id, { onDelete: "cascade" }),
   orgUnitId:      uuid("org_unit_id").references(() => orgUnits.id, { onDelete: "set null" }),
-  attachmentUrl:  text("attachment_url"),
-  starRating:     integer("star_rating"),
-  closedAt:       timestamp("closed_at", { withTimezone: true }),
+  attachmentUrl:   text("attachment_url"),
+  starRating:      integer("star_rating"),
+  closedAt:        timestamp("closed_at", { withTimezone: true }),
+  dueWarningSent:  boolean("due_warning_sent").notNull().default(false),
+  createdAt:       timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const EXTENSION_REQUEST_STATUS = ["pending", "approved", "rejected"] as const;
+export type ExtensionRequestStatus = (typeof EXTENSION_REQUEST_STATUS)[number];
+
+export const taskExtensionRequests = pgTable("task_extension_requests", {
+  id:             uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  taskId:         uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  requestedBy:    uuid("requested_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+  newDueDate:     timestamp("new_due_date", { withTimezone: true }).notNull(),
+  reason:         text("reason").notNull(),
+  status:         varchar("status", { length: 20 }).notNull().default("pending"),
+  reviewedBy:     uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt:     timestamp("reviewed_at", { withTimezone: true }),
+  reviewNote:     text("review_note"),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -3,7 +3,7 @@
 import { useState, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Paperclip, Play, Send, RotateCcw, CheckCircle, XCircle } from "lucide-react";
+import { Paperclip, Play, Send, RotateCcw, CheckCircle, XCircle, CalendarPlus, ThumbsUp, ThumbsDown } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -21,12 +21,15 @@ import {
   closeTask,
   cancelTask,
   uploadSubmissionFile,
+  requestExtension,
+  reviewExtensionRequest,
 } from "@/server/actions/tasks";
-import type { TaskDetail } from "@/server/actions/tasks";
+import type { TaskDetail, ExtensionRequest } from "@/server/actions/tasks";
 
 interface Props {
   task: TaskDetail;
   currentUserId: string;
+  extensionRequest: ExtensionRequest | null;
 }
 
 // ── Star picker ──────────────────────────────────────────────
@@ -65,7 +68,7 @@ function StarPicker({
 
 // ── Main component ───────────────────────────────────────────
 
-export function TaskActions({ task, currentUserId }: Props) {
+export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
   const router = useRouter();
   const [, startTransitionFn] = useTransition();
 
@@ -93,6 +96,17 @@ export function TaskActions({ task, currentUserId }: Props) {
   // Cancel dialog state
   const [cancelOpen, setCancelOpen]     = useState(false);
   const [cancelling, setCancelling]     = useState(false);
+
+  // Extension request dialog state (assignee)
+  const [extOpen,     setExtOpen]       = useState(false);
+  const [extDate,     setExtDate]       = useState("");
+  const [extReason,   setExtReason]     = useState("");
+  const [extLoading,  setExtLoading]    = useState(false);
+
+  // Extension review dialog state (assigner — reject only needs note)
+  const [rejectOpen,   setRejectOpen]   = useState(false);
+  const [rejectNote,   setRejectNote]   = useState("");
+  const [reviewing,    setReviewing]    = useState(false);
 
   // ── Handlers ────────────────────────────────────────────────
 
@@ -202,6 +216,61 @@ export function TaskActions({ task, currentUserId }: Props) {
     }
   }
 
+  async function handleRequestExtension() {
+    if (!extDate) { toast.error("Шинэ хугацаа сонгоно уу."); return; }
+    if (!extReason.trim()) { toast.error("Шалтгаан заавал шаардлагатай."); return; }
+    setExtLoading(true);
+    try {
+      const result = await requestExtension({ taskId: task.id, newDueDate: extDate, reason: extReason });
+      if (result.ok) {
+        toast.success("Хугацаа сунгалтын хүсэлт илгээгдлээ.");
+        setExtOpen(false);
+        setExtDate("");
+        setExtReason("");
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
+    } finally {
+      setExtLoading(false);
+    }
+  }
+
+  async function handleApproveExtension() {
+    if (!extensionRequest) return;
+    setReviewing(true);
+    try {
+      const result = await reviewExtensionRequest({ requestId: extensionRequest.id, action: "approved" });
+      if (result.ok) {
+        toast.success("Хугацаа сунгалт зөвшөөрөгдлөө.");
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
+    } finally {
+      setReviewing(false);
+    }
+  }
+
+  async function handleRejectExtension() {
+    if (!rejectNote.trim()) { toast.error("Татгалзсан шалтгаан заавал шаардлагатай."); return; }
+    if (!extensionRequest) return;
+    setReviewing(true);
+    try {
+      const result = await reviewExtensionRequest({ requestId: extensionRequest.id, action: "rejected", reviewNote: rejectNote });
+      if (result.ok) {
+        toast.success("Хугацаа сунгалт татгалзагдлаа.");
+        setRejectOpen(false);
+        setRejectNote("");
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
+    } finally {
+      setReviewing(false);
+    }
+  }
+
   // ── Determine which buttons to show ─────────────────────────
 
   const showStart   = isAssignee && task.status === "new";
@@ -210,7 +279,13 @@ export function TaskActions({ task, currentUserId }: Props) {
   const showClose   = isAssigner && task.status === "submitted";
   const showCancel  = isAssigner && ["new", "in_progress"].includes(task.status);
 
-  const hasActions = showStart || showSubmit || showReturn || showClose || showCancel;
+  const hasPendingExtension = extensionRequest?.status === "pending";
+  const showExtRequest = isAssignee &&
+    ["new", "in_progress", "returned"].includes(task.status) &&
+    !hasPendingExtension;
+  const showExtReview = isAssigner && hasPendingExtension;
+
+  const hasActions = showStart || showSubmit || showReturn || showClose || showCancel || showExtRequest || showExtReview;
   if (!hasActions) return null;
 
   return (
@@ -249,6 +324,26 @@ export function TaskActions({ task, currentUserId }: Props) {
             <XCircle className="h-4 w-4 mr-1.5" />
             Цуцлах
           </Button>
+        )}
+
+        {showExtRequest && (
+          <Button variant="outline" size="sm" onClick={() => setExtOpen(true)}>
+            <CalendarPlus className="h-4 w-4 mr-1.5" />
+            Хугацаа сунгах
+          </Button>
+        )}
+
+        {showExtReview && (
+          <>
+            <Button size="sm" onClick={handleApproveExtension} disabled={reviewing}>
+              <ThumbsUp className="h-4 w-4 mr-1.5" />
+              {reviewing ? "..." : "Зөвшөөрөх"}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setRejectOpen(true)} disabled={reviewing}>
+              <ThumbsDown className="h-4 w-4 mr-1.5" />
+              Татгалзах
+            </Button>
+          </>
         )}
       </div>
 
@@ -402,6 +497,92 @@ export function TaskActions({ task, currentUserId }: Props) {
             </Button>
             <Button variant="destructive" onClick={handleCancel} disabled={cancelling}>
               {cancelling ? "Цуцалж байна..." : "Цуцлах"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Extension request dialog (assignee) ────────────── */}
+      <Dialog open={extOpen} onOpenChange={setExtOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Хугацаа сунгах хүсэлт</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">
+                Шинэ хугацаа <span className="text-destructive">*</span>
+              </label>
+              <input
+                type="datetime-local"
+                value={extDate}
+                onChange={(e) => setExtDate(e.target.value)}
+                min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)}
+                disabled={extLoading}
+                className={cn(
+                  "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2",
+                  "text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2",
+                  "focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                )}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">
+                Шалтгаан <span className="text-destructive">*</span>
+              </label>
+              <Textarea
+                value={extReason}
+                onChange={(e) => setExtReason(e.target.value)}
+                placeholder="Яагаад хугацаа сунгах шаардлагатай байгааг тайлбарлана уу..."
+                rows={4}
+                disabled={extLoading}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExtOpen(false)} disabled={extLoading}>
+              Болих
+            </Button>
+            <Button onClick={handleRequestExtension} disabled={extLoading}>
+              {extLoading ? "Илгээж байна..." : "Хүсэлт илгээх"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Extension reject dialog (assigner) ─────────────── */}
+      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Хүсэлт татгалзах</DialogTitle>
+          </DialogHeader>
+          {extensionRequest && (
+            <div className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground space-y-1">
+              <p>
+                <span className="font-medium">Шинэ хугацаа:</span>{" "}
+                {new Intl.DateTimeFormat("mn-MN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(extensionRequest.newDueDate))}
+              </p>
+              <p className="text-xs">{extensionRequest.reason}</p>
+            </div>
+          )}
+          <div className="space-y-1.5 py-1">
+            <label className="text-sm font-medium">
+              Татгалзсан шалтгаан <span className="text-destructive">*</span>
+            </label>
+            <Textarea
+              value={rejectNote}
+              onChange={(e) => setRejectNote(e.target.value)}
+              placeholder="Яагаад татгалзаж байгааг тайлбарлана уу..."
+              rows={3}
+              disabled={reviewing}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectOpen(false)} disabled={reviewing}>
+              Болих
+            </Button>
+            <Button variant="destructive" onClick={handleRejectExtension} disabled={reviewing}>
+              {reviewing ? "..." : "Татгалзах"}
             </Button>
           </DialogFooter>
         </DialogContent>
