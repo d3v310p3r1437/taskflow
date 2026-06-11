@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, useTransition, useMemo } from "react";
+import { useState, useTransition, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Search, X, CheckSquare, Square } from "lucide-react";
+import { Search, X, CheckSquare, Square, Paperclip, Upload } from "lucide-react";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { toast } from "sonner";
 import { FormField, FormActions, inputClass } from "@/components/shared";
 import { createTasksSchema } from "@/lib/validators/tasks";
-import { createTasks } from "@/server/actions/tasks";
+import { createTasks, uploadTaskFile } from "@/server/actions/tasks";
 import { TASK_PRIORITY, TASK_PRIORITY_LABELS } from "@/db/schema/tasks";
 import type { AssignableUser } from "@/server/actions/tasks";
 import type { Resolver } from "react-hook-form";
@@ -26,12 +27,19 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const minDateTime = useMemo(() => {
+    const now = new Date();
+    now.setSeconds(0, 0);
+    return now.toISOString().slice(0, 16);
+  }, []);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(createTasksSchema) as Resolver<FormValues>,
     defaultValues: {
       title:         "",
-      description:   "",
       dueDate:       "",
       priority:      "normal",
       assigneeIds:   [],
@@ -77,10 +85,39 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
     setValue("assigneeIds", [], { shouldValidate: true });
   }
 
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Файлын хэмжээ 5MB-аас хэтрэхгүй байх ёстой");
+      return;
+    }
+    setAttachedFile(file);
+  }
+
+  function removeFile() {
+    setAttachedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
   function onSubmit(data: FormValues) {
     setServerError(null);
     startTransition(async () => {
-      const result = await createTasks(data);
+      let attachmentUrl = "";
+
+      if (attachedFile) {
+        const fd = new FormData();
+        fd.append("file", attachedFile);
+        const uploadResult = await uploadTaskFile(fd);
+        if (!uploadResult.ok) {
+          setServerError(uploadResult.error);
+          return;
+        }
+        attachmentUrl = uploadResult.data.url;
+      }
+
+      const result = await createTasks({ ...data, attachmentUrl });
       if (!result.ok) {
         if (result.fieldErrors) {
           for (const [field, msg] of Object.entries(result.fieldErrors)) {
@@ -117,22 +154,13 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
         </div>
       )}
 
-      {/* Гарчиг */}
-      <FormField name="title" label="Гарчиг" required>
-        <input
-          {...register("title")}
-          className={inputClass}
-          placeholder="Даалгаврын гарчиг"
-        />
-      </FormField>
-
-      {/* Тайлбар */}
-      <FormField name="description" label="Тайлбар">
+      {/* Даалгавар */}
+      <FormField name="title" label="Даалгавар" required>
         <textarea
-          {...register("description")}
-          rows={3}
+          {...register("title")}
+          rows={4}
           className={inputClass}
-          placeholder="Даалгаврын дэлгэрэнгүй тайлбар (заавал биш)"
+          placeholder="Даалгаврын агуулгыг бичнэ үү..."
         />
       </FormField>
 
@@ -141,6 +169,7 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
         <FormField name="dueDate" label="Хугацаа">
           <input
             type="datetime-local"
+            min={minDateTime}
             {...register("dueDate")}
             className={inputClass}
           />
@@ -161,15 +190,39 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
         </FormField>
       </div>
 
-      {/* Хавсралт URL */}
-      <FormField name="attachmentUrl" label="Хавсралтын холбоос">
+      {/* Хавсралт файл */}
+      <div className="space-y-2">
+        <label className="text-sm font-medium text-foreground">Хавсралт файл</label>
+        {attachedFile ? (
+          <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
+            <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
+            <span className="flex-1 truncate text-sm text-foreground">{attachedFile.name}</span>
+            <button
+              type="button"
+              onClick={removeFile}
+              className="text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground hover:bg-muted/40 transition-colors"
+          >
+            <Upload className="h-4 w-4" />
+            PDF, зураг, Word, Excel — 5MB хүртэл
+          </button>
+        )}
         <input
-          {...register("attachmentUrl")}
-          className={inputClass}
-          placeholder="https://..."
-          type="url"
+          ref={fileInputRef}
+          type="file"
+          className="hidden"
+          accept="application/pdf,image/jpeg,image/png,image/webp,.docx,.xlsx"
+          onChange={handleFileChange}
         />
-      </FormField>
+      </div>
 
       {/* Авагчид */}
       <div className="space-y-2">

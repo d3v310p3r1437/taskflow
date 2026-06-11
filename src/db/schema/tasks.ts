@@ -1,4 +1,5 @@
 import { pgTable, uuid, varchar, text, timestamp, integer } from "drizzle-orm/pg-core";
+// title is text (not varchar) — stores the full task body typed in one textarea
 import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
 
@@ -32,7 +33,7 @@ export const tasks = pgTable("tasks", {
   id:             uuid("id").primaryKey().defaultRandom(),
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
   batchId:        uuid("batch_id").notNull(),
-  title:          varchar("title", { length: 500 }).notNull(),
+  title:          text("title").notNull(),
   description:    text("description"),
   dueDate:        timestamp("due_date", { withTimezone: true }),
   priority:       varchar("priority", { length: 20 }).notNull().default("normal"),

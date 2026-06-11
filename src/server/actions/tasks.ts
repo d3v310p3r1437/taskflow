@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
 import { eq, and, inArray, desc } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   tasks,
@@ -20,6 +21,7 @@ import {
   getSessionOrgId,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
+import { storage } from "@/lib/storage";
 import { createTasksSchema } from "@/lib/validators/tasks";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -149,30 +151,23 @@ export type MyTask = {
 export async function getMyTasks(): Promise<MyTask[]> {
   const session = await requireSession();
 
-  const assigner = db.$with("assigner").as(
-    db.select({ id: users.id, lastName: users.lastName, firstName: users.firstName }).from(users)
-  );
+  const assigner = alias(users, "assigner");
 
   const rows = await db
     .select({
-      id:               tasks.id,
-      title:            tasks.title,
-      description:      tasks.description,
-      dueDate:          tasks.dueDate,
-      priority:         tasks.priority,
-      status:           tasks.status,
+      id:                tasks.id,
+      title:             tasks.title,
+      description:       tasks.description,
+      dueDate:           tasks.dueDate,
+      priority:          tasks.priority,
+      status:            tasks.status,
       assignerLastName:  assigner.lastName,
       assignerFirstName: assigner.firstName,
-      createdAt:        tasks.createdAt,
+      createdAt:         tasks.createdAt,
     })
     .from(tasks)
     .innerJoin(assigner, eq(assigner.id, tasks.assignedBy))
-    .where(
-      and(
-        eq(tasks.assignedTo, session.user.id),
-        // Exclude cancelled so as not to clutter the list — still visible from detail
-      )
-    )
+    .where(eq(tasks.assignedTo, session.user.id))
     .orderBy(desc(tasks.createdAt));
 
   return rows as MyTask[];
@@ -199,9 +194,7 @@ export type AssignedBatch = {
 export async function getAssignedByMe(): Promise<AssignedBatch[]> {
   const session = await requireSession();
 
-  const assignee = db.$with("assignee").as(
-    db.select({ id: users.id, lastName: users.lastName, firstName: users.firstName }).from(users)
-  );
+  const assignee = alias(users, "assignee");
 
   const rows = await db
     .select({
@@ -322,9 +315,7 @@ export async function getTaskById(
   ]);
 
   // Fetch timeline
-  const actor = db.$with("actor").as(
-    db.select({ id: users.id, lastName: users.lastName, firstName: users.firstName }).from(users)
-  );
+  const actor = alias(users, "actor");
   const actionRows = await db
     .select({
       id:             taskActions.id,
@@ -352,6 +343,37 @@ export async function getTaskById(
   };
 }
 
+// ── File upload ──────────────────────────────────────────────
+
+const TASK_ALLOWED_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+];
+
+export async function uploadTaskFile(
+  formData: FormData
+): Promise<ActionResult<{ url: string }>> {
+  try {
+    await requirePermission("tasks:assign");
+
+    const file = formData.get("file") as File | null;
+    if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна" };
+    if (file.size > 5 * 1024 * 1024) return { ok: false, error: "Файлын хэмжээ 5MB-аас хэтрэхгүй байх ёстой" };
+    if (!TASK_ALLOWED_TYPES.includes(file.type)) {
+      return { ok: false, error: "PDF, зураг (JPG/PNG/WebP), Word болон Excel файл зөвшөөрнө" };
+    }
+
+    const { url } = await storage.uploadFile(file, "tasks");
+    return { ok: true, data: { url } };
+  } catch {
+    return { ok: false, error: "Файл хуулахад алдаа гарлаа" };
+  }
+}
+
 // ── Mutations ────────────────────────────────────────────────
 
 export async function createTasks(
@@ -365,7 +387,7 @@ export async function createTasks(
     return { ok: false, error: "Оролтын утга буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
   }
 
-  const { title, description, dueDate, priority, assigneeIds, attachmentUrl } = parsed.data;
+  const { title, dueDate, priority, assigneeIds, attachmentUrl } = parsed.data;
 
   // Verify all assignees belong to org and are active
   const validAssignees = await db
@@ -411,7 +433,6 @@ export async function createTasks(
       organizationId: orgId,
       batchId,
       title,
-      description: description || null,
       dueDate:     parsedDue,
       priority,
       status:      "new" as const,
