@@ -59,7 +59,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
   const color    = getUserColor(employee.id);
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6">
       {/* Back + actions */}
       <div className="flex items-center justify-between">
         <Link
