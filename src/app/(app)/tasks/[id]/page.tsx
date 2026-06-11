@@ -103,7 +103,11 @@ export default async function TaskDetailPage({
       <PageHeader
         title={task.title}
         breadcrumbs={[
-          { label: "Миний даалгавар", href: "/tasks/my" },
+          currentUserId === task.assignedTo
+            ? { label: "Миний даалгавар", href: "/tasks/my" }
+            : currentUserId === task.assignedBy
+            ? { label: "Өгсөн даалгавар", href: "/tasks/assigned" }
+            : { label: "Нэгжийн даалгавар", href: "/tasks/unit" },
           { label: task.title },
         ]}
       />
