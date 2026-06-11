@@ -191,6 +191,8 @@ export type BatchTask = {
   assigneeFirstName: string;
   unitName: string | null;
   status: TaskStatus;
+  starRating: number | null;
+  closedAt: Date | null;
 };
 
 export type AssignedBatch = {
@@ -216,6 +218,8 @@ export async function getAssignedByMe(): Promise<AssignedBatch[]> {
       dueDate:           tasks.dueDate,
       createdAt:         tasks.createdAt,
       status:            tasks.status,
+      starRating:        tasks.starRating,
+      closedAt:          tasks.closedAt,
       assigneeId:        tasks.assignedTo,
       assigneeLastName:  assignee.lastName,
       assigneeFirstName: assignee.firstName,
@@ -247,10 +251,78 @@ export async function getAssignedByMe(): Promise<AssignedBatch[]> {
       assigneeFirstName: row.assigneeFirstName,
       unitName:          row.unitName ?? null,
       status:            row.status as TaskStatus,
+      starRating:        row.starRating ?? null,
+      closedAt:          row.closedAt ?? null,
     });
   }
 
   return [...batchMap.values()];
+}
+
+export type UnitTask = {
+  id: string;
+  title: string;
+  priority: TaskPriority;
+  status: TaskStatus;
+  dueDate: Date | null;
+  starRating: number | null;
+  closedAt: Date | null;
+  orgUnitId: string | null;
+  unitName: string | null;
+  assignerLastName: string;
+  assignerFirstName: string;
+  assigneeId: string;
+  assigneeLastName: string;
+  assigneeFirstName: string;
+  createdAt: Date;
+};
+
+export type GetUnitTasksResult = { tasks: UnitTask[]; isWide: boolean };
+
+export async function getUnitTasks(): Promise<GetUnitTasksResult> {
+  const session = await requirePermission("tasks:assign");
+  const orgId = await getSessionOrgId();
+
+  const scope = await resolveAssignerScope(session.user.id, orgId);
+  if (scope.type === "none") return { tasks: [], isWide: false };
+
+  const assigner = alias(users, "assigner");
+  const assignee = alias(users, "assignee");
+
+  const condition =
+    scope.type === "wide"
+      ? eq(tasks.organizationId, orgId)
+      : and(
+          eq(tasks.organizationId, orgId),
+          inArray(tasks.orgUnitId, scope.unitIds)
+        );
+
+  const rows = await db
+    .select({
+      id:                tasks.id,
+      title:             tasks.title,
+      priority:          tasks.priority,
+      status:            tasks.status,
+      dueDate:           tasks.dueDate,
+      starRating:        tasks.starRating,
+      closedAt:          tasks.closedAt,
+      orgUnitId:         tasks.orgUnitId,
+      unitName:          orgUnits.name,
+      assignerLastName:  assigner.lastName,
+      assignerFirstName: assigner.firstName,
+      assigneeId:        tasks.assignedTo,
+      assigneeLastName:  assignee.lastName,
+      assigneeFirstName: assignee.firstName,
+      createdAt:         tasks.createdAt,
+    })
+    .from(tasks)
+    .innerJoin(assigner, eq(assigner.id, tasks.assignedBy))
+    .innerJoin(assignee, eq(assignee.id, tasks.assignedTo))
+    .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
+    .where(condition as ReturnType<typeof and>)
+    .orderBy(desc(tasks.createdAt));
+
+  return { tasks: rows as UnitTask[], isWide: scope.type === "wide" };
 }
 
 export type TaskDetail = {
@@ -474,7 +546,7 @@ export async function createTasks(
         actorId:  session.user.id,
         type:     "task_assigned",
         title:    "Шинэ даалгавар",
-        body:     `"${title}" гэсэн даалгавар танд өгөгдлөө.`,
+        body:     (actor) => `[${actor}] танд "${title}" даалгавар өглөө.`,
         link:     `/tasks/${t.id}`,
       });
     }
@@ -529,6 +601,7 @@ export async function startTask(taskId: string): Promise<ActionResult<void>> {
 
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks/my");
+  revalidatePath("/tasks/unit");
   return { ok: true, data: undefined };
 }
 
@@ -571,7 +644,7 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
       actorId:  session.user.id,
       type:     "task_submitted",
       title:    "Биелэлт илгээгдлээ",
-      body:     `"${task.title}" даалгаварт биелэлт илгээгдлээ.`,
+      body:     (actor) => `[${actor}] "${task.title}" даалгаварт биелэлт илгээлээ.`,
       link:     `/tasks/${taskId}`,
     });
   });
@@ -579,6 +652,7 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks/my");
   revalidatePath("/tasks/assigned");
+  revalidatePath("/tasks/unit");
   return { ok: true, data: undefined };
 }
 
@@ -611,7 +685,7 @@ export async function returnTask(input: unknown): Promise<ActionResult<void>> {
       actorId:  session.user.id,
       type:     "task_returned",
       title:    "Даалгавар буцаагдлаа",
-      body:     `"${task.title}" даалгавар буцаагдлаа.`,
+      body:     (actor) => `[${actor}] таны биелэлтийг буцааж "${task.title}" даалгаварыг засахыг хүслээ.`,
       link:     `/tasks/${taskId}`,
     });
   });
@@ -619,6 +693,7 @@ export async function returnTask(input: unknown): Promise<ActionResult<void>> {
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks/my");
   revalidatePath("/tasks/assigned");
+  revalidatePath("/tasks/unit");
   return { ok: true, data: undefined };
 }
 
@@ -662,7 +737,7 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
       actorId:  session.user.id,
       type:     "task_closed",
       title:    "Даалгавар хаагдлаа",
-      body:     `"${task.title}" даалгавар ${"★".repeat(starRating)} үнэлгээтэйгээр хаагдлаа.`,
+      body:     (actor) => `[${actor}] таны "${task.title}" даалгаврыг ${"★".repeat(starRating)} одоор үнэлж хааллаа.`,
       link:     `/tasks/${taskId}`,
     });
   });
@@ -670,6 +745,7 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks/my");
   revalidatePath("/tasks/assigned");
+  revalidatePath("/tasks/unit");
   return { ok: true, data: undefined };
 }
 
@@ -704,7 +780,7 @@ export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
       actorId:  session.user.id,
       type:     "task_cancelled",
       title:    "Даалгавар цуцлагдлаа",
-      body:     `"${task.title}" даалгавар цуцлагдлаа.`,
+      body:     (actor) => `[${actor}] "${task.title}" даалгаврыг цуцалсан байна.`,
       link:     `/tasks/${taskId}`,
     });
   });
@@ -712,6 +788,7 @@ export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks/my");
   revalidatePath("/tasks/assigned");
+  revalidatePath("/tasks/unit");
   return { ok: true, data: undefined };
 }
 
@@ -874,7 +951,7 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
     actorId:  session.user.id,
     type:     "task_extension_requested",
     title:    "Хугацаа сунгалтын хүсэлт",
-    body:     `"${task.title}" даалгаварт хугацаа сунгах хүсэлт ирлээ.`,
+    body:     (actor) => `[${actor}] "${task.title}" даалгаварт хугацаа сунгах хүсэлт илгээлээ.`,
     link:     `/tasks/${taskId}`,
   });
 
@@ -940,7 +1017,7 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
         actorId:  session.user.id,
         type:     "task_extension_approved",
         title:    "Хугацаа сунгалт зөвшөөрөгдлөө",
-        body:     `"${task.title}" даалгаврын хугацаа сунгах хүсэлт зөвшөөрөгдлөө.`,
+        body:     (actor) => `[${actor}] "${task.title}" даалгаврын хугацаа сунгах хүсэлтийг зөвшөөрлөө.`,
         link:     `/tasks/${req.taskId}`,
       });
     });
@@ -955,7 +1032,7 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
         actorId:  session.user.id,
         type:     "task_extension_rejected",
         title:    "Хугацаа сунгалт татгалзагдлаа",
-        body:     `"${task.title}" даалгаврын хугацаа сунгах хүсэлт татгалзагдлаа.`,
+        body:     (actor) => `[${actor}] "${task.title}" даалгаврын хугацаа сунгах хүсэлтийг татгалзлаа.`,
         link:     `/tasks/${req.taskId}`,
       });
     });

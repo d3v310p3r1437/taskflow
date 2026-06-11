@@ -2,9 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, User } from "lucide-react";
-import { StatusBadge } from "@/components/shared";
-import { EmptyState } from "@/components/shared";
+import { CalendarClock, User, Search } from "lucide-react";
+import { StatusBadge, EmptyState } from "@/components/shared";
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
@@ -73,14 +72,14 @@ function sortActive(tasks: MyTask[]): MyTask[] {
 }
 
 const ACTIVE_STATUSES: TaskStatus[] = ["new", "in_progress", "returned"];
-
 type TabId = "active" | "submitted" | "closed" | "cancelled";
+type PriorityFilter = "all" | TaskPriority;
 
 const TABS: { id: TabId; label: string }[] = [
-  { id: "active",    label: "Идэвхтэй"    },
-  { id: "submitted", label: "Илгээсэн"    },
-  { id: "closed",    label: "Хаагдсан"    },
-  { id: "cancelled", label: "Цуцлагдсан"  },
+  { id: "active",    label: "Идэвхтэй"   },
+  { id: "submitted", label: "Илгээсэн"   },
+  { id: "closed",    label: "Хаагдсан"   },
+  { id: "cancelled", label: "Цуцлагдсан" },
 ];
 
 function TaskCard({ task }: { task: MyTask }) {
@@ -144,9 +143,24 @@ export function MyTasksTabs({ tasks, defaultTab = "active" }: Props) {
     cancelled: tasks.filter((t) => t.status === "cancelled"),
   }), [tasks]);
 
-  const [activeTab, setActiveTab] = useState<TabId>(defaultTab);
+  const [activeTab, setActiveTab]     = useState<TabId>(defaultTab);
+  const [search, setSearch]           = useState("");
+  const [priority, setPriority]       = useState<PriorityFilter>("all");
+  const [overdueOnly, setOverdueOnly] = useState(false);
 
-  const currentTasks = grouped[activeTab];
+  const currentTasks = useMemo(() => {
+    const now = Date.now();
+    const q = search.trim().toLowerCase();
+    return grouped[activeTab].filter((t) => {
+      if (q && !t.title.toLowerCase().includes(q)) return false;
+      if (priority !== "all" && t.priority !== priority) return false;
+      if (overdueOnly && activeTab === "active") {
+        const ms = t.dueDate ? new Date(t.dueDate).getTime() : null;
+        if (ms === null || ms >= now) return false;
+      }
+      return true;
+    });
+  }, [grouped, activeTab, search, priority, overdueOnly]);
 
   return (
     <div className="space-y-4">
@@ -163,7 +177,7 @@ export function MyTasksTabs({ tasks, defaultTab = "active" }: Props) {
                 "flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px",
                 isActive
                   ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
               {tab.label}
@@ -177,7 +191,7 @@ export function MyTasksTabs({ tasks, defaultTab = "active" }: Props) {
                         return ms !== null && ms < Date.now();
                       })
                     ? "bg-destructive/10 text-destructive"
-                    : "bg-muted text-muted-foreground"
+                    : "bg-muted text-muted-foreground",
                 )}>
                   {count}
                 </span>
@@ -187,11 +201,50 @@ export function MyTasksTabs({ tasks, defaultTab = "active" }: Props) {
         })}
       </div>
 
-      {/* Tab content */}
+      {/* Filter bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Хайх..."
+            className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          />
+        </div>
+        <select
+          value={priority}
+          onChange={(e) => setPriority(e.target.value as PriorityFilter)}
+          className="h-8 rounded-md border border-border bg-background px-2.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+        >
+          <option value="all">Бүх зэрэг</option>
+          {(["normal", "urgent", "very_urgent"] as TaskPriority[]).map((p) => (
+            <option key={p} value={p}>{TASK_PRIORITY_LABELS[p]}</option>
+          ))}
+        </select>
+        {activeTab === "active" && (
+          <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={overdueOnly}
+              onChange={(e) => setOverdueOnly(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-border accent-primary"
+            />
+            Зөвхөн хэтэрсэн
+          </label>
+        )}
+      </div>
+
+      {/* Content */}
       {currentTasks.length === 0 ? (
         <EmptyState
           title="Даалгавар байхгүй"
-          description={`${TABS.find((t) => t.id === activeTab)?.label} даалгавар байхгүй байна.`}
+          description={
+            search || priority !== "all" || overdueOnly
+              ? "Шүүлтэнд тохирох даалгавар байхгүй байна."
+              : `${TABS.find((t) => t.id === activeTab)?.label} даалгавар байхгүй байна.`
+          }
         />
       ) : (
         <div className="grid gap-3">

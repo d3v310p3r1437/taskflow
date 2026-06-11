@@ -1,5 +1,6 @@
 import { db } from "@/db";
-import { notifications } from "@/db/schema";
+import { notifications, users } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 export interface NotifyParams {
   organizationId: string;
@@ -8,7 +9,8 @@ export interface NotifyParams {
   actorId: string;
   type: string;
   title: string;
-  body: string;
+  /** Static string (system notifications) or a function receiving the actor's display name. */
+  body: string | ((actorLabel: string) => string);
   link?: string;
 }
 
@@ -16,12 +18,27 @@ export interface NotifyParams {
 export async function notify(params: NotifyParams): Promise<void> {
   if (params.userId === params.actorId) return;
   try {
+    let bodyText: string;
+    if (typeof params.body === "function") {
+      const [actor] = await db
+        .select({ lastName: users.lastName, firstName: users.firstName })
+        .from(users)
+        .where(eq(users.id, params.actorId))
+        .limit(1);
+      const actorLabel = actor?.firstName
+        ? `${actor.lastName.charAt(0)}.${actor.firstName}`
+        : "Хэрэглэгч";
+      bodyText = params.body(actorLabel);
+    } else {
+      bodyText = params.body;
+    }
+
     await db.insert(notifications).values({
       organizationId: params.organizationId,
       userId:         params.userId,
       type:           params.type,
       title:          params.title,
-      body:           params.body,
+      body:           bodyText,
       link:           params.link ?? null,
     });
   } catch {

@@ -68,11 +68,13 @@ function StarDisplay({ rating }: { rating: number }) {
 
 export default async function TaskDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string }>;
 }) {
   const session = await requireSession();
-  const { id } = await params;
+  const [{ id }, { from }] = await Promise.all([params, searchParams]);
   const [task, extensionRequest] = await Promise.all([
     getTaskById(id),
     getLatestExtensionRequest(id),
@@ -103,7 +105,9 @@ export default async function TaskDetailPage({
       <PageHeader
         title={task.title}
         breadcrumbs={[
-          currentUserId === task.assignedTo
+          from === "unit"
+            ? { label: "Нэгжийн даалгавар", href: "/tasks/unit" }
+            : currentUserId === task.assignedTo
             ? { label: "Миний даалгавар", href: "/tasks/my" }
             : currentUserId === task.assignedBy
             ? { label: "Өгсөн даалгавар", href: "/tasks/assigned" }

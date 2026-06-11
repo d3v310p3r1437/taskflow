@@ -167,7 +167,7 @@ export async function requestProfileChange(
       actorId:        userId,
       type:           "change_request_submitted",
       title:          "Мэдээлэл засах хүсэлт ирлээ",
-      body:           "Ажилтан өөрийн холбоо/хаяг мэдээллийг өөрчлөх хүсэлт илгээлээ.",
+      body:           (actor) => `[${actor}] холбоо/хаяг мэдээллийг өөрчлөх хүсэлт илгээлээ.`,
       link:           "/hr/change-requests",
     });
   }
@@ -312,7 +312,7 @@ export async function requestEntityChange(
       actorId:        userId,
       type:           "change_request_submitted",
       title:          "Мэдээлэл засах хүсэлт ирлээ",
-      body:           `Ажилтан "${entityLabel}" мэдээллийг өөрчлөх хүсэлт илгээлээ.`,
+      body:           (actor) => `[${actor}] "${entityLabel}" мэдээллийг өөрчлөх хүсэлт илгээлээ.`,
       link:           "/hr/change-requests",
     });
   }
@@ -623,7 +623,7 @@ export async function approveChangeRequest(
       actorId:        session.user.id,
       type:           "change_request_approved",
       title:          "Таны өөрчлөлт батлагдлаа",
-      body:           `"${entityLabel}" мэдээлэл өөрчлөх таны хүсэлт батлагдлаа.`,
+      body:           (actor) => `[${actor}] таны "${entityLabel}" мэдээлэл өөрчлөх хүсэлтийг баталлаа.`,
       link:           "/my-profile",
     });
   }
@@ -679,7 +679,7 @@ export async function rejectChangeRequest(
       actorId:        session.user.id,
       type:           "change_request_rejected",
       title:          "Таны өөрчлөлт татгалзагдлаа",
-      body:           `"${entityLabel}" мэдээлэл өөрчлөх таны хүсэлт татгалзагдлаа. Шалтгаан: ${note.trim()}`,
+      body:           (actor) => `[${actor}] таны "${entityLabel}" мэдээлэл өөрчлөх хүсэлтийг татгалзлаа. Шалтгаан: ${note.trim()}`,
       link:           "/my-profile",
     });
   }

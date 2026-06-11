@@ -1,13 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/shared";
 import { BatchList } from "./BatchList";
 import type { AssignedBatch } from "@/server/actions/tasks";
-import type { TaskStatus } from "@/db/schema/tasks";
+import { TASK_PRIORITY_LABELS, type TaskPriority, type TaskStatus } from "@/db/schema/tasks";
 
 type TabId = "active" | "review" | "closed";
+type PriorityFilter = "all" | TaskPriority;
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "active", label: "Идэвхтэй"  },
@@ -42,12 +44,35 @@ function sortByDue(batches: AssignedBatch[]): AssignedBatch[] {
   });
 }
 
+function applyFilters(
+  batches: AssignedBatch[],
+  search: string,
+  priority: PriorityFilter,
+  overdueOnly: boolean,
+): AssignedBatch[] {
+  const now = Date.now();
+  const q = search.trim().toLowerCase();
+  return batches.filter((b) => {
+    if (q && !b.title.toLowerCase().includes(q)) return false;
+    if (priority !== "all" && b.priority !== priority) return false;
+    if (overdueOnly) {
+      const dueMs = b.dueDate ? new Date(b.dueDate).getTime() : null;
+      const hasActive = b.tasks.some((t) => ACTIVE_STATUSES.includes(t.status as TaskStatus));
+      if (!hasActive || dueMs === null || dueMs >= now) return false;
+    }
+    return true;
+  });
+}
+
 interface Props {
   batches: AssignedBatch[];
 }
 
 export function AssignedTasksTabs({ batches }: Props) {
   const [activeTab, setActiveTab] = useState<TabId>("active");
+  const [search, setSearch]         = useState("");
+  const [priority, setPriority]     = useState<PriorityFilter>("all");
+  const [overdueOnly, setOverdueOnly] = useState(false);
 
   const grouped = useMemo(() => {
     const active: AssignedBatch[] = [];
@@ -59,20 +84,15 @@ export function AssignedTasksTabs({ batches }: Props) {
       else if (tab === "review") review.push(b);
       else closed.push(b);
     }
-    return {
-      active: sortByDue(active),
-      review,
-      closed,
-    };
+    return { active: sortByDue(active), review, closed };
   }, [batches]);
 
-  // Count badge for review = total submitted tasks (across all review batches)
   const reviewTaskCount = useMemo(
     () => grouped.review.reduce(
       (sum, b) => sum + b.tasks.filter((t) => t.status === "submitted").length,
-      0
+      0,
     ),
-    [grouped.review]
+    [grouped.review],
   );
 
   const tabCount: Record<TabId, number> = {
@@ -81,7 +101,10 @@ export function AssignedTasksTabs({ batches }: Props) {
     closed: grouped.closed.length,
   };
 
-  const currentBatches = grouped[activeTab];
+  const filtered = useMemo(
+    () => applyFilters(grouped[activeTab], search, priority, overdueOnly && activeTab === "active"),
+    [grouped, activeTab, search, priority, overdueOnly],
+  );
 
   return (
     <div className="space-y-4">
@@ -98,7 +121,7 @@ export function AssignedTasksTabs({ batches }: Props) {
                 "flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px",
                 isActive
                   ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
               {tab.label}
@@ -109,7 +132,7 @@ export function AssignedTasksTabs({ batches }: Props) {
                     ? "bg-primary/10 text-primary"
                     : tab.id === "review"
                     ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
-                    : "bg-muted text-muted-foreground"
+                    : "bg-muted text-muted-foreground",
                 )}>
                   {count}
                 </span>
@@ -119,14 +142,53 @@ export function AssignedTasksTabs({ batches }: Props) {
         })}
       </div>
 
-      {/* Tab content */}
-      {currentBatches.length === 0 ? (
+      {/* Filter bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Хайх..."
+            className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          />
+        </div>
+        <select
+          value={priority}
+          onChange={(e) => setPriority(e.target.value as PriorityFilter)}
+          className="h-8 rounded-md border border-border bg-background px-2.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+        >
+          <option value="all">Бүх зэрэг</option>
+          {(["normal", "urgent", "very_urgent"] as TaskPriority[]).map((p) => (
+            <option key={p} value={p}>{TASK_PRIORITY_LABELS[p]}</option>
+          ))}
+        </select>
+        {activeTab === "active" && (
+          <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={overdueOnly}
+              onChange={(e) => setOverdueOnly(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-border accent-primary"
+            />
+            Зөвхөн хэтэрсэн
+          </label>
+        )}
+      </div>
+
+      {/* Content */}
+      {filtered.length === 0 ? (
         <EmptyState
           title="Даалгавар байхгүй"
-          description={`${TABS.find((t) => t.id === activeTab)?.label} даалгавар байхгүй байна.`}
+          description={
+            search || priority !== "all" || overdueOnly
+              ? "Шүүлтэнд тохирох батч байхгүй байна."
+              : `${TABS.find((t) => t.id === activeTab)?.label} даалгавар байхгүй байна.`
+          }
         />
       ) : (
-        <BatchList batches={currentBatches} />
+        <BatchList batches={filtered} />
       )}
     </div>
   );

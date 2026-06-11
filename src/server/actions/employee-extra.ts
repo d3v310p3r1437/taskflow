@@ -122,7 +122,7 @@ export async function upsertFamily(
   }
 
   revalidate(profileId);
-  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны гэр бүлийн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны гэр бүлийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -139,7 +139,7 @@ export async function deleteFamily(
     .delete(employeeFamily)
     .where(and(eq(employeeFamily.id, id), eq(employeeFamily.employeeId, profileId)));
   revalidate(profileId);
-  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны гэр бүлийн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны гэр бүлийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -194,7 +194,7 @@ export async function upsertMilitary(
   }
 
   revalidate(profileId);
-  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны цэргийн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны цэргийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -246,7 +246,7 @@ export async function upsertAward(
   }
 
   revalidate(profileId);
-  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны шагналын мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны шагналын мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -263,7 +263,7 @@ export async function deleteAward(
     .delete(employeeAwards)
     .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId)));
   revalidate(profileId);
-  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны шагналын мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны шагналын мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -316,7 +316,7 @@ export async function upsertLegalRecord(
   }
 
   revalidate(profileId);
-  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны хууль эрх зүйн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хууль эрх зүйн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -333,7 +333,7 @@ export async function deleteLegalRecord(
     .delete(employeeLegalRecords)
     .where(and(eq(employeeLegalRecords.id, id), eq(employeeLegalRecords.employeeId, profileId)));
   revalidate(profileId);
-  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны хууль эрх зүйн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хууль эрх зүйн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -385,7 +385,7 @@ export async function upsertWork(
   }
 
   revalidate(profileId);
-  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны бүтээлийн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны бүтээлийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
 
@@ -402,6 +402,6 @@ export async function deleteWork(
     .delete(employeeWorks)
     .where(and(eq(employeeWorks.id, id), eq(employeeWorks.employeeId, profileId)));
   revalidate(profileId);
-  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны бүтээлийн мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны бүтээлийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }

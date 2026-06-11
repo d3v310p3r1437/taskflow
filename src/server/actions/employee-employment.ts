@@ -216,7 +216,7 @@ export async function upsertEmploymentHistory(
           eq(employmentHistory.employeeId, employeeProfileId),
         ));
       revalidatePath(`/hr/${profile.userId}`);
-      if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны ажлын туршлагын мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+      if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны ажлын туршлагын мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
       return { ok: true, data: { id } };
     }
 
@@ -242,7 +242,7 @@ export async function upsertEmploymentHistory(
       .returning({ id: employmentHistory.id });
 
     revalidatePath(`/hr/${profile.userId}`);
-    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны ажлын туршлагын мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны ажлын туршлагын мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
     return { ok: true, data: { id: inserted.id } };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -266,7 +266,7 @@ export async function deleteEmploymentHistory(
         eq(employmentHistory.employeeId, employeeProfileId),
       ));
     revalidatePath(`/hr/${profile.userId}`);
-    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны ажлын туршлагын мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны ажлын туршлагын мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -383,7 +383,7 @@ export async function upsertAppointment(
       }
 
       revalidatePath(`/hr/${profile.userId}`);
-      if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+      if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
       return { ok: true, data: { id } };
     }
 
@@ -415,7 +415,7 @@ export async function upsertAppointment(
     }
 
     revalidatePath(`/hr/${profile.userId}`);
-    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
     return { ok: true, data: { id: inserted.id } };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -454,7 +454,7 @@ export async function deleteAppointment(
     }
 
     revalidatePath(`/hr/${profile.userId}`);
-    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -535,7 +535,7 @@ export async function dismissAppointment(
     });
 
     revalidatePath(`/hr/${profile.userId}`);
-    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -634,7 +634,7 @@ export async function transferAppointment(
     });
 
     revalidatePath(`/hr/${profile.userId}`);
-    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -731,7 +731,7 @@ export async function changePositionAppointment(
     });
 
     revalidatePath(`/hr/${profile.userId}`);
-    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны томилгооны мэдээлэл шинэчлэгдлээ", link: `/hr/${profile.userId}` });
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };

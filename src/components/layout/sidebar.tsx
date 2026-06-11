@@ -18,6 +18,7 @@ import {
   ClipboardList,
   CheckSquare,
   ListTodo,
+  ClipboardCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -61,8 +62,9 @@ const navGroups: NavGroup[] = [
   {
     label: "ДААЛГАВАР",
     items: [
-      { href: "/tasks/my",       label: "Миний даалгавар", icon: CheckSquare },
-      { href: "/tasks/assigned", label: "Өгсөн даалгавар", icon: ListTodo,   permission: "tasks:assign" },
+      { href: "/tasks/my",       label: "Миний даалгавар",   icon: CheckSquare },
+      { href: "/tasks/assigned", label: "Өгсөн даалгавар",  icon: ListTodo,       permission: "tasks:assign" },
+      { href: "/tasks/unit",     label: "Нэгжийн даалгавар", icon: ClipboardCheck, permission: "tasks:assign" },
     ],
   },
 ];
