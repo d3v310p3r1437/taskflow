@@ -46,10 +46,10 @@ const SCORE_LABELS: Record<number, string> = {
 
 const SCORE_COLORS = [
   "",
-  "bg-[hsl(0_72%_50%)]",
-  "bg-[hsl(38_95%_44%)]",
-  "bg-[hsl(142_72%_40%)]",
-  "bg-[hsl(214_80%_50%)]",
+  "bg-red-500",
+  "bg-amber-500",
+  "bg-green-600",
+  "bg-blue-500",
 ];
 
 function ScoreBar({ score }: { score: number | null }) {

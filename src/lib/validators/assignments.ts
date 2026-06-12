@@ -8,4 +8,4 @@ export const addAssignmentSchema = z.object({
   isManager:  z.boolean().default(false),
 });
 
-export type AddAssignmentInput = z.infer<typeof addAssignmentSchema>;
+export type AddAssignmentInput = z.output<typeof addAssignmentSchema>;

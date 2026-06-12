@@ -19,7 +19,8 @@ import {
 } from "@/db/schema";
 import { requireSession, requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
-import { contactAddressSchema } from "@/lib/validators/employee-change-requests";
+import { contactAddressSchema, getEntityPayloadSchema } from "@/lib/validators/employee-change-requests";
+import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
 // ── Types ──────────────────────────────────────────────────────
@@ -120,7 +121,13 @@ export async function requestProfileChange(
   if (!profile) return { ok: false, error: "Таны ажилтны бүртгэл олдсонгүй." };
 
   const parsed = contactAddressSchema.safeParse(data);
-  if (!parsed.success) return { ok: false, error: "Оруулсан мэдээлэл буруу байна." };
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "Оруулсан мэдээлэл буруу байна.",
+      fieldErrors: zodFieldErrors(parsed.error.issues),
+    };
+  }
 
   const p = parsed.data;
   const payload: Record<string, string | null> = {
@@ -197,6 +204,20 @@ export async function requestEntityChange(
 
   const profile = await getOwnProfile(userId);
   if (!profile) return { ok: false, error: "Таны ажилтны бүртгэл олдсонгүй." };
+
+  // Validate payload for add/update (delete payload is for audit display only)
+  if (action !== "delete") {
+    const schema = getEntityPayloadSchema(entityType);
+    if (!schema) return { ok: false, error: "Тодорхойгүй entity төрөл." };
+    const parsedPayload = schema.safeParse(payload);
+    if (!parsedPayload.success) {
+      return {
+        ok: false,
+        error: "Мэдээлэл буруу байна.",
+        fieldErrors: zodFieldErrors(parsedPayload.error.issues),
+      };
+    }
+  }
 
   // Build oldPayload by fetching the current record
   let oldPayload: Record<string, string | null> = {};

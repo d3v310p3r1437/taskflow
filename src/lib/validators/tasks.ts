@@ -7,16 +7,16 @@ export const createTasksSchema = z
     title:         z.string().min(1, m.required),
     dueDate:       z.string().optional().or(z.literal("")),
     priority:      z.enum(TASK_PRIORITY, { error: m.enum }),
-    assigneeIds:   z.array(z.string().uuid(m.uuid)).min(1, "Хамгийн нэг хүн сонгоно уу."),
+    assigneeIds:   z.array(z.string().uuid(m.uuid)).min(1, m.minItems(1)),
     attachmentUrl: z.string().optional().or(z.literal("")),
   })
   .superRefine((data, ctx) => {
     if (data.dueDate) {
       const d = new Date(data.dueDate);
       if (isNaN(d.getTime())) {
-        ctx.addIssue({ code: "custom", path: ["dueDate"], message: "Огноо буруу форматтай байна" });
+        ctx.addIssue({ code: "custom", path: ["dueDate"], message: m.dateInvalid });
       } else if (d <= new Date()) {
-        ctx.addIssue({ code: "custom", path: ["dueDate"], message: "Өнгөрсөн огноо/цаг зааж болохгүй" });
+        ctx.addIssue({ code: "custom", path: ["dueDate"], message: m.datePast });
       }
     }
   });
@@ -25,18 +25,18 @@ export type CreateTasksInput = z.output<typeof createTasksSchema>;
 
 export const submitTaskSchema = z.object({
   taskId:        z.string().uuid(m.uuid),
-  note:          z.string().min(1, "Биелэлтийн тайлбар заавал шаардлагатай."),
+  note:          z.string().min(1, m.required),
   attachmentUrl: z.string().optional().or(z.literal("")),
 });
 
 export const returnTaskSchema = z.object({
   taskId: z.string().uuid(m.uuid),
-  note:   z.string().min(1, "Буцаалтын тайлбар заавал шаардлагатай."),
+  note:   z.string().min(1, m.required),
 });
 
 export const closeTaskSchema = z.object({
   taskId:     z.string().uuid(m.uuid),
-  starRating: z.coerce.number().int().min(1, "Одны үнэлгээ заавал сонгоно уу.").max(5),
+  starRating: z.coerce.number().int().min(1, m.required).max(5),
   note:       z.string().optional().or(z.literal("")),
 });
 
@@ -58,9 +58,9 @@ export const requestExtensionSchema = z
   .superRefine((data, ctx) => {
     const d = new Date(data.newDueDate);
     if (isNaN(d.getTime())) {
-      ctx.addIssue({ code: "custom", path: ["newDueDate"], message: "Огноо буруу форматтай байна" });
+      ctx.addIssue({ code: "custom", path: ["newDueDate"], message: m.dateInvalid });
     } else if (d <= new Date()) {
-      ctx.addIssue({ code: "custom", path: ["newDueDate"], message: "Шинэ хугацаа өнгөрсөн байж болохгүй" });
+      ctx.addIssue({ code: "custom", path: ["newDueDate"], message: m.datePast });
     }
   });
 

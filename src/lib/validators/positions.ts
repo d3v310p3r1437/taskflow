@@ -8,4 +8,4 @@ export const positionFormSchema = z.object({
   positionType: z.string().optional().or(z.literal("")),
 });
 
-export type PositionFormValues = z.infer<typeof positionFormSchema>;
+export type PositionFormValues = z.output<typeof positionFormSchema>;

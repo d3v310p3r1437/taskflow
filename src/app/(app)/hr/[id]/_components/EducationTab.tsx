@@ -446,7 +446,7 @@ export function EducationTab({ profileId, canWrite, educations, trainings }: Pro
                     )}
                     {edu.diplomaNo && <span>№ {edu.diplomaNo}</span>}
                     {edu.hasScholarship && (
-                      <span className="text-[hsl(32_95%_44%)]">Тэтгэлэгтэй</span>
+                      <span className="text-amber-600 dark:text-amber-400">Тэтгэлэгтэй</span>
                     )}
                   </div>
                   {edu.thesisTopic && (
@@ -510,7 +510,7 @@ export function EducationTab({ profileId, canWrite, educations, trainings }: Pro
                     {tr.duration && <span>{tr.duration}</span>}
                     {tr.certificateNo && <span>Гэрч. № {tr.certificateNo}</span>}
                     {tr.hasScholarship && (
-                      <span className="text-[hsl(32_95%_44%)]">Тэтгэлэгтэй</span>
+                      <span className="text-amber-600 dark:text-amber-400">Тэтгэлэгтэй</span>
                     )}
                   </div>
                   {tr.certificateFileUrl && (

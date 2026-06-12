@@ -17,7 +17,7 @@ const uiSchema = userFormSchema.extend({
   initialPassword: z.string().optional(),
   organizationId: z.string().optional(),
 });
-type UiValues = z.infer<typeof uiSchema>;
+type UiValues = z.output<typeof uiSchema>;
 
 interface OrgOption {
   id: string;

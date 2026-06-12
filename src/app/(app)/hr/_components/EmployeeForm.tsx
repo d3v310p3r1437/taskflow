@@ -41,7 +41,7 @@ const uiSchema = z.object({
   socialInsuranceNo:        z.string().optional(),
   profileStatus:            z.string(),
 });
-type FormValues = z.infer<typeof uiSchema>;
+type FormValues = z.output<typeof uiSchema>;
 
 interface EmployeeData {
   id: string;

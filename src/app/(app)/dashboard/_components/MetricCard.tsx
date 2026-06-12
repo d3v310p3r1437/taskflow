@@ -23,12 +23,12 @@ interface Props {
 }
 
 const colorMap = {
-  blue:   { bg: "bg-[hsl(213_80%_52%/0.12)]", text: "text-[hsl(213_70%_42%)]", darkText: "dark:text-[hsl(213_70%_65%)]" },
-  green:  { bg: "bg-[hsl(152_65%_40%/0.12)]", text: "text-[hsl(152_60%_32%)]", darkText: "dark:text-[hsl(152_55%_55%)]" },
-  amber:  { bg: "bg-[hsl(40_90%_50%/0.12)]",  text: "text-[hsl(32_85%_38%)]",  darkText: "dark:text-[hsl(38_80%_58%)]"  },
-  rose:   { bg: "bg-[hsl(350_80%_55%/0.12)]", text: "text-[hsl(350_65%_42%)]", darkText: "dark:text-[hsl(350_65%_65%)]" },
-  violet: { bg: "bg-[hsl(262_65%_55%/0.12)]", text: "text-[hsl(262_55%_42%)]", darkText: "dark:text-[hsl(262_60%_68%)]" },
-  teal:   { bg: "bg-[hsl(176_60%_38%/0.12)]", text: "text-[hsl(176_55%_32%)]", darkText: "dark:text-[hsl(176_50%_55%)]" },
+  blue:   { bg: "bg-blue-500/10",    text: "text-blue-700",    darkText: "dark:text-blue-400"    },
+  green:  { bg: "bg-emerald-600/10", text: "text-emerald-700", darkText: "dark:text-emerald-400" },
+  amber:  { bg: "bg-amber-500/10",   text: "text-amber-700",   darkText: "dark:text-amber-400"   },
+  rose:   { bg: "bg-rose-500/10",    text: "text-rose-700",    darkText: "dark:text-rose-400"    },
+  violet: { bg: "bg-violet-500/10",  text: "text-violet-700",  darkText: "dark:text-violet-400"  },
+  teal:   { bg: "bg-teal-600/10",    text: "text-teal-700",    darkText: "dark:text-teal-500"    },
 };
 
 export function MetricCard({ title, value, description, icon, highlight, color = "blue", trend, breakdown }: Props) {

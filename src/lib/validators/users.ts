@@ -24,6 +24,6 @@ export const userCreateSchema = userFormSchema.extend({
 
 export const userUpdateSchema = userFormSchema;
 
-export type UserFormValues   = z.infer<typeof userFormSchema>;
-export type UserCreateValues = z.infer<typeof userCreateSchema>;
-export type UserUpdateValues = z.infer<typeof userUpdateSchema>;
+export type UserFormValues   = z.output<typeof userFormSchema>;
+export type UserCreateValues = z.output<typeof userCreateSchema>;
+export type UserUpdateValues = z.output<typeof userUpdateSchema>;
