@@ -12,6 +12,9 @@ import { CompetencyHorizontalBar } from "./_components/CompetencyHorizontalBar";
 import { ServiceDurationBarChart } from "./_components/ServiceDurationBarChart";
 import { RetirementAlertCard } from "./_components/RetirementAlertCard";
 import { PositionTypeDonutChart } from "./_components/PositionTypeDonutChart";
+import { TaskMetricCards } from "./_components/TaskMetricCards";
+import { TopPerformersTable } from "./_components/TopPerformersTable";
+import { UnitTaskComparisonChart } from "./_components/UnitTaskComparisonChart";
 
 interface PageProps {
   searchParams: Promise<{
@@ -114,6 +117,33 @@ export default async function HrDashboardPage({ searchParams }: PageProps) {
 
       {/* ── Тэтгэвэрт дөхсөн анхааруулга ── */}
       <RetirementAlertCard data={data.retirementApproaching} />
+
+      {/* ── Гүйцэтгэл (Даалгаврын статистик) ── */}
+      <div className="flex items-center gap-3">
+        <div className="h-px flex-1 bg-border" />
+        <span className="text-sm font-semibold text-muted-foreground">Гүйцэтгэл</span>
+        <div className="h-px flex-1 bg-border" />
+      </div>
+
+      <TaskMetricCards data={data} />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+          <h3 className="mb-1 text-sm font-semibold text-foreground">Топ ажилтнууд</h3>
+          <p className="mb-4 text-xs text-muted-foreground">
+            Интервалд 2+ даалгавар хаасан, дундаж одоор үнэлэгдсэн шилдэг 10 ажилтан.
+          </p>
+          <TopPerformersTable data={data} />
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+          <h3 className="mb-1 text-sm font-semibold text-foreground">Нэгжийн харьцуулалт</h3>
+          <p className="mb-4 text-xs text-muted-foreground">
+            Нэгж тус бүрийн гүйцэтгэл — хаасан даалгавар, дундаж оноо, хугацаа хэтэрсэн.
+          </p>
+          <UnitTaskComparisonChart data={data} />
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import { eq, and, inArray, gte, lte, sql, or } from "drizzle-orm";
+import { eq, and, inArray, gte, lte, sql, or, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   users,
@@ -14,6 +14,7 @@ import {
   employeeLanguages,
   employeeCompetencies,
   employmentHistory,
+  tasks,
   EDUCATION_LEVELS,
   EDUCATION_LEVEL_LABELS,
   COMPETENCY_KEYS,
@@ -78,6 +79,31 @@ export type HrDashboardData = {
   }[];
   // Албан тушаалын бүтэц
   positionTypeBreakdown: { type: string; label: string; count: number }[];
+  // Даалгаврын статистик
+  taskStats: {
+    assignedInPeriod: number;
+    closedInPeriod: number;
+    cancelledInPeriod: number;
+    activeNow: number;
+    inReviewNow: number;
+    overdueNow: number;
+    orgAvgStarRating: number | null;
+  };
+  topPerformers: {
+    userId: string;
+    firstName: string;
+    lastName: string;
+    unitName: string | null;
+    closedCount: number;
+    avgStarRating: number;
+  }[];
+  unitTaskComparison: {
+    unitId: string;
+    unitName: string;
+    closedCount: number;
+    avgStarRating: number | null;
+    overdueCount: number;
+  }[];
 };
 
 export async function getHrDashboardData(
@@ -111,6 +137,11 @@ export async function getHrDashboardData(
   const unitFilter =
     unitIds && unitIds.length > 0
       ? inArray(userOrgUnits.orgUnitId, unitIds)
+      : undefined;
+
+  const taskUnitFilter =
+    unitIds && unitIds.length > 0
+      ? inArray(tasks.orgUnitId, unitIds)
       : undefined;
 
   // Primary join condition for unit lookup
@@ -152,6 +183,9 @@ export async function getHrDashboardData(
     serviceAppointmentRows,
     retirementRows,
     positionTypeRows,
+    taskStatsRows,
+    topPerformersRows,
+    unitTaskRows,
   ] = await Promise.all([
     // 1. Snapshot: profile status counts (unit+gender filter)
     db
@@ -470,6 +504,72 @@ export async function getHrDashboardData(
       .innerJoin(positions, eq(positions.id, userOrgUnits.positionId))
       .where(and(orgFilter, genderFilter, unitFilter))
       .groupBy(positions.positionType),
+
+    // 17. Даалгаврын нэгтгэл: интервал + одоогийн snapshot (нэг query, conditional aggregate)
+    db
+      .select({
+        assignedInPeriod: sql<number>`cast(count(*) filter (where ${tasks.createdAt}::date between ${filters.dateFrom}::date and ${filters.dateTo}::date) as integer)`,
+        closedInPeriod:   sql<number>`cast(count(*) filter (where ${tasks.closedAt}::date between ${filters.dateFrom}::date and ${filters.dateTo}::date and ${tasks.status} = 'closed') as integer)`,
+        cancelledInPeriod: sql<number>`cast(count(*) filter (where ${tasks.updatedAt}::date between ${filters.dateFrom}::date and ${filters.dateTo}::date and ${tasks.status} = 'cancelled') as integer)`,
+        activeNow:        sql<number>`cast(count(*) filter (where ${tasks.status} in ('new','in_progress','returned')) as integer)`,
+        inReviewNow:      sql<number>`cast(count(*) filter (where ${tasks.status} = 'submitted') as integer)`,
+        overdueNow:       sql<number>`cast(count(*) filter (where ${tasks.dueDate} < now() and ${tasks.status} not in ('closed','cancelled')) as integer)`,
+        orgAvgStarRating: sql<number | null>`round(avg(${tasks.starRating}) filter (where ${tasks.closedAt}::date between ${filters.dateFrom}::date and ${filters.dateTo}::date and ${tasks.status} = 'closed')::numeric, 2)`,
+      })
+      .from(tasks)
+      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, tasks.assignedTo))
+      .where(and(
+        orgId ? eq(tasks.organizationId, orgId) : undefined,
+        taskUnitFilter,
+        genderFilter,
+      )),
+
+    // 18. Топ ажилтнууд — интервалд 2+ хаагдсан + одоор үнэлэгдсэн даалгавар
+    db
+      .select({
+        userId:         users.id,
+        firstName:      users.firstName,
+        lastName:       users.lastName,
+        unitName:       orgUnits.name,
+        closedCount:    sql<number>`cast(count(*) as integer)`,
+        avgStarRating:  sql<number>`round(avg(${tasks.starRating})::numeric, 2)`,
+      })
+      .from(tasks)
+      .innerJoin(users, eq(users.id, tasks.assignedTo))
+      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+      .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
+      .where(and(
+        orgId ? eq(tasks.organizationId, orgId) : undefined,
+        sql`${tasks.closedAt}::date between ${filters.dateFrom}::date and ${filters.dateTo}::date`,
+        eq(tasks.status, "closed"),
+        isNotNull(tasks.starRating),
+        taskUnitFilter,
+        genderFilter,
+      ))
+      .groupBy(users.id, users.firstName, users.lastName, orgUnits.name)
+      .having(sql`count(*) >= 2`)
+      .orderBy(sql`avg(${tasks.starRating}) desc`, sql`count(*) desc`)
+      .limit(10),
+
+    // 19. Нэгжийн харьцуулалт — orgUnitId-аар бүлэглэж
+    db
+      .select({
+        unitId:          orgUnits.id,
+        unitName:        orgUnits.name,
+        closedCount:     sql<number>`cast(count(*) filter (where ${tasks.closedAt}::date between ${filters.dateFrom}::date and ${filters.dateTo}::date and ${tasks.status} = 'closed') as integer)`,
+        avgStarRating:   sql<number | null>`round(avg(${tasks.starRating}) filter (where ${tasks.closedAt}::date between ${filters.dateFrom}::date and ${filters.dateTo}::date and ${tasks.status} = 'closed')::numeric, 2)`,
+        overdueCount:    sql<number>`cast(count(*) filter (where ${tasks.dueDate} < now() and ${tasks.status} not in ('closed','cancelled')) as integer)`,
+      })
+      .from(tasks)
+      .innerJoin(orgUnits, eq(orgUnits.id, tasks.orgUnitId))
+      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, tasks.assignedTo))
+      .where(and(
+        orgId ? eq(tasks.organizationId, orgId) : undefined,
+        taskUnitFilter,
+        genderFilter,
+      ))
+      .groupBy(orgUnits.id, orgUnits.name),
   ]);
 
   // ── Snapshot count processing ───────────────────────────────
@@ -696,6 +796,37 @@ export async function getHrDashboardData(
       count: r.cnt,
     }));
 
+  // ── Task stats ─────────────────────────────────────────────
+  const ts = taskStatsRows[0];
+  const taskStats = {
+    assignedInPeriod:  ts?.assignedInPeriod  ?? 0,
+    closedInPeriod:    ts?.closedInPeriod    ?? 0,
+    cancelledInPeriod: ts?.cancelledInPeriod ?? 0,
+    activeNow:         ts?.activeNow         ?? 0,
+    inReviewNow:       ts?.inReviewNow       ?? 0,
+    overdueNow:        ts?.overdueNow        ?? 0,
+    orgAvgStarRating:  ts?.orgAvgStarRating != null ? Number(ts.orgAvgStarRating) : null,
+  };
+
+  const topPerformers = topPerformersRows.map((p) => ({
+    userId:        p.userId,
+    firstName:     p.firstName,
+    lastName:      p.lastName,
+    unitName:      p.unitName ?? null,
+    closedCount:   p.closedCount,
+    avgStarRating: Number(p.avgStarRating),
+  }));
+
+  const unitTaskComparison = unitTaskRows
+    .map((u) => ({
+      unitId:        u.unitId,
+      unitName:      u.unitName,
+      closedCount:   u.closedCount,
+      avgStarRating: u.avgStarRating != null ? Number(u.avgStarRating) : null,
+      overdueCount:  u.overdueCount,
+    }))
+    .sort((a, b) => b.closedCount - a.closedCount);
+
   return {
     totalEmployees,
     activeEmployees:   statusMap.get("active")   ?? 0,
@@ -719,6 +850,9 @@ export async function getHrDashboardData(
     serviceGroups,
     retirementApproaching,
     positionTypeBreakdown,
+    taskStats,
+    topPerformers,
+    unitTaskComparison,
   };
 }
 
