@@ -19,6 +19,7 @@ import {
   CheckSquare,
   ListTodo,
   ClipboardCheck,
+  BarChart3,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -54,6 +55,7 @@ const navGroups: NavGroup[] = [
   {
     label: "ХҮНИЙ НӨӨЦ",
     items: [
+      { href: "/hr/dashboard",       label: "HR Дашбоард",          icon: BarChart3,     permission: "hr:read" },
       { href: "/hr",                 label: "Ажилчид",              icon: UserRound,    permission: "hr:read" },
       { href: "/hr/change-requests", label: "Өөрчлөлтийн хүсэлт",  icon: ClipboardList, permission: "hr:write" },
       { href: "/my-profile",         label: "Миний профайл",        icon: CircleUser },
@@ -92,7 +94,9 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0 }: SidebarProp
   const renderItem = (item: NavItem) => {
     const active =
       pathname.startsWith(item.href) &&
-      (item.href !== "/hr" || pathname === "/hr" || !pathname.startsWith("/hr/change-requests")) &&
+      (item.href !== "/hr" ||
+        pathname === "/hr" ||
+        (!pathname.startsWith("/hr/change-requests") && !pathname.startsWith("/hr/dashboard"))) &&
       (item.href !== "/tasks/my" || !pathname.startsWith("/tasks/assigned"));
     const Icon = item.icon;
     const badge = item.href === "/hr/change-requests" && hrPendingCount > 0 ? hrPendingCount : 0;

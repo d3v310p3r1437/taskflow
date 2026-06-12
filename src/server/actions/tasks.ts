@@ -39,7 +39,7 @@ import type { TaskPriority, TaskStatus, ExtensionRequestStatus } from "@/db/sche
 // ── Helpers ──────────────────────────────────────────────────
 
 /** Collect all descendant unit IDs (inclusive of roots) via one DB query + JS BFS. */
-async function collectDescendantUnitIds(
+export async function collectDescendantUnitIds(
   orgId: string,
   rootIds: string[]
 ): Promise<string[]> {

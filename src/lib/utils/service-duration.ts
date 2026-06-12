@@ -2,6 +2,7 @@
  * Ажилласан хугацааны тооцоо.
  * Давхардсан интервалуудыг merge хийж нэг л удаа тоолно.
  */
+export type RawInterval = { start: Date; end: Date };
 import { GOVERNMENT_CATEGORIES } from "@/db/schema/employee-employment";
 
 type Interval = { start: Date; end: Date };
@@ -46,6 +47,11 @@ function sumMonths(intervals: Interval[]): number {
     (sum, iv) => sum + monthsBetween(iv.start, iv.end),
     0,
   );
+}
+
+/** Raw интервалуудыг merge хийж нийт саруудыг буцаана (dashboard bulk тооцоонд). */
+export function mergeAndSumMonths(intervals: RawInterval[]): number {
+  return sumMonths(intervals);
 }
 
 

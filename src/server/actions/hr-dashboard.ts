@@ -1,0 +1,735 @@
+"use server";
+
+import { eq, and, inArray, gte, lte, sql, or } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  users,
+  employeeProfiles,
+  employeeAppointments,
+  employeeChangeRequests,
+  userOrgUnits,
+  orgUnits,
+  positions,
+  employeeEducation,
+  employeeLanguages,
+  employeeCompetencies,
+  employmentHistory,
+  EDUCATION_LEVELS,
+  EDUCATION_LEVEL_LABELS,
+  COMPETENCY_KEYS,
+  COMPETENCY_LABELS,
+  POSITION_TYPE_LABELS,
+} from "@/db/schema";
+import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { collectDescendantUnitIds } from "./tasks";
+import { mergeAndSumMonths, monthsBetween } from "@/lib/utils/service-duration";
+
+// Тэтгэврийн нас: эм=60, эр=65. Анхааруулга босго: 2 жилийн өмнө → 58/63.
+const RETIREMENT_AGE_FEMALE = 60;
+const RETIREMENT_AGE_MALE   = 65;
+const RETIREMENT_WARN_YEARS = 2;
+
+export type HrDashboardFilters = {
+  orgUnitId?: string;
+  gender?: string;
+  dateFrom: string;
+  dateTo: string;
+};
+
+export type HrDashboardData = {
+  // Snapshot (unit+gender шүүгдэнэ, интервалаас ХАМААРАХГҮЙ)
+  totalEmployees: number;
+  activeEmployees: number;
+  archivedEmployees: number;
+  havsranCount: number;
+  turolonCount: number;
+  pendingRequests: number;
+  // Event (unit+gender+date шүүгдэнэ)
+  appointedInPeriod: number;
+  dismissedInPeriod: number;
+  newlyRegistered: number;
+  // Charts (unit+gender шүүгдэнэ, интервалаас ХАМААРАХГҮЙ)
+  genderBreakdown: { male: number; female: number; other: number };
+  ageGroups: { label: string; count: number }[];
+  byUnit: { unitId: string; unitName: string; count: number }[];
+  // Боловсрол & хэл
+  educationBreakdown: { level: string; label: string; count: number }[];
+  languageBreakdown: {
+    language: string;
+    beginner: number;
+    intermediate: number;
+    advanced: number;
+    total: number;
+  }[];
+  // Чадамж
+  competencyAverages: { key: string; label: string; avg: number }[];
+  // Ажилласан хугацаа
+  //   org   = байгуулагад N жил ажилласан ажилтны тоо (ногоон, доод)
+  //   extra = нийт стажийн bucket нь байгуулагадаас өндөр ажилтны тоо (индиго, дээд)
+  serviceGroups: { label: string; org: number; extra: number }[];
+  // Тэтгэврийн анхааруулга
+  retirementApproaching: {
+    userId: string;
+    firstName: string;
+    lastName: string;
+    age: number;
+    unitName: string | null;
+    gender: string;
+  }[];
+  // Албан тушаалын бүтэц
+  positionTypeBreakdown: { type: string; label: string; count: number }[];
+};
+
+export async function getHrDashboardData(
+  filters: HrDashboardFilters
+): Promise<HrDashboardData> {
+  const session = await requirePermission("hr:read");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = superAdmin ? null : await getSessionOrgId();
+
+  // Resolve descendant unit IDs for unit filter
+  let unitIds: string[] | null = null;
+  if (filters.orgUnitId) {
+    const orgIdForUnit =
+      orgId ??
+      (
+        await db
+          .select({ oi: orgUnits.organizationId })
+          .from(orgUnits)
+          .where(eq(orgUnits.id, filters.orgUnitId))
+          .limit(1)
+      )[0]?.oi;
+    if (orgIdForUnit) {
+      unitIds = await collectDescendantUnitIds(orgIdForUnit, [filters.orgUnitId]);
+    }
+  }
+
+  const orgFilter = orgId ? eq(users.organizationId, orgId) : undefined;
+  const genderFilter = filters.gender
+    ? eq(employeeProfiles.gender, filters.gender)
+    : undefined;
+  const unitFilter =
+    unitIds && unitIds.length > 0
+      ? inArray(userOrgUnits.orgUnitId, unitIds)
+      : undefined;
+
+  // Primary join condition for unit lookup
+  const primaryUnitJoin = and(
+    eq(userOrgUnits.userId, users.id),
+    eq(userOrgUnits.isPrimary, true)
+  );
+
+  // Date range conditions for event metrics
+  const dateCond = (col: Parameters<typeof gte>[0]) =>
+    and(gte(col, filters.dateFrom), lte(col, filters.dateTo));
+
+  // Тэтгэврийн threshold огнооны утгууд
+  const now = new Date();
+  function threshDate(yearsAgo: number): string {
+    const y = now.getFullYear() - yearsAgo;
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  const femRetirementThresh = threshDate(RETIREMENT_AGE_FEMALE - RETIREMENT_WARN_YEARS);
+  const malRetirementThresh = threshDate(RETIREMENT_AGE_MALE   - RETIREMENT_WARN_YEARS);
+
+  const [
+    snapshotRows,
+    havsranRows,
+    turolonRows,
+    pendingRows,
+    appointedRows,
+    dismissedRows,
+    registeredRows,
+    genderRows,
+    birthDateRows,
+    byUnitRows,
+    educationRows,
+    languageRows,
+    competencyRows,
+    serviceHistoryRows,
+    serviceAppointmentRows,
+    retirementRows,
+    positionTypeRows,
+  ] = await Promise.all([
+    // 1. Snapshot: profile status counts (unit+gender filter)
+    db
+      .select({
+        profileStatus: employeeProfiles.profileStatus,
+        cnt: sql<number>`cast(count(*) as integer)`,
+      })
+      .from(users)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(and(orgFilter, genderFilter, unitFilter))
+      .groupBy(employeeProfiles.profileStatus),
+
+    // 2. Хавсран идэвхтэй (unit+gender filter)
+    db
+      .select({ cnt: sql<number>`cast(count(*) as integer)` })
+      .from(employeeAppointments)
+      .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
+      .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeAppointments.organizationId, orgId) : undefined,
+          eq(employeeAppointments.isCurrent, true),
+          eq(employeeAppointments.appointmentSubtype, "havsran"),
+          genderFilter,
+          unitFilter
+        )
+      ),
+
+    // 3. Орлон идэвхтэй (unit+gender filter)
+    db
+      .select({ cnt: sql<number>`cast(count(*) as integer)` })
+      .from(employeeAppointments)
+      .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
+      .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeAppointments.organizationId, orgId) : undefined,
+          eq(employeeAppointments.isCurrent, true),
+          eq(employeeAppointments.appointmentSubtype, "tur_orlon"),
+          genderFilter,
+          unitFilter
+        )
+      ),
+
+    // 4. Хүлээгдэж буй хүсэлт (NO unit/gender filter)
+    db
+      .select({ cnt: sql<number>`cast(count(*) as integer)` })
+      .from(employeeChangeRequests)
+      .where(
+        and(
+          orgId ? eq(employeeChangeRequests.organizationId, orgId) : undefined,
+          eq(employeeChangeRequests.status, "pending")
+        )
+      ),
+
+    // 5. Томилогдсон (unit+gender+date)
+    db
+      .select({
+        cnt: sql<number>`cast(count(distinct ${employeeAppointments.employeeId}) as integer)`,
+      })
+      .from(employeeAppointments)
+      .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
+      .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeAppointments.organizationId, orgId) : undefined,
+          dateCond(employeeAppointments.appointedDate),
+          genderFilter,
+          unitFilter
+        )
+      ),
+
+    // 6. Чөлөөлөгдсөн (unit+gender+date)
+    db
+      .select({
+        cnt: sql<number>`cast(count(distinct ${employeeAppointments.employeeId}) as integer)`,
+      })
+      .from(employeeAppointments)
+      .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
+      .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeAppointments.organizationId, orgId) : undefined,
+          dateCond(employeeAppointments.endDate),
+          genderFilter,
+          unitFilter
+        )
+      ),
+
+    // 7. Шинэ бүртгэл (unit+gender+date, by employeeProfiles.createdAt)
+    db
+      .select({ cnt: sql<number>`cast(count(*) as integer)` })
+      .from(users)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgFilter,
+          sql`${employeeProfiles.createdAt}::date BETWEEN ${filters.dateFrom}::date AND ${filters.dateTo}::date`,
+          genderFilter,
+          unitFilter
+        )
+      ),
+
+    // 8. Хүйсийн харьцаа (unit шүүгдэнэ, gender filter ХЭРЭГЛЭХГҮЙ — хуваарилалт харуулна)
+    db
+      .select({
+        gender: employeeProfiles.gender,
+        cnt: sql<number>`cast(count(*) as integer)`,
+      })
+      .from(users)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(and(orgFilter, unitFilter))
+      .groupBy(employeeProfiles.gender),
+
+    // 9. Насны бүтэц + profileId (стаж тооцоонд "history-гүй" ажилтан илрүүлэхэд ашиглана)
+    db
+      .select({
+        birthDate: employeeProfiles.birthDate,
+        profileId: employeeProfiles.id,
+      })
+      .from(users)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(and(orgFilter, genderFilter, unitFilter)),
+
+    // 10. Нэгжийн хуваарилалт (innerJoin — зөвхөн primary unit бүхий ажилчид)
+    db
+      .select({
+        unitId: orgUnits.id,
+        unitName: orgUnits.name,
+        cnt: sql<number>`cast(count(*) as integer)`,
+      })
+      .from(users)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .innerJoin(
+        userOrgUnits,
+        and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true))
+      )
+      .innerJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
+      .where(and(orgFilter, genderFilter, unitFilter))
+      .groupBy(orgUnits.id, orgUnits.name)
+      .orderBy(sql`count(*) desc`),
+
+    // 11. Боловсрол — ажилтан тус бүрийн бүх бичлэг (JS дотор хамгийн өндрийг авна)
+    db
+      .select({
+        employeeId: employeeEducation.employeeId,
+        level: employeeEducation.level,
+      })
+      .from(employeeEducation)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.id, employeeEducation.employeeId))
+      .innerJoin(users, eq(users.id, employeeProfiles.userId))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeEducation.organizationId, orgId) : undefined,
+          genderFilter,
+          unitFilter
+        )
+      ),
+
+    // 12. Гадаад хэл — language + дундаж чадамжийн түвшин (beginner/intermediate/advanced)
+    //   4 ур чадвараас (listening/speaking/reading/writing) хамгийн өндрийг авна
+    db
+      .select({
+        language: employeeLanguages.language,
+        level: sql<string>`CASE
+          WHEN ${employeeLanguages.listening}='advanced' OR ${employeeLanguages.speaking}='advanced'
+            OR ${employeeLanguages.reading}='advanced' OR ${employeeLanguages.writing}='advanced'
+          THEN 'advanced'
+          WHEN ${employeeLanguages.listening}='intermediate' OR ${employeeLanguages.speaking}='intermediate'
+            OR ${employeeLanguages.reading}='intermediate' OR ${employeeLanguages.writing}='intermediate'
+          THEN 'intermediate'
+          ELSE 'beginner'
+        END`,
+        cnt: sql<number>`cast(count(distinct ${employeeLanguages.employeeId}) as integer)`,
+      })
+      .from(employeeLanguages)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.id, employeeLanguages.employeeId))
+      .innerJoin(users, eq(users.id, employeeProfiles.userId))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeLanguages.organizationId, orgId) : undefined,
+          genderFilter,
+          unitFilter
+        )
+      )
+      .groupBy(
+        employeeLanguages.language,
+        sql`CASE
+          WHEN ${employeeLanguages.listening}='advanced' OR ${employeeLanguages.speaking}='advanced'
+            OR ${employeeLanguages.reading}='advanced' OR ${employeeLanguages.writing}='advanced'
+          THEN 'advanced'
+          WHEN ${employeeLanguages.listening}='intermediate' OR ${employeeLanguages.speaking}='intermediate'
+            OR ${employeeLanguages.reading}='intermediate' OR ${employeeLanguages.writing}='intermediate'
+          THEN 'intermediate'
+          ELSE 'beginner'
+        END`
+      ),
+
+    // 13. Чадамжийн дундаж оноо
+    db
+      .select({
+        competencyKey: employeeCompetencies.competencyKey,
+        avg: sql<number>`round(avg(${employeeCompetencies.score})::numeric, 2)`,
+      })
+      .from(employeeCompetencies)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.id, employeeCompetencies.employeeId))
+      .innerJoin(users, eq(users.id, employeeProfiles.userId))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeCompetencies.organizationId, orgId) : undefined,
+          genderFilter,
+          unitFilter
+        )
+      )
+      .groupBy(employeeCompetencies.competencyKey),
+
+    // 14. Ажилласан хугацаа — employment_history (JS дотор merge)
+    db
+      .select({
+        employeeId: employmentHistory.employeeId,
+        startDate:  employmentHistory.startDate,
+        endDate:    employmentHistory.endDate,
+        isCurrent:  employmentHistory.isCurrent,
+      })
+      .from(employmentHistory)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.id, employmentHistory.employeeId))
+      .innerJoin(users, eq(users.id, employeeProfiles.userId))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employmentHistory.organizationId, orgId) : undefined,
+          genderFilter,
+          unitFilter
+        )
+      ),
+
+    // 14b. Ажилласан хугацаа — appointments (нийт стаж + байгуулагад)
+    db
+      .select({
+        employeeId:         employeeAppointments.employeeId,
+        appointedDate:      employeeAppointments.appointedDate,
+        endDate:            employeeAppointments.endDate,
+        isCurrent:          employeeAppointments.isCurrent,
+        appointmentSubtype: employeeAppointments.appointmentSubtype,
+      })
+      .from(employeeAppointments)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.id, employeeAppointments.employeeId))
+      .innerJoin(users, eq(users.id, employeeProfiles.userId))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeAppointments.organizationId, orgId) : undefined,
+          genderFilter,
+          unitFilter
+        )
+      ),
+
+    // 15. Тэтгэвэрт дөхсөн ажилтнууд
+    //   Эм: тэтгэврийн нас=60, анхааруулга 2 жил өмнө → нас≥58 (birthDate≤femThresh)
+    //   Эр: тэтгэврийн нас=65, анхааруулга 2 жил өмнө → нас≥63 (birthDate≤malThresh)
+    db
+      .select({
+        userId:    users.id,
+        firstName: users.firstName,
+        lastName:  users.lastName,
+        birthDate: employeeProfiles.birthDate,
+        gender:    employeeProfiles.gender,
+        unitName:  orgUnits.name,
+      })
+      .from(users)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
+      .where(
+        and(
+          orgFilter,
+          unitFilter,
+          eq(employeeProfiles.profileStatus, "active"),
+          or(
+            and(
+              eq(employeeProfiles.gender, "female"),
+              lte(employeeProfiles.birthDate, femRetirementThresh)
+            ),
+            and(
+              eq(employeeProfiles.gender, "male"),
+              lte(employeeProfiles.birthDate, malRetirementThresh)
+            )
+          )
+        )
+      )
+      .orderBy(employeeProfiles.birthDate),
+
+    // 16. Албан тушаалын бүтэц (primary позицийн positionType-аар)
+    db
+      .select({
+        positionType: positions.positionType,
+        cnt: sql<number>`cast(count(*) as integer)`,
+      })
+      .from(users)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .innerJoin(
+        userOrgUnits,
+        and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true))
+      )
+      .innerJoin(positions, eq(positions.id, userOrgUnits.positionId))
+      .where(and(orgFilter, genderFilter, unitFilter))
+      .groupBy(positions.positionType),
+  ]);
+
+  // ── Snapshot count processing ───────────────────────────────
+  const statusMap = new Map(snapshotRows.map((r) => [r.profileStatus, r.cnt]));
+  const totalEmployees = snapshotRows.reduce((s, r) => s + r.cnt, 0);
+
+  // ── Gender breakdown ────────────────────────────────────────
+  const genderMap = new Map(genderRows.map((r) => [r.gender ?? "other", r.cnt]));
+  const genderBreakdown = {
+    male: genderMap.get("male") ?? 0,
+    female: genderMap.get("female") ?? 0,
+    other: [...genderMap.entries()]
+      .filter(([k]) => k !== "male" && k !== "female")
+      .reduce((s, [, v]) => s + v, 0),
+  };
+
+  // ── Age groups ──────────────────────────────────────────────
+  // allProfileIds: стаж тооцоонд history-гүй ажилтныг илрүүлэхэд ашиглана
+  const allProfileIds = new Set(birthDateRows.map((r) => r.profileId));
+  const ageGroupCounts: Record<string, number> = { "20-30": 0, "31-40": 0, "41-50": 0, "51+": 0 };
+  for (const { birthDate } of birthDateRows) {
+    if (!birthDate) continue;
+    const age = now.getFullYear() - parseInt(birthDate.substring(0, 4));
+    if (age >= 20 && age <= 30) ageGroupCounts["20-30"]++;
+    else if (age >= 31 && age <= 40) ageGroupCounts["31-40"]++;
+    else if (age >= 41 && age <= 50) ageGroupCounts["41-50"]++;
+    else if (age > 50) ageGroupCounts["51+"]++;
+  }
+  const ageGroups = ["20-30", "31-40", "41-50", "51+"].map((label) => ({
+    label,
+    count: ageGroupCounts[label],
+  }));
+
+  // ── Education breakdown ─────────────────────────────────────
+  // Ажилтан тус бүрийн хамгийн өндөр боловсролын түвшинг авна
+  const eduMap = new Map<string, number>(); // employeeId → highest level index
+  for (const { employeeId, level } of educationRows) {
+    if (!level) continue;
+    const idx = EDUCATION_LEVELS.indexOf(level as (typeof EDUCATION_LEVELS)[number]);
+    if (idx === -1) continue;
+    const cur = eduMap.get(employeeId) ?? -1;
+    if (idx > cur) eduMap.set(employeeId, idx);
+  }
+  const eduCounts = new Map<string, number>();
+  for (const [, idx] of eduMap) {
+    const lv = EDUCATION_LEVELS[idx];
+    eduCounts.set(lv, (eduCounts.get(lv) ?? 0) + 1);
+  }
+  const educationBreakdown = EDUCATION_LEVELS.map((level) => ({
+    level,
+    label: EDUCATION_LEVEL_LABELS[level],
+    count: eduCounts.get(level) ?? 0,
+  })).filter((e) => e.count > 0);
+
+  // ── Language breakdown (level-ийн задаргаатай) ─────────────
+  const langLevelMap = new Map<
+    string,
+    { beginner: number; intermediate: number; advanced: number }
+  >();
+  for (const { language, level, cnt } of languageRows) {
+    if (!langLevelMap.has(language)) {
+      langLevelMap.set(language, { beginner: 0, intermediate: 0, advanced: 0 });
+    }
+    const entry = langLevelMap.get(language)!;
+    if (level === "advanced") entry.advanced += cnt;
+    else if (level === "intermediate") entry.intermediate += cnt;
+    else entry.beginner += cnt;
+  }
+  const languageBreakdown = [...langLevelMap.entries()]
+    .map(([language, lvl]) => ({
+      language,
+      ...lvl,
+      total: lvl.beginner + lvl.intermediate + lvl.advanced,
+    }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 6);
+
+  // ── Competency averages ─────────────────────────────────────
+  const compMap = new Map(competencyRows.map((r) => [r.competencyKey, Number(r.avg)]));
+  const competencyAverages = COMPETENCY_KEYS.map((key) => ({
+    key,
+    label: COMPETENCY_LABELS[key],
+    avg: compMap.get(key) ?? 0,
+  }));
+
+  // ── Service duration groups (нийт стаж + байгуулагад) ──────
+  // calcServiceDuration-тэй ижил логик:
+  //   нийт = history + appointments merge хийж тооцно
+  //   байгуулагад = одоогийн (undsen тэргүүлсэн) appointment-ийн appointedDate → өнөөдөр
+
+  // employment_history-г profileId-аар бүлэглэх
+  const svcHistMap = new Map<
+    string,
+    { start: string; end: string | null; isCurrent: boolean }[]
+  >();
+  for (const row of serviceHistoryRows) {
+    if (!svcHistMap.has(row.employeeId)) svcHistMap.set(row.employeeId, []);
+    svcHistMap.get(row.employeeId)!.push({
+      start: row.startDate,
+      end:   row.endDate,
+      isCurrent: row.isCurrent,
+    });
+  }
+
+  // employeeAppointments-г profileId-аар бүлэглэх
+  const svcAptMap = new Map<
+    string,
+    { appointedDate: string; endDate: string | null; isCurrent: boolean; subtype: string | null }[]
+  >();
+  for (const row of serviceAppointmentRows) {
+    if (!svcAptMap.has(row.employeeId)) svcAptMap.set(row.employeeId, []);
+    svcAptMap.get(row.employeeId)!.push({
+      appointedDate: row.appointedDate,
+      endDate:       row.endDate,
+      isCurrent:     row.isCurrent,
+      subtype:       row.appointmentSubtype,
+    });
+  }
+
+  function parseD(s: string | null | undefined): Date | null {
+    if (!s) return null;
+    const d = new Date(s + "T00:00:00");
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function svcBucket(years: number): string {
+    if (years <= 5)  return "0-5";
+    if (years <= 10) return "6-10";
+    if (years <= 20) return "11-20";
+    return "21+";
+  }
+
+  // org  = байгуулагад N жил ажилласан ажилтны тоо
+  // extra = нийт bucket > байгуулагад bucket → "гаднах туршлагатай" ажилтны тоо
+  //   (totalBucket !== orgBucket → totalBucket-т extra нэмэгдэнэ)
+  const svcOrgBuckets:   Record<string, number> = { "0-5": 0, "6-10": 0, "11-20": 0, "21+": 0 };
+  const svcExtraBuckets: Record<string, number> = { "0-5": 0, "6-10": 0, "11-20": 0, "21+": 0 };
+
+  const BUCKET_ORDER = ["0-5", "6-10", "11-20", "21+"];
+
+  for (const profileId of allProfileIds) {
+    const history = svcHistMap.get(profileId) ?? [];
+    const apts    = svcAptMap.get(profileId)  ?? [];
+
+    // ── Нийт стаж ──
+    const allIntervals: { start: Date; end: Date }[] = [];
+    for (const h of history) {
+      const s = parseD(h.start);
+      if (!s) continue;
+      const e = h.isCurrent && !h.end ? now : parseD(h.end);
+      if (!e || e <= s) continue;
+      allIntervals.push({ start: s, end: e });
+    }
+    for (const a of apts) {
+      const s = parseD(a.appointedDate);
+      if (!s) continue;
+      const e = a.isCurrent && !a.endDate ? now : parseD(a.endDate);
+      if (!e || e <= s) continue;
+      allIntervals.push({ start: s, end: e });
+    }
+    const totalYears = Math.floor(mergeAndSumMonths(allIntervals) / 12);
+    const totalBucket = svcBucket(totalYears);
+
+    // ── Байгуулагад ──
+    const currentApts = apts.filter((a) => a.isCurrent);
+    currentApts.sort((a, b) => {
+      const aU = a.subtype === "undsen" ? 0 : 1;
+      const bU = b.subtype === "undsen" ? 0 : 1;
+      if (aU !== bU) return aU - bU;
+      return (a.appointedDate ?? "").localeCompare(b.appointedDate ?? "");
+    });
+    const primaryApt = currentApts[0];
+    let orgYears = 0;
+    if (primaryApt?.appointedDate) {
+      const s = parseD(primaryApt.appointedDate);
+      if (s) orgYears = Math.floor(monthsBetween(s, now) / 12);
+    }
+    const orgBucket = svcBucket(orgYears);
+    svcOrgBuckets[orgBucket]++;
+
+    // Нийт bucket нь байгуулагадаас өндөр бол extra нэмнэ
+    if (BUCKET_ORDER.indexOf(totalBucket) > BUCKET_ORDER.indexOf(orgBucket)) {
+      svcExtraBuckets[totalBucket]++;
+    }
+  }
+
+  const serviceGroups = ["0-5", "6-10", "11-20", "21+"].map((label) => ({
+    label,
+    org:   svcOrgBuckets[label],
+    extra: svcExtraBuckets[label],
+  }));
+
+  // ── Retirement approaching ──────────────────────────────────
+  const retirementApproaching = retirementRows
+    .filter((r) => r.birthDate)
+    .map((r) => {
+      const bd = r.birthDate!;
+      const birthYear  = parseInt(bd.substring(0, 4));
+      const birthMonth = parseInt(bd.substring(5, 7));
+      const birthDay   = parseInt(bd.substring(8, 10));
+      let age = now.getFullYear() - birthYear;
+      if (
+        now.getMonth() + 1 < birthMonth ||
+        (now.getMonth() + 1 === birthMonth && now.getDate() < birthDay)
+      ) {
+        age--;
+      }
+      return {
+        userId:    r.userId,
+        firstName: r.firstName,
+        lastName:  r.lastName,
+        age,
+        unitName:  r.unitName ?? null,
+        gender:    r.gender ?? "other",
+      };
+    });
+
+  // ── Position type breakdown ─────────────────────────────────
+  const positionTypeBreakdown = positionTypeRows
+    .filter((r) => r.positionType)
+    .map((r) => ({
+      type:  r.positionType!,
+      label: POSITION_TYPE_LABELS[r.positionType as keyof typeof POSITION_TYPE_LABELS] ?? r.positionType!,
+      count: r.cnt,
+    }));
+
+  return {
+    totalEmployees,
+    activeEmployees:   statusMap.get("active")   ?? 0,
+    archivedEmployees: statusMap.get("archived")  ?? 0,
+    havsranCount:  havsranRows[0]?.cnt  ?? 0,
+    turolonCount:  turolonRows[0]?.cnt  ?? 0,
+    pendingRequests: pendingRows[0]?.cnt ?? 0,
+    appointedInPeriod:  appointedRows[0]?.cnt    ?? 0,
+    dismissedInPeriod:  dismissedRows[0]?.cnt    ?? 0,
+    newlyRegistered:    registeredRows[0]?.cnt   ?? 0,
+    genderBreakdown,
+    ageGroups,
+    byUnit: byUnitRows.map((r) => ({
+      unitId:   r.unitId,
+      unitName: r.unitName,
+      count:    r.cnt,
+    })),
+    educationBreakdown,
+    languageBreakdown,
+    competencyAverages,
+    serviceGroups,
+    retirementApproaching,
+    positionTypeBreakdown,
+  };
+}
+
+export async function getHrOrgUnitsForFilter() {
+  const session = await requirePermission("hr:read");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  if (superAdmin) return [];
+  const orgId = await getSessionOrgId();
+  return db
+    .select({ id: orgUnits.id, name: orgUnits.name })
+    .from(orgUnits)
+    .where(eq(orgUnits.organizationId, orgId))
+    .orderBy(orgUnits.orderIndex, orgUnits.name);
+}

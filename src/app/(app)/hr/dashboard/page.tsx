@@ -1,0 +1,119 @@
+import { PageHeader } from "@/components/shared";
+import { guard } from "@/lib/rbac";
+import { getHrDashboardData, getHrOrgUnitsForFilter } from "@/server/actions/hr-dashboard";
+import { HrDashboardFilters } from "./_components/HrDashboardFilters";
+import { MetricCards } from "./_components/MetricCards";
+import { GenderDonutChart } from "./_components/GenderDonutChart";
+import { AgeBarChart } from "./_components/AgeBarChart";
+import { UnitHorizontalBarChart } from "./_components/UnitHorizontalBarChart";
+import { EducationBarChart } from "./_components/EducationBarChart";
+import { LanguageBarChart } from "./_components/LanguageBarChart";
+import { CompetencyHorizontalBar } from "./_components/CompetencyHorizontalBar";
+import { ServiceDurationBarChart } from "./_components/ServiceDurationBarChart";
+import { RetirementAlertCard } from "./_components/RetirementAlertCard";
+import { PositionTypeDonutChart } from "./_components/PositionTypeDonutChart";
+
+interface PageProps {
+  searchParams: Promise<{
+    orgUnitId?: string;
+    gender?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  }>;
+}
+
+function todayStr() {
+  return new Date().toISOString().split("T")[0];
+}
+
+function thisYearStart() {
+  return `${new Date().getFullYear()}-01-01`;
+}
+
+export default async function HrDashboardPage({ searchParams }: PageProps) {
+  const params = await searchParams;
+
+  const filters = {
+    orgUnitId: params.orgUnitId,
+    gender: params.gender,
+    dateFrom: params.dateFrom ?? thisYearStart(),
+    dateTo: params.dateTo ?? todayStr(),
+  };
+
+  const [data, units] = await Promise.all([
+    guard(getHrDashboardData(filters)),
+    guard(getHrOrgUnitsForFilter()),
+  ]);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="HR Дашбоард"
+        description="Хүний нөөцийн ерөнхий тойм ба шинжилгээ"
+      />
+
+      <HrDashboardFilters units={units} filters={filters} />
+
+      <MetricCards data={data} />
+
+      {/* ── Үе 1: Хүйс & Нас ── */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+          <h3 className="mb-4 text-sm font-semibold text-foreground">Хүйсийн харьцаа</h3>
+          <GenderDonutChart data={data.genderBreakdown} />
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+          <h3 className="mb-4 text-sm font-semibold text-foreground">Насны бүтэц</h3>
+          <AgeBarChart data={data.ageGroups} />
+        </div>
+      </div>
+
+      {/* ── Нэгжийн хуваарилалт (drill-down) ── */}
+      <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+        <h3 className="mb-1 text-sm font-semibold text-foreground">Нэгжийн ажилтан</h3>
+        <p className="mb-4 text-xs text-muted-foreground">Баар дарахад тухайн нэгжийн ажилчдын жагсаалт руу шилжинэ.</p>
+        <UnitHorizontalBarChart data={data.byUnit} currentOrgUnitId={filters.orgUnitId} />
+      </div>
+
+      {/* ── Үе 2: Боловсрол & Гадаад хэл ── */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+          <h3 className="mb-1 text-sm font-semibold text-foreground">Боловсролын бүтэц</h3>
+          <p className="mb-4 text-xs text-muted-foreground">Ажилтан тус бүрийн хамгийн өндөр боловсролын түвшин.</p>
+          <EducationBarChart data={data.educationBreakdown} />
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+          <h3 className="mb-1 text-sm font-semibold text-foreground">Гадаад хэл</h3>
+          <p className="mb-4 text-xs text-muted-foreground">Хамгийн түгээмэл 6 хэл (эзэмшигч ажилтны тоо).</p>
+          <LanguageBarChart data={data.languageBreakdown} />
+        </div>
+      </div>
+
+      {/* ── Чадамжийн дундаж оноо ── */}
+      <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+        <h3 className="mb-1 text-sm font-semibold text-foreground">Чадамжийн дундаж оноо</h3>
+        <p className="mb-4 text-xs text-muted-foreground">Байгууллагын нийт дундаж (1–4 оноо, үнэлгээгүй ажилтныг тооцохгүй).</p>
+        <CompetencyHorizontalBar data={data.competencyAverages} />
+      </div>
+
+      {/* ── Ажилласан хугацаа & Албан тушаалын бүтэц ── */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+          <h3 className="mb-1 text-sm font-semibold text-foreground">Ажилласан хугацааны бүтэц</h3>
+          <p className="mb-4 text-xs text-muted-foreground">Нийт туршлага (бүх ажил, давхардсаныг merge хийж тооцно).</p>
+          <ServiceDurationBarChart data={data.serviceGroups} />
+        </div>
+
+        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+          <h3 className="mb-4 text-sm font-semibold text-foreground">Албан тушаалын бүтэц</h3>
+          <PositionTypeDonutChart data={data.positionTypeBreakdown} />
+        </div>
+      </div>
+
+      {/* ── Тэтгэвэрт дөхсөн анхааруулга ── */}
+      <RetirementAlertCard data={data.retirementApproaching} />
+    </div>
+  );
+}

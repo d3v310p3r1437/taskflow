@@ -1,15 +1,25 @@
 import { Users, LayoutGrid, Briefcase } from "lucide-react";
 import { db } from "@/db";
-import { users, orgUnits, positions, unitTypes } from "@/db/schema";
+import {
+  users, orgUnits, positions, unitTypes, userOrgUnits,
+  employeeProfiles, employeeAppointments,
+} from "@/db/schema";
 import { POSITION_TYPE_LABELS } from "@/db/schema/employee-employment";
-import { eq, and, count } from "drizzle-orm";
+import { eq, and, count, or, isNull, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getSessionOrgId } from "@/lib/rbac";
 import { MetricCard } from "./_components/MetricCard";
 
 export default async function DashboardPage() {
   const orgId = await getSessionOrgId();
 
-  const [empRow, unitRow, posRow, unitBreakdownRows, posBreakdownRows] = await Promise.all([
+  // Alias for fallback appointment position
+  const aptPositions = alias(positions, "apt_positions");
+
+  // COALESCE: userOrgUnits.positionId → appointment positionId (getEmployees()-тай нэгэн адил)
+  const posTypeExpr = sql<string | null>`COALESCE(${positions.positionType}, ${aptPositions.positionType})`;
+
+  const [empRow, unitRow, posRow, unitBreakdownRows, posBreakdownRows, empByPosTypeRows] = await Promise.all([
     db.select({ c: count() }).from(users).where(and(eq(users.organizationId, orgId), eq(users.isActive, true))),
     db.select({ c: count() }).from(orgUnits).where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true))),
     db.select({ c: count() }).from(positions).where(eq(positions.organizationId, orgId)),
@@ -25,6 +35,28 @@ export default async function DashboardPage() {
       .from(positions)
       .where(eq(positions.organizationId, orgId))
       .groupBy(positions.positionType),
+    // Идэвхтэй ажилчдыг position type-аар задлах
+    // userOrgUnits.positionId → fallback: isCurrent appointment-ийн position
+    db
+      .select({ positionType: posTypeExpr, c: count() })
+      .from(users)
+      .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+      .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
+      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .leftJoin(
+        employeeAppointments,
+        and(
+          eq(employeeAppointments.employeeId, employeeProfiles.id),
+          eq(employeeAppointments.isCurrent, true),
+          or(
+            isNull(employeeAppointments.appointmentSubtype),
+            inArray(employeeAppointments.appointmentSubtype, ["undsen", "geree", "turshilt"])
+          )
+        )
+      )
+      .leftJoin(aptPositions, eq(employeeAppointments.positionId, aptPositions.id))
+      .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
+      .groupBy(posTypeExpr),
   ]);
 
   const employeeCount = Number(empRow[0]?.c ?? 0);
@@ -44,13 +76,17 @@ export default async function DashboardPage() {
     });
 
   const POS_TYPE_ORDER = ["Удирдах", "Эрх бүхий", "Гүйцэтгэх", "Туслах", "Тодорхойгүй"];
+
+  const posTypeLabel = (t: string | null) =>
+    t ? (POSITION_TYPE_LABELS[t as keyof typeof POSITION_TYPE_LABELS] ?? t) : "Тодорхойгүй";
+
   const posBreakdown = posBreakdownRows
-    .map((r) => ({
-      label: r.positionType
-        ? (POSITION_TYPE_LABELS[r.positionType as keyof typeof POSITION_TYPE_LABELS] ?? r.positionType)
-        : "Тодорхойгүй",
-      count: Number(r.c),
-    }))
+    .map((r) => ({ label: posTypeLabel(r.positionType), count: Number(r.c) }))
+    .sort((a, b) => POS_TYPE_ORDER.indexOf(a.label) - POS_TYPE_ORDER.indexOf(b.label));
+
+  const empByPosTypeBreakdown = empByPosTypeRows
+    .map((r) => ({ label: posTypeLabel(r.positionType), count: Number(r.c) }))
+    .filter((r) => r.count > 0)
     .sort((a, b) => POS_TYPE_ORDER.indexOf(a.label) - POS_TYPE_ORDER.indexOf(b.label));
 
   return (
@@ -70,6 +106,7 @@ export default async function DashboardPage() {
           icon={<Users className="h-5 w-5" />}
           highlight
           color="blue"
+          breakdown={empByPosTypeBreakdown}
         />
         <MetricCard
           title="Нэгжийн тоо"
