@@ -202,7 +202,7 @@ Cross-cutting:
     setServerError(result.error); // fallback general message
   }
   ```
-- Import `zodFieldErrors` from `@/server/actions/organizations` (defined once, reused everywhere).
+- Import `zodFieldErrors` from `@/server/actions/types` (defined once, reused everywhere).
 
 ## Permission UX principle (enforced project-wide)
 UI hides what the user lacks permission for (menus, buttons), AND the server enforces
@@ -219,18 +219,49 @@ permissions regardless — `requirePermission()` stays in every server action.
   / `<PermissionGate>` — no per-page permission fetching needed for UI purposes.
 - Super-admins receive `["*"]` which matches every permission check in the provider.
 
-## Roadmap (build in phases — do NOT jump ahead)
-- Phase 0 (current): project scaffold, DB connection + Drizzle, Better-Auth login,
-  multi-tenant base + RLS, theme provider (dark/light/system) + per-org brand injection.
-- Phase 1: organizations + org structure (hierarchy tree) + branding setup.
-- Phase 2: users (detailed registration + avatar) + unit/position assignment + RBAC.
-- Phase 3: plans + plan_items (KPIs).
-- Phase 4: tasks + assignment + progress tracking.
-- Phase 5: fulfillments + evaluations.
-- Phase 6: dashboards, reports, notifications.
+## Хийгдсэн ажлууд
+- Phase 0: project scaffold, DB + Drizzle, Better-Auth login,
+  multi-tenant RLS, theme provider (dark/light/system), per-org brand injection.
+- Phase 1: organizations, org structure (hierarchy tree), branding.
+- Phase 2: users, positions, unit types, RBAC (roles + permissions).
+- Дизайн систем: shared components (DataTable, PageHeader, FormField, ConfirmDialog,
+  EmptyState, StatusBadge, LoadingSkeleton), layout (sidebar + header),
+  PermissionsProvider, design tokens.
+- HR модуль: employee profiles (7-tab detail), change requests,
+  HR dashboard (Phase 1–3), notifications.
+- Tasks модуль: standalone tasks, assignment, progress tracking,
+  unit/my/assigned views.
+- Claude агентууд: .claude/agents/ тохиргоо.
 
-Work only on the current phase unless I ask otherwise. Ask before adding new
-dependencies or making architectural changes.
+Дараагийн ажил: (тодорхойлогдоогүй)
+
+Ask before adding new dependencies or making architectural changes.
+
+## Additional conventions (from project practice)
+
+### Styling
+- Tailwind native palette (`bg-green-100`, `text-amber-600`, etc.) is allowed.
+  Arbitrary CSS values (`bg-[hsl(...)]`, `text-[hsl(...)]`) are FORBIDDEN — use
+  palette classes or CSS variables only.
+- `globals.css` is missing semantic tokens `--warning`, `--success`, `--star`,
+  `--overdue`. Add them before introducing new status colors; hardcoding palette
+  in components is a temporary workaround, not the target state.
+
+### z.output vs z.infer
+- Always use `z.output<typeof schema>` (not `z.infer`) everywhere — forms, server
+  actions, and validator files alike. Coerce fields produce `number`, not `unknown`,
+  only in the output type.
+
+### Server Actions
+- Multi-step mutations (create + related inserts + notify + revalidate) must be
+  wrapped in `db.transaction()`.
+- Never trust a client-supplied `organizationId` parameter. Always read `orgId`
+  from the session and verify that the target record belongs to it — defense-in-depth
+  on top of RLS.
+- Notifications: always include actor name; call as `void notify(...)` (fire-and-forget,
+  never await).
+- Seed inserts on org creation must be idempotent (`onConflictDoNothing` or prior
+  existence check).
 
 ## Working style
 - Be concise. Don't explain each step in detail as you go.

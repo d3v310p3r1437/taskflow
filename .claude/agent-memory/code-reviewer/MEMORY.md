@@ -1,0 +1,2 @@
+- [Hardcoded status colors recurring pattern](pattern-status-colors.md) — tasks/layout components repeatedly use raw Tailwind palette (text-red-600, amber, yellow-400, emerald) instead of design tokens
+- [Tasks status/priority enum convention](convention-task-enums.md) — actual task status/priority values used across the tasks module
