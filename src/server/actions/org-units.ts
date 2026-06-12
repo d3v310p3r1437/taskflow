@@ -12,7 +12,8 @@ import { zodFieldErrors } from "./types";
 // ── Helpers ─────────────────────────────────────────────────
 
 /** All units for a given org, flat list ordered by order_index. */
-export async function getOrgUnits(organizationId: string) {
+export async function getOrgUnits(explicitOrgId?: string) {
+  const organizationId = await resolveOrgId(explicitOrgId);
   return db
     .select()
     .from(orgUnits)
@@ -25,7 +26,8 @@ export async function getOrgUnits(organizationId: string) {
  *  Uses two queries + in-memory merge to avoid Drizzle's missing table-qualifier
  *  bug in correlated sql-template subqueries.
  */
-export async function getOrgUnitsWithCounts(organizationId: string) {
+export async function getOrgUnitsWithCounts(explicitOrgId?: string) {
+  const organizationId = await resolveOrgId(explicitOrgId);
   const units = await db
     .select()
     .from(orgUnits)
@@ -61,6 +63,15 @@ async function resolveOrgId(explicitOrgId?: string): Promise<string> {
   const superAdmin = await isSuperAdmin(session.user.id);
   if (superAdmin && explicitOrgId) return explicitOrgId;
   return getSessionOrgId();
+}
+
+/** Returns true if record belongs to session org, or caller is super-admin. */
+function assertOrg(
+  record: { organizationId: string },
+  superAdmin: boolean,
+  sessionOrgId: string
+): boolean {
+  return superAdmin || record.organizationId === sessionOrgId;
 }
 
 /** Collect all descendant IDs of a unit (recursive, in-memory from flat list). */
@@ -165,7 +176,9 @@ export async function updateOrgUnit(
   formData: FormData
 ): Promise<ActionResult> {
   try {
-    await requirePermission("units:update");
+    const session = await requirePermission("units:update");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    const orgId = await getSessionOrgId();
 
     const [current] = await db
       .select()
@@ -173,6 +186,9 @@ export async function updateOrgUnit(
       .where(eq(orgUnits.id, id))
       .limit(1);
     if (!current) return { ok: false, error: "Нэгж олдсонгүй." };
+    if (!assertOrg(current, superAdmin, orgId)) {
+      return { ok: false, error: "Энэ нэгжийг засах эрх байхгүй." };
+    }
 
     const raw = {
       name:       formData.get("name") as string,
@@ -230,7 +246,9 @@ export async function updateOrgUnit(
 
 export async function toggleOrgUnitActive(id: string): Promise<ActionResult> {
   try {
-    await requirePermission("units:toggle");
+    const session = await requirePermission("units:toggle");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    const orgId = await getSessionOrgId();
 
     const [current] = await db
       .select()
@@ -238,6 +256,9 @@ export async function toggleOrgUnitActive(id: string): Promise<ActionResult> {
       .where(eq(orgUnits.id, id))
       .limit(1);
     if (!current) return { ok: false, error: "Нэгж олдсонгүй." };
+    if (!assertOrg(current, superAdmin, orgId)) {
+      return { ok: false, error: "Энэ нэгжийн идэвхийг өөрчлөх эрх байхгүй." };
+    }
 
     const nowActive = !current.isActive;
 
@@ -280,7 +301,9 @@ export async function moveOrgUnit(
   direction: "up" | "down"
 ): Promise<ActionResult> {
   try {
-    await requirePermission("units:update");
+    const session = await requirePermission("units:update");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    const orgId = await getSessionOrgId();
 
     const [unit] = await db
       .select({ id: orgUnits.id, organizationId: orgUnits.organizationId, parentId: orgUnits.parentId, orderIndex: orgUnits.orderIndex })
@@ -288,6 +311,9 @@ export async function moveOrgUnit(
       .where(eq(orgUnits.id, id))
       .limit(1);
     if (!unit) return { ok: false, error: "Нэгж олдсонгүй." };
+    if (!assertOrg(unit, superAdmin, orgId)) {
+      return { ok: false, error: "Энэ нэгжийг зөөх эрх байхгүй." };
+    }
 
     const siblings = await db
       .select({ id: orgUnits.id, orderIndex: orgUnits.orderIndex })
@@ -327,7 +353,19 @@ export async function moveOrgUnit(
 
 export async function deleteOrgUnit(id: string): Promise<ActionResult> {
   try {
-    await requirePermission("units:delete");
+    const session = await requirePermission("units:delete");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    const orgId = await getSessionOrgId();
+
+    const [unit] = await db
+      .select({ organizationId: orgUnits.organizationId })
+      .from(orgUnits)
+      .where(eq(orgUnits.id, id))
+      .limit(1);
+    if (!unit) return { ok: false, error: "Нэгж олдсонгүй." };
+    if (!assertOrg(unit, superAdmin, orgId)) {
+      return { ok: false, error: "Энэ нэгжийг устгах эрх байхгүй." };
+    }
 
     const [childCount] = await db
       .select({ count: orgUnits.id })
@@ -355,11 +393,14 @@ export async function deleteOrgUnit(id: string): Promise<ActionResult> {
 // ── Read single ──────────────────────────────────────────────
 
 export async function getOrgUnitById(id: string) {
-  await requirePermission("units:list");
+  const session = await requirePermission("units:list");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = await getSessionOrgId();
   const [unit] = await db
     .select()
     .from(orgUnits)
     .where(eq(orgUnits.id, id))
     .limit(1);
-  return unit ?? null;
+  if (!unit || !assertOrg(unit, superAdmin, orgId)) return null;
+  return unit;
 }

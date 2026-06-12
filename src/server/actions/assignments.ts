@@ -3,14 +3,50 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { userOrgUnits, orgUnits, positions } from "@/db/schema";
-import { requirePermission } from "@/lib/rbac";
+import { userOrgUnits, orgUnits, positions, users } from "@/db/schema";
+import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { addAssignmentSchema } from "@/lib/validators/assignments";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
+/** Returns true if the given userId belongs to the session org (or caller is super-admin). */
+async function assertUserInOrg(
+  userId: string,
+  superAdmin: boolean,
+  sessionOrgId: string
+): Promise<boolean> {
+  if (superAdmin) return true;
+  const [u] = await db
+    .select({ orgId: users.organizationId })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return u?.orgId === sessionOrgId;
+}
+
+/** Returns true if the given orgUnitId belongs to the session org (or caller is super-admin). */
+async function assertUnitInOrg(
+  orgUnitId: string,
+  superAdmin: boolean,
+  sessionOrgId: string
+): Promise<boolean> {
+  if (superAdmin) return true;
+  const [u] = await db
+    .select({ orgId: orgUnits.organizationId })
+    .from(orgUnits)
+    .where(eq(orgUnits.id, orgUnitId))
+    .limit(1);
+  return u?.orgId === sessionOrgId;
+}
+
 export async function getUserAssignments(userId: string) {
-  await requirePermission("users:update");
+  const session = await requirePermission("users:update");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = await getSessionOrgId();
+
+  if (!(await assertUserInOrg(userId, superAdmin, orgId))) {
+    return [];
+  }
 
   return db
     .select({
@@ -35,12 +71,23 @@ export async function addAssignment(
   data: unknown
 ): Promise<ActionResult> {
   const session = await requirePermission("users:update");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = await getSessionOrgId();
+
+  if (!(await assertUserInOrg(userId, superAdmin, orgId))) {
+    return { ok: false, error: "Хэрэглэгч энэ байгууллагад харьяалагддаггүй." };
+  }
+
   const parsed = addAssignmentSchema.safeParse(data);
   if (!parsed.success) {
     return { ok: false, error: "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
   }
 
   const { orgUnitId, positionId, isPrimary, isManager } = parsed.data;
+
+  if (!(await assertUnitInOrg(orgUnitId, superAdmin, orgId))) {
+    return { ok: false, error: "Нэгж энэ байгууллагад харьяалагддаггүй." };
+  }
 
   // Ensure not already assigned to this unit
   const [existing] = await db
@@ -76,7 +123,13 @@ export async function removeAssignment(
   assignmentId: string,
   userId: string
 ): Promise<ActionResult> {
-  await requirePermission("users:update");
+  const session = await requirePermission("users:update");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = await getSessionOrgId();
+
+  if (!(await assertUserInOrg(userId, superAdmin, orgId))) {
+    return { ok: false, error: "Хэрэглэгч энэ байгууллагад харьяалагддаггүй." };
+  }
 
   await db.delete(userOrgUnits).where(
     and(eq(userOrgUnits.id, assignmentId), eq(userOrgUnits.userId, userId))
@@ -90,7 +143,13 @@ export async function setPrimaryAssignment(
   assignmentId: string,
   userId: string
 ): Promise<ActionResult> {
-  await requirePermission("users:update");
+  const session = await requirePermission("users:update");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = await getSessionOrgId();
+
+  if (!(await assertUserInOrg(userId, superAdmin, orgId))) {
+    return { ok: false, error: "Хэрэглэгч энэ байгууллагад харьяалагддаггүй." };
+  }
 
   // Clear all primary flags for this user
   await db
