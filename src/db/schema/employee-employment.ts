@@ -81,6 +81,38 @@ export const APPOINTMENT_SUBTYPE_LABELS: Record<AppointmentSubtype, string> = {
   hunii_oron_tur: "Хүний оронд түр",
 };
 
+// ── Termination type constants (гарах шалтгааны төрөл) ───────
+export const TERMINATION_TYPES = [
+  "dismissed", // Чөлөөлөгдсөн
+  "fired",     // Халагдсан
+  "resigned",  // Өөрийн хүсэлтээр
+  "retired",   // Тэтгэвэрт гарсан
+] as const;
+export type TerminationType = (typeof TERMINATION_TYPES)[number];
+export const TERMINATION_TYPE_LABELS: Record<TerminationType, string> = {
+  dismissed: "Чөлөөлөгдсөн",
+  fired:     "Халагдсан",
+  resigned:  "Өөрийн хүсэлтээр чөлөөлөгдсөн",
+  retired:   "Тэтгэвэрт гарсан",
+};
+
+// ── Leave type constants (чөлөөний төрөл) ────────────────────
+export const LEAVE_TYPES = [
+  "unpaid_long", // Урт хугацааны чөлөо (цалингүй)
+  "maternity",   // Жирэмсний/амаржсаны амралт
+  "childcare",   // Хүүхэд асрах чөлөо
+  "training",    // Сургалт/мэргэшүүлэх чөлөо
+  "medical",     // Эмчилгээний урт чөлөо
+] as const;
+export type LeaveType = (typeof LEAVE_TYPES)[number];
+export const LEAVE_TYPE_LABELS: Record<LeaveType, string> = {
+  unpaid_long: "Урт хугацааны чөлөо (цалингүй)",
+  maternity:   "Жирэмсний/амаржсаны амралт",
+  childcare:   "Хүүхэд асрах чөлөо",
+  training:    "Сургалт/мэргэшүүлэх чөлөо",
+  medical:     "Эмчилгээний урт чөлөо",
+};
+
 // ── employment_history ────────────────────────────────────────
 export const employmentHistory = pgTable("employment_history", {
   id:             uuid("id").defaultRandom().primaryKey(),
@@ -97,8 +129,9 @@ export const employmentHistory = pgTable("employment_history", {
   startOrderNo:   varchar("start_order_no", { length: 100 }),
   endDate:        date("end_date"),
   endOrderNo:     varchar("end_order_no",   { length: 100 }),
-  reason:         text("reason"),
-  isCurrent:      boolean("is_current").notNull().default(false),
+  reason:          text("reason"),
+  terminationType: varchar("termination_type", { length: 20 }),
+  isCurrent:       boolean("is_current").notNull().default(false),
   // true = энэ байгуулагад ажилласан (байгуулагад ажилласан хугацаа тооцоонд орно)
   isInternal:     boolean("is_internal").notNull().default(false),
   orderFileUrl:   text("order_file_url"),
@@ -131,8 +164,29 @@ export const employeeAppointments = pgTable("employee_appointments", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// ── employee_leaves ───────────────────────────────────────────
+export const employeeLeaves = pgTable("employee_leaves", {
+  id:              uuid("id").defaultRandom().primaryKey(),
+  organizationId:  uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  profileId:       uuid("profile_id").notNull().references(() => employeeProfiles.id, { onDelete: "cascade" }),
+  appointmentId:   uuid("appointment_id").references(() => employeeAppointments.id, { onDelete: "set null" }),
+  leaveType:       varchar("leave_type", { length: 30 }).notNull(),
+  startDate:       date("start_date").notNull(),
+  expectedEndDate: date("expected_end_date"),
+  actualEndDate:   date("actual_end_date"),
+  orderNo:         varchar("order_no", { length: 100 }),
+  orderDate:       date("order_date"),
+  orderFileUrl:    text("order_file_url"),
+  reason:          text("reason"),
+  status:          varchar("status", { length: 20 }).notNull().default("active"),
+  createdAt:       timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // ── Inferred types ────────────────────────────────────────────
 export type EmploymentHistory    = typeof employmentHistory.$inferSelect;
 export type NewEmploymentHistory = typeof employmentHistory.$inferInsert;
 export type EmployeeAppointment    = typeof employeeAppointments.$inferSelect;
 export type NewEmployeeAppointment = typeof employeeAppointments.$inferInsert;
+export type EmployeeLeave    = typeof employeeLeaves.$inferSelect;
+export type NewEmployeeLeave = typeof employeeLeaves.$inferInsert;

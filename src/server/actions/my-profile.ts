@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { db } from "@/db";
 import {
   users,
@@ -11,6 +11,7 @@ import {
   employeeLanguages,
   employmentHistory,
   employeeAppointments,
+  employeeLeaves,
   employeeFamily,
   employeeMilitary,
   employeeAwards,
@@ -152,6 +153,7 @@ export async function getMyFullEmployeeData() {
     trainings,
     languages,
     historyRows,
+    activeLeaveRow,
     familyItems,
     military,
     awards,
@@ -162,6 +164,7 @@ export async function getMyFullEmployeeData() {
     db.select().from(employeeTrainings).where(eq(employeeTrainings.employeeId, profileId)).orderBy(employeeTrainings.orderIndex),
     db.select().from(employeeLanguages).where(eq(employeeLanguages.employeeId, profileId)).orderBy(employeeLanguages.orderIndex),
     db.select().from(employmentHistory).where(eq(employmentHistory.employeeId, profileId)).orderBy(employmentHistory.startDate, employmentHistory.orderIndex),
+    db.select().from(employeeLeaves).where(and(eq(employeeLeaves.profileId, profileId), eq(employeeLeaves.status, "active"))).limit(1).then(r => r[0] ?? null),
     db.select().from(employeeFamily).where(eq(employeeFamily.employeeId, profileId)).orderBy(employeeFamily.orderIndex),
     db.select().from(employeeMilitary).where(eq(employeeMilitary.employeeId, profileId)).limit(1).then(r => r[0] ?? null),
     db.select().from(employeeAwards).where(eq(employeeAwards.employeeId, profileId)).orderBy(employeeAwards.orderIndex),
@@ -179,6 +182,7 @@ export async function getMyFullEmployeeData() {
     languages,
     employmentHistory: historyRows,
     appointments,
+    activeLeave: activeLeaveRow,
     familyItems,
     military,
     awards,

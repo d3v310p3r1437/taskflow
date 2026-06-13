@@ -5,6 +5,8 @@ import { getMyPendingChangeRequests } from "@/server/actions/employee-change-req
 import { getUserColor } from "@/lib/utils/unit-colors";
 import { StatusBadge } from "@/components/shared";
 import { EmployeeDetailTabs } from "@/app/(app)/hr/[id]/_components/EmployeeDetailTabs";
+import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
+import type { LeaveType } from "@/db/schema/employee-employment";
 
 export default async function MyProfilePage() {
   const [data, pendingRequests] = await Promise.all([
@@ -72,6 +74,7 @@ export default async function MyProfilePage() {
     languages,
     employmentHistory,
     appointments,
+    activeLeave,
     familyItems,
     military,
     awards,
@@ -109,8 +112,18 @@ export default async function MyProfilePage() {
               />
               {employee.profileStatus && (
                 <StatusBadge
-                  variant={employee.profileStatus === "active" ? "success" : "neutral"}
-                  label={employee.profileStatus === "active" ? "Идэвхтэй бүртгэл" : "Архив"}
+                  variant={
+                    employee.profileStatus === "active" ? "success"
+                    : employee.profileStatus === "on_leave" ? "warning"
+                    : "neutral"
+                  }
+                  label={
+                    employee.profileStatus === "active" ? "Идэвхтэй"
+                    : employee.profileStatus === "on_leave"
+                      ? (activeLeave ? (LEAVE_TYPE_LABELS[activeLeave.leaveType as LeaveType] ?? "Чөлөөтэй") : "Чөлөөтэй")
+                    : "Архив"
+                  }
+                  dot
                 />
               )}
             </div>
@@ -122,6 +135,7 @@ export default async function MyProfilePage() {
       <EmployeeDetailTabs
         employee={employee}
         profileId={profileId}
+        profileStatus={employee.profileStatus ?? "active"}
         canWrite={false}
         canReadSensitive={true}
         canWriteSensitive={false}
@@ -134,6 +148,7 @@ export default async function MyProfilePage() {
         languages={languages}
         employmentHistory={employmentHistory}
         appointments={appointments}
+        activeLeave={activeLeave}
         orgUnits={[]}
         positionList={[]}
         familyItems={familyItems}

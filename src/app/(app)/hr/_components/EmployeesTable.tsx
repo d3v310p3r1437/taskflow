@@ -118,13 +118,15 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
         if (!row.profileStatus) {
           return <StatusBadge variant="neutral" label="Профайлгүй" />;
         }
-        return (
-          <StatusBadge
-            variant={row.profileStatus === "active" ? "success" : "neutral"}
-            label={row.profileStatus === "active" ? "Идэвхтэй" : "Архив"}
-            dot
-          />
-        );
+        const variant =
+          row.profileStatus === "active" ? "success"
+          : row.profileStatus === "on_leave" ? "warning"
+          : "neutral";
+        const label =
+          row.profileStatus === "active" ? "Идэвхтэй"
+          : row.profileStatus === "on_leave" ? "Чөлөөтэй"
+          : "Архив";
+        return <StatusBadge variant={variant} label={label} dot />;
       },
     },
     {

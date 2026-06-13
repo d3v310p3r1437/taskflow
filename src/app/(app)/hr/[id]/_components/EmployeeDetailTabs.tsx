@@ -13,7 +13,7 @@ import type { AppointmentWithNames } from "@/server/actions/employee-employment"
 import type { PendingRequestRef } from "@/server/actions/employee-change-requests";
 import type {
   EmployeeEducation, EmployeeTraining, EmployeeLanguage,
-  EmploymentHistory,
+  EmploymentHistory, EmployeeLeave,
   EmployeeFamily, EmployeeMilitary, EmployeeAward,
   EmployeeLegalRecord, EmployeeWork,
 } from "@/db/schema";
@@ -44,6 +44,7 @@ type PositionSimple = { id: string; name: string; orgUnitId: string | null };
 interface Props {
   employee: EmployeeData;
   profileId: string;
+  profileStatus: string;
   canWrite: boolean;
   canReadSensitive: boolean;
   canWriteSensitive?: boolean;
@@ -56,6 +57,7 @@ interface Props {
   languages: EmployeeLanguage[];
   employmentHistory: EmploymentHistory[];
   appointments: AppointmentWithNames[];
+  activeLeave: EmployeeLeave | null;
   orgUnits: OrgUnitSimple[];
   positionList: PositionSimple[];
   familyItems: EmployeeFamily[];
@@ -66,10 +68,10 @@ interface Props {
 }
 
 export function EmployeeDetailTabs({
-  employee, profileId, canWrite, canReadSensitive, canWriteSensitive,
+  employee, profileId, profileStatus, canWrite, canReadSensitive, canWriteSensitive,
   isOwnProfile, pendingCount, pendingRequests = [],
   educations, trainings, competencies, languages,
-  employmentHistory, appointments, orgUnits, positionList,
+  employmentHistory, appointments, activeLeave, orgUnits, positionList,
   familyItems, military, awards, legalRecords, works,
 }: Props) {
   const legalCanWrite = canWriteSensitive ?? canReadSensitive;
@@ -108,9 +110,11 @@ export function EmployeeDetailTabs({
       <TabsContent value="employment">
         <EmploymentTab
           profileId={profileId}
+          profileStatus={profileStatus}
           canWrite={canWrite}
           history={employmentHistory}
           appointments={appointments}
+          activeLeave={activeLeave}
           orgUnits={orgUnits}
           positionList={positionList}
         />

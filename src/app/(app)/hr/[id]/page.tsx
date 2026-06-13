@@ -9,7 +9,10 @@ import {
 import {
   listEmploymentHistory, listAppointments,
   listOrgUnitsForHr, listPositionsForHr,
+  getActiveLeave,
 } from "@/server/actions/employee-employment";
+import type { LeaveType } from "@/db/schema/employee-employment";
+import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
 import {
   listFamily, getMilitary, listAwards, listLegalRecords, listWorks,
 } from "@/server/actions/employee-extra";
@@ -34,7 +37,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
 
   const [
     educations, trainings, competencies, languages,
-    employmentHistory, appointments,
+    employmentHistory, appointments, activeLeave,
     orgUnits, positionList,
     familyItems, military, awards, works,
     legalRecords,
@@ -45,13 +48,13 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     profileId ? listLanguages(profileId)         : Promise.resolve([]),
     profileId ? listEmploymentHistory(profileId) : Promise.resolve([]),
     profileId ? listAppointments(profileId)      : Promise.resolve([]),
+    profileId ? getActiveLeave(profileId)        : Promise.resolve(null),
     employee.organizationId ? listOrgUnitsForHr(employee.organizationId) : Promise.resolve([]),
     employee.organizationId ? listPositionsForHr(employee.organizationId) : Promise.resolve([]),
     profileId ? listFamily(profileId)            : Promise.resolve([]),
     profileId ? getMilitary(profileId)           : Promise.resolve(null),
     profileId ? listAwards(profileId)            : Promise.resolve([]),
     profileId ? listWorks(profileId)             : Promise.resolve([]),
-    // Sensitive: only fetch if the current user has the permission
     profileId && canReadSensitive ? listLegalRecords(profileId) : Promise.resolve([]),
   ]);
 
@@ -111,8 +114,18 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
               />
               {employee.profileStatus && (
                 <StatusBadge
-                  variant={employee.profileStatus === "active" ? "success" : "neutral"}
-                  label={employee.profileStatus === "active" ? "Идэвхтэй бүртгэл" : "Архив"}
+                  variant={
+                    employee.profileStatus === "active" ? "success"
+                    : employee.profileStatus === "on_leave" ? "warning"
+                    : "neutral"
+                  }
+                  label={
+                    employee.profileStatus === "active" ? "Идэвхтэй"
+                    : employee.profileStatus === "on_leave"
+                      ? (activeLeave ? (LEAVE_TYPE_LABELS[activeLeave.leaveType as LeaveType] ?? "Чөлөөтэй") : "Чөлөөтэй")
+                    : "Архив"
+                  }
+                  dot
                 />
               )}
             </div>
@@ -124,6 +137,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
       <EmployeeDetailTabs
         employee={employee}
         profileId={profileId ?? ""}
+        profileStatus={employee.profileStatus ?? "active"}
         canWrite={canWrite && !!profileId}
         canReadSensitive={canReadSensitive && !!profileId}
         educations={educations}
@@ -132,6 +146,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
         languages={languages}
         employmentHistory={employmentHistory}
         appointments={appointments}
+        activeLeave={activeLeave}
         orgUnits={orgUnits}
         positionList={positionList}
         familyItems={familyItems}

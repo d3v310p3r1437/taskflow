@@ -5,6 +5,8 @@ import {
   POSITION_TYPES,
   APPOINTMENT_TYPES,
   APPOINTMENT_SUBTYPES,
+  TERMINATION_TYPES,
+  LEAVE_TYPES,
 } from "@/db/schema/employee-employment";
 
 const optStr = (max: number) =>
@@ -59,14 +61,40 @@ export const appointmentSchema = z.object({
 
 export type AppointmentInput = z.output<typeof appointmentSchema>;
 
-// ── Dismiss (Чөлөөлөх) ───────────────────────────────────────
-export const dismissSchema = z.object({
-  appointmentId: z.string().uuid(),
-  endDate:       reqDate,
-  endOrderNo:    optStr(100),
-  reason:        optStr(1000),
+// ── Terminate (Гарах бүх төрөл) ──────────────────────────────
+export const terminateSchema = z.object({
+  appointmentId:   z.string().uuid(),
+  terminationType: z.enum(TERMINATION_TYPES).default("dismissed"),
+  endDate:         reqDate,
+  endOrderNo:      optStr(100),
+  reason:          optStr(1000),
 });
-export type DismissInput = z.output<typeof dismissSchema>;
+export type TerminateInput = z.output<typeof terminateSchema>;
+
+// Backward compat alias
+export const dismissSchema = terminateSchema;
+export type DismissInput = TerminateInput;
+
+// ── Start Leave (Түр чөлөо эхлэх) ────────────────────────────
+export const startLeaveSchema = z.object({
+  appointmentId:   z.string().uuid(),
+  leaveType:       z.enum(LEAVE_TYPES, { message: m.required }),
+  startDate:       reqDate,
+  expectedEndDate: optDate,
+  orderNo:         optStr(100),
+  orderDate:       optDate,
+  orderFileUrl:    optStr(500),
+  reason:          optStr(1000),
+});
+export type StartLeaveInput = z.output<typeof startLeaveSchema>;
+
+// ── Return from Leave (Эргэн орох) ───────────────────────────
+export const returnFromLeaveSchema = z.object({
+  leaveId:       z.string().uuid(),
+  actualEndDate: reqDate,
+  orderNo:       optStr(100),
+});
+export type ReturnFromLeaveInput = z.output<typeof returnFromLeaveSchema>;
 
 // ── Transfer (Шилжүүлэх) ─────────────────────────────────────
 export const transferSchema = z.object({

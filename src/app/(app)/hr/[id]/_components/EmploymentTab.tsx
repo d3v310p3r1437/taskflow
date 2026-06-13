@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plus, Pencil, Trash2, Briefcase, Award, Clock, Building2, Loader2,
-  CheckCircle2, ChevronRight,
+  CheckCircle2, ChevronRight, LogOut, Timer, RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -23,7 +23,8 @@ import { ConfirmDialog, FileAttachment, StatusBadge, type StatusVariant } from "
 import {
   upsertEmploymentHistory, deleteEmploymentHistory,
   upsertAppointment, deleteAppointment,
-  dismissAppointment, transferAppointment, changePositionAppointment,
+  terminateEmployment, transferAppointment, changePositionAppointment,
+  startLeave, returnFromLeave,
 } from "@/server/actions/employee-employment";
 import type { AppointmentWithNames } from "@/server/actions/employee-employment";
 import {
@@ -31,10 +32,13 @@ import {
   POSITION_TYPES, POSITION_TYPE_LABELS,
   APPOINTMENT_TYPES, APPOINTMENT_TYPE_LABELS,
   APPOINTMENT_SUBTYPES, APPOINTMENT_SUBTYPE_LABELS,
+  TERMINATION_TYPES, TERMINATION_TYPE_LABELS,
+  LEAVE_TYPES, LEAVE_TYPE_LABELS,
   GOVERNMENT_CATEGORIES,
 } from "@/db/schema/employee-employment";
+import type { TerminationType, LeaveType } from "@/db/schema/employee-employment";
 import { calcServiceDuration, type AppointmentRow } from "@/lib/utils/service-duration";
-import type { EmploymentHistory } from "@/db/schema";
+import type { EmploymentHistory, EmployeeLeave } from "@/db/schema";
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -43,12 +47,22 @@ import type { EmploymentHistory } from "@/db/schema";
 type OrgUnitSimple  = { id: string; name: string };
 type PositionSimple = { id: string; name: string; orgUnitId: string | null };
 
+type ActionType =
+  | "terminate"
+  | "leave"
+  | "transfer"
+  | "changePosition"
+  | "returnFromLeave"
+  | null;
+
 interface Props {
-  profileId:   string;
-  canWrite:    boolean;
-  history:     EmploymentHistory[];
+  profileId:    string;
+  profileStatus: string;
+  canWrite:     boolean;
+  history:      EmploymentHistory[];
   appointments: AppointmentWithNames[];
-  orgUnits:    OrgUnitSimple[];
+  activeLeave:  EmployeeLeave | null;
+  orgUnits:     OrgUnitSimple[];
   positionList: PositionSimple[];
 }
 
@@ -176,7 +190,6 @@ function HistoryDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {/* Байгуулага */}
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2 space-y-1.5">
               <Label>Байгуулагын нэр <span className="text-destructive">*</span></Label>
@@ -197,7 +210,6 @@ function HistoryDialog({
             </div>
           </div>
 
-          {/* Албан тушаал */}
           <div className="space-y-1.5">
             <Label>Албан тушаалын нэр <span className="text-destructive">*</span></Label>
             <Input
@@ -208,22 +220,19 @@ function HistoryDialog({
             {errors.positionName && <p className="text-xs text-destructive">{errors.positionName}</p>}
           </div>
 
-          {/* Ангилал + Төрөл */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Ангилал</Label>
               {fields.isInternal ? (
-                <div className="flex items-center gap-2">
-                  <Select value={fields.positionCategory || "__none__"} disabled>
-                    <SelectTrigger className="opacity-60"><SelectValue placeholder="—" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">— Ангилалгүй —</SelectItem>
-                      {POSITION_CATEGORIES.map(c => (
-                        <SelectItem key={c} value={c}>{POSITION_CATEGORY_LABELS[c]}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <Select value={fields.positionCategory || "__none__"} disabled>
+                  <SelectTrigger className="opacity-60"><SelectValue placeholder="—" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">— Ангилалгүй —</SelectItem>
+                    {POSITION_CATEGORIES.map(c => (
+                      <SelectItem key={c} value={c}>{POSITION_CATEGORY_LABELS[c]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               ) : (
                 <Select value={fields.positionCategory || "__none__"} onValueChange={v => set("positionCategory", v === "__none__" ? "" : v)}>
                   <SelectTrigger><SelectValue placeholder="Ангилал сонгох" /></SelectTrigger>
@@ -244,9 +253,7 @@ function HistoryDialog({
                   </SelectContent>
                 </Select>
               )}
-              {fields.isInternal && (
-                <p className="text-xs text-muted-foreground">Байгуулагаас автомат</p>
-              )}
+              {fields.isInternal && <p className="text-xs text-muted-foreground">Байгуулагаас автомат</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Төрөл</Label>
@@ -271,78 +278,42 @@ function HistoryDialog({
                   </SelectContent>
                 </Select>
               )}
-              {fields.isInternal && (
-                <p className="text-xs text-muted-foreground">Тушаалаас автомат</p>
-              )}
+              {fields.isInternal && <p className="text-xs text-muted-foreground">Тушаалаас автомат</p>}
             </div>
           </div>
 
-          {/* Огноо + Тушаал */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Эхлэх огноо <span className="text-destructive">*</span></Label>
-              <Input
-                type="date"
-                value={fields.startDate}
-                onChange={e => set("startDate", e.target.value)}
-              />
+              <Input type="date" value={fields.startDate} onChange={e => set("startDate", e.target.value)} />
               {errors.startDate && <p className="text-xs text-destructive">{errors.startDate}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Эхлэх тушаал №</Label>
-              <Input
-                value={fields.startOrderNo}
-                onChange={e => set("startOrderNo", e.target.value)}
-                placeholder="Тушаалын дугаар"
-              />
+              <Input value={fields.startOrderNo} onChange={e => set("startOrderNo", e.target.value)} placeholder="Тушаалын дугаар" />
             </div>
             <div className="space-y-1.5">
               <Label>Дуусах огноо</Label>
-              <Input
-                type="date"
-                value={fields.endDate}
-                onChange={e => set("endDate", e.target.value)}
-              />
+              <Input type="date" value={fields.endDate} onChange={e => set("endDate", e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label>Дуусгавар тушаал №</Label>
-              <Input
-                value={fields.endOrderNo}
-                onChange={e => set("endOrderNo", e.target.value)}
-                placeholder="Тушаалын дугаар"
-              />
+              <Input value={fields.endOrderNo} onChange={e => set("endOrderNo", e.target.value)} placeholder="Тушаалын дугаар" />
             </div>
           </div>
 
-          {/* Үндэслэл */}
           <div className="space-y-1.5">
             <Label>Үндэслэл / шалтгаан</Label>
-            <Textarea
-              value={fields.reason}
-              onChange={e => set("reason", e.target.value)}
-              placeholder="Гарсан шалтгаан, үндэслэл..."
-              rows={2}
-            />
+            <Textarea value={fields.reason} onChange={e => set("reason", e.target.value)} placeholder="Гарсан шалтгаан, үндэслэл..." rows={2} />
           </div>
 
-          {/* Тушаалын файл */}
           <div className="space-y-1.5">
             <Label>Тушаалын файл</Label>
-            <FileAttachment
-              value={fields.orderFileUrl || null}
-              onChange={url => set("orderFileUrl", url ?? "")}
-              folder="hr-docs"
-              label="Тушаал хавсаргах"
-            />
+            <FileAttachment value={fields.orderFileUrl || null} onChange={url => set("orderFileUrl", url ?? "")} folder="hr-docs" label="Тушаал хавсаргах" />
           </div>
 
-          {/* Checkboxes */}
           <div className="flex items-center gap-2">
-            <Checkbox
-              id="isInternal"
-              checked={fields.isInternal}
-              onCheckedChange={v => set("isInternal", !!v)}
-            />
+            <Checkbox id="isInternal" checked={fields.isInternal} onCheckedChange={v => set("isInternal", !!v)} />
             <Label htmlFor="isInternal" className="font-normal cursor-pointer">
               Энэ байгуулагад ажилласан (хугацаа тооцоонд оруулах)
             </Label>
@@ -395,7 +366,7 @@ function AppointmentDialog({
   positionList: PositionSimple[];
 }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransitionFn] = useTransition();
   const [fields, setFields] = useState<AptFields>(() =>
     initial
       ? {
@@ -435,7 +406,7 @@ function AppointmentDialog({
   }
 
   function handleSubmit() {
-    startTransition(async () => {
+    startTransitionFn(async () => {
       const result = await upsertAppointment(profileId, {
         ...fields,
         appointmentType: "tomilgoo",
@@ -462,7 +433,6 @@ function AppointmentDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {/* Томилгооны хэлбэр */}
           <div className="space-y-1.5">
             <Label>Томилгооны хэлбэр</Label>
             <Select value={fields.appointmentSubtype || "__none__"} onValueChange={v => set("appointmentSubtype", v === "__none__" ? "" : v)}>
@@ -476,7 +446,6 @@ function AppointmentDialog({
             </Select>
           </div>
 
-          {/* Нэгж + Албан тушаал */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Нэгж</Label>
@@ -484,20 +453,15 @@ function AppointmentDialog({
                 value={fields.orgUnitId || undefined}
                 onValueChange={v => {
                   set("orgUnitId", v);
-                  // Нэгж өөрчлөгдөхөд тухайн нэгжид хамаарахгүй тушаалыг цэвэрлэнэ
                   if (fields.positionId) {
                     const pos = positionList.find(p => p.id === fields.positionId);
-                    if (pos && pos.orgUnitId && pos.orgUnitId !== v) {
-                      set("positionId", "");
-                    }
+                    if (pos && pos.orgUnitId && pos.orgUnitId !== v) set("positionId", "");
                   }
                 }}
               >
                 <SelectTrigger><SelectValue placeholder="Нэгж сонгох" /></SelectTrigger>
                 <SelectContent>
-                  {orgUnits.map(u => (
-                    <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
-                  ))}
+                  {orgUnits.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -512,9 +476,7 @@ function AppointmentDialog({
                     <SelectTrigger><SelectValue placeholder="Сонгох" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
-                      {filtered.map(p => (
-                        <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                      ))}
+                      {filtered.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 );
@@ -522,57 +484,33 @@ function AppointmentDialog({
             </div>
           </div>
 
-          {/* Зэрэг / цол */}
           <div className="space-y-1.5">
             <Label>Зэрэг дэв / цол</Label>
-            <Input
-              value={fields.rankOrTitle}
-              onChange={e => set("rankOrTitle", e.target.value)}
-              placeholder="Жишээ: II зэрэг, Дэслэгч..."
-            />
+            <Input value={fields.rankOrTitle} onChange={e => set("rankOrTitle", e.target.value)} placeholder="Жишээ: II зэрэг, Дэслэгч..." />
           </div>
 
-          {/* Огноо + Тушаал */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Тушаалын огноо <span className="text-destructive">*</span></Label>
-              <Input
-                type="date"
-                value={fields.appointedDate}
-                onChange={e => set("appointedDate", e.target.value)}
-              />
+              <Input type="date" value={fields.appointedDate} onChange={e => set("appointedDate", e.target.value)} />
               {errors.appointedDate && <p className="text-xs text-destructive">{errors.appointedDate}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Тушаалын дугаар</Label>
-              <Input
-                value={fields.orderNo}
-                onChange={e => set("orderNo", e.target.value)}
-                placeholder="№"
-              />
+              <Input value={fields.orderNo} onChange={e => set("orderNo", e.target.value)} placeholder="№" />
             </div>
             <div className="col-span-2 space-y-1.5">
               <Label>
                 Дуусах огноо
                 <span className="ml-1.5 text-xs text-muted-foreground">(хоосон үлдвэл хугацаагүй)</span>
               </Label>
-              <Input
-                type="date"
-                value={fields.endDate}
-                onChange={e => set("endDate", e.target.value)}
-              />
+              <Input type="date" value={fields.endDate} onChange={e => set("endDate", e.target.value)} />
             </div>
           </div>
 
-          {/* Тушаалын файл */}
           <div className="space-y-1.5">
             <Label>Тушаалын файл</Label>
-            <FileAttachment
-              value={fields.orderFileUrl || null}
-              onChange={url => set("orderFileUrl", url ?? "")}
-              folder="hr-docs"
-              label="Тушаал хавсаргах"
-            />
+            <FileAttachment value={fields.orderFileUrl || null} onChange={url => set("orderFileUrl", url ?? "")} folder="hr-docs" label="Тушаал хавсаргах" />
           </div>
         </div>
 
@@ -593,8 +531,7 @@ function AppointmentDialog({
 // ─────────────────────────────────────────────────────────────
 
 function DurationCard({
-  history,
-  appointments,
+  history, appointments,
 }: {
   history:      EmploymentHistory[];
   appointments: AppointmentRow[];
@@ -640,6 +577,8 @@ function DurationCard({
 // History list item
 // ─────────────────────────────────────────────────────────────
 
+import { TERMINATION_TYPE_LABELS as TTL } from "@/db/schema/employee-employment";
+
 function HistoryItem({
   row, canWrite, onEdit, onDelete,
 }: {
@@ -650,9 +589,7 @@ function HistoryItem({
 }) {
   return (
     <div className={`relative rounded-lg border p-4 transition-colors ${
-      row.isCurrent
-        ? "border-primary/40 bg-primary/5"
-        : "border-border bg-card"
+      row.isCurrent ? "border-primary/40 bg-primary/5" : "border-border bg-card"
     }`}>
       {row.isCurrent && (
         <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
@@ -677,6 +614,12 @@ function HistoryItem({
             <StatusBadge
               variant="neutral"
               label={POSITION_TYPE_LABELS[row.positionType as keyof typeof POSITION_TYPE_LABELS] ?? row.positionType}
+            />
+          )}
+          {row.terminationType && (
+            <StatusBadge
+              variant="neutral"
+              label={TTL[row.terminationType as TerminationType] ?? row.terminationType}
             />
           )}
         </div>
@@ -709,10 +652,11 @@ function HistoryItem({
 // ─────────────────────────────────────────────────────────────
 
 function AppointmentItem({
-  row, canWrite, onEdit, onDelete, onAction,
+  row, canWrite, profileStatus, onEdit, onDelete, onAction,
 }: {
   row: AppointmentWithNames;
   canWrite: boolean;
+  profileStatus: string;
   onEdit: () => void;
   onDelete: () => void;
   onAction?: () => void;
@@ -722,14 +666,12 @@ function AppointmentItem({
 
   return (
     <div className={`relative rounded-lg border p-4 transition-colors ${
-      row.isCurrent
-        ? "border-primary/40 bg-primary/5"
-        : "border-border bg-card"
+      row.isCurrent ? "border-primary/40 bg-primary/5" : "border-border bg-card"
     }`}>
       {row.isCurrent && (
         <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
           <CheckCircle2 className="h-3 w-3" />
-          Одоогийн
+          {profileStatus === "on_leave" ? "Чөлөөтэй" : "Одоогийн"}
         </span>
       )}
       <div className="pr-20">
@@ -783,19 +725,20 @@ function AppointmentItem({
 }
 
 // ─────────────────────────────────────────────────────────────
-// Dismiss Dialog
+// Terminate Dialog (Гарах — 4 төрөл)
 // ─────────────────────────────────────────────────────────────
 
-function DismissDialog({
-  open, onClose, profileId, appointment,
+function TerminateDialog({
+  open, onClose, profileId, appointment, terminationType,
 }: {
   open: boolean;
   onClose: () => void;
   profileId: string;
   appointment: AppointmentWithNames;
+  terminationType: TerminationType;
 }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransitionFn] = useTransition();
   const [endDate, setEndDate] = useState("");
   const [endOrderNo, setEndOrderNo] = useState("");
   const [reason, setReason] = useState("");
@@ -807,17 +750,17 @@ function DismissDialog({
   }
 
   function handleSubmit() {
-    startTransition(async () => {
-      const result = await dismissAppointment(profileId, {
+    startTransitionFn(async () => {
+      const result = await terminateEmployment(profileId, {
         appointmentId: appointment.id,
-        endDate, endOrderNo, reason,
+        terminationType, endDate, endOrderNo, reason,
       });
       if (!result.ok) {
         if (result.fieldErrors) setErrors(result.fieldErrors);
         toast.error(result.error);
         return;
       }
-      toast.success("Ажилтан чөлөөлөгдлөө. Ажлын түүхэд бичигдлээ.");
+      toast.success(`${TERMINATION_TYPE_LABELS[terminationType]} бүртгэгдлээ. Ажилтан архивт шилжлээ.`);
       router.refresh();
       handleClose();
     });
@@ -827,7 +770,10 @@ function DismissDialog({
     <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Ажилтан чөлөөлөх</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <LogOut className="h-4 w-4 text-destructive" />
+            {TERMINATION_TYPE_LABELS[terminationType]}
+          </DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2">
           <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
@@ -837,9 +783,12 @@ function DismissDialog({
               {appointment.appointedDate ?? "—"} <ChevronRight className="inline h-3 w-3" /> Одоо
             </p>
           </div>
+          <p className="text-xs text-muted-foreground bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-md px-3 py-2">
+            Энэ үйлдэл ажилтаны профайлыг <strong>Архив</strong> төлөвт шилжүүлнэ.
+          </p>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Чөлөөлөх огноо <span className="text-destructive">*</span></Label>
+              <Label>Огноо <span className="text-destructive">*</span></Label>
               <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
               {errors.endDate && <p className="text-xs text-destructive">{errors.endDate}</p>}
             </div>
@@ -850,14 +799,202 @@ function DismissDialog({
           </div>
           <div className="space-y-1.5">
             <Label>Шалтгаан</Label>
-            <Textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="Гарсан шалтгаан..." />
+            <Textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="Шалтгаан, үндэслэл..." />
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={handleClose} disabled={isPending}>Болих</Button>
           <Button variant="destructive" onClick={handleSubmit} disabled={isPending}>
             {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Чөлөөлөх
+            Баталгаажуулах
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Start Leave Dialog (Түр чөлөо — 5 төрөл)
+// ─────────────────────────────────────────────────────────────
+
+function StartLeaveDialog({
+  open, onClose, profileId, appointment, leaveType,
+}: {
+  open: boolean;
+  onClose: () => void;
+  profileId: string;
+  appointment: AppointmentWithNames;
+  leaveType: LeaveType;
+}) {
+  const router = useRouter();
+  const [isPending, startTransitionFn] = useTransition();
+  const [startDate, setStartDate] = useState("");
+  const [expectedEndDate, setExpectedEndDate] = useState("");
+  const [orderNo, setOrderNo] = useState("");
+  const [orderDate, setOrderDate] = useState("");
+  const [orderFileUrl, setOrderFileUrl] = useState("");
+  const [reason, setReason] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function handleClose() {
+    setStartDate(""); setExpectedEndDate(""); setOrderNo(""); setOrderDate("");
+    setOrderFileUrl(""); setReason(""); setErrors({});
+    onClose();
+  }
+
+  function handleSubmit() {
+    startTransitionFn(async () => {
+      const result = await startLeave(profileId, {
+        appointmentId: appointment.id,
+        leaveType, startDate, expectedEndDate, orderNo, orderDate, orderFileUrl, reason,
+      });
+      if (!result.ok) {
+        if (result.fieldErrors) setErrors(result.fieldErrors);
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`${LEAVE_TYPE_LABELS[leaveType]} бүртгэгдлээ.`);
+      router.refresh();
+      handleClose();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Timer className="h-4 w-4 text-amber-500" />
+            {LEAVE_TYPE_LABELS[leaveType]}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+            <p className="font-medium text-foreground">{appointment.positionName ?? "Томилгоо"}</p>
+            {appointment.unitName && <p className="mt-0.5 text-muted-foreground">{appointment.unitName}</p>}
+          </div>
+          <p className="text-xs text-muted-foreground bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-md px-3 py-2">
+            Ажилтаны томилгоо хэвээр хадгалагдана. Профайл <strong>Чөлөөтэй</strong> төлөвт шилжинэ.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Чөлөо эхлэх огноо <span className="text-destructive">*</span></Label>
+              <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
+              {errors.startDate && <p className="text-xs text-destructive">{errors.startDate}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Дуусах огноо (төлөвлөсөн)</Label>
+              <Input type="date" value={expectedEndDate} onChange={e => setExpectedEndDate(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Тушаалын дугаар</Label>
+              <Input value={orderNo} onChange={e => setOrderNo(e.target.value)} placeholder="№" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Тушаалын огноо</Label>
+              <Input type="date" value={orderDate} onChange={e => setOrderDate(e.target.value)} />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Шалтгаан / тэмдэглэл</Label>
+            <Textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} placeholder="Шалтгаан..." />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Тушаалын файл</Label>
+            <FileAttachment value={orderFileUrl || null} onChange={url => setOrderFileUrl(url ?? "")} folder="hr-docs" label="Тушаал хавсаргах" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={handleClose} disabled={isPending}>Болих</Button>
+          <Button onClick={handleSubmit} disabled={isPending}>
+            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Баталгаажуулах
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Return From Leave Dialog
+// ─────────────────────────────────────────────────────────────
+
+function ReturnFromLeaveDialog({
+  open, onClose, profileId, activeLeave,
+}: {
+  open: boolean;
+  onClose: () => void;
+  profileId: string;
+  activeLeave: EmployeeLeave;
+}) {
+  const router = useRouter();
+  const [isPending, startTransitionFn] = useTransition();
+  const [actualEndDate, setActualEndDate] = useState("");
+  const [orderNo, setOrderNo] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function handleClose() {
+    setActualEndDate(""); setOrderNo(""); setErrors({});
+    onClose();
+  }
+
+  function handleSubmit() {
+    startTransitionFn(async () => {
+      const result = await returnFromLeave(profileId, {
+        leaveId: activeLeave.id,
+        actualEndDate, orderNo,
+      });
+      if (!result.ok) {
+        if (result.fieldErrors) setErrors(result.fieldErrors);
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Ажилтан ажилдаа эргэн орлоо. Бүртгэл шинэчлэгдлээ.");
+      router.refresh();
+      handleClose();
+    });
+  }
+
+  const leaveLabel = LEAVE_TYPE_LABELS[activeLeave.leaveType as LeaveType] ?? activeLeave.leaveType;
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <RefreshCw className="h-4 w-4 text-green-600" />
+            Чөлөөнөөс эргэн орох
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+            <p className="font-medium text-foreground">{leaveLabel}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Эхэлсэн: {activeLeave.startDate ?? "—"}
+              {activeLeave.expectedEndDate && ` · Төлөвлөсөн: ${activeLeave.expectedEndDate}`}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Буцах огноо <span className="text-destructive">*</span></Label>
+              <Input type="date" value={actualEndDate} onChange={e => setActualEndDate(e.target.value)} />
+              {errors.actualEndDate && <p className="text-xs text-destructive">{errors.actualEndDate}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Тушаалын дугаар</Label>
+              <Input value={orderNo} onChange={e => setOrderNo(e.target.value)} placeholder="№" />
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={handleClose} disabled={isPending}>Болих</Button>
+          <Button onClick={handleSubmit} disabled={isPending}>
+            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Эргэн орлоо
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -880,7 +1017,7 @@ function TransferDialog({
   positionList: PositionSimple[];
 }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransitionFn] = useTransition();
   const [endDate, setEndDate] = useState("");
   const [endOrderNo, setEndOrderNo] = useState("");
   const [newOrgUnitId, setNewOrgUnitId] = useState("");
@@ -901,11 +1038,10 @@ function TransferDialog({
     : positionList;
 
   function handleSubmit() {
-    startTransition(async () => {
+    startTransitionFn(async () => {
       const result = await transferAppointment(profileId, {
         appointmentId: appointment.id,
-        endDate, endOrderNo,
-        newOrgUnitId, newPositionId,
+        endDate, endOrderNo, newOrgUnitId, newPositionId,
         newAppointedDate, newOrderNo, newSubtype,
       });
       if (!result.ok) {
@@ -1024,7 +1160,7 @@ function ChangePositionDialog({
   positionList: PositionSimple[];
 }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransitionFn] = useTransition();
   const [appointedDate, setAppointedDate] = useState("");
   const [endOrderNo, setEndOrderNo] = useState("");
   const [newPositionId, setNewPositionId] = useState("");
@@ -1043,7 +1179,7 @@ function ChangePositionDialog({
   }
 
   function handleSubmit() {
-    startTransition(async () => {
+    startTransitionFn(async () => {
       const result = await changePositionAppointment(profileId, {
         appointmentId: appointment.id,
         appointedDate, endOrderNo, newPositionId, newOrderNo, newSubtype,
@@ -1121,41 +1257,159 @@ function ChangePositionDialog({
 }
 
 // ─────────────────────────────────────────────────────────────
+// Grouped Action Chooser Dialog
+// ─────────────────────────────────────────────────────────────
+
+function ActionChooserDialog({
+  open, onClose, profileStatus,
+  onTerminate, onLeave, onTransfer, onChangePosition, onReturn,
+}: {
+  open: boolean;
+  onClose: () => void;
+  profileStatus: string;
+  onTerminate: (t: TerminationType) => void;
+  onLeave: (l: LeaveType) => void;
+  onTransfer: () => void;
+  onChangePosition: () => void;
+  onReturn: () => void;
+}) {
+  const isOnLeave = profileStatus === "on_leave";
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
+      <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Томилгооны өөрчлөлт</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-1">
+
+          {/* ГАРАХ */}
+          {!isOnLeave && (
+            <div className="space-y-1">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-destructive">
+                <LogOut className="h-3 w-3" />
+                Гарах
+              </p>
+              {TERMINATION_TYPES.map(t => (
+                <button
+                  key={t}
+                  onClick={() => onTerminate(t)}
+                  className="w-full rounded-lg border border-border p-2.5 text-left transition-colors hover:bg-muted/50"
+                >
+                  <p className="text-sm font-medium text-foreground">{TERMINATION_TYPE_LABELS[t]}</p>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* ТҮР ЧӨЛӨО */}
+          {!isOnLeave && (
+            <div className="space-y-1">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-600">
+                <Timer className="h-3 w-3" />
+                Түр чөлөо
+              </p>
+              {LEAVE_TYPES.map(l => (
+                <button
+                  key={l}
+                  onClick={() => onLeave(l)}
+                  className="w-full rounded-lg border border-border p-2.5 text-left transition-colors hover:bg-muted/50"
+                >
+                  <p className="text-sm font-medium text-foreground">{LEAVE_TYPE_LABELS[l]}</p>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* БҮТЭЦ */}
+          {!isOnLeave && (
+            <div className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Бүтэц</p>
+              <button
+                onClick={onTransfer}
+                className="w-full rounded-lg border border-border p-2.5 text-left transition-colors hover:bg-muted/50"
+              >
+                <p className="text-sm font-medium text-foreground">Шилжүүлэх</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Өөр нэгж / хэлтэст шилжүүлэх</p>
+              </button>
+              <button
+                onClick={onChangePosition}
+                className="w-full rounded-lg border border-border p-2.5 text-left transition-colors hover:bg-muted/50"
+              >
+                <p className="text-sm font-medium text-foreground">Албан тушаал өөрчлөх</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Мөн нэгжид шинэ тушаалд томилох</p>
+              </button>
+            </div>
+          )}
+
+          {/* ЭРГЭН ОРОХ — зөвхөн on_leave үед */}
+          {isOnLeave && (
+            <div className="space-y-1">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-green-600">
+                <RefreshCw className="h-3 w-3" />
+                Эргэн орох
+              </p>
+              <button
+                onClick={onReturn}
+                className="w-full rounded-lg border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-950/30 p-2.5 text-left transition-colors hover:bg-green-100 dark:hover:bg-green-900/30"
+              >
+                <p className="text-sm font-medium text-foreground">Чөлөөнөөс эргэн орох</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Чөлөог дуусгавар болгож, идэвхтэй болгоно</p>
+              </button>
+            </div>
+          )}
+
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
 // Main EmploymentTab
 // ─────────────────────────────────────────────────────────────
 
 export function EmploymentTab({
-  profileId, canWrite, history, appointments, orgUnits, positionList,
+  profileId, profileStatus, canWrite, history, appointments, activeLeave, orgUnits, positionList,
 }: Props) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransitionFn] = useTransition();
 
   // History state
-  const [histOpen, setHistOpen]     = useState(false);
-  const [editHist, setEditHist]     = useState<EmploymentHistory | null>(null);
+  const [histOpen, setHistOpen]         = useState(false);
+  const [editHist, setEditHist]         = useState<EmploymentHistory | null>(null);
   const [deleteHistId, setDeleteHistId] = useState<string | null>(null);
 
   // Appointment state
-  const [aptOpen, setAptOpen]       = useState(false);
-  const [editApt, setEditApt]       = useState<AppointmentWithNames | null>(null);
-  const [deleteAptId, setDeleteAptId] = useState<string | null>(null);
+  const [aptOpen, setAptOpen]           = useState(false);
+  const [editApt, setEditApt]           = useState<AppointmentWithNames | null>(null);
+  const [deleteAptId, setDeleteAptId]   = useState<string | null>(null);
 
-  // Appointment action flow
-  const [actionApt, setActionApt]   = useState<AppointmentWithNames | null>(null);
-  const [actionType, setActionType] = useState<"dismiss" | "transfer" | "changePosition" | null>(null);
+  // Action flow state
+  const [actionApt, setActionApt]       = useState<AppointmentWithNames | null>(null);
+  const [actionType, setActionType]     = useState<ActionType>(null);
+  const [terminationType, setTermType]  = useState<TerminationType | null>(null);
+  const [leaveType, setLeaveType]       = useState<LeaveType | null>(null);
 
-  function openAction(apt: AppointmentWithNames) {
+  const isChooserOpen = actionApt !== null && actionType === null;
+
+  function openChooser(apt: AppointmentWithNames) {
     setActionApt(apt);
     setActionType(null);
+    setTermType(null);
+    setLeaveType(null);
   }
-  function closeAction() {
+
+  function closeAll() {
     setActionApt(null);
     setActionType(null);
+    setTermType(null);
+    setLeaveType(null);
   }
 
   function handleDeleteHist() {
     if (!deleteHistId) return;
-    startTransition(async () => {
+    startTransitionFn(async () => {
       const result = await deleteEmploymentHistory(deleteHistId, profileId);
       if (!result.ok) { toast.error(result.error); return; }
       toast.success("Устгагдлаа.");
@@ -1166,7 +1420,7 @@ export function EmploymentTab({
 
   function handleDeleteApt() {
     if (!deleteAptId) return;
-    startTransition(async () => {
+    startTransitionFn(async () => {
       const result = await deleteAppointment(deleteAptId, profileId);
       if (!result.ok) { toast.error(result.error); return; }
       toast.success("Устгагдлаа.");
@@ -1175,7 +1429,6 @@ export function EmploymentTab({
     });
   }
 
-  // Sort: current first, then descending by startDate/appointedDate
   const sortedHistory = [...history].sort((a, b) => {
     if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
     return (b.startDate ?? "").localeCompare(a.startDate ?? "");
@@ -1201,6 +1454,21 @@ export function EmploymentTab({
         />
       )}
 
+      {/* Active leave banner */}
+      {activeLeave && (
+        <div className="flex items-center gap-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3">
+          <Timer className="h-4 w-4 text-amber-600 flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+              {LEAVE_TYPE_LABELS[activeLeave.leaveType as LeaveType] ?? activeLeave.leaveType}
+            </p>
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              {activeLeave.startDate} {activeLeave.expectedEndDate ? `→ ${activeLeave.expectedEndDate} (төлөвлөсөн)` : ""}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Employment History */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
@@ -1214,11 +1482,7 @@ export function EmploymentTab({
             )}
           </div>
           {canWrite && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => { setEditHist(null); setHistOpen(true); }}
-            >
+            <Button size="sm" variant="outline" onClick={() => { setEditHist(null); setHistOpen(true); }}>
               <Plus className="mr-1.5 h-3.5 w-3.5" />
               Нэмэх
             </Button>
@@ -1257,11 +1521,7 @@ export function EmploymentTab({
             )}
           </div>
           {canWrite && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => { setEditApt(null); setAptOpen(true); }}
-            >
+            <Button size="sm" variant="outline" onClick={() => { setEditApt(null); setAptOpen(true); }}>
               <Plus className="mr-1.5 h-3.5 w-3.5" />
               Нэмэх
             </Button>
@@ -1279,9 +1539,10 @@ export function EmploymentTab({
                 key={row.id}
                 row={row}
                 canWrite={canWrite}
+                profileStatus={profileStatus}
                 onEdit={() => { setEditApt(row); setAptOpen(true); }}
                 onDelete={() => setDeleteAptId(row.id)}
-                onAction={row.isCurrent ? () => openAction(row) : undefined}
+                onAction={row.isCurrent ? () => openChooser(row) : undefined}
               />
             ))}
           </div>
@@ -1326,64 +1587,70 @@ export function EmploymentTab({
         onConfirm={handleDeleteApt}
       />
 
-      {/* Action chooser dialog */}
-      <Dialog open={actionApt !== null && actionType === null} onOpenChange={v => { if (!v) closeAction(); }}>
-        <DialogContent className="max-w-xs">
-          <DialogHeader>
-            <DialogTitle>Томилгооны өөрчлөлт</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-2 py-1">
-            <button
-              onClick={() => setActionType("dismiss")}
-              className="w-full rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted/50"
-            >
-              <p className="text-sm font-medium text-foreground">Чөлөөлөх</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">Ажлаас гарсан / чөлөөлөгдсөн</p>
-            </button>
-            <button
-              onClick={() => setActionType("transfer")}
-              className="w-full rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted/50"
-            >
-              <p className="text-sm font-medium text-foreground">Шилжүүлэх</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">Өөр нэгж / хэлтэст шилжүүлэх</p>
-            </button>
-            <button
-              onClick={() => setActionType("changePosition")}
-              className="w-full rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted/50"
-            >
-              <p className="text-sm font-medium text-foreground">Албан тушаал өөрчлөх</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">Мөн нэгжид шинэ тушаалд томилох</p>
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Grouped action chooser */}
+      <ActionChooserDialog
+        open={isChooserOpen}
+        onClose={closeAll}
+        profileStatus={profileStatus}
+        onTerminate={t => { setTermType(t); setActionType("terminate"); }}
+        onLeave={l => { setLeaveType(l); setActionType("leave"); }}
+        onTransfer={() => setActionType("transfer")}
+        onChangePosition={() => setActionType("changePosition")}
+        onReturn={() => setActionType("returnFromLeave")}
+      />
 
-      {/* Action dialogs */}
-      {actionApt && actionType === "dismiss" && (
-        <DismissDialog
+      {/* Terminate */}
+      {actionApt && actionType === "terminate" && terminationType && (
+        <TerminateDialog
           open
-          onClose={closeAction}
+          onClose={closeAll}
           profileId={profileId}
           appointment={actionApt}
+          terminationType={terminationType}
         />
       )}
+
+      {/* Start Leave */}
+      {actionApt && actionType === "leave" && leaveType && (
+        <StartLeaveDialog
+          open
+          onClose={closeAll}
+          profileId={profileId}
+          appointment={actionApt}
+          leaveType={leaveType}
+        />
+      )}
+
+      {/* Transfer */}
       {actionApt && actionType === "transfer" && (
         <TransferDialog
           open
-          onClose={closeAction}
+          onClose={closeAll}
           profileId={profileId}
           appointment={actionApt}
           orgUnits={orgUnits}
           positionList={positionList}
         />
       )}
+
+      {/* Change Position */}
       {actionApt && actionType === "changePosition" && (
         <ChangePositionDialog
           open
-          onClose={closeAction}
+          onClose={closeAll}
           profileId={profileId}
           appointment={actionApt}
           positionList={positionList}
+        />
+      )}
+
+      {/* Return from Leave */}
+      {actionType === "returnFromLeave" && activeLeave && (
+        <ReturnFromLeaveDialog
+          open
+          onClose={closeAll}
+          profileId={profileId}
+          activeLeave={activeLeave}
         />
       )}
     </div>

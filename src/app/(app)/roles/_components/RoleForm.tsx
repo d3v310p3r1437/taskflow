@@ -8,6 +8,8 @@ import { FormField, FormActions, inputClass } from "@/components/shared";
 import { roleFormSchema, type RoleFormValues } from "@/lib/validators/roles";
 import { createRole, updateRole } from "@/server/actions/roles";
 
+interface OrgOption { id: string; name: string }
+
 interface RoleData {
   id: string;
   name: string;
@@ -16,12 +18,15 @@ interface RoleData {
 
 interface Props {
   role?: RoleData;
+  isSuperAdmin?: boolean;
+  orgs?: OrgOption[];
 }
 
-export function RoleForm({ role }: Props) {
+export function RoleForm({ role, isSuperAdmin, orgs = [] }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [selectedOrgId, setSelectedOrgId] = useState<string>(orgs[0]?.id ?? "");
 
   const form = useForm<RoleFormValues>({
     resolver: zodResolver(roleFormSchema),
@@ -36,6 +41,7 @@ export function RoleForm({ role }: Props) {
     const fd = new FormData();
     fd.append("name", values.name);
     if (values.description) fd.append("description", values.description);
+    if (isSuperAdmin && selectedOrgId) fd.append("organizationId", selectedOrgId);
 
     startTransition(async () => {
       const result = role
@@ -63,6 +69,24 @@ export function RoleForm({ role }: Props) {
   return (
     <FormProvider {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="max-w-xl space-y-5">
+
+        {isSuperAdmin && !role && orgs.length > 0 && (
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-foreground">
+              Байгууллага <span className="text-destructive">*</span>
+            </label>
+            <select
+              value={selectedOrgId}
+              onChange={(e) => setSelectedOrgId(e.target.value)}
+              className={inputClass}
+            >
+              {orgs.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <FormField name="name" label="Нэр" required>
           <input
             id="name"

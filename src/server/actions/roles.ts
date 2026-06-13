@@ -113,8 +113,11 @@ export async function createRole(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requirePermission("roles:create");
-    const orgId = await getSessionOrgId();
+    const session = await requirePermission("roles:create");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    const sessionOrgId = await getSessionOrgId();
+    const pickedOrgId = formData.get("organizationId") as string | null;
+    const orgId = superAdmin && pickedOrgId ? pickedOrgId : sessionOrgId;
 
     const parsed = roleFormSchema.safeParse({
       name:        formData.get("name") as string,

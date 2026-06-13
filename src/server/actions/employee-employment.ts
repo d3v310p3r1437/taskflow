@@ -7,6 +7,7 @@ import {
   employmentHistory,
   employeeAppointments,
   employeeProfiles,
+  employeeLeaves,
   userOrgUnits,
   orgUnits,
   positions,
@@ -17,10 +18,13 @@ import { notify } from "@/lib/notify";
 import {
   employmentHistorySchema,
   appointmentSchema,
-  dismissSchema,
+  terminateSchema,
+  startLeaveSchema,
+  returnFromLeaveSchema,
   transferSchema,
   changePositionSchema,
 } from "@/lib/validators/employee-employment";
+import type { EmployeeLeave } from "@/db/schema";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -465,7 +469,7 @@ export async function deleteAppointment(
 // APPOINTMENT TRANSITION ACTIONS
 // ─────────────────────────────────────────────────────────────
 
-export async function dismissAppointment(
+export async function terminateEmployment(
   profileId: string,
   input: unknown,
 ): Promise<ActionResult> {
@@ -476,11 +480,11 @@ export async function dismissAppointment(
       return { ok: false, error: "Хандах эрхгүй" };
     }
 
-    const parsed = dismissSchema.safeParse(input);
+    const parsed = terminateSchema.safeParse(input);
     if (!parsed.success) {
       return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
-    const { appointmentId, endDate, endOrderNo, reason } = parsed.data;
+    const { appointmentId, terminationType, endDate, endOrderNo, reason } = parsed.data;
 
     const [apt] = await db
       .select({
@@ -521,10 +525,16 @@ export async function dismissAppointment(
         endDate,
         endOrderNo:       endOrderNo ?? null,
         reason:           reason ?? null,
+        terminationType,
         isCurrent:        false,
         isInternal:       true,
         orderIndex:       histIdx,
       });
+
+      await tx
+        .update(employeeProfiles)
+        .set({ profileStatus: "archive", updatedAt: new Date() })
+        .where(eq(employeeProfiles.id, profileId));
 
       if (profile.userId) {
         await tx.delete(userOrgUnits).where(and(
@@ -540,6 +550,13 @@ export async function dismissAppointment(
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
   }
+}
+
+export async function dismissAppointment(
+  profileId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  return terminateEmployment(profileId, input);
 }
 
 export async function transferAppointment(
@@ -635,6 +652,146 @@ export async function transferAppointment(
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// LEAVE ACTIONS
+// ─────────────────────────────────────────────────────────────
+
+export async function getActiveLeave(profileId: string): Promise<EmployeeLeave | null> {
+  const { orgId } = await getReadScope();
+  const profile = await resolveProfile(profileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) return null;
+
+  const [row] = await db
+    .select()
+    .from(employeeLeaves)
+    .where(and(
+      eq(employeeLeaves.profileId, profileId),
+      eq(employeeLeaves.status, "active"),
+    ))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function startLeave(
+  profileId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  try {
+    const { orgId, actorId } = await getWriteScope();
+    const profile = await resolveProfile(profileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+
+    const parsed = startLeaveSchema.safeParse(input);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+    const { appointmentId, leaveType, startDate, expectedEndDate, orderNo, orderDate, orderFileUrl, reason } = parsed.data;
+
+    const [profileRow] = await db
+      .select({ profileStatus: employeeProfiles.profileStatus })
+      .from(employeeProfiles)
+      .where(eq(employeeProfiles.id, profileId))
+      .limit(1);
+
+    if (profileRow?.profileStatus === "archive") {
+      return { ok: false, error: "Архивласан ажилтанд чөлөо олгох боломжгүй." };
+    }
+    if (profileRow?.profileStatus === "on_leave") {
+      return { ok: false, error: "Ажилтан аль хэдийн чөлөотэй байна." };
+    }
+
+    const [apt] = await db
+      .select({ id: employeeAppointments.id })
+      .from(employeeAppointments)
+      .where(and(
+        eq(employeeAppointments.id, appointmentId),
+        eq(employeeAppointments.employeeId, profileId),
+        eq(employeeAppointments.isCurrent, true),
+      ))
+      .limit(1);
+
+    if (!apt) return { ok: false, error: "Идэвхтэй томилгоо олдсонгүй." };
+
+    await db.transaction(async tx => {
+      await tx.insert(employeeLeaves).values({
+        organizationId:  profile.orgId,
+        profileId,
+        appointmentId,
+        leaveType,
+        startDate,
+        expectedEndDate: expectedEndDate ?? null,
+        orderNo:         orderNo ?? null,
+        orderDate:       orderDate ?? null,
+        orderFileUrl:    orderFileUrl ?? null,
+        reason:          reason ?? null,
+        status:          "active",
+      });
+
+      await tx
+        .update(employeeProfiles)
+        .set({ profileStatus: "on_leave", updatedAt: new Date() })
+        .where(eq(employeeProfiles.id, profileId));
+    });
+
+    revalidatePath(`/hr/${profile.userId}`);
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Чөлөо баталгаажлаа", body: (actor: string) => `[${actor}] таны чөлөог баталгаажуулсан байна.`, link: `/hr/${profile.userId}` });
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  }
+}
+
+export async function returnFromLeave(
+  profileId: string,
+  input: unknown,
+): Promise<ActionResult> {
+  try {
+    const { orgId, actorId } = await getWriteScope();
+    const profile = await resolveProfile(profileId);
+    if (!profile || !isAuthorized(profile.orgId, orgId)) {
+      return { ok: false, error: "Хандах эрхгүй" };
+    }
+
+    const parsed = returnFromLeaveSchema.safeParse(input);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+    const { leaveId, actualEndDate, orderNo } = parsed.data;
+
+    const [leave] = await db
+      .select({ id: employeeLeaves.id })
+      .from(employeeLeaves)
+      .where(and(
+        eq(employeeLeaves.id, leaveId),
+        eq(employeeLeaves.profileId, profileId),
+        eq(employeeLeaves.status, "active"),
+      ))
+      .limit(1);
+
+    if (!leave) return { ok: false, error: "Идэвхтэй чөлөооний бүртгэл олдсонгүй." };
+
+    await db.transaction(async tx => {
+      await tx
+        .update(employeeLeaves)
+        .set({ actualEndDate, orderNo: orderNo ?? null, status: "ended", updatedAt: new Date() })
+        .where(eq(employeeLeaves.id, leaveId));
+
+      await tx
+        .update(employeeProfiles)
+        .set({ profileStatus: "active", updatedAt: new Date() })
+        .where(eq(employeeProfiles.id, profileId));
+    });
+
+    revalidatePath(`/hr/${profile.userId}`);
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Ажилдаа эргэн оролоо", body: (actor: string) => `[${actor}] таны чөлөог дуусгавар болгон ажилдаа эргэн орсноор бүртгэлд тэмдэглэлээ.`, link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
