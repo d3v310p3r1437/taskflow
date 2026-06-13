@@ -426,7 +426,9 @@ export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
 
 // ── HR: get pending count (used by layout badge) ───────────────
 
-export async function getPendingChangeRequestsCount(orgId: string): Promise<number> {
+export async function getPendingChangeRequestsCount(): Promise<number> {
+  await requirePermission("hr:write");
+  const orgId = await getSessionOrgId();
   const [row] = await db
     .select({ value: count() })
     .from(employeeChangeRequests)

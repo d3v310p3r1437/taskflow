@@ -272,13 +272,10 @@ export async function toggleOrgUnitActive(id: string): Promise<ActionResult> {
       const descendantIds = collectDescendantIds(allUnits, id);
       const idsToDisable = [id, ...descendantIds];
 
-      // Batch update in chunks to avoid huge IN clauses
-      for (const unitId of idsToDisable) {
-        await db
-          .update(orgUnits)
-          .set({ isActive: false, updatedAt: new Date() })
-          .where(eq(orgUnits.id, unitId));
-      }
+      await db
+        .update(orgUnits)
+        .set({ isActive: false, updatedAt: new Date() })
+        .where(inArray(orgUnits.id, idsToDisable));
     } else {
       // Enabling → only enable this unit (children stay as-is)
       await db
