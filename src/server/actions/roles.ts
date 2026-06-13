@@ -30,7 +30,7 @@ export async function getRoles() {
 
   const filtered = superAdmin
     ? rows
-    : rows.filter((r) => r.isSystem || r.organizationId === orgId);
+    : rows.filter((r) => !r.isSystem && r.organizationId === orgId);
 
   if (filtered.length === 0) return [];
 
@@ -66,7 +66,7 @@ export async function getRoleById(id: string) {
 
   if (!superAdmin) {
     const orgId = await getSessionOrgId();
-    if (!role.isSystem && role.organizationId !== orgId) return null;
+    if (role.isSystem || role.organizationId !== orgId) return null;
   }
 
   const perms = await db

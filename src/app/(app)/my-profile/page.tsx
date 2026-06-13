@@ -30,7 +30,7 @@ export default async function MyProfilePage() {
 
   if (data.noProfile) {
     return (
-      <div className="space-y-6 max-w-2xl">
+      <div className="space-y-6">
         {/* Hero */}
         <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
           <div className="flex items-center gap-5">
@@ -80,7 +80,7 @@ export default async function MyProfilePage() {
   } = data;
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6">
       {/* Hero card */}
       <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
         <div className="flex items-center gap-5">
