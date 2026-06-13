@@ -39,8 +39,8 @@ function formatDate(date: Date): string {
 function dueDateColor(date: Date | null): string {
   if (!date) return "text-muted-foreground";
   const diff = new Date(date).getTime() - Date.now();
-  if (diff < 0) return "text-red-600 dark:text-red-400 font-semibold";
-  if (diff <= 2 * 24 * 60 * 60 * 1000) return "text-amber-600 dark:text-amber-400 font-semibold";
+  if (diff < 0) return "text-overdue font-semibold";
+  if (diff <= 2 * 24 * 60 * 60 * 1000) return "text-warning font-semibold";
   return "text-muted-foreground";
 }
 
@@ -48,7 +48,7 @@ function StarRow({ rating }: { rating: number }) {
   return (
     <span className="inline-flex gap-0.5 text-sm">
       {[1, 2, 3, 4, 5].map((n) => (
-        <span key={n} className={n <= rating ? "text-yellow-400" : "text-muted-foreground/20"}>★</span>
+        <span key={n} className={n <= rating ? "text-star" : "text-muted-foreground/20"}>★</span>
       ))}
     </span>
   );

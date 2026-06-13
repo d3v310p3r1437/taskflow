@@ -48,7 +48,7 @@ function StarRow({ rating }: { rating: number }) {
   return (
     <span className="inline-flex gap-0.5 text-xs">
       {[1, 2, 3, 4, 5].map((n) => (
-        <span key={n} className={n <= rating ? "text-yellow-400" : "text-muted-foreground/20"}>★</span>
+        <span key={n} className={n <= rating ? "text-star" : "text-muted-foreground/20"}>★</span>
       ))}
     </span>
   );
@@ -86,16 +86,16 @@ function BatchStats({ batch }: { batch: AssignedBatch }) {
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
       {closedCount > 0 && (
-        <span className="text-emerald-600 dark:text-emerald-400">✓ {closedCount} хаагдсан</span>
+        <span className="text-success">✓ {closedCount} хаагдсан</span>
       )}
       {submittedCount > 0 && (
-        <span className="text-amber-600 dark:text-amber-400">● {submittedCount} хянагдаж буй</span>
+        <span className="text-warning">● {submittedCount} хянагдаж буй</span>
       )}
       {overdueCount > 0 && (
-        <span className="text-red-600 dark:text-red-400 font-semibold">! {overdueCount} хэтэрсэн</span>
+        <span className="text-overdue font-semibold">! {overdueCount} хэтэрсэн</span>
       )}
       {avgStar !== null && (
-        <span className="text-amber-500">★ {avgStar.toFixed(1)}</span>
+        <span className="text-star">★ {avgStar.toFixed(1)}</span>
       )}
     </div>
   );

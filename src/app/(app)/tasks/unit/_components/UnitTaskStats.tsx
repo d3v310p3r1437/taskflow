@@ -94,7 +94,7 @@ function StarDisplay({ value }: { value: number | null }) {
     <span className="inline-flex items-center gap-1">
       <span className="inline-flex gap-0.5 text-xs">
         {[1, 2, 3, 4, 5].map((n) => (
-          <span key={n} className={n <= filled ? "text-yellow-400" : "text-muted-foreground/20"}>★</span>
+          <span key={n} className={n <= filled ? "text-star" : "text-muted-foreground/20"}>★</span>
         ))}
       </span>
       <span className="text-xs text-muted-foreground">{value.toFixed(1)}</span>
@@ -157,7 +157,7 @@ export function UnitTaskStats({ tasks }: Props) {
               >
                 <div className="flex items-center gap-2 min-w-0">
                   {i < 3 && row.avgStar !== null && (
-                    <span className="text-xs font-bold text-amber-500 shrink-0 w-4">{i + 1}.</span>
+                    <span className="text-xs font-bold text-warning shrink-0 w-4">{i + 1}.</span>
                   )}
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-foreground truncate">{row.name}</p>
@@ -166,7 +166,7 @@ export function UnitTaskStats({ tasks }: Props) {
                     )}
                   </div>
                 </div>
-                <span className="text-center text-emerald-600 dark:text-emerald-400 font-medium text-sm">
+                <span className="text-center text-success font-medium text-sm">
                   {row.closedCount}
                 </span>
                 <div className="flex justify-center">
@@ -174,7 +174,7 @@ export function UnitTaskStats({ tasks }: Props) {
                 </div>
                 <span className="text-center text-sm text-foreground">{row.activeCount}</span>
                 <span className={`text-center text-sm font-medium ${
-                  row.overdueCount > 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground"
+                  row.overdueCount > 0 ? "text-overdue" : "text-muted-foreground"
                 }`}>
                   {row.overdueCount > 0 ? row.overdueCount : "—"}
                 </span>

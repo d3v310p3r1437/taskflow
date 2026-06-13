@@ -53,7 +53,7 @@ function StarPicker({
           className={cn(
             "text-3xl leading-none transition-colors focus:outline-none",
             n <= (hover || value)
-              ? "text-yellow-400"
+              ? "text-star"
               : "text-muted-foreground/25 hover:text-yellow-300"
           )}
           aria-label={`${n} од`}
