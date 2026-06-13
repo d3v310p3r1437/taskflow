@@ -9,7 +9,9 @@
       "Skill(fewer-permission-prompts)",
       "Skill(fewer-permission-prompts:*)",
       "Skill(run)",
-      "Skill(run:*)"
+      "Skill(run:*)",
+      "Skill(code-review)",
+      "Skill(code-review:*)"
     ]
   }
 }

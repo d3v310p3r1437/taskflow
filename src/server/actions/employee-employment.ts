@@ -507,6 +507,15 @@ export async function terminateEmployment(
     const histIdx = await nextHistoryOrderIndex(profileId);
 
     await db.transaction(async tx => {
+      // Close any active leave — terminated employee's leave ends on the termination date
+      await tx
+        .update(employeeLeaves)
+        .set({ status: "ended", actualEndDate: endDate, updatedAt: new Date() })
+        .where(and(
+          eq(employeeLeaves.profileId, profileId),
+          eq(employeeLeaves.status, "active"),
+        ));
+
       await tx
         .update(employeeAppointments)
         .set({ isCurrent: false, endDate, updatedAt: new Date() })
@@ -531,15 +540,28 @@ export async function terminateEmployment(
         orderIndex:       histIdx,
       });
 
-      await tx
-        .update(employeeProfiles)
-        .set({ profileStatus: "archive", updatedAt: new Date() })
-        .where(eq(employeeProfiles.id, profileId));
+      // Archive profile only when no other isCurrent appointments remain
+      const [otherActive] = await tx
+        .select({ id: employeeAppointments.id })
+        .from(employeeAppointments)
+        .where(and(
+          eq(employeeAppointments.employeeId, profileId),
+          eq(employeeAppointments.isCurrent, true),
+        ))
+        .limit(1);
 
-      if (profile.userId) {
+      if (!otherActive) {
+        await tx
+          .update(employeeProfiles)
+          .set({ profileStatus: "archive", updatedAt: new Date() })
+          .where(eq(employeeProfiles.id, profileId));
+      }
+
+      // Remove only this appointment's unit assignment, not all primary assignments
+      if (profile.userId && apt.orgUnitId) {
         await tx.delete(userOrgUnits).where(and(
           eq(userOrgUnits.userId, profile.userId),
-          eq(userOrgUnits.isPrimary, true),
+          eq(userOrgUnits.orgUnitId, apt.orgUnitId),
         ));
       }
     });
@@ -695,32 +717,31 @@ export async function startLeave(
     }
     const { appointmentId, leaveType, startDate, expectedEndDate, orderNo, orderDate, orderFileUrl, reason } = parsed.data;
 
-    const [profileRow] = await db
-      .select({ profileStatus: employeeProfiles.profileStatus })
-      .from(employeeProfiles)
-      .where(eq(employeeProfiles.id, profileId))
-      .limit(1);
-
-    if (profileRow?.profileStatus === "archive") {
-      return { ok: false, error: "Архивласан ажилтанд чөлөо олгох боломжгүй." };
-    }
-    if (profileRow?.profileStatus === "on_leave") {
-      return { ok: false, error: "Ажилтан аль хэдийн чөлөотэй байна." };
-    }
-
-    const [apt] = await db
-      .select({ id: employeeAppointments.id })
-      .from(employeeAppointments)
-      .where(and(
-        eq(employeeAppointments.id, appointmentId),
-        eq(employeeAppointments.employeeId, profileId),
-        eq(employeeAppointments.isCurrent, true),
-      ))
-      .limit(1);
-
-    if (!apt) return { ok: false, error: "Идэвхтэй томилгоо олдсонгүй." };
+    let validationError: string | null = null;
 
     await db.transaction(async tx => {
+      const [profileRow] = await tx
+        .select({ profileStatus: employeeProfiles.profileStatus })
+        .from(employeeProfiles)
+        .where(eq(employeeProfiles.id, profileId))
+        .limit(1);
+
+      if (!profileRow) { validationError = "Ажилтны профайл олдсонгүй."; return; }
+      if (profileRow.profileStatus === "archive") { validationError = "Архивласан ажилтанд чөлөо олгох боломжгүй."; return; }
+      if (profileRow.profileStatus === "on_leave") { validationError = "Ажилтан аль хэдийн чөлөотэй байна."; return; }
+
+      const [apt] = await tx
+        .select({ id: employeeAppointments.id })
+        .from(employeeAppointments)
+        .where(and(
+          eq(employeeAppointments.id, appointmentId),
+          eq(employeeAppointments.employeeId, profileId),
+          eq(employeeAppointments.isCurrent, true),
+        ))
+        .limit(1);
+
+      if (!apt) { validationError = "Идэвхтэй томилгоо олдсонгүй."; return; }
+
       await tx.insert(employeeLeaves).values({
         organizationId:  profile.orgId,
         profileId,
@@ -740,6 +761,8 @@ export async function startLeave(
         .set({ profileStatus: "on_leave", updatedAt: new Date() })
         .where(eq(employeeProfiles.id, profileId));
     });
+
+    if (validationError) return { ok: false, error: validationError };
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Чөлөо баталгаажлаа", body: (actor: string) => `[${actor}] таны чөлөог баталгаажуулсан байна.`, link: `/hr/${profile.userId}` });
@@ -766,29 +789,45 @@ export async function returnFromLeave(
     }
     const { leaveId, actualEndDate, orderNo } = parsed.data;
 
-    const [leave] = await db
-      .select({ id: employeeLeaves.id })
-      .from(employeeLeaves)
-      .where(and(
-        eq(employeeLeaves.id, leaveId),
-        eq(employeeLeaves.profileId, profileId),
-        eq(employeeLeaves.status, "active"),
-      ))
-      .limit(1);
-
-    if (!leave) return { ok: false, error: "Идэвхтэй чөлөооний бүртгэл олдсонгүй." };
+    let leaveValidationError: string | null = null;
 
     await db.transaction(async tx => {
+      const [leave] = await tx
+        .select({ id: employeeLeaves.id })
+        .from(employeeLeaves)
+        .where(and(
+          eq(employeeLeaves.id, leaveId),
+          eq(employeeLeaves.profileId, profileId),
+          eq(employeeLeaves.status, "active"),
+        ))
+        .limit(1);
+
+      if (!leave) { leaveValidationError = "Идэвхтэй чөлөооний бүртгэл олдсонгүй."; return; }
+
       await tx
         .update(employeeLeaves)
         .set({ actualEndDate, orderNo: orderNo ?? null, status: "ended", updatedAt: new Date() })
         .where(eq(employeeLeaves.id, leaveId));
 
-      await tx
-        .update(employeeProfiles)
-        .set({ profileStatus: "active", updatedAt: new Date() })
-        .where(eq(employeeProfiles.id, profileId));
+      // Restore to active only when no other active leaves remain
+      const [otherLeave] = await tx
+        .select({ id: employeeLeaves.id })
+        .from(employeeLeaves)
+        .where(and(
+          eq(employeeLeaves.profileId, profileId),
+          eq(employeeLeaves.status, "active"),
+        ))
+        .limit(1);
+
+      if (!otherLeave) {
+        await tx
+          .update(employeeProfiles)
+          .set({ profileStatus: "active", updatedAt: new Date() })
+          .where(eq(employeeProfiles.id, profileId));
+      }
     });
+
+    if (leaveValidationError) return { ok: false, error: leaveValidationError };
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Ажилдаа эргэн оролоо", body: (actor: string) => `[${actor}] таны чөлөог дуусгавар болгон ажилдаа эргэн орсноор бүртгэлд тэмдэглэлээ.`, link: `/hr/${profile.userId}` });

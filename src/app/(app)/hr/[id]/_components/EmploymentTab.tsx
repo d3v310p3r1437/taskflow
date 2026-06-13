@@ -577,7 +577,7 @@ function DurationCard({
 // History list item
 // ─────────────────────────────────────────────────────────────
 
-import { TERMINATION_TYPE_LABELS as TTL } from "@/db/schema/employee-employment";
+const TTL = TERMINATION_TYPE_LABELS;
 
 function HistoryItem({
   row, canWrite, onEdit, onDelete,
