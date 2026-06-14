@@ -7,6 +7,7 @@ import {
   employeeProfiles,
   employeeAppointments,
   employeeChangeRequests,
+  employeeLeaves,
   userOrgUnits,
   orgUnits,
   positions,
@@ -20,6 +21,7 @@ import {
   COMPETENCY_KEYS,
   COMPETENCY_LABELS,
   POSITION_TYPE_LABELS,
+  LEAVE_TYPE_LABELS,
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { collectDescendantUnitIds } from "./tasks";
@@ -43,7 +45,7 @@ export type HrDashboardData = {
   activeEmployees: number;
   archivedEmployees: number;
   havsranCount: number;
-  turolonCount: number;
+  coversCount: number;
   pendingRequests: number;
   // Event (unit+gender+date шүүгдэнэ)
   appointedInPeriod: number;
@@ -79,6 +81,19 @@ export type HrDashboardData = {
   }[];
   // Албан тушаалын бүтэц
   positionTypeBreakdown: { type: string; label: string; count: number }[];
+  // Чөлөө
+  onLeaveEmployees: number;
+  leaveByType: { leaveType: string; label: string; count: number }[];
+  retiredInPeriod: number;
+  activeLeaveList: {
+    userId: string;
+    firstName: string;
+    lastName: string;
+    unitName: string | null;
+    leaveType: string;
+    startDate: string;
+    expectedEndDate: string | null;
+  }[];
   // Даалгаврын статистик
   taskStats: {
     assignedInPeriod: number;
@@ -186,6 +201,9 @@ export async function getHrDashboardData(
     taskStatsRows,
     topPerformersRows,
     unitTaskRows,
+    leaveByTypeRows,
+    retiredRows,
+    activeLeaveListRows,
   ] = await Promise.all([
     // 1. Snapshot: profile status counts (unit+gender filter)
     db
@@ -216,7 +234,7 @@ export async function getHrDashboardData(
         )
       ),
 
-    // 3. Орлон идэвхтэй (unit+gender filter)
+    // 3. Орлон идэвхтэй — covers_user_id IS NOT NULL (subtype-аас үл хамаарч)
     db
       .select({ cnt: sql<number>`cast(count(*) as integer)` })
       .from(employeeAppointments)
@@ -227,7 +245,7 @@ export async function getHrDashboardData(
         and(
           orgId ? eq(employeeAppointments.organizationId, orgId) : undefined,
           eq(employeeAppointments.isCurrent, true),
-          eq(employeeAppointments.appointmentSubtype, "tur_orlon"),
+          isNotNull(employeeAppointments.coversUserId),
           genderFilter,
           unitFilter
         )
@@ -570,6 +588,71 @@ export async function getHrDashboardData(
         genderFilter,
       ))
       .groupBy(orgUnits.id, orgUnits.name),
+
+    // 20. Чөлөөний төрлийн задаргаа (идэвхтэй чөлөо, unit+gender шүүгдэнэ)
+    db
+      .select({
+        leaveType: employeeLeaves.leaveType,
+        cnt: sql<number>`cast(count(*) as integer)`,
+      })
+      .from(employeeLeaves)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.id, employeeLeaves.profileId))
+      .innerJoin(users, eq(users.id, employeeProfiles.userId))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeLeaves.organizationId, orgId) : undefined,
+          eq(employeeLeaves.status, "active"),
+          genderFilter,
+          unitFilter,
+        )
+      )
+      .groupBy(employeeLeaves.leaveType),
+
+    // 21. Тэтгэвэрт гарсан тоо (интервалд, isInternal=true)
+    db
+      .select({ cnt: sql<number>`cast(count(distinct ${employmentHistory.employeeId}) as integer)` })
+      .from(employmentHistory)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.id, employmentHistory.employeeId))
+      .innerJoin(users, eq(users.id, employeeProfiles.userId))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employmentHistory.organizationId, orgId) : undefined,
+          eq(employmentHistory.terminationType, "retired"),
+          eq(employmentHistory.isInternal, true),
+          dateCond(employmentHistory.endDate),
+          genderFilter,
+          unitFilter,
+        )
+      ),
+
+    // 22. Одоо чөлөөтэй ажилтны жагсаалт (max 20, unit+gender шүүгдэнэ)
+    db
+      .select({
+        userId:          users.id,
+        firstName:       users.firstName,
+        lastName:        users.lastName,
+        unitName:        orgUnits.name,
+        leaveType:       employeeLeaves.leaveType,
+        startDate:       employeeLeaves.startDate,
+        expectedEndDate: employeeLeaves.expectedEndDate,
+      })
+      .from(employeeLeaves)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.id, employeeLeaves.profileId))
+      .innerJoin(users, eq(users.id, employeeProfiles.userId))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
+      .where(
+        and(
+          orgId ? eq(employeeLeaves.organizationId, orgId) : undefined,
+          eq(employeeLeaves.status, "active"),
+          genderFilter,
+          unitFilter,
+        )
+      )
+      .orderBy(employeeLeaves.startDate)
+      .limit(20),
   ]);
 
   // ── Snapshot count processing ───────────────────────────────
@@ -827,12 +910,30 @@ export async function getHrDashboardData(
     }))
     .sort((a, b) => b.closedCount - a.closedCount);
 
+  // ── Leave breakdown ─────────────────────────────────────────
+  const leaveByType = leaveByTypeRows.map((r) => ({
+    leaveType: r.leaveType,
+    label: LEAVE_TYPE_LABELS[r.leaveType as keyof typeof LEAVE_TYPE_LABELS] ?? r.leaveType,
+    count: r.cnt,
+  }));
+
+  const activeLeaveList = activeLeaveListRows.map((r) => ({
+    userId:          r.userId,
+    firstName:       r.firstName,
+    lastName:        r.lastName,
+    unitName:        r.unitName ?? null,
+    leaveType:       r.leaveType,
+    startDate:       r.startDate,
+    expectedEndDate: r.expectedEndDate ?? null,
+  }));
+
   return {
     totalEmployees,
     activeEmployees:   statusMap.get("active")   ?? 0,
+    onLeaveEmployees:  statusMap.get("on_leave")  ?? 0,
     archivedEmployees: statusMap.get("archived")  ?? 0,
-    havsranCount:  havsranRows[0]?.cnt  ?? 0,
-    turolonCount:  turolonRows[0]?.cnt  ?? 0,
+    havsranCount: havsranRows[0]?.cnt  ?? 0,
+    coversCount:  turolonRows[0]?.cnt  ?? 0,
     pendingRequests: pendingRows[0]?.cnt ?? 0,
     appointedInPeriod:  appointedRows[0]?.cnt    ?? 0,
     dismissedInPeriod:  dismissedRows[0]?.cnt    ?? 0,
@@ -850,6 +951,9 @@ export async function getHrDashboardData(
     serviceGroups,
     retirementApproaching,
     positionTypeBreakdown,
+    leaveByType,
+    retiredInPeriod: retiredRows[0]?.cnt ?? 0,
+    activeLeaveList,
     taskStats,
     topPerformers,
     unitTaskComparison,

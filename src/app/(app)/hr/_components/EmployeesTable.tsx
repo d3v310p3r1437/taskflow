@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,7 +22,18 @@ type EmployeeRow = Record<string, unknown> & {
   gender: string | null;
   primaryUnitName: string | null;
   positionName: string | null;
+  coversFirstName: string | null;
+  coversLastName: string | null;
 };
+
+type StatusFilter = "all" | "active" | "on_leave" | "archived";
+
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: "all",      label: "Бүгд" },
+  { value: "active",   label: "Идэвхтэй" },
+  { value: "on_leave", label: "Чөлөөтэй" },
+  { value: "archived", label: "Архив" },
+];
 
 const GENDER_LABEL: Record<string, string> = { male: "Эрэгтэй", female: "Эмэгтэй" };
 const MARITAL_LABEL: Record<string, string> = { single: "Гэрлээгүй", married: "Гэрлэсэн", other: "Бусад" };
@@ -33,9 +44,15 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [toggleTarget, setToggleTarget] = useState<EmployeeRow | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   const perms = usePermissions();
-  const canWrite  = perms.includes("*") || perms.includes("hr:write");
+  const canWrite = perms.includes("*") || perms.includes("hr:write");
+
+  const filtered = useMemo(() => {
+    if (statusFilter === "all") return data;
+    return data.filter((r) => r.profileStatus === statusFilter);
+  }, [data, statusFilter]);
 
   function handleToggleConfirm() {
     if (!toggleTarget) return Promise.resolve();
@@ -84,6 +101,11 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
           <p className="font-medium text-foreground">{row.lastName} {row.firstName}</p>
           {row.positionName && (
             <p className="text-xs text-muted-foreground mt-0.5">{row.positionName}</p>
+          )}
+          {row.coversFirstName && (
+            <p className="mt-0.5 text-[10px] text-purple-600 dark:text-purple-400">
+              ↳ {row.coversLastName} {row.coversFirstName}-ийн оронд
+            </p>
           )}
         </div>
       ),
@@ -179,9 +201,33 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
 
   return (
     <>
+      {/* Профайл төлвийн шүүлт */}
+      <div className="flex flex-wrap gap-1.5">
+        {STATUS_FILTERS.map((f) => {
+          const count = f.value === "all" ? data.length : data.filter((r) => r.profileStatus === f.value).length;
+          const active = statusFilter === f.value;
+          return (
+            <button
+              key={f.value}
+              onClick={() => setStatusFilter(f.value)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                active
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "bg-muted text-muted-foreground hover:bg-muted/80"
+              }`}
+            >
+              {f.label}
+              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-background text-foreground"}`}>
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       <DataTable
         columns={columns}
-        data={data}
+        data={filtered}
         searchKey="lastName"
         searchPlaceholder="Овог нэрээр хайх..."
         rowKey="id"

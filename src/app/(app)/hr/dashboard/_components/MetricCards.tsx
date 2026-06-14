@@ -8,6 +8,8 @@ import {
   RotateCcw,
   ArrowDownToLine,
   UserRound,
+  CalendarOff,
+  Sunset,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { HrDashboardData } from "@/server/actions/hr-dashboard";
@@ -57,11 +59,26 @@ export function MetricCards({ data }: { data: HrDashboardData }) {
       bgClass: "bg-emerald-500/10",
     },
     {
+      label: "Чөлөөтэй",
+      value: data.onLeaveEmployees,
+      icon: CalendarOff,
+      colorClass: "text-amber-500",
+      bgClass: "bg-amber-500/10",
+    },
+    {
       label: "Архивласан",
       value: data.archivedEmployees,
       icon: UserX,
       colorClass: "text-slate-500",
       bgClass: "bg-slate-500/10",
+    },
+    {
+      label: "Тэтгэвэрт гарсан",
+      sublabel: "Сонгосон интервалд",
+      value: data.retiredInPeriod,
+      icon: Sunset,
+      colorClass: "text-violet-500",
+      bgClass: "bg-violet-500/10",
     },
     {
       label: "Хавсран идэвхтэй",
@@ -71,8 +88,8 @@ export function MetricCards({ data }: { data: HrDashboardData }) {
       bgClass: "bg-orange-500/10",
     },
     {
-      label: "Орлон идэвхтэй",
-      value: data.turolonCount,
+      label: "Орлон гүйцэтгэгч",
+      value: data.coversCount,
       icon: ArrowDownToLine,
       colorClass: "text-purple-500",
       bgClass: "bg-purple-500/10",

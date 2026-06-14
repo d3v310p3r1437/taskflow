@@ -30,8 +30,8 @@ export async function getEmployees() {
   const orgId = superAdmin ? null : await getSessionOrgId();
 
   // Aliased tables for the appointment-based fallback
-  const aptOrgUnits  = alias(orgUnits,   "apt_org_units");
-  const aptPositions = alias(positions,  "apt_positions");
+  const aptOrgUnits  = alias(orgUnits,  "apt_org_units");
+  const aptPositions = alias(positions, "apt_positions");
 
   const rows = await db
     .select({
@@ -48,6 +48,27 @@ export async function getEmployees() {
       // Prefer user_org_units (primary); fall back to the current primary appointment
       primaryUnitName: sql<string | null>`COALESCE(${orgUnits.name}, ${aptOrgUnits.name})`,
       positionName:    sql<string | null>`COALESCE(${positions.name}, ${aptPositions.name})`,
+      // Correlated subquery: хэний оронд гүйцэтгэж байна — олон row гарахаас хамгаалсан
+      coversFirstName: sql<string | null>`(
+        SELECT u2.first_name
+        FROM employee_appointments ea2
+        JOIN employee_profiles ep2 ON ep2.id = ea2.covers_user_id
+        JOIN users u2 ON u2.id = ep2.user_id
+        WHERE ea2.employee_id = ${employeeProfiles.id}
+          AND ea2.is_current = true
+          AND ea2.covers_user_id IS NOT NULL
+        LIMIT 1
+      )`,
+      coversLastName: sql<string | null>`(
+        SELECT u2.last_name
+        FROM employee_appointments ea2
+        JOIN employee_profiles ep2 ON ep2.id = ea2.covers_user_id
+        JOIN users u2 ON u2.id = ep2.user_id
+        WHERE ea2.employee_id = ${employeeProfiles.id}
+          AND ea2.is_current = true
+          AND ea2.covers_user_id IS NOT NULL
+        LIMIT 1
+      )`,
     })
     .from(users)
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))

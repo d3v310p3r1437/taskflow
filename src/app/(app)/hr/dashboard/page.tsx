@@ -15,6 +15,7 @@ import { PositionTypeDonutChart } from "./_components/PositionTypeDonutChart";
 import { TaskMetricCards } from "./_components/TaskMetricCards";
 import { TopPerformersTable } from "./_components/TopPerformersTable";
 import { UnitTaskComparisonChart } from "./_components/UnitTaskComparisonChart";
+import { LeaveBreakdownCard } from "./_components/LeaveBreakdownCard";
 
 interface PageProps {
   searchParams: Promise<{
@@ -114,6 +115,9 @@ export default async function HrDashboardPage({ searchParams }: PageProps) {
           <PositionTypeDonutChart data={data.positionTypeBreakdown} />
         </div>
       </div>
+
+      {/* ── Чөлөөтэй ажилтнууд ── */}
+      <LeaveBreakdownCard leaveByType={data.leaveByType} activeLeaveList={data.activeLeaveList} />
 
       {/* ── Тэтгэвэрт дөхсөн анхааруулга ── */}
       <RetirementAlertCard data={data.retirementApproaching} />
