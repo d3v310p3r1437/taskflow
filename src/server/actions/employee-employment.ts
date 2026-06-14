@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq, and, max, not, inArray, isNull, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   employmentHistory,
@@ -12,6 +13,7 @@ import {
   orgUnits,
   positions,
   organizations,
+  users,
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
@@ -286,31 +288,39 @@ export async function listAppointments(employeeProfileId: string) {
   const profile = await resolveProfile(employeeProfileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
 
+  const coveredEp = alias(employeeProfiles, "covered_ep");
+  const coveredUs = alias(users, "covered_us");
+
   return db
     .select({
-      id:                 employeeAppointments.id,
-      employeeId:         employeeAppointments.employeeId,
-      organizationId:     employeeAppointments.organizationId,
-      appointmentType:    employeeAppointments.appointmentType,
-      appointmentSubtype: employeeAppointments.appointmentSubtype,
-      orgUnitId:          employeeAppointments.orgUnitId,
-      positionId:         employeeAppointments.positionId,
-      rankOrTitle:        employeeAppointments.rankOrTitle,
-      appointedDate:      employeeAppointments.appointedDate,
-      orderNo:            employeeAppointments.orderNo,
-      orderDate:          employeeAppointments.orderDate,
-      endDate:            employeeAppointments.endDate,
-      isCurrent:          employeeAppointments.isCurrent,
-      orderFileUrl:       employeeAppointments.orderFileUrl,
-      orderIndex:         employeeAppointments.orderIndex,
-      createdAt:          employeeAppointments.createdAt,
-      updatedAt:          employeeAppointments.updatedAt,
-      unitName:           orgUnits.name,
-      positionName:       positions.name,
+      id:                   employeeAppointments.id,
+      employeeId:           employeeAppointments.employeeId,
+      organizationId:       employeeAppointments.organizationId,
+      appointmentType:      employeeAppointments.appointmentType,
+      appointmentSubtype:   employeeAppointments.appointmentSubtype,
+      orgUnitId:            employeeAppointments.orgUnitId,
+      positionId:           employeeAppointments.positionId,
+      rankOrTitle:          employeeAppointments.rankOrTitle,
+      appointedDate:        employeeAppointments.appointedDate,
+      orderNo:              employeeAppointments.orderNo,
+      orderDate:            employeeAppointments.orderDate,
+      endDate:              employeeAppointments.endDate,
+      isCurrent:            employeeAppointments.isCurrent,
+      coversUserId:         employeeAppointments.coversUserId,
+      orderFileUrl:         employeeAppointments.orderFileUrl,
+      orderIndex:           employeeAppointments.orderIndex,
+      createdAt:            employeeAppointments.createdAt,
+      updatedAt:            employeeAppointments.updatedAt,
+      unitName:             orgUnits.name,
+      positionName:         positions.name,
+      coversUserLastName:   coveredUs.lastName,
+      coversUserFirstName:  coveredUs.firstName,
     })
     .from(employeeAppointments)
     .leftJoin(orgUnits,    eq(employeeAppointments.orgUnitId,  orgUnits.id))
     .leftJoin(positions,   eq(employeeAppointments.positionId, positions.id))
+    .leftJoin(coveredEp,   eq(employeeAppointments.coversUserId, coveredEp.id))
+    .leftJoin(coveredUs,   eq(coveredEp.userId, coveredUs.id))
     .where(and(
       eq(employeeAppointments.employeeId, employeeProfileId),
       eq(employeeAppointments.isCurrent, true),
@@ -338,6 +348,14 @@ export async function upsertAppointment(
 
     const { id, ...data } = parsed.data;
 
+    // Verify coversUserId belongs to the same org (defense-in-depth; client list is already scoped)
+    if (data.coversUserId) {
+      const coveredProfile = await resolveProfile(data.coversUserId);
+      if (!coveredProfile || coveredProfile.orgId !== profile.orgId) {
+        return { ok: false, error: "Орлох хүн буруу байна." };
+      }
+    }
+
     const existingPrimaryCondition = and(
       eq(employeeAppointments.employeeId, employeeProfileId),
       eq(employeeAppointments.isCurrent, true),
@@ -349,11 +367,12 @@ export async function upsertAppointment(
 
     if (id) {
       const [oldApt] = await db
-        .select({ isCurrent: employeeAppointments.isCurrent })
+        .select({ isCurrent: employeeAppointments.isCurrent, appointmentSubtype: employeeAppointments.appointmentSubtype })
         .from(employeeAppointments)
         .where(and(eq(employeeAppointments.id, id), eq(employeeAppointments.employeeId, employeeProfileId)))
         .limit(1);
-      const wasCurrent = oldApt?.isCurrent ?? false;
+      const wasCurrent  = oldApt?.isCurrent ?? false;
+      const oldWasPrimary = wasCurrent && isPrimarySubtype(oldApt?.appointmentSubtype);
 
       // Засварлахдаа: одоогийн биш байсан томилгоог үндсэн болгох гэж байвал давхардал шалгана
       if (data.isCurrent && !wasCurrent && isPrimarySubtype(data.appointmentSubtype)) {
@@ -376,9 +395,11 @@ export async function upsertAppointment(
         ));
 
       if (profile.userId) {
-        if (data.isCurrent) {
+        const newIsPrimary = data.isCurrent && isPrimarySubtype(data.appointmentSubtype);
+        if (newIsPrimary) {
           await syncPrimaryAssignment(profile.userId, data.orgUnitId, data.positionId);
-        } else if (wasCurrent) {
+        } else if (oldWasPrimary) {
+          // Was primary+current, now either not-current or secondary → remove orphaned row
           await db.delete(userOrgUnits).where(and(
             eq(userOrgUnits.userId, profile.userId),
             eq(userOrgUnits.isPrimary, true),
@@ -414,7 +435,7 @@ export async function upsertAppointment(
       .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
       .returning({ id: employeeAppointments.id });
 
-    if (data.isCurrent && profile.userId) {
+    if (data.isCurrent && profile.userId && isPrimarySubtype(data.appointmentSubtype)) {
       await syncPrimaryAssignment(profile.userId, data.orgUnitId, data.positionId);
     }
 
@@ -787,7 +808,60 @@ export async function returnFromLeave(
     if (!parsed.success) {
       return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
-    const { leaveId, actualEndDate, orderNo } = parsed.data;
+    const { leaveId, actualEndDate, orderNo, terminateSubstituteApptId } = parsed.data;
+
+    // Pre-fetch substitute info before transaction if needed
+    let subData: {
+      employeeId: string;
+      userId: string | null;
+      orgUnitId: string | null;
+      positionId: string | null;
+      appointedDate: string | null;
+      orderNo: string | null;
+      subtype: string | null;
+      names: Awaited<ReturnType<typeof buildHistoryNames>>;
+      histIdx: number;
+    } | null = null;
+
+    if (terminateSubstituteApptId) {
+      const [subApt] = await db
+        .select({
+          employeeId:         employeeAppointments.employeeId,
+          orgUnitId:          employeeAppointments.orgUnitId,
+          positionId:         employeeAppointments.positionId,
+          appointedDate:      employeeAppointments.appointedDate,
+          aptOrderNo:         employeeAppointments.orderNo,
+          appointmentSubtype: employeeAppointments.appointmentSubtype,
+        })
+        .from(employeeAppointments)
+        .where(and(
+          eq(employeeAppointments.id, terminateSubstituteApptId),
+          eq(employeeAppointments.isCurrent, true),
+          eq(employeeAppointments.coversUserId, profileId),
+        ))
+        .limit(1);
+
+      if (subApt) {
+        const [subProfile] = await db
+          .select({ userId: employeeProfiles.userId })
+          .from(employeeProfiles)
+          .where(eq(employeeProfiles.id, subApt.employeeId))
+          .limit(1);
+        const names   = await buildHistoryNames(profile.orgId, subApt.orgUnitId, subApt.positionId);
+        const histIdx = await nextHistoryOrderIndex(subApt.employeeId);
+        subData = {
+          employeeId:    subApt.employeeId,
+          userId:        subProfile?.userId ?? null,
+          orgUnitId:     subApt.orgUnitId,
+          positionId:    subApt.positionId,
+          appointedDate: subApt.appointedDate,
+          orderNo:       subApt.aptOrderNo,
+          subtype:       subApt.appointmentSubtype,
+          names,
+          histIdx,
+        };
+      }
+    }
 
     let leaveValidationError: string | null = null;
 
@@ -824,6 +898,50 @@ export async function returnFromLeave(
           .update(employeeProfiles)
           .set({ profileStatus: "active", updatedAt: new Date() })
           .where(eq(employeeProfiles.id, profileId));
+      }
+
+      // Terminate substitute appointment if requested
+      if (terminateSubstituteApptId && subData) {
+        // Re-verify inside tx to close the TOCTOU window (appointment may have been ended concurrently)
+        const [stillActive] = await tx
+          .select({ id: employeeAppointments.id })
+          .from(employeeAppointments)
+          .where(and(
+            eq(employeeAppointments.id, terminateSubstituteApptId),
+            eq(employeeAppointments.isCurrent, true),
+          ))
+          .limit(1);
+
+        if (stillActive) {
+          await tx
+            .update(employeeAppointments)
+            .set({ isCurrent: false, endDate: actualEndDate, updatedAt: new Date() })
+            .where(eq(employeeAppointments.id, terminateSubstituteApptId));
+
+          await tx.insert(employmentHistory).values({
+            employeeId:       subData.employeeId,
+            organizationId:   profile.orgId,
+            organizationName: subData.names.organizationName,
+            unitName:         subData.names.unitName,
+            positionName:     subData.names.positionName,
+            positionCategory: subData.names.orgCategory ?? null,
+            positionType:     subData.names.positionType ?? null,
+            startDate:        subData.appointedDate ?? actualEndDate,
+            startOrderNo:     subData.orderNo ?? null,
+            endDate:          actualEndDate,
+            isCurrent:        false,
+            isInternal:       true,
+            orderIndex:       subData.histIdx,
+          });
+
+          // Only remove userOrgUnits for primary subtypes (secondary appointments don't write there)
+          if (subData.userId && subData.orgUnitId && isPrimarySubtype(subData.subtype)) {
+            await tx.delete(userOrgUnits).where(and(
+              eq(userOrgUnits.userId, subData.userId),
+              eq(userOrgUnits.orgUnitId, subData.orgUnitId),
+            ));
+          }
+        }
       }
     });
 
@@ -933,3 +1051,73 @@ export async function changePositionAppointment(
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
   }
 }
+
+// ─────────────────────────────────────────────────────────────
+// SUBSTITUTE HELPERS
+// ─────────────────────────────────────────────────────────────
+
+// Тухайн нэгж+тушаалд чөлөөтэй (on_leave) хүний жагсаалт — орлох томилгоо нэмэхэд
+export async function getOnLeaveCandidates(
+  profileId: string,
+  orgUnitId: string,
+  positionId: string,
+): Promise<{ profileId: string; lastName: string; firstName: string }[]> {
+  const { orgId } = await getReadScope();
+  const profile = await resolveProfile(profileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
+
+  return db
+    .select({
+      profileId: employeeProfiles.id,
+      lastName:  users.lastName,
+      firstName: users.firstName,
+    })
+    .from(employeeProfiles)
+    .innerJoin(users, eq(employeeProfiles.userId, users.id))
+    .innerJoin(
+      employeeAppointments,
+      and(
+        eq(employeeAppointments.employeeId, employeeProfiles.id),
+        eq(employeeAppointments.isCurrent, true),
+        eq(employeeAppointments.orgUnitId, orgUnitId),
+        eq(employeeAppointments.positionId, positionId),
+      ),
+    )
+    .where(and(
+      eq(employeeProfiles.organizationId, profile.orgId),
+      eq(employeeProfiles.profileStatus, "on_leave"),
+    ));
+}
+
+// Тухайн хүнийг орлож байгаа идэвхтэй орлогч томилгоонууд
+export async function getActiveSubstitutes(coveredProfileId: string): Promise<{
+  appointmentId:        string;
+  substituteProfileId:  string;
+  substituteLastName:   string;
+  substituteFirstName:  string;
+  orgUnitId:            string | null;
+  positionId:           string | null;
+}[]> {
+  const { orgId } = await getReadScope();
+  const profile = await resolveProfile(coveredProfileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
+
+  return db
+    .select({
+      appointmentId:       employeeAppointments.id,
+      substituteProfileId: employeeProfiles.id,
+      substituteLastName:  users.lastName,
+      substituteFirstName: users.firstName,
+      orgUnitId:           employeeAppointments.orgUnitId,
+      positionId:          employeeAppointments.positionId,
+    })
+    .from(employeeAppointments)
+    .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
+    .innerJoin(users, eq(employeeProfiles.userId, users.id))
+    .where(and(
+      eq(employeeAppointments.coversUserId, coveredProfileId),
+      eq(employeeAppointments.isCurrent, true),
+    ));
+}
+
+export type SubstituteInfo = Awaited<ReturnType<typeof getActiveSubstitutes>>[number];

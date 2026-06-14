@@ -25,8 +25,9 @@ import {
   upsertAppointment, deleteAppointment,
   terminateEmployment, transferAppointment, changePositionAppointment,
   startLeave, returnFromLeave,
+  getOnLeaveCandidates,
 } from "@/server/actions/employee-employment";
-import type { AppointmentWithNames } from "@/server/actions/employee-employment";
+import type { AppointmentWithNames, SubstituteInfo } from "@/server/actions/employee-employment";
 import {
   POSITION_CATEGORIES, POSITION_CATEGORY_LABELS, POSITION_CATEGORY_SHORT,
   POSITION_TYPES, POSITION_TYPE_LABELS,
@@ -56,14 +57,15 @@ type ActionType =
   | null;
 
 interface Props {
-  profileId:    string;
-  profileStatus: string;
-  canWrite:     boolean;
-  history:      EmploymentHistory[];
-  appointments: AppointmentWithNames[];
-  activeLeave:  EmployeeLeave | null;
-  orgUnits:     OrgUnitSimple[];
-  positionList: PositionSimple[];
+  profileId:         string;
+  profileStatus:     string;
+  canWrite:          boolean;
+  history:           EmploymentHistory[];
+  appointments:      AppointmentWithNames[];
+  activeLeave:       EmployeeLeave | null;
+  activeSubstitutes: SubstituteInfo[];
+  orgUnits:          OrgUnitSimple[];
+  positionList:      PositionSimple[];
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -336,11 +338,16 @@ function HistoryDialog({
 // Appointment Dialog
 // ─────────────────────────────────────────────────────────────
 
+// Орлох томилгооны дэд төрлүүд
+const SECONDARY_SUBTYPES = new Set(["havsran", "tur_orlon", "hunii_oron_tur"]);
+function isSecondarySubtype(s: string) { return SECONDARY_SUBTYPES.has(s); }
+
 type AptFields = {
   id?: string;
   appointmentSubtype: string;
   orgUnitId: string;
   positionId: string;
+  coversUserId: string;
   rankOrTitle: string;
   appointedDate: string;
   orderNo: string;
@@ -350,7 +357,7 @@ type AptFields = {
 
 const emptyApt = (): AptFields => ({
   appointmentSubtype: "",
-  orgUnitId: "", positionId: "",
+  orgUnitId: "", positionId: "", coversUserId: "",
   rankOrTitle: "", appointedDate: "", orderNo: "",
   orderFileUrl: "", endDate: "",
 });
@@ -370,38 +377,103 @@ function AppointmentDialog({
   const [fields, setFields] = useState<AptFields>(() =>
     initial
       ? {
-          id: initial.id,
+          id:                 initial.id,
           appointmentSubtype: initial.appointmentSubtype ?? "",
-          orgUnitId: initial.orgUnitId ?? "",
-          positionId: initial.positionId ?? "",
-          rankOrTitle: initial.rankOrTitle ?? "",
-          appointedDate: initial.appointedDate ?? "",
-          orderNo: initial.orderNo ?? "",
-          orderFileUrl: initial.orderFileUrl ?? "",
-          endDate: initial.endDate ?? "",
+          orgUnitId:          initial.orgUnitId ?? "",
+          positionId:         initial.positionId ?? "",
+          coversUserId:       initial.coversUserId ?? "",
+          rankOrTitle:        initial.rankOrTitle ?? "",
+          appointedDate:      initial.appointedDate ?? "",
+          orderNo:            initial.orderNo ?? "",
+          orderFileUrl:       initial.orderFileUrl ?? "",
+          endDate:            initial.endDate ?? "",
         }
       : emptyApt(),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [candidates, setCandidates] = useState<{ profileId: string; lastName: string; firstName: string }[]>([]);
+  const [loadingCandidates, setLoadingCandidates] = useState(false);
+
+  async function loadCandidates(orgUnitId: string, positionId: string) {
+    if (!orgUnitId || !positionId) { setCandidates([]); return; }
+    setLoadingCandidates(true);
+    try {
+      const rows = await getOnLeaveCandidates(profileId, orgUnitId, positionId);
+      setCandidates(rows);
+    } finally {
+      setLoadingCandidates(false);
+    }
+  }
 
   function set(k: keyof AptFields, v: string | boolean) {
-    setFields(f => ({ ...f, [k]: v }));
+    setFields(f => {
+      const next = { ...f, [k]: v };
+      // Орлох биш болвол coversUserId цэвэрлэ
+      if (k === "appointmentSubtype" && !isSecondarySubtype(String(v))) {
+        next.coversUserId = "";
+        setCandidates([]);
+      }
+      return next;
+    });
     setErrors(e => { const n = { ...e }; delete n[k]; return n; });
+  }
+
+  function handleUnitChange(v: string) {
+    setFields(f => {
+      const newF = { ...f, orgUnitId: v };
+      // нэгж өөрчлөгдвөл position-г цэвэрлэ (хэрэв хамааралгүй)
+      if (f.positionId) {
+        const pos = positionList.find(p => p.id === f.positionId);
+        if (pos && pos.orgUnitId && pos.orgUnitId !== v) newF.positionId = "";
+      }
+      newF.coversUserId = "";
+      return newF;
+    });
+    setErrors(e => { const n = { ...e }; delete n.orgUnitId; return n; });
+    // Дараа load хийх (state-ийн шинэ утгаар)
+    setTimeout(() => {
+      setFields(cur => {
+        if (isSecondarySubtype(cur.appointmentSubtype) && v && cur.positionId) {
+          loadCandidates(v, cur.positionId);
+        } else {
+          setCandidates([]);
+        }
+        return cur;
+      });
+    }, 0);
+  }
+
+  function handlePositionChange(v: string) {
+    setFields(f => ({ ...f, positionId: v === "__none__" ? "" : v, coversUserId: "" }));
+    setErrors(e => { const n = { ...e }; delete n.positionId; return n; });
+    setTimeout(() => {
+      setFields(cur => {
+        const posId = v === "__none__" ? "" : v;
+        if (isSecondarySubtype(cur.appointmentSubtype) && cur.orgUnitId && posId) {
+          loadCandidates(cur.orgUnitId, posId);
+        } else {
+          setCandidates([]);
+        }
+        return cur;
+      });
+    }, 0);
   }
 
   function handleClose() {
     setFields(initial ? {
-      id: initial.id,
+      id:                 initial.id,
       appointmentSubtype: initial.appointmentSubtype ?? "",
-      orgUnitId: initial.orgUnitId ?? "",
-      positionId: initial.positionId ?? "",
-      rankOrTitle: initial.rankOrTitle ?? "",
-      appointedDate: initial.appointedDate ?? "",
-      orderFileUrl: initial.orderFileUrl ?? "",
-      orderNo: initial.orderNo ?? "",
-      endDate: initial.endDate ?? "",
+      orgUnitId:          initial.orgUnitId ?? "",
+      positionId:         initial.positionId ?? "",
+      coversUserId:       initial.coversUserId ?? "",
+      rankOrTitle:        initial.rankOrTitle ?? "",
+      appointedDate:      initial.appointedDate ?? "",
+      orderFileUrl:       initial.orderFileUrl ?? "",
+      orderNo:            initial.orderNo ?? "",
+      endDate:            initial.endDate ?? "",
     } : emptyApt());
     setErrors({});
+    setCandidates([]);
     onClose();
   }
 
@@ -411,8 +483,11 @@ function AppointmentDialog({
         ...fields,
         appointmentType: "tomilgoo",
         isCurrent: true,
-        orgUnitId: fields.orgUnitId || undefined,
-        positionId: fields.positionId || undefined,
+        orgUnitId:    fields.orgUnitId    || undefined,
+        positionId:   fields.positionId   || undefined,
+        coversUserId: isSecondarySubtype(fields.appointmentSubtype) && fields.coversUserId
+          ? fields.coversUserId
+          : undefined,
       });
       if (!result.ok) {
         if (result.fieldErrors) setErrors(result.fieldErrors);
@@ -425,6 +500,11 @@ function AppointmentDialog({
     });
   }
 
+  const showCoveredBy = isSecondarySubtype(fields.appointmentSubtype);
+  const filteredPositions = fields.orgUnitId
+    ? positionList.filter(p => !p.orgUnitId || p.orgUnitId === fields.orgUnitId)
+    : positionList;
+
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
@@ -435,7 +515,10 @@ function AppointmentDialog({
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
             <Label>Томилгооны хэлбэр</Label>
-            <Select value={fields.appointmentSubtype || "__none__"} onValueChange={v => set("appointmentSubtype", v === "__none__" ? "" : v)}>
+            <Select
+              value={fields.appointmentSubtype || "__none__"}
+              onValueChange={v => set("appointmentSubtype", v === "__none__" ? "" : v)}
+            >
               <SelectTrigger><SelectValue placeholder="Хэлбэр сонгох" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
@@ -449,16 +532,7 @@ function AppointmentDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Нэгж</Label>
-              <Select
-                value={fields.orgUnitId || undefined}
-                onValueChange={v => {
-                  set("orgUnitId", v);
-                  if (fields.positionId) {
-                    const pos = positionList.find(p => p.id === fields.positionId);
-                    if (pos && pos.orgUnitId && pos.orgUnitId !== v) set("positionId", "");
-                  }
-                }}
-              >
+              <Select value={fields.orgUnitId || undefined} onValueChange={handleUnitChange}>
                 <SelectTrigger><SelectValue placeholder="Нэгж сонгох" /></SelectTrigger>
                 <SelectContent>
                   {orgUnits.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
@@ -467,22 +541,53 @@ function AppointmentDialog({
             </div>
             <div className="space-y-1.5">
               <Label>Албан тушаал</Label>
-              {(() => {
-                const filtered = fields.orgUnitId
-                  ? positionList.filter(p => !p.orgUnitId || p.orgUnitId === fields.orgUnitId)
-                  : positionList;
-                return (
-                  <Select value={fields.positionId || "__none__"} onValueChange={v => set("positionId", v === "__none__" ? "" : v)}>
-                    <SelectTrigger><SelectValue placeholder="Сонгох" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
-                      {filtered.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                );
-              })()}
+              <Select
+                value={fields.positionId || "__none__"}
+                onValueChange={handlePositionChange}
+              >
+                <SelectTrigger><SelectValue placeholder="Сонгох" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
+                  {filteredPositions.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           </div>
+
+          {/* Хэний оронд — орлох томилгооны дэд төрөлд л гарна */}
+          {showCoveredBy && (
+            <div className="space-y-1.5">
+              <Label>Хэний оронд</Label>
+              {loadingCandidates ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Чөлөөтэй ажилтнуудыг хайж байна...
+                </div>
+              ) : (
+                <Select
+                  value={fields.coversUserId || "__none__"}
+                  onValueChange={v => set("coversUserId", v === "__none__" ? "" : v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Сонгох (заавал биш)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">— Сул орон тоо (тодорхой хүний оронд биш) —</SelectItem>
+                    {candidates.map(c => (
+                      <SelectItem key={c.profileId} value={c.profileId}>
+                        {c.lastName} {c.firstName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              {!loadingCandidates && candidates.length === 0 && fields.orgUnitId && fields.positionId && (
+                <p className="text-xs text-muted-foreground">
+                  Энэ нэгж/тушаалд чөлөөтэй ажилтан байхгүй байна.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <Label>Зэрэг дэв / цол</Label>
@@ -693,6 +798,11 @@ function AppointmentItem({
         {(unitName || posName) && (
           <p className="mt-1 text-sm text-muted-foreground">
             {[posName, unitName].filter(Boolean).join(" · ")}
+          </p>
+        )}
+        {row.coversUserId && (row.coversUserLastName || row.coversUserFirstName) && (
+          <p className="mt-0.5 text-xs text-blue-600 dark:text-blue-400">
+            {row.coversUserLastName} {row.coversUserFirstName}-ийн оронд
           </p>
         )}
         <p className="mt-1.5 text-xs text-muted-foreground">
@@ -924,21 +1034,23 @@ function StartLeaveDialog({
 // ─────────────────────────────────────────────────────────────
 
 function ReturnFromLeaveDialog({
-  open, onClose, profileId, activeLeave,
+  open, onClose, profileId, activeLeave, activeSubstitutes,
 }: {
   open: boolean;
   onClose: () => void;
   profileId: string;
   activeLeave: EmployeeLeave;
+  activeSubstitutes: SubstituteInfo[];
 }) {
   const router = useRouter();
   const [isPending, startTransitionFn] = useTransition();
   const [actualEndDate, setActualEndDate] = useState("");
   const [orderNo, setOrderNo] = useState("");
+  const [terminateSubApptId, setTerminateSubApptId] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   function handleClose() {
-    setActualEndDate(""); setOrderNo(""); setErrors({});
+    setActualEndDate(""); setOrderNo(""); setTerminateSubApptId(""); setErrors({});
     onClose();
   }
 
@@ -946,7 +1058,9 @@ function ReturnFromLeaveDialog({
     startTransitionFn(async () => {
       const result = await returnFromLeave(profileId, {
         leaveId: activeLeave.id,
-        actualEndDate, orderNo,
+        actualEndDate,
+        orderNo,
+        terminateSubstituteApptId: terminateSubApptId || undefined,
       });
       if (!result.ok) {
         if (result.fieldErrors) setErrors(result.fieldErrors);
@@ -978,6 +1092,31 @@ function ReturnFromLeaveDialog({
               {activeLeave.expectedEndDate && ` · Төлөвлөсөн: ${activeLeave.expectedEndDate}`}
             </p>
           </div>
+
+          {/* Идэвхтэй орлогч байвал харуулна */}
+          {activeSubstitutes.length > 0 && (
+            <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 p-3">
+              <p className="text-xs font-semibold text-blue-800 dark:text-blue-200 mb-2">
+                Орлогч томилгоо идэвхтэй байна
+              </p>
+              {activeSubstitutes.map(s => (
+                <div key={s.appointmentId} className="flex items-center gap-2">
+                  <Checkbox
+                    id={`sub-${s.appointmentId}`}
+                    checked={terminateSubApptId === s.appointmentId}
+                    onCheckedChange={v => setTerminateSubApptId(v ? s.appointmentId : "")}
+                  />
+                  <Label
+                    htmlFor={`sub-${s.appointmentId}`}
+                    className="font-normal cursor-pointer text-sm"
+                  >
+                    <span className="font-medium">{s.substituteLastName} {s.substituteFirstName}</span>-н орлох томилгоог дуусгах
+                  </Label>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Буцах огноо <span className="text-destructive">*</span></Label>
@@ -1370,7 +1509,7 @@ function ActionChooserDialog({
 // ─────────────────────────────────────────────────────────────
 
 export function EmploymentTab({
-  profileId, profileStatus, canWrite, history, appointments, activeLeave, orgUnits, positionList,
+  profileId, profileStatus, canWrite, history, appointments, activeLeave, activeSubstitutes, orgUnits, positionList,
 }: Props) {
   const router = useRouter();
   const [isPending, startTransitionFn] = useTransition();
@@ -1651,6 +1790,7 @@ export function EmploymentTab({
           onClose={closeAll}
           profileId={profileId}
           activeLeave={activeLeave}
+          activeSubstitutes={activeSubstitutes}
         />
       )}
     </div>

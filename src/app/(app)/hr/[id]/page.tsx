@@ -9,7 +9,7 @@ import {
 import {
   listEmploymentHistory, listAppointments,
   listOrgUnitsForHr, listPositionsForHr,
-  getActiveLeave,
+  getActiveLeave, getActiveSubstitutes,
 } from "@/server/actions/employee-employment";
 import type { LeaveType } from "@/db/schema/employee-employment";
 import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
@@ -37,7 +37,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
 
   const [
     educations, trainings, competencies, languages,
-    employmentHistory, appointments, activeLeave,
+    employmentHistory, appointments, activeLeave, activeSubstitutes,
     orgUnits, positionList,
     familyItems, military, awards, works,
     legalRecords,
@@ -46,9 +46,10 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     profileId ? listTrainings(profileId)         : Promise.resolve([]),
     profileId ? listCompetencies(profileId)      : Promise.resolve([]),
     profileId ? listLanguages(profileId)         : Promise.resolve([]),
-    profileId ? listEmploymentHistory(profileId) : Promise.resolve([]),
-    profileId ? listAppointments(profileId)      : Promise.resolve([]),
-    profileId ? getActiveLeave(profileId)        : Promise.resolve(null),
+    profileId ? listEmploymentHistory(profileId)  : Promise.resolve([]),
+    profileId ? listAppointments(profileId)       : Promise.resolve([]),
+    profileId ? getActiveLeave(profileId)         : Promise.resolve(null),
+    profileId ? getActiveSubstitutes(profileId)   : Promise.resolve([]),
     employee.organizationId ? listOrgUnitsForHr(employee.organizationId) : Promise.resolve([]),
     employee.organizationId ? listPositionsForHr(employee.organizationId) : Promise.resolve([]),
     profileId ? listFamily(profileId)            : Promise.resolve([]),
@@ -147,6 +148,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
         employmentHistory={employmentHistory}
         appointments={appointments}
         activeLeave={activeLeave}
+        activeSubstitutes={activeSubstitutes}
         orgUnits={orgUnits}
         positionList={positionList}
         familyItems={familyItems}

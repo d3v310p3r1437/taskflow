@@ -9,7 +9,7 @@ import { FamilyTab }     from "./FamilyTab";
 import { ExtraTab }      from "./ExtraTab";
 import { LegalTab }      from "./LegalTab";
 import type { CompetencyEntry } from "@/server/actions/employee-details";
-import type { AppointmentWithNames } from "@/server/actions/employee-employment";
+import type { AppointmentWithNames, SubstituteInfo } from "@/server/actions/employee-employment";
 import type { PendingRequestRef } from "@/server/actions/employee-change-requests";
 import type {
   EmployeeEducation, EmployeeTraining, EmployeeLanguage,
@@ -58,6 +58,7 @@ interface Props {
   employmentHistory: EmploymentHistory[];
   appointments: AppointmentWithNames[];
   activeLeave: EmployeeLeave | null;
+  activeSubstitutes: SubstituteInfo[];
   orgUnits: OrgUnitSimple[];
   positionList: PositionSimple[];
   familyItems: EmployeeFamily[];
@@ -71,7 +72,7 @@ export function EmployeeDetailTabs({
   employee, profileId, profileStatus, canWrite, canReadSensitive, canWriteSensitive,
   isOwnProfile, pendingCount, pendingRequests = [],
   educations, trainings, competencies, languages,
-  employmentHistory, appointments, activeLeave, orgUnits, positionList,
+  employmentHistory, appointments, activeLeave, activeSubstitutes, orgUnits, positionList,
   familyItems, military, awards, legalRecords, works,
 }: Props) {
   const legalCanWrite = canWriteSensitive ?? canReadSensitive;
@@ -115,6 +116,7 @@ export function EmployeeDetailTabs({
           history={employmentHistory}
           appointments={appointments}
           activeLeave={activeLeave}
+          activeSubstitutes={activeSubstitutes}
           orgUnits={orgUnits}
           positionList={positionList}
         />

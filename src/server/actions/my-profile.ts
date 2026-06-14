@@ -1,6 +1,7 @@
 "use server";
 
 import { eq, and } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   users,
@@ -119,32 +120,39 @@ export async function getMyFullEmployeeData() {
     };
   });
 
-  // Appointments with unit/position names
+  // Appointments with unit/position names + covered person name
+  const coveredEp = alias(employeeProfiles, "covered_ep");
+  const coveredUs = alias(users, "covered_us");
   const appointments: AppointmentWithNames[] = await db
     .select({
-      id:                 employeeAppointments.id,
-      employeeId:         employeeAppointments.employeeId,
-      organizationId:     employeeAppointments.organizationId,
-      appointmentType:    employeeAppointments.appointmentType,
-      appointmentSubtype: employeeAppointments.appointmentSubtype,
-      orgUnitId:          employeeAppointments.orgUnitId,
-      positionId:         employeeAppointments.positionId,
-      rankOrTitle:        employeeAppointments.rankOrTitle,
-      appointedDate:      employeeAppointments.appointedDate,
-      orderNo:            employeeAppointments.orderNo,
-      orderDate:          employeeAppointments.orderDate,
-      endDate:            employeeAppointments.endDate,
-      isCurrent:          employeeAppointments.isCurrent,
-      orderFileUrl:       employeeAppointments.orderFileUrl,
-      orderIndex:         employeeAppointments.orderIndex,
-      createdAt:          employeeAppointments.createdAt,
-      updatedAt:          employeeAppointments.updatedAt,
-      unitName:           orgUnits.name,
-      positionName:       positions.name,
+      id:                   employeeAppointments.id,
+      employeeId:           employeeAppointments.employeeId,
+      organizationId:       employeeAppointments.organizationId,
+      appointmentType:      employeeAppointments.appointmentType,
+      appointmentSubtype:   employeeAppointments.appointmentSubtype,
+      orgUnitId:            employeeAppointments.orgUnitId,
+      positionId:           employeeAppointments.positionId,
+      rankOrTitle:          employeeAppointments.rankOrTitle,
+      appointedDate:        employeeAppointments.appointedDate,
+      orderNo:              employeeAppointments.orderNo,
+      orderDate:            employeeAppointments.orderDate,
+      endDate:              employeeAppointments.endDate,
+      isCurrent:            employeeAppointments.isCurrent,
+      coversUserId:         employeeAppointments.coversUserId,
+      orderFileUrl:         employeeAppointments.orderFileUrl,
+      orderIndex:           employeeAppointments.orderIndex,
+      createdAt:            employeeAppointments.createdAt,
+      updatedAt:            employeeAppointments.updatedAt,
+      unitName:             orgUnits.name,
+      positionName:         positions.name,
+      coversUserLastName:   coveredUs.lastName,
+      coversUserFirstName:  coveredUs.firstName,
     })
     .from(employeeAppointments)
-    .leftJoin(orgUnits,  eq(employeeAppointments.orgUnitId,  orgUnits.id))
-    .leftJoin(positions, eq(employeeAppointments.positionId, positions.id))
+    .leftJoin(orgUnits,   eq(employeeAppointments.orgUnitId,  orgUnits.id))
+    .leftJoin(positions,  eq(employeeAppointments.positionId, positions.id))
+    .leftJoin(coveredEp,  eq(employeeAppointments.coversUserId, coveredEp.id))
+    .leftJoin(coveredUs,  eq(coveredEp.userId, coveredUs.id))
     .where(eq(employeeAppointments.employeeId, profileId))
     .orderBy(employeeAppointments.appointedDate, employeeAppointments.orderIndex);
 

@@ -149,6 +149,7 @@ export default async function MyProfilePage() {
         employmentHistory={employmentHistory}
         appointments={appointments}
         activeLeave={activeLeave}
+        activeSubstitutes={[]}
         orgUnits={[]}
         positionList={[]}
         familyItems={familyItems}

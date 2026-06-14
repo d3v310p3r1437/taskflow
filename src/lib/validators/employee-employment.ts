@@ -57,6 +57,7 @@ export const appointmentSchema = z.object({
   orderFileUrl:       optStr(500),
   endDate:            optDate,
   isCurrent:          z.boolean().default(false),
+  coversUserId:       z.string().uuid(m.uuid).optional().or(z.literal("")).transform(v => v || undefined),
 });
 
 export type AppointmentInput = z.output<typeof appointmentSchema>;
@@ -90,9 +91,10 @@ export type StartLeaveInput = z.output<typeof startLeaveSchema>;
 
 // ── Return from Leave (Эргэн орох) ───────────────────────────
 export const returnFromLeaveSchema = z.object({
-  leaveId:       z.string().uuid(),
-  actualEndDate: reqDate,
-  orderNo:       optStr(100),
+  leaveId:                    z.string().uuid(),
+  actualEndDate:              reqDate,
+  orderNo:                    optStr(100),
+  terminateSubstituteApptId:  z.string().uuid().optional().or(z.literal("")).transform(v => v || undefined),
 });
 export type ReturnFromLeaveInput = z.output<typeof returnFromLeaveSchema>;
 

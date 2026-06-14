@@ -157,6 +157,7 @@ export const employeeAppointments = pgTable("employee_appointments", {
   orderDate:          date("order_date"),
   endDate:            date("end_date"),
   isCurrent:          boolean("is_current").notNull().default(false),
+  coversUserId:       uuid("covers_user_id").references(() => employeeProfiles.id, { onDelete: "set null" }),
   orderFileUrl:    text("order_file_url"),
   orderIndex:      integer("order_index").notNull().default(0),
 
