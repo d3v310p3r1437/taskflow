@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Loader2, X, CalendarRange } from "lucide-react";
+import { CheckCircle2, Loader2, X, CalendarRange, AlertTriangle } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,10 +10,13 @@ import { toast } from "sonner";
 import { StatusBadge, EmptyState, FormField, FormActions, inputClass } from "@/components/shared";
 import { ANNUAL_LEAVE_STATUS_LABELS } from "@/db/schema/annual-leave";
 import { approveLeaveRequest, rejectLeaveRequest } from "@/server/actions/annual-leave";
+import { checkLeaveConflictsForProfile } from "@/server/actions/leave-rules";
 import { rejectLeaveSchema, type RejectLeaveInput } from "@/lib/validators/annual-leave";
+import { ConflictWarning, hasConflictWarning } from "../../_components/ConflictWarning";
 import type { LeaveRequestRow } from "@/server/actions/annual-leave";
 import type { StatusVariant } from "@/components/shared";
 import type { Resolver } from "react-hook-form";
+import type { ConflictResult } from "@/server/actions/leave-rules";
 
 const STATUS_VARIANT: Record<string, StatusVariant> = {
   pending:   "warning",
@@ -115,6 +118,113 @@ function RejectDialog({ requestId, onDone }: { requestId: string; onDone: () => 
   );
 }
 
+// ── Approve button with conflict pre-check ────────────────────────
+
+function ApproveButton({ row, onDone }: { row: LeaveRequestRow; onDone: () => void }) {
+  const [state, setState]           = useState<"idle" | "checking" | "approving">("idle");
+  const [conflicts, setConflicts]   = useState<ConflictResult | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  async function handleClick() {
+    if (!row.employeeId) {
+      await doApprove();
+      return;
+    }
+    setState("checking");
+    try {
+      const result = await checkLeaveConflictsForProfile({
+        profileId: row.employeeId,
+        startDate: row.startDate,
+        endDate:   row.endDate,
+      });
+      if (result && hasConflictWarning(result)) {
+        setConflicts(result);
+        setConfirmOpen(true);
+        setState("idle");
+      } else {
+        await doApprove();
+      }
+    } catch {
+      await doApprove();
+    }
+  }
+
+  async function doApprove() {
+    setState("approving");
+    try {
+      const result = await approveLeaveRequest(row.id);
+      if (!result.ok) {
+        toast.error(result.error);
+      } else {
+        toast.success("Амралтын хүсэлт зөвшөөрөгдлөө.");
+        onDone();
+      }
+    } finally {
+      setState("idle");
+      setConfirmOpen(false);
+    }
+  }
+
+  const isLoading = state === "checking" || state === "approving";
+
+  return (
+    <>
+      <button
+        onClick={handleClick}
+        disabled={isLoading}
+        className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-green-600 hover:text-green-600 transition-colors disabled:opacity-50"
+      >
+        {isLoading ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <CheckCircle2 className="h-3.5 w-3.5" />
+        )}
+        {state === "checking" ? "Шалгаж байна..." : "Зөвшөөрөх"}
+      </button>
+
+      {/* Conflict confirm dialog */}
+      <Dialog.Root open={confirmOpen} onOpenChange={(v) => { if (!isLoading) setConfirmOpen(v); }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 space-y-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+              <div>
+                <Dialog.Title className="text-base font-semibold text-foreground">
+                  Давхцлын анхааруулга
+                </Dialog.Title>
+                <Dialog.Description className="mt-1 text-sm text-muted-foreground">
+                  Энэ хүсэлтийг батлахаас өмнө дараах зөрчлийг анхаарна уу.
+                </Dialog.Description>
+              </div>
+            </div>
+
+            {conflicts && <ConflictWarning result={conflicts} />}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                onClick={() => setConfirmOpen(false)}
+                disabled={isLoading}
+                className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
+              >
+                Болих
+              </button>
+              <button
+                onClick={doApprove}
+                disabled={isLoading}
+                className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 transition-colors"
+              >
+                {state === "approving" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Батлах
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  );
+}
+
 // ── Main table ────────────────────────────────────────────────────
 
 interface Props {
@@ -123,24 +233,8 @@ interface Props {
 
 export function LeaveRequestsTable({ rows }: Props) {
   const router = useRouter();
-  const [approving, setApproving] = useState<string | null>(null);
 
   function refresh() { router.refresh(); }
-
-  async function handleApprove(id: string) {
-    setApproving(id);
-    try {
-      const result = await approveLeaveRequest(id);
-      if (!result.ok) {
-        toast.error(result.error);
-      } else {
-        toast.success("Амралтын хүсэлт зөвшөөрөгдлөө.");
-        refresh();
-      }
-    } finally {
-      setApproving(null);
-    }
-  }
 
   if (rows.length === 0) {
     return (
@@ -171,7 +265,6 @@ export function LeaveRequestsTable({ rows }: Props) {
             const empName = row.employeeLastName
               ? `${row.employeeLastName.charAt(0)}.${row.employeeFirstName}`
               : "—";
-            const isApprovingThis = approving === row.id;
 
             return (
               <tr key={row.id} className={`hover:bg-muted/30 transition-colors ${row.status === "cancelled" ? "opacity-60" : ""}`}>
@@ -194,18 +287,7 @@ export function LeaveRequestsTable({ rows }: Props) {
                 <td className="px-4 py-3">
                   {row.status === "pending" && (
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handleApprove(row.id)}
-                        disabled={isApprovingThis}
-                        className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-green-600 hover:text-green-600 transition-colors disabled:opacity-50"
-                      >
-                        {isApprovingThis ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                        )}
-                        Зөвшөөрөх
-                      </button>
+                      <ApproveButton row={row} onDone={refresh} />
                       <RejectDialog requestId={row.id} onDone={refresh} />
                     </div>
                   )}

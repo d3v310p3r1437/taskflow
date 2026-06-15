@@ -102,6 +102,7 @@ async function seed() {
     { key: "evaluation-config:read",   description: "Үнэлгээний тохиргоо харах" },
     { key: "evaluation-config:update", description: "Үнэлгээний тохиргоо засах" },
     { key: "tasks:assign",             description: "Даалгавар өгөх" },
+    { key: "leave:manage",             description: "Нэгжийн амралтын давхцлын дүрэм тохируулах" },
   ];
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
   const allPerms = await db.select().from(schema.permissions);
@@ -183,6 +184,7 @@ async function seed() {
     "meetings:list", "meetings:create", "meetings:update",
     "evaluation-config:read", "evaluation-config:update",
     "tasks:assign",
+    "leave:manage",
   ];
   const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
 

@@ -24,6 +24,7 @@ import {
   CalendarCheck,
   CalendarRange,
   BarChart2,
+  ShieldAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -66,6 +67,7 @@ const navGroups: NavGroup[] = [
       { href: "/leave/requests",    label: "Амралтын хүсэлт",      icon: CalendarCheck,  permission: "hr:write" },
       { href: "/leave/calendar",    label: "Амралтын календарь",   icon: CalendarRange,  permission: "hr:read" },
       { href: "/leave/balances",    label: "Үлдэгдэл хяналт",      icon: BarChart2,      permission: "hr:read" },
+      { href: "/leave/rules",       label: "Амралтын дүрэм",       icon: ShieldAlert,    permission: "leave:manage" },
       { href: "/my-profile",        label: "Миний профайл",         icon: CircleUser },
     ],
   },

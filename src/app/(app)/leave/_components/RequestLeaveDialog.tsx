@@ -8,9 +8,12 @@ import { Loader2, Plus, X, CalendarDays } from "lucide-react";
 import { toast } from "sonner";
 import { requestLeaveSchema, type RequestLeaveInput } from "@/lib/validators/annual-leave";
 import { requestLeave } from "@/server/actions/annual-leave";
+import { checkLeaveConflictsAsEmployee } from "@/server/actions/leave-rules";
 import { countWorkDays } from "@/lib/utils/leave-entitlement";
 import { FormField, FormActions, inputClass } from "@/components/shared";
+import { ConflictWarning } from "./ConflictWarning";
 import type { Resolver } from "react-hook-form";
+import type { ConflictResult } from "@/server/actions/leave-rules";
 
 interface Props {
   remainingDays: number;
@@ -22,6 +25,7 @@ export function RequestLeaveDialog({ remainingDays, onSuccess }: Props) {
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
   const [previewDays, setPreviewDays] = useState<number | null>(null);
+  const [conflictResult, setConflictResult] = useState<ConflictResult | null>(null);
 
   const form = useForm<RequestLeaveInput>({
     resolver: zodResolver(requestLeaveSchema) as Resolver<RequestLeaveInput>,
@@ -31,6 +35,7 @@ export function RequestLeaveDialog({ remainingDays, onSuccess }: Props) {
   const watchStart = form.watch("startDate");
   const watchEnd   = form.watch("endDate");
 
+  // Work-day preview
   useEffect(() => {
     if (watchStart && watchEnd && watchEnd >= watchStart) {
       const s = new Date(watchStart + "T00:00:00");
@@ -41,6 +46,23 @@ export function RequestLeaveDialog({ remainingDays, onSuccess }: Props) {
     }
   }, [watchStart, watchEnd]);
 
+  // Conflict check — debounced 600ms
+  useEffect(() => {
+    if (!watchStart || !watchEnd || watchEnd < watchStart) {
+      setConflictResult(null);
+      return;
+    }
+    const t = setTimeout(async () => {
+      try {
+        const result = await checkLeaveConflictsAsEmployee({ startDate: watchStart, endDate: watchEnd });
+        setConflictResult(result);
+      } catch {
+        // silent — conflict check is best-effort
+      }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [watchStart, watchEnd]);
+
   function handleOpenChange(v: boolean) {
     if (!isPending) {
       setOpen(v);
@@ -48,6 +70,7 @@ export function RequestLeaveDialog({ remainingDays, onSuccess }: Props) {
         form.reset();
         setServerError(null);
         setPreviewDays(null);
+        setConflictResult(null);
       }
     }
   }
@@ -69,6 +92,7 @@ export function RequestLeaveDialog({ remainingDays, onSuccess }: Props) {
       setOpen(false);
       form.reset();
       setPreviewDays(null);
+      setConflictResult(null);
       onSuccess();
     });
   }
@@ -134,6 +158,8 @@ export function RequestLeaveDialog({ remainingDays, onSuccess }: Props) {
                   )}
                 </div>
               )}
+
+              {conflictResult && <ConflictWarning result={conflictResult} />}
 
               <FormField name="reason" label="Шалтгаан (заавал биш)">
                 <textarea

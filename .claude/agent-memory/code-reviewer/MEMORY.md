@@ -5,3 +5,4 @@
 - [Approve actions skip balance re-check](pattern-approve-no-recheck.md) — two-phase request→approve flows guard balance only at request time, not approval; overbooking gap
 - [Super-admin org guard mismatch read vs write](pattern-superadmin-org-guard.md) — read actions bypass org filter for super-admin but write actions block them with org-equality check
 - [Calendar overlap counted org-wide not per-unit](pattern-calendar-overlap-scope.md) — leave overlap "давхцал" badge fires on any 2 users across all units; only meaningful per-unit
+- [Conflict-check core is org-unit scoped, no org guard](convention-conflict-check-orgunit-scope.md) — checkConflictsCore trusts orgUnitId; callers must org-validate unit/profile first

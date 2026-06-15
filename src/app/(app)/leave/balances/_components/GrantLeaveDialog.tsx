@@ -9,9 +9,12 @@ import { toast } from "sonner";
 import { FormField, FormActions, inputClass } from "@/components/shared";
 import { grantLeaveSchema, type GrantLeaveInput } from "@/lib/validators/annual-leave";
 import { grantLeaveDirectly } from "@/server/actions/annual-leave";
+import { checkLeaveConflictsForProfile } from "@/server/actions/leave-rules";
 import { countWorkDays } from "@/lib/utils/leave-entitlement";
+import { ConflictWarning } from "../../_components/ConflictWarning";
 import type { Resolver } from "react-hook-form";
 import type { LeaveBalanceRow } from "@/server/actions/annual-leave";
+import type { ConflictResult } from "@/server/actions/leave-rules";
 
 interface Props {
   employee:   LeaveBalanceRow;
@@ -23,6 +26,7 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
   const [previewDays, setPreviewDays] = useState<number | null>(null);
+  const [conflictResult, setConflictResult] = useState<ConflictResult | null>(null);
 
   const fullName = `${employee.lastName.charAt(0)}.${employee.firstName}`;
 
@@ -34,6 +38,7 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
   const startDate = form.watch("startDate");
   const endDate   = form.watch("endDate");
 
+  // Work-day preview
   useEffect(() => {
     if (startDate && endDate && endDate >= startDate) {
       const days = countWorkDays(
@@ -46,10 +51,37 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
     }
   }, [startDate, endDate]);
 
+  // Conflict check — debounced 600ms
+  useEffect(() => {
+    if (!startDate || !endDate || endDate < startDate || !employee.unitId) {
+      setConflictResult(null);
+      return;
+    }
+    const t = setTimeout(async () => {
+      try {
+        const result = await checkLeaveConflictsForProfile({
+          profileId:  employee.profileId,
+          orgUnitId:  employee.unitId,
+          startDate,
+          endDate,
+        });
+        setConflictResult(result);
+      } catch {
+        // silent
+      }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [startDate, endDate, employee.profileId, employee.unitId]);
+
   function handleOpenChange(v: boolean) {
     if (!isPending) {
       setOpen(v);
-      if (!v) { form.reset({ employeeId: employee.profileId, startDate: "", endDate: "", reason: "" }); setServerError(null); setPreviewDays(null); }
+      if (!v) {
+        form.reset({ employeeId: employee.profileId, startDate: "", endDate: "", reason: "" });
+        setServerError(null);
+        setPreviewDays(null);
+        setConflictResult(null);
+      }
     }
   }
 
@@ -98,7 +130,6 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
             Хүсэлтгүйгээр ажилтанд амралт шууд бүртгэнэ.
           </Dialog.Description>
 
-          {/* Balance info */}
           <div className="mt-3 flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
             <Info className="h-3.5 w-3.5 shrink-0" />
             Нийт эрх: <span className="font-semibold text-foreground ml-1">{employee.entitlementDays} өдөр</span>
@@ -139,6 +170,8 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
                     : `✓ Ажлын өдөр: ${previewDays} өдөр`}
                 </div>
               )}
+
+              {conflictResult && <ConflictWarning result={conflictResult} />}
 
               <FormField name="reason" label="Тайлбар">
                 <textarea

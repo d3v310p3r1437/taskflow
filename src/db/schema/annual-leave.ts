@@ -1,7 +1,7 @@
 import {
-  pgTable, uuid, varchar, text, timestamp, date, integer,
+  pgTable, uuid, varchar, text, timestamp, date, integer, unique,
 } from "drizzle-orm/pg-core";
-import { organizations } from "./organizations";
+import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
 import { employeeProfiles } from "./employee-profiles";
 
@@ -36,3 +36,31 @@ export const annualLeaveRequests = pgTable("annual_leave_requests", {
 
 export type AnnualLeaveRequest    = typeof annualLeaveRequests.$inferSelect;
 export type NewAnnualLeaveRequest = typeof annualLeaveRequests.$inferInsert;
+
+// ── Overlap rules (one row per org unit) ─────────────────────────
+export const leaveOverlapRules = pgTable("leave_overlap_rules", {
+  id:             uuid("id").defaultRandom().primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  orgUnitId:      uuid("org_unit_id").notNull().references(() => orgUnits.id, { onDelete: "cascade" }).unique(),
+  maxConcurrent:  integer("max_concurrent"),          // null = unlimited
+  createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type LeaveOverlapRule = typeof leaveOverlapRules.$inferSelect;
+
+// ── Conflict pairs (specific people must not be on leave together) ─
+export const leaveConflictPairs = pgTable("leave_conflict_pairs", {
+  id:             uuid("id").defaultRandom().primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  orgUnitId:      uuid("org_unit_id").notNull().references(() => orgUnits.id, { onDelete: "cascade" }),
+  profileId1:     uuid("profile_id_1").notNull().references(() => employeeProfiles.id, { onDelete: "cascade" }),
+  profileId2:     uuid("profile_id_2").notNull().references(() => employeeProfiles.id, { onDelete: "cascade" }),
+  note:           text("note"),
+  createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniquePair: unique("leave_conflict_pairs_unique").on(t.orgUnitId, t.profileId1, t.profileId2),
+}));
+
+export type LeaveConflictPair = typeof leaveConflictPairs.$inferSelect;
