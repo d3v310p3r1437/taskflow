@@ -2,16 +2,17 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Loader2, X, CalendarRange, AlertTriangle } from "lucide-react";
+import { CheckCircle2, Loader2, X, CalendarRange, AlertTriangle, Ban } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { StatusBadge, EmptyState, FormField, FormActions, inputClass } from "@/components/shared";
 import { ANNUAL_LEAVE_STATUS_LABELS } from "@/db/schema/annual-leave";
-import { approveLeaveRequest, rejectLeaveRequest } from "@/server/actions/annual-leave";
+import { approveLeaveRequest, rejectLeaveRequest, cancelLeaveByHr } from "@/server/actions/annual-leave";
 import { checkLeaveConflictsForProfile } from "@/server/actions/leave-rules";
 import { rejectLeaveSchema, type RejectLeaveInput } from "@/lib/validators/annual-leave";
+import { countWorkDays } from "@/lib/utils/leave-entitlement";
 import { ConflictWarning, hasConflictWarning } from "../../_components/ConflictWarning";
 import type { LeaveRequestRow } from "@/server/actions/annual-leave";
 import type { StatusVariant } from "@/components/shared";
@@ -29,6 +30,16 @@ function fmtDate(d: string) {
   return new Date(d + "T00:00:00").toLocaleDateString("mn-MN", {
     year: "numeric", month: "2-digit", day: "2-digit",
   });
+}
+
+function todayISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function addDays(iso: string, n: number): string {
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
 }
 
 // ── Reject dialog ─────────────────────────────────────────────────
@@ -225,6 +236,171 @@ function ApproveButton({ row, onDone }: { row: LeaveRequestRow; onDone: () => vo
   );
 }
 
+// ── HR Cancel dialog ──────────────────────────────────────────────
+
+function HrCancelDialog({ row, onDone }: { row: LeaveRequestRow; onDone: () => void }) {
+  const [open, setOpen]         = useState(false);
+  const [isPending, start]      = useTransition();
+  const [serverError, setError] = useState<string | null>(null);
+  const [cancelDate, setCancelDate] = useState<string>("");
+
+  const today      = todayISO();
+  const startDate  = row.startDate;
+  const endDate    = row.endDate;
+
+  // Тохиолдол тодорхойлох
+  const isFutureOrPending =
+    row.status === "pending" ||
+    (row.status === "approved" && startDate > today);
+
+  const isInProgress =
+    row.status === "approved" &&
+    startDate <= today &&
+    today < endDate;
+
+  // Харагдах нөхцөл: pending, approved future, approved in-progress
+  if (!isFutureOrPending && !isInProgress) return null;
+
+  // cancelDate сонгоход ажлын өдрийн урьдчилсан тооцоо
+  function calcPreview() {
+    if (!cancelDate || isFutureOrPending) return null;
+    const newEndDateISO = addDays(cancelDate, -1);
+    if (newEndDateISO < startDate) {
+      // cancelDate = startDate ирмэг → бүрэн цуцлах
+      return { workedDays: 0, returnDays: row.workDays, isFull: true };
+    }
+    const s         = new Date(startDate   + "T00:00:00");
+    const e         = new Date(newEndDateISO + "T00:00:00");
+    const workedDays = countWorkDays(s, e);
+    const returnDays = Math.max(0, row.workDays - workedDays);
+    return { workedDays, returnDays, isFull: false };
+  }
+
+  const preview = calcPreview();
+
+  function handleOpenChange(v: boolean) {
+    if (!isPending) {
+      setOpen(v);
+      if (!v) { setCancelDate(""); setError(null); }
+    }
+  }
+
+  function handleConfirm() {
+    setError(null);
+    start(async () => {
+      const result = await cancelLeaveByHr({
+        id:         row.id,
+        cancelDate: isInProgress ? (cancelDate || undefined) : undefined,
+      });
+      if (!result.ok) { setError(result.error); return; }
+      toast.success("Амралт цуцлагдлаа.");
+      setOpen(false);
+      onDone();
+    });
+  }
+
+  const canSubmit = isFutureOrPending || (isInProgress && cancelDate !== "");
+
+  return (
+    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
+      <Dialog.Trigger asChild>
+        <button
+          className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-destructive hover:text-destructive transition-colors"
+          title="HR цуцлах"
+        >
+          <Ban className="h-3.5 w-3.5" />
+          Цуцлах
+        </button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 space-y-4">
+          <Dialog.Close disabled={isPending} className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100 disabled:pointer-events-none">
+            <X className="h-4 w-4" />
+          </Dialog.Close>
+
+          <div className="flex items-start gap-3">
+            <Ban className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+            <div>
+              <Dialog.Title className="text-base font-semibold text-foreground">
+                {isFutureOrPending ? "Амралт цуцлах" : "Амралт хэсэгчилэн цуцлах"}
+              </Dialog.Title>
+              <Dialog.Description className="mt-1 text-sm text-muted-foreground">
+                {isFutureOrPending
+                  ? `${fmtDate(startDate)} — ${fmtDate(endDate)} (${row.workDays} ажлын өдөр) амралтыг бүрэн цуцлана.`
+                  : `Амралт эхлэсэн байна (${fmtDate(startDate)} — ${fmtDate(endDate)}). Цуцлах огноог сонгоно уу.`
+                }
+              </Dialog.Description>
+            </div>
+          </div>
+
+          {isInProgress && (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1.5">
+                  Цуцлах огноо <span className="text-destructive">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={cancelDate}
+                  min={today}
+                  max={addDays(endDate, -1)}
+                  onChange={(e) => setCancelDate(e.target.value)}
+                  disabled={isPending}
+                  className={inputClass}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Энэ өдрөөс эхлэн амралт дуусна. Сонгосон өдрийн өмнөх хүртэл ажлын өдрийг тооцно.
+                </p>
+              </div>
+
+              {preview && (
+                <div className={`rounded-lg px-4 py-3 text-sm space-y-1 ${preview.isFull ? "bg-destructive/10 text-destructive" : "bg-muted/60 text-foreground"}`}>
+                  {preview.isFull ? (
+                    <p>Сонгосон огноо эхлэх огноотой тэнцэж байгаа тул <strong>бүрэн цуцлагдах</strong> болно.</p>
+                  ) : (
+                    <>
+                      <p>
+                        <span className="font-medium">{preview.workedDays} ажлын өдөр</span> амарсан байна.
+                      </p>
+                      <p className="text-muted-foreground">
+                        {preview.returnDays} өдрийн үлдэгдэл амралтын эрхэд буцна.
+                        <span className="ml-1 text-xs">(стандарт баяраар тооцсон урьдчилсан тоо)</span>
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {serverError && (
+            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              onClick={() => handleOpenChange(false)}
+              disabled={isPending}
+              className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
+            >
+              Болих
+            </button>
+            <button
+              onClick={handleConfirm}
+              disabled={isPending || !canSubmit}
+              className="flex items-center gap-2 rounded-lg bg-destructive px-4 py-2 text-sm font-medium text-white hover:bg-destructive/90 disabled:opacity-50 transition-colors"
+            >
+              {isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {isFutureOrPending ? "Цуцлах" : "Хэсэгчилэн цуцлах"}
+            </button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
 // ── Main table ────────────────────────────────────────────────────
 
 interface Props {
@@ -266,31 +442,50 @@ export function LeaveRequestsTable({ rows }: Props) {
               ? `${row.employeeLastName.charAt(0)}.${row.employeeFirstName}`
               : "—";
 
+            const isEarlyTerminated = row.earlyTerminated && row.status === "approved";
+
             return (
               <tr key={row.id} className={`hover:bg-muted/30 transition-colors ${row.status === "cancelled" ? "opacity-60" : ""}`}>
                 <td className="px-4 py-3 font-medium text-foreground whitespace-nowrap">{empName}</td>
                 <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
                   {fmtDate(row.startDate)} — {fmtDate(row.endDate)}
+                  {isEarlyTerminated && row.originalEndDate && (
+                    <div className="text-xs text-muted-foreground/70 mt-0.5">
+                      (анх: {fmtDate(row.originalEndDate)} хүртэл)
+                    </div>
+                  )}
                 </td>
                 <td className="px-4 py-3 font-semibold text-foreground">{row.workDays} өдөр</td>
                 <td className="px-4 py-3 text-muted-foreground max-w-[160px] truncate">{row.reason ?? "—"}</td>
                 <td className="px-4 py-3">
-                  <StatusBadge
-                    variant={STATUS_VARIANT[row.status] ?? "neutral"}
-                    label={ANNUAL_LEAVE_STATUS_LABELS[row.status as keyof typeof ANNUAL_LEAVE_STATUS_LABELS] ?? row.status}
-                    dot
-                  />
+                  <div className="flex flex-col gap-1">
+                    <StatusBadge
+                      variant={STATUS_VARIANT[row.status] ?? "neutral"}
+                      label={ANNUAL_LEAVE_STATUS_LABELS[row.status as keyof typeof ANNUAL_LEAVE_STATUS_LABELS] ?? row.status}
+                      dot
+                    />
+                    {isEarlyTerminated && (
+                      <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                        Хэсэгчилэн цуцлагдсан
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
                   {new Date(row.createdAt).toLocaleDateString("mn-MN")}
                 </td>
                 <td className="px-4 py-3">
-                  {row.status === "pending" && (
-                    <div className="flex items-center gap-2">
-                      <ApproveButton row={row} onDone={refresh} />
-                      <RejectDialog requestId={row.id} onDone={refresh} />
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {row.status === "pending" && (
+                      <>
+                        <ApproveButton row={row} onDone={refresh} />
+                        <RejectDialog requestId={row.id} onDone={refresh} />
+                      </>
+                    )}
+                    {(row.status === "pending" || row.status === "approved") && (
+                      <HrCancelDialog row={row} onDone={refresh} />
+                    )}
+                  </div>
                 </td>
               </tr>
             );

@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, timestamp, date, integer, unique,
+  pgTable, uuid, varchar, text, timestamp, date, integer, unique, boolean,
 } from "drizzle-orm/pg-core";
 import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
@@ -44,6 +44,9 @@ export const annualLeaveRequests = pgTable("annual_leave_requests", {
   reviewedBy:  uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
   reviewedAt:  timestamp("reviewed_at", { withTimezone: true }),
   reviewNote:  text("review_note"),
+
+  earlyTerminated: boolean("early_terminated").notNull().default(false),
+  originalEndDate: date("original_end_date"),
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

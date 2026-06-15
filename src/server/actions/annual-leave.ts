@@ -18,7 +18,7 @@ import { requireSession, requirePermission, getSessionOrgId, isSuperAdmin } from
 import { notify } from "@/lib/notify";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
 import { calcLeaveEntitlement, countWorkDays, type WorkCondition } from "@/lib/utils/leave-entitlement";
-import { requestLeaveSchema, rejectLeaveSchema, grantLeaveSchema } from "@/lib/validators/annual-leave";
+import { requestLeaveSchema, rejectLeaveSchema, grantLeaveSchema, cancelLeaveByHrSchema } from "@/lib/validators/annual-leave";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -39,15 +39,17 @@ export type LeaveEntitlementInfo = {
 };
 
 export type LeaveRequestRow = {
-  id:          string;
-  startDate:   string;
-  endDate:     string;
-  workDays:    number;
-  reason:      string | null;
-  status:      string;
-  reviewNote:  string | null;
-  reviewedAt:  Date | null;
-  createdAt:   Date;
+  id:              string;
+  startDate:       string;
+  endDate:         string;
+  workDays:        number;
+  reason:          string | null;
+  status:          string;
+  reviewNote:      string | null;
+  reviewedAt:      Date | null;
+  createdAt:       Date;
+  earlyTerminated: boolean;
+  originalEndDate: string | null;
   employeeLastName?:  string | null;
   employeeFirstName?: string | null;
   employeeId?:        string;
@@ -263,15 +265,17 @@ export async function getMyLeaveRequests(): Promise<LeaveRequestRow[]> {
 
   return db
     .select({
-      id:         annualLeaveRequests.id,
-      startDate:  annualLeaveRequests.startDate,
-      endDate:    annualLeaveRequests.endDate,
-      workDays:   annualLeaveRequests.workDays,
-      reason:     annualLeaveRequests.reason,
-      status:     annualLeaveRequests.status,
-      reviewNote: annualLeaveRequests.reviewNote,
-      reviewedAt: annualLeaveRequests.reviewedAt,
-      createdAt:  annualLeaveRequests.createdAt,
+      id:              annualLeaveRequests.id,
+      startDate:       annualLeaveRequests.startDate,
+      endDate:         annualLeaveRequests.endDate,
+      workDays:        annualLeaveRequests.workDays,
+      reason:          annualLeaveRequests.reason,
+      status:          annualLeaveRequests.status,
+      reviewNote:      annualLeaveRequests.reviewNote,
+      reviewedAt:      annualLeaveRequests.reviewedAt,
+      createdAt:       annualLeaveRequests.createdAt,
+      earlyTerminated: annualLeaveRequests.earlyTerminated,
+      originalEndDate: annualLeaveRequests.originalEndDate,
     })
     .from(annualLeaveRequests)
     .where(eq(annualLeaveRequests.employeeId, profile.id))
@@ -289,19 +293,21 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
 
   const requestRows = await db
     .select({
-      id:             annualLeaveRequests.id,
-      employeeId:     annualLeaveRequests.employeeId,
-      startDate:      annualLeaveRequests.startDate,
-      endDate:        annualLeaveRequests.endDate,
-      workDays:       annualLeaveRequests.workDays,
-      reason:         annualLeaveRequests.reason,
-      status:         annualLeaveRequests.status,
-      reviewedBy:     annualLeaveRequests.reviewedBy,
-      reviewNote:     annualLeaveRequests.reviewNote,
-      reviewedAt:     annualLeaveRequests.reviewedAt,
-      createdAt:      annualLeaveRequests.createdAt,
-      organizationId: annualLeaveRequests.organizationId,
-      requestedBy:    annualLeaveRequests.requestedBy,
+      id:              annualLeaveRequests.id,
+      employeeId:      annualLeaveRequests.employeeId,
+      startDate:       annualLeaveRequests.startDate,
+      endDate:         annualLeaveRequests.endDate,
+      workDays:        annualLeaveRequests.workDays,
+      reason:          annualLeaveRequests.reason,
+      status:          annualLeaveRequests.status,
+      reviewedBy:      annualLeaveRequests.reviewedBy,
+      reviewNote:      annualLeaveRequests.reviewNote,
+      reviewedAt:      annualLeaveRequests.reviewedAt,
+      createdAt:       annualLeaveRequests.createdAt,
+      organizationId:  annualLeaveRequests.organizationId,
+      requestedBy:     annualLeaveRequests.requestedBy,
+      earlyTerminated: annualLeaveRequests.earlyTerminated,
+      originalEndDate: annualLeaveRequests.originalEndDate,
     })
     .from(annualLeaveRequests)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
@@ -344,6 +350,8 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
       reviewNote:        r.reviewNote,
       reviewedAt:        r.reviewedAt,
       createdAt:         r.createdAt,
+      earlyTerminated:   r.earlyTerminated,
+      originalEndDate:   r.originalEndDate,
       employeeId:        r.employeeId,
       employeeLastName:  empUser?.lastName ?? null,
       employeeFirstName: empUser?.firstName ?? null,
@@ -1077,6 +1085,147 @@ export async function cancelLeaveRequest(id: string): Promise<ActionResult> {
   }
 
   revalidatePath("/leave");
+  return { ok: true, data: undefined };
+}
+
+// ── HR cancel (full or partial) ───────────────────────────────────
+
+export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
+  const session    = await requirePermission("hr:write");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId      = superAdmin ? null : await getSessionOrgId();
+
+  const parsed = cancelLeaveByHrSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+  const { id, cancelDate } = parsed.data;
+
+  const [req] = await db
+    .select({
+      id:              annualLeaveRequests.id,
+      organizationId:  annualLeaveRequests.organizationId,
+      employeeId:      annualLeaveRequests.employeeId,
+      startDate:       annualLeaveRequests.startDate,
+      endDate:         annualLeaveRequests.endDate,
+      workDays:        annualLeaveRequests.workDays,
+      status:          annualLeaveRequests.status,
+      originalEndDate: annualLeaveRequests.originalEndDate,
+    })
+    .from(annualLeaveRequests)
+    .where(eq(annualLeaveRequests.id, id))
+    .limit(1);
+
+  if (!req) return { ok: false, error: "Амралтын хүсэлт олдсонгүй." };
+  if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
+  if (req.status === "cancelled" || req.status === "rejected") {
+    return { ok: false, error: "Амралт аль хэдийн цуцлагдсан эсвэл татгалзагдсан байна." };
+  }
+
+  const today     = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayISO  = today.toISOString().slice(0, 10);
+  const startDate = new Date(req.startDate + "T00:00:00");
+  const endDate   = new Date(req.endDate   + "T00:00:00");
+
+  // Тохиолдол 1: pending бүгд ЭСВЭЛ approved + эхлээгүй (future) → бүрэн цуцлах
+  // Тохиолдол 2: approved + эхэлсэн (startDate <= today < endDate) → хэсэгчилсэн
+  // cancelDate = startDate тохиолдолд (ирмэг) → бүрэн цуцлах руу чиглүүл
+
+  const isInProgress =
+    req.status === "approved" &&
+    startDate <= today &&
+    today < endDate;
+
+  const shouldPartial =
+    isInProgress &&
+    cancelDate !== undefined &&
+    cancelDate > req.startDate; // cancelDate > startDate → хэсэгчилсэн
+
+  if (shouldPartial && cancelDate) {
+    // Server-side: cancelDate ирээдүйд байж болохгүй (амрсан хэсэг л хамаарна)
+    if (cancelDate > todayISO) {
+      return { ok: false, error: "Цуцлах огноо өнөөдрөөс хэтэрч болохгүй." };
+    }
+    if (cancelDate >= req.endDate) {
+      return { ok: false, error: "Цуцлах огноо амралтын дуусах огнооноос өмнө байх ёстой." };
+    }
+
+    // newEndDate = cancelDate − 1 хуанлийн өдөр
+    const cancelD   = new Date(cancelDate + "T00:00:00");
+    cancelD.setDate(cancelD.getDate() - 1);
+    const newEndDate = cancelD.toISOString().slice(0, 10);
+
+    if (newEndDate < req.startDate) {
+      // Ирмэг: newEndDate нь startDate-аас өмнө — бүрэн цуцлах
+      await db
+        .update(annualLeaveRequests)
+        .set({ status: "cancelled", updatedAt: new Date() })
+        .where(eq(annualLeaveRequests.id, id));
+    } else {
+      const orgHolidays = await getOrgHolidaySet(req.organizationId, startDate.getFullYear());
+      const newWorkDays = countWorkDays(startDate, cancelD, orgHolidays);
+
+      await db
+        .update(annualLeaveRequests)
+        .set({
+          endDate:         newEndDate,
+          workDays:        newWorkDays,
+          earlyTerminated: true,
+          // Анхны дуусах огноог хамгаалж хадгална — давхар цуцлалтад зориулж
+          originalEndDate: req.originalEndDate ?? req.endDate,
+          updatedAt:       new Date(),
+        })
+        .where(eq(annualLeaveRequests.id, id));
+    }
+
+    const [profile] = await db
+      .select({ userId: employeeProfiles.userId })
+      .from(employeeProfiles)
+      .where(eq(employeeProfiles.id, req.employeeId))
+      .limit(1);
+
+    if (profile?.userId) {
+      void notify({
+        organizationId: req.organizationId,
+        userId:         profile.userId,
+        actorId:        session.user.id,
+        type:           "leave_cancelled",
+        title:          "Ээлжийн амралт хэсэгчилэн цуцлагдлаа",
+        body:           (actor) => `${actor} таны ээлжийн амралтыг ${cancelDate}-аас цуцлалаа.`,
+        link:           "/leave",
+      });
+    }
+  } else {
+    // Бүрэн цуцлалт (pending, future approved, эсвэл cancelDate = startDate ирмэг)
+    await db
+      .update(annualLeaveRequests)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(eq(annualLeaveRequests.id, id));
+
+    const [profile] = await db
+      .select({ userId: employeeProfiles.userId })
+      .from(employeeProfiles)
+      .where(eq(employeeProfiles.id, req.employeeId))
+      .limit(1);
+
+    if (profile?.userId) {
+      void notify({
+        organizationId: req.organizationId,
+        userId:         profile.userId,
+        actorId:        session.user.id,
+        type:           "leave_cancelled",
+        title:          "Ээлжийн амралт цуцлагдлаа",
+        body:           (actor) => `${actor} таны ээлжийн амралтын хүсэлтийг цуцлалаа.`,
+        link:           "/leave",
+      });
+    }
+  }
+
+  revalidatePath("/leave");
+  revalidatePath("/leave/requests");
+  revalidatePath("/leave/balances");
+  revalidatePath("/leave/calendar");
   return { ok: true, data: undefined };
 }
 

@@ -78,6 +78,11 @@ export function MyLeaveRequestsTable({ rows }: Props) {
             <tr key={row.id} className="hover:bg-muted/30 transition-colors">
               <td className="px-4 py-3 text-foreground whitespace-nowrap">
                 {fmtDate(row.startDate)} — {fmtDate(row.endDate)}
+                {row.earlyTerminated && row.originalEndDate && (
+                  <div className="text-xs text-muted-foreground/70 mt-0.5">
+                    (анх: {fmtDate(row.originalEndDate)} хүртэл)
+                  </div>
+                )}
               </td>
               <td className="px-4 py-3 text-foreground font-semibold">
                 {row.workDays} өдөр
@@ -86,11 +91,18 @@ export function MyLeaveRequestsTable({ rows }: Props) {
                 {row.reason ?? "—"}
               </td>
               <td className="px-4 py-3">
-                <StatusBadge
-                  variant={STATUS_VARIANT[row.status] ?? "neutral"}
-                  label={ANNUAL_LEAVE_STATUS_LABELS[row.status as keyof typeof ANNUAL_LEAVE_STATUS_LABELS] ?? row.status}
-                  dot
-                />
+                <div className="flex flex-col gap-1">
+                  <StatusBadge
+                    variant={STATUS_VARIANT[row.status] ?? "neutral"}
+                    label={ANNUAL_LEAVE_STATUS_LABELS[row.status as keyof typeof ANNUAL_LEAVE_STATUS_LABELS] ?? row.status}
+                    dot
+                  />
+                  {row.earlyTerminated && row.status === "approved" && (
+                    <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                      Хэсэгчилэн цуцлагдсан
+                    </span>
+                  )}
+                </div>
               </td>
               <td className="px-4 py-3 text-muted-foreground text-xs max-w-[180px] truncate">
                 {row.reviewNote ?? "—"}

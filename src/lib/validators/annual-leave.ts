@@ -29,6 +29,12 @@ export const grantLeaveSchema = z.object({
   { message: "Дуусах огноо эхлэх огнооноос өмнө байж болохгүй.", path: ["endDate"] },
 );
 
-export type RequestLeaveInput = z.output<typeof requestLeaveSchema>;
-export type RejectLeaveInput  = z.output<typeof rejectLeaveSchema>;
-export type GrantLeaveInput   = z.output<typeof grantLeaveSchema>;
+export const cancelLeaveByHrSchema = z.object({
+  id:         z.string().uuid(m.uuid),
+  cancelDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid).optional(),
+});
+
+export type RequestLeaveInput      = z.output<typeof requestLeaveSchema>;
+export type RejectLeaveInput        = z.output<typeof rejectLeaveSchema>;
+export type GrantLeaveInput         = z.output<typeof grantLeaveSchema>;
+export type CancelLeaveByHrInput    = z.output<typeof cancelLeaveByHrSchema>;
