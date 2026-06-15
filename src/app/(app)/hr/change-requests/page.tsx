@@ -7,7 +7,7 @@ export default async function ChangeRequestsPage() {
   const requests = await guard(listPendingChangeRequests());
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6">
       <PageHeader
         title="Өөрчлөлтийн хүсэлт"
         description="Ажилтнуудын холбоо болон хаяг мэдээлэл өөрчлөх хүсэлтүүд"

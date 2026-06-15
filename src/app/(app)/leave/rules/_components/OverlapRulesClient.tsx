@@ -95,7 +95,7 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
 
   // ── Render ──────────────────────────────────────────────────────
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6">
       {/* Unit selector */}
       <div>
         <label className="block text-sm font-medium text-foreground mb-1.5">Нэгж сонгох</label>

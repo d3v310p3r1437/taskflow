@@ -7,7 +7,7 @@ export default async function LeaveRequestsPage() {
   const requests = await guard(listLeaveRequests());
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6">
       <PageHeader
         title="Амралтын хүсэлтүүд"
         description="Ажилтнуудын ээлжийн амралтын хүсэлтийг хянаж, шийдвэрлэнэ үү"
