@@ -6,6 +6,32 @@ import { LeaveTimeline } from "./LeaveTimeline";
 import { getLeaveCalendarData } from "@/server/actions/annual-leave";
 import type { LeaveCalendarEntry, CalendarUnitOption } from "@/server/actions/annual-leave";
 
+function TypeCheckbox({ checked, onChange, color, label }: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  color: string;
+  label: string;
+}) {
+  return (
+    <label className="flex items-center gap-1.5 cursor-pointer select-none text-sm text-muted-foreground hover:text-foreground transition-colors">
+      <span className={`relative flex h-4 w-4 shrink-0 rounded border ${checked ? "border-transparent" : "border-border bg-card"} ${color} transition-colors`}>
+        {checked && (
+          <svg className="h-3 w-3 m-auto text-white" viewBox="0 0 12 12" fill="none">
+            <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={e => onChange(e.target.checked)}
+          className="sr-only"
+        />
+      </span>
+      {label}
+    </label>
+  );
+}
+
 const MN_MONTHS = [
   "1-р сар","2-р сар","3-р сар","4-р сар","5-р сар","6-р сар",
   "7-р сар","8-р сар","9-р сар","10-р сар","11-р сар","12-р сар",
@@ -19,11 +45,21 @@ interface Props {
 }
 
 export function LeaveCalendarClient({ initialEntries, initialYear, initialMonth, units }: Props) {
-  const [year,    setYear]    = useState(initialYear);
-  const [month,   setMonth]   = useState(initialMonth);
-  const [unitId,  setUnitId]  = useState<string | undefined>(undefined);
-  const [entries, setEntries] = useState<LeaveCalendarEntry[]>(initialEntries);
+  const [year,         setYear]         = useState(initialYear);
+  const [month,        setMonth]        = useState(initialMonth);
+  const [unitId,       setUnitId]       = useState<string | undefined>(undefined);
+  const [entries,      setEntries]      = useState<LeaveCalendarEntry[]>(initialEntries);
+  const [showAnnual,   setShowAnnual]   = useState(true);
+  const [showLifecycle,setShowLifecycle]= useState(false);
   const [isPending, startTransition] = useTransition();
+
+  const filteredEntries = useMemo(() =>
+    entries.filter(e =>
+      (e.source === "annual"    && showAnnual) ||
+      (e.source === "lifecycle" && showLifecycle),
+    ),
+    [entries, showAnnual, showLifecycle],
+  );
 
   function navigate(newYear: number, newMonth: number, newUnitId?: string) {
     startTransition(async () => {
@@ -50,7 +86,7 @@ export function LeaveCalendarClient({ initialEntries, initialYear, initialMonth,
     navigate(year, month, newUnit);
   }
 
-  const onLeaveCount = useMemo(() => new Set(entries.map(e => e.userId)).size, [entries]);
+  const onLeaveCount = useMemo(() => new Set(filteredEntries.map(e => e.userId)).size, [filteredEntries]);
 
   // Overlap: 2+ employees from same unit on leave same day.
   // When no unit filter, shows org-wide overlap (any 2 users same day).
@@ -58,7 +94,7 @@ export function LeaveCalendarClient({ initialEntries, initialYear, initialMonth,
     const lastDay = new Date(year, month, 0).getDate();
     for (let d = 1; d <= lastDay; d++) {
       const cur = new Date(year, month - 1, d);
-      const onThisDay = entries.filter(e => {
+      const onThisDay = filteredEntries.filter(e => {
         const s  = new Date(e.startDate + "T00:00:00");
         const en = new Date(e.endDate   + "T00:00:00");
         return cur >= s && cur <= en;
@@ -66,12 +102,30 @@ export function LeaveCalendarClient({ initialEntries, initialYear, initialMonth,
       if (new Set(onThisDay.map(c => c.userId)).size >= 2) return true;
     }
     return false;
-  }, [entries, year, month]);
+  }, [filteredEntries, year, month]);
 
   return (
     <div className="space-y-4">
       {/* Controls */}
       <div className="flex flex-wrap items-center gap-3">
+        {/* Type filter checkboxes */}
+        <div className="flex items-center gap-3">
+          <TypeCheckbox
+            checked={showAnnual}
+            onChange={setShowAnnual}
+            color={showAnnual ? "bg-primary/70" : ""}
+            label="Ээлжийн амралт"
+          />
+          <TypeCheckbox
+            checked={showLifecycle}
+            onChange={setShowLifecycle}
+            color={showLifecycle ? "bg-amber-500/80" : ""}
+            label="Чөлөо, тусгай амралт"
+          />
+        </div>
+
+        <div className="h-4 w-px bg-border" />
+
         {/* Month navigation */}
         <div className="flex items-center gap-1">
           <button
@@ -130,7 +184,7 @@ export function LeaveCalendarClient({ initialEntries, initialYear, initialMonth,
 
       {/* Timeline */}
       <div className={isPending ? "opacity-60 pointer-events-none" : ""}>
-        <LeaveTimeline entries={entries} year={year} month={month} />
+        <LeaveTimeline entries={filteredEntries} year={year} month={month} />
       </div>
     </div>
   );

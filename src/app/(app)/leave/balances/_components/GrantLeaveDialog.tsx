@@ -4,7 +4,7 @@ import { useState, useTransition, useEffect } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { X, Plus, Info } from "lucide-react";
+import { X, Plus, Info, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { FormField, FormActions, inputClass } from "@/components/shared";
 import { grantLeaveSchema, type GrantLeaveInput } from "@/lib/validators/annual-leave";
@@ -27,6 +27,7 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [previewDays, setPreviewDays] = useState<number | null>(null);
   const [conflictResult, setConflictResult] = useState<ConflictResult | null>(null);
+  const [pendingOverride, setPendingOverride] = useState<{ values: GrantLeaveInput; warning: string } | null>(null);
 
   const fullName = `${employee.lastName.charAt(0)}.${employee.firstName}`;
 
@@ -81,15 +82,20 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
         setServerError(null);
         setPreviewDays(null);
         setConflictResult(null);
+        setPendingOverride(null);
       }
     }
   }
 
-  function onSubmit(values: GrantLeaveInput) {
+  function submitValues(values: GrantLeaveInput) {
     setServerError(null);
     startTransition(async () => {
       const result = await grantLeaveDirectly(values);
       if (!result.ok) {
+        if (result.isWarning) {
+          setPendingOverride({ values, warning: result.error });
+          return;
+        }
         if (result.fieldErrors) {
           for (const [f, msg] of Object.entries(result.fieldErrors)) {
             form.setError(f as keyof GrantLeaveInput, { message: msg });
@@ -102,6 +108,16 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
       setOpen(false);
       onSuccess();
     });
+  }
+
+  function onSubmit(values: GrantLeaveInput) {
+    setPendingOverride(null);
+    submitValues(values);
+  }
+
+  function onConfirmOverride() {
+    if (!pendingOverride) return;
+    submitValues({ ...pendingOverride.values, forceOverride: true });
   }
 
   const exceedsBalance = previewDays !== null && previewDays > employee.remainingDays;
@@ -139,60 +155,93 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
             Үлдэгдэл: <span className={`font-semibold ml-1 ${employee.remainingDays <= 0 ? "text-destructive" : "text-green-600 dark:text-green-400"}`}>{employee.remainingDays} өдөр</span>
           </div>
 
-          <FormProvider {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="mt-4 space-y-4">
-              <input type="hidden" {...form.register("employeeId")} />
-
-              <div className="grid grid-cols-2 gap-3">
-                <FormField name="startDate" label="Эхлэх огноо" required>
-                  <input
-                    type="date"
-                    {...form.register("startDate")}
-                    className={inputClass}
-                    disabled={isPending}
-                  />
-                </FormField>
-                <FormField name="endDate" label="Дуусах огноо" required>
-                  <input
-                    type="date"
-                    {...form.register("endDate")}
-                    min={startDate || undefined}
-                    className={inputClass}
-                    disabled={isPending}
-                  />
-                </FormField>
-              </div>
-
-              {previewDays !== null && (
-                <div className={`rounded-lg px-3 py-2 text-sm ${exceedsBalance ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
-                  {exceedsBalance
-                    ? `⚠ Ажлын өдөр: ${previewDays} — үлдэгдлээс (${employee.remainingDays} өдөр) хэтрэх тул хадгалах боломжгүй.`
-                    : `✓ Ажлын өдөр: ${previewDays} өдөр`}
+          {/* Warning override confirmation */}
+          {pendingOverride ? (
+            <div className="mt-4 space-y-4">
+              <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/30 p-3">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <div className="text-sm text-amber-800 dark:text-amber-300">
+                    <p className="font-medium mb-1">Бодлогын дүрмийн зөрчил</p>
+                    <p>{pendingOverride.warning}</p>
+                  </div>
                 </div>
-              )}
-
-              {conflictResult && <ConflictWarning result={conflictResult} />}
-
-              <FormField name="reason" label="Тайлбар">
-                <textarea
-                  {...form.register("reason")}
-                  rows={2}
-                  placeholder="Шаардлагатай бол тайлбар оруулна уу..."
-                  className={`${inputClass} resize-none`}
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingOverride(null)}
                   disabled={isPending}
-                />
-              </FormField>
+                  className="rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground hover:bg-muted transition-colors disabled:opacity-50"
+                >
+                  Болих
+                </button>
+                <button
+                  type="button"
+                  onClick={onConfirmOverride}
+                  disabled={isPending}
+                  className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 transition-colors disabled:opacity-50"
+                >
+                  Үргэлжлүүлэх
+                </button>
+              </div>
+            </div>
+          ) : (
+            <FormProvider {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="mt-4 space-y-4">
+                <input type="hidden" {...form.register("employeeId")} />
 
-              {serverError && (
-                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
-              )}
-              <FormActions
-                onCancel={() => handleOpenChange(false)}
-                isLoading={isPending}
-                submitLabel="Амралт бүртгэх"
-              />
-            </form>
-          </FormProvider>
+                <div className="grid grid-cols-2 gap-3">
+                  <FormField name="startDate" label="Эхлэх огноо" required>
+                    <input
+                      type="date"
+                      {...form.register("startDate")}
+                      className={inputClass}
+                      disabled={isPending}
+                    />
+                  </FormField>
+                  <FormField name="endDate" label="Дуусах огноо" required>
+                    <input
+                      type="date"
+                      {...form.register("endDate")}
+                      min={startDate || undefined}
+                      className={inputClass}
+                      disabled={isPending}
+                    />
+                  </FormField>
+                </div>
+
+                {previewDays !== null && (
+                  <div className={`rounded-lg px-3 py-2 text-sm ${exceedsBalance ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
+                    {exceedsBalance
+                      ? `⚠ Ажлын өдөр: ${previewDays} — үлдэгдлээс (${employee.remainingDays} өдөр) хэтрэх тул хадгалах боломжгүй.`
+                      : `✓ Ажлын өдөр: ${previewDays} өдөр`}
+                  </div>
+                )}
+
+                {conflictResult && <ConflictWarning result={conflictResult} />}
+
+                <FormField name="reason" label="Тайлбар">
+                  <textarea
+                    {...form.register("reason")}
+                    rows={2}
+                    placeholder="Шаардлагатай бол тайлбар оруулна уу..."
+                    className={`${inputClass} resize-none`}
+                    disabled={isPending}
+                  />
+                </FormField>
+
+                {serverError && (
+                  <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
+                )}
+                <FormActions
+                  onCancel={() => handleOpenChange(false)}
+                  isLoading={isPending}
+                  submitLabel="Амралт бүртгэх"
+                />
+              </form>
+            </FormProvider>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

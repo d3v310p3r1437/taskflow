@@ -19,10 +19,11 @@ export const rejectLeaveSchema = z.object({
 });
 
 export const grantLeaveSchema = z.object({
-  employeeId: z.string().uuid(m.uuid),
-  startDate:  z.string().min(1, m.required).regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid),
-  endDate:    z.string().min(1, m.required).regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid),
-  reason:     z.string().max(500, m.max(500)).optional(),
+  employeeId:    z.string().uuid(m.uuid),
+  startDate:     z.string().min(1, m.required).regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid),
+  endDate:       z.string().min(1, m.required).regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid),
+  reason:        z.string().max(500, m.max(500)).optional(),
+  forceOverride: z.boolean().optional(),
 }).refine(
   (d) => d.endDate >= d.startDate,
   { message: "Дуусах огноо эхлэх огнооноос өмнө байж болохгүй.", path: ["endDate"] },

@@ -25,6 +25,7 @@ import {
   CalendarRange,
   BarChart2,
   ShieldAlert,
+  PartyPopper,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -68,6 +69,7 @@ const navGroups: NavGroup[] = [
       { href: "/leave/calendar",    label: "Амралтын календарь",   icon: CalendarRange,  permission: "hr:read" },
       { href: "/leave/balances",    label: "Үлдэгдэл хяналт",      icon: BarChart2,      permission: "hr:read" },
       { href: "/leave/rules",       label: "Амралтын дүрэм",       icon: ShieldAlert,    permission: "leave:manage" },
+      { href: "/leave/holidays",    label: "Баярын өдрүүд",        icon: PartyPopper,    permission: "hr:write" },
       { href: "/my-profile",        label: "Миний профайл",         icon: CircleUser },
     ],
   },
@@ -108,7 +110,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0 }: SidebarProp
         pathname === "/hr" ||
         (!pathname.startsWith("/hr/change-requests") && !pathname.startsWith("/hr/dashboard"))) &&
       (item.href !== "/tasks/my" || !pathname.startsWith("/tasks/assigned")) &&
-      (item.href !== "/leave" || pathname === "/leave" || (!pathname.startsWith("/leave/requests") && !pathname.startsWith("/leave/calendar") && !pathname.startsWith("/leave/balances")));
+      (item.href !== "/leave" || pathname === "/leave" || (!pathname.startsWith("/leave/requests") && !pathname.startsWith("/leave/calendar") && !pathname.startsWith("/leave/balances") && !pathname.startsWith("/leave/holidays") && !pathname.startsWith("/leave/rules")));
     const Icon = item.icon;
     const badge = item.href === "/hr/change-requests" && hrPendingCount > 0 ? hrPendingCount : 0;
 

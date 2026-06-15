@@ -5,6 +5,21 @@ import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
 import { employeeProfiles } from "./employee-profiles";
 
+// ── Public holidays (per organization) ───────────────────────────
+export const publicHolidays = pgTable("public_holidays", {
+  id:             uuid("id").defaultRandom().primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  holidayDate:    date("holiday_date").notNull(),
+  name:           varchar("name", { length: 200 }).notNull(),
+  createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniqueHoliday: unique("public_holidays_org_date_unique").on(t.organizationId, t.holidayDate),
+}));
+
+export type PublicHoliday    = typeof publicHolidays.$inferSelect;
+export type NewPublicHoliday = typeof publicHolidays.$inferInsert;
+
 export const ANNUAL_LEAVE_STATUSES = ["pending", "approved", "rejected", "cancelled"] as const;
 export type AnnualLeaveStatus = (typeof ANNUAL_LEAVE_STATUSES)[number];
 export const ANNUAL_LEAVE_STATUS_LABELS: Record<AnnualLeaveStatus, string> = {

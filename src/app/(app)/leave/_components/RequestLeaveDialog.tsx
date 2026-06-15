@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { requestLeaveSchema, type RequestLeaveInput } from "@/lib/validators/annual-leave";
 import { requestLeave } from "@/server/actions/annual-leave";
 import { checkLeaveConflictsAsEmployee } from "@/server/actions/leave-rules";
-import { countWorkDays } from "@/lib/utils/leave-entitlement";
+import { countWorkDays, addWorkDays } from "@/lib/utils/leave-entitlement";
 import { FormField, FormActions, inputClass } from "@/components/shared";
 import { ConflictWarning } from "./ConflictWarning";
 import type { Resolver } from "react-hook-form";
@@ -34,6 +34,19 @@ export function RequestLeaveDialog({ remainingDays, onSuccess }: Props) {
 
   const watchStart = form.watch("startDate");
   const watchEnd   = form.watch("endDate");
+
+  // Auto-fill endDate when startDate changes: suggest spending all remaining days
+  useEffect(() => {
+    if (!watchStart || remainingDays <= 0) return;
+    const s = new Date(watchStart + "T00:00:00");
+    if (isNaN(s.getTime())) return;
+    const end  = addWorkDays(s, remainingDays);
+    const yyyy = end.getFullYear();
+    const mm   = String(end.getMonth() + 1).padStart(2, "0");
+    const dd   = String(end.getDate()).padStart(2, "0");
+    form.setValue("endDate", `${yyyy}-${mm}-${dd}`, { shouldValidate: false });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchStart]);
 
   // Work-day preview
   useEffect(() => {

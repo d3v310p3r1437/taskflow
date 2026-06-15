@@ -4,7 +4,6 @@
  */
 
 // ── Монголын нийтээр амрах баярын тогтмол өдрүүд (MM-DD) ────────
-// Шинэ жил, Эмэгтэйчүүдийн өдөр, Хүүхдийн баяр, Наадам, Тусгаар тогтнол
 const FIXED_HOLIDAYS: ReadonlySet<string> = new Set([
   "01-01", // Шинэ жил (1-р өдөр)
   "01-02", // Шинэ жил (2-р өдөр)
@@ -21,7 +20,6 @@ const FIXED_HOLIDAYS: ReadonlySet<string> = new Set([
 /**
  * Цагаан сарын floating огнооны жагсаалт (YYYY-MM-DD).
  * Шар лунар хуанлиар тогтоогддог тул жил бүр гараар шинэчлэх шаардлагатай.
- * Эх сурвалж: Монгол улсын Засгийн газрын тогтоол.
  */
 const TSAGAAN_SAR_DATES: ReadonlySet<string> = new Set([
   // 2024
@@ -40,8 +38,41 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-/** start-ээс end хүртэл (хоёуланг оролцуулан) ажлын өдрийг тооцно. */
-export function countWorkDays(start: Date, end: Date): number {
+function isHoliday(cur: Date, extraHolidays?: ReadonlySet<string>): boolean {
+  const mmdd = `${pad2(cur.getMonth() + 1)}-${pad2(cur.getDate())}`;
+  const iso  = `${cur.getFullYear()}-${mmdd}`;
+  return (
+    FIXED_HOLIDAYS.has(mmdd) ||
+    TSAGAAN_SAR_DATES.has(iso) ||
+    (extraHolidays !== undefined && extraHolidays.has(iso))
+  );
+}
+
+/**
+ * start-ээс n ажлын өдөр зарцуулахад хүрэх огноог буцаана (start = 1-р өдөр).
+ * @param extraHolidays - Байгууллагын нэмэлт баярын өдрүүд (YYYY-MM-DD set, DB-ээс)
+ */
+export function addWorkDays(start: Date, n: number, extraHolidays?: ReadonlySet<string>): Date {
+  if (n <= 0) return new Date(start);
+  const cur = new Date(start);
+  cur.setHours(0, 0, 0, 0);
+  let count = 0;
+  while (true) {
+    const dow = cur.getDay();
+    if (dow !== 0 && dow !== 6 && !isHoliday(cur, extraHolidays)) {
+      count++;
+      if (count >= n) break;
+    }
+    cur.setDate(cur.getDate() + 1);
+  }
+  return cur;
+}
+
+/**
+ * start-ээс end хүртэл (хоёуланг оролцуулан) ажлын өдрийг тооцно.
+ * @param extraHolidays - Байгууллагын нэмэлт баярын өдрүүд (YYYY-MM-DD set, DB-ээс)
+ */
+export function countWorkDays(start: Date, end: Date, extraHolidays?: ReadonlySet<string>): number {
   let count = 0;
   const cur = new Date(start);
   cur.setHours(0, 0, 0, 0);
@@ -49,13 +80,9 @@ export function countWorkDays(start: Date, end: Date): number {
   endDay.setHours(0, 0, 0, 0);
 
   while (cur <= endDay) {
-    const dow = cur.getDay(); // 0=Sun, 6=Sat
-    if (dow !== 0 && dow !== 6) {
-      const mmdd = `${pad2(cur.getMonth() + 1)}-${pad2(cur.getDate())}`;
-      const iso  = `${cur.getFullYear()}-${mmdd}`;
-      if (!FIXED_HOLIDAYS.has(mmdd) && !TSAGAAN_SAR_DATES.has(iso)) {
-        count++;
-      }
+    const dow = cur.getDay();
+    if (dow !== 0 && dow !== 6 && !isHoliday(cur, extraHolidays)) {
+      count++;
     }
     cur.setDate(cur.getDate() + 1);
   }
@@ -77,10 +104,6 @@ export type WorkCondition = "normal" | "harmful";
 
 /**
  * Ажилласан жил болон нөхцөлөөр нийт ээлжийн амралтын эрх (ажлын өдрөөр) тооцно.
- * @param serviceYears  - Нийт ажилласан жил (бүтэн жил)
- * @param condition     - Ажлын нөхцөл: "normal" | "harmful"
- * @param isDisabledOrMinor - Хөгжлийн бэрхшээлтэй эсвэл 18-аас доош нас
- * @param manualExtra   - HR гараар нэмсэн өдрүүд
  */
 export function calcLeaveEntitlement(
   serviceYears: number,

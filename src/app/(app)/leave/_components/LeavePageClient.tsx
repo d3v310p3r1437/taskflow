@@ -19,17 +19,29 @@ export function LeavePageClient({ info, requests }: Props) {
     router.refresh();
   }
 
+  const isEligible = !info.eligibilityError;
+
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6">
       <PageHeader
         title="Ээлжийн амралт"
         description="Таны жилийн амралтын эрх, хүсэлтүүд"
         breadcrumbs={[{ label: "Ээлжийн амралт" }]}
         actions={
-          <RequestLeaveDialog
-            remainingDays={info.remainingDays}
-            onSuccess={refresh}
-          />
+          isEligible ? (
+            <RequestLeaveDialog
+              remainingDays={info.remainingDays}
+              onSuccess={refresh}
+            />
+          ) : (
+            <button
+              disabled
+              title={info.eligibilityError}
+              className="flex items-center gap-2 rounded-lg bg-muted px-4 py-2 text-sm font-medium text-muted-foreground cursor-not-allowed"
+            >
+              Амралт хүсэх
+            </button>
+          )
         }
       />
 
