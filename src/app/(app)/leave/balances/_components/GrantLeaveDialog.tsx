@@ -1,0 +1,167 @@
+"use client";
+
+import { useState, useTransition, useEffect } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useForm, FormProvider } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { X, Plus, Info } from "lucide-react";
+import { toast } from "sonner";
+import { FormField, FormActions, inputClass } from "@/components/shared";
+import { grantLeaveSchema, type GrantLeaveInput } from "@/lib/validators/annual-leave";
+import { grantLeaveDirectly } from "@/server/actions/annual-leave";
+import { countWorkDays } from "@/lib/utils/leave-entitlement";
+import type { Resolver } from "react-hook-form";
+import type { LeaveBalanceRow } from "@/server/actions/annual-leave";
+
+interface Props {
+  employee:   LeaveBalanceRow;
+  onSuccess:  () => void;
+}
+
+export function GrantLeaveDialog({ employee, onSuccess }: Props) {
+  const [open, setOpen] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [previewDays, setPreviewDays] = useState<number | null>(null);
+
+  const fullName = `${employee.lastName.charAt(0)}.${employee.firstName}`;
+
+  const form = useForm<GrantLeaveInput>({
+    resolver: zodResolver(grantLeaveSchema) as Resolver<GrantLeaveInput>,
+    defaultValues: { employeeId: employee.profileId, startDate: "", endDate: "", reason: "" },
+  });
+
+  const startDate = form.watch("startDate");
+  const endDate   = form.watch("endDate");
+
+  useEffect(() => {
+    if (startDate && endDate && endDate >= startDate) {
+      const days = countWorkDays(
+        new Date(startDate + "T00:00:00"),
+        new Date(endDate   + "T00:00:00"),
+      );
+      setPreviewDays(days > 0 ? days : null);
+    } else {
+      setPreviewDays(null);
+    }
+  }, [startDate, endDate]);
+
+  function handleOpenChange(v: boolean) {
+    if (!isPending) {
+      setOpen(v);
+      if (!v) { form.reset({ employeeId: employee.profileId, startDate: "", endDate: "", reason: "" }); setServerError(null); setPreviewDays(null); }
+    }
+  }
+
+  function onSubmit(values: GrantLeaveInput) {
+    setServerError(null);
+    startTransition(async () => {
+      const result = await grantLeaveDirectly(values);
+      if (!result.ok) {
+        if (result.fieldErrors) {
+          for (const [f, msg] of Object.entries(result.fieldErrors)) {
+            form.setError(f as keyof GrantLeaveInput, { message: msg });
+          }
+        }
+        setServerError(result.error);
+        return;
+      }
+      toast.success("Амралт амжилттай бүртгэгдлээ.");
+      setOpen(false);
+      onSuccess();
+    });
+  }
+
+  const exceedsBalance = previewDays !== null && previewDays > employee.remainingDays;
+
+  return (
+    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
+      <Dialog.Trigger asChild>
+        <button
+          className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+          title="Амралт олгох"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Олгох
+        </button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
+          <Dialog.Close disabled={isPending} className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100 disabled:pointer-events-none">
+            <X className="h-4 w-4" />
+          </Dialog.Close>
+          <Dialog.Title className="text-base font-semibold text-foreground">
+            Амралт шууд олгох — {fullName}
+          </Dialog.Title>
+          <Dialog.Description className="mt-1 text-sm text-muted-foreground">
+            Хүсэлтгүйгээр ажилтанд амралт шууд бүртгэнэ.
+          </Dialog.Description>
+
+          {/* Balance info */}
+          <div className="mt-3 flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            <Info className="h-3.5 w-3.5 shrink-0" />
+            Нийт эрх: <span className="font-semibold text-foreground ml-1">{employee.entitlementDays} өдөр</span>
+            <span className="mx-1">·</span>
+            Ашигласан: <span className="font-semibold text-foreground ml-1">{employee.usedDays} өдөр</span>
+            <span className="mx-1">·</span>
+            Үлдэгдэл: <span className={`font-semibold ml-1 ${employee.remainingDays <= 0 ? "text-destructive" : "text-green-600 dark:text-green-400"}`}>{employee.remainingDays} өдөр</span>
+          </div>
+
+          <FormProvider {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="mt-4 space-y-4">
+              <input type="hidden" {...form.register("employeeId")} />
+
+              <div className="grid grid-cols-2 gap-3">
+                <FormField name="startDate" label="Эхлэх огноо" required>
+                  <input
+                    type="date"
+                    {...form.register("startDate")}
+                    className={inputClass}
+                    disabled={isPending}
+                  />
+                </FormField>
+                <FormField name="endDate" label="Дуусах огноо" required>
+                  <input
+                    type="date"
+                    {...form.register("endDate")}
+                    min={startDate || undefined}
+                    className={inputClass}
+                    disabled={isPending}
+                  />
+                </FormField>
+              </div>
+
+              {previewDays !== null && (
+                <div className={`rounded-lg px-3 py-2 text-sm ${exceedsBalance ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
+                  {exceedsBalance
+                    ? `⚠ Ажлын өдөр: ${previewDays} — үлдэгдлээс (${employee.remainingDays} өдөр) хэтрэх тул хадгалах боломжгүй.`
+                    : `✓ Ажлын өдөр: ${previewDays} өдөр`}
+                </div>
+              )}
+
+              <FormField name="reason" label="Тайлбар">
+                <textarea
+                  {...form.register("reason")}
+                  rows={2}
+                  placeholder="Шаардлагатай бол тайлбар оруулна уу..."
+                  className={`${inputClass} resize-none`}
+                  disabled={isPending}
+                />
+              </FormField>
+
+              {serverError && (
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
+              )}
+              <FormActions
+                onCancel={() => handleOpenChange(false)}
+                isLoading={isPending}
+                submitLabel="Амралт бүртгэх"
+              />
+            </form>
+          </FormProvider>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

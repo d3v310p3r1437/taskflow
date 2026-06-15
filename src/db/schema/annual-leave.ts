@@ -5,12 +5,13 @@ import { organizations } from "./organizations";
 import { users } from "./users";
 import { employeeProfiles } from "./employee-profiles";
 
-export const ANNUAL_LEAVE_STATUSES = ["pending", "approved", "rejected"] as const;
+export const ANNUAL_LEAVE_STATUSES = ["pending", "approved", "rejected", "cancelled"] as const;
 export type AnnualLeaveStatus = (typeof ANNUAL_LEAVE_STATUSES)[number];
 export const ANNUAL_LEAVE_STATUS_LABELS: Record<AnnualLeaveStatus, string> = {
-  pending:  "Хүлээгдэж буй",
-  approved: "Зөвшөөрсөн",
-  rejected: "Татгалзсан",
+  pending:   "Хүлээгдэж буй",
+  approved:  "Зөвшөөрсөн",
+  rejected:  "Татгалзсан",
+  cancelled: "Цуцлагдсан",
 };
 
 export const annualLeaveRequests = pgTable("annual_leave_requests", {

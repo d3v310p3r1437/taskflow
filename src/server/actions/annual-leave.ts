@@ -1,20 +1,23 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, desc, gte, lte, inArray } from "drizzle-orm";
+import { eq, and, or, desc, gte, lte, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   annualLeaveRequests,
   employeeProfiles,
   employmentHistory,
   employeeAppointments,
+  employeeLeaves,
   users,
+  orgUnits,
+  positions,
 } from "@/db/schema";
 import { requireSession, requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
 import { calcLeaveEntitlement, countWorkDays, type WorkCondition } from "@/lib/utils/leave-entitlement";
-import { requestLeaveSchema, rejectLeaveSchema } from "@/lib/validators/annual-leave";
+import { requestLeaveSchema, rejectLeaveSchema, grantLeaveSchema } from "@/lib/validators/annual-leave";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -476,4 +479,403 @@ export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> 
   revalidatePath("/leave");
   revalidatePath("/leave/requests");
   return { ok: true, data: undefined };
+}
+
+// ── Calendar ──────────────────────────────────────────────────────
+
+export type LeaveCalendarEntry = {
+  id:         string;
+  userId:     string;
+  profileId:  string;
+  lastName:   string;
+  firstName:  string;
+  unitId:     string | null;
+  unitName:   string | null;
+  startDate:  string;
+  endDate:    string;
+  source:     "annual" | "lifecycle";
+  leaveType?: string;
+  workDays?:  number;
+};
+
+export async function getLeaveCalendarData(params: {
+  year:    number;
+  month:   number;
+  unitId?: string;
+}): Promise<LeaveCalendarEntry[]> {
+  const session    = await requirePermission("hr:read");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId      = superAdmin ? null : await getSessionOrgId();
+
+  const { year, month, unitId } = params;
+  const pad        = (n: number) => String(n).padStart(2, "0");
+  const monthStart = `${year}-${pad(month)}-01`;
+  const lastDay    = new Date(year, month, 0).getDate();
+  const monthEnd   = `${year}-${pad(month)}-${pad(lastDay)}`;
+
+  const orgAnnualCond = orgId
+    ? and(eq(annualLeaveRequests.organizationId, orgId), eq(annualLeaveRequests.status, "approved"),
+        lte(annualLeaveRequests.startDate, monthEnd), gte(annualLeaveRequests.endDate, monthStart))
+    : and(eq(annualLeaveRequests.status, "approved"),
+        lte(annualLeaveRequests.startDate, monthEnd), gte(annualLeaveRequests.endDate, monthStart));
+
+  const lifecycleEndCond = or(
+    isNull(employeeLeaves.actualEndDate),
+    gte(employeeLeaves.actualEndDate, monthStart),
+  );
+  const orgLifecycleCond = orgId
+    ? and(eq(employeeLeaves.organizationId, orgId), eq(employeeLeaves.status, "active"),
+        lte(employeeLeaves.startDate, monthEnd), lifecycleEndCond)
+    : and(eq(employeeLeaves.status, "active"), lte(employeeLeaves.startDate, monthEnd), lifecycleEndCond);
+
+  const [annualRows, lifecycleRows] = await Promise.all([
+    db.select({
+      id: annualLeaveRequests.id, employeeId: annualLeaveRequests.employeeId,
+      startDate: annualLeaveRequests.startDate, endDate: annualLeaveRequests.endDate,
+      workDays: annualLeaveRequests.workDays,
+    }).from(annualLeaveRequests).where(orgAnnualCond),
+
+    db.select({
+      id: employeeLeaves.id, profileId: employeeLeaves.profileId,
+      startDate: employeeLeaves.startDate, expectedEndDate: employeeLeaves.expectedEndDate,
+      actualEndDate: employeeLeaves.actualEndDate, leaveType: employeeLeaves.leaveType,
+    }).from(employeeLeaves).where(orgLifecycleCond),
+  ]);
+
+  const filteredLifecycle = lifecycleRows.filter(r => {
+    const endDate = r.actualEndDate ?? r.expectedEndDate;
+    return !endDate || endDate >= monthStart;
+  });
+
+  const profileIds = new Set<string>([
+    ...annualRows.map(r => r.employeeId),
+    ...filteredLifecycle.map(r => r.profileId),
+  ]);
+  if (profileIds.size === 0) return [];
+  const profileIdArr = [...profileIds];
+
+  const [profileRows, aptRows] = await Promise.all([
+    db.select({
+      id: employeeProfiles.id, userId: employeeProfiles.userId,
+      lastName: users.lastName, firstName: users.firstName,
+    })
+    .from(employeeProfiles)
+    .innerJoin(users, eq(employeeProfiles.userId, users.id))
+    .where(inArray(employeeProfiles.id, profileIdArr)),
+
+    db.select({
+      employeeId: employeeAppointments.employeeId,
+      orgUnitId: employeeAppointments.orgUnitId,
+      appointmentSubtype: employeeAppointments.appointmentSubtype,
+      unitName: orgUnits.name,
+    })
+    .from(employeeAppointments)
+    .leftJoin(orgUnits, eq(employeeAppointments.orgUnitId, orgUnits.id))
+    .where(and(inArray(employeeAppointments.employeeId, profileIdArr), eq(employeeAppointments.isCurrent, true))),
+  ]);
+
+  const profileMap = new Map(profileRows.map(p => [p.id, p]));
+  const unitMap    = new Map<string, { unitId: string | null; unitName: string | null }>();
+  for (const apt of aptRows) {
+    const existing = unitMap.get(apt.employeeId);
+    if (!existing || apt.appointmentSubtype === "undsen") {
+      unitMap.set(apt.employeeId, { unitId: apt.orgUnitId ?? null, unitName: apt.unitName ?? null });
+    }
+  }
+
+  const result: LeaveCalendarEntry[] = [];
+  for (const r of annualRows) {
+    const profile = profileMap.get(r.employeeId);
+    if (!profile) continue;
+    const unit = unitMap.get(r.employeeId) ?? { unitId: null, unitName: null };
+    if (unitId && unit.unitId !== unitId) continue;
+    result.push({
+      id: r.id, userId: profile.userId, profileId: r.employeeId,
+      lastName: profile.lastName ?? "", firstName: profile.firstName ?? "",
+      unitId: unit.unitId, unitName: unit.unitName,
+      startDate: r.startDate, endDate: r.endDate,
+      source: "annual", workDays: r.workDays,
+    });
+  }
+  for (const r of filteredLifecycle) {
+    const profile = profileMap.get(r.profileId);
+    if (!profile) continue;
+    const unit = unitMap.get(r.profileId) ?? { unitId: null, unitName: null };
+    if (unitId && unit.unitId !== unitId) continue;
+    result.push({
+      id: r.id, userId: profile.userId, profileId: r.profileId,
+      lastName: profile.lastName ?? "", firstName: profile.firstName ?? "",
+      unitId: unit.unitId, unitName: unit.unitName,
+      startDate: r.startDate, endDate: r.actualEndDate ?? r.expectedEndDate ?? "9999-12-31",
+      source: "lifecycle", leaveType: r.leaveType ?? undefined,
+    });
+  }
+  return result;
+}
+
+// ── Leave balance table ───────────────────────────────────────────
+
+export type LeaveBalanceRow = {
+  profileId:       string;
+  userId:          string;
+  lastName:        string;
+  firstName:       string;
+  unitId:          string | null;
+  unitName:        string | null;
+  positionId:      string | null;
+  positionName:    string | null;
+  entitlementDays: number;
+  usedDays:        number;
+  pendingDays:     number;
+  remainingDays:   number;
+  serviceYears:    number;
+};
+
+export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalanceRow[]> {
+  const session    = await requirePermission("hr:read");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId      = superAdmin ? null : await getSessionOrgId();
+
+  const profileRows = await db
+    .select({
+      id: employeeProfiles.id, userId: employeeProfiles.userId,
+      lastName: users.lastName, firstName: users.firstName,
+      workCondition: employeeProfiles.workCondition,
+      isDisabledOrMinor: employeeProfiles.isDisabledOrMinor,
+      leaveExtraDays: employeeProfiles.leaveExtraDays,
+    })
+    .from(employeeProfiles)
+    .innerJoin(users, eq(employeeProfiles.userId, users.id))
+    .where(and(
+      orgId ? eq(employeeProfiles.organizationId, orgId) : undefined,
+      eq(employeeProfiles.profileStatus, "active"),
+    ));
+
+  if (profileRows.length === 0) return [];
+  const allProfileIds = profileRows.map(p => p.id);
+  const currentYear   = new Date().getFullYear();
+
+  const [allHistory, allApts, usageRows] = await Promise.all([
+    db.select({
+      employeeId: employmentHistory.employeeId,
+      startDate: employmentHistory.startDate, endDate: employmentHistory.endDate,
+      isCurrent: employmentHistory.isCurrent, isInternal: employmentHistory.isInternal,
+      positionCategory: employmentHistory.positionCategory,
+    }).from(employmentHistory).where(inArray(employmentHistory.employeeId, allProfileIds)),
+
+    db.select({
+      employeeId: employeeAppointments.employeeId,
+      appointedDate: employeeAppointments.appointedDate, endDate: employeeAppointments.endDate,
+      isCurrent: employeeAppointments.isCurrent, appointmentSubtype: employeeAppointments.appointmentSubtype,
+      orgUnitId: employeeAppointments.orgUnitId, positionId: employeeAppointments.positionId,
+    }).from(employeeAppointments).where(inArray(employeeAppointments.employeeId, allProfileIds)),
+
+    db.select({
+      employeeId: annualLeaveRequests.employeeId,
+      status: annualLeaveRequests.status, workDays: annualLeaveRequests.workDays,
+    })
+    .from(annualLeaveRequests)
+    .where(and(
+      inArray(annualLeaveRequests.employeeId, allProfileIds),
+      inArray(annualLeaveRequests.status, ["approved", "pending"]),
+      gte(annualLeaveRequests.startDate, `${currentYear}-01-01`),
+      lte(annualLeaveRequests.startDate, `${currentYear}-12-31`),
+    )),
+  ]);
+
+  const unitIdSet = new Set(allApts.map(a => a.orgUnitId).filter(Boolean) as string[]);
+  const posIdSet  = new Set(allApts.map(a => a.positionId).filter(Boolean) as string[]);
+  const [unitRows, posRows] = await Promise.all([
+    unitIdSet.size > 0
+      ? db.select({ id: orgUnits.id, name: orgUnits.name }).from(orgUnits).where(inArray(orgUnits.id, [...unitIdSet]))
+      : Promise.resolve([]),
+    posIdSet.size > 0
+      ? db.select({ id: positions.id, name: positions.name }).from(positions).where(inArray(positions.id, [...posIdSet]))
+      : Promise.resolve([]),
+  ]);
+  const unitNameMap = new Map(unitRows.map(u => [u.id, u.name]));
+  const posNameMap  = new Map(posRows.map(p => [p.id, p.name]));
+
+  const historyByProfile = new Map<string, typeof allHistory>();
+  for (const h of allHistory) {
+    const arr = historyByProfile.get(h.employeeId) ?? [];
+    arr.push(h);
+    historyByProfile.set(h.employeeId, arr);
+  }
+  const aptsByProfile = new Map<string, typeof allApts>();
+  for (const a of allApts) {
+    const arr = aptsByProfile.get(a.employeeId) ?? [];
+    arr.push(a);
+    aptsByProfile.set(a.employeeId, arr);
+  }
+  const usageByProfile = new Map<string, { usedDays: number; pendingDays: number }>();
+  for (const u of usageRows) {
+    const cur = usageByProfile.get(u.employeeId) ?? { usedDays: 0, pendingDays: 0 };
+    if (u.status === "approved") cur.usedDays    += u.workDays;
+    else                         cur.pendingDays += u.workDays;
+    usageByProfile.set(u.employeeId, cur);
+  }
+
+  const result: LeaveBalanceRow[] = [];
+  for (const p of profileRows) {
+    const apts = aptsByProfile.get(p.id) ?? [];
+    const currentApts = apts.filter(a => a.isCurrent).sort((a, b) =>
+      (a.appointmentSubtype === "undsen" ? 0 : 1) - (b.appointmentSubtype === "undsen" ? 0 : 1)
+    );
+    const primaryApt = currentApts[0] ?? null;
+    const empUnitId  = primaryApt?.orgUnitId ?? null;
+    const empPosId   = primaryApt?.positionId ?? null;
+
+    if (unitId && empUnitId !== unitId) continue;
+
+    const history = historyByProfile.get(p.id) ?? [];
+    const { totalServiceMonths } = calcServiceDuration(history, apts);
+    const serviceYears    = Math.floor(totalServiceMonths / 12);
+    const entitlementDays = calcLeaveEntitlement(
+      serviceYears, (p.workCondition ?? "normal") as WorkCondition,
+      p.isDisabledOrMinor ?? false, p.leaveExtraDays ?? 0,
+    );
+    const usage = usageByProfile.get(p.id) ?? { usedDays: 0, pendingDays: 0 };
+
+    result.push({
+      profileId: p.id, userId: p.userId,
+      lastName: p.lastName ?? "", firstName: p.firstName ?? "",
+      unitId: empUnitId, unitName: empUnitId ? (unitNameMap.get(empUnitId) ?? null) : null,
+      positionId: empPosId, positionName: empPosId ? (posNameMap.get(empPosId) ?? null) : null,
+      entitlementDays, usedDays: usage.usedDays, pendingDays: usage.pendingDays,
+      remainingDays: Math.max(0, entitlementDays - usage.usedDays - usage.pendingDays),
+      serviceYears,
+    });
+  }
+  return result;
+}
+
+// ── HR direct grant ───────────────────────────────────────────────
+
+export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> {
+  const session    = await requirePermission("hr:write");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId      = superAdmin ? null : await getSessionOrgId();
+
+  const parsed = grantLeaveSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+  const { employeeId, startDate, endDate, reason } = parsed.data;
+
+  const [profile] = await db
+    .select({
+      id: employeeProfiles.id, organizationId: employeeProfiles.organizationId,
+      userId: employeeProfiles.userId, workCondition: employeeProfiles.workCondition,
+      isDisabledOrMinor: employeeProfiles.isDisabledOrMinor, leaveExtraDays: employeeProfiles.leaveExtraDays,
+    })
+    .from(employeeProfiles)
+    .where(eq(employeeProfiles.id, employeeId))
+    .limit(1);
+
+  if (!profile) return { ok: false, error: "Ажилтны профайл олдсонгүй." };
+  if (orgId && profile.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
+
+  const workDays = countWorkDays(new Date(startDate + "T00:00:00"), new Date(endDate + "T00:00:00"));
+  if (workDays <= 0) return { ok: false, error: "Сонгосон хугацаанд ажлын өдөр байхгүй байна." };
+
+  const year            = new Date(startDate + "T00:00:00").getFullYear();
+  const serviceYears    = await calcServiceYears(profile.id);
+  const entitlementDays = calcLeaveEntitlement(
+    serviceYears, (profile.workCondition ?? "normal") as WorkCondition,
+    profile.isDisabledOrMinor ?? false, profile.leaveExtraDays ?? 0,
+  );
+
+  try {
+    await db.transaction(async (tx) => {
+      const rows = await tx
+        .select({ workDays: annualLeaveRequests.workDays })
+        .from(annualLeaveRequests)
+        .where(and(
+          eq(annualLeaveRequests.employeeId, profile.id),
+          inArray(annualLeaveRequests.status, ["approved", "pending"]),
+          gte(annualLeaveRequests.startDate, `${year}-01-01`),
+          lte(annualLeaveRequests.startDate, `${year}-12-31`),
+        ));
+      const alreadyUsed = rows.reduce((s, r) => s + r.workDays, 0);
+      if (alreadyUsed + workDays > entitlementDays) {
+        throw new Error(`OVER_LIMIT:${Math.max(0, entitlementDays - alreadyUsed)}`);
+      }
+      await tx.insert(annualLeaveRequests).values({
+        organizationId: profile.organizationId, employeeId: profile.id,
+        requestedBy: session.user.id, startDate, endDate, workDays,
+        reason: reason ?? null, status: "approved",
+        reviewedBy: session.user.id, reviewedAt: new Date(), reviewNote: "HR шууд олгосон",
+      });
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg.startsWith("OVER_LIMIT:")) {
+      return { ok: false, error: `Ажилтны амралтын эрх хүрэлцэхгүй байна. Боломжтой: ${msg.split(":")[1]} өдөр, хүссэн: ${workDays} өдөр.` };
+    }
+    throw err;
+  }
+
+  void notify({
+    organizationId: profile.organizationId, userId: profile.userId, actorId: session.user.id,
+    type: "leave_approved", title: "Ээлжийн амралт олгогдлоо",
+    body: (actor) => `${actor} таны ${year} оны ээлжийн амралтыг шууд бүртгэв.`,
+    link: "/leave",
+  });
+
+  revalidatePath("/leave");
+  revalidatePath("/leave/requests");
+  revalidatePath("/leave/balances");
+  revalidatePath("/leave/calendar");
+  return { ok: true, data: undefined };
+}
+
+// ── Cancel request (employee) ─────────────────────────────────────
+
+export async function cancelLeaveRequest(id: string): Promise<ActionResult> {
+  const session = await requireSession();
+  const profile = await resolveMyProfile(session.user.id);
+  if (!profile) return { ok: false, error: "Ажилтны профайл олдсонгүй." };
+
+  const [req] = await db
+    .select({ id: annualLeaveRequests.id, employeeId: annualLeaveRequests.employeeId, status: annualLeaveRequests.status })
+    .from(annualLeaveRequests)
+    .where(eq(annualLeaveRequests.id, id))
+    .limit(1);
+
+  if (!req)                          return { ok: false, error: "Хүсэлт олдсонгүй." };
+  if (req.employeeId !== profile.id) return { ok: false, error: "Энэ хүсэлтийг цуцлах эрх байхгүй." };
+  if (req.status !== "pending")      return { ok: false, error: "Зөвхөн хүлээгдэж буй хүсэлтийг цуцлах боломжтой." };
+
+  const [cancelled] = await db
+    .update(annualLeaveRequests)
+    .set({ status: "cancelled", updatedAt: new Date() })
+    .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "pending")))
+    .returning({ id: annualLeaveRequests.id });
+
+  if (!cancelled) {
+    return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
+  }
+
+  revalidatePath("/leave");
+  return { ok: true, data: undefined };
+}
+
+// ── Org units for calendar filter ────────────────────────────────
+
+export type CalendarUnitOption = { id: string; name: string };
+
+export async function getCalendarOrgUnits(): Promise<CalendarUnitOption[]> {
+  const session    = await requirePermission("hr:read");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId      = superAdmin ? null : await getSessionOrgId();
+
+  return db
+    .select({ id: orgUnits.id, name: orgUnits.name })
+    .from(orgUnits)
+    .where(and(
+      orgId ? eq(orgUnits.organizationId, orgId) : undefined,
+      eq(orgUnits.isActive, true),
+    ))
+    .orderBy(orgUnits.name);
 }

@@ -16,9 +16,10 @@ import type { StatusVariant } from "@/components/shared";
 import type { Resolver } from "react-hook-form";
 
 const STATUS_VARIANT: Record<string, StatusVariant> = {
-  pending:  "warning",
-  approved: "success",
-  rejected: "danger",
+  pending:   "warning",
+  approved:  "success",
+  rejected:  "danger",
+  cancelled: "neutral",
 };
 
 function fmtDate(d: string) {
@@ -173,7 +174,7 @@ export function LeaveRequestsTable({ rows }: Props) {
             const isApprovingThis = approving === row.id;
 
             return (
-              <tr key={row.id} className="hover:bg-muted/30 transition-colors">
+              <tr key={row.id} className={`hover:bg-muted/30 transition-colors ${row.status === "cancelled" ? "opacity-60" : ""}`}>
                 <td className="px-4 py-3 font-medium text-foreground whitespace-nowrap">{empName}</td>
                 <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
                   {fmtDate(row.startDate)} — {fmtDate(row.endDate)}

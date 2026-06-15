@@ -18,5 +18,16 @@ export const rejectLeaveSchema = z.object({
   reviewNote: z.string().min(1, m.required).max(500, m.max(500)),
 });
 
+export const grantLeaveSchema = z.object({
+  employeeId: z.string().uuid(m.uuid),
+  startDate:  z.string().min(1, m.required).regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid),
+  endDate:    z.string().min(1, m.required).regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid),
+  reason:     z.string().max(500, m.max(500)).optional(),
+}).refine(
+  (d) => d.endDate >= d.startDate,
+  { message: "Дуусах огноо эхлэх огнооноос өмнө байж болохгүй.", path: ["endDate"] },
+);
+
 export type RequestLeaveInput = z.output<typeof requestLeaveSchema>;
 export type RejectLeaveInput  = z.output<typeof rejectLeaveSchema>;
+export type GrantLeaveInput   = z.output<typeof grantLeaveSchema>;
