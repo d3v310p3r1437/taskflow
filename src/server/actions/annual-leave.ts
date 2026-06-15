@@ -505,6 +505,7 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
     orgHolidays,
   );
 
+  // Entitlement тооцоо — calcServiceYears нь db ашиглах тул transaction-аас гадуур
   const empProfile = await db
     .select({
       workCondition:     employeeProfiles.workCondition,
@@ -516,34 +517,59 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
     .limit(1)
     .then((r) => r[0]);
 
+  let entitlement: number | null = null;
   if (empProfile) {
-    const year         = new Date(req.startDate + "T00:00:00").getFullYear();
     const serviceYears = await calcServiceYears(req.employeeId);
-    const entitlement  = calcLeaveEntitlement(
+    entitlement = calcLeaveEntitlement(
       serviceYears,
       (empProfile.workCondition ?? "normal") as WorkCondition,
       empProfile.isDisabledOrMinor ?? false,
       empProfile.leaveExtraDays ?? 0,
     );
-    const approvedRows = await db
-      .select({ workDays: annualLeaveRequests.workDays })
-      .from(annualLeaveRequests)
-      .where(and(
-        eq(annualLeaveRequests.employeeId, req.employeeId),
-        eq(annualLeaveRequests.status, "approved"),
-        gte(annualLeaveRequests.startDate, `${year}-01-01`),
-        lte(annualLeaveRequests.startDate, `${year}-12-31`),
-      ));
-    const alreadyApproved = approvedRows.reduce((s, r) => s + r.workDays, 0);
-    if (alreadyApproved + currentWorkDays > entitlement) {
-      return { ok: false, error: `Ажилтны амралтын эрх хүрэлцэхгүй байна. Батлагдсан: ${alreadyApproved} өдөр, эрх: ${entitlement} өдөр.` };
-    }
   }
 
-  await db
-    .update(annualLeaveRequests)
-    .set({ status: "approved", workDays: currentWorkDays, reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
-    .where(eq(annualLeaveRequests.id, id));
+  // Balance check + status update — нэг transaction дотор (concurrent approve → overbooking хаана)
+  const txResult = await db.transaction(async (tx) => {
+    // Status дахин шалгах: хоёр зэрэг батлалтын үед нэг нь энд зогсоно
+    const [current] = await tx
+      .select({ status: annualLeaveRequests.status })
+      .from(annualLeaveRequests)
+      .where(eq(annualLeaveRequests.id, id))
+      .limit(1);
+
+    if (!current || current.status !== "pending") {
+      return { ok: false as const, error: "Хүсэлт аль хэдийн шийдэгдсэн байна." };
+    }
+
+    if (entitlement !== null) {
+      const leaveYear    = new Date(req.startDate + "T00:00:00").getFullYear();
+      const approvedRows = await tx
+        .select({ workDays: annualLeaveRequests.workDays })
+        .from(annualLeaveRequests)
+        .where(and(
+          eq(annualLeaveRequests.employeeId, req.employeeId),
+          eq(annualLeaveRequests.status, "approved"),
+          gte(annualLeaveRequests.startDate, `${leaveYear}-01-01`),
+          lte(annualLeaveRequests.startDate, `${leaveYear}-12-31`),
+        ));
+      const alreadyApproved = approvedRows.reduce((s, r) => s + r.workDays, 0);
+      if (alreadyApproved + currentWorkDays > entitlement) {
+        return {
+          ok: false as const,
+          error: `Ажилтны амралтын эрх хүрэлцэхгүй байна. Батлагдсан: ${alreadyApproved} өдөр, эрх: ${entitlement} өдөр.`,
+        };
+      }
+    }
+
+    await tx
+      .update(annualLeaveRequests)
+      .set({ status: "approved", workDays: currentWorkDays, reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
+      .where(eq(annualLeaveRequests.id, id));
+
+    return { ok: true as const };
+  });
+
+  if (!txResult.ok) return txResult;
 
   const [profile] = await db
     .select({ userId: employeeProfiles.userId })
