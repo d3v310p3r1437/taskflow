@@ -19,9 +19,6 @@ export default async function LeaveHolidaysPage({ searchParams }: Props) {
   const year = yearStr ? parseInt(yearStr, 10) : new Date().getFullYear();
   const holidays = await getPublicHolidays(year);
 
-  const currentYear = new Date().getFullYear();
-  const years = [currentYear - 1, currentYear, currentYear + 1];
-
   return (
     <div className="p-6 space-y-6">
       <PageHeader
@@ -29,20 +26,20 @@ export default async function LeaveHolidaysPage({ searchParams }: Props) {
         description="Байгууллагын нийтээр амрах баярын өдрүүд. Ажлын өдрийн тооцоонд ашиглана."
         breadcrumbs={[{ label: "Ээлжийн амралт", href: "/leave" }, { label: "Баярын өдрүүд" }]}
         actions={
-          <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">
-            {years.map((y) => (
-              <a
-                key={y}
-                href={`/leave/holidays?year=${y}`}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                  y === year
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                }`}
-              >
-                {y}
-              </a>
-            ))}
+          <div className="flex items-center gap-2">
+            <a
+              href={`/leave/holidays?year=${year - 1}`}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            >
+              ◀
+            </a>
+            <span className="min-w-[60px] text-center text-sm font-semibold text-foreground">{year}</span>
+            <a
+              href={`/leave/holidays?year=${year + 1}`}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            >
+              ▶
+            </a>
           </div>
         }
       />

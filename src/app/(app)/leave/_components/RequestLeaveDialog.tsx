@@ -17,10 +17,11 @@ import type { ConflictResult } from "@/server/actions/leave-rules";
 
 interface Props {
   remainingDays: number;
+  orgHolidays?:  string[];
   onSuccess: () => void;
 }
 
-export function RequestLeaveDialog({ remainingDays, onSuccess }: Props) {
+export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Props) {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -40,7 +41,7 @@ export function RequestLeaveDialog({ remainingDays, onSuccess }: Props) {
     if (!watchStart || remainingDays <= 0) return;
     const s = new Date(watchStart + "T00:00:00");
     if (isNaN(s.getTime())) return;
-    const end  = addWorkDays(s, remainingDays);
+    const end  = addWorkDays(s, remainingDays, new Set(orgHolidays));
     const yyyy = end.getFullYear();
     const mm   = String(end.getMonth() + 1).padStart(2, "0");
     const dd   = String(end.getDate()).padStart(2, "0");
@@ -53,11 +54,11 @@ export function RequestLeaveDialog({ remainingDays, onSuccess }: Props) {
     if (watchStart && watchEnd && watchEnd >= watchStart) {
       const s = new Date(watchStart + "T00:00:00");
       const e = new Date(watchEnd   + "T00:00:00");
-      setPreviewDays(countWorkDays(s, e));
+      setPreviewDays(countWorkDays(s, e, new Set(orgHolidays)));
     } else {
       setPreviewDays(null);
     }
-  }, [watchStart, watchEnd]);
+  }, [watchStart, watchEnd, orgHolidays]);
 
   // Conflict check — debounced 600ms
   useEffect(() => {

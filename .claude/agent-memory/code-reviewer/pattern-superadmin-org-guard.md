@@ -5,14 +5,17 @@ metadata:
   type: project
 ---
 
-getSessionOrgId() reads the acting user's own users.organizationId and never returns
-null. listLeaveRequests handles super-admins specially (orgId=null → no org filter),
-but approveLeaveRequest/rejectLeaveRequest call getSessionOrgId() directly and compare
-req.organizationId !== orgId.
+UPDATE (ed8524a era): approveLeaveRequest/rejectLeaveRequest/grantLeaveDirectly now use
+the `superAdmin ? null : await getSessionOrgId()` pattern and guard with `if (orgId && ...)`,
+so super-admins (orgId=null) skip the org-equality check. This matches listLeaveRequests.
+The original read/write mismatch in the annual-leave module is RESOLVED.
 
-**Why:** A super-admin can SEE cross-org requests in the list (listLeaveRequests skips
-the filter for them) but cannot approve/reject them — the equality guard rejects with
-"Эрх байхгүй" because the request's org != super-admin's own org. Inconsistent isolation
+ORIGINAL ISSUE (kept for context): getSessionOrgId() reads the acting user's own
+users.organizationId and never returns null; equality guards that call it directly
+block super-admin cross-org writes.
+
+**Why:** A super-admin can SEE cross-org requests in the list but, with a direct
+getSessionOrgId equality guard, cannot approve/reject them. Inconsistent isolation
 model between read and write actions.
 
 **How to apply:** When a read action has a super-admin bypass branch, verify the matching

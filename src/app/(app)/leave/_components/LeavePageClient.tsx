@@ -31,6 +31,7 @@ export function LeavePageClient({ info, requests }: Props) {
           isEligible ? (
             <RequestLeaveDialog
               remainingDays={info.remainingDays}
+              orgHolidays={info.orgHolidays}
               onSuccess={refresh}
             />
           ) : (

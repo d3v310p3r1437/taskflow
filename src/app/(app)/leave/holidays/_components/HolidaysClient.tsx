@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, CalendarX } from "lucide-react";
 import { toast } from "sonner";
-import { addPublicHoliday, deletePublicHoliday } from "@/server/actions/public-holidays";
+import { addPublicHoliday, deletePublicHolidays } from "@/server/actions/public-holidays";
 import { addPublicHolidaySchema, type AddPublicHolidayInput } from "@/lib/validators/public-holidays";
 import { FormField, FormActions, inputClass, ConfirmDialog } from "@/components/shared";
 import type { Resolver } from "react-hook-form";
@@ -17,26 +17,59 @@ interface Props {
   year:     number;
 }
 
+type HolidayGroup = {
+  ids:       string[];
+  name:      string;
+  startDate: string;
+  endDate:   string;
+  count:     number;
+};
+
 const MONTH_NAMES = [
   "1-р сар", "2-р сар", "3-р сар", "4-р сар",
   "5-р сар", "6-р сар", "7-р сар", "8-р сар",
   "9-р сар", "10-р сар", "11-р сар", "12-р сар",
 ];
 
-function formatDate(iso: string): string {
-  const d = new Date(iso + "T00:00:00");
-  return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
+function isNextDay(a: string, b: string): boolean {
+  const d = new Date(a + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10) === b;
 }
 
-function groupByMonth(holidays: PublicHolidayRow[]): Map<number, PublicHolidayRow[]> {
-  const map = new Map<number, PublicHolidayRow[]>();
-  for (const h of holidays) {
-    const month = new Date(h.holidayDate + "T00:00:00").getMonth();
+function mergeConsecutive(holidays: PublicHolidayRow[]): HolidayGroup[] {
+  if (holidays.length === 0) return [];
+  const sorted = [...holidays].sort((a, b) => a.holidayDate.localeCompare(b.holidayDate));
+  const groups: HolidayGroup[] = [];
+  for (const h of sorted) {
+    const last = groups[groups.length - 1];
+    if (last && last.name === h.name && isNextDay(last.endDate, h.holidayDate)) {
+      last.endDate = h.holidayDate;
+      last.ids.push(h.id);
+      last.count++;
+    } else {
+      groups.push({ ids: [h.id], name: h.name, startDate: h.holidayDate, endDate: h.holidayDate, count: 1 });
+    }
+  }
+  return groups;
+}
+
+function groupByMonth(groups: HolidayGroup[]): Map<number, HolidayGroup[]> {
+  const map = new Map<number, HolidayGroup[]>();
+  for (const g of groups) {
+    const month = new Date(g.startDate + "T00:00:00").getMonth();
     const arr   = map.get(month) ?? [];
-    arr.push(h);
+    arr.push(g);
     map.set(month, arr);
   }
   return map;
+}
+
+function formatDateRange(g: HolidayGroup): string {
+  const s = new Date(g.startDate + "T00:00:00");
+  if (g.count === 1) return `${s.getMonth() + 1}/${s.getDate()}`;
+  const e = new Date(g.endDate + "T00:00:00");
+  return `${s.getMonth() + 1}/${s.getDate()} – ${e.getMonth() + 1}/${e.getDate()} · ${g.count} хоног`;
 }
 
 export function HolidaysClient({ holidays, year }: Props) {
@@ -44,11 +77,14 @@ export function HolidaysClient({ holidays, year }: Props) {
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deletingGroup, setDeletingGroup] = useState<HolidayGroup | null>(null);
+
+  const yearMin = `${year}-01-01`;
+  const yearMax = `${year}-12-31`;
 
   const form = useForm<AddPublicHolidayInput>({
     resolver: zodResolver(addPublicHolidaySchema) as Resolver<AddPublicHolidayInput>,
-    defaultValues: { holidayDate: "", name: "" },
+    defaultValues: { startDate: "", endDate: "", name: "" },
   });
 
   function refresh() { router.refresh(); }
@@ -66,43 +102,58 @@ export function HolidaysClient({ holidays, year }: Props) {
         setServerError(result.error);
         return;
       }
-      toast.success("Баяр амжилттай нэмэгдлээ.");
+      const added = result.data?.added ?? 0;
+      toast.success(
+        added === 0
+          ? "Бүх огнооны баяр аль хэдийн бүртгэлтэй байна."
+          : `${added} өдрийн амралт нэмэгдлээ.`,
+      );
       form.reset();
       setShowForm(false);
       refresh();
     });
   }
 
-  function handleDelete(id: string) {
+  function handleDelete(group: HolidayGroup) {
     startTransition(async () => {
-      const result = await deletePublicHoliday(id);
+      const result = await deletePublicHolidays(group.ids);
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      toast.success("Баяр устгагдлаа.");
-      setDeletingId(null);
+      toast.success(group.count > 1 ? `${group.count} өдрийн амралт устгагдлаа.` : "Баяр устгагдлаа.");
+      setDeletingGroup(null);
       refresh();
     });
   }
 
-  const grouped = groupByMonth(holidays);
+  const allGroups = mergeConsecutive(holidays);
+  const grouped   = groupByMonth(allGroups);
 
   return (
     <div className="space-y-6">
-      {/* Add form toggle */}
       {showForm ? (
         <div className="rounded-xl border border-border bg-card p-5">
           <h3 className="text-sm font-semibold text-foreground mb-4">Шинэ баяр нэмэх</h3>
           <FormProvider {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <FormField name="holidayDate" label="Огноо" required>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <FormField name="startDate" label="Эхлэх огноо" required>
                   <input
                     type="date"
-                    {...form.register("holidayDate")}
-                    min={`${year}-01-01`}
-                    max={`${year}-12-31`}
+                    {...form.register("startDate")}
+                    min={yearMin}
+                    max={yearMax}
+                    className={inputClass}
+                    disabled={isPending}
+                  />
+                </FormField>
+                <FormField name="endDate" label="Дуусах огноо" required>
+                  <input
+                    type="date"
+                    {...form.register("endDate")}
+                    min={yearMin}
+                    max={yearMax}
                     className={inputClass}
                     disabled={isPending}
                   />
@@ -111,12 +162,16 @@ export function HolidaysClient({ holidays, year }: Props) {
                   <input
                     type="text"
                     {...form.register("name")}
-                    placeholder="Жишээ: Цагаан сарын нэгдүгээр өдөр"
+                    placeholder="Жишээ: Цагаан сар"
                     className={inputClass}
                     disabled={isPending}
                   />
                 </FormField>
               </div>
+
+              <p className="text-xs text-muted-foreground">
+                Нэг өдрийн баяр бол эхлэх = дуусах. Дээд тал нь 60 хоног.
+              </p>
 
               {serverError && (
                 <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
@@ -140,7 +195,6 @@ export function HolidaysClient({ holidays, year }: Props) {
         </button>
       )}
 
-      {/* Holiday list grouped by month */}
       {holidays.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-12 text-center">
           <CalendarX className="h-10 w-10 mx-auto text-muted-foreground/40 mb-3" />
@@ -151,7 +205,7 @@ export function HolidaysClient({ holidays, year }: Props) {
         <div className="space-y-4">
           {Array.from(grouped.entries())
             .sort(([a], [b]) => a - b)
-            .map(([month, items]) => (
+            .map(([month, groups]) => (
               <div key={month} className="rounded-xl border border-border bg-card overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-border bg-muted/30">
                   <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
@@ -159,26 +213,30 @@ export function HolidaysClient({ holidays, year }: Props) {
                   </span>
                 </div>
                 <div className="divide-y divide-border">
-                  {items.map((h) => (
-                    <div key={h.id} className="flex items-center justify-between px-4 py-3">
+                  {groups.map((g, gi) => (
+                    <div key={gi} className="flex items-center justify-between px-4 py-3">
                       <div>
-                        <p className="text-sm font-medium text-foreground">{h.name}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">{formatDate(h.holidayDate)}</p>
+                        <p className="text-sm font-medium text-foreground">{g.name}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{formatDateRange(g)}</p>
                       </div>
                       <div>
                         <button
-                          onClick={() => setDeletingId(h.id)}
+                          onClick={() => setDeletingGroup(g)}
                           className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
                           title="Устгах"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                         <ConfirmDialog
-                          title="Баяр устгах уу?"
-                          description={`"${h.name}" (${formatDate(h.holidayDate)}) амралтын өдрийг жагсаалтаас хасах уу?`}
-                          onConfirm={() => handleDelete(h.id)}
-                          open={deletingId === h.id}
-                          onOpenChange={(v) => setDeletingId(v ? h.id : null)}
+                          title={g.count > 1 ? `${g.count} өдрийн баяр устгах уу?` : "Баяр устгах уу?"}
+                          description={
+                            g.count > 1
+                              ? `"${g.name}" (${formatDateRange(g)}) ${g.count} өдрийн амралтыг жагсаалтаас хасах уу?`
+                              : `"${g.name}" (${formatDateRange(g)}) амралтыг жагсаалтаас хасах уу?`
+                          }
+                          onConfirm={() => handleDelete(g)}
+                          open={deletingGroup === g}
+                          onOpenChange={(v) => setDeletingGroup(v ? g : null)}
                           variant="destructive"
                         />
                       </div>

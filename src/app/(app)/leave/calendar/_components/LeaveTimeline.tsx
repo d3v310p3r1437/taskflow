@@ -5,9 +5,10 @@ import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
 import type { LeaveCalendarEntry } from "@/server/actions/annual-leave";
 
 interface Props {
-  entries: LeaveCalendarEntry[];
-  year:    number;
-  month:   number;
+  entries:     LeaveCalendarEntry[];
+  year:        number;
+  month:       number;
+  orgHolidays: string[];
 }
 
 function pad(n: number) { return String(n).padStart(2, "0"); }
@@ -30,16 +31,17 @@ const TSAGAAN_SAR: Record<number, string[]> = {
   2028: ["2028-01-27","2028-01-28","2028-01-29"],
 };
 
-function isHoliday(year: number, month: number, day: number): boolean {
+function isHoliday(year: number, month: number, day: number, orgHolidaySet: Set<string>): boolean {
   const mmdd = `${pad(month)}-${pad(day)}`;
   if (FIXED_HOLIDAYS.has(mmdd)) return true;
   const iso = `${year}-${mmdd}`;
-  return (TSAGAAN_SAR[year] ?? []).includes(iso);
+  return (TSAGAAN_SAR[year] ?? []).includes(iso) || orgHolidaySet.has(iso);
 }
 
-export function LeaveTimeline({ entries, year, month }: Props) {
-  const lastDay = new Date(year, month, 0).getDate();
-  const days = Array.from({ length: lastDay }, (_, i) => i + 1);
+export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
+  const lastDay       = new Date(year, month, 0).getDate();
+  const days          = Array.from({ length: lastDay }, (_, i) => i + 1);
+  const orgHolidaySet = useMemo(() => new Set(orgHolidays), [orgHolidays]);
 
   // Group entries by employee (userId)
   const employees = useMemo(() => {
@@ -103,7 +105,7 @@ export function LeaveTimeline({ entries, year, month }: Props) {
             {days.map((d) => {
               const dow  = new Date(year, month - 1, d).getDay();
               const isWe = dow === 0 || dow === 6;
-              const isH  = isHoliday(year, month, d);
+              const isH  = isHoliday(year, month, d, orgHolidaySet);
               const over = overlapCount[d] >= 2;
               return (
                 <th
@@ -144,7 +146,7 @@ export function LeaveTimeline({ entries, year, month }: Props) {
                 const cur  = new Date(year, month - 1, d);
                 const dow  = cur.getDay();
                 const isWe = dow === 0 || dow === 6;
-                const isH  = isHoliday(year, month, d);
+                const isH  = isHoliday(year, month, d, orgHolidaySet);
 
                 // Find which entry covers this day
                 const covering = emp.entries.find(e => {
@@ -154,23 +156,37 @@ export function LeaveTimeline({ entries, year, month }: Props) {
                 });
 
                 if (covering) {
-                  const isAnnual    = covering.source === "annual";
-                  const isStart     = isoToDate(covering.startDate).getDate() === d && isoToDate(covering.startDate).getMonth() + 1 === month;
-                  const isEnd       = isoToDate(covering.endDate).getDate() === d && isoToDate(covering.endDate).getMonth() + 1 === month;
-                  const label       = isAnnual
+                  const isAnnual      = covering.source === "annual";
+                  const isStart       = isoToDate(covering.startDate).getDate() === d && isoToDate(covering.startDate).getMonth() + 1 === month;
+                  const isEnd         = isoToDate(covering.endDate).getDate() === d && isoToDate(covering.endDate).getMonth() + 1 === month;
+                  const startedBefore = isoToDate(covering.startDate) < new Date(year, month - 1, 1);
+                  const endsAfter     = isoToDate(covering.endDate) > new Date(year, month, 0);
+                  const label         = isAnnual
                     ? "Ээлжийн амралт"
                     : (LEAVE_TYPE_LABELS[covering.leaveType as keyof typeof LEAVE_TYPE_LABELS] ?? covering.leaveType ?? "Чөлөо");
+                  const fullTitle     = [
+                    label,
+                    startedBefore ? "← өмнөх сараас үргэлжилж байна" : null,
+                    endsAfter     ? "→ дараагийн сарт үргэлжилнэ"     : null,
+                  ].filter(Boolean).join(" · ");
 
                   return (
                     <td
                       key={d}
                       className={`relative border-r border-border last:border-r-0 p-0 ${isWe || isH ? "bg-muted/30" : ""}`}
                       style={{ width: COL_DAY_W }}
-                      title={label}
+                      title={fullTitle}
                     >
                       <div
-                        className={`h-7 w-full ${isAnnual ? "bg-primary/20" : "bg-amber-500/20"} ${isStart ? "rounded-l-sm" : ""} ${isEnd ? "rounded-r-sm" : ""}`}
-                      />
+                        className={`relative h-7 w-full ${isH ? "bg-rose-200/60 dark:bg-rose-800/30" : isAnnual ? "bg-primary/20" : "bg-amber-500/20"} ${isStart ? "rounded-l-sm" : ""} ${isEnd ? "rounded-r-sm" : ""}`}
+                      >
+                        {startedBefore && d === 1 && (
+                          <span className="absolute left-0.5 top-1/2 -translate-y-1/2 text-[9px] leading-none text-primary/70 select-none">◀</span>
+                        )}
+                        {endsAfter && d === lastDay && (
+                          <span className="absolute right-0.5 top-1/2 -translate-y-1/2 text-[9px] leading-none text-primary/70 select-none">▶</span>
+                        )}
+                      </div>
                     </td>
                   );
                 }
@@ -205,6 +221,10 @@ export function LeaveTimeline({ entries, year, month }: Props) {
         <span className="flex items-center gap-1.5">
           <span className="h-3 w-5 rounded-sm bg-muted/60 inline-block" />
           Амралт/баяр
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-3 w-5 rounded-sm bg-rose-200/60 dark:bg-rose-800/30 inline-block" />
+          Баяр (тоологдохгүй)
         </span>
       </div>
     </div>

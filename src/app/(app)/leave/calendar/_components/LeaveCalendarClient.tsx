@@ -38,17 +38,19 @@ const MN_MONTHS = [
 ];
 
 interface Props {
-  initialEntries: LeaveCalendarEntry[];
-  initialYear:    number;
-  initialMonth:   number;
-  units:          CalendarUnitOption[];
+  initialEntries:     LeaveCalendarEntry[];
+  initialOrgHolidays: string[];
+  initialYear:        number;
+  initialMonth:       number;
+  units:              CalendarUnitOption[];
 }
 
-export function LeaveCalendarClient({ initialEntries, initialYear, initialMonth, units }: Props) {
+export function LeaveCalendarClient({ initialEntries, initialOrgHolidays, initialYear, initialMonth, units }: Props) {
   const [year,         setYear]         = useState(initialYear);
   const [month,        setMonth]        = useState(initialMonth);
   const [unitId,       setUnitId]       = useState<string | undefined>(undefined);
   const [entries,      setEntries]      = useState<LeaveCalendarEntry[]>(initialEntries);
+  const [orgHolidays,  setOrgHolidays]  = useState<string[]>(initialOrgHolidays);
   const [showAnnual,   setShowAnnual]   = useState(true);
   const [showLifecycle,setShowLifecycle]= useState(false);
   const [isPending, startTransition] = useTransition();
@@ -63,10 +65,11 @@ export function LeaveCalendarClient({ initialEntries, initialYear, initialMonth,
 
   function navigate(newYear: number, newMonth: number, newUnitId?: string) {
     startTransition(async () => {
-      const data = await getLeaveCalendarData({ year: newYear, month: newMonth, unitId: newUnitId });
+      const { entries: newEntries, orgHolidays: newHolidays } = await getLeaveCalendarData({ year: newYear, month: newMonth, unitId: newUnitId });
       setYear(newYear);
       setMonth(newMonth);
-      setEntries(data);
+      setEntries(newEntries);
+      setOrgHolidays(newHolidays);
     });
   }
 
@@ -184,7 +187,7 @@ export function LeaveCalendarClient({ initialEntries, initialYear, initialMonth,
 
       {/* Timeline */}
       <div className={isPending ? "opacity-60 pointer-events-none" : ""}>
-        <LeaveTimeline entries={filteredEntries} year={year} month={month} />
+        <LeaveTimeline entries={filteredEntries} year={year} month={month} orgHolidays={orgHolidays} />
       </div>
     </div>
   );

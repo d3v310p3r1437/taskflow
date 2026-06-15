@@ -8,7 +8,7 @@ export default async function LeaveCalendarPage() {
   const year  = now.getFullYear();
   const month = now.getMonth() + 1;
 
-  const [entries, units] = await guard(Promise.all([
+  const [{ entries, orgHolidays }, units] = await guard(Promise.all([
     getLeaveCalendarData({ year, month }),
     getCalendarOrgUnits(),
   ]));
@@ -25,6 +25,7 @@ export default async function LeaveCalendarPage() {
       />
       <LeaveCalendarClient
         initialEntries={entries}
+        initialOrgHolidays={orgHolidays}
         initialYear={year}
         initialMonth={month}
         units={units}

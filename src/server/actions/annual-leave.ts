@@ -35,6 +35,7 @@ export type LeaveEntitlementInfo = {
   leaveExtraDays:    number;
   eligibilityError?: string;
   eligibleFrom?:     string;
+  orgHolidays:       string[];
 };
 
 export type LeaveRequestRow = {
@@ -114,12 +115,20 @@ async function getYearUsage(profileId: string, year: number) {
   return { usedDays, pendingDays };
 }
 
-/** Байгууллагын DB дахь баярын өдрүүдийг YYYY-MM-DD set болгоно. */
-async function getOrgHolidaySet(orgId: string): Promise<Set<string>> {
+/** Байгууллагын DB дахь баярын өдрүүдийг YYYY-MM-DD set болгоно. year өгвөл тухайн жилийн мэдээллийг л ачаална. */
+async function getOrgHolidaySet(orgId: string, year?: number): Promise<Set<string>> {
   const rows = await db
     .select({ holidayDate: publicHolidays.holidayDate })
     .from(publicHolidays)
-    .where(eq(publicHolidays.organizationId, orgId));
+    .where(
+      year
+        ? and(
+            eq(publicHolidays.organizationId, orgId),
+            gte(publicHolidays.holidayDate, `${year}-01-01`),
+            lte(publicHolidays.holidayDate, `${year}-12-31`),
+          )
+        : eq(publicHolidays.organizationId, orgId),
+    );
   return new Set(rows.map((r) => r.holidayDate));
 }
 
@@ -214,13 +223,15 @@ export async function getMyLeaveEntitlement(): Promise<LeaveEntitlementInfo> {
     return {
       entitlementDays: 0, usedDays: 0, pendingDays: 0, remainingDays: 0,
       serviceYears: 0, workCondition: "normal", isDisabledOrMinor: false, leaveExtraDays: 0,
+      orgHolidays: [],
     };
   }
 
-  const [serviceYears, { usedDays, pendingDays }, eligibility] = await Promise.all([
+  const [serviceYears, { usedDays, pendingDays }, eligibility, orgHolidaySet] = await Promise.all([
     calcServiceYears(profile.id),
     getYearUsage(profile.id, new Date().getFullYear()),
     checkEligibility(profile.id, profile.organizationId),
+    getOrgHolidaySet(profile.organizationId, new Date().getFullYear()),
   ]);
 
   const entitlementDays = calcLeaveEntitlement(
@@ -241,6 +252,7 @@ export async function getMyLeaveEntitlement(): Promise<LeaveEntitlementInfo> {
     leaveExtraDays:    profile.leaveExtraDays ?? 0,
     eligibilityError:  eligibility.eligible ? undefined : eligibility.reason,
     eligibleFrom:      eligibility.eligible ? undefined : eligibility.eligibleFrom,
+    orgHolidays:       [...orgHolidaySet],
   };
 }
 
@@ -392,7 +404,8 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   }
 
   // ── 4. Ажлын өдөр тооцох ────────────────────────────────────
-  const orgHolidays = await getOrgHolidaySet(profile.organizationId);
+  const leaveYear   = new Date(startDate + "T00:00:00").getFullYear();
+  const orgHolidays = await getOrgHolidaySet(profile.organizationId, leaveYear);
   const start       = new Date(startDate + "T00:00:00");
   const end         = new Date(endDate   + "T00:00:00");
   const workDays    = countWorkDays(start, end, orgHolidays);
@@ -473,6 +486,7 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
       organizationId: annualLeaveRequests.organizationId,
       employeeId:     annualLeaveRequests.employeeId,
       startDate:      annualLeaveRequests.startDate,
+      endDate:        annualLeaveRequests.endDate,
       workDays:       annualLeaveRequests.workDays,
       status:         annualLeaveRequests.status,
     })
@@ -483,6 +497,13 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
   if (!req) return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
   if (req.status !== "pending") return { ok: false, error: "Зөвхөн хүлээгдэж буй хүсэлтийг батлах боломжтой." };
+
+  const orgHolidays     = await getOrgHolidaySet(req.organizationId, new Date(req.startDate + "T00:00:00").getFullYear());
+  const currentWorkDays = countWorkDays(
+    new Date(req.startDate + "T00:00:00"),
+    new Date(req.endDate   + "T00:00:00"),
+    orgHolidays,
+  );
 
   const empProfile = await db
     .select({
@@ -514,14 +535,14 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
         lte(annualLeaveRequests.startDate, `${year}-12-31`),
       ));
     const alreadyApproved = approvedRows.reduce((s, r) => s + r.workDays, 0);
-    if (alreadyApproved + req.workDays > entitlement) {
+    if (alreadyApproved + currentWorkDays > entitlement) {
       return { ok: false, error: `Ажилтны амралтын эрх хүрэлцэхгүй байна. Батлагдсан: ${alreadyApproved} өдөр, эрх: ${entitlement} өдөр.` };
     }
   }
 
   await db
     .update(annualLeaveRequests)
-    .set({ status: "approved", reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
+    .set({ status: "approved", workDays: currentWorkDays, reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
     .where(eq(annualLeaveRequests.id, id));
 
   const [profile] = await db
@@ -622,7 +643,7 @@ export async function getLeaveCalendarData(params: {
   year:    number;
   month:   number;
   unitId?: string;
-}): Promise<LeaveCalendarEntry[]> {
+}): Promise<{ entries: LeaveCalendarEntry[]; orgHolidays: string[] }> {
   const session    = await requirePermission("hr:read");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
@@ -648,7 +669,7 @@ export async function getLeaveCalendarData(params: {
         lte(employeeLeaves.startDate, monthEnd), lifecycleEndCond)
     : and(eq(employeeLeaves.status, "active"), lte(employeeLeaves.startDate, monthEnd), lifecycleEndCond);
 
-  const [annualRows, lifecycleRows] = await Promise.all([
+  const [annualRows, lifecycleRows, orgHolidaySet] = await Promise.all([
     db.select({
       id: annualLeaveRequests.id, employeeId: annualLeaveRequests.employeeId,
       startDate: annualLeaveRequests.startDate, endDate: annualLeaveRequests.endDate,
@@ -660,6 +681,7 @@ export async function getLeaveCalendarData(params: {
       startDate: employeeLeaves.startDate, expectedEndDate: employeeLeaves.expectedEndDate,
       actualEndDate: employeeLeaves.actualEndDate, leaveType: employeeLeaves.leaveType,
     }).from(employeeLeaves).where(orgLifecycleCond),
+    orgId ? getOrgHolidaySet(orgId, year) : Promise.resolve(new Set<string>()),
   ]);
 
   const filteredLifecycle = lifecycleRows.filter((r) => {
@@ -671,7 +693,7 @@ export async function getLeaveCalendarData(params: {
     ...annualRows.map((r) => r.employeeId),
     ...filteredLifecycle.map((r) => r.profileId),
   ]);
-  if (profileIds.size === 0) return [];
+  if (profileIds.size === 0) return { entries: [], orgHolidays: [...orgHolidaySet] };
   const profileIdArr = [...profileIds];
 
   const [profileRows, aptRows] = await Promise.all([
@@ -730,7 +752,7 @@ export async function getLeaveCalendarData(params: {
       source: "lifecycle", leaveType: r.leaveType ?? undefined,
     });
   }
-  return result;
+  return { entries: result, orgHolidays: [...orgHolidaySet] };
 }
 
 // ── Leave balance table ───────────────────────────────────────────
@@ -943,15 +965,14 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     }
   }
 
-  const orgHolidays = await getOrgHolidaySet(profile.organizationId);
-  const workDays = countWorkDays(
+  const year            = new Date(startDate + "T00:00:00").getFullYear();
+  const orgHolidays     = await getOrgHolidaySet(profile.organizationId, year);
+  const workDays        = countWorkDays(
     new Date(startDate + "T00:00:00"),
     new Date(endDate   + "T00:00:00"),
     orgHolidays,
   );
   if (workDays <= 0) return { ok: false, error: "Сонгосон хугацаанд ажлын өдөр байхгүй байна." };
-
-  const year            = new Date(startDate + "T00:00:00").getFullYear();
   const serviceYears    = await calcServiceYears(profile.id);
   const entitlementDays = calcLeaveEntitlement(
     serviceYears, (profile.workCondition ?? "normal") as WorkCondition,

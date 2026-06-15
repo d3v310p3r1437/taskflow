@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, gte, lte } from "drizzle-orm";
+import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { publicHolidays } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
@@ -35,7 +35,20 @@ export async function getPublicHolidays(year?: number): Promise<PublicHolidayRow
     .orderBy(publicHolidays.holidayDate);
 }
 
-export async function addPublicHoliday(input: unknown): Promise<ActionResult> {
+function dateRange(startDate: string, endDate: string): string[] {
+  const dates: string[] = [];
+  const cur = new Date(startDate + "T00:00:00Z");
+  const end = new Date(endDate   + "T00:00:00Z");
+  while (cur <= end) {
+    dates.push(cur.toISOString().slice(0, 10));
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+export async function addPublicHoliday(
+  input: unknown,
+): Promise<ActionResult<{ added: number }>> {
   const session    = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
@@ -46,26 +59,25 @@ export async function addPublicHoliday(input: unknown): Promise<ActionResult> {
   if (!parsed.success) {
     return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
   }
-  const { holidayDate, name } = parsed.data;
-
+  const { startDate, endDate, name } = parsed.data;
   const effectiveOrgId = orgId!;
+  const dates = dateRange(startDate, endDate);
 
-  try {
-    await db.insert(publicHolidays).values({
-      organizationId: effectiveOrgId,
-      holidayDate,
-      name,
-      createdBy: session.user.id,
-    });
-  } catch (err: unknown) {
-    if (err && typeof err === "object" && "code" in err && (err as { code: string }).code === "23505") {
-      return { ok: false, error: "Тухайн огноонд аль хэдийн баяр бүртгэлтэй байна." };
-    }
-    throw err;
-  }
+  const rows = dates.map((d) => ({
+    organizationId: effectiveOrgId,
+    holidayDate:    d,
+    name,
+    createdBy:      session.user.id,
+  }));
+
+  const result = await db
+    .insert(publicHolidays)
+    .values(rows)
+    .onConflictDoNothing()
+    .returning({ id: publicHolidays.id });
 
   revalidatePath("/leave/holidays");
-  return { ok: true, data: undefined };
+  return { ok: true, data: { added: result.length } };
 }
 
 export async function deletePublicHoliday(id: string): Promise<ActionResult> {
@@ -73,16 +85,35 @@ export async function deletePublicHoliday(id: string): Promise<ActionResult> {
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
 
-  const [row] = await db
-    .select({ id: publicHolidays.id, organizationId: publicHolidays.organizationId })
-    .from(publicHolidays)
-    .where(eq(publicHolidays.id, id))
-    .limit(1);
+  const deleted = await db
+    .delete(publicHolidays)
+    .where(
+      orgId
+        ? and(eq(publicHolidays.id, id), eq(publicHolidays.organizationId, orgId))
+        : eq(publicHolidays.id, id),
+    )
+    .returning({ id: publicHolidays.id });
 
-  if (!row) return { ok: false, error: "Баяр олдсонгүй." };
-  if (orgId && row.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
+  if (deleted.length === 0) return { ok: false, error: "Баяр олдсонгүй." };
 
-  await db.delete(publicHolidays).where(eq(publicHolidays.id, id));
+  revalidatePath("/leave/holidays");
+  return { ok: true, data: undefined };
+}
+
+export async function deletePublicHolidays(ids: string[]): Promise<ActionResult> {
+  if (ids.length === 0) return { ok: true, data: undefined };
+
+  const session    = await requirePermission("hr:write");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId      = superAdmin ? null : await getSessionOrgId();
+
+  await db
+    .delete(publicHolidays)
+    .where(
+      orgId
+        ? and(inArray(publicHolidays.id, ids), eq(publicHolidays.organizationId, orgId))
+        : inArray(publicHolidays.id, ids),
+    );
 
   revalidatePath("/leave/holidays");
   return { ok: true, data: undefined };
