@@ -2,3 +2,5 @@
 - [Tasks status/priority enum convention](convention-task-enums.md) — actual task status/priority values used across the tasks module
 - [Client FK ids must be org-revalidated](convention-org-isolation-fk.md) — coversUserId etc. trusted from client without org check; recurring multi-tenant gap in HR actions
 - [LEFT JOIN fan-out on isCurrent appointments](pattern-leftjoin-fanout.md) — getEmployees covering JOIN can duplicate rows; no unique constraint on isCurrent
+- [Approve actions skip balance re-check](pattern-approve-no-recheck.md) — two-phase request→approve flows guard balance only at request time, not approval; overbooking gap
+- [Super-admin org guard mismatch read vs write](pattern-superadmin-org-guard.md) — read actions bypass org filter for super-admin but write actions block them with org-equality check

@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, date, doublePrecision } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, date, doublePrecision, integer, boolean } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
 
@@ -31,6 +31,11 @@ export const employeeProfiles = pgTable("employee_profiles", {
   socialInsuranceNo:        varchar("social_insurance_no", { length: 20 }),
   profileStatus:            varchar("profile_status", { length: 20 }).notNull().default("active"),
   photoUrl:                 text("photo_url"),
+
+  // Ээлжийн амралтын эрх тооцоонд ашиглах талбарууд
+  workCondition:      varchar("work_condition",       { length: 20 }).notNull().default("normal"),
+  leaveExtraDays:     integer("leave_extra_days").notNull().default(0),
+  isDisabledOrMinor:  boolean("is_disabled_or_minor").notNull().default(false),
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

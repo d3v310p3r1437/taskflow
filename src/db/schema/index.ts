@@ -9,3 +9,4 @@ export * from "./employee-employment";
 export * from "./employee-extra";
 export * from "./employee-change-requests";
 export * from "./tasks";
+export * from "./annual-leave";

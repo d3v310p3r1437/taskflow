@@ -20,6 +20,8 @@ import {
   ListTodo,
   ClipboardCheck,
   BarChart3,
+  CalendarDays,
+  CalendarCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -57,8 +59,10 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/hr/dashboard",       label: "HR Дашбоард",          icon: BarChart3,     permission: "hr:read" },
       { href: "/hr",                 label: "Ажилчид",              icon: UserRound,    permission: "hr:read" },
-      { href: "/hr/change-requests", label: "Өөрчлөлтийн хүсэлт",  icon: ClipboardList, permission: "hr:write" },
-      { href: "/my-profile",         label: "Миний профайл",        icon: CircleUser },
+      { href: "/hr/change-requests", label: "Өөрчлөлтийн хүсэлт",  icon: ClipboardList,  permission: "hr:write" },
+      { href: "/leave",             label: "Ээлжийн амралт",       icon: CalendarDays },
+      { href: "/leave/requests",    label: "Амралтын хүсэлт",      icon: CalendarCheck,  permission: "hr:write" },
+      { href: "/my-profile",        label: "Миний профайл",         icon: CircleUser },
     ],
   },
   {
@@ -97,7 +101,8 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0 }: SidebarProp
       (item.href !== "/hr" ||
         pathname === "/hr" ||
         (!pathname.startsWith("/hr/change-requests") && !pathname.startsWith("/hr/dashboard"))) &&
-      (item.href !== "/tasks/my" || !pathname.startsWith("/tasks/assigned"));
+      (item.href !== "/tasks/my" || !pathname.startsWith("/tasks/assigned")) &&
+      (item.href !== "/leave" || pathname === "/leave" || !pathname.startsWith("/leave/requests"));
     const Icon = item.icon;
     const badge = item.href === "/hr/change-requests" && hrPendingCount > 0 ? hrPendingCount : 0;
 
