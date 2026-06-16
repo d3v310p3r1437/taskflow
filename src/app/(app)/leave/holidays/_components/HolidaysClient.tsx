@@ -77,7 +77,7 @@ export function HolidaysClient({ holidays, year }: Props) {
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [deletingGroup, setDeletingGroup] = useState<HolidayGroup | null>(null);
+  const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [editingKey, setEditingKey]     = useState<string | null>(null);
   const [editingName, setEditingName]   = useState("");
   const [editingStart, setEditingStart] = useState("");
@@ -165,7 +165,7 @@ export function HolidaysClient({ holidays, year }: Props) {
         return;
       }
       toast.success(group.count > 1 ? `${group.count} өдрийн амралт устгагдлаа.` : "Баяр устгагдлаа.");
-      setDeletingGroup(null);
+      setDeletingKey(null);
       refresh();
     });
   }
@@ -328,7 +328,7 @@ export function HolidaysClient({ holidays, year }: Props) {
                                 <Pencil className="h-3.5 w-3.5" />
                               </button>
                               <button
-                                onClick={() => setDeletingGroup(g)}
+                                onClick={() => setDeletingKey(g.startDate)}
                                 disabled={isPending}
                                 className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
                                 title="Устгах"
@@ -343,8 +343,8 @@ export function HolidaysClient({ holidays, year }: Props) {
                                     : `"${g.name}" (${formatDateRange(g)}) амралтыг жагсаалтаас хасах уу?`
                                 }
                                 onConfirm={() => handleDelete(g)}
-                                open={deletingGroup === g}
-                                onOpenChange={(v) => setDeletingGroup(v ? g : null)}
+                                open={deletingKey === g.startDate}
+                                onOpenChange={(v) => setDeletingKey(v ? g.startDate : null)}
                                 variant="destructive"
                               />
                             </div>

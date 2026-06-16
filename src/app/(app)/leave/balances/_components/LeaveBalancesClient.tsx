@@ -8,11 +8,12 @@ import { GrantLeaveDialog } from "./GrantLeaveDialog";
 import type { LeaveBalanceRow, CalendarUnitOption } from "@/server/actions/annual-leave";
 
 interface Props {
-  rows:  LeaveBalanceRow[];
-  units: CalendarUnitOption[];
+  rows:          LeaveBalanceRow[];
+  units:         CalendarUnitOption[];
+  orgHolidays?:  string[];
 }
 
-export function LeaveBalancesClient({ rows, units }: Props) {
+export function LeaveBalancesClient({ rows, units, orgHolidays }: Props) {
   const router = useRouter();
   const [search,  setSearch]  = useState("");
   const [unitId,  setUnitId]  = useState<string>("");
@@ -159,7 +160,7 @@ export function LeaveBalancesClient({ rows, units }: Props) {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <GrantLeaveDialog employee={row} onSuccess={refresh} />
+                    <GrantLeaveDialog employee={row} onSuccess={refresh} orgHolidays={orgHolidays} />
                   </td>
                 </tr>
               );

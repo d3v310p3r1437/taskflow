@@ -10,22 +10,24 @@ import { FormField, FormActions, inputClass } from "@/components/shared";
 import { grantLeaveSchema, type GrantLeaveInput } from "@/lib/validators/annual-leave";
 import { grantLeaveDirectly } from "@/server/actions/annual-leave";
 import { checkLeaveConflictsForProfile } from "@/server/actions/leave-rules";
-import { countWorkDays } from "@/lib/utils/leave-entitlement";
+import { countWorkDays, addWorkDays } from "@/lib/utils/leave-entitlement";
 import { ConflictWarning } from "../../_components/ConflictWarning";
 import type { Resolver } from "react-hook-form";
 import type { LeaveBalanceRow } from "@/server/actions/annual-leave";
 import type { ConflictResult } from "@/server/actions/leave-rules";
 
 interface Props {
-  employee:   LeaveBalanceRow;
-  onSuccess:  () => void;
+  employee:     LeaveBalanceRow;
+  onSuccess:    () => void;
+  orgHolidays?: string[];
 }
 
-export function GrantLeaveDialog({ employee, onSuccess }: Props) {
+export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
   const [previewDays, setPreviewDays] = useState<number | null>(null);
+  const [canonicalEnd, setCanonicalEnd] = useState<string | null>(null);
   const [conflictResult, setConflictResult] = useState<ConflictResult | null>(null);
   const [pendingOverride, setPendingOverride] = useState<{ values: GrantLeaveInput; warning: string } | null>(null);
 
@@ -39,18 +41,28 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
   const startDate = form.watch("startDate");
   const endDate   = form.watch("endDate");
 
-  // Work-day preview
+  // Work-day preview + canonical end_date тооцоолно
   useEffect(() => {
     if (startDate && endDate && endDate >= startDate) {
+      const holidaySet = orgHolidays?.length ? new Set(orgHolidays) : undefined;
       const days = countWorkDays(
         new Date(startDate + "T00:00:00"),
         new Date(endDate   + "T00:00:00"),
+        holidaySet,
       );
-      setPreviewDays(days > 0 ? days : null);
+      if (days > 0) {
+        setPreviewDays(days);
+        const cEnd = addWorkDays(new Date(startDate + "T00:00:00"), days, holidaySet).toISOString().slice(0, 10);
+        setCanonicalEnd(cEnd);
+      } else {
+        setPreviewDays(null);
+        setCanonicalEnd(null);
+      }
     } else {
       setPreviewDays(null);
+      setCanonicalEnd(null);
     }
-  }, [startDate, endDate]);
+  }, [startDate, endDate, orgHolidays]);
 
   // Conflict check — debounced 600ms
   useEffect(() => {
@@ -81,6 +93,7 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
         form.reset({ employeeId: employee.profileId, startDate: "", endDate: "", reason: "" });
         setServerError(null);
         setPreviewDays(null);
+        setCanonicalEnd(null);
         setConflictResult(null);
         setPendingOverride(null);
       }
@@ -212,10 +225,21 @@ export function GrantLeaveDialog({ employee, onSuccess }: Props) {
                 </div>
 
                 {previewDays !== null && (
-                  <div className={`rounded-lg px-3 py-2 text-sm ${exceedsBalance ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
-                    {exceedsBalance
-                      ? `⚠ Ажлын өдөр: ${previewDays} — үлдэгдлээс (${employee.remainingDays} өдөр) хэтрэх тул хадгалах боломжгүй.`
-                      : `✓ Ажлын өдөр: ${previewDays} өдөр`}
+                  <div className={`rounded-lg px-3 py-2 text-sm space-y-0.5 ${exceedsBalance ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
+                    {exceedsBalance ? (
+                      <p>⚠ Ажлын өдөр: {previewDays} — үлдэгдлээс ({employee.remainingDays} өдөр) хэтрэх тул хадгалах боломжгүй.</p>
+                    ) : (
+                      <p>✓ Ажлын өдөр: {previewDays} өдөр</p>
+                    )}
+                    {canonicalEnd && canonicalEnd !== endDate && (
+                      <p className="text-xs opacity-80">
+                        Хадгалагдах дуусах огноо: <span className="font-semibold">{canonicalEnd}</span>
+                        {" "}(баяр/амралтын өдөр хасагдсан)
+                      </p>
+                    )}
+                    {canonicalEnd && canonicalEnd.slice(0, 4) !== startDate.slice(0, 4) && (
+                      <p className="text-xs font-medium">⚠ Амралт он дамнаж байна — хоногоо багасгана уу.</p>
+                    )}
                   </div>
                 )}
 

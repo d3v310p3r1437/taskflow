@@ -2,7 +2,13 @@
   "permissions": {
     "allow": [
       "Bash(*)",
-      "PowerShell(*)"
+      "PowerShell(*)",
+      "WebSearch",
+      "WebFetch(domain:en.wikipedia.org)",
+      "WebFetch(domain:www.officeholidays.com)",
+      "WebFetch(domain:www.timeanddate.com)",
+      "WebFetch(domain:www.qppstudio.net)",
+      "WebFetch(domain:www.holiday-times.com)"
     ]
   }
 }

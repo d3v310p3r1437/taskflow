@@ -5,20 +5,22 @@ import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { publicHolidays, annualLeaveRequests } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
-import { countWorkDays } from "@/lib/utils/leave-entitlement";
+import { addWorkDays } from "@/lib/utils/leave-entitlement";
 import { addPublicHolidaySchema, replacePublicHolidaySchema } from "@/lib/validators/public-holidays";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
-// ── Баярын өдөр өөрчлөгдсөнд амралтын work_days дахин тооцоолох ──
+// ── Баярын өдөр өөрчлөгдсөнд амралтын end_date дахин тооцоолох ──
+// work_days ТОГТМОЛ; баяр өөрчлөгдөхөд end_date хойшилно/урагшилна.
 
-async function recalcLeaveWorkDays(orgId: string): Promise<void> {
+async function recalcLeaveEndDate(orgId: string): Promise<void> {
   const requests = await db
     .select({
-      id:        annualLeaveRequests.id,
-      startDate: annualLeaveRequests.startDate,
-      endDate:   annualLeaveRequests.endDate,
-      workDays:  annualLeaveRequests.workDays,
+      id:              annualLeaveRequests.id,
+      startDate:       annualLeaveRequests.startDate,
+      endDate:         annualLeaveRequests.endDate,
+      workDays:        annualLeaveRequests.workDays,
+      earlyTerminated: annualLeaveRequests.earlyTerminated,
     })
     .from(annualLeaveRequests)
     .where(and(
@@ -28,7 +30,6 @@ async function recalcLeaveWorkDays(orgId: string): Promise<void> {
 
   if (requests.length === 0) return;
 
-  // Шаардлагатай жилүүдэд баярын өдрүүдийг нэгтгэж fetch хийнэ
   const years = [...new Set(requests.map((r) => parseInt(r.startDate.slice(0, 4), 10)))];
   const holidayEntries = await Promise.all(
     years.map(async (y) => {
@@ -45,20 +46,27 @@ async function recalcLeaveWorkDays(orgId: string): Promise<void> {
   );
   const holidayByYear = new Map(holidayEntries);
 
-  // Өөрчлөгдсөн мөрүүдийг л шинэчилнэ
   await Promise.all(
     requests.map(async (req) => {
-      const y        = parseInt(req.startDate.slice(0, 4), 10);
-      const holidays = holidayByYear.get(y) ?? new Set<string>();
-      const newDays  = countWorkDays(
+      // Хэсэгчилсэн цуцлагдсан амралтын огноог хөндөхгүй
+      if (req.earlyTerminated) return;
+
+      const startYear = parseInt(req.startDate.slice(0, 4), 10);
+      const holidays  = holidayByYear.get(startYear) ?? new Set<string>();
+      const newEnd    = addWorkDays(
         new Date(req.startDate + "T00:00:00"),
-        new Date(req.endDate   + "T00:00:00"),
+        req.workDays,
         holidays,
       );
-      if (newDays !== req.workDays) {
+      const newEndDate = newEnd.toISOString().slice(0, 10);
+
+      // Жил давсан бол шинэчлэхгүй (гараар засах шаардлагатай edge case)
+      if (parseInt(newEndDate.slice(0, 4), 10) !== startYear) return;
+
+      if (newEndDate !== req.endDate) {
         await db
           .update(annualLeaveRequests)
-          .set({ workDays: newDays, updatedAt: new Date() })
+          .set({ endDate: newEndDate, updatedAt: new Date() })
           .where(eq(annualLeaveRequests.id, req.id));
       }
     }),
@@ -66,11 +74,7 @@ async function recalcLeaveWorkDays(orgId: string): Promise<void> {
 }
 
 function revalidateLeavePages() {
-  revalidatePath("/leave");
-  revalidatePath("/leave/requests");
-  revalidatePath("/leave/balances");
-  revalidatePath("/leave/calendar");
-  revalidatePath("/leave/holidays");
+  revalidatePath("/leave", "layout");
 }
 
 export type PublicHolidayRow = {
@@ -140,7 +144,7 @@ export async function addPublicHoliday(
     .onConflictDoNothing()
     .returning({ id: publicHolidays.id });
 
-  await recalcLeaveWorkDays(effectiveOrgId);
+  await recalcLeaveEndDate(effectiveOrgId);
   revalidateLeavePages();
   return { ok: true, data: { added: result.length } };
 }
@@ -184,7 +188,7 @@ export async function replacePublicHoliday(input: unknown): Promise<ActionResult
       .returning({ id: publicHolidays.id });
   });
 
-  await recalcLeaveWorkDays(effectiveOrgId);
+  await recalcLeaveEndDate(effectiveOrgId);
   revalidateLeavePages();
   return { ok: true, data: { added: inserted.length } };
 }
@@ -211,7 +215,7 @@ export async function deletePublicHoliday(id: string): Promise<ActionResult> {
     .delete(publicHolidays)
     .where(eq(publicHolidays.id, id));
 
-  await recalcLeaveWorkDays(existing.organizationId);
+  await recalcLeaveEndDate(existing.organizationId);
   revalidateLeavePages();
   return { ok: true, data: undefined };
 }
@@ -239,7 +243,7 @@ export async function deletePublicHolidays(ids: string[]): Promise<ActionResult>
     );
 
   if (existing) {
-    await recalcLeaveWorkDays(existing.organizationId);
+    await recalcLeaveEndDate(existing.organizationId);
   }
   revalidateLeavePages();
   return { ok: true, data: undefined };

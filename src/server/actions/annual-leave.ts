@@ -17,7 +17,7 @@ import {
 import { requireSession, requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
-import { calcLeaveEntitlement, countWorkDays, type WorkCondition } from "@/lib/utils/leave-entitlement";
+import { calcLeaveEntitlement, countWorkDays, addWorkDays, type WorkCondition } from "@/lib/utils/leave-entitlement";
 import { requestLeaveSchema, rejectLeaveSchema, grantLeaveSchema, cancelLeaveByHrSchema } from "@/lib/validators/annual-leave";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -375,14 +375,9 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
     return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
   }
 
-  const { startDate, endDate, reason } = parsed.data;
+  const { startDate, workDays, reason } = parsed.data;
 
-  // ── 1. Он дамнахгүй (ХАТУУ) ─────────────────────────────────
-  if (startDate.slice(0, 4) !== endDate.slice(0, 4)) {
-    return { ok: false, error: "Ээлжийн амралт нэг календарийн жилд багтах ёстой. Он дамнасан огноо зааж болохгүй." };
-  }
-
-  // ── 2. 10 сарын дүрэм (ХАТУУ) ───────────────────────────────
+  // ── 1. 10 сарын дүрэм (ХАТУУ) ───────────────────────────────
   const earliestApt = await getEarliestAppointedDate(profile.id, profile.organizationId);
   if (earliestApt) {
     const aptDate      = new Date(earliestApt + "T00:00:00");
@@ -397,7 +392,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
     }
   }
 
-  // ── 3. 6 сарын зайн дүрэм (ХАТУУ) ──────────────────────────
+  // ── 2. 6 сарын зайн дүрэм (ХАТУУ) ──────────────────────────
   const lastLeaveEnd = await getLastApprovedLeaveEnd(profile.id);
   if (lastLeaveEnd) {
     const endD         = new Date(lastLeaveEnd + "T00:00:00");
@@ -411,18 +406,18 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
     }
   }
 
-  // ── 4. Ажлын өдөр тооцох ────────────────────────────────────
+  // ── 3. Canonical end_date тооцоолох ─────────────────────────
   const leaveYear   = new Date(startDate + "T00:00:00").getFullYear();
   const orgHolidays = await getOrgHolidaySet(profile.organizationId, leaveYear);
   const start       = new Date(startDate + "T00:00:00");
-  const end         = new Date(endDate   + "T00:00:00");
-  const workDays    = countWorkDays(start, end, orgHolidays);
+  const endDate     = addWorkDays(start, workDays, orgHolidays).toISOString().slice(0, 10);
 
-  if (workDays <= 0) {
-    return { ok: false, error: "Сонгосон хугацаанд ажлын өдөр байхгүй байна. (Баярын болон амралтын өдрүүд хасагдана.)" };
+  // Он дамнах хамгаалалт
+  if (endDate.slice(0, 4) !== startDate.slice(0, 4)) {
+    return { ok: false, error: "Амралт он дамнаж байна. Хоногоо багасгана уу." };
   }
 
-  const year = start.getFullYear();
+  const year = leaveYear;
   const serviceYears = await calcServiceYears(profile.id);
   const entitlementDays = calcLeaveEntitlement(
     serviceYears,
@@ -431,7 +426,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
     profile.leaveExtraDays ?? 0,
   );
 
-  // ── 5. Эрхийн хязгаар (transaction дотор TOCTOU хамгаалалт) ─
+  // ── 4. Эрхийн хязгаар (transaction дотор TOCTOU хамгаалалт) ─
   try {
     await db.transaction(async (tx) => {
       const rows = await tx
@@ -478,8 +473,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
     throw err;
   }
 
-  revalidatePath("/leave");
-  revalidatePath("/leave/requests");
+  revalidatePath("/leave", "layout");
   return { ok: true, data: undefined };
 }
 
@@ -506,12 +500,7 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
   if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
   if (req.status !== "pending") return { ok: false, error: "Зөвхөн хүлээгдэж буй хүсэлтийг батлах боломжтой." };
 
-  const orgHolidays     = await getOrgHolidaySet(req.organizationId, new Date(req.startDate + "T00:00:00").getFullYear());
-  const currentWorkDays = countWorkDays(
-    new Date(req.startDate + "T00:00:00"),
-    new Date(req.endDate   + "T00:00:00"),
-    orgHolidays,
-  );
+  // work_days нь хүсэлт үед тогтоогдсон — дахин тооцоолохгүй (баяр өөрчлөгдсөн бол recalcLeaveEndDate аль хэдийн шинэчилсэн)
 
   // Entitlement тооцоо — calcServiceYears нь db ашиглах тул transaction-аас гадуур
   const empProfile = await db
@@ -561,7 +550,7 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
           lte(annualLeaveRequests.startDate, `${leaveYear}-12-31`),
         ));
       const alreadyApproved = approvedRows.reduce((s, r) => s + r.workDays, 0);
-      if (alreadyApproved + currentWorkDays > entitlement) {
+      if (alreadyApproved + req.workDays > entitlement) {
         return {
           ok: false as const,
           error: `Ажилтны амралтын эрх хүрэлцэхгүй байна. Батлагдсан: ${alreadyApproved} өдөр, эрх: ${entitlement} өдөр.`,
@@ -571,7 +560,7 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
 
     await tx
       .update(annualLeaveRequests)
-      .set({ status: "approved", workDays: currentWorkDays, reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
+      .set({ status: "approved", reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
       .where(eq(annualLeaveRequests.id, id));
 
     return { ok: true as const };
@@ -597,8 +586,7 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
     });
   }
 
-  revalidatePath("/leave");
-  revalidatePath("/leave/requests");
+  revalidatePath("/leave", "layout");
   return { ok: true, data: undefined };
 }
 
@@ -651,8 +639,7 @@ export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> 
     });
   }
 
-  revalidatePath("/leave");
-  revalidatePath("/leave/requests");
+  revalidatePath("/leave", "layout");
   return { ok: true, data: undefined };
 }
 
@@ -1007,6 +994,13 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     orgHolidays,
   );
   if (workDays <= 0) return { ok: false, error: "Сонгосон хугацаанд ажлын өдөр байхгүй байна." };
+
+  // Canonical end_date: work_days-аар дахин тооцоолж хадгална
+  const canonicalEnd = addWorkDays(new Date(startDate + "T00:00:00"), workDays, orgHolidays).toISOString().slice(0, 10);
+  if (canonicalEnd.slice(0, 4) !== startDate.slice(0, 4)) {
+    return { ok: false, error: "Амралт он дамнаж байна. Хоногоо багасгана уу." };
+  }
+
   const serviceYears    = await calcServiceYears(profile.id);
   const entitlementDays = calcLeaveEntitlement(
     serviceYears, (profile.workCondition ?? "normal") as WorkCondition,
@@ -1030,7 +1024,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
       }
       await tx.insert(annualLeaveRequests).values({
         organizationId: profile.organizationId, employeeId: profile.id,
-        requestedBy: session.user.id, startDate, endDate, workDays,
+        requestedBy: session.user.id, startDate, endDate: canonicalEnd, workDays,
         reason: reason ?? null, status: "approved",
         reviewedBy: session.user.id, reviewedAt: new Date(), reviewNote: "HR шууд олгосон",
       });
@@ -1050,10 +1044,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     link: "/leave",
   });
 
-  revalidatePath("/leave");
-  revalidatePath("/leave/requests");
-  revalidatePath("/leave/balances");
-  revalidatePath("/leave/calendar");
+  revalidatePath("/leave", "layout");
   return { ok: true, data: undefined };
 }
 
@@ -1084,7 +1075,7 @@ export async function cancelLeaveRequest(id: string): Promise<ActionResult> {
     return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
   }
 
-  revalidatePath("/leave");
+  revalidatePath("/leave", "layout");
   return { ok: true, data: undefined };
 }
 
@@ -1222,10 +1213,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
     }
   }
 
-  revalidatePath("/leave");
-  revalidatePath("/leave/requests");
-  revalidatePath("/leave/balances");
-  revalidatePath("/leave/calendar");
+  revalidatePath("/leave", "layout");
   return { ok: true, data: undefined };
 }
 

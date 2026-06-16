@@ -238,7 +238,7 @@ function ApproveButton({ row, onDone }: { row: LeaveRequestRow; onDone: () => vo
 
 // ── HR Cancel dialog ──────────────────────────────────────────────
 
-function HrCancelDialog({ row, onDone }: { row: LeaveRequestRow; onDone: () => void }) {
+function HrCancelDialog({ row, onDone, orgHolidays }: { row: LeaveRequestRow; onDone: () => void; orgHolidays?: string[] }) {
   const [open, setOpen]         = useState(false);
   const [isPending, start]      = useTransition();
   const [serverError, setError] = useState<string | null>(null);
@@ -271,7 +271,7 @@ function HrCancelDialog({ row, onDone }: { row: LeaveRequestRow; onDone: () => v
     }
     const s         = new Date(startDate   + "T00:00:00");
     const e         = new Date(newEndDateISO + "T00:00:00");
-    const workedDays = countWorkDays(s, e);
+    const workedDays = countWorkDays(s, e, orgHolidays?.length ? new Set(orgHolidays) : undefined);
     const returnDays = Math.max(0, row.workDays - workedDays);
     return { workedDays, returnDays, isFull: false };
   }
@@ -404,10 +404,11 @@ function HrCancelDialog({ row, onDone }: { row: LeaveRequestRow; onDone: () => v
 // ── Main table ────────────────────────────────────────────────────
 
 interface Props {
-  rows: LeaveRequestRow[];
+  rows:          LeaveRequestRow[];
+  orgHolidays?:  string[];
 }
 
-export function LeaveRequestsTable({ rows }: Props) {
+export function LeaveRequestsTable({ rows, orgHolidays }: Props) {
   const router = useRouter();
 
   function refresh() { router.refresh(); }
@@ -483,7 +484,7 @@ export function LeaveRequestsTable({ rows }: Props) {
                       </>
                     )}
                     {(row.status === "pending" || row.status === "approved") && (
-                      <HrCancelDialog row={row} onDone={refresh} />
+                      <HrCancelDialog row={row} onDone={refresh} orgHolidays={orgHolidays} />
                     )}
                   </div>
                 </td>

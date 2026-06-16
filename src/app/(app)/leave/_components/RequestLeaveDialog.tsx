@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useTransition, useEffect, useMemo } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -25,65 +25,78 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [previewDays, setPreviewDays] = useState<number | null>(null);
   const [conflictResult, setConflictResult] = useState<ConflictResult | null>(null);
+  // endDate — зөвхөн UI convenience input, form-д ордоггүй
+  const [endDateInput, setEndDateInput] = useState("");
+
+  const holidaySet = useMemo(
+    () => (orgHolidays?.length ? new Set(orgHolidays) : undefined),
+    [orgHolidays],
+  );
 
   const form = useForm<RequestLeaveInput>({
     resolver: zodResolver(requestLeaveSchema) as Resolver<RequestLeaveInput>,
-    defaultValues: { startDate: "", endDate: "", reason: "" },
+    defaultValues: { startDate: "", workDays: remainingDays > 0 ? remainingDays : 1, reason: "" },
   });
 
-  const watchStart = form.watch("startDate");
-  const watchEnd   = form.watch("endDate");
+  const watchStart    = form.watch("startDate");
+  const watchWorkDays = form.watch("workDays");
 
-  // Auto-fill endDate when startDate changes: suggest spending all remaining days
+  // startDate солигдоход: workDays → remainingDays default; endDate дахин тооцоолно
   useEffect(() => {
-    if (!watchStart || remainingDays <= 0) return;
-    const s = new Date(watchStart + "T00:00:00");
-    if (isNaN(s.getTime())) return;
-    const end  = addWorkDays(s, remainingDays, new Set(orgHolidays));
-    const yyyy = end.getFullYear();
-    const mm   = String(end.getMonth() + 1).padStart(2, "0");
-    const dd   = String(end.getDate()).padStart(2, "0");
-    form.setValue("endDate", `${yyyy}-${mm}-${dd}`, { shouldValidate: false });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!watchStart) return;
+    if (remainingDays > 0) form.setValue("workDays", remainingDays, { shouldValidate: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchStart]);
 
-  // Work-day preview
+  // workDays өөрчлөгдөхөд → canonical endDate тооцоолж endDateInput шинэчилнэ
   useEffect(() => {
-    if (watchStart && watchEnd && watchEnd >= watchStart) {
-      const s = new Date(watchStart + "T00:00:00");
-      const e = new Date(watchEnd   + "T00:00:00");
-      setPreviewDays(countWorkDays(s, e, new Set(orgHolidays)));
-    } else {
-      setPreviewDays(null);
+    if (!watchStart || !watchWorkDays || watchWorkDays <= 0) {
+      setEndDateInput("");
+      return;
     }
-  }, [watchStart, watchEnd, orgHolidays]);
+    const s = new Date(watchStart + "T00:00:00");
+    if (isNaN(s.getTime())) { setEndDateInput(""); return; }
+    const end = addWorkDays(s, watchWorkDays, holidaySet);
+    setEndDateInput(end.toISOString().slice(0, 10));
+  }, [watchStart, watchWorkDays, holidaySet]);
 
-  // Conflict check — debounced 600ms
+  // endDateInput гараар өөрчлөгдөхөд → workDays дахин тооцоолно (хоёр чиглэлт)
+  function handleEndDateChange(end: string) {
+    setEndDateInput(end);
+    if (!watchStart || !end || end < watchStart) return;
+    const days = countWorkDays(
+      new Date(watchStart + "T00:00:00"),
+      new Date(end + "T00:00:00"),
+      holidaySet,
+    );
+    if (days > 0) form.setValue("workDays", days, { shouldValidate: true });
+  }
+
+  // Conflict check — endDateInput-аар, debounced 600ms
   useEffect(() => {
-    if (!watchStart || !watchEnd || watchEnd < watchStart) {
+    if (!watchStart || !endDateInput || endDateInput < watchStart) {
       setConflictResult(null);
       return;
     }
     const t = setTimeout(async () => {
       try {
-        const result = await checkLeaveConflictsAsEmployee({ startDate: watchStart, endDate: watchEnd });
+        const result = await checkLeaveConflictsAsEmployee({ startDate: watchStart, endDate: endDateInput });
         setConflictResult(result);
       } catch {
-        // silent — conflict check is best-effort
+        // silent
       }
     }, 600);
     return () => clearTimeout(t);
-  }, [watchStart, watchEnd]);
+  }, [watchStart, endDateInput]);
 
   function handleOpenChange(v: boolean) {
     if (!isPending) {
       setOpen(v);
       if (!v) {
-        form.reset();
+        form.reset({ startDate: "", workDays: remainingDays > 0 ? remainingDays : 1, reason: "" });
         setServerError(null);
-        setPreviewDays(null);
+        setEndDateInput("");
         setConflictResult(null);
       }
     }
@@ -104,12 +117,14 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
       }
       toast.success("Амралтын хүсэлт амжилттай илгээгдлээ.");
       setOpen(false);
-      form.reset();
-      setPreviewDays(null);
+      form.reset({ startDate: "", workDays: remainingDays > 0 ? remainingDays : 1, reason: "" });
+      setEndDateInput("");
       setConflictResult(null);
       onSuccess();
     });
   }
+
+  const exceedsBalance = watchWorkDays > remainingDays;
 
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
@@ -140,35 +155,54 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
 
           <FormProvider {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="mt-5 space-y-4">
+
+              {/* Эхлэх огноо */}
+              <FormField name="startDate" label="Эхлэх огноо" required>
+                <input
+                  type="date"
+                  {...form.register("startDate")}
+                  className={inputClass}
+                  disabled={isPending}
+                />
+              </FormField>
+
+              {/* Ажлын өдрийн тоо + дуусах огноо хоёр чиглэлт */}
               <div className="grid grid-cols-2 gap-3">
-                <FormField name="startDate" label="Эхлэх огноо" required>
+                <FormField name="workDays" label="Ажлын өдөр" required>
                   <input
-                    type="date"
-                    {...form.register("startDate")}
+                    type="number"
+                    min={1}
+                    max={365}
+                    {...form.register("workDays", { valueAsNumber: true })}
                     className={inputClass}
                     disabled={isPending}
                   />
                 </FormField>
-                <FormField name="endDate" label="Дуусах огноо" required>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Дуусах огноо
+                    <span className="ml-1 text-muted-foreground/60">(авто)</span>
+                  </label>
                   <input
                     type="date"
-                    {...form.register("endDate")}
+                    value={endDateInput}
                     min={watchStart || undefined}
+                    onChange={(e) => handleEndDateChange(e.target.value)}
                     className={inputClass}
                     disabled={isPending}
                   />
-                </FormField>
+                </div>
               </div>
 
-              {previewDays !== null && (
+              {/* Ажлын өдөр / эрх хэтрэх анхааруулга */}
+              {watchWorkDays > 0 && endDateInput && (
                 <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
                   <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <span className="text-muted-foreground">Ажлын өдөр:</span>
-                  <span className={`font-semibold ${previewDays > remainingDays ? "text-destructive" : "text-foreground"}`}>
-                    {previewDays} өдөр
-                  </span>
-                  {previewDays > remainingDays && (
-                    <span className="ml-1 text-xs text-destructive">(эрх хүрэлцэхгүй)</span>
+                  <span className="text-muted-foreground">Сүүлийн өдөр:</span>
+                  <span className="font-semibold text-foreground">{endDateInput}</span>
+                  {exceedsBalance && (
+                    <span className="ml-auto text-xs text-destructive">(эрх хүрэлцэхгүй)</span>
                   )}
                 </div>
               )}

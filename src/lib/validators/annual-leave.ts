@@ -3,12 +3,9 @@ import { m } from "./messages";
 
 export const requestLeaveSchema = z.object({
   startDate: z.string().min(1, m.required).regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid),
-  endDate:   z.string().min(1, m.required).regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid),
+  workDays:  z.coerce.number().int().min(1, "Ядаж 1 ажлын өдөр шаардлагатай.").max(365, m.max(365)),
   reason:    z.string().max(500, m.max(500)).optional(),
 }).refine(
-  (d) => d.endDate >= d.startDate,
-  { message: "Дуусах огноо эхлэх огнооноос өмнө байж болохгүй.", path: ["endDate"] },
-).refine(
   (d) => d.startDate >= new Date().toISOString().slice(0, 10),
   { message: "Өнгөрсөн огноогоор амралт хүсэх боломжгүй.", path: ["startDate"] },
 );
@@ -34,7 +31,7 @@ export const cancelLeaveByHrSchema = z.object({
   cancelDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid).optional(),
 });
 
-export type RequestLeaveInput      = z.output<typeof requestLeaveSchema>;
+export type RequestLeaveInput = z.output<typeof requestLeaveSchema>;
 export type RejectLeaveInput        = z.output<typeof rejectLeaveSchema>;
 export type GrantLeaveInput         = z.output<typeof grantLeaveSchema>;
 export type CancelLeaveByHrInput    = z.output<typeof cancelLeaveByHrSchema>;

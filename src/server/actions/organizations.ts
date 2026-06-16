@@ -16,6 +16,7 @@ import { zodFieldErrors } from "./types";
 import { unitTypes } from "@/db/schema";
 import { getDefaultUnitTypeValues } from "@/lib/unit-types-defaults";
 import { createDefaultRolesForOrg } from "@/lib/default-roles";
+import { createDefaultHolidaysForOrg } from "@/lib/default-holidays";
 import type { ActionResult } from "./types";
 
 // ── Helpers ─────────────────────────────────────────────────
@@ -126,9 +127,10 @@ export async function createOrganization(
       .values({ ...parsed.data, slug, logoUrl, category: parsed.data.category || null })
       .returning({ id: organizations.id });
 
-    // Auto-seed default unit types and standard roles for the new organization
+    // Auto-seed default unit types, roles, and Mongolian public holidays
     await db.insert(unitTypes).values(getDefaultUnitTypeValues(created.id));
     await createDefaultRolesForOrg(created.id);
+    await createDefaultHolidaysForOrg(created.id);
 
     revalidatePath("/organizations");
     return { ok: true, data: { id: created.id } };

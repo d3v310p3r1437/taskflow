@@ -1,13 +1,16 @@
 import { guard } from "@/lib/rbac";
 import { getAllLeaveBalances, getCalendarOrgUnits } from "@/server/actions/annual-leave";
+import { getPublicHolidays } from "@/server/actions/public-holidays";
 import { PageHeader } from "@/components/shared";
 import { LeaveBalancesClient } from "./_components/LeaveBalancesClient";
 
 export default async function LeaveBalancesPage() {
-  const [rows, units] = await guard(Promise.all([
+  const [rows, units, holidays] = await guard(Promise.all([
     getAllLeaveBalances(),
     getCalendarOrgUnits(),
+    getPublicHolidays(new Date().getFullYear()),
   ]));
+  const orgHolidays = holidays.map((h) => h.holidayDate);
 
   return (
     <div className="space-y-6">
@@ -19,7 +22,7 @@ export default async function LeaveBalancesPage() {
           { label: "Үлдэгдэл хяналт" },
         ]}
       />
-      <LeaveBalancesClient rows={rows} units={units} />
+      <LeaveBalancesClient rows={rows} units={units} orgHolidays={orgHolidays} />
     </div>
   );
 }
