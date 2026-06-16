@@ -5,7 +5,7 @@ import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { publicHolidays, annualLeaveRequests } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
-import { addWorkDays } from "@/lib/utils/leave-entitlement";
+import { addWorkDays, countWorkDays } from "@/lib/utils/leave-entitlement";
 import { addPublicHolidaySchema, replacePublicHolidaySchema } from "@/lib/validators/public-holidays";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -48,11 +48,25 @@ async function recalcLeaveEndDate(orgId: string): Promise<void> {
 
   await Promise.all(
     requests.map(async (req) => {
-      // Хэсэгчилсэн цуцлагдсан амралтын огноог хөндөхгүй
-      if (req.earlyTerminated) return;
-
       const startYear = parseInt(req.startDate.slice(0, 4), 10);
       const holidays  = holidayByYear.get(startYear) ?? new Set<string>();
+
+      if (req.earlyTerminated) {
+        // HR-ийн тогтоосон end_date өөрчлөхгүй; баяр өөрчлөгдсөнд work_days дахин тооцно
+        const newWorkDays = countWorkDays(
+          new Date(req.startDate + "T00:00:00"),
+          new Date(req.endDate   + "T00:00:00"),
+          holidays,
+        );
+        if (newWorkDays !== req.workDays) {
+          await db
+            .update(annualLeaveRequests)
+            .set({ workDays: newWorkDays, updatedAt: new Date() })
+            .where(eq(annualLeaveRequests.id, req.id));
+        }
+        return;
+      }
+
       const newEnd    = addWorkDays(
         new Date(req.startDate + "T00:00:00"),
         req.workDays,
@@ -227,12 +241,12 @@ export async function deletePublicHolidays(ids: string[]): Promise<ActionResult>
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
 
-  // Устгахаас өмнө org-ийг тодорхойлно
-  const [existing] = await db
+  // Устгахаас өмнө бүх нөлөөлсөн org-ийг тодорхойлно (super-admin олон org-ийн баяр нэгэн зэрэг устгаж болно)
+  const existingOrgs = await db
     .select({ organizationId: publicHolidays.organizationId })
     .from(publicHolidays)
-    .where(inArray(publicHolidays.id, ids))
-    .limit(1);
+    .where(inArray(publicHolidays.id, ids));
+  const affectedOrgIds = [...new Set(existingOrgs.map((r) => r.organizationId))];
 
   await db
     .delete(publicHolidays)
@@ -242,9 +256,7 @@ export async function deletePublicHolidays(ids: string[]): Promise<ActionResult>
         : inArray(publicHolidays.id, ids),
     );
 
-  if (existing) {
-    await recalcLeaveEndDate(existing.organizationId);
-  }
+  await Promise.all(affectedOrgIds.map((oid) => recalcLeaveEndDate(oid)));
   revalidateLeavePages();
   return { ok: true, data: undefined };
 }

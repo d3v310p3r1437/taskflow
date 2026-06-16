@@ -238,7 +238,7 @@ function ApproveButton({ row, onDone }: { row: LeaveRequestRow; onDone: () => vo
 
 // ── HR Cancel dialog ──────────────────────────────────────────────
 
-function HrCancelDialog({ row, onDone, orgHolidays }: { row: LeaveRequestRow; onDone: () => void; orgHolidays?: string[] }) {
+function HrCancelDialog({ row, onDone, orgHolidaysByYear }: { row: LeaveRequestRow; onDone: () => void; orgHolidaysByYear?: Record<number, string[]> }) {
   const [open, setOpen]         = useState(false);
   const [isPending, start]      = useTransition();
   const [serverError, setError] = useState<string | null>(null);
@@ -247,6 +247,9 @@ function HrCancelDialog({ row, onDone, orgHolidays }: { row: LeaveRequestRow; on
   const today      = todayISO();
   const startDate  = row.startDate;
   const endDate    = row.endDate;
+  // Тухайн амралтын жилийн баяруудыг авна — preview зөв байхын тулд
+  const leaveYear  = parseInt(startDate.slice(0, 4), 10);
+  const orgHolidays = orgHolidaysByYear?.[leaveYear];
 
   // Тохиолдол тодорхойлох
   const isFutureOrPending =
@@ -404,11 +407,11 @@ function HrCancelDialog({ row, onDone, orgHolidays }: { row: LeaveRequestRow; on
 // ── Main table ────────────────────────────────────────────────────
 
 interface Props {
-  rows:          LeaveRequestRow[];
-  orgHolidays?:  string[];
+  rows:               LeaveRequestRow[];
+  orgHolidaysByYear?: Record<number, string[]>;
 }
 
-export function LeaveRequestsTable({ rows, orgHolidays }: Props) {
+export function LeaveRequestsTable({ rows, orgHolidaysByYear }: Props) {
   const router = useRouter();
 
   function refresh() { router.refresh(); }
@@ -484,7 +487,7 @@ export function LeaveRequestsTable({ rows, orgHolidays }: Props) {
                       </>
                     )}
                     {(row.status === "pending" || row.status === "approved") && (
-                      <HrCancelDialog row={row} onDone={refresh} orgHolidays={orgHolidays} />
+                      <HrCancelDialog row={row} onDone={refresh} orgHolidaysByYear={orgHolidaysByYear} />
                     )}
                   </div>
                 </td>

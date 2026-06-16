@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect, useMemo } from "react";
+import { useState, useTransition, useEffect, useMemo, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -28,6 +28,8 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
   const [conflictResult, setConflictResult] = useState<ConflictResult | null>(null);
   // endDate — зөвхөн UI convenience input, form-д ордоггүй
   const [endDateInput, setEndDateInput] = useState("");
+  // Хэрэглэгч workDays-г гараар өөрчилсөн эсэх — startDate солигдоход default reset хийхгүйн тулд
+  const workDaysUserTouched = useRef(false);
 
   const holidaySet = useMemo(
     () => (orgHolidays?.length ? new Set(orgHolidays) : undefined),
@@ -42,10 +44,12 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
   const watchStart    = form.watch("startDate");
   const watchWorkDays = form.watch("workDays");
 
-  // startDate солигдоход: workDays → remainingDays default; endDate дахин тооцоолно
+  // startDate солигдоход: хэрэглэгч workDays гараар өөрчлөөгүй бол л default-д reset хийнэ
   useEffect(() => {
     if (!watchStart) return;
-    if (remainingDays > 0) form.setValue("workDays", remainingDays, { shouldValidate: false });
+    if (!workDaysUserTouched.current && remainingDays > 0) {
+      form.setValue("workDays", remainingDays, { shouldValidate: false });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchStart]);
 
@@ -64,6 +68,7 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
   // endDateInput гараар өөрчлөгдөхөд → workDays дахин тооцоолно (хоёр чиглэлт)
   function handleEndDateChange(end: string) {
     setEndDateInput(end);
+    workDaysUserTouched.current = true;
     if (!watchStart || !end || end < watchStart) return;
     const days = countWorkDays(
       new Date(watchStart + "T00:00:00"),
@@ -95,6 +100,7 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
       setOpen(v);
       if (!v) {
         form.reset({ startDate: "", workDays: remainingDays > 0 ? remainingDays : 1, reason: "" });
+        workDaysUserTouched.current = false;
         setServerError(null);
         setEndDateInput("");
         setConflictResult(null);
@@ -118,6 +124,7 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
       toast.success("Амралтын хүсэлт амжилттай илгээгдлээ.");
       setOpen(false);
       form.reset({ startDate: "", workDays: remainingDays > 0 ? remainingDays : 1, reason: "" });
+      workDaysUserTouched.current = false;
       setEndDateInput("");
       setConflictResult(null);
       onSuccess();
@@ -173,7 +180,10 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
                     type="number"
                     min={1}
                     max={365}
-                    {...form.register("workDays", { valueAsNumber: true })}
+                    {...form.register("workDays", {
+                      valueAsNumber: true,
+                      onChange: () => { workDaysUserTouched.current = true; },
+                    })}
                     className={inputClass}
                     disabled={isPending}
                   />

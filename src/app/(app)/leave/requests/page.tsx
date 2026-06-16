@@ -5,11 +5,17 @@ import { PageHeader } from "@/components/shared";
 import { LeaveRequestsTable } from "./_components/LeaveRequestsTable";
 
 export default async function LeaveRequestsPage() {
-  const [requests, holidays] = await guard(Promise.all([
-    listLeaveRequests(),
-    getPublicHolidays(new Date().getFullYear()),
-  ]));
-  const orgHolidays = holidays.map((h) => h.holidayDate);
+  const requests = await guard(listLeaveRequests());
+
+  // Хүсэлтүүдэд байгаа бүх жилийн баяр fetch хийнэ (preview-д зөв жилийн баяр хэрэгтэй)
+  const years = [...new Set(requests.map((r) => parseInt(r.startDate.slice(0, 4), 10)))];
+  const currentYear = new Date().getFullYear();
+  if (!years.includes(currentYear)) years.push(currentYear);
+
+  const holidayResults = await Promise.all(years.map((y) => getPublicHolidays(y)));
+  const orgHolidaysByYear = Object.fromEntries(
+    years.map((y, i) => [y, holidayResults[i].map((h) => h.holidayDate)]),
+  ) as Record<number, string[]>;
 
   return (
     <div className="space-y-6">
@@ -21,7 +27,7 @@ export default async function LeaveRequestsPage() {
           { label: "Хүсэлтүүд" },
         ]}
       />
-      <LeaveRequestsTable rows={requests} orgHolidays={orgHolidays} />
+      <LeaveRequestsTable rows={requests} orgHolidaysByYear={orgHolidaysByYear} />
     </div>
   );
 }

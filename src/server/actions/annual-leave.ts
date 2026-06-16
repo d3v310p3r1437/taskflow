@@ -1133,6 +1133,9 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
     cancelDate !== undefined &&
     cancelDate > req.startDate; // cancelDate > startDate → хэсэгчилсэн
 
+  // isActualPartial: хэсэгчилсэн цуцлалт болсон эсэх (false = бүрэн цуцлалт)
+  let isActualPartial = false;
+
   if (shouldPartial && cancelDate) {
     // Server-side: cancelDate ирээдүйд байж болохгүй (амрсан хэсэг л хамаарна)
     if (cancelDate > todayISO) {
@@ -1143,74 +1146,60 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
     }
 
     // newEndDate = cancelDate − 1 хуанлийн өдөр
-    const cancelD   = new Date(cancelDate + "T00:00:00");
+    const cancelD    = new Date(cancelDate + "T00:00:00");
     cancelD.setDate(cancelD.getDate() - 1);
     const newEndDate = cancelD.toISOString().slice(0, 10);
 
-    if (newEndDate < req.startDate) {
-      // Ирмэг: newEndDate нь startDate-аас өмнө — бүрэн цуцлах
-      await db
-        .update(annualLeaveRequests)
-        .set({ status: "cancelled", updatedAt: new Date() })
-        .where(eq(annualLeaveRequests.id, id));
-    } else {
+    if (newEndDate >= req.startDate) {
       const orgHolidays = await getOrgHolidaySet(req.organizationId, startDate.getFullYear());
       const newWorkDays = countWorkDays(startDate, cancelD, orgHolidays);
 
-      await db
-        .update(annualLeaveRequests)
-        .set({
-          endDate:         newEndDate,
-          workDays:        newWorkDays,
-          earlyTerminated: true,
-          // Анхны дуусах огноог хамгаалж хадгална — давхар цуцлалтад зориулж
-          originalEndDate: req.originalEndDate ?? req.endDate,
-          updatedAt:       new Date(),
-        })
-        .where(eq(annualLeaveRequests.id, id));
+      if (newWorkDays > 0) {
+        // Жинхэнэ хэсэгчилсэн цуцлалт — ажлын өдөр байна
+        isActualPartial = true;
+        await db
+          .update(annualLeaveRequests)
+          .set({
+            endDate:         newEndDate,
+            workDays:        newWorkDays,
+            earlyTerminated: true,
+            // Анхны дуусах огноог хамгаалж хадгална — давхар цуцлалтад зориулж
+            originalEndDate: req.originalEndDate ?? req.endDate,
+            updatedAt:       new Date(),
+          })
+          .where(eq(annualLeaveRequests.id, id));
+      }
+      // newWorkDays = 0: тухайн хугацаанд ажлын өдөр байхгүй (амралт/бямба/ням) → бүрэн цуцлах
     }
+    // newEndDate < req.startDate (cancelDate = startDate ирмэг) → бүрэн цуцлах
+  }
 
-    const [profile] = await db
-      .select({ userId: employeeProfiles.userId })
-      .from(employeeProfiles)
-      .where(eq(employeeProfiles.id, req.employeeId))
-      .limit(1);
-
-    if (profile?.userId) {
-      void notify({
-        organizationId: req.organizationId,
-        userId:         profile.userId,
-        actorId:        session.user.id,
-        type:           "leave_cancelled",
-        title:          "Ээлжийн амралт хэсэгчилэн цуцлагдлаа",
-        body:           (actor) => `${actor} таны ээлжийн амралтыг ${cancelDate}-аас цуцлалаа.`,
-        link:           "/leave",
-      });
-    }
-  } else {
-    // Бүрэн цуцлалт (pending, future approved, эсвэл cancelDate = startDate ирмэг)
+  if (!isActualPartial) {
+    // Бүрэн цуцлалт: pending, future approved, cancelDate ирмэг, эсвэл range дотор ажлын өдөр 0
     await db
       .update(annualLeaveRequests)
       .set({ status: "cancelled", updatedAt: new Date() })
       .where(eq(annualLeaveRequests.id, id));
+  }
 
-    const [profile] = await db
-      .select({ userId: employeeProfiles.userId })
-      .from(employeeProfiles)
-      .where(eq(employeeProfiles.id, req.employeeId))
-      .limit(1);
+  const [profile] = await db
+    .select({ userId: employeeProfiles.userId })
+    .from(employeeProfiles)
+    .where(eq(employeeProfiles.id, req.employeeId))
+    .limit(1);
 
-    if (profile?.userId) {
-      void notify({
-        organizationId: req.organizationId,
-        userId:         profile.userId,
-        actorId:        session.user.id,
-        type:           "leave_cancelled",
-        title:          "Ээлжийн амралт цуцлагдлаа",
-        body:           (actor) => `${actor} таны ээлжийн амралтын хүсэлтийг цуцлалаа.`,
-        link:           "/leave",
-      });
-    }
+  if (profile?.userId) {
+    void notify({
+      organizationId: req.organizationId,
+      userId:         profile.userId,
+      actorId:        session.user.id,
+      type:           "leave_cancelled",
+      title:          isActualPartial ? "Ээлжийн амралт хэсэгчилэн цуцлагдлаа" : "Ээлжийн амралт цуцлагдлаа",
+      body:           isActualPartial
+        ? (actor) => `${actor} таны ээлжийн амралтыг ${cancelDate}-аас цуцлалаа.`
+        : (actor) => `${actor} таны ээлжийн амралтын хүсэлтийг цуцлалаа.`,
+      link:           "/leave",
+    });
   }
 
   revalidatePath("/leave", "layout");
