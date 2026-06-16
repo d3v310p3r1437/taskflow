@@ -4,9 +4,9 @@ import { useState, useTransition } from "react";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, CalendarX } from "lucide-react";
+import { Plus, Trash2, CalendarX, Pencil, Check, X } from "lucide-react";
 import { toast } from "sonner";
-import { addPublicHoliday, deletePublicHolidays } from "@/server/actions/public-holidays";
+import { addPublicHoliday, deletePublicHolidays, replacePublicHoliday } from "@/server/actions/public-holidays";
 import { addPublicHolidaySchema, type AddPublicHolidayInput } from "@/lib/validators/public-holidays";
 import { FormField, FormActions, inputClass, ConfirmDialog } from "@/components/shared";
 import type { Resolver } from "react-hook-form";
@@ -78,6 +78,10 @@ export function HolidaysClient({ holidays, year }: Props) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [deletingGroup, setDeletingGroup] = useState<HolidayGroup | null>(null);
+  const [editingKey, setEditingKey]     = useState<string | null>(null);
+  const [editingName, setEditingName]   = useState("");
+  const [editingStart, setEditingStart] = useState("");
+  const [editingEnd, setEditingEnd]     = useState("");
 
   const yearMin = `${year}-01-01`;
   const yearMax = `${year}-12-31`;
@@ -110,6 +114,45 @@ export function HolidaysClient({ holidays, year }: Props) {
       );
       form.reset();
       setShowForm(false);
+      refresh();
+    });
+  }
+
+  function startEdit(g: HolidayGroup) {
+    setEditingKey(g.startDate);
+    setEditingName(g.name);
+    setEditingStart(g.startDate);
+    setEditingEnd(g.endDate);
+  }
+
+  function cancelEdit() {
+    setEditingKey(null);
+    setEditingName("");
+    setEditingStart("");
+    setEditingEnd("");
+  }
+
+  function handleSaveEdit(g: HolidayGroup) {
+    const trimmed = editingName.trim();
+    if (!trimmed || !editingStart || !editingEnd) { cancelEdit(); return; }
+    // Өөрчлөгдөөгүй бол хадгалахгүй
+    if (trimmed === g.name && editingStart === g.startDate && editingEnd === g.endDate) {
+      cancelEdit();
+      return;
+    }
+    startTransition(async () => {
+      const result = await replacePublicHoliday({
+        ids:       g.ids,
+        startDate: editingStart,
+        endDate:   editingEnd,
+        name:      trimmed,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Баяр шинэчлэгдлээ.");
+      cancelEdit();
       refresh();
     });
   }
@@ -213,35 +256,103 @@ export function HolidaysClient({ holidays, year }: Props) {
                   </span>
                 </div>
                 <div className="divide-y divide-border">
-                  {groups.map((g, gi) => (
-                    <div key={gi} className="flex items-center justify-between px-4 py-3">
-                      <div>
-                        <p className="text-sm font-medium text-foreground">{g.name}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">{formatDateRange(g)}</p>
+                  {groups.map((g, gi) => {
+                    const isEditing = editingKey === g.startDate;
+                    return (
+                      <div key={gi} className="flex items-center gap-3 px-4 py-3">
+                        {isEditing ? (
+                          <>
+                            <div className="flex-1 flex flex-wrap items-center gap-2">
+                              <input
+                                autoFocus
+                                type="text"
+                                value={editingName}
+                                onChange={(e) => setEditingName(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === "Escape") cancelEdit(); }}
+                                disabled={isPending}
+                                placeholder="Баярын нэр"
+                                className="h-8 min-w-[120px] flex-1 rounded-md border border-primary bg-background px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
+                              />
+                              <input
+                                type="date"
+                                value={editingStart}
+                                min={yearMin}
+                                max={yearMax}
+                                onChange={(e) => setEditingStart(e.target.value)}
+                                disabled={isPending}
+                                className="h-8 rounded-md border border-border bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
+                              />
+                              <span className="text-xs text-muted-foreground">–</span>
+                              <input
+                                type="date"
+                                value={editingEnd}
+                                min={editingStart || yearMin}
+                                max={yearMax}
+                                onChange={(e) => setEditingEnd(e.target.value)}
+                                disabled={isPending}
+                                className="h-8 rounded-md border border-border bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
+                              />
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                onClick={() => handleSaveEdit(g)}
+                                disabled={isPending || !editingName.trim() || !editingStart || !editingEnd || editingEnd < editingStart}
+                                className="rounded-md p-1.5 text-muted-foreground hover:bg-green-100 hover:text-green-700 dark:hover:bg-green-900/30 dark:hover:text-green-400 transition-colors disabled:opacity-40"
+                                title="Хадгалах"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                onClick={cancelEdit}
+                                disabled={isPending}
+                                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                                title="Болих"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-foreground truncate">{g.name}</p>
+                              <p className="text-xs text-muted-foreground mt-0.5">{formatDateRange(g)}</p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                onClick={() => startEdit(g)}
+                                disabled={isPending}
+                                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                                title="Нэр засах"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                onClick={() => setDeletingGroup(g)}
+                                disabled={isPending}
+                                className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+                                title="Устгах"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                              <ConfirmDialog
+                                title={g.count > 1 ? `${g.count} өдрийн баяр устгах уу?` : "Баяр устгах уу?"}
+                                description={
+                                  g.count > 1
+                                    ? `"${g.name}" (${formatDateRange(g)}) ${g.count} өдрийн амралтыг жагсаалтаас хасах уу?`
+                                    : `"${g.name}" (${formatDateRange(g)}) амралтыг жагсаалтаас хасах уу?`
+                                }
+                                onConfirm={() => handleDelete(g)}
+                                open={deletingGroup === g}
+                                onOpenChange={(v) => setDeletingGroup(v ? g : null)}
+                                variant="destructive"
+                              />
+                            </div>
+                          </>
+                        )}
                       </div>
-                      <div>
-                        <button
-                          onClick={() => setDeletingGroup(g)}
-                          className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-                          title="Устгах"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                        <ConfirmDialog
-                          title={g.count > 1 ? `${g.count} өдрийн баяр устгах уу?` : "Баяр устгах уу?"}
-                          description={
-                            g.count > 1
-                              ? `"${g.name}" (${formatDateRange(g)}) ${g.count} өдрийн амралтыг жагсаалтаас хасах уу?`
-                              : `"${g.name}" (${formatDateRange(g)}) амралтыг жагсаалтаас хасах уу?`
-                          }
-                          onConfirm={() => handleDelete(g)}
-                          open={deletingGroup === g}
-                          onOpenChange={(v) => setDeletingGroup(v ? g : null)}
-                          variant="destructive"
-                        />
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}
