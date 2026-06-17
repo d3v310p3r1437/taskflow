@@ -15,10 +15,11 @@ import type {
   EmployeeEducation, EmployeeTraining, EmployeeLanguage,
   EmploymentHistory, EmployeeLeave,
   EmployeeFamily, EmployeeMilitary, EmployeeAward,
-  EmployeeLegalRecord, EmployeeWork,
+  EmployeeLegalRecord, EmployeeWork, EmployeeChild,
 } from "@/db/schema";
 
 type EmployeeData = {
+  firstName?: string | null;
   clanName?: string | null;
   citizenship?: string | null;
   gender?: string | null;
@@ -62,6 +63,7 @@ interface Props {
   orgUnits: OrgUnitSimple[];
   positionList: PositionSimple[];
   familyItems: EmployeeFamily[];
+  children: EmployeeChild[];
   military: EmployeeMilitary | null;
   awards: EmployeeAward[];
   legalRecords: EmployeeLegalRecord[];
@@ -73,7 +75,7 @@ export function EmployeeDetailTabs({
   isOwnProfile, pendingCount, pendingRequests = [],
   educations, trainings, competencies, languages,
   employmentHistory, appointments, activeLeave, activeSubstitutes, orgUnits, positionList,
-  familyItems, military, awards, legalRecords, works,
+  familyItems, children, military, awards, legalRecords, works,
 }: Props) {
   const legalCanWrite = canWriteSensitive ?? canReadSensitive;
   return (
@@ -147,6 +149,9 @@ export function EmployeeDetailTabs({
           profileId={profileId}
           canWrite={canWrite}
           items={familyItems}
+          children={children}
+          employeeGender={employee.gender}
+          employeeFirstName={employee.firstName}
           isOwnProfile={isOwnProfile}
           pendingRequests={pendingRequests}
         />

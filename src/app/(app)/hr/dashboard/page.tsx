@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Baby } from "lucide-react";
 import { PageHeader } from "@/components/shared";
 import { guard } from "@/lib/rbac";
 import { getHrDashboardData, getHrOrgUnitsForFilter } from "@/server/actions/hr-dashboard";
@@ -57,6 +59,17 @@ export default async function HrDashboardPage({ searchParams }: PageProps) {
       />
 
       <HrDashboardFilters units={units} filters={filters} />
+
+      {/* Quick links */}
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href="/hr/children"
+          className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted"
+        >
+          <Baby className="h-4 w-4 text-primary" />
+          Хүүхдийн бүртгэл
+        </Link>
+      </div>
 
       <MetricCards data={data} />
 

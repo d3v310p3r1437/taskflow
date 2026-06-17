@@ -18,6 +18,7 @@ import {
   employeeAwards,
   employeeLegalRecords,
   employeeWorks,
+  employeeChildren,
   orgUnits,
   positions,
   COMPETENCY_KEYS,
@@ -167,6 +168,7 @@ export async function getMyFullEmployeeData() {
     awards,
     legalRecords,
     works,
+    children,
   ] = await Promise.all([
     db.select().from(employeeEducation).where(eq(employeeEducation.employeeId, profileId)).orderBy(employeeEducation.orderIndex),
     db.select().from(employeeTrainings).where(eq(employeeTrainings.employeeId, profileId)).orderBy(employeeTrainings.orderIndex),
@@ -178,6 +180,7 @@ export async function getMyFullEmployeeData() {
     db.select().from(employeeAwards).where(eq(employeeAwards.employeeId, profileId)).orderBy(employeeAwards.orderIndex),
     db.select().from(employeeLegalRecords).where(eq(employeeLegalRecords.employeeId, profileId)).orderBy(employeeLegalRecords.orderIndex),
     db.select().from(employeeWorks).where(eq(employeeWorks.employeeId, profileId)).orderBy(employeeWorks.orderIndex),
+    db.select().from(employeeChildren).where(eq(employeeChildren.employeeId, profileId)).orderBy(employeeChildren.birthDate, employeeChildren.createdAt),
   ]);
 
   return {
@@ -196,5 +199,6 @@ export async function getMyFullEmployeeData() {
     awards,
     legalRecords,
     works,
+    children,
   };
 }

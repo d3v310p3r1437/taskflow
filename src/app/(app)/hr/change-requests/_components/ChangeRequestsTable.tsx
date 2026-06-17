@@ -19,6 +19,7 @@ const ENTITY_LABELS: Record<string, string> = {
   military: "Цэргийн алба",
   award:    "Шагнал",
   work:     "Бүтээл",
+  children: "Хүүхдийн мэдээлэл",
 };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -72,6 +73,13 @@ const FIELD_LABELS: Record<string, Record<string, string>> = {
     publishedDate: "Нийтэлсэн огноо",
     description:   "Тайлбар",
   },
+  children: {
+    lastName:       "Овог",
+    firstName:      "Нэр",
+    registrationNo: "Регистрийн дугаар",
+    birthDate:      "Төрсөн огноо",
+    gender:         "Хүйс",
+  },
 };
 
 // Readable display values for enum-ish fields
@@ -85,6 +93,7 @@ const VALUE_LABELS: Record<string, Record<string, string>> = {
   },
   awardType:   { tor: "Төрийн шагнал", salbur: "Салбарын шагнал", baiguullaga: "Байгууллагын шагнал" },
   workType:    { nom: "Ном", oguulel: "Өгүүлэл", sudalgaa: "Судалгаа", busad: "Бусад" },
+  gender:      { male: "Эрэгтэй", female: "Эмэгтэй" },
   listening:   { beginner: "Анхан", intermediate: "Дунд", advanced: "Ахисан" },
   speaking:    { beginner: "Анхан", intermediate: "Дунд", advanced: "Ахисан" },
   reading:     { beginner: "Анхан", intermediate: "Дунд", advanced: "Ахисан" },

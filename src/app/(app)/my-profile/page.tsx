@@ -76,6 +76,7 @@ export default async function MyProfilePage() {
     appointments,
     activeLeave,
     familyItems,
+    children,
     military,
     awards,
     legalRecords,
@@ -153,6 +154,7 @@ export default async function MyProfilePage() {
         orgUnits={[]}
         positionList={[]}
         familyItems={familyItems}
+        children={children}
         military={military}
         awards={awards}
         legalRecords={legalRecords}

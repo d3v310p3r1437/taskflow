@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, max } from "drizzle-orm";
+import { eq, and, max, sql, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import {
   employeeFamily,
@@ -9,7 +9,11 @@ import {
   employeeAwards,
   employeeLegalRecords,
   employeeWorks,
+  employeeChildren,
   employeeProfiles,
+  employeeAppointments,
+  orgUnits,
+  users,
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
@@ -19,7 +23,9 @@ import {
   awardSchema,
   legalRecordSchema,
   workSchema,
+  childrenSchema,
 } from "@/lib/validators/employee-extra";
+import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -72,6 +78,7 @@ async function nextOrder(
 
 function revalidate(profileId: string) {
   revalidatePath(`/hr`);
+  revalidatePath(`/hr/children`);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -404,4 +411,182 @@ export async function deleteWork(
   revalidate(profileId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны бүтээлийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
+}
+
+// ─────────────────────────────────────────────────────────────
+// CHILDREN
+// ─────────────────────────────────────────────────────────────
+
+export async function listChildren(profileId: string) {
+  const { orgId } = await getReadScope();
+  const profile = await resolveProfile(profileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
+  return db
+    .select()
+    .from(employeeChildren)
+    .where(eq(employeeChildren.employeeId, profileId))
+    .orderBy(employeeChildren.birthDate, employeeChildren.createdAt);
+}
+
+export async function upsertChild(
+  profileId: string,
+  data: unknown,
+): Promise<ActionResult> {
+  const { orgId, actorId } = await getWriteScope();
+  const profile = await resolveProfile(profileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) {
+    return { ok: false, error: "Хандах эрхгүй" };
+  }
+
+  const parsed = childrenSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: "Оролт буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+
+  const { id, registrationNo, ...rest } = parsed.data;
+
+  // If registrationNo is valid, derive authoritative birth_date + gender
+  let birthDate = rest.birthDate;
+  let gender    = rest.gender;
+  if (registrationNo) {
+    const reg = parseRegisterNo(registrationNo);
+    if (reg) {
+      birthDate = toDateInputValue(reg.birthDate);
+      gender    = reg.gender;
+    }
+  }
+
+  const vals = { ...rest, registrationNo, birthDate, gender };
+
+  if (id) {
+    await db
+      .update(employeeChildren)
+      .set({ ...vals, updatedAt: new Date() })
+      .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId)));
+  } else {
+    await db.insert(employeeChildren).values({
+      ...vals,
+      employeeId:     profileId,
+      organizationId: profile.orgId,
+    });
+  }
+
+  revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хүүхдийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
+  return { ok: true, data: undefined };
+}
+
+export async function deleteChild(
+  profileId: string,
+  id: string,
+): Promise<ActionResult> {
+  const { orgId, actorId } = await getWriteScope();
+  const profile = await resolveProfile(profileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) {
+    return { ok: false, error: "Хандах эрхгүй" };
+  }
+  await db
+    .delete(employeeChildren)
+    .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId)));
+  revalidate(profileId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хүүхдийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
+  return { ok: true, data: undefined };
+}
+
+// ─────────────────────────────────────────────────────────────
+// CHILDREN DASHBOARD (org-wide)
+// ─────────────────────────────────────────────────────────────
+
+export type OrgChildRow = {
+  childId:        string;
+  lastName:       string;
+  firstName:      string;
+  registrationNo: string | null;
+  birthDate:      string | null;
+  gender:         string | null;
+  employeeId:     string;
+  employeeUserId: string | null;
+  employeeName:   string;
+  unitId:         string | null;
+  unitName:       string | null;
+  ageYears:       number | null;
+  isUnder16:      boolean;
+};
+
+export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRow[]> {
+  const { orgId } = await getReadScope();
+  if (!orgId) return [];
+
+  // When filtering by unit: use subquery so employees without an active appointment
+  // are NOT silently excluded (LEFT JOIN + WHERE would exclude them).
+  const whereConditions = [eq(employeeChildren.organizationId, orgId)];
+  if (orgUnitId) {
+    whereConditions.push(
+      inArray(
+        employeeProfiles.id,
+        db.select({ id: employeeAppointments.employeeId })
+          .from(employeeAppointments)
+          .where(and(
+            eq(employeeAppointments.orgUnitId, orgUnitId),
+            eq(employeeAppointments.isCurrent, true),
+          ))
+      )
+    );
+  }
+
+  // For unit name display: pick one appointment per employee via DISTINCT ON
+  const unitSub = db
+    .selectDistinctOn([employeeAppointments.employeeId], {
+      employeeId: employeeAppointments.employeeId,
+      unitId:     employeeAppointments.orgUnitId,
+    })
+    .from(employeeAppointments)
+    .where(eq(employeeAppointments.isCurrent, true))
+    .as("unit_sub");
+
+  const rows = await db
+    .select({
+      childId:        employeeChildren.id,
+      lastName:       employeeChildren.lastName,
+      firstName:      employeeChildren.firstName,
+      registrationNo: employeeChildren.registrationNo,
+      birthDate:      employeeChildren.birthDate,
+      gender:         employeeChildren.gender,
+      employeeId:     employeeProfiles.id,
+      employeeUserId: employeeProfiles.userId,
+      empLastName:    users.lastName,
+      empFirstName:   users.firstName,
+      unitId:         unitSub.unitId,
+      unitName:       orgUnits.name,
+      ageYears: sql<number | null>`
+        CASE WHEN ${employeeChildren.birthDate} IS NOT NULL
+          THEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, ${employeeChildren.birthDate}::date))::int
+          ELSE NULL
+        END
+      `,
+    })
+    .from(employeeChildren)
+    .innerJoin(employeeProfiles, eq(employeeChildren.employeeId, employeeProfiles.id))
+    .innerJoin(users,            eq(employeeProfiles.userId, users.id))
+    .leftJoin(unitSub, eq(unitSub.employeeId, employeeProfiles.id))
+    .leftJoin(orgUnits, eq(unitSub.unitId, orgUnits.id))
+    .where(and(...whereConditions))
+    .orderBy(employeeChildren.birthDate, employeeChildren.lastName);
+
+  return rows.map(r => ({
+    childId:        r.childId,
+    lastName:       r.lastName,
+    firstName:      r.firstName,
+    registrationNo: r.registrationNo,
+    birthDate:      r.birthDate,
+    gender:         r.gender,
+    employeeId:     r.employeeId,
+    employeeUserId: r.employeeUserId,
+    employeeName:   `${r.empLastName ?? ""} ${r.empFirstName ?? ""}`.trim(),
+    unitId:         r.unitId,
+    unitName:       r.unitName,
+    ageYears:       r.ageYears,
+    // Null birth_date → isUnder16=false (unknown age goes to 16+ group)
+    isUnder16:      r.ageYears !== null && r.ageYears < 16,
+  }));
 }

@@ -14,7 +14,7 @@ import {
 import type { LeaveType } from "@/db/schema/employee-employment";
 import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
 import {
-  listFamily, getMilitary, listAwards, listLegalRecords, listWorks,
+  listFamily, getMilitary, listAwards, listLegalRecords, listWorks, listChildren,
 } from "@/server/actions/employee-extra";
 import { guard, getMyPermissions } from "@/lib/rbac";
 import { StatusBadge } from "@/components/shared";
@@ -39,7 +39,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     educations, trainings, competencies, languages,
     employmentHistory, appointments, activeLeave, activeSubstitutes,
     orgUnits, positionList,
-    familyItems, military, awards, works,
+    familyItems, children, military, awards, works,
     legalRecords,
   ] = await Promise.all([
     profileId ? listEducation(profileId)        : Promise.resolve([]),
@@ -53,6 +53,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     employee.organizationId ? listOrgUnitsForHr(employee.organizationId) : Promise.resolve([]),
     employee.organizationId ? listPositionsForHr(employee.organizationId) : Promise.resolve([]),
     profileId ? listFamily(profileId)            : Promise.resolve([]),
+    profileId ? listChildren(profileId)          : Promise.resolve([]),
     profileId ? getMilitary(profileId)           : Promise.resolve(null),
     profileId ? listAwards(profileId)            : Promise.resolve([]),
     profileId ? listWorks(profileId)             : Promise.resolve([]),
@@ -152,6 +153,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
         orgUnits={orgUnits}
         positionList={positionList}
         familyItems={familyItems}
+        children={children}
         military={military}
         awards={awards}
         legalRecords={legalRecords}

@@ -162,6 +162,22 @@ export const employeeWorks = pgTable("employee_works", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// ── employee_children ─────────────────────────────────────────
+export const employeeChildren = pgTable("employee_children", {
+  id:             uuid("id").defaultRandom().primaryKey(),
+  employeeId:     uuid("employee_id").notNull().references(() => employeeProfiles.id, { onDelete: "cascade" }),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+
+  lastName:       varchar("last_name",       { length: 100 }).notNull(),
+  firstName:      varchar("first_name",      { length: 100 }).notNull(),
+  registrationNo: varchar("registration_no", { length: 10  }),
+  birthDate:      date("birth_date"),
+  gender:         varchar("gender",          { length: 10  }),
+
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // ── Inferred types ────────────────────────────────────────────
 export type EmployeeFamily      = typeof employeeFamily.$inferSelect;
 export type NewEmployeeFamily   = typeof employeeFamily.$inferInsert;
@@ -173,3 +189,5 @@ export type EmployeeLegalRecord     = typeof employeeLegalRecords.$inferSelect;
 export type NewEmployeeLegalRecord  = typeof employeeLegalRecords.$inferInsert;
 export type EmployeeWork        = typeof employeeWorks.$inferSelect;
 export type NewEmployeeWork     = typeof employeeWorks.$inferInsert;
+export type EmployeeChild       = typeof employeeChildren.$inferSelect;
+export type NewEmployeeChild    = typeof employeeChildren.$inferInsert;

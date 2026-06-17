@@ -12,6 +12,7 @@ import {
   employeeMilitary,
   employeeAwards,
   employeeWorks,
+  employeeChildren,
   userRoles,
   roles,
   rolePermissions,
@@ -20,6 +21,7 @@ import {
 import { requireSession, requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { contactAddressSchema, getEntityPayloadSchema } from "@/lib/validators/employee-change-requests";
+import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -191,6 +193,7 @@ const ENTITY_TYPE_LABELS: Record<string, string> = {
   military: "Цэргийн алба",
   award:    "Шагнал",
   work:     "Бүтээл",
+  children: "Хүүхдийн мэдээлэл",
 };
 
 export async function requestEntityChange(
@@ -298,6 +301,20 @@ export async function requestEntityChange(
           workType:      row.workType,
           publishedDate: row.publishedDate  ?? null,
           description:   row.description    ?? null,
+        };
+        break;
+      }
+      case "children": {
+        const [row] = await db.select().from(employeeChildren)
+          .where(and(eq(employeeChildren.id, targetId!), eq(employeeChildren.employeeId, profile.id)))
+          .limit(1);
+        if (!row) return { ok: false, error: "Хүүхдийн бичлэг олдсонгүй." };
+        oldPayload = {
+          lastName:       row.lastName,
+          firstName:      row.firstName,
+          registrationNo: row.registrationNo ?? null,
+          birthDate:      row.birthDate      ?? null,
+          gender:         row.gender         ?? null,
         };
         break;
       }
@@ -613,6 +630,42 @@ export async function approveChangeRequest(
           }).where(eq(employeeWorks.id, targetId));
         } else if (request.action === "delete" && targetId) {
           await tx.delete(employeeWorks).where(eq(employeeWorks.id, targetId));
+        }
+        break;
+      }
+
+      case "children": {
+        // If registrationNo present and valid, re-derive authoritative birthDate/gender
+        let birthDate = payload.birthDate ?? undefined;
+        let gender    = payload.gender    ?? undefined;
+        if (payload.registrationNo) {
+          const reg = parseRegisterNo(payload.registrationNo);
+          if (reg) {
+            birthDate = toDateInputValue(reg.birthDate);
+            gender    = reg.gender;
+          }
+        }
+        if (request.action === "add") {
+          await tx.insert(employeeChildren).values({
+            employeeId:     request.employeeId,
+            organizationId: request.organizationId,
+            lastName:       payload.lastName  ?? "",
+            firstName:      payload.firstName ?? "",
+            registrationNo: payload.registrationNo ?? undefined,
+            birthDate,
+            gender,
+          });
+        } else if (request.action === "update" && targetId) {
+          await tx.update(employeeChildren).set({
+            lastName:       payload.lastName  ?? "",
+            firstName:      payload.firstName ?? "",
+            registrationNo: payload.registrationNo ?? null,
+            birthDate:      birthDate ?? null,
+            gender:         gender    ?? null,
+            updatedAt:      now,
+          }).where(eq(employeeChildren.id, targetId));
+        } else if (request.action === "delete" && targetId) {
+          await tx.delete(employeeChildren).where(eq(employeeChildren.id, targetId));
         }
         break;
       }

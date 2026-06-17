@@ -71,3 +71,33 @@ export function toDateInputValue(d: Date): string {
   const dd = String(d.getDate()).padStart(2, "0");
   return `${y}-${mo}-${dd}`;
 }
+
+export interface AgeYMD { years: number; months: number; days: number; }
+
+/** Compute full years/months/days from a "YYYY-MM-DD" birth date string. */
+export function calcAgeYMD(birthDate: string | null | undefined): AgeYMD | null {
+  if (!birthDate) return null;
+  const bd = new Date(birthDate);
+  if (isNaN(bd.getTime())) return null;
+  const today = new Date();
+  let years  = today.getFullYear() - bd.getFullYear();
+  let months = today.getMonth()    - bd.getMonth();
+  let days   = today.getDate()     - bd.getDate();
+  if (days < 0) {
+    months--;
+    days += new Date(today.getFullYear(), today.getMonth(), 0).getDate();
+  }
+  if (months < 0) { years--; months += 12; }
+  return { years, months, days };
+}
+
+/** Format birth date as "X нас Y сар Z өдөр" (Mongolian). */
+export function fmtAgeYMD(birthDate: string | null | undefined): string {
+  const a = calcAgeYMD(birthDate);
+  if (!a) return "—";
+  const parts: string[] = [];
+  if (a.years  > 0) parts.push(`${a.years} нас`);
+  if (a.months > 0) parts.push(`${a.months} сар`);
+  if (a.days   > 0) parts.push(`${a.days} өдөр`);
+  return parts.length ? parts.join(" ") : "Өнөөдөр";
+}

@@ -1,0 +1,105 @@
+"use client";
+
+import { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { ChevronDown, Check } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+type Unit = { id: string; name: string };
+
+interface Props {
+  units:      Unit[];
+  orgUnitId?: string;
+}
+
+export function ChildrenFilter({ units, orgUnitId }: Props) {
+  const router = useRouter();
+  const [open,  setOpen]  = useState(false);
+  const [query, setQuery] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+
+  const selected     = units.find(u => u.id === orgUnitId);
+  const filteredUnits = units.filter(u =>
+    u.name.toLowerCase().includes(query.toLowerCase())
+  );
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+        setQuery("");
+      }
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  function select(id: string | undefined) {
+    setOpen(false);
+    setQuery("");
+    const params = new URLSearchParams();
+    if (id) params.set("orgUnitId", id);
+    router.push(`/hr/children${params.toString() ? "?" + params.toString() : ""}`);
+  }
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-4">
+      <div ref={ref} className="relative inline-block">
+        <button
+          onClick={() => setOpen(o => !o)}
+          className={cn(
+            "flex h-9 min-w-[180px] items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 text-sm transition-colors hover:border-primary/50 hover:bg-muted",
+            open && "border-primary/50 bg-muted"
+          )}
+        >
+          <span className={cn("truncate max-w-[200px]", !selected && "text-muted-foreground")}>
+            {selected?.name ?? "Бүгд нэгж"}
+          </span>
+          <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+        </button>
+
+        {open && (
+          <div className="absolute left-0 top-full z-50 mt-1 w-64 rounded-lg border border-border bg-card shadow-lg">
+            <div className="p-2 border-b border-border">
+              <input
+                autoFocus
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Нэгж хайх…"
+                className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:border-primary/50"
+              />
+            </div>
+            <div className="max-h-52 overflow-auto py-1">
+              <button
+                onClick={() => select(undefined)}
+                className={cn(
+                  "flex w-full items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted",
+                  !orgUnitId && "text-primary font-medium"
+                )}
+              >
+                <Check className={cn("h-3.5 w-3.5 shrink-0", !orgUnitId ? "opacity-100" : "opacity-0")} />
+                Бүгд нэгж
+              </button>
+              {filteredUnits.length === 0 && (
+                <p className="px-3 py-2 text-xs text-muted-foreground">Нэгж олдсонгүй</p>
+              )}
+              {filteredUnits.map(u => (
+                <button
+                  key={u.id}
+                  onClick={() => select(u.id)}
+                  className={cn(
+                    "flex w-full items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted",
+                    orgUnitId === u.id && "text-primary font-medium"
+                  )}
+                >
+                  <Check className={cn("h-3.5 w-3.5 shrink-0", orgUnitId === u.id ? "opacity-100" : "opacity-0")} />
+                  {u.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

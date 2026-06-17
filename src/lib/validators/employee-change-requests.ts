@@ -59,12 +59,21 @@ export const workPayloadSchema = z.object({
   description:   z.string().nullable().optional(),
 });
 
+export const childrenPayloadSchema = z.object({
+  lastName:       z.string().min(1, m.required),
+  firstName:      z.string().min(1, m.required),
+  registrationNo: z.string().nullable().optional(),
+  birthDate:      z.string().nullable().optional(),
+  gender:         z.string().nullable().optional(),
+});
+
 const PAYLOAD_SCHEMAS = {
   language: languagePayloadSchema,
   family:   familyPayloadSchema,
   military: militaryPayloadSchema,
   award:    awardPayloadSchema,
   work:     workPayloadSchema,
+  children: childrenPayloadSchema,
 } as const;
 
 export function getEntityPayloadSchema(entityType: string) {

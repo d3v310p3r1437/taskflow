@@ -76,3 +76,14 @@ export const workSchema = z.object({
   description:   z.string().max(2000, m.max(2000)).optional().or(z.literal("")).transform(v => v || undefined),
 });
 export type WorkFormValues = z.output<typeof workSchema>;
+
+// ── Children ──────────────────────────────────────────────────
+export const childrenSchema = z.object({
+  id:             z.string().uuid().optional(),
+  lastName:       z.string().min(1, m.required).max(100, m.max(100)),
+  firstName:      z.string().min(1, m.required).max(100, m.max(100)),
+  registrationNo: optStr(10),
+  birthDate:      optDate,
+  gender:         z.enum(["male", "female"]).optional(),
+});
+export type ChildrenFormValues = z.output<typeof childrenSchema>;

@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Users, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Users, Baby, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -14,24 +14,28 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { ConfirmDialog, StatusBadge } from "@/components/shared";
-import { upsertFamily, deleteFamily } from "@/server/actions/employee-extra";
+import { upsertFamily, deleteFamily, upsertChild, deleteChild } from "@/server/actions/employee-extra";
 import { requestEntityChange } from "@/server/actions/employee-change-requests";
 import type { PendingRequestRef } from "@/server/actions/employee-change-requests";
 import {
   FAMILY_RELATION_LABELS,
   FAMILY_RELATIONS_BY_CATEGORY,
 } from "@/db/schema/employee-extra";
-import type { EmployeeFamily } from "@/db/schema";
+import type { EmployeeFamily, EmployeeChild } from "@/db/schema";
+import { parseRegisterNo, toDateInputValue, fmtAgeYMD } from "@/lib/utils/parse-register";
 
 interface Props {
-  profileId:        string;
-  canWrite:         boolean;
-  items:            EmployeeFamily[];
-  isOwnProfile?:    boolean;
-  pendingRequests?: PendingRequestRef[];
+  profileId:          string;
+  canWrite:           boolean;
+  items:              EmployeeFamily[];
+  children:           EmployeeChild[];
+  employeeGender?:    string | null;
+  employeeFirstName?: string | null;
+  isOwnProfile?:      boolean;
+  pendingRequests?:   PendingRequestRef[];
 }
 
-type FormState = {
+type FamilyForm = {
   id?:          string;
   category:     string;
   relationType: string;
@@ -41,13 +45,23 @@ type FormState = {
   occupation:   string;
 };
 
+type ChildForm = {
+  id?:            string;
+  lastName:       string;
+  firstName:      string;
+  registrationNo: string;
+  // derived preview
+  parsedBirthDate: string | null;
+  parsedGender:    "male" | "female" | null;
+};
+
 // ── Pending badge ─────────────────────────────────────────────
 
 function PendingBadge() {
   return <StatusBadge variant="warning" label="Хүлээгдэж буй" />;
 }
 
-// ── Small badge ───────────────────────────────────────────────
+// ── Small relation badge ───────────────────────────────────────
 
 function RelBadge({ type }: { type: string }) {
   const label = FAMILY_RELATION_LABELS[type as keyof typeof FAMILY_RELATION_LABELS] ?? type;
@@ -58,7 +72,22 @@ function RelBadge({ type }: { type: string }) {
   );
 }
 
-// ── Section ───────────────────────────────────────────────────
+// ── Gender badge ──────────────────────────────────────────────
+
+function GenderBadge({ gender }: { gender: string | null | undefined }) {
+  if (!gender) return null;
+  return (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+      gender === "male"
+        ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+        : "bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400"
+    }`}>
+      {gender === "male" ? "Эрэгтэй" : "Эмэгтэй"}
+    </span>
+  );
+}
+
+// ── Family section ────────────────────────────────────────────
 
 function FamilySection({
   title, icon, items, showEdit, isOwnProfile, pendingRequests, onAdd, onEdit, onDelete,
@@ -156,23 +185,23 @@ function FamilySection({
   );
 }
 
-// ── Dialog ────────────────────────────────────────────────────
+// ── Family dialog ─────────────────────────────────────────────
 
 function FamilyDialog({
   open, initial, isOwnProfile, onClose, onSave,
 }: {
   open:          boolean;
-  initial:       FormState;
+  initial:       FamilyForm;
   isOwnProfile?: boolean;
   onClose:       () => void;
-  onSave:        (data: FormState) => Promise<void>;
+  onSave:        (data: FamilyForm) => Promise<void>;
 }) {
-  const [form, setForm] = useState<FormState>(initial);
+  const [form, setForm] = useState<FamilyForm>(initial);
   const [pending, start] = useTransition();
 
   useEffect(() => { if (open) setForm(initial); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = (k: keyof FormState, v: string) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k: keyof FamilyForm, v: string) => setForm(f => ({ ...f, [k]: v }));
 
   const relationOptions =
     FAMILY_RELATIONS_BY_CATEGORY[form.category as keyof typeof FAMILY_RELATIONS_BY_CATEGORY] ?? [];
@@ -184,10 +213,6 @@ function FamilyDialog({
   const dialogDesc    = form.category === "ger_bul"
     ? "Эхнэр, нөхөр, хүүхдийн мэдээлэл бүртгэх"
     : "Эцэг, эх, ах, эгч, авга, нагац зэрэг садан төрлийн мэдээлэл бүртгэх";
-
-  const handleSubmit = () => {
-    start(async () => { await onSave(form); });
-  };
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
@@ -264,8 +289,219 @@ function FamilyDialog({
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={pending}>Цуцлах</Button>
           <Button
-            onClick={handleSubmit}
+            onClick={() => start(async () => { await onSave(form); })}
             disabled={pending || !form.name || !form.relationType}
+          >
+            {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {isOwnProfile ? "Хүсэлт илгээх" : "Хадгалах"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ── Children section ──────────────────────────────────────────
+
+function ChildrenSection({
+  items, showEdit, isOwnProfile, pendingRequests, onAdd, onEdit, onDelete,
+}: {
+  items:           EmployeeChild[];
+  showEdit:        boolean;
+  isOwnProfile?:   boolean;
+  pendingRequests: PendingRequestRef[];
+  onAdd:    () => void;
+  onEdit:   (item: EmployeeChild) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  const hasPending = (id: string) =>
+    pendingRequests.some(r => r.entityType === "children" && r.targetId === id);
+  const hasPendingAdd = pendingRequests.some(
+    r => r.entityType === "children" && r.action === "add"
+  );
+
+  return (
+    <div className="rounded-xl border border-border bg-card">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+        <div className="flex items-center gap-2 font-medium text-foreground">
+          <Baby className="h-4 w-4 text-primary" />
+          Хүүхэд
+          <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+            {items.length}
+          </span>
+          {hasPendingAdd && <PendingBadge />}
+        </div>
+        {showEdit && (
+          <Button size="sm" variant="outline" onClick={onAdd} className="gap-1.5">
+            <Plus className="h-3.5 w-3.5" />
+            {isOwnProfile ? "Хүсэлт гаргах" : "Нэмэх"}
+          </Button>
+        )}
+      </div>
+
+      {items.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-muted-foreground text-center">Бүртгэл байхгүй</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {items.map(item => (
+            <li key={item.id} className="flex items-start justify-between gap-4 px-5 py-3.5">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-medium text-sm text-foreground">
+                    {item.lastName} {item.firstName}
+                  </span>
+                  <GenderBadge gender={item.gender} />
+                  {hasPending(item.id) && <PendingBadge />}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+                  {item.birthDate && <span>Нас: {fmtAgeYMD(item.birthDate)}</span>}
+                  {item.birthDate && <span>Төрсөн: {item.birthDate}</span>}
+                  {item.registrationNo && <span>Рег: {item.registrationNo}</span>}
+                </div>
+              </div>
+              {showEdit && (
+                <div className="flex shrink-0 gap-1">
+                  <button
+                    onClick={() => onEdit(item)}
+                    className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setDeleteId(item.id)}
+                    className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ConfirmDialog
+        open={!!deleteId}
+        onOpenChange={v => { if (!v) setDeleteId(null); }}
+        title={isOwnProfile ? "Устгах хүсэлт илгээх үү?" : "Устгах уу?"}
+        description={isOwnProfile ? "HR батласны дараа устгагдана." : "Энэ бүртгэлийг устгах уу? Буцаах боломжгүй."}
+        confirmLabel="Устгах"
+        variant="destructive"
+        onConfirm={async () => {
+          if (!deleteId) return;
+          await onDelete(deleteId);
+          setDeleteId(null);
+        }}
+      />
+    </div>
+  );
+}
+
+// ── Children dialog ───────────────────────────────────────────
+
+function ChildDialog({
+  open, initial, isOwnProfile, onClose, onSave,
+}: {
+  open:          boolean;
+  initial:       ChildForm;
+  isOwnProfile?: boolean;
+  onClose:       () => void;
+  onSave:        (data: ChildForm) => Promise<void>;
+}) {
+  const [form, setForm] = useState<ChildForm>(initial);
+  const [pending, start] = useTransition();
+
+  useEffect(() => {
+    if (open) setForm(initial);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setField = (k: keyof ChildForm, v: string) => setForm(f => ({ ...f, [k]: v }));
+
+  const handleRegChange = (val: string) => {
+    const trimmed = val.toUpperCase().slice(0, 10);
+    const parsed  = trimmed.length === 10 ? parseRegisterNo(trimmed) : null;
+    setForm(f => ({
+      ...f,
+      registrationNo:  trimmed,
+      parsedBirthDate: parsed ? toDateInputValue(parsed.birthDate) : null,
+      parsedGender:    parsed ? parsed.gender : null,
+    }));
+  };
+
+  const isEdit = !!initial.id;
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? "Хүүхдийн мэдээлэл засах" : "Хүүхэд нэмэх"}</DialogTitle>
+          <DialogDescription>
+            Регистрийн дугаар оруулахад төрсөн огноо болон хүйс автоматаар тодорхойлогдоно.
+          </DialogDescription>
+        </DialogHeader>
+
+        {isOwnProfile && (
+          <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 rounded-lg px-3 py-2">
+            Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
+          </p>
+        )}
+
+        <div className="space-y-4 py-1">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>Овог <span className="text-destructive">*</span></Label>
+              <Input
+                value={form.lastName}
+                onChange={e => setField("lastName", e.target.value)}
+                placeholder="Овог"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Нэр <span className="text-destructive">*</span></Label>
+              <Input
+                value={form.firstName}
+                onChange={e => setField("firstName", e.target.value)}
+                placeholder="Нэр"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Регистрийн дугаар</Label>
+            <Input
+              value={form.registrationNo}
+              onChange={e => handleRegChange(e.target.value)}
+              placeholder="УБ12345678"
+              maxLength={10}
+              className="font-mono uppercase"
+            />
+          </div>
+
+          {/* Auto-parsed preview */}
+          {(form.parsedBirthDate || form.parsedGender) && (
+            <div className="flex items-center gap-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
+              {form.parsedBirthDate && (
+                <span className="text-muted-foreground">
+                  Төрсөн огноо: <span className="font-medium text-foreground">{form.parsedBirthDate}</span>
+                </span>
+              )}
+              {form.parsedGender && (
+                <GenderBadge gender={form.parsedGender} />
+              )}
+            </div>
+          )}
+          {form.registrationNo.length === 10 && !form.parsedBirthDate && (
+            <p className="text-xs text-destructive">Регистрийн дугаар буруу формат байна.</p>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={pending}>Цуцлах</Button>
+          <Button
+            onClick={() => start(async () => { await onSave(form); })}
+            disabled={pending || !form.lastName || !form.firstName}
           >
             {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {isOwnProfile ? "Хүсэлт илгээх" : "Хадгалах"}
@@ -278,27 +514,40 @@ function FamilyDialog({
 
 // ── Main tab ──────────────────────────────────────────────────
 
-export function FamilyTab({ profileId, canWrite, items, isOwnProfile, pendingRequests = [] }: Props) {
+export function FamilyTab({
+  profileId, canWrite, items, children, employeeGender, employeeFirstName,
+  isOwnProfile, pendingRequests = [],
+}: Props) {
   const router = useRouter();
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<FormState>({
+
+  // Family dialog state
+  const [familyDialogOpen, setFamilyDialogOpen] = useState(false);
+  const [editingFamily, setEditingFamily] = useState<FamilyForm>({
     category: "ger_bul", relationType: "", name: "",
     birthYear: "", birthPlace: "", occupation: "",
+  });
+
+  // Children dialog state
+  const [childDialogOpen, setChildDialogOpen] = useState(false);
+  const [editingChild, setEditingChild] = useState<ChildForm>({
+    lastName: "", firstName: "", registrationNo: "",
+    parsedBirthDate: null, parsedGender: null,
   });
 
   const gerBul = items.filter(i => i.category === "ger_bul");
   const sadan  = items.filter(i => i.category === "sadan");
 
-  // canWrite = HR direct; isOwnProfile = change request mode
   const showEdit = canWrite || !!isOwnProfile;
 
-  const openAdd = (category: string) => {
-    setEditing({ category, relationType: "", name: "", birthYear: "", birthPlace: "", occupation: "" });
-    setDialogOpen(true);
+  // ── Family handlers ──────────────────────────────────────────
+
+  const openAddFamily = (category: string) => {
+    setEditingFamily({ category, relationType: "", name: "", birthYear: "", birthPlace: "", occupation: "" });
+    setFamilyDialogOpen(true);
   };
 
-  const openEdit = (item: EmployeeFamily) => {
-    setEditing({
+  const openEditFamily = (item: EmployeeFamily) => {
+    setEditingFamily({
       id:           item.id,
       category:     item.category,
       relationType: item.relationType,
@@ -307,10 +556,10 @@ export function FamilyTab({ profileId, canWrite, items, isOwnProfile, pendingReq
       birthPlace:   item.birthPlace ?? "",
       occupation:   item.occupation ?? "",
     });
-    setDialogOpen(true);
+    setFamilyDialogOpen(true);
   };
 
-  const handleSave = async (data: FormState) => {
+  const handleSaveFamily = async (data: FamilyForm) => {
     if (isOwnProfile) {
       const action = data.id ? "update" : "add";
       const payload: Record<string, string | null> = {
@@ -324,7 +573,7 @@ export function FamilyTab({ profileId, canWrite, items, isOwnProfile, pendingReq
       const result = await requestEntityChange("family", action, data.id ?? null, payload);
       if (result.ok) {
         toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ.");
-        setDialogOpen(false);
+        setFamilyDialogOpen(false);
         router.refresh();
       } else {
         toast.error(result.error);
@@ -333,7 +582,7 @@ export function FamilyTab({ profileId, canWrite, items, isOwnProfile, pendingReq
       const result = await upsertFamily(profileId, data);
       if (result.ok) {
         toast.success("Амжилттай хадгалагдлаа");
-        setDialogOpen(false);
+        setFamilyDialogOpen(false);
         router.refresh();
       } else {
         toast.error(result.error);
@@ -341,13 +590,91 @@ export function FamilyTab({ profileId, canWrite, items, isOwnProfile, pendingReq
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDeleteFamily = async (id: string) => {
     if (isOwnProfile) {
       const result = await requestEntityChange("family", "delete", id, {});
       if (result.ok) { toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ."); router.refresh(); }
       else toast.error(result.error);
     } else {
       const result = await deleteFamily(profileId, id);
+      if (result.ok) { toast.success("Устгагдлаа"); router.refresh(); }
+      else toast.error(result.error);
+    }
+  };
+
+  // ── Children handlers ────────────────────────────────────────
+
+  const defaultLastName = employeeGender === "male" ? (employeeFirstName ?? "") : "";
+
+  const openAddChild = () => {
+    setEditingChild({
+      lastName: defaultLastName, firstName: "", registrationNo: "",
+      parsedBirthDate: null, parsedGender: null,
+    });
+    setChildDialogOpen(true);
+  };
+
+  const openEditChild = (item: EmployeeChild) => {
+    const reg = item.registrationNo ?? "";
+    const parsed = reg.length === 10 ? parseRegisterNo(reg) : null;
+    setEditingChild({
+      id:             item.id,
+      lastName:       item.lastName,
+      firstName:      item.firstName,
+      registrationNo: reg,
+      parsedBirthDate: parsed ? toDateInputValue(parsed.birthDate) : (item.birthDate ?? null),
+      parsedGender:    parsed ? parsed.gender : (item.gender as "male" | "female" | null ?? null),
+    });
+    setChildDialogOpen(true);
+  };
+
+  const handleSaveChild = async (data: ChildForm) => {
+    const birthDate = data.parsedBirthDate ?? undefined;
+    const gender    = data.parsedGender    ?? undefined;
+
+    if (isOwnProfile) {
+      const action = data.id ? "update" : "add";
+      const payload: Record<string, string | null> = {
+        lastName:       data.lastName       || null,
+        firstName:      data.firstName      || null,
+        registrationNo: data.registrationNo || null,
+        birthDate:      birthDate           ?? null,
+        gender:         gender              ?? null,
+      };
+      const result = await requestEntityChange("children", action, data.id ?? null, payload);
+      if (result.ok) {
+        toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ.");
+        setChildDialogOpen(false);
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
+    } else {
+      const result = await upsertChild(profileId, {
+        id:             data.id,
+        lastName:       data.lastName,
+        firstName:      data.firstName,
+        registrationNo: data.registrationNo || undefined,
+        birthDate,
+        gender,
+      });
+      if (result.ok) {
+        toast.success("Амжилттай хадгалагдлаа");
+        setChildDialogOpen(false);
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
+    }
+  };
+
+  const handleDeleteChild = async (id: string) => {
+    if (isOwnProfile) {
+      const result = await requestEntityChange("children", "delete", id, {});
+      if (result.ok) { toast.success("Хүсэлт илгээгдлээ. HR батлахаас хойш хэрэгжинэ."); router.refresh(); }
+      else toast.error(result.error);
+    } else {
+      const result = await deleteChild(profileId, id);
       if (result.ok) { toast.success("Устгагдлаа"); router.refresh(); }
       else toast.error(result.error);
     }
@@ -362,9 +689,19 @@ export function FamilyTab({ profileId, canWrite, items, isOwnProfile, pendingReq
         showEdit={showEdit}
         isOwnProfile={isOwnProfile}
         pendingRequests={pendingRequests}
-        onAdd={() => openAdd("ger_bul")}
-        onEdit={openEdit}
-        onDelete={handleDelete}
+        onAdd={() => openAddFamily("ger_bul")}
+        onEdit={openEditFamily}
+        onDelete={handleDeleteFamily}
+      />
+
+      <ChildrenSection
+        items={children}
+        showEdit={showEdit}
+        isOwnProfile={isOwnProfile}
+        pendingRequests={pendingRequests}
+        onAdd={openAddChild}
+        onEdit={openEditChild}
+        onDelete={handleDeleteChild}
       />
 
       <FamilySection
@@ -374,17 +711,25 @@ export function FamilyTab({ profileId, canWrite, items, isOwnProfile, pendingReq
         showEdit={showEdit}
         isOwnProfile={isOwnProfile}
         pendingRequests={pendingRequests}
-        onAdd={() => openAdd("sadan")}
-        onEdit={openEdit}
-        onDelete={handleDelete}
+        onAdd={() => openAddFamily("sadan")}
+        onEdit={openEditFamily}
+        onDelete={handleDeleteFamily}
       />
 
       <FamilyDialog
-        open={dialogOpen}
-        initial={editing}
+        open={familyDialogOpen}
+        initial={editingFamily}
         isOwnProfile={isOwnProfile}
-        onClose={() => setDialogOpen(false)}
-        onSave={handleSave}
+        onClose={() => setFamilyDialogOpen(false)}
+        onSave={handleSaveFamily}
+      />
+
+      <ChildDialog
+        open={childDialogOpen}
+        initial={editingChild}
+        isOwnProfile={isOwnProfile}
+        onClose={() => setChildDialogOpen(false)}
+        onSave={handleSaveChild}
       />
     </div>
   );
