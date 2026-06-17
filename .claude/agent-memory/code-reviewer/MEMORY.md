@@ -9,3 +9,4 @@
 - [Annual leave: work_days FIXED, end_date VARIABLE](convention-leave-workdays-fixed.md) — day-count frozen at request time; end_date recalculated when holidays change; earlyTerminated rows skipped
 - [Org-unit filter via LEFT JOIN column](pattern-orgunit-filter-via-leftjoin.md) — HR org-wide queries filter orgUnitId on left-joined orgUnits.id; drops unassigned employees + fan-out risk
 - [Children registrationNo is authoritative](convention-child-registerno-rederive.md) — birthDate/gender re-derived server-side in upsertChild AND approveChangeRequest; approve skips revalidatePath
+- [Client targetIds inserted without org check](pattern-target-injection-no-validation.md) — announcement targets persisted unvalidated; notify path filters by org but insert path does not (split-brain)

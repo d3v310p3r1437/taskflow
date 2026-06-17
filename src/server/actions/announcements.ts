@@ -139,6 +139,41 @@ export async function createAnnouncement(
 
     const { title, content, audienceType, targetIds, priority, isPinned, expiresAt } = parsed.data;
 
+    // Validate targetIds belong to the session org before any writes.
+    // This prevents cross-org injection: a malicious client cannot persist
+    // another org's unit/user IDs into announcement_targets.
+    let validTargetIds: string[] = [];
+    if (audienceType === "units" && targetIds.length > 0) {
+      const rows = await db
+        .select({ id: orgUnits.id })
+        .from(orgUnits)
+        .where(
+          and(
+            sql`${orgUnits.id} = ANY(ARRAY[${sql.join(targetIds.map((id) => sql`${id}::uuid`), sql`, `)}])`,
+            eq(orgUnits.organizationId, orgId),
+          ),
+        );
+      validTargetIds = rows.map((r) => r.id);
+      if (validTargetIds.length === 0) {
+        return { ok: false, error: "Хүчинтэй нэгж сонгоогүй байна." };
+      }
+    } else if (audienceType === "users" && targetIds.length > 0) {
+      const rows = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            sql`${users.id} = ANY(ARRAY[${sql.join(targetIds.map((id) => sql`${id}::uuid`), sql`, `)}])`,
+            eq(users.organizationId, orgId),
+            eq(users.isActive, true),
+          ),
+        );
+      validTargetIds = rows.map((r) => r.id);
+      if (validTargetIds.length === 0) {
+        return { ok: false, error: "Хүчинтэй ажилтан сонгоогүй байна." };
+      }
+    }
+
     const [created] = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(announcements)
@@ -155,10 +190,10 @@ export async function createAnnouncement(
         })
         .returning({ id: announcements.id });
 
-      // Insert targets for units / users audience
-      if ((audienceType === "units" || audienceType === "users") && targetIds.length > 0) {
+      // Insert only org-validated target IDs
+      if ((audienceType === "units" || audienceType === "users") && validTargetIds.length > 0) {
         await tx.insert(announcementTargets).values(
-          targetIds.map((id) => ({
+          validTargetIds.map((id) => ({
             announcementId: row.id,
             orgUnitId:      audienceType === "units" ? id : null,
             userId:         audienceType === "users" ? id : null,
@@ -169,8 +204,8 @@ export async function createAnnouncement(
       return [row];
     });
 
-    // Notify recipients (fire-and-forget, same scope as view)
-    const recipientIds = await resolveRecipientIds(orgId, audienceType, targetIds);
+    // Notify using the same validated IDs — ensures notify scope = view scope exactly
+    const recipientIds = await resolveRecipientIds(orgId, audienceType, validTargetIds);
     const notifyLink = `/announcements/${created.id}`;
     void Promise.all(
       recipientIds.map((userId) =>
@@ -442,6 +477,17 @@ export async function getUnreadAnnouncementCount(): Promise<number> {
 export async function markAnnouncementRead(id: string): Promise<void> {
   try {
     const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+
+    // Verify the announcement belongs to the session org before writing.
+    // Prevents cross-org ID probing and read-count poisoning.
+    const [ann] = await db
+      .select({ id: announcements.id })
+      .from(announcements)
+      .where(and(eq(announcements.id, id), eq(announcements.organizationId, orgId)))
+      .limit(1);
+    if (!ann) return;
+
     await db
       .insert(announcementReads)
       .values({ announcementId: id, userId: session.user.id })

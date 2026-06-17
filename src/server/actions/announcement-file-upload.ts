@@ -33,9 +33,11 @@ export async function uploadAnnouncementFile(
 export async function deleteAnnouncementFile(url: string): Promise<ActionResult> {
   try {
     await requirePermission("announcement:manage");
-    const PREFIX = "/uploads/";
+    // Restrict to the announcements subfolder — prevents cross-org deletion
+    // of logos, avatars, or HR files even with manage permission.
+    const PREFIX = "/uploads/announcements/";
     if (!url.startsWith(PREFIX)) return { ok: false, error: "Файлын URL буруу." };
-    await storage.deleteFile(url.slice(PREFIX.length));
+    await storage.deleteFile(url.slice("/uploads/".length));
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Файл устгахад алдаа гарлаа." };
