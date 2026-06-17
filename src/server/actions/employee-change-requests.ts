@@ -18,6 +18,7 @@ import {
   rolePermissions,
   permissions,
 } from "@/db/schema";
+import { revalidatePath } from "next/cache";
 import { requireSession, requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { contactAddressSchema, getEntityPayloadSchema } from "@/lib/validators/employee-change-requests";
@@ -684,6 +685,11 @@ export async function approveChangeRequest(
       .where(eq(employeeChangeRequests.id, id));
   });
 
+  // Revalidate affected pages
+  revalidatePath("/hr/change-requests");
+  revalidatePath("/hr/children");
+  revalidatePath("/hr");
+
   // Notify the employee (fire-and-forget, outside transaction)
   const [profileRow] = await db
     .select({ userId: employeeProfiles.userId, organizationId: employeeProfiles.organizationId })
@@ -692,6 +698,8 @@ export async function approveChangeRequest(
     .limit(1);
 
   if (profileRow) {
+    revalidatePath(`/hr/${profileRow.userId}`);
+    revalidatePath("/my-profile");
     const entityLabel = ENTITY_TYPE_LABELS[request.entityType] ?? request.entityType;
     void notify({
       organizationId: profileRow.organizationId,

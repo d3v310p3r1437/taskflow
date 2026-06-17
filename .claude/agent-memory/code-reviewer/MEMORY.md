@@ -8,3 +8,4 @@
 - [Conflict-check core is org-unit scoped, no org guard](convention-conflict-check-orgunit-scope.md) — checkConflictsCore trusts orgUnitId; callers must org-validate unit/profile first
 - [Annual leave: work_days FIXED, end_date VARIABLE](convention-leave-workdays-fixed.md) — day-count frozen at request time; end_date recalculated when holidays change; earlyTerminated rows skipped
 - [Org-unit filter via LEFT JOIN column](pattern-orgunit-filter-via-leftjoin.md) — HR org-wide queries filter orgUnitId on left-joined orgUnits.id; drops unassigned employees + fan-out risk
+- [Children registrationNo is authoritative](convention-child-registerno-rederive.md) — birthDate/gender re-derived server-side in upsertChild AND approveChangeRequest; approve skips revalidatePath
