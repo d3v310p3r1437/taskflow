@@ -22,6 +22,7 @@ import {
   COMPETENCY_LABELS,
   POSITION_TYPE_LABELS,
   LEAVE_TYPE_LABELS,
+  APPOINTMENT_SUBTYPES,
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { collectDescendantUnitIds } from "./tasks";
@@ -44,8 +45,12 @@ export type HrDashboardData = {
   totalEmployees: number;
   activeEmployees: number;
   archivedEmployees: number;
-  havsranCount: number;
+  // Томилгооны subtype тус бүрийн идэвхтэй тоо (is_current=true)
+  subtypeCounts: Record<string, number>;
+  // Орлон гүйцэтгэх — covers_user_id IS NOT NULL (бүх subtype)
   coversCount: number;
+  // Хавсран + covers_user_id IS NOT NULL (хүний оронд хавсран)
+  havsranCoversCount: number;
   pendingRequests: number;
   // Event (unit+gender+date шүүгдэнэ)
   appointedInPeriod: number;
@@ -182,8 +187,9 @@ export async function getHrDashboardData(
 
   const [
     snapshotRows,
-    havsranRows,
-    turolonRows,
+    subtypeRows,
+    coversRows,
+    havsranCoversRows,
     pendingRows,
     appointedRows,
     dismissedRows,
@@ -217,9 +223,52 @@ export async function getHrDashboardData(
       .where(and(orgFilter, genderFilter, unitFilter))
       .groupBy(employeeProfiles.profileStatus),
 
-    // 2. Хавсран идэвхтэй (unit+gender filter)
+    // 2. Subtype тус бүрийн идэвхтэй тоо — DISTINCT employee-аар
+    //    Нэг хүн 2 subtype-тэй бол тус бүрийн bucket-т нэг удаа тоологдоно
     db
-      .select({ cnt: sql<number>`cast(count(*) as integer)` })
+      .select({
+        subtype: employeeAppointments.appointmentSubtype,
+        cnt: sql<number>`cast(count(distinct ${employeeAppointments.employeeId}) as integer)`,
+      })
+      .from(employeeAppointments)
+      .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
+      .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeAppointments.organizationId, orgId) : undefined,
+          eq(employeeAppointments.isCurrent, true),
+          genderFilter,
+          unitFilter
+        )
+      )
+      .groupBy(employeeAppointments.appointmentSubtype),
+
+    // 3. Орлон гүйцэтгэх — covers_user_id IS NOT NULL, subtype-аас НЕЗАВИСИМО
+    //    "Хэний оронд" гэсэн ойлголт; subtype-ийн тоотой хольж болохгүй
+    db
+      .select({
+        cnt: sql<number>`cast(count(distinct ${employeeAppointments.employeeId}) as integer)`,
+      })
+      .from(employeeAppointments)
+      .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
+      .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, primaryUnitJoin)
+      .where(
+        and(
+          orgId ? eq(employeeAppointments.organizationId, orgId) : undefined,
+          eq(employeeAppointments.isCurrent, true),
+          isNotNull(employeeAppointments.coversUserId),
+          genderFilter,
+          unitFilter
+        )
+      ),
+
+    // 3b. Хавсран + covers_user_id IS NOT NULL — хүний оронд хавсрансан тоо
+    db
+      .select({
+        cnt: sql<number>`cast(count(distinct ${employeeAppointments.employeeId}) as integer)`,
+      })
       .from(employeeAppointments)
       .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
       .innerJoin(users, eq(employeeProfiles.userId, users.id))
@@ -229,22 +278,6 @@ export async function getHrDashboardData(
           orgId ? eq(employeeAppointments.organizationId, orgId) : undefined,
           eq(employeeAppointments.isCurrent, true),
           eq(employeeAppointments.appointmentSubtype, "havsran"),
-          genderFilter,
-          unitFilter
-        )
-      ),
-
-    // 3. Орлон идэвхтэй — covers_user_id IS NOT NULL (subtype-аас үл хамаарч)
-    db
-      .select({ cnt: sql<number>`cast(count(*) as integer)` })
-      .from(employeeAppointments)
-      .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
-      .innerJoin(users, eq(employeeProfiles.userId, users.id))
-      .leftJoin(userOrgUnits, primaryUnitJoin)
-      .where(
-        and(
-          orgId ? eq(employeeAppointments.organizationId, orgId) : undefined,
-          eq(employeeAppointments.isCurrent, true),
           isNotNull(employeeAppointments.coversUserId),
           genderFilter,
           unitFilter
@@ -927,13 +960,21 @@ export async function getHrDashboardData(
     expectedEndDate: r.expectedEndDate ?? null,
   }));
 
+  // Subtype-г тоолно (DISTINCT employee тус бүрийн subtype-д)
+  const subtypeCounts: Record<string, number> = {};
+  for (const subtype of APPOINTMENT_SUBTYPES) subtypeCounts[subtype] = 0;
+  for (const row of subtypeRows) {
+    if (row.subtype) subtypeCounts[row.subtype] = row.cnt;
+  }
+
   return {
     totalEmployees,
     activeEmployees:   statusMap.get("active")   ?? 0,
     onLeaveEmployees:  statusMap.get("on_leave")  ?? 0,
     archivedEmployees: statusMap.get("archived")  ?? 0,
-    havsranCount: havsranRows[0]?.cnt  ?? 0,
-    coversCount:  turolonRows[0]?.cnt  ?? 0,
+    subtypeCounts,
+    coversCount:        coversRows[0]?.cnt       ?? 0,
+    havsranCoversCount: havsranCoversRows[0]?.cnt ?? 0,
     pendingRequests: pendingRows[0]?.cnt ?? 0,
     appointedInPeriod:  appointedRows[0]?.cnt    ?? 0,
     dismissedInPeriod:  dismissedRows[0]?.cnt    ?? 0,

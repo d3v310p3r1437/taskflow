@@ -6,13 +6,26 @@ import {
   UserMinus,
   ClipboardList,
   RotateCcw,
-  ArrowDownToLine,
   UserRound,
   CalendarOff,
   Sunset,
+  Briefcase,
+  FileText,
+  Timer,
+  ArrowLeftRight,
+  UserCog,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { HrDashboardData } from "@/server/actions/hr-dashboard";
+import {
+  APPOINTMENT_SUBTYPES,
+  APPOINTMENT_SUBTYPE_LABELS,
+} from "@/db/schema";
+
+interface BreakdownItem {
+  label: string;
+  value: number;
+}
 
 interface MetricCardProps {
   label: string;
@@ -21,12 +34,13 @@ interface MetricCardProps {
   colorClass: string;
   bgClass: string;
   sublabel?: string;
+  breakdown?: BreakdownItem[];
 }
 
-function MetricCard({ label, value, icon: Icon, colorClass, bgClass, sublabel }: MetricCardProps) {
+function MetricCard({ label, value, icon: Icon, colorClass, bgClass, sublabel, breakdown }: MetricCardProps) {
   return (
-    <div className="rounded-xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md">
-      <div className="flex items-start justify-between gap-3">
+    <div className="rounded-xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md flex flex-col">
+      <div className="flex items-start justify-between gap-3 flex-1">
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground leading-none truncate">{label}</p>
           {sublabel && (
@@ -38,14 +52,42 @@ function MetricCard({ label, value, icon: Icon, colorClass, bgClass, sublabel }:
           <Icon className={cn("h-5 w-5", colorClass)} />
         </div>
       </div>
+      {breakdown && breakdown.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-border/50 pt-2.5">
+          {breakdown.map((b) => (
+            <span key={b.label} className="text-[10px] text-muted-foreground leading-none">
+              {b.label}:{" "}
+              <span className="font-semibold text-foreground">{b.value}</span>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
+// Subtype тус бүрийн icon + өнгийн тохиргоо
+const SUBTYPE_CONFIG: Record<
+  string,
+  { icon: React.ElementType; colorClass: string; bgClass: string }
+> = {
+  undsen:         { icon: Briefcase,      colorClass: "text-blue-500",   bgClass: "bg-blue-500/10" },
+  geree:          { icon: FileText,       colorClass: "text-cyan-500",   bgClass: "bg-cyan-500/10" },
+  turshilt:       { icon: Timer,          colorClass: "text-lime-600",   bgClass: "bg-lime-500/10" },
+  havsran:        { icon: RotateCcw,      colorClass: "text-orange-500", bgClass: "bg-orange-500/10" },
+  tur_orlon:      { icon: ArrowLeftRight, colorClass: "text-purple-500", bgClass: "bg-purple-500/10" },
+  hunii_oron_tur: { icon: UserCog,        colorClass: "text-rose-500",   bgClass: "bg-rose-500/10" },
+};
+
 export function MetricCards({ data }: { data: HrDashboardData }) {
+  const havsranTotal  = data.subtypeCounts["havsran"] ?? 0;
+  const havsranCovers = data.havsranCoversCount;
+  const havsranVacant = Math.max(0, havsranTotal - havsranCovers);
+
   const cards: MetricCardProps[] = [
     {
       label: "Нийт ажилтан",
+      sublabel: "Давхардаагүй",
       value: data.totalEmployees,
       icon: Users,
       colorClass: "text-blue-500",
@@ -80,19 +122,30 @@ export function MetricCards({ data }: { data: HrDashboardData }) {
       colorClass: "text-violet-500",
       bgClass: "bg-violet-500/10",
     },
+    // Subtype картууд — хавсранаас бусад нь тусдаа
+    ...APPOINTMENT_SUBTYPES.filter((s) => s !== "havsran").map((subtype) => {
+      const cfg = SUBTYPE_CONFIG[subtype] ?? {
+        icon: UserRound,
+        colorClass: "text-gray-500",
+        bgClass: "bg-gray-500/10",
+      };
+      return {
+        label: APPOINTMENT_SUBTYPE_LABELS[subtype],
+        value: data.subtypeCounts[subtype] ?? 0,
+        ...cfg,
+      };
+    }),
+    // Хавсран гүйцэтгэх — хүний оронд vs сул орон тоонд задаргаатайгаар
     {
-      label: "Хавсран идэвхтэй",
-      value: data.havsranCount,
+      label: APPOINTMENT_SUBTYPE_LABELS["havsran"],
+      value: havsranTotal,
       icon: RotateCcw,
       colorClass: "text-orange-500",
       bgClass: "bg-orange-500/10",
-    },
-    {
-      label: "Орлон гүйцэтгэгч",
-      value: data.coversCount,
-      icon: ArrowDownToLine,
-      colorClass: "text-purple-500",
-      bgClass: "bg-purple-500/10",
+      breakdown: [
+        { label: "Хүний оронд", value: havsranCovers },
+        { label: "Сул орон тоонд", value: havsranVacant },
+      ],
     },
     {
       label: "Хүлээгдэж буй хүсэлт",

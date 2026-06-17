@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, max, not, inArray, isNull, or } from "drizzle-orm";
+import { eq, and, max, not, inArray, isNull, isNotNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -1066,6 +1066,16 @@ export async function getOnLeaveCandidates(
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
 
+  // Аль хэдийн хэн нэгэн орлож байгаа ажилтны profileId-уудыг sub-query-аар авна
+  const alreadyCoveredSubquery = db
+    .select({ coveredId: employeeAppointments.coversUserId })
+    .from(employeeAppointments)
+    .where(and(
+      eq(employeeAppointments.organizationId, profile.orgId),
+      eq(employeeAppointments.isCurrent, true),
+      isNotNull(employeeAppointments.coversUserId),
+    ));
+
   return db
     .select({
       profileId: employeeProfiles.id,
@@ -1086,6 +1096,8 @@ export async function getOnLeaveCandidates(
     .where(and(
       eq(employeeProfiles.organizationId, profile.orgId),
       eq(employeeProfiles.profileStatus, "on_leave"),
+      // Аль хэдийн орлогч томилгоотой ажилтныг харуулахгүй
+      not(inArray(employeeProfiles.id, alreadyCoveredSubquery)),
     ));
 }
 
