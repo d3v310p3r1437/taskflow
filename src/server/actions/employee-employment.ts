@@ -748,8 +748,8 @@ export async function startLeave(
         .limit(1);
 
       if (!profileRow) { validationError = "Ажилтны профайл олдсонгүй."; return; }
-      if (profileRow.profileStatus === "archive") { validationError = "Архивласан ажилтанд чөлөо олгох боломжгүй."; return; }
-      if (profileRow.profileStatus === "on_leave") { validationError = "Ажилтан аль хэдийн чөлөотэй байна."; return; }
+      if (profileRow.profileStatus === "archive") { validationError = "Архивласан ажилтанд чөлөө олгох боломжгүй."; return; }
+      if (profileRow.profileStatus === "on_leave") { validationError = "Ажилтан аль хэдийн чөлөөтэй байна."; return; }
 
       const [apt] = await tx
         .select({ id: employeeAppointments.id })
@@ -786,7 +786,7 @@ export async function startLeave(
     if (validationError) return { ok: false, error: validationError };
 
     revalidatePath(`/hr/${profile.userId}`);
-    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Чөлөо баталгаажлаа", body: (actor: string) => `[${actor}] таны чөлөог баталгаажуулсан байна.`, link: `/hr/${profile.userId}` });
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Чөлөө баталгаажлаа", body: (actor: string) => `[${actor}] таны чөлөөг баталгаажуулсан байна.`, link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
@@ -876,7 +876,7 @@ export async function returnFromLeave(
         ))
         .limit(1);
 
-      if (!leave) { leaveValidationError = "Идэвхтэй чөлөооний бүртгэл олдсонгүй."; return; }
+      if (!leave) { leaveValidationError = "Идэвхтэй чөлөөний бүртгэл олдсонгүй."; return; }
 
       await tx
         .update(employeeLeaves)
@@ -948,7 +948,7 @@ export async function returnFromLeave(
     if (leaveValidationError) return { ok: false, error: leaveValidationError };
 
     revalidatePath(`/hr/${profile.userId}`);
-    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Ажилдаа эргэн оролоо", body: (actor: string) => `[${actor}] таны чөлөог дуусгавар болгон ажилдаа эргэн орсноор бүртгэлд тэмдэглэлээ.`, link: `/hr/${profile.userId}` });
+    if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Ажилдаа эргэн оролоо", body: (actor: string) => `[${actor}] таны чөлөөг дуусгавар болгон ажилдаа эргэн орсноор бүртгэлд тэмдэглэлээ.`, link: `/hr/${profile.userId}` });
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };

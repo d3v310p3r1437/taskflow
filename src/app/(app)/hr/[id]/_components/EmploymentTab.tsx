@@ -925,7 +925,7 @@ function TerminateDialog({
 }
 
 // ─────────────────────────────────────────────────────────────
-// Start Leave Dialog (Түр чөлөо — 5 төрөл)
+// Start Leave Dialog (Түр чөлөө — 5 төрөл)
 // ─────────────────────────────────────────────────────────────
 
 function StartLeaveDialog({
@@ -989,7 +989,7 @@ function StartLeaveDialog({
           </p>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Чөлөо эхлэх огноо <span className="text-destructive">*</span></Label>
+              <Label>Чөлөө эхлэх огноо <span className="text-destructive">*</span></Label>
               <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
               {errors.startDate && <p className="text-xs text-destructive">{errors.startDate}</p>}
             </div>
@@ -1441,12 +1441,12 @@ function ActionChooserDialog({
             </div>
           )}
 
-          {/* ТҮР ЧӨЛӨО */}
+          {/* ТҮР ЧӨЛӨӨ */}
           {!isOnLeave && (
             <div className="space-y-1">
               <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-600">
                 <Timer className="h-3 w-3" />
-                Түр чөлөо
+                Түр чөлөө
               </p>
               {LEAVE_TYPES.map(l => (
                 <button
@@ -1493,7 +1493,7 @@ function ActionChooserDialog({
                 className="w-full rounded-lg border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-950/30 p-2.5 text-left transition-colors hover:bg-green-100 dark:hover:bg-green-900/30"
               >
                 <p className="text-sm font-medium text-foreground">Чөлөөнөөс эргэн орох</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">Чөлөог дуусгавар болгож, идэвхтэй болгоно</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Чөлөөг дуусгавар болгож, идэвхтэй болгоно</p>
               </button>
             </div>
           )}

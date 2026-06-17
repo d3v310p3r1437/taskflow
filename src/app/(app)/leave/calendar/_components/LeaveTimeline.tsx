@@ -163,7 +163,7 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
                   const endsAfter     = isoToDate(covering.endDate) > new Date(year, month, 0);
                   const label         = isAnnual
                     ? "Ээлжийн амралт"
-                    : (LEAVE_TYPE_LABELS[covering.leaveType as keyof typeof LEAVE_TYPE_LABELS] ?? covering.leaveType ?? "Чөлөо");
+                    : (LEAVE_TYPE_LABELS[covering.leaveType as keyof typeof LEAVE_TYPE_LABELS] ?? covering.leaveType ?? "Чөлөө");
                   const fullTitle     = [
                     label,
                     startedBefore ? "← өмнөх сараас үргэлжилж байна" : null,
@@ -212,7 +212,7 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-3 w-5 rounded-sm bg-amber-500/30 inline-block" />
-          Чөлөо / тусгай амралт
+          Чөлөө / тусгай амралт
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-amber-500 inline-block" />

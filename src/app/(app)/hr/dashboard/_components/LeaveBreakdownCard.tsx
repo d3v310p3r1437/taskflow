@@ -1,17 +1,34 @@
 import { CalendarOff } from "lucide-react";
 import Link from "next/link";
 import { LEAVE_TYPE_LABELS } from "@/db/schema";
+import { StatusBadge, type StatusVariant } from "@/components/shared/StatusBadge";
 import type { HrDashboardData } from "@/server/actions/hr-dashboard";
 
-const LEAVE_COLORS: Record<string, { pill: string; dot: string }> = {
-  maternity:   { pill: "bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300",   dot: "bg-pink-500" },
-  childcare:   { pill: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300", dot: "bg-purple-500" },
-  unpaid_long: { pill: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300", dot: "bg-orange-500" },
-  training:    { pill: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",   dot: "bg-blue-500" },
-  medical:     { pill: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300",       dot: "bg-red-500" },
+const LEAVE_VARIANT: Record<string, StatusVariant> = {
+  maternity:   "pink",
+  childcare:   "purple",
+  unpaid_long: "warning",
+  training:    "info",
+  medical:     "danger",
 };
 
-const DEFAULT_COLOR = { pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground" };
+// Summary pill colors — must match StatusBadge palette exactly
+const LEAVE_PILL: Record<string, string> = {
+  maternity:   "bg-pink-100   text-pink-800   dark:bg-pink-900/50   dark:text-pink-300",
+  childcare:   "bg-violet-100 text-violet-600 dark:bg-violet-900/50 dark:text-violet-300",
+  unpaid_long: "bg-amber-100  text-amber-800  dark:bg-amber-900/50  dark:text-amber-300",
+  training:    "bg-sky-100    text-sky-700    dark:bg-sky-900/50    dark:text-sky-300",
+  medical:     "bg-red-100    text-red-700    dark:bg-red-900/50    dark:text-red-300",
+};
+const LEAVE_DOT: Record<string, string> = {
+  maternity:   "bg-pink-600",
+  childcare:   "bg-violet-500",
+  unpaid_long: "bg-amber-500",
+  training:    "bg-sky-500",
+  medical:     "bg-red-500",
+};
+const DEFAULT_PILL = "bg-muted text-muted-foreground";
+const DEFAULT_DOT  = "bg-muted-foreground";
 
 function formatDate(d: string | null) {
   if (!d) return "—";
@@ -41,19 +58,16 @@ export function LeaveBreakdownCard({ leaveByType, activeLeaveList }: Props) {
         {/* ── Чөлөөний төрлийн задаргаа ── */}
         {leaveByType.length > 0 ? (
           <div className="flex flex-wrap gap-2">
-            {leaveByType.map((item) => {
-              const color = LEAVE_COLORS[item.leaveType] ?? DEFAULT_COLOR;
-              return (
-                <span
-                  key={item.leaveType}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${color.pill}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${color.dot}`} />
-                  {item.label}
-                  <span className="font-bold">{item.count}</span>
-                </span>
-              );
-            })}
+            {leaveByType.map((item) => (
+              <span
+                key={item.leaveType}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${LEAVE_PILL[item.leaveType] ?? DEFAULT_PILL}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${LEAVE_DOT[item.leaveType] ?? DEFAULT_DOT}`} />
+                {item.label}
+                <span className="font-bold">{item.count}</span>
+              </span>
+            ))}
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">Одоогоор чөлөөтэй ажилтан байхгүй байна.</p>
@@ -74,7 +88,6 @@ export function LeaveBreakdownCard({ leaveByType, activeLeaveList }: Props) {
               </thead>
               <tbody className="divide-y divide-border">
                 {activeLeaveList.map((row) => {
-                  const color = LEAVE_COLORS[row.leaveType] ?? DEFAULT_COLOR;
                   const label = LEAVE_TYPE_LABELS[row.leaveType as keyof typeof LEAVE_TYPE_LABELS] ?? row.leaveType;
                   return (
                     <tr key={row.userId} className="hover:bg-muted/40 transition-colors">
@@ -88,10 +101,11 @@ export function LeaveBreakdownCard({ leaveByType, activeLeaveList }: Props) {
                       </td>
                       <td className="py-2.5 pr-4 text-muted-foreground">{row.unitName ?? "—"}</td>
                       <td className="py-2.5 pr-4">
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${color.pill}`}>
-                          <span className={`h-1.5 w-1.5 rounded-full ${color.dot}`} />
-                          {label}
-                        </span>
+                        <StatusBadge
+                          variant={LEAVE_VARIANT[row.leaveType] ?? "neutral"}
+                          label={label}
+                          dot
+                        />
                       </td>
                       <td className="py-2.5 pr-4 text-muted-foreground tabular-nums">{formatDate(row.startDate)}</td>
                       <td className="py-2.5 text-muted-foreground tabular-nums">{formatDate(row.expectedEndDate)}</td>

@@ -76,7 +76,7 @@ export type TerminateInput = z.output<typeof terminateSchema>;
 export const dismissSchema = terminateSchema;
 export type DismissInput = TerminateInput;
 
-// ── Start Leave (Түр чөлөо эхлэх) ────────────────────────────
+// ── Start Leave (Түр чөлөө эхлэх) ────────────────────────────
 export const startLeaveSchema = z.object({
   appointmentId:   z.string().uuid(),
   leaveType:       z.enum(LEAVE_TYPES, { message: m.required }),

@@ -10,7 +10,7 @@
 
 import { cn } from "@/lib/utils";
 
-export type StatusVariant = "success" | "warning" | "danger" | "info" | "neutral" | "purple";
+export type StatusVariant = "success" | "warning" | "danger" | "info" | "neutral" | "purple" | "pink";
 
 interface StatusBadgeProps {
   variant: StatusVariant;
@@ -26,7 +26,8 @@ const variantStyles: Record<StatusVariant, string> = {
   warning: "bg-amber-100  text-amber-800  dark:bg-amber-900/50  dark:text-amber-300",
   danger:  "bg-red-100    text-red-700    dark:bg-red-900/50    dark:text-red-300",
   info:    "bg-sky-100    text-sky-700    dark:bg-sky-900/50    dark:text-sky-300",
-  purple:  "bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-300",
+  purple:  "bg-violet-100 text-violet-600 dark:bg-violet-900/50 dark:text-violet-300",
+  pink:    "bg-pink-100   text-pink-800   dark:bg-pink-900/50   dark:text-pink-300",
   neutral: "bg-muted text-muted-foreground",
 };
 
@@ -36,6 +37,7 @@ const dotStyles: Record<StatusVariant, string> = {
   danger:  "bg-red-500",
   info:    "bg-sky-500",
   purple:  "bg-violet-500",
+  pink:    "bg-pink-600",
   neutral: "bg-muted-foreground",
 };
 

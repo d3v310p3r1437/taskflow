@@ -98,19 +98,19 @@ export const TERMINATION_TYPE_LABELS: Record<TerminationType, string> = {
 
 // ── Leave type constants (чөлөөний төрөл) ────────────────────
 export const LEAVE_TYPES = [
-  "unpaid_long", // Урт хугацааны чөлөо (цалингүй)
+  "unpaid_long", // Урт хугацааны чөлөө (цалингүй)
   "maternity",   // Жирэмсний/амаржсаны амралт
-  "childcare",   // Хүүхэд асрах чөлөо
-  "training",    // Сургалт/мэргэшүүлэх чөлөо
-  "medical",     // Эмчилгээний урт чөлөо
+  "childcare",   // Хүүхэд асрах чөлөө
+  "training",    // Сургалт/мэргэшүүлэх чөлөө
+  "medical",     // Эмчилгээний урт чөлөө
 ] as const;
 export type LeaveType = (typeof LEAVE_TYPES)[number];
 export const LEAVE_TYPE_LABELS: Record<LeaveType, string> = {
-  unpaid_long: "Урт хугацааны чөлөо (цалингүй)",
+  unpaid_long: "Урт хугацааны чөлөө (цалингүй)",
   maternity:   "Жирэмсний/амаржсаны амралт",
-  childcare:   "Хүүхэд асрах чөлөо",
-  training:    "Сургалт/мэргэшүүлэх чөлөо",
-  medical:     "Эмчилгээний урт чөлөо",
+  childcare:   "Хүүхэд асрах чөлөө",
+  training:    "Сургалт/мэргэшүүлэх чөлөө",
+  medical:     "Эмчилгээний урт чөлөө",
 };
 
 // ── employment_history ────────────────────────────────────────

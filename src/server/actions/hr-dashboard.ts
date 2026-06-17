@@ -622,7 +622,7 @@ export async function getHrDashboardData(
       ))
       .groupBy(orgUnits.id, orgUnits.name),
 
-    // 20. Чөлөөний төрлийн задаргаа (идэвхтэй чөлөо, unit+gender шүүгдэнэ)
+    // 20. Чөлөөний төрлийн задаргаа (идэвхтэй чөлөө, unit+gender шүүгдэнэ)
     db
       .select({
         leaveType: employeeLeaves.leaveType,

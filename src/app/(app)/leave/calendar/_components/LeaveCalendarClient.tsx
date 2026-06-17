@@ -123,7 +123,7 @@ export function LeaveCalendarClient({ initialEntries, initialOrgHolidays, initia
             checked={showLifecycle}
             onChange={setShowLifecycle}
             color={showLifecycle ? "bg-amber-500/80" : ""}
-            label="Чөлөо, тусгай амралт"
+            label="Чөлөө, тусгай амралт"
           />
         </div>
 
