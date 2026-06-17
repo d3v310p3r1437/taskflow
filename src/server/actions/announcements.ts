@@ -15,10 +15,12 @@ import {
   requirePermission,
   requireSession,
   getSessionOrgId,
+  getMyPermissions,
+  AuthError,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { storage } from "@/lib/storage";
-import { announcementSchema } from "@/lib/validators/announcements";
+import { announcementSchema, updateAnnouncementSchema } from "@/lib/validators/announcements";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -31,6 +33,7 @@ export type AnnouncementRow = {
   audienceType:  string;
   priority:      string;
   isPinned:      boolean;
+  isArchived:    boolean;
   expiresAt:     Date | null;
   attachmentUrl: string | null;
   createdAt:     Date;
@@ -43,12 +46,38 @@ export type AnnouncementDetail = AnnouncementRow & {
   targetIds: string[];
 };
 
+export type ReadStatusUser = {
+  userId: string;
+  name:   string;
+  readAt?: Date;
+};
+
+export type AnnouncementReadStatus = {
+  totalRecipients: number;
+  readCount:       number;
+  readPct:         number;
+  readList:        ReadStatusUser[];
+  unreadList:      ReadStatusUser[];
+};
+
+export type ManagedAnnouncementRow = {
+  id:           string;
+  title:        string;
+  priority:     string;
+  isPinned:     boolean;
+  audienceType: string;
+  createdAt:    Date;
+  expiresAt:    Date | null;
+  authorId:     string;
+  authorName:   string;
+  readCount:    number;
+};
+
 // ── Helpers ───────────────────────────────────────────────────
 
 /**
  * Returns recipient user IDs for a given audience scope.
- * This logic is identical to the view scope in getMyAnnouncements —
- * ensuring notify recipients = people who can see the announcement.
+ * Used by both createAnnouncement (notify) and getAnnouncementReadStatus (total recipients).
  */
 async function resolveRecipientIds(
   orgId: string,
@@ -64,7 +93,6 @@ async function resolveRecipientIds(
   }
 
   if (audienceType === "units" && targetIds.length > 0) {
-    // All users in those units — no is_primary filter (matches view scope)
     const rows = await db
       .selectDistinct({ id: userOrgUnits.userId })
       .from(userOrgUnits)
@@ -80,7 +108,6 @@ async function resolveRecipientIds(
   }
 
   if (audienceType === "users" && targetIds.length > 0) {
-    // Validate they belong to the org and are active
     const rows = await db
       .select({ id: users.id })
       .from(users)
@@ -97,6 +124,12 @@ async function resolveRecipientIds(
   return [];
 }
 
+/** Checks that session userId is author or has announcement:manage. Throws FORBIDDEN if not. */
+async function requireAuthorOrManage(authorId: string, userId: string): Promise<void> {
+  if (authorId === userId) return;
+  await requirePermission("announcement:manage");
+}
+
 // ── Create ────────────────────────────────────────────────────
 
 export async function createAnnouncement(
@@ -106,7 +139,6 @@ export async function createAnnouncement(
     const session = await requirePermission("announcement:manage");
     const orgId = await getSessionOrgId();
 
-    // Handle optional file upload first (outside transaction)
     let attachmentUrl: string | null = null;
     const file = formData.get("attachmentFile") as File | null;
     if (file && file.size > 0) {
@@ -139,9 +171,6 @@ export async function createAnnouncement(
 
     const { title, content, audienceType, targetIds, priority, isPinned, expiresAt } = parsed.data;
 
-    // Validate targetIds belong to the session org before any writes.
-    // This prevents cross-org injection: a malicious client cannot persist
-    // another org's unit/user IDs into announcement_targets.
     let validTargetIds: string[] = [];
     if (audienceType === "units" && targetIds.length > 0) {
       const rows = await db
@@ -190,7 +219,6 @@ export async function createAnnouncement(
         })
         .returning({ id: announcements.id });
 
-      // Insert only org-validated target IDs
       if ((audienceType === "units" || audienceType === "users") && validTargetIds.length > 0) {
         await tx.insert(announcementTargets).values(
           validTargetIds.map((id) => ({
@@ -204,7 +232,6 @@ export async function createAnnouncement(
       return [row];
     });
 
-    // Notify using the same validated IDs — ensures notify scope = view scope exactly
     const recipientIds = await resolveRecipientIds(orgId, audienceType, validTargetIds);
     const notifyLink = `/announcements/${created.id}`;
     void Promise.all(
@@ -228,9 +255,9 @@ export async function createAnnouncement(
   }
 }
 
-// ── Read ──────────────────────────────────────────────────────
+// ── Read (user-facing) ────────────────────────────────────────
 
-/** Returns announcements visible to the current user in their org. */
+/** Returns announcements visible to the current user in their org (non-archived). */
 export async function getMyAnnouncements(): Promise<AnnouncementRow[]> {
   const session = await requireSession();
   const userId  = session.user.id;
@@ -238,7 +265,6 @@ export async function getMyAnnouncements(): Promise<AnnouncementRow[]> {
 
   const now = new Date();
 
-  // Subquery: is this announcement read by the current user?
   const readSubquery = db
     .select({ one: sql<number>`1` })
     .from(announcementReads)
@@ -249,7 +275,6 @@ export async function getMyAnnouncements(): Promise<AnnouncementRow[]> {
       ),
     );
 
-  // Subquery: units audience — user is in any of the target units (no is_primary filter)
   const unitsSubquery = db
     .select({ one: sql<number>`1` })
     .from(announcementTargets)
@@ -261,7 +286,6 @@ export async function getMyAnnouncements(): Promise<AnnouncementRow[]> {
       ),
     );
 
-  // Subquery: users audience — user is explicitly targeted
   const usersSubquery = db
     .select({ one: sql<number>`1` })
     .from(announcementTargets)
@@ -282,6 +306,7 @@ export async function getMyAnnouncements(): Promise<AnnouncementRow[]> {
       audienceType:  announcements.audienceType,
       priority:      announcements.priority,
       isPinned:      announcements.isPinned,
+      isArchived:    announcements.isArchived,
       expiresAt:     announcements.expiresAt,
       attachmentUrl: announcements.attachmentUrl,
       createdAt:     announcements.createdAt,
@@ -294,6 +319,7 @@ export async function getMyAnnouncements(): Promise<AnnouncementRow[]> {
     .where(
       and(
         eq(announcements.organizationId, orgId),
+        eq(announcements.isArchived, false),
         or(
           isNull(announcements.expiresAt),
           gt(announcements.expiresAt, now),
@@ -320,6 +346,9 @@ export async function getAnnouncementById(id: string): Promise<AnnouncementDetai
   const session = await requireSession();
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
+
+  const perms      = await getMyPermissions();
+  const canManage  = perms.includes("*") || perms.includes("announcement:manage");
 
   const now = new Date();
 
@@ -364,6 +393,7 @@ export async function getAnnouncementById(id: string): Promise<AnnouncementDetai
       audienceType:  announcements.audienceType,
       priority:      announcements.priority,
       isPinned:      announcements.isPinned,
+      isArchived:    announcements.isArchived,
       expiresAt:     announcements.expiresAt,
       attachmentUrl: announcements.attachmentUrl,
       createdAt:     announcements.createdAt,
@@ -377,30 +407,23 @@ export async function getAnnouncementById(id: string): Promise<AnnouncementDetai
       and(
         eq(announcements.id, id),
         eq(announcements.organizationId, orgId),
-        or(
-          isNull(announcements.expiresAt),
-          gt(announcements.expiresAt, now),
-        ),
-        or(
-          eq(announcements.audienceType, "all"),
-          // Author can always see their own announcement
-          eq(announcements.authorId, userId),
-          and(
-            eq(announcements.audienceType, "units"),
-            exists(unitsSubquery),
+        eq(announcements.isArchived, false),
+        // Managers bypass audience + expiry filters; regular users need both
+        ...(canManage ? [] : [
+          or(isNull(announcements.expiresAt), gt(announcements.expiresAt, now)),
+          or(
+            eq(announcements.audienceType, "all"),
+            eq(announcements.authorId, userId),
+            and(eq(announcements.audienceType, "units"), exists(unitsSubquery)),
+            and(eq(announcements.audienceType, "users"), exists(usersSubquery)),
           ),
-          and(
-            eq(announcements.audienceType, "users"),
-            exists(usersSubquery),
-          ),
-        ),
+        ]),
       ),
     )
     .limit(1);
 
   if (!row) return null;
 
-  // Fetch target IDs for display
   const targets = await db
     .select({
       orgUnitId: announcementTargets.orgUnitId,
@@ -414,7 +437,7 @@ export async function getAnnouncementById(id: string): Promise<AnnouncementDetai
   return { ...(row as AnnouncementRow), targetIds };
 }
 
-/** Returns count of unread announcements visible to the current user. */
+/** Returns count of unread visible non-archived announcements for the current user. */
 export async function getUnreadAnnouncementCount(): Promise<number> {
   const session = await requireSession();
   const userId  = session.user.id;
@@ -459,6 +482,7 @@ export async function getUnreadAnnouncementCount(): Promise<number> {
     .where(
       and(
         eq(announcements.organizationId, orgId),
+        eq(announcements.isArchived, false),
         or(isNull(announcements.expiresAt), gt(announcements.expiresAt, now)),
         or(
           eq(announcements.audienceType, "all"),
@@ -479,8 +503,6 @@ export async function markAnnouncementRead(id: string): Promise<void> {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
-    // Verify the announcement belongs to the session org before writing.
-    // Prevents cross-org ID probing and read-count poisoning.
     const [ann] = await db
       .select({ id: announcements.id })
       .from(announcements)
@@ -496,6 +518,318 @@ export async function markAnnouncementRead(id: string): Promise<void> {
     revalidatePath(`/announcements/${id}`);
   } catch {
     // silently ignore — reading should never fail the UX
+  }
+}
+
+// ── Read status (for author / managers) ───────────────────────
+
+export async function getAnnouncementReadStatus(
+  announcementId: string,
+): Promise<AnnouncementReadStatus | null> {
+  try {
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    const [ann] = await db
+      .select({
+        authorId:     announcements.authorId,
+        audienceType: announcements.audienceType,
+      })
+      .from(announcements)
+      .where(and(eq(announcements.id, announcementId), eq(announcements.organizationId, orgId)))
+      .limit(1);
+    if (!ann) return null;
+
+    await requireAuthorOrManage(ann.authorId, userId);
+
+    // Resolve current target IDs
+    const targetRows = await db
+      .select({ orgUnitId: announcementTargets.orgUnitId, targetUserId: announcementTargets.userId })
+      .from(announcementTargets)
+      .where(eq(announcementTargets.announcementId, announcementId));
+    const targetIds = targetRows
+      .map((t) => t.orgUnitId ?? t.targetUserId)
+      .filter(Boolean) as string[];
+
+    const recipientIds = await resolveRecipientIds(orgId, ann.audienceType, targetIds);
+    const totalRecipients = recipientIds.length;
+
+    if (totalRecipients === 0) {
+      return { totalRecipients: 0, readCount: 0, readPct: 0, readList: [], unreadList: [] };
+    }
+
+    // All reads for this announcement
+    const readRows = await db
+      .select({ userId: announcementReads.userId, readAt: announcementReads.readAt })
+      .from(announcementReads)
+      .where(eq(announcementReads.announcementId, announcementId));
+    const readMap = new Map(readRows.map((r) => [r.userId, r.readAt]));
+
+    // Names for all recipients
+    const recipientUsers = await db
+      .select({
+        id:   users.id,
+        name: sql<string>`${users.lastName} || '.' || ${users.firstName}`,
+      })
+      .from(users)
+      .where(
+        sql`${users.id} = ANY(ARRAY[${sql.join(recipientIds.map((id) => sql`${id}::uuid`), sql`, `)}])`,
+      );
+
+    const readList: ReadStatusUser[]   = [];
+    const unreadList: ReadStatusUser[] = [];
+
+    for (const u of recipientUsers) {
+      if (readMap.has(u.id)) {
+        readList.push({ userId: u.id, name: u.name, readAt: readMap.get(u.id) });
+      } else {
+        unreadList.push({ userId: u.id, name: u.name });
+      }
+    }
+
+    readList.sort((a, b) => (b.readAt?.getTime() ?? 0) - (a.readAt?.getTime() ?? 0));
+    unreadList.sort((a, b) => a.name.localeCompare(b.name));
+
+    const readCount = readList.length;
+    const readPct   = Math.round((readCount / totalRecipients) * 100);
+
+    return { totalRecipients, readCount, readPct, readList, unreadList };
+  } catch (err) {
+    if (err instanceof AuthError) throw err;
+    return null;
+  }
+}
+
+// ── Manage list ───────────────────────────────────────────────
+
+export async function listManagedAnnouncements(): Promise<ManagedAnnouncementRow[]> {
+  await requirePermission("announcement:manage");
+  const orgId = await getSessionOrgId();
+
+  const authorName = sql<string>`${users.lastName} || '.' || ${users.firstName}`;
+
+  const rows = await db
+    .select({
+      id:           announcements.id,
+      title:        announcements.title,
+      priority:     announcements.priority,
+      isPinned:     announcements.isPinned,
+      audienceType: announcements.audienceType,
+      createdAt:    announcements.createdAt,
+      expiresAt:    announcements.expiresAt,
+      authorId:     announcements.authorId,
+      authorName,
+      readCount:    sql<number>`(SELECT COUNT(*)::int FROM announcement_reads ar WHERE ar.announcement_id = ${announcements.id})`,
+    })
+    .from(announcements)
+    .innerJoin(users, eq(users.id, announcements.authorId))
+    .where(
+      and(
+        eq(announcements.organizationId, orgId),
+        eq(announcements.isArchived, false),
+      ),
+    )
+    .orderBy(desc(announcements.isPinned), desc(announcements.createdAt));
+
+  return rows as ManagedAnnouncementRow[];
+}
+
+// ── Update ────────────────────────────────────────────────────
+
+export async function updateAnnouncement(
+  id: string,
+  formData: FormData,
+): Promise<ActionResult<void>> {
+  try {
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    const [ann] = await db
+      .select({ authorId: announcements.authorId })
+      .from(announcements)
+      .where(
+        and(
+          eq(announcements.id, id),
+          eq(announcements.organizationId, orgId),
+          eq(announcements.isArchived, false),
+        ),
+      )
+      .limit(1);
+    if (!ann) return { ok: false, error: "Зарлал олдсонгүй." };
+
+    await requireAuthorOrManage(ann.authorId, userId);
+
+    const raw = {
+      title:         formData.get("title") as string,
+      content:       formData.get("content") as string,
+      audienceType:  formData.get("audienceType") as string,
+      targetIds:     JSON.parse((formData.get("targetIds") as string) || "[]") as string[],
+      priority:      (formData.get("priority") as string) || "normal",
+      isPinned:      formData.get("isPinned") === "true",
+      expiresAt:     (formData.get("expiresAt") as string) || null,
+      attachmentUrl: (formData.get("attachmentUrl") as string) || null,
+    };
+
+    const parsed = updateAnnouncementSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.",
+        fieldErrors: zodFieldErrors(parsed.error.issues),
+      };
+    }
+
+    const { title, content, audienceType, targetIds, priority, isPinned, expiresAt, attachmentUrl } =
+      parsed.data;
+
+    let validTargetIds: string[] = [];
+    if (audienceType === "units" && targetIds.length > 0) {
+      const rows = await db
+        .select({ id: orgUnits.id })
+        .from(orgUnits)
+        .where(
+          and(
+            sql`${orgUnits.id} = ANY(ARRAY[${sql.join(targetIds.map((id) => sql`${id}::uuid`), sql`, `)}])`,
+            eq(orgUnits.organizationId, orgId),
+          ),
+        );
+      validTargetIds = rows.map((r) => r.id);
+      if (validTargetIds.length === 0) {
+        return { ok: false, error: "Хүчинтэй нэгж сонгоогүй байна." };
+      }
+    } else if (audienceType === "users" && targetIds.length > 0) {
+      const rows = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            sql`${users.id} = ANY(ARRAY[${sql.join(targetIds.map((id) => sql`${id}::uuid`), sql`, `)}])`,
+            eq(users.organizationId, orgId),
+            eq(users.isActive, true),
+          ),
+        );
+      validTargetIds = rows.map((r) => r.id);
+      if (validTargetIds.length === 0) {
+        return { ok: false, error: "Хүчинтэй ажилтан сонгоогүй байна." };
+      }
+    }
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(announcements)
+        .set({
+          title,
+          content,
+          audienceType,
+          priority,
+          isPinned,
+          expiresAt:     expiresAt ? new Date(expiresAt) : null,
+          attachmentUrl: attachmentUrl ?? null,
+          updatedAt:     new Date(),
+        })
+        .where(eq(announcements.id, id));
+
+      await tx
+        .delete(announcementTargets)
+        .where(eq(announcementTargets.announcementId, id));
+
+      if ((audienceType === "units" || audienceType === "users") && validTargetIds.length > 0) {
+        await tx.insert(announcementTargets).values(
+          validTargetIds.map((tid) => ({
+            announcementId: id,
+            orgUnitId:      audienceType === "units" ? tid : null,
+            userId:         audienceType === "users" ? tid : null,
+          })),
+        );
+      }
+    });
+
+    revalidatePath("/announcements");
+    revalidatePath(`/announcements/${id}`);
+    revalidatePath("/announcements/manage");
+    return { ok: true, data: undefined };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: err.message };
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Archive (soft delete) ─────────────────────────────────────
+
+export async function archiveAnnouncement(id: string): Promise<ActionResult<void>> {
+  try {
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    const [ann] = await db
+      .select({ authorId: announcements.authorId })
+      .from(announcements)
+      .where(
+        and(
+          eq(announcements.id, id),
+          eq(announcements.organizationId, orgId),
+          eq(announcements.isArchived, false),
+        ),
+      )
+      .limit(1);
+    if (!ann) return { ok: false, error: "Зарлал олдсонгүй." };
+
+    await requireAuthorOrManage(ann.authorId, userId);
+
+    await db
+      .update(announcements)
+      .set({ isArchived: true, updatedAt: new Date() })
+      .where(eq(announcements.id, id));
+
+    revalidatePath("/announcements");
+    revalidatePath(`/announcements/${id}`);
+    revalidatePath("/announcements/manage");
+    return { ok: true, data: undefined };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: err.message };
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Toggle pin ────────────────────────────────────────────────
+
+export async function togglePin(id: string): Promise<ActionResult<{ isPinned: boolean }>> {
+  try {
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    const [ann] = await db
+      .select({ authorId: announcements.authorId, isPinned: announcements.isPinned })
+      .from(announcements)
+      .where(
+        and(
+          eq(announcements.id, id),
+          eq(announcements.organizationId, orgId),
+          eq(announcements.isArchived, false),
+        ),
+      )
+      .limit(1);
+    if (!ann) return { ok: false, error: "Зарлал олдсонгүй." };
+
+    await requireAuthorOrManage(ann.authorId, userId);
+
+    const newIsPinned = !ann.isPinned;
+    await db
+      .update(announcements)
+      .set({ isPinned: newIsPinned, updatedAt: new Date() })
+      .where(eq(announcements.id, id));
+
+    revalidatePath("/announcements");
+    revalidatePath(`/announcements/${id}`);
+    revalidatePath("/announcements/manage");
+    return { ok: true, data: { isPinned: newIsPinned } };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: err.message };
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
   }
 }
 

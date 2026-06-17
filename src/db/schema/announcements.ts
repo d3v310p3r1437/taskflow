@@ -31,6 +31,7 @@ export const announcements = pgTable("announcements", {
   audienceType:   varchar("audience_type", { length: 10 }).notNull().default("all"),
   priority:       varchar("priority", { length: 20 }).notNull().default("normal"),
   isPinned:       boolean("is_pinned").notNull().default(false),
+  isArchived:     boolean("is_archived").notNull().default(false),
   expiresAt:      timestamp("expires_at", { withTimezone: true }),
   attachmentUrl:  text("attachment_url"),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

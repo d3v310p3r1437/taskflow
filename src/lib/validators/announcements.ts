@@ -14,3 +14,6 @@ export const announcementSchema = z.object({
 });
 
 export type AnnouncementFormValues = z.output<typeof announcementSchema>;
+
+export const updateAnnouncementSchema = announcementSchema;
+export type UpdateAnnouncementFormValues = z.output<typeof updateAnnouncementSchema>;

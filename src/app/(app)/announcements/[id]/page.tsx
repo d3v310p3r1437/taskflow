@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Pin, Paperclip, Calendar, User } from "lucide-react";
 import { PageHeader } from "@/components/shared";
+import { requireSession, getMyPermissions } from "@/lib/rbac";
 import {
   getAnnouncementById,
   markAnnouncementRead,
@@ -12,6 +13,8 @@ import {
   type AnnouncementAudience,
 } from "@/db/schema/announcements";
 import { cn } from "@/lib/utils";
+import { AnnouncementActions } from "../_components/AnnouncementActions";
+import { ReadStatusSection } from "../_components/ReadStatusSection";
 
 const PRIORITY_STYLES: Record<AnnouncementPriority, string> = {
   normal:    "bg-muted text-muted-foreground",
@@ -25,12 +28,18 @@ export default async function AnnouncementDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const announcement = await getAnnouncementById(id);
 
+  const [session, perms] = await Promise.all([requireSession(), getMyPermissions()]);
+
+  const announcement = await getAnnouncementById(id);
   if (!announcement) notFound();
 
   // Mark as read server-side (idempotent)
   await markAnnouncementRead(id);
+
+  const isAuthor         = session.user.id === announcement.authorId;
+  const canManage        = perms.includes("*") || perms.includes("announcement:manage");
+  const isAuthorOrManage = isAuthor || canManage;
 
   const priorityKey = announcement.priority as AnnouncementPriority;
   const audienceKey = announcement.audienceType as AnnouncementAudience;
@@ -43,6 +52,11 @@ export default async function AnnouncementDetailPage({
           { label: "Зарлал", href: "/announcements" },
           { label: announcement.title },
         ]}
+        actions={
+          isAuthorOrManage ? (
+            <AnnouncementActions id={id} isPinned={announcement.isPinned} />
+          ) : undefined
+        }
       />
 
       <div className="mx-auto max-w-2xl space-y-4">
@@ -110,6 +124,11 @@ export default async function AnnouncementDetailPage({
             </div>
           )}
         </div>
+
+        {/* Read status — only for author or managers */}
+        {isAuthorOrManage && (
+          <ReadStatusSection announcementId={id} />
+        )}
       </div>
     </div>
   );

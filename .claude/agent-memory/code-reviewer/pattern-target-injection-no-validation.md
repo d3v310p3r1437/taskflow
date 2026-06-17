@@ -1,12 +1,22 @@
 ---
 name: pattern-target-injection-no-validation
-description: announcement targetIds (orgUnit/user UUIDs) inserted into targets table without verifying they belong to session org — cross-org target injection
+description: announcement create/update now validate targetIds against org; but update never re-notifies newly-added recipients
 metadata:
   type: project
 ---
 
-createAnnouncement (src/server/actions/announcements.ts) inserts client-supplied `targetIds` into `announcement_targets` with NO org-membership check on the units/users branch. `resolveRecipientIds` filters by orgId for notify, but the *stored* targets are unvalidated.
+Announcement targeting: as of Phase 2, both `createAnnouncement` AND `updateAnnouncement`
+re-validate client `targetIds` against the org (orgUnits.organizationId /
+users.organizationId+isActive) before insert. The split-brain insert-vs-notify gap from
+Phase 1 — where notify filtered by org but the persistence path did not — is now CLOSED.
+Same class as [[convention-org-isolation-fk]].
 
-**Why:** Recurring multi-tenant gap — same class as [[convention-org-isolation-fk]]. Client FK ids trusted without re-validating against session org. Here it is split-brained: notify path validates, persistence path does not, so they diverge.
+**Remaining gap (Phase 2):** `updateAnnouncement` replaces `announcementTargets` rows but
+sends NO notification. If an edit widens the audience (adds a unit/user, or switches
+"users"→"all"), newly-targeted recipients never get an "announcement" notification — only
+the original create recipients were notified.
 
-**How to apply:** For any action that persists client-supplied unit/user/FK ids, the validated-org id set used for notify MUST be the same set that gets inserted. Insert only the rows that survive org filtering, or validate count(targetIds belonging to org) === targetIds.length before insert. Watch for the divergence pattern where one code path filters and a parallel path does not.
+**Why:** notify is fire-and-forget at create time only; the update path has no notify call.
+**How to apply:** when reviewing announcement edits, flag that audience-widening on update
+is silent. Decide whether re-notify of net-new recipients is desired before calling it done.
+For any new persist-client-FK action, still verify the validated set == inserted set.
