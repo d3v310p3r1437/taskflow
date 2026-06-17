@@ -1,0 +1,56 @@
+import {
+  pgTable, uuid, varchar, text, boolean, timestamp,
+  unique,
+} from "drizzle-orm/pg-core";
+import { organizations } from "./organizations";
+import { orgUnits } from "./organizations";
+import { users } from "./users";
+
+export const ANNOUNCEMENT_PRIORITY = ["normal", "important", "urgent"] as const;
+export type AnnouncementPriority = (typeof ANNOUNCEMENT_PRIORITY)[number];
+export const ANNOUNCEMENT_PRIORITY_LABELS: Record<AnnouncementPriority, string> = {
+  normal:    "Энгийн",
+  important: "Чухал",
+  urgent:    "Яаралтай",
+};
+
+export const ANNOUNCEMENT_AUDIENCE = ["all", "units", "users"] as const;
+export type AnnouncementAudience = (typeof ANNOUNCEMENT_AUDIENCE)[number];
+export const ANNOUNCEMENT_AUDIENCE_LABELS: Record<AnnouncementAudience, string> = {
+  all:   "Бүх ажилтан",
+  units: "Нэгжүүд",
+  users: "Тодорхой ажилтнууд",
+};
+
+export const announcements = pgTable("announcements", {
+  id:             uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  authorId:       uuid("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title:          varchar("title", { length: 500 }).notNull(),
+  content:        text("content").notNull(),
+  audienceType:   varchar("audience_type", { length: 10 }).notNull().default("all"),
+  priority:       varchar("priority", { length: 20 }).notNull().default("normal"),
+  isPinned:       boolean("is_pinned").notNull().default(false),
+  expiresAt:      timestamp("expires_at", { withTimezone: true }),
+  attachmentUrl:  text("attachment_url"),
+  createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const announcementTargets = pgTable("announcement_targets", {
+  id:             uuid("id").primaryKey().defaultRandom(),
+  announcementId: uuid("announcement_id").notNull().references(() => announcements.id, { onDelete: "cascade" }),
+  orgUnitId:      uuid("org_unit_id").references(() => orgUnits.id, { onDelete: "cascade" }),
+  userId:         uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+});
+
+export const announcementReads = pgTable(
+  "announcement_reads",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    announcementId: uuid("announcement_id").notNull().references(() => announcements.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    readAt:         timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique().on(t.announcementId, t.userId)],
+);

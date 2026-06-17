@@ -10,6 +10,7 @@ import { db } from "@/db";
 import { users, employeeChangeRequests } from "@/db/schema";
 import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
+import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { OverdueModal } from "@/components/shared/OverdueModal";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -30,11 +31,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
     // Fetch permissions, branding, overdue tasks, and send due-soon notifications in parallel
     const orgId = userRow?.organizationId ?? "";
-    const [permissions, branding, overdueTasks] = await Promise.all([
+    const [permissions, branding, overdueTasks, , unreadAnnouncementCount] = await Promise.all([
       getMyPermissions(),
       getOrgBrandingByUserId(session.user.id),
       orgId ? getOverdueTasks(session.user.id, orgId) : Promise.resolve([]),
       orgId ? checkDueSoonNotifications(session.user.id, orgId) : Promise.resolve(),
+      getUnreadAnnouncementCount(),
     ]);
 
     // Pending change-request count — only for HR users (avoids the query for everyone)
@@ -70,6 +72,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             orgName={branding?.name ?? null}
             orgLogoUrl={branding?.logoUrl ?? null}
             hrPendingCount={hrPendingCount}
+            unreadAnnouncementCount={unreadAnnouncementCount ?? 0}
           />
           <div className="flex flex-1 flex-col overflow-hidden">
             <Header />

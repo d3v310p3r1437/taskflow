@@ -1,0 +1,172 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { createAnnouncement } from "@/server/actions/announcements";
+import {
+  ANNOUNCEMENT_PRIORITY,
+  ANNOUNCEMENT_PRIORITY_LABELS,
+  type AnnouncementAudience,
+} from "@/db/schema/announcements";
+import { AudienceSelector } from "./AudienceSelector";
+import { AnnouncementFileUpload } from "./AnnouncementFileUpload";
+import type { OrgUnitOption, UserOption } from "@/server/actions/announcements";
+
+interface Props {
+  units: OrgUnitOption[];
+  users: UserOption[];
+}
+
+export function NewAnnouncementForm({ units, users }: Props) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+
+  const [title, setTitle]             = useState("");
+  const [content, setContent]         = useState("");
+  const [audienceType, setAudienceType] = useState<AnnouncementAudience>("all");
+  const [targetIds, setTargetIds]     = useState<string[]>([]);
+  const [priority, setPriority]       = useState("normal");
+  const [isPinned, setIsPinned]       = useState(false);
+  const [expiresAt, setExpiresAt]     = useState("");
+  const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
+  const [errors, setErrors]           = useState<Record<string, string>>({});
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErrors({});
+
+    const fd = new FormData();
+    fd.append("title", title);
+    fd.append("content", content);
+    fd.append("audienceType", audienceType);
+    fd.append("targetIds", JSON.stringify(targetIds));
+    fd.append("priority", priority);
+    fd.append("isPinned", String(isPinned));
+    fd.append("expiresAt", expiresAt || "");
+    if (attachmentUrl) fd.append("attachmentUrl", attachmentUrl);
+
+    startTransition(async () => {
+      const result = await createAnnouncement(fd);
+      if (!result.ok) {
+        if (result.fieldErrors) setErrors(result.fieldErrors);
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Зарлал нийтлэгдлээ.");
+      router.push("/announcements");
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
+      {/* Title */}
+      <div className="space-y-1.5">
+        <label className="text-sm font-medium text-foreground">
+          Гарчиг <span className="text-destructive">*</span>
+        </label>
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Зарлалын гарчиг"
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+        />
+        {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
+      </div>
+
+      {/* Content */}
+      <div className="space-y-1.5">
+        <label className="text-sm font-medium text-foreground">
+          Агуулга <span className="text-destructive">*</span>
+        </label>
+        <textarea
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          rows={6}
+          placeholder="Зарлалын агуулга..."
+          className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+        />
+        {errors.content && <p className="text-xs text-destructive">{errors.content}</p>}
+      </div>
+
+      {/* Audience */}
+      <div className="space-y-1.5">
+        <label className="text-sm font-medium text-foreground">Хүлээн авагч</label>
+        <AudienceSelector
+          audienceType={audienceType}
+          targetIds={targetIds}
+          units={units}
+          users={users}
+          onAudienceChange={setAudienceType}
+          onTargetIdsChange={setTargetIds}
+          audienceError={errors.audienceType}
+          targetError={errors.targetIds}
+        />
+      </div>
+
+      {/* Priority + pinned row */}
+      <div className="flex flex-wrap gap-4">
+        <div className="flex-1 min-w-40 space-y-1.5">
+          <label className="text-sm font-medium text-foreground">Ач холбогдол</label>
+          <select
+            value={priority}
+            onChange={(e) => setPriority(e.target.value)}
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          >
+            {ANNOUNCEMENT_PRIORITY.map((p) => (
+              <option key={p} value={p}>{ANNOUNCEMENT_PRIORITY_LABELS[p]}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-end space-y-1.5">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground pb-2">
+            <input
+              type="checkbox"
+              checked={isPinned}
+              onChange={(e) => setIsPinned(e.target.checked)}
+              className="h-4 w-4 rounded border-input accent-primary"
+            />
+            Дээр тогтоох (Pin)
+          </label>
+        </div>
+      </div>
+
+      {/* Expires at */}
+      <div className="space-y-1.5">
+        <label className="text-sm font-medium text-foreground">Дуусах огноо (заавал биш)</label>
+        <input
+          type="date"
+          value={expiresAt}
+          onChange={(e) => setExpiresAt(e.target.value)}
+          className="rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+        />
+      </div>
+
+      {/* Attachment */}
+      <div className="space-y-1.5">
+        <label className="text-sm font-medium text-foreground">Хавсралт файл (заавал биш)</label>
+        <AnnouncementFileUpload value={attachmentUrl} onChange={setAttachmentUrl} />
+      </div>
+
+      {/* Submit */}
+      <div className="flex gap-3 pt-2">
+        <button
+          type="button"
+          onClick={() => router.back()}
+          disabled={isPending}
+          className="rounded-md border border-border px-4 py-2 text-sm text-muted-foreground hover:bg-muted disabled:opacity-50"
+        >
+          Буцах
+        </button>
+        <button
+          type="submit"
+          disabled={isPending}
+          className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        >
+          {isPending ? "Нийтлэж байна..." : "Нийтлэх"}
+        </button>
+      </div>
+    </form>
+  );
+}

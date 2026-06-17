@@ -27,6 +27,7 @@ import {
   ShieldAlert,
   PartyPopper,
   Baby,
+  Megaphone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -46,7 +47,8 @@ type NavGroup = {
 const navGroups: NavGroup[] = [
   {
     items: [
-      { href: "/dashboard", label: "Хяналтын самбар", icon: LayoutDashboard },
+      { href: "/dashboard",       label: "Хяналтын самбар", icon: LayoutDashboard },
+      { href: "/announcements",   label: "Зарлал",           icon: Megaphone },
     ],
   },
   {
@@ -95,9 +97,10 @@ interface SidebarProps {
   orgName: string | null;
   orgLogoUrl: string | null;
   hrPendingCount?: number;
+  unreadAnnouncementCount?: number;
 }
 
-export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0 }: SidebarProps) {
+export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnouncementCount = 0 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const perms = usePermissions();
@@ -114,7 +117,12 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0 }: SidebarProp
       (item.href !== "/tasks/my" || !pathname.startsWith("/tasks/assigned")) &&
       (item.href !== "/leave" || pathname === "/leave" || (!pathname.startsWith("/leave/requests") && !pathname.startsWith("/leave/calendar") && !pathname.startsWith("/leave/balances") && !pathname.startsWith("/leave/holidays") && !pathname.startsWith("/leave/rules")));
     const Icon = item.icon;
-    const badge = item.href === "/hr/change-requests" && hrPendingCount > 0 ? hrPendingCount : 0;
+    const badge =
+      (item.href === "/hr/change-requests" && hrPendingCount > 0)
+        ? hrPendingCount
+        : (item.href === "/announcements" && unreadAnnouncementCount > 0)
+        ? unreadAnnouncementCount
+        : 0;
 
     return (
       <Link
