@@ -537,7 +537,13 @@ export async function getAnnouncementReadStatus(
         audienceType: announcements.audienceType,
       })
       .from(announcements)
-      .where(and(eq(announcements.id, announcementId), eq(announcements.organizationId, orgId)))
+      .where(
+        and(
+          eq(announcements.id, announcementId),
+          eq(announcements.organizationId, orgId),
+          eq(announcements.isArchived, false),
+        ),
+      )
       .limit(1);
     if (!ann) return null;
 
