@@ -30,3 +30,19 @@ export const updateAssignmentSchema = z.object({
   dueDate: z.string().optional().or(z.literal("")),
 });
 export type UpdateAssignmentInput = z.output<typeof updateAssignmentSchema>;
+
+export const writeFulfillmentSchema = z.object({
+  text: z.string().min(1, m.required),
+});
+export type WriteFulfillmentInput = z.output<typeof writeFulfillmentSchema>;
+
+export const delegateFulfillmentSchema = z.object({
+  specialistUserId: z.string().uuid(m.uuid),
+});
+export type DelegateFulfillmentInput = z.output<typeof delegateFulfillmentSchema>;
+
+export const evaluateTargetSchema = z.object({
+  score: z.coerce.number().int().min(0, "0-с багагүй байна.").max(100, "100-с ихгүй байна."),
+  note:  z.string().optional().or(z.literal("")),
+});
+export type EvaluateTargetInput = z.output<typeof evaluateTargetSchema>;

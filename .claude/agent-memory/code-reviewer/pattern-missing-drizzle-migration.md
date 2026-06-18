@@ -21,3 +21,9 @@ schema defines THREE tables (meetings, meeting_assignments, meeting_assignment_t
 assignment tables have no CREATE TABLE anywhere. Also the schema added a `meeting_assignment_targets.evaluated_by`
 column not present in any migration. Do not stop at "a migration file exists" — diff the schema
 table/column list against the SQL.
+
+**Confirmed again — meetings Phase 2 (2026-06-18):** schema added `meeting_assignment_targets.delegated_to_user_id`
+(FK→users, on delete set null). No migration generated for it. The two assignment tables STILL have no
+CREATE TABLE in any migration as of 0014. Phase 2 fulfillment/evaluate flow reads/writes columns
+(fulfillment_text, status, score, eval_note, evaluated_by, submitted_at, delegated_to_user_id) that the
+migration set never created — entire flow is db:push-only, will break on a migrate-based deploy.

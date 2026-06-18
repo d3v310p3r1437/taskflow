@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { Calendar, Hash, FileText, ClipboardList, CalendarClock, User } from "lucide-react";
+import { Calendar, Hash, ClipboardList, CalendarClock } from "lucide-react";
 import { PageHeader } from "@/components/shared";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import {
@@ -8,13 +8,10 @@ import {
   getOrgPositions,
   getOrgActiveUsers,
 } from "@/server/actions/meetings";
-import {
-  MEETING_ASSIGNMENT_TARGET_STATUS_LABELS,
-  type MeetingAssignmentTargetStatus,
-} from "@/db/schema/meetings";
 import { AddAssignmentDialog } from "./_components/AddAssignmentDialog";
 import { EditMeetingDialog } from "./_components/EditMeetingDialog";
 import { EditAssignmentDialog } from "./_components/EditAssignmentDialog";
+import { TargetRow } from "./_components/TargetRow";
 
 function formatDate(dateStr: string): string {
   return new Intl.DateTimeFormat("mn-MN", {
@@ -31,22 +28,17 @@ function isOverdue(dateStr: string): boolean {
   return new Date(dateStr).getTime() < Date.now();
 }
 
-const STATUS_CLASSES: Record<MeetingAssignmentTargetStatus, string> = {
-  assigned:  "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400",
-  submitted: "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400",
-  approved:  "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400",
-  evaluated: "bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400",
-};
-
 export default async function MeetingDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireSession();
+  const session = await requireSession();
   const { id } = await params;
   const perms = await getMyPermissions();
-  const canManage = perms.includes("*") || perms.includes("meeting:manage");
+  const canManage   = perms.includes("*") || perms.includes("meeting:manage");
+  const canEvaluate = perms.includes("*") || perms.includes("meeting:evaluate");
+  const currentUserId = session.user.id;
 
   const result = await getMeetingById(id);
 
@@ -57,7 +49,6 @@ export default async function MeetingDetailPage({
 
   const meeting = result.data;
 
-  // Fetch selects for add-assignment dialog (only for managers)
   const [positions, orgUsers] = canManage
     ? await Promise.all([getOrgPositions(), getOrgActiveUsers()])
     : [[], []];
@@ -70,11 +61,7 @@ export default async function MeetingDetailPage({
           { label: "Хурлын үүрэг", href: "/meetings" },
           { label: meeting.title },
         ]}
-        actions={
-          canManage ? (
-            <EditMeetingDialog meeting={meeting} />
-          ) : null
-        }
+        actions={canManage ? <EditMeetingDialog meeting={meeting} /> : null}
       />
 
       {/* Meeting info card */}
@@ -178,44 +165,17 @@ export default async function MeetingDetailPage({
                 {/* Targets */}
                 <div className="px-5 py-3">
                   {a.targets.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      Хариуцагч байхгүй.
-                    </p>
+                    <p className="text-xs text-muted-foreground">Хариуцагч байхгүй.</p>
                   ) : (
                     <div className="space-y-2">
-                      {a.targets.map((t) => {
-                        const statusLabel =
-                          MEETING_ASSIGNMENT_TARGET_STATUS_LABELS[
-                            t.status as MeetingAssignmentTargetStatus
-                          ] ?? t.status;
-                        const statusClass =
-                          STATUS_CLASSES[t.status as MeetingAssignmentTargetStatus] ??
-                          "bg-muted text-muted-foreground";
-
-                        return (
-                          <div
-                            key={t.id}
-                            className="flex items-center justify-between gap-3 text-sm"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <User className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                              <span className="text-foreground">
-                                {t.assigneeLastName} {t.assigneeFirstName}
-                              </span>
-                              {t.sourceType === "position" && (
-                                <span className="text-[10px] text-muted-foreground/60">
-                                  (тушаалаар)
-                                </span>
-                              )}
-                            </div>
-                            <span
-                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${statusClass}`}
-                            >
-                              {statusLabel}
-                            </span>
-                          </div>
-                        );
-                      })}
+                      {a.targets.map((t) => (
+                        <TargetRow
+                          key={t.id}
+                          target={t}
+                          currentUserId={currentUserId}
+                          canEvaluate={canEvaluate}
+                        />
+                      ))}
                     </div>
                   )}
                 </div>

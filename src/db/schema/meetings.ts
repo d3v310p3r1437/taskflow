@@ -81,6 +81,9 @@ export const meetingAssignmentTargets = pgTable(
     evaluatedBy:      uuid("evaluated_by")
       .references(() => users.id, { onDelete: "set null" }),
     evaluatedAt:      timestamp("evaluated_at", { withTimezone: true }),
+    // Assignee can delegate fulfillment writing to a specialist; they still own submit.
+    delegatedToUserId: uuid("delegated_to_user_id")
+      .references(() => users.id, { onDelete: "set null" }),
     createdAt:        timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:        timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

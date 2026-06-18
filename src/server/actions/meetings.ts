@@ -22,6 +22,9 @@ import {
   updateMeetingSchema,
   addAssignmentSchema,
   updateAssignmentSchema,
+  writeFulfillmentSchema,
+  delegateFulfillmentSchema,
+  evaluateTargetSchema,
 } from "@/lib/validators/meetings";
 import { eq, and, inArray, desc, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -54,6 +57,9 @@ export type AssignmentTarget = {
   score: number | null;
   evalNote: string | null;
   evaluatedAt: Date | null;
+  delegatedToUserId: string | null;
+  delegatedToLastName: string | null;
+  delegatedToFirstName: string | null;
 };
 
 export type AssignmentDetail = {
@@ -506,27 +512,32 @@ export async function getMeetingById(
   }
 
   const assignmentIds = assignmentRows.map((a) => a.id);
-  const assigneeUser = alias(users, "assignee_user");
+  const assigneeUser   = alias(users, "assignee_user");
+  const delegatedUser  = alias(users, "delegated_user");
 
   const targetRows = await db
     .select({
-      id:               meetingAssignmentTargets.id,
-      assignmentId:     meetingAssignmentTargets.assignmentId,
-      assigneeUserId:   meetingAssignmentTargets.assigneeUserId,
-      assigneeLastName: assigneeUser.lastName,
-      assigneeFirstName: assigneeUser.firstName,
-      sourceType:       meetingAssignmentTargets.sourceType,
-      sourcePositionId: meetingAssignmentTargets.sourcePositionId,
-      status:           meetingAssignmentTargets.status,
-      fulfillmentText:  meetingAssignmentTargets.fulfillmentText,
-      submittedAt:      meetingAssignmentTargets.submittedAt,
-      approvedAt:       meetingAssignmentTargets.approvedAt,
-      score:            meetingAssignmentTargets.score,
-      evalNote:         meetingAssignmentTargets.evalNote,
-      evaluatedAt:      meetingAssignmentTargets.evaluatedAt,
+      id:                   meetingAssignmentTargets.id,
+      assignmentId:         meetingAssignmentTargets.assignmentId,
+      assigneeUserId:       meetingAssignmentTargets.assigneeUserId,
+      assigneeLastName:     assigneeUser.lastName,
+      assigneeFirstName:    assigneeUser.firstName,
+      sourceType:           meetingAssignmentTargets.sourceType,
+      sourcePositionId:     meetingAssignmentTargets.sourcePositionId,
+      status:               meetingAssignmentTargets.status,
+      fulfillmentText:      meetingAssignmentTargets.fulfillmentText,
+      submittedAt:          meetingAssignmentTargets.submittedAt,
+      approvedAt:           meetingAssignmentTargets.approvedAt,
+      score:                meetingAssignmentTargets.score,
+      evalNote:             meetingAssignmentTargets.evalNote,
+      evaluatedAt:          meetingAssignmentTargets.evaluatedAt,
+      delegatedToUserId:    meetingAssignmentTargets.delegatedToUserId,
+      delegatedToLastName:  delegatedUser.lastName,
+      delegatedToFirstName: delegatedUser.firstName,
     })
     .from(meetingAssignmentTargets)
     .innerJoin(assigneeUser, eq(meetingAssignmentTargets.assigneeUserId, assigneeUser.id))
+    .leftJoin(delegatedUser, eq(meetingAssignmentTargets.delegatedToUserId, delegatedUser.id))
     .where(inArray(meetingAssignmentTargets.assignmentId, assignmentIds))
     .orderBy(meetingAssignmentTargets.createdAt);
 
@@ -577,4 +588,283 @@ export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
     .from(users)
     .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
     .orderBy(users.lastName, users.firstName);
+}
+
+// ── getOrgUsersForDelegation ───────────────────────────────────
+// No special permission needed — any org member can delegate to a colleague.
+
+export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
+  const session = await requireSession();
+  const orgId   = await getSessionOrgId();
+
+  return db
+    .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
+    .from(users)
+    .where(
+      and(
+        eq(users.organizationId, orgId),
+        eq(users.isActive, true),
+      ),
+    )
+    .orderBy(users.lastName, users.firstName);
+}
+
+// ── writeFulfillment ───────────────────────────────────────────
+// Assignee OR the delegated specialist may write/overwrite fulfillment text.
+// Status stays "assigned" (draft phase). Locked once "evaluated".
+
+export async function writeFulfillment(
+  targetId: string,
+  raw: unknown,
+): Promise<ActionResult<void>> {
+  const session = await requireSession();
+  const orgId   = await getSessionOrgId();
+
+  const parsed = writeFulfillmentSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+
+  const [target] = await db
+    .select({
+      id:                meetingAssignmentTargets.id,
+      assigneeUserId:    meetingAssignmentTargets.assigneeUserId,
+      delegatedToUserId: meetingAssignmentTargets.delegatedToUserId,
+      status:            meetingAssignmentTargets.status,
+      assignmentId:      meetingAssignmentTargets.assignmentId,
+    })
+    .from(meetingAssignmentTargets)
+    .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.organizationId, orgId)))
+    .limit(1);
+
+  if (!target) return { ok: false, error: "Target олдсонгүй." };
+  // Lock fulfillment once it leaves the "assigned" draft phase
+  if (target.status !== "assigned") return { ok: false, error: "Энэ төлөвт байгаа биелэлтийг засах боломжгүй." };
+
+  const isAssignee   = target.assigneeUserId === session.user.id;
+  const isDelegated  = target.delegatedToUserId === session.user.id;
+  if (!isAssignee && !isDelegated) return { ok: false, error: "Энэ үйлдлийг гүйцэтгэх эрх байхгүй." };
+
+  await db
+    .update(meetingAssignmentTargets)
+    .set({ fulfillmentText: parsed.data.text, updatedAt: new Date() })
+    .where(eq(meetingAssignmentTargets.id, targetId));
+
+  // Fetch meetingId for revalidation
+  const [assignment] = await db
+    .select({ meetingId: meetingAssignments.meetingId, createdBy: meetingAssignments.createdBy })
+    .from(meetingAssignments)
+    .where(eq(meetingAssignments.id, target.assignmentId))
+    .limit(1);
+
+  if (assignment && isDelegated) {
+    // Notify assignee that specialist wrote the fulfillment
+    void notify({
+      organizationId: orgId,
+      userId:         target.assigneeUserId,
+      actorId:        session.user.id,
+      type:           "meeting_fulfillment_written",
+      title:          "Биелэлт бичигдлээ",
+      body:           (actor) => `${actor} таны үүргийн биелэлтийг бичив.`,
+      link:           `/meetings/${assignment.meetingId}`,
+    });
+  }
+
+  revalidatePath(`/meetings/${assignment?.meetingId}`);
+  return { ok: true, data: undefined };
+}
+
+// ── delegateFulfillment ────────────────────────────────────────
+// Assignee delegates fulfillment writing to a specialist.
+// Only the assignee can delegate; status must be "assigned".
+
+export async function delegateFulfillment(
+  targetId: string,
+  raw: unknown,
+): Promise<ActionResult<void>> {
+  const session = await requireSession();
+  const orgId   = await getSessionOrgId();
+
+  const parsed = delegateFulfillmentSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+
+  const [target] = await db
+    .select({
+      id:             meetingAssignmentTargets.id,
+      assigneeUserId: meetingAssignmentTargets.assigneeUserId,
+      status:         meetingAssignmentTargets.status,
+      assignmentId:   meetingAssignmentTargets.assignmentId,
+    })
+    .from(meetingAssignmentTargets)
+    .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.organizationId, orgId)))
+    .limit(1);
+
+  if (!target) return { ok: false, error: "Target олдсонгүй." };
+  if (target.assigneeUserId !== session.user.id) return { ok: false, error: "Зөвхөн хариуцагч өөрөө даатгах эрхтэй." };
+  if (target.status !== "assigned") return { ok: false, error: "Энэ төлөвт байгаа target-д даатгах боломжгүй." };
+
+  // Verify specialist belongs to org and is active
+  const specialistId = parsed.data.specialistUserId;
+  const [specialist] = await db
+    .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
+    .from(users)
+    .where(and(eq(users.id, specialistId), eq(users.organizationId, orgId), eq(users.isActive, true)))
+    .limit(1);
+  if (!specialist) return { ok: false, error: "Сонгосон хэрэглэгч олдсонгүй." };
+
+  await db
+    .update(meetingAssignmentTargets)
+    .set({ delegatedToUserId: specialistId, updatedAt: new Date() })
+    .where(eq(meetingAssignmentTargets.id, targetId));
+
+  const [assignment] = await db
+    .select({ meetingId: meetingAssignments.meetingId })
+    .from(meetingAssignments)
+    .where(eq(meetingAssignments.id, target.assignmentId))
+    .limit(1);
+
+  // Notify specialist
+  void notify({
+    organizationId: orgId,
+    userId:         specialistId,
+    actorId:        session.user.id,
+    type:           "meeting_fulfillment_delegated",
+    title:          "Биелэлт бичих үүрэг даатгагдлаа",
+    body:           (actor) => `${actor} биелэлт бичихийг танд даатгав.`,
+    link:           `/meetings/${assignment?.meetingId}`,
+  });
+
+  revalidatePath(`/meetings/${assignment?.meetingId}`);
+  return { ok: true, data: undefined };
+}
+
+// ── submitFulfillment ──────────────────────────────────────────
+// Assignee submits — signals fulfillment is ready for evaluation.
+// Requires non-empty fulfillment text. Only assignee can submit.
+
+export async function submitFulfillment(
+  targetId: string,
+): Promise<ActionResult<void>> {
+  const session = await requireSession();
+  const orgId   = await getSessionOrgId();
+
+  const [target] = await db
+    .select({
+      id:              meetingAssignmentTargets.id,
+      assigneeUserId:  meetingAssignmentTargets.assigneeUserId,
+      status:          meetingAssignmentTargets.status,
+      fulfillmentText: meetingAssignmentTargets.fulfillmentText,
+      assignmentId:    meetingAssignmentTargets.assignmentId,
+    })
+    .from(meetingAssignmentTargets)
+    .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.organizationId, orgId)))
+    .limit(1);
+
+  if (!target) return { ok: false, error: "Target олдсонгүй." };
+  if (target.assigneeUserId !== session.user.id) return { ok: false, error: "Зөвхөн хариуцагч биелэлтийг илгээж болно." };
+  if (target.status !== "assigned") return { ok: false, error: "Энэ target аль хэдийн илгээгдсэн байна." };
+  if (!target.fulfillmentText?.trim()) return { ok: false, error: "Биелэлт бичигдэх ёстой. Эхлээд биелэлтийн тайлбар бичнэ үү." };
+
+  const [assignment] = await db
+    .select({ meetingId: meetingAssignments.meetingId, createdBy: meetingAssignments.createdBy })
+    .from(meetingAssignments)
+    .where(eq(meetingAssignments.id, target.assignmentId))
+    .limit(1);
+
+  await db
+    .update(meetingAssignmentTargets)
+    .set({ status: "submitted", submittedAt: new Date(), updatedAt: new Date() })
+    .where(eq(meetingAssignmentTargets.id, targetId));
+
+  // Notify assignment creator
+  if (assignment) {
+    void notify({
+      organizationId: orgId,
+      userId:         assignment.createdBy,
+      actorId:        session.user.id,
+      type:           "meeting_fulfillment_submitted",
+      title:          "Биелэлт илгээгдлээ",
+      body:           (actor) => `${actor} хурлын үүргийн биелэлтийг илгээлээ.`,
+      link:           `/meetings/${assignment.meetingId}`,
+    });
+  }
+
+  revalidatePath(`/meetings/${assignment?.meetingId}`);
+  return { ok: true, data: undefined };
+}
+
+// ── evaluateTarget ─────────────────────────────────────────────
+// Requires meeting:evaluate. Target must be "submitted".
+// Can be called again to revise score (re-evaluation allowed).
+
+export async function evaluateTarget(
+  targetId: string,
+  raw: unknown,
+): Promise<ActionResult<void>> {
+  const session = await requirePermission("meeting:evaluate");
+  const orgId   = await getSessionOrgId();
+
+  const parsed = evaluateTargetSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+
+  const [target] = await db
+    .select({
+      id:                meetingAssignmentTargets.id,
+      assigneeUserId:    meetingAssignmentTargets.assigneeUserId,
+      delegatedToUserId: meetingAssignmentTargets.delegatedToUserId,
+      status:            meetingAssignmentTargets.status,
+      assignmentId:      meetingAssignmentTargets.assignmentId,
+    })
+    .from(meetingAssignmentTargets)
+    .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.organizationId, orgId)))
+    .limit(1);
+
+  if (!target) return { ok: false, error: "Target олдсонгүй." };
+  // Only submitted targets can be evaluated (approved skipped in Phase 2; re-evaluate if already evaluated)
+  if (target.status !== "submitted" && target.status !== "evaluated") {
+    return { ok: false, error: "Зөвхөн илгээсэн биелэлтийг үнэлж болно." };
+  }
+
+  const isReEval = target.status === "evaluated";
+
+  await db
+    .update(meetingAssignmentTargets)
+    .set({
+      status:      "evaluated",
+      score:       parsed.data.score,
+      evalNote:    parsed.data.note || null,
+      evaluatedBy: session.user.id,
+      evaluatedAt: new Date(),
+      updatedAt:   new Date(),
+    })
+    .where(eq(meetingAssignmentTargets.id, targetId));
+
+  const [assignment] = await db
+    .select({ meetingId: meetingAssignments.meetingId })
+    .from(meetingAssignments)
+    .where(eq(meetingAssignments.id, target.assignmentId))
+    .limit(1);
+
+  const link = `/meetings/${assignment?.meetingId}`;
+  const notifyTitle = isReEval ? "Үнэлгээ шинэчлэгдлээ" : "Үнэлгээ ирлээ";
+  const notifyBody  = isReEval
+    ? (actor: string) => `${actor} таны биелэлтийн үнэлгээг шинэчлэв. Оноо: ${parsed.data.score}`
+    : (actor: string) => `${actor} таны биелэлтийг үнэллээ. Оноо: ${parsed.data.score}`;
+
+  // Notify assignee
+  void notify({ organizationId: orgId, userId: target.assigneeUserId, actorId: session.user.id,
+    type: "meeting_target_evaluated", title: notifyTitle, body: notifyBody, link });
+
+  // Notify delegated specialist (if any, and different from assignee)
+  if (target.delegatedToUserId && target.delegatedToUserId !== target.assigneeUserId) {
+    void notify({ organizationId: orgId, userId: target.delegatedToUserId, actorId: session.user.id,
+      type: "meeting_target_evaluated", title: notifyTitle, body: notifyBody, link });
+  }
+
+  revalidatePath(`/meetings/${assignment?.meetingId}`);
+  return { ok: true, data: undefined };
 }
