@@ -244,6 +244,9 @@ permissions regardless — `requirePermission()` stays in every server action.
   unit/my/assigned views.
 - Хурлын үүрэг модуль (Үе 1): хурал үүсгэх, үүрэг хуваарилах (албан тушаал/хүнээр),
   position→user snapshot, UNIQUE dedup, notify бүх үйлдэлд.
+- Хурлын үүрэг модуль (Үе 2): биелэлт бичих/засах, мэргэжилтэнд даатгах, submit (Зөвшөөрөх),
+  үнэлгээ 0–100% (meeting:evaluate), 1-удаагийн re-edit (editAllowed), үнэлгээ хүчингүй болгох,
+  нэгдсэн оноо (calcAssignmentScore), formatDate/formatDateTime стандарт (src/lib/utils/format.ts).
 - Claude агентууд: .claude/agents/ тохиргоо.
 
 ## Дараагийн ажил (хийгдэх)
@@ -261,6 +264,12 @@ Ask before adding new dependencies or making architectural changes.
 - `globals.css` is missing semantic tokens `--warning`, `--success`, `--star`,
   `--overdue`. Add them before introducing new status colors; hardcoding palette
   in components is a temporary workaround, not the target state.
+
+### Date / DateTime formatting (system-wide standard)
+- All formatting goes through `src/lib/utils/format.ts` — never inline `Intl.DateTimeFormat` or manual string manipulation.
+- `formatDate(value: string | Date)` → `"yyyy-MM-dd"` — use for date-only fields (meeting_date, due_date, birthdate).
+- `formatDateTime(value: string | Date | null | undefined)` → `"yyyy-MM-dd HH:mm:ss"` — use for timestamps (created_at, submitted_at, evaluated_at, etc.).
+- PostgreSQL `date` strings are sliced directly to avoid UTC shift; `timestamp` values are converted to local time.
 
 ### z.output vs z.infer
 - Always use `z.output<typeof schema>` (not `z.infer`) everywhere — forms, server

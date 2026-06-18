@@ -9,9 +9,10 @@ import { writeFulfillment } from "@/server/actions/meetings";
 interface Props {
   targetId: string;
   currentText: string | null;
+  isReEdit?: boolean;
 }
 
-export function FulfillmentDialog({ targetId, currentText }: Props) {
+export function FulfillmentDialog({ targetId, currentText, isReEdit = false }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
@@ -64,6 +65,11 @@ export function FulfillmentDialog({ targetId, currentText }: Props) {
               </button>
             </div>
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              {isReEdit && (
+                <div className="rounded-md bg-amber-50 border border-amber-200 px-3 py-2.5 text-xs text-amber-800 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-300">
+                  Анхааруулга: Биелэлт засагдвал одоогийн үнэлгээ хүчингүй болж, дахин үнэлэгдэхийг хүлээнэ.
+                </div>
+              )}
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-foreground">
                   Биелэлтийн тайлбар <span className="text-destructive">*</span>

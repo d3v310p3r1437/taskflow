@@ -3,13 +3,14 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { User, CheckCircle2, UserCheck } from "lucide-react";
+import { User, CheckCircle2, UserCheck, Clock, AlertCircle, LockKeyhole } from "lucide-react";
 import { submitFulfillment } from "@/server/actions/meetings";
 import type { AssignmentTarget } from "@/server/actions/meetings";
 import {
   MEETING_ASSIGNMENT_TARGET_STATUS_LABELS,
   type MeetingAssignmentTargetStatus,
 } from "@/db/schema/meetings";
+import { formatDateTime } from "@/lib/utils/format";
 import { FulfillmentDialog } from "./FulfillmentDialog";
 import { DelegateDialog } from "./DelegateDialog";
 import { EvaluateDialog } from "./EvaluateDialog";
@@ -42,11 +43,17 @@ export function TargetRow({ target, currentUserId, canEvaluate }: Props) {
     ? `${target.delegatedToLastName} ${target.delegatedToFirstName}`
     : null;
 
-  const canWriteFulfillment = (isAssignee || isDelegated) && status === "assigned";
-  const canDelegate         = isAssignee && status === "assigned";
-  // Submit requires assignee + assigned status + non-empty text
-  const canSubmit           = isAssignee && status === "assigned" && !!target.fulfillmentText?.trim();
-  const canEvaluateThis     = canEvaluate && (status === "submitted" || status === "evaluated");
+  // Write: normal draft (assigned) OR re-edit slot (evaluated + editAllowed)
+  const canWriteDraft  = (isAssignee || isDelegated) && status === "assigned";
+  const canReEdit      = (isAssignee || isDelegated) && status === "evaluated" && target.editAllowed;
+  const canWriteFulfillment = canWriteDraft || canReEdit;
+
+  const canDelegate     = isAssignee && status === "assigned";
+  const canSubmit       = isAssignee && status === "assigned" && !!target.fulfillmentText?.trim();
+  const canEvaluateThis = canEvaluate && (status === "submitted" || status === "evaluated");
+
+  // Whether current user (assignee/delegated) is locked from editing
+  const isEditLocked = (isAssignee || isDelegated) && status === "evaluated" && !target.editAllowed;
 
   function handleSubmit() {
     startTransition(async () => {
@@ -84,6 +91,26 @@ export function TargetRow({ target, currentUserId, canEvaluate }: Props) {
         </div>
       )}
 
+      {/* Timestamps */}
+      <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+        <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <Clock className="h-3 w-3" />
+          Хуваарилсан: {formatDateTime(target.createdAt)}
+        </span>
+        {target.submittedAt && (
+          <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <Clock className="h-3 w-3" />
+            Илгээсэн: {formatDateTime(target.submittedAt)}
+          </span>
+        )}
+        {target.evaluatedAt && (
+          <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <Clock className="h-3 w-3" />
+            Үнэлэгдсэн: {formatDateTime(target.evaluatedAt)}
+          </span>
+        )}
+      </div>
+
       {/* Fulfillment text */}
       {target.fulfillmentText && (
         <div className="rounded-md bg-muted/40 px-3 py-2 text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed border-l-2 border-primary/30">
@@ -108,11 +135,35 @@ export function TargetRow({ target, currentUserId, canEvaluate }: Props) {
         </div>
       )}
 
+      {/* Re-edit availability notice (only shown to writer) */}
+      {(isAssignee || isDelegated) && status === "evaluated" && (
+        <div className={`flex items-start gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] ${
+          target.editAllowed
+            ? "bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-300"
+            : "bg-muted/50 border border-border text-muted-foreground"
+        }`}>
+          {target.editAllowed ? (
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+          ) : (
+            <LockKeyhole className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+          )}
+          <span>
+            {target.editAllowed
+              ? "Та энэ биелэлтийг дахин 1 удаа засах боломжтой. Засвал үнэлгээ хүчингүй болно."
+              : "Дахин үнэлэгдэх хүртэл засах боломжгүй."}
+          </span>
+        </div>
+      )}
+
       {/* Action buttons */}
       {(canWriteFulfillment || canDelegate || canSubmit || canEvaluateThis) && (
         <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border">
           {canWriteFulfillment && (
-            <FulfillmentDialog targetId={target.id} currentText={target.fulfillmentText} />
+            <FulfillmentDialog
+              targetId={target.id}
+              currentText={target.fulfillmentText}
+              isReEdit={canReEdit}
+            />
           )}
           {canDelegate && (
             <DelegateDialog targetId={target.id} currentDelegateName={delegateName} />

@@ -60,6 +60,8 @@ export type AssignmentTarget = {
   delegatedToUserId: string | null;
   delegatedToLastName: string | null;
   delegatedToFirstName: string | null;
+  editAllowed: boolean;
+  createdAt: Date;
 };
 
 export type AssignmentDetail = {
@@ -534,6 +536,8 @@ export async function getMeetingById(
       delegatedToUserId:    meetingAssignmentTargets.delegatedToUserId,
       delegatedToLastName:  delegatedUser.lastName,
       delegatedToFirstName: delegatedUser.firstName,
+      editAllowed:          meetingAssignmentTargets.editAllowed,
+      createdAt:            meetingAssignmentTargets.createdAt,
     })
     .from(meetingAssignmentTargets)
     .innerJoin(assigneeUser, eq(meetingAssignmentTargets.assigneeUserId, assigneeUser.id))
@@ -631,46 +635,93 @@ export async function writeFulfillment(
       assigneeUserId:    meetingAssignmentTargets.assigneeUserId,
       delegatedToUserId: meetingAssignmentTargets.delegatedToUserId,
       status:            meetingAssignmentTargets.status,
+      editAllowed:       meetingAssignmentTargets.editAllowed,
       assignmentId:      meetingAssignmentTargets.assignmentId,
+      evaluatedBy:       meetingAssignmentTargets.evaluatedBy,
     })
     .from(meetingAssignmentTargets)
     .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.organizationId, orgId)))
     .limit(1);
 
   if (!target) return { ok: false, error: "Target олдсонгүй." };
-  // Lock fulfillment once it leaves the "assigned" draft phase
-  if (target.status !== "assigned") return { ok: false, error: "Энэ төлөвт байгаа биелэлтийг засах боломжгүй." };
 
-  const isAssignee   = target.assigneeUserId === session.user.id;
-  const isDelegated  = target.delegatedToUserId === session.user.id;
+  const isAssignee  = target.assigneeUserId === session.user.id;
+  const isDelegated = target.delegatedToUserId === session.user.id;
   if (!isAssignee && !isDelegated) return { ok: false, error: "Энэ үйлдлийг гүйцэтгэх эрх байхгүй." };
 
-  await db
-    .update(meetingAssignmentTargets)
-    .set({ fulfillmentText: parsed.data.text, updatedAt: new Date() })
-    .where(eq(meetingAssignmentTargets.id, targetId));
-
-  // Fetch meetingId for revalidation
   const [assignment] = await db
     .select({ meetingId: meetingAssignments.meetingId, createdBy: meetingAssignments.createdBy })
     .from(meetingAssignments)
     .where(eq(meetingAssignments.id, target.assignmentId))
     .limit(1);
 
-  if (assignment && isDelegated) {
-    // Notify assignee that specialist wrote the fulfillment
-    void notify({
-      organizationId: orgId,
-      userId:         target.assigneeUserId,
-      actorId:        session.user.id,
-      type:           "meeting_fulfillment_written",
-      title:          "Биелэлт бичигдлээ",
-      body:           (actor) => `${actor} таны үүргийн биелэлтийг бичив.`,
-      link:           `/meetings/${assignment.meetingId}`,
+  const link = `/meetings/${assignment?.meetingId}`;
+
+  if (target.status === "assigned") {
+    // Normal draft write — no status change, no eval invalidation
+    await db
+      .update(meetingAssignmentTargets)
+      .set({ fulfillmentText: parsed.data.text, updatedAt: new Date() })
+      .where(eq(meetingAssignmentTargets.id, targetId));
+
+    if (assignment && isDelegated) {
+      void notify({
+        organizationId: orgId,
+        userId:         target.assigneeUserId,
+        actorId:        session.user.id,
+        type:           "meeting_fulfillment_written",
+        title:          "Биелэлт бичигдлээ",
+        body:           (actor) => `${actor} таны үүргийн биелэлтийг бичив.`,
+        link,
+      });
+    }
+  } else if (target.status === "evaluated" && target.editAllowed) {
+    // Re-edit after evaluation: invalidate eval, revert to submitted, consume edit slot.
+    await db.transaction(async (tx) => {
+      await tx
+        .update(meetingAssignmentTargets)
+        .set({
+          fulfillmentText: parsed.data.text,
+          status:          "submitted",
+          score:           null,
+          evalNote:        null,
+          evaluatedBy:     null,
+          evaluatedAt:     null,
+          editAllowed:     false,
+          updatedAt:       new Date(),
+        })
+        .where(eq(meetingAssignmentTargets.id, targetId));
     });
+
+    // Notify evaluator that evaluation was invalidated
+    if (target.evaluatedBy) {
+      void notify({
+        organizationId: orgId,
+        userId:         target.evaluatedBy,
+        actorId:        session.user.id,
+        type:           "meeting_eval_invalidated",
+        title:          "Биелэлт засагдлаа — үнэлгээ хүчингүй",
+        body:           (actor) => `${actor} биелэлтийг дахин засав. Үнэлгээ хүчингүй боллоо.`,
+        link,
+      });
+    }
+    // Notify assignment creator
+    if (assignment) {
+      void notify({
+        organizationId: orgId,
+        userId:         assignment.createdBy,
+        actorId:        session.user.id,
+        type:           "meeting_eval_invalidated",
+        title:          "Биелэлт засагдлаа — үнэлгээ хүчингүй",
+        body:           (actor) => `${actor} биелэлтийг дахин засав. Дахин үнэлгээ хийнэ үү.`,
+        link,
+      });
+    }
+  } else {
+    return { ok: false, error: "Энэ төлөвт байгаа биелэлтийг засах боломжгүй." };
   }
 
-  revalidatePath(`/meetings/${assignment?.meetingId}`);
+  revalidatePath(link);
   return { ok: true, data: undefined };
 }
 
@@ -839,6 +890,7 @@ export async function evaluateTarget(
       evalNote:    parsed.data.note || null,
       evaluatedBy: session.user.id,
       evaluatedAt: new Date(),
+      editAllowed: true,   // opens one re-edit slot for the assignee
       updatedAt:   new Date(),
     })
     .where(eq(meetingAssignmentTargets.id, targetId));

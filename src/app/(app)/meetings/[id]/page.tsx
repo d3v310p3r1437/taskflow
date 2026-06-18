@@ -7,17 +7,13 @@ import {
   getMeetingById,
   getOrgPositions,
   getOrgActiveUsers,
+  type AssignmentTarget,
 } from "@/server/actions/meetings";
+import { formatDate } from "@/lib/utils/format";
 import { AddAssignmentDialog } from "./_components/AddAssignmentDialog";
 import { EditMeetingDialog } from "./_components/EditMeetingDialog";
 import { EditAssignmentDialog } from "./_components/EditAssignmentDialog";
 import { TargetRow } from "./_components/TargetRow";
-
-function formatDate(dateStr: string): string {
-  return new Intl.DateTimeFormat("mn-MN", {
-    year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date(dateStr));
-}
 
 function isDueSoon(dateStr: string): boolean {
   const diff = new Date(dateStr).getTime() - Date.now();
@@ -26,6 +22,19 @@ function isDueSoon(dateStr: string): boolean {
 
 function isOverdue(dateStr: string): boolean {
   return new Date(dateStr).getTime() < Date.now();
+}
+
+function calcAssignmentScore(targets: AssignmentTarget[]): number | null {
+  if (targets.length === 0) return null;
+  const sum = targets.reduce((acc, t) => acc + (t.score ?? 0), 0);
+  return Math.round(sum / targets.length);
+}
+
+function ScoreBadge({ score }: { score: number }) {
+  const cls = score >= 90 ? "text-green-600 dark:text-green-400"
+    : score >= 70 ? "text-amber-600 dark:text-amber-400"
+    : "text-red-600 dark:text-red-400";
+  return <span className={`text-xs font-semibold ${cls}`}>{score}%</span>;
 }
 
 export default async function MeetingDetailPage({
@@ -127,60 +136,70 @@ export default async function MeetingDetailPage({
           </div>
         ) : (
           <div className="space-y-3">
-            {meeting.assignments.map((a, idx) => (
-              <div
-                key={a.id}
-                className="rounded-xl border border-border bg-card shadow-sm overflow-hidden"
-              >
-                {/* Assignment header */}
-                <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-border bg-muted/20">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                      {idx + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-foreground whitespace-pre-wrap leading-relaxed">
-                        {a.content}
-                      </p>
-                      {a.dueDate && (
-                        <span
-                          className={`mt-1 inline-flex items-center gap-1 text-xs ${
-                            isOverdue(a.dueDate)
-                              ? "text-red-600 dark:text-red-400 font-semibold"
-                              : isDueSoon(a.dueDate)
-                              ? "text-amber-600 dark:text-amber-400"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          <CalendarClock className="h-3.5 w-3.5" />
-                          {formatDate(a.dueDate)}
-                          {isOverdue(a.dueDate) && " — хугацаа хэтэрсэн"}
-                        </span>
-                      )}
+            {meeting.assignments.map((a, idx) => {
+              const combinedScore = calcAssignmentScore(a.targets);
+              return (
+                <div
+                  key={a.id}
+                  className="rounded-xl border border-border bg-card shadow-sm overflow-hidden"
+                >
+                  {/* Assignment header */}
+                  <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-border bg-muted/20">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-foreground whitespace-pre-wrap leading-relaxed">
+                          {a.content}
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-3">
+                          {a.dueDate && (
+                            <span
+                              className={`inline-flex items-center gap-1 text-xs ${
+                                isOverdue(a.dueDate)
+                                  ? "text-red-600 dark:text-red-400 font-semibold"
+                                  : isDueSoon(a.dueDate)
+                                  ? "text-amber-600 dark:text-amber-400"
+                                  : "text-muted-foreground"
+                              }`}
+                            >
+                              <CalendarClock className="h-3.5 w-3.5" />
+                              {formatDate(a.dueDate)}
+                              {isOverdue(a.dueDate) && " — хугацаа хэтэрсэн"}
+                            </span>
+                          )}
+                          {combinedScore !== null && (
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                              Нэгдсэн оноо: <ScoreBadge score={combinedScore} />
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
+                    {canManage && <EditAssignmentDialog assignment={a} />}
                   </div>
-                  {canManage && <EditAssignmentDialog assignment={a} />}
-                </div>
 
-                {/* Targets */}
-                <div className="px-5 py-3">
-                  {a.targets.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">Хариуцагч байхгүй.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {a.targets.map((t) => (
-                        <TargetRow
-                          key={t.id}
-                          target={t}
-                          currentUserId={currentUserId}
-                          canEvaluate={canEvaluate}
-                        />
-                      ))}
-                    </div>
-                  )}
+                  {/* Targets */}
+                  <div className="px-5 py-3">
+                    {a.targets.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">Хариуцагч байхгүй.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {a.targets.map((t) => (
+                          <TargetRow
+                            key={t.id}
+                            target={t}
+                            currentUserId={currentUserId}
+                            canEvaluate={canEvaluate}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

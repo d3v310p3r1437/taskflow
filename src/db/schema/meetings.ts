@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, date, timestamp, integer, uniqueIndex,
+  pgTable, uuid, varchar, text, date, timestamp, integer, uniqueIndex, boolean,
 } from "drizzle-orm/pg-core";
 import { organizations, positions } from "./organizations";
 import { users } from "./users";
@@ -84,6 +84,8 @@ export const meetingAssignmentTargets = pgTable(
     // Assignee can delegate fulfillment writing to a specialist; they still own submit.
     delegatedToUserId: uuid("delegated_to_user_id")
       .references(() => users.id, { onDelete: "set null" }),
+    // One re-edit slot per evaluation cycle: set true on evaluate, false on re-edit.
+    editAllowed:      boolean("edit_allowed").notNull().default(false),
     createdAt:        timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:        timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
