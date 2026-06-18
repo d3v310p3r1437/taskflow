@@ -32,7 +32,7 @@ export function VisionForm({ initial }: Props) {
     <div className="space-y-8">
       <section className="space-y-3">
         <div>
-          <h2 className="text-sm font-semibold text-foreground">Алсын харааны агуулга</h2>
+          <h2 className="text-sm font-semibold text-foreground">Алсын хараа</h2>
           <p className="text-xs text-muted-foreground mt-0.5">Байгууллагын ирээдүйн зорилт, хүсэл тэмүүлэл</p>
         </div>
         <RichTextEditor
@@ -40,7 +40,7 @@ export function VisionForm({ initial }: Props) {
           onChange={setVisionContent}
           disabled={isPending}
           minHeight={200}
-          placeholder="Алсын харааны агуулгыг энд бичнэ үү..."
+          placeholder="Байгууллагын алсын харааг энд бичнэ үү..."
         />
       </section>
 

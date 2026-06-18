@@ -30,6 +30,7 @@ import {
   Megaphone,
   Target,
   ShieldCheck,
+  Activity,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -39,6 +40,7 @@ type NavItem = {
   label: string;
   icon: React.ElementType;
   permission?: string;
+  anyPermission?: string[];
 };
 
 type NavGroup = {
@@ -57,7 +59,8 @@ const navGroups: NavGroup[] = [
     label: "УДИРДЛАГА",
     items: [
       { href: "/vision",         label: "Алсын харааны тохиргоо", icon: Target, permission: "organizations:update" },
-      { href: "/safety-briefings", label: "ХАБЭА заавар",  icon: ShieldCheck,   permission: "safety:manage" },
+      { href: "/safety-briefings",  label: "ХАБЭА заавар",      icon: ShieldCheck, permission: "safety:manage" },
+      { href: "/briefings/report",  label: "Танилцсан тайлан", icon: Activity,     anyPermission: ["hr:read", "safety:manage"] },
       { href: "/organizations", label: "Байгууллагууд",   icon: Building2,     permission: "organizations:list" },
       { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid,    permission: "units:list" },
       { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,     permission: "positions:list" },
@@ -109,8 +112,12 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
   const pathname = usePathname();
   const perms = usePermissions();
 
-  const canSee = ({ permission }: NavItem) =>
-    !permission || perms.includes("*") || perms.includes(permission);
+  const canSee = ({ permission, anyPermission }: NavItem) => {
+    if (perms.includes("*")) return true;
+    if (anyPermission) return anyPermission.some((p) => perms.includes(p));
+    if (permission) return perms.includes(permission);
+    return true;
+  };
 
   const renderItem = (item: NavItem) => {
     const active =

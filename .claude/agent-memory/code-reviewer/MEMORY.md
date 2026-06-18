@@ -14,3 +14,4 @@
 - [RichText HTML sanitized via sanitizeHtml](pattern-richtext-html-xss.md) — src/lib/sanitize.ts (DOMPurify) now exists; sanitize on write (server actions) AND on render (RichTextContent)
 - [New schema without migration](pattern-missing-drizzle-migration.md) — schema/*.ts added but matching src/db/migrations/NNNN_*.sql sometimes not generated
 - [Daily-briefing version tracking](pattern-version-tracking-shouldshow.md) — shouldShow via ack.version<current; acks both versions at once, shows both sections by design
+- [getMyPermissions not unit-scoped](pattern-permission-not-unit-scoped.md) — returns flat key list ignoring user_roles.org_unit_id; unit-level scope (safety:manage) must be computed via userOrgUnits.isManager manually

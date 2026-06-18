@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, gte, lte, inArray, desc } from "drizzle-orm";
 import { db } from "@/db";
 import {
   orgVision,
@@ -9,13 +9,16 @@ import {
   briefingAcknowledgments,
   orgUnits,
   userOrgUnits,
+  users,
 } from "@/db/schema";
 import {
   requirePermission,
   requireSession,
   getSessionOrgId,
+  getMyPermissions,
   AuthError,
 } from "@/lib/rbac";
+import { z } from "zod";
 import { upsertVisionSchema, upsertSafetyBriefingSchema } from "@/lib/validators/briefings";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -321,4 +324,236 @@ export async function getVision(): Promise<VisionData | null> {
     .limit(1);
   if (!row) return null;
   return { visionContent: row.visionContent, missionContent: row.missionContent, version: row.version };
+}
+
+// ── getBriefingReport ──────────────────────────────────────────
+
+const briefingReportInputSchema = z.object({
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate:   z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  unitId:    z.string().uuid().optional().nullable(),
+});
+
+export type DayStat = {
+  date:   string;
+  acked:  number;
+  total:  number;
+  pct:    number;
+};
+
+export type EmployeeRow = {
+  userId:     string;
+  name:       string;
+  unitName:   string | null;
+  ackedDates: string[];
+};
+
+export type BriefingReportData = {
+  dates:     string[];
+  dailyStats: DayStat[];
+  employees: EmployeeRow[];
+  summary: {
+    totalEmployees: number;
+    avgPct:         number;
+    todayAcked:     number;
+    todayPct:       number | null;
+  };
+  units: { id: string; name: string }[];
+  scope: "org" | "unit";
+};
+
+function generateDates(start: string, end: string): string[] {
+  const dates: string[] = [];
+  const s = new Date(start + "T00:00:00Z");
+  const e = new Date(end   + "T00:00:00Z");
+  const c = new Date(s);
+  while (c <= e) {
+    dates.push(c.toISOString().split("T")[0]);
+    c.setUTCDate(c.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+export async function getBriefingReport(input: unknown): Promise<BriefingReportData> {
+  const session = await requireSession();
+  const userId  = session.user.id;
+  const orgId   = await getSessionOrgId();
+
+  const parsed = briefingReportInputSchema.safeParse(input);
+  if (!parsed.success) throw new Error("Оролт буруу.");
+
+  const { startDate, endDate, unitId } = parsed.data;
+
+  const startMs = new Date(startDate).getTime();
+  const endMs   = new Date(endDate).getTime();
+  if (endMs < startMs) throw new Error("Дуусах огноо эхлэх огноогоос өмнө байна.");
+  if (endMs - startMs > 90 * 24 * 60 * 60 * 1000) throw new Error("Огнооны хязгаар 90 хоногоос ихгүй байна.");
+
+  const perms           = await getMyPermissions();
+  const hasHrRead       = perms.includes("*") || perms.includes("hr:read");
+  const hasSafetyManage = perms.includes("*") || perms.includes("safety:manage");
+
+  if (!hasHrRead && !hasSafetyManage) {
+    throw new AuthError("FORBIDDEN", "Энэ тайланг харах эрх байхгүй.");
+  }
+
+  // safety:manage only → restrict to units where user isManager = true
+  let scopeUnitIds: string[] | null = null;
+  if (!hasHrRead) {
+    const managed = await db
+      .select({ orgUnitId: userOrgUnits.orgUnitId })
+      .from(userOrgUnits)
+      .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isManager, true)));
+    scopeUnitIds = managed.map((r) => r.orgUnitId);
+  }
+
+  // Apply unitId filter; verify scope and org membership
+  let effectiveUnitIds: string[] | null = scopeUnitIds;
+  if (unitId) {
+    if (scopeUnitIds !== null && !scopeUnitIds.includes(unitId)) {
+      throw new AuthError("FORBIDDEN", "Энэ нэгжийн тайланг харах эрх байхгүй.");
+    }
+    // Verify the unit belongs to this org (defense-in-depth for hr:read path)
+    const [unitRow] = await db
+      .select({ id: orgUnits.id })
+      .from(orgUnits)
+      .where(and(eq(orgUnits.id, unitId), eq(orgUnits.organizationId, orgId)))
+      .limit(1);
+    if (!unitRow) throw new AuthError("FORBIDDEN", "Нэгж олдсонгүй.");
+    effectiveUnitIds = [unitId];
+  }
+
+  const dates = generateDates(startDate, endDate);
+
+  // Early return if no units in scope
+  if (effectiveUnitIds !== null && effectiveUnitIds.length === 0) {
+    return {
+      dates,
+      dailyStats: dates.map((d) => ({ date: d, acked: 0, total: 0, pct: 0 })),
+      employees:  [],
+      summary:    { totalEmployees: 0, avgPct: 0, todayAcked: 0, todayPct: null },
+      units:      [],
+      scope:      "unit",
+    };
+  }
+
+  // Units for dropdown — scoped to managed units for safety:manage
+  const unitList = await db
+    .select({ id: orgUnits.id, name: orgUnits.name })
+    .from(orgUnits)
+    .where(
+      and(
+        eq(orgUnits.organizationId, orgId),
+        eq(orgUnits.isActive, true),
+        scopeUnitIds !== null && scopeUnitIds.length > 0
+          ? inArray(orgUnits.id, scopeUnitIds)
+          : undefined,
+      )
+    )
+    .orderBy(orgUnits.orderIndex, orgUnits.name);
+
+  // Active employees in scope (primary unit determines membership)
+  const empRows = await db
+    .select({
+      userId:    users.id,
+      firstName: users.firstName,
+      lastName:  users.lastName,
+      unitName:  orgUnits.name,
+    })
+    .from(users)
+    .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+    .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
+    .where(
+      and(
+        eq(users.organizationId, orgId),
+        eq(users.isActive, true),
+        effectiveUnitIds !== null
+          ? inArray(userOrgUnits.orgUnitId, effectiveUnitIds)
+          : undefined,
+      )
+    )
+    .orderBy(users.lastName, users.firstName);
+
+  // Ack records for these employees in range
+  const empIds = empRows.map((e) => e.userId);
+  const ackRows = empIds.length > 0
+    ? await db
+        .select({
+          userId:  briefingAcknowledgments.userId,
+          ackDate: briefingAcknowledgments.ackDate,
+        })
+        .from(briefingAcknowledgments)
+        .where(
+          and(
+            eq(briefingAcknowledgments.organizationId, orgId),
+            gte(briefingAcknowledgments.ackDate, startDate),
+            lte(briefingAcknowledgments.ackDate, endDate),
+            inArray(briefingAcknowledgments.userId, empIds),
+          )
+        )
+    : [];
+
+  // Build lookup maps
+  const ackMap = new Map<string, Set<string>>();
+  const dayAckCount = new Map<string, number>();
+  for (const row of ackRows) {
+    if (!ackMap.has(row.userId)) ackMap.set(row.userId, new Set());
+    ackMap.get(row.userId)!.add(row.ackDate);
+    dayAckCount.set(row.ackDate, (dayAckCount.get(row.ackDate) ?? 0) + 1);
+  }
+
+  const totalEmployees = empRows.length;
+  const today = todayStr();
+
+  const dailyStats: DayStat[] = dates.map((date) => {
+    const acked = dayAckCount.get(date) ?? 0;
+    const pct   = totalEmployees > 0 ? Math.round((acked / totalEmployees) * 100) : 0;
+    return { date, acked, total: totalEmployees, pct };
+  });
+
+  const datesWithEmployees = dailyStats.filter((d) => d.total > 0);
+  const avgPct = datesWithEmployees.length > 0
+    ? Math.round(datesWithEmployees.reduce((s, d) => s + d.pct, 0) / datesWithEmployees.length)
+    : 0;
+
+  const todayStat  = dailyStats.find((d) => d.date === today);
+  const todayAcked = todayStat?.acked ?? 0;
+  const todayPct   = todayStat != null ? todayStat.pct : null;
+
+  const employees: EmployeeRow[] = empRows.map((e) => ({
+    userId:     e.userId,
+    name:       `${e.lastName} ${e.firstName}`.trim(),
+    unitName:   e.unitName ?? null,
+    ackedDates: Array.from(ackMap.get(e.userId) ?? []),
+  }));
+
+  return {
+    dates,
+    dailyStats,
+    employees,
+    summary: { totalEmployees, avgPct, todayAcked, todayPct },
+    units:   unitList,
+    scope:   hasHrRead ? "org" : "unit",
+  };
+}
+
+// ── getMyAckHistory ────────────────────────────────────────────
+
+export async function getMyAckHistory(): Promise<{ ackDate: string; createdAt: Date }[]> {
+  const session = await requireSession();
+  const orgId   = await getSessionOrgId();
+  return db
+    .select({
+      ackDate:   briefingAcknowledgments.ackDate,
+      createdAt: briefingAcknowledgments.createdAt,
+    })
+    .from(briefingAcknowledgments)
+    .where(
+      and(
+        eq(briefingAcknowledgments.userId, session.user.id),
+        eq(briefingAcknowledgments.organizationId, orgId),
+      )
+    )
+    .orderBy(desc(briefingAcknowledgments.ackDate))
+    .limit(365);
 }
