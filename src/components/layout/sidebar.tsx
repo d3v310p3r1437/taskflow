@@ -31,6 +31,7 @@ import {
   Target,
   ShieldCheck,
   Activity,
+  Presentation,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -90,6 +91,12 @@ const navGroups: NavGroup[] = [
       { href: "/tasks/my",       label: "Миний даалгавар",   icon: CheckSquare },
       { href: "/tasks/assigned", label: "Өгсөн даалгавар",  icon: ListTodo,       permission: "tasks:assign" },
       { href: "/tasks/unit",     label: "Нэгжийн даалгавар", icon: ClipboardCheck, permission: "tasks:assign" },
+    ],
+  },
+  {
+    label: "ХУРАЛ",
+    items: [
+      { href: "/meetings", label: "Хурлын үүрэг", icon: Presentation },
     ],
   },
 ];

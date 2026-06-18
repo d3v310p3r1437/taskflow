@@ -98,15 +98,26 @@ Planning:
   UNIQUE(plan_item_id, user_id). One primary owner (owner_id) + multiple collaborators per item.
   owner_id and collaborator user_id are mutually exclusive — server filters owner out on save.
 
-Meetings:
+Meetings (Хурлын үүрэг модуль — Үе 1):
 - meetings(id, organization_id, title, meeting_date, meeting_no?[free text], note?,
   created_by, created_at, updated_at)
-  No hard delete. Edit = title/date/no/note only.
-- Permissions: meetings:list / meetings:create / meetings:update (org-admin+super-admin).
-- addMeetingTasks server action: resolves recipient groups (position / unit_managers /
-  direct userIds) server-side after client deduplication. Validates all userIds belong to
-  org and are active; silently skips invalid ones. Creates one task per valid user with
-  meeting_id set, sends task_assigned notification to each.
+  Mirrors migration 0012. No hard delete. Edit = title/date/no/note only.
+- meeting_assignments(id, organization_id, meeting_id→meetings CASCADE, content[text],
+  due_date?, created_by, created_at, updated_at)
+- meeting_assignment_targets(id, organization_id, assignment_id→meeting_assignments CASCADE,
+  assignee_user_id→users, source_type["position"|"user"], source_position_id→positions?,
+  status["assigned"|"submitted"|"approved"|"evaluated" default assigned],
+  fulfillment_text?, submitted_at?, approved_at?,
+  score[int 0-100]?, eval_note?, evaluated_by?, evaluated_at?, created_at, updated_at)
+  UNIQUE(assignment_id, assignee_user_id) — one target per person per assignment.
+- Permissions: meeting:manage (үүсгэх/хуваарилах/засах), meeting:evaluate (үнэлэх, Үе 2).
+  Both given to org-admin. Seed: idempotent onConflictDoNothing.
+- Position→user snapshot: resolve via userOrgUnits JOIN orgUnits WHERE organizationId +
+  users.isActive=true. source_position_id хадгалж мөшгих. Хүн солигдсон ч target хэвээр.
+- Deduplication: Map<userId, entry> + onConflictDoNothing on insert.
+- Actions in server/actions/meetings.ts: createMeeting, updateMeeting, addAssignment,
+  updateAssignment, getMeetings, getMeetingById, getOrgPositions, getOrgActiveUsers.
+- Sidebar nav: /meetings "Хурлын үүрэг" (no permission — page filters internally).
 
 Execution:
 - tasks(id, organization_id, org_unit_id?, plan_item_id?, meeting_id?[FK→meetings],
@@ -231,6 +242,8 @@ permissions regardless — `requirePermission()` stays in every server action.
   HR dashboard (Phase 1–3), notifications.
 - Tasks модуль: standalone tasks, assignment, progress tracking,
   unit/my/assigned views.
+- Хурлын үүрэг модуль (Үе 1): хурал үүсгэх, үүрэг хуваарилах (албан тушаал/хүнээр),
+  position→user snapshot, UNIQUE dedup, notify бүх үйлдэлд.
 - Claude агентууд: .claude/agents/ тохиргоо.
 
 ## Дараагийн ажил (хийгдэх)

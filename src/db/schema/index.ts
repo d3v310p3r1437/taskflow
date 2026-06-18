@@ -12,3 +12,4 @@ export * from "./tasks";
 export * from "./annual-leave";
 export * from "./announcements";
 export * from "./briefings";
+export * from "./meetings";

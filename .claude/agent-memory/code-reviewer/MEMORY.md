@@ -12,6 +12,9 @@
 - [Announcement targets org-validated; update never re-notifies](pattern-target-injection-no-validation.md) — create+update now validate targetIds vs org; audience-widening edits silently skip notification
 - [Reaction type has no runtime Zod/enum guard](pattern-reaction-no-zod-enum.md) — toggleReaction trusts client reactionType against TS type only; arbitrary string can hit DB insert
 - [RichText HTML sanitized via sanitizeHtml](pattern-richtext-html-xss.md) — src/lib/sanitize.ts (DOMPurify) now exists; sanitize on write (server actions) AND on render (RichTextContent)
-- [New schema without migration](pattern-missing-drizzle-migration.md) — schema/*.ts added but matching src/db/migrations/NNNN_*.sql sometimes not generated
+- [New schema without migration](pattern-missing-drizzle-migration.md) — schema/*.ts added but migration not generated; OR migration exists yet is PARTIAL (missing tables/columns, e.g. meetings 0012)
 - [Daily-briefing version tracking](pattern-version-tracking-shouldshow.md) — shouldShow via ack.version<current; acks both versions at once, shows both sections by design
 - [getMyPermissions not unit-scoped](pattern-permission-not-unit-scoped.md) — returns flat key list ignoring user_roles.org_unit_id; unit-level scope (safety:manage) must be computed via userOrgUnits.isManager manually
+- [Position→user snapshot skips isActive](pattern-position-snapshot-no-active.md) — position resolution joins userOrgUnits→orgUnits, never users; inactive employees still assigned (direct-user path does check)
+- [Position→user snapshot ignores isPrimary](pattern-position-snapshot-no-primary.md) — position resolution pulls all units a user holds the position in, not just primary; dedup masks fan-out in meetings
+- [Nav item missing permission key](pattern-nav-item-missing-permission.md) — new sidebar items sometimes omit permission/anyPermission so link shows for everyone

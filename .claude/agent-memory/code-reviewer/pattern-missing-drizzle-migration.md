@@ -14,3 +14,10 @@ it, so the gap only surfaces at deploy/db-push time.
 
 **How to apply:** When a review includes a new `src/db/schema/*.ts`, check that a corresponding
 migration file exists. If absent, flag as 🔴 — the tables won't exist in the DB.
+
+**Variant — partial migration (meetings review, 2026-06-18):** A migration file CAN exist yet be
+incomplete. `0012_meetings.sql` creates only the `meetings` table + `tasks.meeting_id`, but the
+schema defines THREE tables (meetings, meeting_assignments, meeting_assignment_targets). The two
+assignment tables have no CREATE TABLE anywhere. Also the schema added a `meeting_assignment_targets.evaluated_by`
+column not present in any migration. Do not stop at "a migration file exists" — diff the schema
+table/column list against the SQL.

@@ -1,0 +1,98 @@
+import {
+  pgTable, uuid, varchar, text, date, timestamp, integer, uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { organizations, positions } from "./organizations";
+import { users } from "./users";
+
+// ── Status / source constants ──────────────────────────────────
+
+export const MEETING_ASSIGNMENT_TARGET_STATUS = [
+  "assigned", "submitted", "approved", "evaluated",
+] as const;
+export type MeetingAssignmentTargetStatus =
+  (typeof MEETING_ASSIGNMENT_TARGET_STATUS)[number];
+export const MEETING_ASSIGNMENT_TARGET_STATUS_LABELS: Record<
+  MeetingAssignmentTargetStatus,
+  string
+> = {
+  assigned:  "Хуваарилагдсан",
+  submitted: "Илгээсэн",
+  approved:  "Зөвшөөрсөн",
+  evaluated: "Үнэлэгдсэн",
+};
+
+export const MEETING_ASSIGNMENT_SOURCE_TYPE = ["position", "user"] as const;
+export type MeetingAssignmentSourceType =
+  (typeof MEETING_ASSIGNMENT_SOURCE_TYPE)[number];
+
+// ── meetings ───────────────────────────────────────────────────
+// Mirrors migration 0012 — no structural changes, db:push-safe.
+export const meetings = pgTable("meetings", {
+  id:             uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  title:          varchar("title", { length: 255 }).notNull(),
+  meetingDate:    date("meeting_date").notNull(),
+  meetingNo:      varchar("meeting_no", { length: 100 }),
+  note:           text("note"),
+  createdBy:      uuid("created_by").notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ── meeting_assignments ────────────────────────────────────────
+export const meetingAssignments = pgTable("meeting_assignments", {
+  id:             uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  meetingId:      uuid("meeting_id").notNull()
+    .references(() => meetings.id, { onDelete: "cascade" }),
+  content:        text("content").notNull(),
+  dueDate:        date("due_date"),
+  createdBy:      uuid("created_by").notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ── meeting_assignment_targets ─────────────────────────────────
+// UNIQUE(assignmentId, assigneeUserId) — one person, one target per assignment.
+// source_type + source_position_id: snapshot trail (position→user resolution).
+export const meetingAssignmentTargets = pgTable(
+  "meeting_assignment_targets",
+  {
+    id:               uuid("id").primaryKey().defaultRandom(),
+    organizationId:   uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    assignmentId:     uuid("assignment_id").notNull()
+      .references(() => meetingAssignments.id, { onDelete: "cascade" }),
+    assigneeUserId:   uuid("assignee_user_id").notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    sourceType:       varchar("source_type", { length: 20 }).notNull(),
+    sourcePositionId: uuid("source_position_id")
+      .references(() => positions.id, { onDelete: "set null" }),
+    status:           varchar("status", { length: 20 }).notNull().default("assigned"),
+    fulfillmentText:  text("fulfillment_text"),
+    submittedAt:      timestamp("submitted_at", { withTimezone: true }),
+    approvedAt:       timestamp("approved_at", { withTimezone: true }),
+    score:            integer("score"),
+    evalNote:         text("eval_note"),
+    evaluatedBy:      uuid("evaluated_by")
+      .references(() => users.id, { onDelete: "set null" }),
+    evaluatedAt:      timestamp("evaluated_at", { withTimezone: true }),
+    createdAt:        timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:        timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("mat_assignment_assignee_unique").on(t.assignmentId, t.assigneeUserId),
+  ],
+);
+
+// ── Inferred types ─────────────────────────────────────────────
+export type Meeting                    = typeof meetings.$inferSelect;
+export type NewMeeting                 = typeof meetings.$inferInsert;
+export type MeetingAssignment          = typeof meetingAssignments.$inferSelect;
+export type NewMeetingAssignment       = typeof meetingAssignments.$inferInsert;
+export type MeetingAssignmentTarget    = typeof meetingAssignmentTargets.$inferSelect;
+export type NewMeetingAssignmentTarget = typeof meetingAssignmentTargets.$inferInsert;
