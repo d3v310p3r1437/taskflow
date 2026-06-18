@@ -1,0 +1,74 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useTheme } from "next-themes";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from "recharts";
+import { EmptyState } from "@/components/shared";
+
+export type ChildAgeGroupData = {
+  label: string;
+  male: number;
+  female: number;
+};
+
+const MALE_COLOR   = "#3b82f6"; // blue-500
+const FEMALE_COLOR = "#f43f5e"; // rose-500
+
+export function ChildrenAgeBarChart({ data }: { data: ChildAgeGroupData[] }) {
+  const { resolvedTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  const hasData = data.some(d => d.male > 0 || d.female > 0);
+  if (!hasData) {
+    return <EmptyState title="Өгөгдөл байхгүй" description="Насанд хүрээгүй хүүхэд байхгүй." />;
+  }
+
+  const isDark = mounted && resolvedTheme === "dark";
+  const gridColor    = isDark ? "#334155" : "#e2e8f0";
+  const textColor    = isDark ? "#94a3b8" : "#64748b";
+  const tooltipStyle = isDark
+    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
+    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <BarChart data={data} margin={{ top: 10, right: 8, left: -16, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
+        <XAxis
+          dataKey="label"
+          tick={{ fill: textColor, fontSize: 12 }}
+          axisLine={false}
+          tickLine={false}
+        />
+        <YAxis
+          allowDecimals={false}
+          tick={{ fill: textColor, fontSize: 12 }}
+          axisLine={false}
+          tickLine={false}
+        />
+        <Tooltip
+          contentStyle={tooltipStyle}
+          labelStyle={{ color: isDark ? "#f1f5f9" : "#0f172a" }}
+          itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
+          cursor={{ fill: isDark ? "#334155" : "#f1f5f9" }}
+        />
+        <Legend
+          formatter={(value: string) => value === "male" ? "Эрэгтэй" : "Эмэгтэй"}
+          wrapperStyle={{ fontSize: 12, color: textColor, paddingTop: 8 }}
+        />
+        <Bar dataKey="male"   name="male"   fill={MALE_COLOR}   radius={[3, 3, 0, 0]} maxBarSize={36} />
+        <Bar dataKey="female" name="female" fill={FEMALE_COLOR} radius={[3, 3, 0, 0]} maxBarSize={36} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}

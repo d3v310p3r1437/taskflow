@@ -27,7 +27,7 @@ interface BreakdownItem {
   value: number;
 }
 
-interface MetricCardProps {
+export interface MetricCardProps {
   label: string;
   value: number;
   icon: React.ElementType;
@@ -37,7 +37,7 @@ interface MetricCardProps {
   breakdown?: BreakdownItem[];
 }
 
-function MetricCard({ label, value, icon: Icon, colorClass, bgClass, sublabel, breakdown }: MetricCardProps) {
+export function MetricCard({ label, value, icon: Icon, colorClass, bgClass, sublabel, breakdown }: MetricCardProps) {
   return (
     <div className="rounded-xl border border-border bg-card p-5 shadow-sm transition-shadow hover:shadow-md flex flex-col">
       <div className="flex items-start justify-between gap-3 flex-1">

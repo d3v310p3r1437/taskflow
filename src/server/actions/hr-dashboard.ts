@@ -705,19 +705,27 @@ export async function getHrDashboardData(
   // ── Age groups ──────────────────────────────────────────────
   // allProfileIds: стаж тооцоонд history-гүй ажилтныг илрүүлэхэд ашиглана
   const allProfileIds = new Set(birthDateRows.map((r) => r.profileId));
-  const ageGroupCounts: Record<string, number> = { "20-30": 0, "31-40": 0, "41-50": 0, "51+": 0 };
+
+  function calcExactAge(birthDate: string): number {
+    const y = parseInt(birthDate.substring(0, 4));
+    const m = parseInt(birthDate.substring(5, 7));
+    const d = parseInt(birthDate.substring(8, 10));
+    return now.getFullYear() - y -
+      (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0);
+  }
+
+  const AGE_BUCKETS = ["25 хүртэл", "25-34", "35-44", "45-55", "56+"] as const;
+  const ageGroupCounts: Record<string, number> = Object.fromEntries(AGE_BUCKETS.map(k => [k, 0]));
   for (const { birthDate } of birthDateRows) {
     if (!birthDate) continue;
-    const age = now.getFullYear() - parseInt(birthDate.substring(0, 4));
-    if (age >= 20 && age <= 30) ageGroupCounts["20-30"]++;
-    else if (age >= 31 && age <= 40) ageGroupCounts["31-40"]++;
-    else if (age >= 41 && age <= 50) ageGroupCounts["41-50"]++;
-    else if (age > 50) ageGroupCounts["51+"]++;
+    const age = calcExactAge(birthDate);
+    if (age < 25) ageGroupCounts["25 хүртэл"]++;
+    else if (age <= 34) ageGroupCounts["25-34"]++;
+    else if (age <= 44) ageGroupCounts["35-44"]++;
+    else if (age <= 55) ageGroupCounts["45-55"]++;
+    else ageGroupCounts["56+"]++;
   }
-  const ageGroups = ["20-30", "31-40", "41-50", "51+"].map((label) => ({
-    label,
-    count: ageGroupCounts[label],
-  }));
+  const ageGroups = AGE_BUCKETS.map(label => ({ label, count: ageGroupCounts[label] }));
 
   // ── Education breakdown ─────────────────────────────────────
   // Ажилтан тус бүрийн хамгийн өндөр боловсролын түвшинг авна
