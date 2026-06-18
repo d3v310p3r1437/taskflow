@@ -10,3 +10,4 @@
 - [Org-unit filter via LEFT JOIN column](pattern-orgunit-filter-via-leftjoin.md) — HR org-wide queries filter orgUnitId on left-joined orgUnits.id; drops unassigned employees + fan-out risk
 - [Children registrationNo is authoritative](convention-child-registerno-rederive.md) — birthDate/gender re-derived server-side in upsertChild AND approveChangeRequest; approve skips revalidatePath
 - [Announcement targets org-validated; update never re-notifies](pattern-target-injection-no-validation.md) — create+update now validate targetIds vs org; audience-widening edits silently skip notification
+- [Reaction type has no runtime Zod/enum guard](pattern-reaction-no-zod-enum.md) — toggleReaction trusts client reactionType against TS type only; arbitrary string can hit DB insert

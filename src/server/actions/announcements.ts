@@ -7,10 +7,13 @@ import {
   announcements,
   announcementTargets,
   announcementReads,
+  announcementReactions,
+  REACTION_TYPES,
   users,
   userOrgUnits,
   orgUnits,
 } from "@/db/schema";
+import type { ReactionType } from "@/db/schema";
 import {
   requirePermission,
   requireSession,
@@ -836,6 +839,249 @@ export async function togglePin(id: string): Promise<ActionResult<{ isPinned: bo
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: err.message };
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Reactions ─────────────────────────────────────────────────
+
+export type ReactionSummary = {
+  counts:     Record<ReactionType, number>;
+  myReaction: ReactionType | null;
+  total:      number;
+};
+
+export type ReactionDetailUser = {
+  userId:       string;
+  name:         string;
+  reactionType: ReactionType;
+};
+
+/** Checks if the current user is a genuine audience member (no manage bypass). */
+async function isAudienceMember(
+  userId: string,
+  orgId:  string,
+  announcementId: string,
+): Promise<boolean> {
+  const now = new Date();
+
+  const unitsSubquery = db
+    .select({ one: sql<number>`1` })
+    .from(announcementTargets)
+    .innerJoin(userOrgUnits, eq(userOrgUnits.orgUnitId, announcementTargets.orgUnitId))
+    .where(
+      and(
+        eq(announcementTargets.announcementId, announcementId),
+        eq(userOrgUnits.userId, userId),
+      ),
+    );
+
+  const usersSubquery = db
+    .select({ one: sql<number>`1` })
+    .from(announcementTargets)
+    .where(
+      and(
+        eq(announcementTargets.announcementId, announcementId),
+        eq(announcementTargets.userId, userId),
+      ),
+    );
+
+  const [row] = await db
+    .select({ id: announcements.id })
+    .from(announcements)
+    .where(
+      and(
+        eq(announcements.id, announcementId),
+        eq(announcements.organizationId, orgId),
+        eq(announcements.isArchived, false),
+        or(isNull(announcements.expiresAt), gt(announcements.expiresAt, now)),
+        or(
+          eq(announcements.audienceType, "all"),
+          and(eq(announcements.audienceType, "units"), exists(unitsSubquery)),
+          and(eq(announcements.audienceType, "users"), exists(usersSubquery)),
+        ),
+      ),
+    )
+    .limit(1);
+
+  return !!row;
+}
+
+/** Returns whether the current user can react to this announcement. */
+export async function checkCanReact(announcementId: string): Promise<boolean> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    return await isAudienceMember(session.user.id, orgId, announcementId);
+  } catch {
+    return false;
+  }
+}
+
+/** Toggle reaction: add / remove (same type) / switch (different type). */
+export async function toggleReaction(
+  announcementId: string,
+  reactionType:   ReactionType,
+): Promise<ActionResult<{ myReaction: ReactionType | null }>> {
+  try {
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    if (!REACTION_TYPES.includes(reactionType)) {
+      return { ok: false, error: "Буруу reaction төрөл." };
+    }
+
+    const ok = await isAudienceMember(userId, orgId, announcementId);
+    if (!ok) return { ok: false, error: "Зарлал олдсонгүй." };
+
+    let newMyReaction: ReactionType | null = null;
+
+    await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ reactionType: announcementReactions.reactionType })
+        .from(announcementReactions)
+        .where(
+          and(
+            eq(announcementReactions.announcementId, announcementId),
+            eq(announcementReactions.userId, userId),
+          ),
+        )
+        .limit(1);
+
+      if (!existing) {
+        await tx
+          .insert(announcementReactions)
+          .values({ announcementId, userId, reactionType })
+          .onConflictDoUpdate({
+            target: [announcementReactions.announcementId, announcementReactions.userId],
+            set:    { reactionType },
+          });
+        newMyReaction = reactionType;
+      } else if (existing.reactionType === reactionType) {
+        await tx
+          .delete(announcementReactions)
+          .where(
+            and(
+              eq(announcementReactions.announcementId, announcementId),
+              eq(announcementReactions.userId, userId),
+            ),
+          );
+        newMyReaction = null;
+      } else {
+        await tx
+          .update(announcementReactions)
+          .set({ reactionType })
+          .where(
+            and(
+              eq(announcementReactions.announcementId, announcementId),
+              eq(announcementReactions.userId, userId),
+            ),
+          );
+        newMyReaction = reactionType;
+      }
+    });
+
+    revalidatePath(`/announcements/${announcementId}`);
+    return { ok: true, data: { myReaction: newMyReaction } };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+/** Returns reaction counts per type + current user's reaction. Visible to all. */
+export async function getReactionSummary(announcementId: string): Promise<ReactionSummary> {
+  const empty: ReactionSummary = {
+    counts:     { like: 0, dislike: 0, heart: 0, angry: 0, thinking: 0 },
+    myReaction: null,
+    total:      0,
+  };
+
+  try {
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    const [ann] = await db
+      .select({ id: announcements.id })
+      .from(announcements)
+      .where(
+        and(
+          eq(announcements.id, announcementId),
+          eq(announcements.organizationId, orgId),
+          eq(announcements.isArchived, false),
+        ),
+      )
+      .limit(1);
+    if (!ann) return empty;
+
+    const countRows = await db
+      .select({
+        reactionType: announcementReactions.reactionType,
+        count:        sql<number>`COUNT(*)::int`,
+      })
+      .from(announcementReactions)
+      .where(eq(announcementReactions.announcementId, announcementId))
+      .groupBy(announcementReactions.reactionType);
+
+    const counts: Record<ReactionType, number> = { like: 0, dislike: 0, heart: 0, angry: 0, thinking: 0 };
+    let total = 0;
+    for (const r of countRows) {
+      if (REACTION_TYPES.includes(r.reactionType as ReactionType)) {
+        counts[r.reactionType as ReactionType] = r.count;
+        total += r.count;
+      }
+    }
+
+    const [myRow] = await db
+      .select({ reactionType: announcementReactions.reactionType })
+      .from(announcementReactions)
+      .where(
+        and(
+          eq(announcementReactions.announcementId, announcementId),
+          eq(announcementReactions.userId, userId),
+        ),
+      )
+      .limit(1);
+
+    return { counts, myReaction: (myRow?.reactionType as ReactionType) ?? null, total };
+  } catch {
+    return empty;
+  }
+}
+
+/** Returns who reacted how — author or announcement:manage only. */
+export async function getReactionDetails(
+  announcementId: string,
+): Promise<ReactionDetailUser[] | null> {
+  try {
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    const [ann] = await db
+      .select({ authorId: announcements.authorId })
+      .from(announcements)
+      .where(and(eq(announcements.id, announcementId), eq(announcements.organizationId, orgId)))
+      .limit(1);
+    if (!ann) return null;
+
+    await requireAuthorOrManage(ann.authorId, userId);
+
+    const rows = await db
+      .select({
+        userId:       announcementReactions.userId,
+        name:         sql<string>`${users.lastName} || '.' || ${users.firstName}`,
+        reactionType: announcementReactions.reactionType,
+      })
+      .from(announcementReactions)
+      .innerJoin(users, eq(users.id, announcementReactions.userId))
+      .where(eq(announcementReactions.announcementId, announcementId))
+      .orderBy(announcementReactions.reactionType, users.lastName, users.firstName);
+
+    return rows as ReactionDetailUser[];
+  } catch (err) {
+    if (err instanceof AuthError) throw err;
+    return null;
   }
 }
 

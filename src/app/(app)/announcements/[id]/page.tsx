@@ -5,6 +5,8 @@ import { requireSession, getMyPermissions } from "@/lib/rbac";
 import {
   getAnnouncementById,
   markAnnouncementRead,
+  checkCanReact,
+  getReactionSummary,
 } from "@/server/actions/announcements";
 import {
   ANNOUNCEMENT_PRIORITY_LABELS,
@@ -15,6 +17,8 @@ import {
 import { cn } from "@/lib/utils";
 import { AnnouncementActions } from "../_components/AnnouncementActions";
 import { ReadStatusSection } from "../_components/ReadStatusSection";
+import { AnnouncementReactionsBar } from "../_components/AnnouncementReactionsBar";
+import { ReactionDetailsSection } from "../_components/ReactionDetailsSection";
 
 const PRIORITY_STYLES: Record<AnnouncementPriority, string> = {
   normal:    "bg-muted text-muted-foreground",
@@ -29,13 +33,20 @@ export default async function AnnouncementDetailPage({
 }) {
   const { id } = await params;
 
-  const [session, perms] = await Promise.all([requireSession(), getMyPermissions()]);
+  const [session, perms, announcement] = await Promise.all([
+    requireSession(),
+    getMyPermissions(),
+    getAnnouncementById(id),
+  ]);
 
-  const announcement = await getAnnouncementById(id);
   if (!announcement) notFound();
 
-  // Mark as read server-side (idempotent)
   await markAnnouncementRead(id);
+
+  const [canReact, reactionSummary] = await Promise.all([
+    checkCanReact(id),
+    getReactionSummary(id),
+  ]);
 
   const isAuthor         = session.user.id === announcement.authorId;
   const canManage        = perms.includes("*") || perms.includes("announcement:manage");
@@ -60,7 +71,7 @@ export default async function AnnouncementDetailPage({
       />
 
       <div className="mx-auto max-w-2xl space-y-4">
-        {/* Meta */}
+        {/* Meta + content */}
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center gap-2">
             {announcement.isPinned && (
@@ -104,12 +115,10 @@ export default async function AnnouncementDetailPage({
             )}
           </div>
 
-          {/* Content */}
           <div className="prose prose-sm max-w-none whitespace-pre-wrap text-sm text-foreground leading-relaxed">
             {announcement.content}
           </div>
 
-          {/* Attachment */}
           {announcement.attachmentUrl && (
             <div className="mt-4 border-t border-border pt-4">
               <a
@@ -125,9 +134,19 @@ export default async function AnnouncementDetailPage({
           )}
         </div>
 
-        {/* Read status — only for author or managers */}
+        {/* Reaction bar — all users */}
+        <AnnouncementReactionsBar
+          announcementId={id}
+          initialSummary={reactionSummary}
+          canReact={canReact}
+        />
+
+        {/* Read status + reaction details — author or managers only */}
         {isAuthorOrManage && (
-          <ReadStatusSection announcementId={id} />
+          <>
+            <ReadStatusSection announcementId={id} />
+            <ReactionDetailsSection announcementId={id} />
+          </>
         )}
       </div>
     </div>

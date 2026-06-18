@@ -6,6 +6,25 @@ import { organizations } from "./organizations";
 import { orgUnits } from "./organizations";
 import { users } from "./users";
 
+export const REACTION_TYPES = ["like", "dislike", "heart", "angry", "thinking"] as const;
+export type ReactionType = (typeof REACTION_TYPES)[number];
+
+export const REACTION_EMOJIS: Record<ReactionType, string> = {
+  like:     "👍",
+  dislike:  "👎",
+  heart:    "❤️",
+  angry:    "😠",
+  thinking: "🤔",
+};
+
+export const REACTION_LABELS: Record<ReactionType, string> = {
+  like:     "Дуртай",
+  dislike:  "Дургүй",
+  heart:    "Хайрт",
+  angry:    "Уурласан",
+  thinking: "Бодолтой",
+};
+
 export const ANNOUNCEMENT_PRIORITY = ["normal", "important", "urgent"] as const;
 export type AnnouncementPriority = (typeof ANNOUNCEMENT_PRIORITY)[number];
 export const ANNOUNCEMENT_PRIORITY_LABELS: Record<AnnouncementPriority, string> = {
@@ -52,6 +71,18 @@ export const announcementReads = pgTable(
     announcementId: uuid("announcement_id").notNull().references(() => announcements.id, { onDelete: "cascade" }),
     userId:         uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     readAt:         timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique().on(t.announcementId, t.userId)],
+);
+
+export const announcementReactions = pgTable(
+  "announcement_reactions",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    announcementId: uuid("announcement_id").notNull().references(() => announcements.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    reactionType:   varchar("reaction_type", { length: 20 }).notNull(),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.announcementId, t.userId)],
 );
