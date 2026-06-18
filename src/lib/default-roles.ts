@@ -13,6 +13,7 @@ const ORG_ADMIN_PERMISSION_KEYS = [
   "meetings:list", "meetings:create", "meetings:update",
   "evaluation-config:read", "evaluation-config:update",
   "announcement:manage",
+  "safety:manage",
 ];
 
 const HR_PERMISSION_KEYS = ["hr:read", "hr:write", "employee:read-own"];

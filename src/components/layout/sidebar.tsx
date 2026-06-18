@@ -28,6 +28,8 @@ import {
   PartyPopper,
   Baby,
   Megaphone,
+  Target,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -54,6 +56,8 @@ const navGroups: NavGroup[] = [
   {
     label: "УДИРДЛАГА",
     items: [
+      { href: "/vision",         label: "Алсын харааны тохиргоо", icon: Target, permission: "organizations:update" },
+      { href: "/safety-briefings", label: "ХАБЭА заавар",  icon: ShieldCheck,   permission: "safety:manage" },
       { href: "/organizations", label: "Байгууллагууд",   icon: Building2,     permission: "organizations:list" },
       { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid,    permission: "units:list" },
       { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,     permission: "positions:list" },
