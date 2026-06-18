@@ -1,12 +1,14 @@
 ---
 name: pattern-reaction-no-zod-enum
-description: toggleReaction trusts reactionType param against TS type only; no runtime Zod/enum guard before DB insert
+description: toggleReaction now has REACTION_TYPES.includes guard; but getReactionDetails JOIN lacks users.organizationId filter (cross-org name leak risk)
 metadata:
   type: project
 ---
 
-toggleReaction(announcementId, reactionType) баталгаажуулалтгүйгээр reactionType-ийг шууд announcementReactions.reactionType багана руу INSERT/UPDATE хийдэг. ReactionType нь зөвхөн TS compile-time type — server action нь client-аас дуудагдах тул дурын string орж ирж болно. varchar(20) тул бараг юу ч хадгалагдана. getReactionSummary унших талдаа REACTION_TYPES.includes()-ээр шүүдэг тул хог утга нуугдана (тоологдохгүй) — гэхдээ DB-д орох нь буруу.
+ШИНЭЧЛЭГДСЭН (2026-06-18 review): toggleReaction дотор line ~930 `if (!REACTION_TYPES.includes(reactionType)) return {ok:false}` runtime guard нэмэгдсэн — өмнөх "Zod/enum guard байхгүй" асуудал ЗАСАГДСАН. Тиймээс reaction insert талдаа enum guard одоо байгаа.
 
-**Why:** Бусад announcement action бүр Zod schema-аар parse хийдэг (announcementSchema гэх мэт). Reaction нь enum-based давтагдах хэв маяг — toggleReaction, мөн ирээдүйд reaction нэмэх бусад action-ууд z.enum(REACTION_TYPES) guard хэрэгтэй.
+Үлдсэн/шинэ хэв маяг: announcement reaction action-уудын users JOIN дээр organizationId шүүлт алгасах нь давтагдаж байна. getReactionDetails (innerJoin users on reactionId) дээр `eq(users.organizationId, orgId)` байхгүй. Reaction мөр бүр тухайн announcement-ийнх (announcementId нь org-validated) тул practically cross-org мөр орж ирэхгүй (reaction зөвхөн audience member-ээс орно), гэхдээ defense-in-depth конвенцоор JOIN бүрт org шүүлт байх ёстой. resolveRecipientIds доторх recipientUsers select (line ~579) дээр ч org шүүлтгүй — ижил хэв маяг.
 
-**How to apply:** toggleReaction дотор эхэнд `if (!REACTION_TYPES.includes(reactionType)) return { ok:false, ... }` эсвэл z.enum parse нэмэхийг шаард. Reaction төрөлтэй шинэ action review хийхэд адил шалга. Холбоотой: [[convention-org-isolation-fk]] — client-аас ирэх параметрийг хэзээ ч бүү итгэ.
+**Why:** Бусад action (markAnnouncementRead, getReactionSummary) announcement-ийг org-аар шүүж байж л reaction/read уншдаг. JOIN дээр давхар org шүүлт нь RLS дээрх app-layer defense-in-depth конвенц.
+
+**How to apply:** Reaction/read detail action review хийхэд users JOIN бүрт `eq(users.organizationId, orgId)` эсвэл announcementReactions.announcementId-ийн org-validation байгаа эсэхийг шалга. Холбоотой: [[convention-org-isolation-fk]].

@@ -1074,7 +1074,7 @@ export async function getReactionDetails(
         reactionType: announcementReactions.reactionType,
       })
       .from(announcementReactions)
-      .innerJoin(users, eq(users.id, announcementReactions.userId))
+      .innerJoin(users, and(eq(users.id, announcementReactions.userId), eq(users.organizationId, orgId)))
       .where(eq(announcementReactions.announcementId, announcementId))
       .orderBy(announcementReactions.reactionType, users.lastName, users.firstName);
 
