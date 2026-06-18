@@ -13,6 +13,8 @@ import { formatDate } from "@/lib/utils/format";
 import { AddAssignmentDialog } from "./_components/AddAssignmentDialog";
 import { EditMeetingDialog } from "./_components/EditMeetingDialog";
 import { EditAssignmentDialog } from "./_components/EditAssignmentDialog";
+import { DeleteMeetingButton } from "./_components/DeleteMeetingButton";
+import { DeleteAssignmentButton } from "./_components/DeleteAssignmentButton";
 import { TargetRow } from "./_components/TargetRow";
 
 function isDueSoon(dateStr: string): boolean {
@@ -58,6 +60,10 @@ export default async function MeetingDetailPage({
 
   const meeting = result.data;
 
+  const hasEvaluated = meeting.assignments.some((a) =>
+    a.targets.some((t) => t.status === "evaluated"),
+  );
+
   const [positions, orgUsers] = canManage
     ? await Promise.all([getOrgPositions(), getOrgActiveUsers()])
     : [[], []];
@@ -70,7 +76,14 @@ export default async function MeetingDetailPage({
           { label: "Хурлын үүрэг", href: "/meetings" },
           { label: meeting.title },
         ]}
-        actions={canManage ? <EditMeetingDialog meeting={meeting} /> : null}
+        actions={
+          canManage ? (
+            <div className="flex items-center gap-2">
+              <EditMeetingDialog meeting={meeting} />
+              <DeleteMeetingButton meetingId={meeting.id} hasEvaluated={hasEvaluated} />
+            </div>
+          ) : null
+        }
       />
 
       {/* Meeting info card */}
@@ -137,7 +150,8 @@ export default async function MeetingDetailPage({
         ) : (
           <div className="space-y-3">
             {meeting.assignments.map((a, idx) => {
-              const combinedScore = calcAssignmentScore(a.targets);
+              const combinedScore  = calcAssignmentScore(a.targets);
+              const evaluatedCount = a.targets.filter((t) => t.status === "evaluated").length;
               return (
                 <div
                   key={a.id}
@@ -169,15 +183,29 @@ export default async function MeetingDetailPage({
                               {isOverdue(a.dueDate) && " — хугацаа хэтэрсэн"}
                             </span>
                           )}
-                          {combinedScore !== null && (
-                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                              Нэгдсэн оноо: <ScoreBadge score={combinedScore} />
+                          {a.targets.length > 0 && (
+                            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                              {combinedScore !== null && (
+                                <>
+                                  <span>Нэгдсэн оноо:</span>
+                                  <ScoreBadge score={combinedScore} />
+                                  <span className="text-muted-foreground/40">·</span>
+                                </>
+                              )}
+                              <span>
+                                {evaluatedCount}/{a.targets.length} үнэлэгдсэн
+                              </span>
                             </span>
                           )}
                         </div>
                       </div>
                     </div>
-                    {canManage && <EditAssignmentDialog assignment={a} />}
+                    {canManage && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <EditAssignmentDialog assignment={a} />
+                        <DeleteAssignmentButton assignmentId={a.id} />
+                      </div>
+                    )}
                   </div>
 
                   {/* Targets */}

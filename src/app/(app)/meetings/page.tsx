@@ -3,11 +3,16 @@ import { Plus, Calendar, Hash, Users, ClipboardList } from "lucide-react";
 import { PageHeader, EmptyState } from "@/components/shared";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import { getMeetings } from "@/server/actions/meetings";
+import { formatDate } from "@/lib/utils/format";
 
-function formatDate(dateStr: string): string {
-  return new Intl.DateTimeFormat("mn-MN", {
-    year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date(dateStr));
+function AvgScoreBadge({ score }: { score: number }) {
+  const cls =
+    score >= 90
+      ? "text-green-600 dark:text-green-400"
+      : score >= 70
+      ? "text-amber-600 dark:text-amber-400"
+      : "text-red-600 dark:text-red-400";
+  return <span className={`text-xs font-semibold ${cls}`}>{score}%</span>;
 }
 
 export default async function MeetingsPage() {
@@ -65,6 +70,9 @@ export default async function MeetingsPage() {
                 <th className="px-4 py-3 text-center font-semibold text-muted-foreground hidden lg:table-cell">
                   Хариуцагч
                 </th>
+                <th className="px-4 py-3 text-center font-semibold text-muted-foreground hidden xl:table-cell">
+                  Дундаж үнэлгээ
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -121,6 +129,13 @@ export default async function MeetingsPage() {
                       <Users className="h-3.5 w-3.5" />
                       {m.targetCount}
                     </span>
+                  </td>
+                  <td className="px-4 py-3 text-center hidden xl:table-cell">
+                    {m.avgScore !== null ? (
+                      <AvgScoreBadge score={m.avgScore} />
+                    ) : (
+                      <span className="text-muted-foreground/40 text-xs">—</span>
+                    )}
                   </td>
                 </tr>
               ))}

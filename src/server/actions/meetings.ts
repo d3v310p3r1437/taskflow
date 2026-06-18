@@ -40,6 +40,7 @@ export type MeetingListItem = {
   createdAt: Date;
   assignmentCount: number;
   targetCount: number;
+  avgScore: number | null;
 };
 
 export type AssignmentTarget = {
@@ -401,6 +402,13 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
         createdAt:   meetings.createdAt,
         assignmentCount: sql<string>`cast(count(distinct ${meetingAssignments.id}) as integer)`,
         targetCount:     sql<string>`cast(count(distinct ${meetingAssignmentTargets.id}) as integer)`,
+        avgScore: sql<string | null>`
+          CASE WHEN COUNT(DISTINCT ${meetingAssignmentTargets.id}) = 0 THEN NULL
+          ELSE ROUND(
+            SUM(COALESCE(${meetingAssignmentTargets.score}, 0))::numeric /
+            NULLIF(COUNT(DISTINCT ${meetingAssignmentTargets.id}), 0)
+          )::integer END
+        `,
       })
       .from(meetings)
       .leftJoin(meetingAssignments, eq(meetingAssignments.meetingId, meetings.id))
@@ -418,6 +426,7 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
         ...r,
         assignmentCount: Number(r.assignmentCount),
         targetCount:     Number(r.targetCount),
+        avgScore:        r.avgScore !== null ? Number(r.avgScore) : null,
       })),
     };
   }
@@ -445,6 +454,13 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
       createdAt:   meetings.createdAt,
       assignmentCount: sql<string>`cast(count(distinct ${meetingAssignments.id}) as integer)`,
       targetCount:     sql<string>`cast(count(distinct ${meetingAssignmentTargets.id}) as integer)`,
+      avgScore: sql<string | null>`
+        CASE WHEN COUNT(DISTINCT ${meetingAssignmentTargets.id}) = 0 THEN NULL
+        ELSE ROUND(
+          SUM(COALESCE(${meetingAssignmentTargets.score}, 0))::numeric /
+          NULLIF(COUNT(DISTINCT ${meetingAssignmentTargets.id}), 0)
+        )::integer END
+      `,
     })
     .from(meetings)
     .leftJoin(meetingAssignments, eq(meetingAssignments.meetingId, meetings.id))
@@ -462,6 +478,7 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
       ...r,
       assignmentCount: Number(r.assignmentCount),
       targetCount:     Number(r.targetCount),
+      avgScore:        r.avgScore !== null ? Number(r.avgScore) : null,
     })),
   };
 }
@@ -562,6 +579,85 @@ export async function getMeetingById(
   }));
 
   return { ok: true, data: { ...meeting, assignments } };
+}
+
+// ── deleteMeeting ──────────────────────────────────────────────
+
+export async function deleteMeeting(id: string): Promise<ActionResult<void>> {
+  const session = await requirePermission("meeting:manage");
+  const orgId = await getSessionOrgId();
+
+  const [existing] = await db
+    .select({ id: meetings.id })
+    .from(meetings)
+    .where(and(eq(meetings.id, id), eq(meetings.organizationId, orgId)))
+    .limit(1);
+  if (!existing) return { ok: false, error: "Хурал олдсонгүй." };
+
+  // Collect targets before deletion for notifications
+  const targetRows = await db
+    .selectDistinct({ userId: meetingAssignmentTargets.assigneeUserId })
+    .from(meetingAssignmentTargets)
+    .innerJoin(
+      meetingAssignments,
+      eq(meetingAssignmentTargets.assignmentId, meetingAssignments.id),
+    )
+    .where(eq(meetingAssignments.meetingId, id));
+
+  // Hard delete — cascade removes assignments and targets
+  await db.delete(meetings).where(eq(meetings.id, id));
+
+  for (const { userId } of targetRows) {
+    void notify({
+      organizationId: orgId,
+      userId,
+      actorId: session.user.id,
+      type:    "meeting_deleted",
+      title:   "Хурал устгагдлаа",
+      body:    (actor) => `${actor} хурлыг устгав. Холбогдох үүргүүд устсан.`,
+      link:    "/meetings",
+    });
+  }
+
+  revalidatePath("/meetings");
+  return { ok: true, data: undefined };
+}
+
+// ── deleteAssignment ───────────────────────────────────────────
+
+export async function deleteAssignment(id: string): Promise<ActionResult<void>> {
+  const session = await requirePermission("meeting:manage");
+  const orgId = await getSessionOrgId();
+
+  const [existing] = await db
+    .select({ id: meetingAssignments.id, meetingId: meetingAssignments.meetingId })
+    .from(meetingAssignments)
+    .where(and(eq(meetingAssignments.id, id), eq(meetingAssignments.organizationId, orgId)))
+    .limit(1);
+  if (!existing) return { ok: false, error: "Үүрэг олдсонгүй." };
+
+  const targetRows = await db
+    .select({ userId: meetingAssignmentTargets.assigneeUserId })
+    .from(meetingAssignmentTargets)
+    .where(eq(meetingAssignmentTargets.assignmentId, id));
+
+  // Hard delete — cascade removes targets
+  await db.delete(meetingAssignments).where(eq(meetingAssignments.id, id));
+
+  for (const { userId } of targetRows) {
+    void notify({
+      organizationId: orgId,
+      userId,
+      actorId: session.user.id,
+      type:    "meeting_assignment_deleted",
+      title:   "Хурлын үүрэг устгагдлаа",
+      body:    (actor) => `${actor} хурлын үүргийг устгав.`,
+      link:    `/meetings/${existing.meetingId}`,
+    });
+  }
+
+  revalidatePath(`/meetings/${existing.meetingId}`);
+  return { ok: true, data: undefined };
 }
 
 // ── getOrgPositions (for assignment form) ──────────────────────
