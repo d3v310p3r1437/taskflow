@@ -1097,10 +1097,12 @@ export async function getMeetingDashboard(filters: {
     const rows = await db
       .selectDistinct({ userId: userOrgUnits.userId })
       .from(userOrgUnits)
+      .innerJoin(users, eq(userOrgUnits.userId, users.id))
       .where(
         and(
           eq(userOrgUnits.orgUnitId, filters.unitId),
           eq(userOrgUnits.isPrimary, true),
+          eq(users.organizationId, orgId),
         ),
       );
     unitUserIds = rows.map((r) => r.userId);
@@ -1212,7 +1214,7 @@ export async function getMeetingDashboard(filters: {
   const perfUsers = await db
     .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
     .from(users)
-    .where(inArray(users.id, perfIds));
+    .where(and(inArray(users.id, perfIds), eq(users.organizationId, orgId)));
 
   const topPerformers = perfUsers
     .map((u) => {

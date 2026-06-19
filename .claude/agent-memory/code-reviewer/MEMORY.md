@@ -20,3 +20,4 @@
 - [Nav item missing permission key](pattern-nav-item-missing-permission.md) — new sidebar items sometimes omit permission/anyPermission so link shows for everyone
 - [Orphan status in state machine](pattern-orphan-status-in-state-machine.md) — enum declares a status (meeting target "approved") no transition sets; guards may not account for it
 - [Aggregate over incomplete set](pattern-aggregate-over-incomplete-set.md) — combined/avg score divides over ALL rows treating un-evaluated null as 0; understates real figure (e.g. calcAssignmentScore)
+- [unit→user query skips own org filter](pattern-unituser-query-no-org-filter.md) — userOrgUnits resolution filters orgUnitId+isPrimary only, relies on upstream unitId org-validate; defense-in-depth gap
