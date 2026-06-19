@@ -14,6 +14,7 @@ import {
   getSessionOrgId,
   requireSession,
   getMyPermissions,
+  AuthError,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { zodFieldErrors, type ActionResult } from "./types";
@@ -26,7 +27,7 @@ import {
   delegateFulfillmentSchema,
   evaluateTargetSchema,
 } from "@/lib/validators/meetings";
-import { eq, and, inArray, desc, sql } from "drizzle-orm";
+import { eq, and, inArray, desc, sql, gte, lte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 // ── Public types for UI ────────────────────────────────────────
@@ -1015,4 +1016,230 @@ export async function evaluateTarget(
 
   revalidatePath(`/meetings/${assignment?.meetingId}`);
   return { ok: true, data: undefined };
+}
+
+// ── MeetingDashboardData ───────────────────────────────────────
+
+export type MeetingDashboardData = {
+  summary: {
+    totalMeetings:    number;
+    totalAssignments: number;
+    totalTargets:     number;
+    avgScore:         number | null;
+    evaluatedCount:   number;
+    overdueCount:     number;
+  };
+  statusBreakdown:   { status: string; label: string; count: number }[];
+  monthlyTrend:      { month: string; meetingCount: number; avgScore: number | null }[];
+  scoreDistribution: { range: string; count: number }[];
+  topPerformers:     { userId: string; name: string; targetCount: number; avgScore: number | null }[];
+  units:             { id: string; name: string }[];
+};
+
+function emptyDashboard(
+  units: { id: string; name: string }[],
+): MeetingDashboardData {
+  return {
+    summary: {
+      totalMeetings: 0, totalAssignments: 0, totalTargets: 0,
+      avgScore: null, evaluatedCount: 0, overdueCount: 0,
+    },
+    statusBreakdown: [
+      { status: "assigned",  label: "Хуваарилагдсан", count: 0 },
+      { status: "submitted", label: "Илгээсэн",        count: 0 },
+      { status: "evaluated", label: "Үнэлэгдсэн",      count: 0 },
+    ],
+    monthlyTrend: [],
+    scoreDistribution: [
+      { range: "0–19",   count: 0 },
+      { range: "20–39",  count: 0 },
+      { range: "40–59",  count: 0 },
+      { range: "60–79",  count: 0 },
+      { range: "80–100", count: 0 },
+    ],
+    topPerformers: [],
+    units,
+  };
+}
+
+// ── getMeetingDashboard ────────────────────────────────────────
+
+export async function getMeetingDashboard(filters: {
+  startDate?: string;
+  endDate?:   string;
+  unitId?:    string;
+}): Promise<MeetingDashboardData> {
+  const perms = await getMyPermissions();
+  const canAccess =
+    perms.includes("*") ||
+    perms.includes("meeting:manage") ||
+    perms.includes("meeting:evaluate");
+  if (!canAccess) throw new AuthError("FORBIDDEN", "Хандах эрхгүй.");
+
+  const orgId = await getSessionOrgId();
+  const today = new Date().toISOString().substring(0, 10);
+
+  // Org units for filter dropdown (flat list)
+  const units = await db
+    .select({ id: orgUnits.id, name: orgUnits.name })
+    .from(orgUnits)
+    .where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true)))
+    .orderBy(orgUnits.name);
+
+  // Validate unitId belongs to this org (defense-in-depth on top of RLS)
+  if (filters.unitId && !units.some((u) => u.id === filters.unitId)) {
+    return emptyDashboard(units);
+  }
+
+  // Unit → user filter via primary assignment
+  let unitUserIds: string[] | null = null;
+  if (filters.unitId) {
+    const rows = await db
+      .selectDistinct({ userId: userOrgUnits.userId })
+      .from(userOrgUnits)
+      .where(
+        and(
+          eq(userOrgUnits.orgUnitId, filters.unitId),
+          eq(userOrgUnits.isPrimary, true),
+        ),
+      );
+    unitUserIds = rows.map((r) => r.userId);
+    if (unitUserIds.length === 0) return emptyDashboard(units);
+  }
+
+  // Meeting date range conditions
+  const meetingConds = [eq(meetings.organizationId, orgId)];
+  if (filters.startDate) meetingConds.push(gte(meetings.meetingDate, filters.startDate));
+  if (filters.endDate)   meetingConds.push(lte(meetings.meetingDate, filters.endDate));
+
+  // Target join condition (with optional unit user filter)
+  const baseTargetCond = eq(meetingAssignmentTargets.assignmentId, meetingAssignments.id);
+  const targetJoinCond = unitUserIds
+    ? and(baseTargetCond, inArray(meetingAssignmentTargets.assigneeUserId, unitUserIds))!
+    : baseTargetCond;
+
+  // Main join: all targets for filtered meetings
+  const rows = await db
+    .select({
+      meetingId:    meetings.id,
+      meetingDate:  meetings.meetingDate,
+      assignmentId: meetingAssignments.id,
+      dueDate:      meetingAssignments.dueDate,
+      targetId:     meetingAssignmentTargets.id,
+      assigneeId:   meetingAssignmentTargets.assigneeUserId,
+      status:       meetingAssignmentTargets.status,
+      score:        meetingAssignmentTargets.score,
+    })
+    .from(meetings)
+    .innerJoin(meetingAssignments, eq(meetingAssignments.meetingId, meetings.id))
+    .innerJoin(meetingAssignmentTargets, targetJoinCond)
+    .where(and(...meetingConds));
+
+  if (rows.length === 0) return emptyDashboard(units);
+
+  // Deduplicate by targetId
+  const seenTargets = new Map<string, typeof rows[0]>();
+  for (const r of rows) seenTargets.set(r.targetId, r);
+  const targets = [...seenTargets.values()];
+
+  const uniqueMeetings    = new Set(targets.map((t) => t.meetingId));
+  const uniqueAssignments = new Set(targets.map((t) => t.assignmentId));
+
+  // ── Summary (avgScore: unevaluated = 0) ───────────────────────
+  const totalScoreSum = targets.reduce((s, t) => s + (t.score ?? 0), 0);
+  const avgScore      = targets.length > 0
+    ? Math.round(totalScoreSum / targets.length)
+    : null;
+  const evaluatedCount = targets.filter((t) => t.status === "evaluated").length;
+  const overdueCount   = targets.filter(
+    (t) => t.dueDate && t.dueDate < today && t.status !== "evaluated",
+  ).length;
+
+  // ── Status breakdown (3 statuses; approved excluded) ─────────
+  const statusCounts: Record<string, number> = {};
+  for (const t of targets) statusCounts[t.status] = (statusCounts[t.status] ?? 0) + 1;
+  const statusBreakdown = [
+    { status: "assigned",  label: "Хуваарилагдсан", count: statusCounts["assigned"]  ?? 0 },
+    { status: "submitted", label: "Илгээсэн",        count: statusCounts["submitted"] ?? 0 },
+    { status: "evaluated", label: "Үнэлэгдсэн",      count: statusCounts["evaluated"] ?? 0 },
+  ];
+
+  // ── Monthly trend (same avgScore formula as summary) ──────────
+  type MonthEntry = { meetingIds: Set<string>; scoreSum: number; count: number };
+  const monthMap = new Map<string, MonthEntry>();
+  for (const t of targets) {
+    const month = (t.meetingDate as string).substring(0, 7);
+    if (!monthMap.has(month)) monthMap.set(month, { meetingIds: new Set(), scoreSum: 0, count: 0 });
+    const e = monthMap.get(month)!;
+    e.meetingIds.add(t.meetingId);
+    e.scoreSum += t.score ?? 0;
+    e.count++;
+  }
+  const monthlyTrend = [...monthMap.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([month, { meetingIds: mids, scoreSum: ms, count: mc }]) => ({
+      month,
+      meetingCount: mids.size,
+      avgScore:     mc > 0 ? Math.round(ms / mc) : null,
+    }));
+
+  // ── Score distribution (buckets of targets with score) ────────
+  const scoreDist = [
+    { range: "0–19",   min: 0,  max: 19  },
+    { range: "20–39",  min: 20, max: 39  },
+    { range: "40–59",  min: 40, max: 59  },
+    { range: "60–79",  min: 60, max: 79  },
+    { range: "80–100", min: 80, max: 100 },
+  ];
+  const scoreDistribution = scoreDist.map((b) => ({
+    range: b.range,
+    count: targets.filter(
+      (t) => t.score !== null && t.score >= b.min && t.score <= b.max,
+    ).length,
+  }));
+
+  // ── Top performers (same avgScore formula: unevaluated = 0) ───
+  type PerfEntry = { scoreSum: number; count: number };
+  const perfMap = new Map<string, PerfEntry>();
+  for (const t of targets) {
+    if (!perfMap.has(t.assigneeId)) perfMap.set(t.assigneeId, { scoreSum: 0, count: 0 });
+    const p = perfMap.get(t.assigneeId)!;
+    p.scoreSum += t.score ?? 0;
+    p.count++;
+  }
+
+  const perfIds   = [...perfMap.keys()];
+  const perfUsers = await db
+    .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
+    .from(users)
+    .where(inArray(users.id, perfIds));
+
+  const topPerformers = perfUsers
+    .map((u) => {
+      const p = perfMap.get(u.id)!;
+      return {
+        userId:      u.id,
+        name:        `${u.lastName.charAt(0)}. ${u.firstName}`,
+        targetCount: p.count,
+        avgScore:    p.count > 0 ? Math.round(p.scoreSum / p.count) : null,
+      };
+    })
+    .sort((a, b) => (b.avgScore ?? 0) - (a.avgScore ?? 0))
+    .slice(0, 10);
+
+  return {
+    summary: {
+      totalMeetings:    uniqueMeetings.size,
+      totalAssignments: uniqueAssignments.size,
+      totalTargets:     targets.length,
+      avgScore,
+      evaluatedCount,
+      overdueCount,
+    },
+    statusBreakdown,
+    monthlyTrend,
+    scoreDistribution,
+    topPerformers,
+    units,
+  };
 }

@@ -96,7 +96,8 @@ const navGroups: NavGroup[] = [
   {
     label: "ХУРАЛ",
     items: [
-      { href: "/meetings", label: "Хурлын үүрэг", icon: Presentation },
+      { href: "/meetings",           label: "Хурлын үүрэг",  icon: Presentation },
+      { href: "/meetings/dashboard", label: "Хурлын тайлан", icon: BarChart3, anyPermission: ["meeting:manage", "meeting:evaluate"] },
     ],
   },
 ];
@@ -133,7 +134,8 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
         pathname === "/hr" ||
         (!pathname.startsWith("/hr/change-requests") && !pathname.startsWith("/hr/dashboard") && !pathname.startsWith("/hr/children"))) &&
       (item.href !== "/tasks/my" || !pathname.startsWith("/tasks/assigned")) &&
-      (item.href !== "/leave" || pathname === "/leave" || (!pathname.startsWith("/leave/requests") && !pathname.startsWith("/leave/calendar") && !pathname.startsWith("/leave/balances") && !pathname.startsWith("/leave/holidays") && !pathname.startsWith("/leave/rules")));
+      (item.href !== "/leave" || pathname === "/leave" || (!pathname.startsWith("/leave/requests") && !pathname.startsWith("/leave/calendar") && !pathname.startsWith("/leave/balances") && !pathname.startsWith("/leave/holidays") && !pathname.startsWith("/leave/rules"))) &&
+      (item.href !== "/meetings" || !pathname.startsWith("/meetings/dashboard"));
     const Icon = item.icon;
     const badge =
       (item.href === "/hr/change-requests" && hrPendingCount > 0)
