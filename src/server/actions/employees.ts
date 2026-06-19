@@ -199,10 +199,9 @@ export async function createEmployee(
 
     const d = parsed.data;
 
-    // Auto-derive birthDate / gender from register when not manually provided
     const regParsed = parseRegisterNo(d.registerNo);
-    const birthDate = d.birthDate || (regParsed ? toDateInputValue(regParsed.birthDate) : null);
-    const gender    = d.gender    || regParsed?.gender || null;
+    const birthDate = regParsed ? toDateInputValue(regParsed.birthDate) : (d.birthDate ?? null);
+    const gender    = regParsed?.gender ?? d.gender ?? null;
 
     // Email uniqueness (global — Better-Auth requires unique email)
     const [emailExists] = await db
@@ -351,10 +350,9 @@ export async function updateEmployee(
 
     const d = parsed.data;
 
-    // Auto-derive birthDate / gender when not manually provided
     const regParsed = parseRegisterNo(d.registerNo);
-    const birthDate = d.birthDate || (regParsed ? toDateInputValue(regParsed.birthDate) : null);
-    const gender    = d.gender    || regParsed?.gender || null;
+    const birthDate = regParsed ? toDateInputValue(regParsed.birthDate) : (d.birthDate ?? null);
+    const gender    = regParsed?.gender ?? d.gender ?? null;
 
     // Email uniqueness (exclude self)
     if (d.email !== current.email) {

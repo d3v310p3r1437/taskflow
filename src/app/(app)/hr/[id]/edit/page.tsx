@@ -5,8 +5,8 @@ import { PageHeader } from "@/components/shared";
 import { EmployeeForm } from "../../_components/EmployeeForm";
 
 export default async function EditEmployeePage({ params }: { params: Promise<{ id: string }> }) {
-  await requirePermission("hr:write");
   const { id } = await params;
+  await guard(requirePermission("hr:write").then(() => undefined));
   const employee = await guard(getEmployeeById(id));
   if (!employee) notFound();
 

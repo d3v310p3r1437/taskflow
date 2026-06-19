@@ -145,12 +145,8 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
     if (val.length === 10) {
       const parsed = parseRegisterNo(val);
       if (parsed) {
-        if (!form.getValues("gender")) {
-          form.setValue("gender", parsed.gender, { shouldDirty: true });
-        }
-        if (!form.getValues("birthDate")) {
-          form.setValue("birthDate", toDateInputValue(parsed.birthDate), { shouldDirty: true });
-        }
+        form.setValue("gender", parsed.gender, { shouldDirty: true });
+        form.setValue("birthDate", toDateInputValue(parsed.birthDate), { shouldDirty: true });
       }
     }
   }
@@ -289,7 +285,12 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
 
             <div className="grid grid-cols-2 gap-4">
               <FormField name="gender" label="Хүйс">
-                <select id="gender" {...form.register("gender")} className={inputClass}>
+                <select
+                  id="gender"
+                  value={form.watch("gender") ?? ""}
+                  {...form.register("gender")}
+                  className={inputClass}
+                >
                   <option value="">— Сонгох —</option>
                   <option value="male">Эрэгтэй</option>
                   <option value="female">Эмэгтэй</option>
