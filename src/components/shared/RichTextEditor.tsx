@@ -1,35 +1,238 @@
 "use client";
 
-import { useCallback, useRef } from "react";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useEditor, EditorContent, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import TextAlign from "@tiptap/extension-text-align";
+import { TextStyle } from "@tiptap/extension-text-style";
+import Color from "@tiptap/extension-color";
+import Highlight from "@tiptap/extension-highlight";
 import {
   Bold, Italic, List, ListOrdered,
   AlignLeft, AlignCenter, AlignRight,
   Heading1, Heading2, ImageIcon, Loader2,
+  Trash2, Smile,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { uploadBriefingImage } from "@/server/actions/briefing-image-upload";
-import { useState } from "react";
 
+// ── Types ─────────────────────────────────────────────────────────
+interface NodeViewComponentProps {
+  node: { attrs: Record<string, unknown> };
+  updateAttributes: (attrs: Record<string, unknown>) => void;
+  deleteNode: () => void;
+  selected: boolean;
+}
+
+// ── Resizable Image NodeView ──────────────────────────────────────
+function ResizableImageView({ node, updateAttributes, deleteNode, selected }: NodeViewComponentProps) {
+  const { src, alt, title, width, align } = node.attrs as {
+    src: string;
+    alt?: string;
+    title?: string;
+    width?: number | null;
+    align?: string;
+  };
+  const imgRef  = useRef<HTMLImageElement>(null);
+  const startX  = useRef(0);
+  const startW  = useRef(0);
+
+  const onResizeStart = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    startX.current = e.clientX;
+    startW.current = imgRef.current?.offsetWidth ?? (width ? Number(width) : 300);
+
+    const onMove = (ev: MouseEvent) => {
+      const newW = Math.max(80, startW.current + ev.clientX - startX.current);
+      if (imgRef.current) imgRef.current.style.width = `${newW}px`;
+    };
+    const onUp = (ev: MouseEvent) => {
+      const newW = Math.max(80, startW.current + ev.clientX - startX.current);
+      updateAttributes({ width: newW });
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  const currentAlign = (align as string | undefined) ?? "left";
+
+  const wrapperAlign =
+    currentAlign === "center" ? "mx-auto" :
+    currentAlign === "right"  ? "ml-auto"  : "";
+
+  return (
+    <NodeViewWrapper as="div" className="my-2" style={{ display: "flex", justifyContent: currentAlign === "center" ? "center" : currentAlign === "right" ? "flex-end" : "flex-start" }}>
+      <div
+        className={cn("relative inline-block select-none", selected && "ring-2 ring-primary ring-offset-2 rounded")}
+        style={{ width: width ? `${width}px` : "auto", maxWidth: "100%" }}
+      >
+        <img
+          ref={imgRef}
+          src={src}
+          alt={alt ?? ""}
+          title={title}
+          className="block w-full rounded"
+        />
+
+        {selected && (
+          <>
+            {/* SE resize handle */}
+            <div
+              onMouseDown={onResizeStart}
+              className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-se-resize rounded-sm bg-primary shadow z-10"
+            />
+            {/* Floating control bar */}
+            <div className="absolute top-1.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-lg bg-background/95 backdrop-blur shadow-md border border-border px-1.5 py-1 z-10 whitespace-nowrap">
+              {(["left", "center", "right"] as const).map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  onMouseDown={(e) => { e.preventDefault(); updateAttributes({ align: a }); }}
+                  className={cn(
+                    "flex h-6 w-6 items-center justify-center rounded text-xs transition-colors",
+                    currentAlign === a
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted",
+                  )}
+                  title={a === "left" ? "Зүүн" : a === "center" ? "Төв" : "Баруун"}
+                >
+                  {a === "left" ? <AlignLeft className="h-3.5 w-3.5" /> : a === "center" ? <AlignCenter className="h-3.5 w-3.5" /> : <AlignRight className="h-3.5 w-3.5" />}
+                </button>
+              ))}
+              <div className="w-px h-4 bg-border mx-0.5" />
+              <button
+                type="button"
+                onMouseDown={(e) => { e.preventDefault(); deleteNode(); }}
+                className="flex h-6 w-6 items-center justify-center rounded text-red-500 hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors"
+                title="Зураг устгах"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </NodeViewWrapper>
+  );
+}
+
+// ── Custom ResizableImage Extension ──────────────────────────────
+const ResizableImageExtension = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      width: {
+        default: null,
+        parseHTML: (el) => {
+          const w = el.getAttribute("width");
+          return w ? Number(w) : null;
+        },
+        renderHTML: (attrs) => (attrs.width ? { width: String(attrs.width) } : {}),
+      },
+      align: {
+        default: "left",
+        parseHTML: (el) => {
+          const cls = el.getAttribute("class") ?? "";
+          if (cls.includes("mx-auto")) return "center";
+          if (cls.includes("float-right")) return "right";
+          return "left";
+        },
+        renderHTML: (attrs) => {
+          if (attrs.align === "center") return { class: "mx-auto block" };
+          if (attrs.align === "right")  return { class: "float-right ml-2 mb-2" };
+          return {};
+        },
+      },
+    };
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(ResizableImageView as any);
+  },
+});
+
+// ── Emoji list ────────────────────────────────────────────────────
+const EMOJIS = [
+  "✅","❌","⚠️","ℹ️","📌","🎯",
+  "✨","💡","📊","📈","🔔","👍",
+  "👎","😊","😐","😢","🎉","🔥",
+  "⏰","📋","🌟","💪","🏆","📝",
+  "🔑","💼","🗓️","📧","🔍","✍️",
+];
+
+// ── Color palettes ────────────────────────────────────────────────
+const TEXT_COLORS = [
+  "#ef4444","#f97316","#eab308","#22c55e",
+  "#3b82f6","#8b5cf6","#ec4899","#000000",
+  "#6b7280","#ffffff",
+];
+const HIGHLIGHT_COLORS = [
+  "#fef08a","#bbf7d0","#bfdbfe","#fecaca",
+  "#e9d5ff","#fed7aa","#fce7f3","#d1fae5",
+];
+
+// ── Toolbar button helper ─────────────────────────────────────────
+const ToolBtn = ({
+  active, onClick, title, children,
+}: { active: boolean; onClick: () => void; title: string; children: React.ReactNode }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    title={title}
+    className={cn(
+      "flex h-7 w-7 items-center justify-center rounded text-sm transition-colors",
+      active
+        ? "bg-primary text-primary-foreground"
+        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+    )}
+  >
+    {children}
+  </button>
+);
+
+const Divider = () => <div className="mx-1 w-px self-stretch bg-border" />;
+
+// ── Props ─────────────────────────────────────────────────────────
 interface Props {
-  value:    string;
-  onChange: (html: string) => void;
-  disabled?: boolean;
+  value:      string;
+  onChange:   (html: string) => void;
+  disabled?:  boolean;
   minHeight?: number;
   placeholder?: string;
 }
 
+// ── Component ─────────────────────────────────────────────────────
 export function RichTextEditor({ value, onChange, disabled, minHeight = 200, placeholder }: Props) {
-  const [uploading, setUploading] = useState(false);
+  const [uploading,     setUploading]     = useState(false);
+  const [showColors,    setShowColors]    = useState(false);
+  const [showHighlight, setShowHighlight] = useState(false);
+  const [showEmoji,     setShowEmoji]     = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Close dropdowns on outside click
+  useEffect(() => {
+    if (!showColors && !showHighlight && !showEmoji) return;
+    const close = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest("[data-rte-popup]")) {
+        setShowColors(false);
+        setShowHighlight(false);
+        setShowEmoji(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [showColors, showHighlight, showEmoji]);
 
   const editor = useEditor({
     extensions: [
       StarterKit,
-      Image.configure({ inline: false }),
+      TextStyle,
+      Color,
+      Highlight.configure({ multicolor: true }),
+      ResizableImageExtension.configure({ inline: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
     ],
     content: value || "",
@@ -46,14 +249,13 @@ export function RichTextEditor({ value, onChange, disabled, minHeight = 200, pla
       const file = e.target.files?.[0];
       if (!file || !editor) return;
       e.target.value = "";
-
       setUploading(true);
       try {
         const fd = new FormData();
         fd.append("file", file);
         const result = await uploadBriefingImage(fd);
         if (result.ok) {
-          editor.chain().focus().setImage({ src: result.data.url }).run();
+          editor.chain().focus().setImage({ src: result.data.url } as any).run();
         }
       } finally {
         setUploading(false);
@@ -64,45 +266,163 @@ export function RichTextEditor({ value, onChange, disabled, minHeight = 200, pla
 
   if (!editor) return null;
 
-  const btn = (active: boolean, onClick: () => void, title: string, icon: React.ReactNode) => (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className={cn(
-        "flex h-7 w-7 items-center justify-center rounded text-sm transition-colors",
-        active
-          ? "bg-primary text-primary-foreground"
-          : "text-muted-foreground hover:bg-muted hover:text-foreground",
-      )}
-    >
-      {icon}
-    </button>
-  );
+  const currentColor     = editor.getAttributes("textStyle").color as string | undefined;
+  const currentHighlight = editor.getAttributes("highlight").color as string | undefined;
 
   return (
     <div className={cn("rounded-lg border border-border overflow-hidden", disabled && "opacity-60 pointer-events-none")}>
-      {/* Toolbar */}
-      <div className="flex flex-wrap gap-0.5 border-b border-border bg-muted/40 px-2 py-1.5">
-        {btn(editor.isActive("heading", { level: 1 }), () => editor.chain().focus().toggleHeading({ level: 1 }).run(), "Гарчиг 1", <Heading1 className="h-4 w-4" />)}
-        {btn(editor.isActive("heading", { level: 2 }), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), "Гарчиг 2", <Heading2 className="h-4 w-4" />)}
-        <div className="mx-1 w-px bg-border" />
-        {btn(editor.isActive("bold"),   () => editor.chain().focus().toggleBold().run(),   "Тод",    <Bold className="h-4 w-4" />)}
-        {btn(editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run(), "Налуу",  <Italic className="h-4 w-4" />)}
-        <div className="mx-1 w-px bg-border" />
-        {btn(editor.isActive("bulletList"),  () => editor.chain().focus().toggleBulletList().run(),  "Жагсаалт",     <List className="h-4 w-4" />)}
-        {btn(editor.isActive("orderedList"), () => editor.chain().focus().toggleOrderedList().run(), "Дугаарт жагсаалт", <ListOrdered className="h-4 w-4" />)}
-        <div className="mx-1 w-px bg-border" />
-        {btn(editor.isActive({ textAlign: "left" }),   () => editor.chain().focus().setTextAlign("left").run(),   "Зүүн",    <AlignLeft className="h-4 w-4" />)}
-        {btn(editor.isActive({ textAlign: "center" }), () => editor.chain().focus().setTextAlign("center").run(), "Төв",     <AlignCenter className="h-4 w-4" />)}
-        {btn(editor.isActive({ textAlign: "right" }),  () => editor.chain().focus().setTextAlign("right").run(),  "Баруун",  <AlignRight className="h-4 w-4" />)}
-        <div className="mx-1 w-px bg-border" />
+      {/* ── Toolbar ── */}
+      <div className="flex flex-wrap items-center gap-0.5 border-b border-border bg-muted/40 px-2 py-1.5">
+        {/* Headings */}
+        <ToolBtn active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} title="Гарчиг 1">
+          <Heading1 className="h-4 w-4" />
+        </ToolBtn>
+        <ToolBtn active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} title="Гарчиг 2">
+          <Heading2 className="h-4 w-4" />
+        </ToolBtn>
+        <Divider />
+
+        {/* Bold / Italic */}
+        <ToolBtn active={editor.isActive("bold")}   onClick={() => editor.chain().focus().toggleBold().run()}   title="Тод">   <Bold   className="h-4 w-4" /></ToolBtn>
+        <ToolBtn active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()} title="Налуу"> <Italic className="h-4 w-4" /></ToolBtn>
+        <Divider />
+
+        {/* Lists */}
+        <ToolBtn active={editor.isActive("bulletList")}  onClick={() => editor.chain().focus().toggleBulletList().run()}  title="Жагсаалт">           <List        className="h-4 w-4" /></ToolBtn>
+        <ToolBtn active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()} title="Дугаарт жагсаалт">   <ListOrdered className="h-4 w-4" /></ToolBtn>
+        <Divider />
+
+        {/* Alignment */}
+        <ToolBtn active={editor.isActive({ textAlign: "left" })}   onClick={() => editor.chain().focus().setTextAlign("left").run()}   title="Зүүн">   <AlignLeft   className="h-4 w-4" /></ToolBtn>
+        <ToolBtn active={editor.isActive({ textAlign: "center" })} onClick={() => editor.chain().focus().setTextAlign("center").run()} title="Төв">    <AlignCenter className="h-4 w-4" /></ToolBtn>
+        <ToolBtn active={editor.isActive({ textAlign: "right" })}  onClick={() => editor.chain().focus().setTextAlign("right").run()}  title="Баруун"> <AlignRight  className="h-4 w-4" /></ToolBtn>
+        <Divider />
+
+        {/* ── TEXT COLOR ── */}
+        <div className="relative" data-rte-popup>
+          <button
+            type="button"
+            title="Текстийн өнгө"
+            onClick={() => { setShowColors(!showColors); setShowHighlight(false); setShowEmoji(false); }}
+            className="flex h-7 items-center gap-1 rounded px-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <span className="text-sm font-bold leading-none" style={{ color: currentColor ?? "currentColor" }}>A</span>
+            <span className="block h-1 w-4 rounded-sm" style={{ backgroundColor: currentColor ?? "#6b7280" }} />
+          </button>
+
+          {showColors && (
+            <div className="absolute top-8 left-0 z-50 min-w-[136px] rounded-lg border border-border bg-popover p-2 shadow-lg" data-rte-popup>
+              <div className="grid grid-cols-5 gap-1 mb-2">
+                {TEXT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    title={c}
+                    className="h-5 w-5 rounded border border-border/50 hover:scale-110 transition-transform"
+                    style={{ backgroundColor: c }}
+                    onClick={() => { editor.chain().focus().setColor(c).run(); setShowColors(false); }}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5 border-t border-border pt-1.5">
+                <input
+                  type="color"
+                  className="h-5 w-5 cursor-pointer rounded border-0 p-0 bg-transparent"
+                  value={currentColor ?? "#000000"}
+                  onChange={(e) => editor.chain().focus().setColor(e.target.value).run()}
+                  title="Өөрийн өнгө"
+                />
+                <span className="text-xs text-muted-foreground flex-1">Өөрийн өнгө</span>
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => { editor.chain().focus().unsetColor().run(); setShowColors(false); }}
+                >
+                  Арилгах
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ── HIGHLIGHT ── */}
+        <div className="relative" data-rte-popup>
+          <button
+            type="button"
+            title="Тодруулах"
+            onClick={() => { setShowHighlight(!showHighlight); setShowColors(false); setShowEmoji(false); }}
+            className="flex h-7 items-center gap-1 rounded px-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <span
+              className="text-xs font-bold leading-none px-0.5 rounded"
+              style={{ backgroundColor: currentHighlight ?? "transparent", color: "currentColor" }}
+            >
+              ab
+            </span>
+          </button>
+
+          {showHighlight && (
+            <div className="absolute top-8 left-0 z-50 rounded-lg border border-border bg-popover p-2 shadow-lg" data-rte-popup>
+              <div className="grid grid-cols-4 gap-1 mb-1">
+                {HIGHLIGHT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className="h-5 w-5 rounded border border-border/50 hover:scale-110 transition-transform"
+                    style={{ backgroundColor: c }}
+                    onClick={() => { editor.chain().focus().setHighlight({ color: c }).run(); setShowHighlight(false); }}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                className="mt-1 text-xs text-muted-foreground hover:text-foreground w-full text-left border-t border-border pt-1"
+                onClick={() => { editor.chain().focus().unsetHighlight().run(); setShowHighlight(false); }}
+              >
+                Арилгах
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* ── EMOJI ── */}
+        <div className="relative" data-rte-popup>
+          <button
+            type="button"
+            title="Эможи"
+            onClick={() => { setShowEmoji(!showEmoji); setShowColors(false); setShowHighlight(false); }}
+            className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <Smile className="h-4 w-4" />
+          </button>
+
+          {showEmoji && (
+            <div className="absolute top-8 left-0 z-50 rounded-lg border border-border bg-popover p-2 shadow-lg w-48" data-rte-popup>
+              <div className="grid grid-cols-6 gap-0.5">
+                {EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className="flex h-7 w-7 items-center justify-center rounded text-base hover:bg-muted transition-colors"
+                    onClick={() => { editor.chain().focus().insertContent(emoji).run(); setShowEmoji(false); }}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <Divider />
+
+        {/* ── IMAGE UPLOAD ── */}
         <button
           type="button"
           title="Зураг оруулах"
           disabled={uploading}
           onClick={() => fileInputRef.current?.click()}
-          className="flex h-7 w-7 items-center justify-center rounded text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
+          className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
         >
           {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
         </button>
@@ -115,11 +435,12 @@ export function RichTextEditor({ value, onChange, disabled, minHeight = 200, pla
         />
       </div>
 
-      {/* Editor */}
+      {/* ── Editor content ── */}
       <EditorContent
         editor={editor}
         className={cn(
-          "prose prose-sm dark:prose-invert max-w-none px-4 py-3 focus-within:outline-none [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[var(--editor-min-h)]",
+          "prose prose-sm dark:prose-invert max-w-none px-4 py-3 focus-within:outline-none",
+          "[&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[var(--editor-min-h)]",
           "[&_.ProseMirror_img]:max-w-full [&_.ProseMirror_img]:rounded",
           !value && placeholder &&
             "[&_.ProseMirror_p.is-editor-empty:first-child_::before]:content-[attr(data-placeholder)] [&_.ProseMirror_p.is-editor-empty:first-child_::before]:text-muted-foreground [&_.ProseMirror_p.is-editor-empty:first-child_::before]:pointer-events-none [&_.ProseMirror_p.is-editor-empty:first-child_::before]:float-left [&_.ProseMirror_p.is-editor-empty:first-child_::before]:h-0",

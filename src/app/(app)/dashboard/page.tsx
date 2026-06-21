@@ -3,12 +3,14 @@ import { db } from "@/db";
 import {
   users, orgUnits, positions, unitTypes, userOrgUnits,
   employeeProfiles, employeeAppointments,
+  organizations, orgVision,
 } from "@/db/schema";
 import { POSITION_TYPE_LABELS } from "@/db/schema/employee-employment";
 import { eq, and, count, or, isNull, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getSessionOrgId } from "@/lib/rbac";
 import { MetricCard } from "./_components/MetricCard";
+import { RichTextContent } from "@/components/shared/RichTextContent";
 
 export default async function DashboardPage() {
   const orgId = await getSessionOrgId();
@@ -19,7 +21,7 @@ export default async function DashboardPage() {
   // COALESCE: userOrgUnits.positionId → appointment positionId (getEmployees()-тай нэгэн адил)
   const posTypeExpr = sql<string | null>`COALESCE(${positions.positionType}, ${aptPositions.positionType})`;
 
-  const [empRow, unitRow, posRow, unitBreakdownRows, posBreakdownRows, empByPosTypeRows] = await Promise.all([
+  const [empRow, unitRow, posRow, unitBreakdownRows, posBreakdownRows, empByPosTypeRows, orgRow, visionRow] = await Promise.all([
     db.select({ c: count() }).from(users).where(and(eq(users.organizationId, orgId), eq(users.isActive, true))),
     db.select({ c: count() }).from(orgUnits).where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true))),
     db.select({ c: count() }).from(positions).where(eq(positions.organizationId, orgId)),
@@ -35,8 +37,6 @@ export default async function DashboardPage() {
       .from(positions)
       .where(eq(positions.organizationId, orgId))
       .groupBy(positions.positionType),
-    // Идэвхтэй ажилчдыг position type-аар задлах
-    // userOrgUnits.positionId → fallback: isCurrent appointment-ийн position
     db
       .select({ positionType: posTypeExpr, c: count() })
       .from(users)
@@ -57,6 +57,18 @@ export default async function DashboardPage() {
       .leftJoin(aptPositions, eq(employeeAppointments.positionId, aptPositions.id))
       .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
       .groupBy(posTypeExpr),
+    db
+      .select({ name: organizations.name, logoUrl: organizations.logoUrl, brandColor: organizations.brandColor })
+      .from(organizations)
+      .where(eq(organizations.id, orgId))
+      .limit(1)
+      .then((r) => r[0] ?? null),
+    db
+      .select({ visionContent: orgVision.visionContent, missionContent: orgVision.missionContent })
+      .from(orgVision)
+      .where(eq(orgVision.organizationId, orgId))
+      .limit(1)
+      .then((r) => r[0] ?? null),
   ]);
 
   const employeeCount = Number(empRow[0]?.c ?? 0);
@@ -89,8 +101,16 @@ export default async function DashboardPage() {
     .filter((r) => r.count > 0)
     .sort((a, b) => POS_TYPE_ORDER.indexOf(a.label) - POS_TYPE_ORDER.indexOf(b.label));
 
+  // Hero section: render only when vision or mission has content
+  const hasVision  = !!visionRow?.visionContent?.trim();
+  const hasMission = !!visionRow?.missionContent?.trim();
+  const showHero   = hasVision || hasMission;
+
+  const orgInitial = orgRow?.name ? orgRow.name.charAt(0) : "О";
+
   return (
     <div className="space-y-6">
+      {/* ── Page title ── */}
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Хяналтын самбар</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -98,6 +118,73 @@ export default async function DashboardPage() {
         </p>
       </div>
 
+      {/* ── Vision / Mission Hero ── */}
+      {showHero && (
+        <div className="relative overflow-hidden rounded-2xl border border-accent/20 bg-gradient-to-br from-accent/10 via-accent/5 to-transparent">
+          {/* Decorative background circles */}
+          <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-accent/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-8 -left-8 h-40 w-40 rounded-full bg-accent/5 blur-2xl" />
+
+          <div className="relative px-6 py-6 sm:px-8 sm:py-8">
+            {/* Org brand header */}
+            <div className="mb-5 flex items-center gap-3">
+              {orgRow?.logoUrl ? (
+                <img
+                  src={orgRow.logoUrl}
+                  alt={orgRow.name ?? "Лого"}
+                  className="h-12 w-12 rounded-xl border border-border/50 object-contain shadow-sm bg-background"
+                />
+              ) : (
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground font-bold text-xl shadow-sm">
+                  {orgInitial}
+                </div>
+              )}
+              <div>
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider leading-none mb-0.5">
+                  Байгууллага
+                </p>
+                <h2 className="text-lg font-bold text-foreground leading-snug">
+                  {orgRow?.name ?? ""}
+                </h2>
+              </div>
+            </div>
+
+            {/* Vision + Mission cards */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {hasVision && (
+                <div className="rounded-xl bg-background/70 backdrop-blur border border-border/60 px-5 py-4 shadow-sm">
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-accent" />
+                    <span className="text-xs font-semibold uppercase tracking-wider text-accent">
+                      Алсын харааны агуулга
+                    </span>
+                  </div>
+                  <RichTextContent
+                    html={visionRow!.visionContent}
+                    className="text-sm leading-relaxed [&_p]:mb-0"
+                  />
+                </div>
+              )}
+              {hasMission && (
+                <div className="rounded-xl bg-background/70 backdrop-blur border border-border/60 px-5 py-4 shadow-sm">
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-accent" />
+                    <span className="text-xs font-semibold uppercase tracking-wider text-accent">
+                      Эрхэм зорилго
+                    </span>
+                  </div>
+                  <RichTextContent
+                    html={visionRow!.missionContent}
+                    className="text-sm leading-relaxed [&_p]:mb-0"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Metric cards ── */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <MetricCard
           title="Идэвхтэй ажилтан"

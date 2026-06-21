@@ -1,10 +1,14 @@
 "use client";
 
-import { useState, useTransition, useMemo } from "react";
+import { useState, useTransition, useMemo, useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { LeaveTimeline } from "./LeaveTimeline";
-import { getLeaveCalendarData } from "@/server/actions/annual-leave";
-import type { LeaveCalendarEntry, CalendarUnitOption } from "@/server/actions/annual-leave";
+import { getLeaveCalendarData, getYearlyLeaveStats } from "@/server/actions/annual-leave";
+import type { LeaveCalendarEntry, CalendarUnitOption, YearlyLeaveMonth } from "@/server/actions/annual-leave";
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
+} from "recharts";
+import { useTheme } from "next-themes";
 
 function TypeCheckbox({ checked, onChange, color, label }: {
   checked: boolean;
@@ -37,23 +41,151 @@ const MN_MONTHS = [
   "7-р сар","8-р сар","9-р сар","10-р сар","11-р сар","12-р сар",
 ];
 
-interface Props {
-  initialEntries:     LeaveCalendarEntry[];
-  initialOrgHolidays: string[];
-  initialYear:        number;
-  initialMonth:       number;
-  units:              CalendarUnitOption[];
+// ── Yearly overview chart ─────────────────────────────────────────
+function YearlyOverview({ year, stats, currentMonth }: {
+  year:         number;
+  stats:        YearlyLeaveMonth[];
+  currentMonth: number;
+}) {
+  const { resolvedTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  const isDark     = mounted && resolvedTheme === "dark";
+  const textColor  = isDark ? "#94a3b8" : "#64748b";
+  const gridColor  = isDark ? "#1e293b" : "#f1f5f9";
+  const tooltipBg  = isDark ? "#1e293b" : "#ffffff";
+  const tooltipBdr = isDark ? "#334155" : "#e2e8f0";
+
+  const total   = new Set(stats.flatMap((s) => Array(s.count).fill(s.month))).size; // not meaningful
+  const maxCount = Math.max(...stats.map((s) => s.count), 1);
+  const peakMonth = stats.reduce((a, b) => (b.count > a.count ? b : a), stats[0]);
+  const totalWithLeave = stats.reduce((sum, s) => sum + s.count, 0);
+
+  const chartData = stats.map((s) => ({
+    month: s.month,
+    label: `${s.month}с`,
+    count: s.count,
+  }));
+
+  if (stats.every((s) => s.count === 0)) return null;
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+      {/* Header */}
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-foreground">
+            {year} оны ээлжийн амралтын жилийн тойм
+          </p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Сар бүрийн амралттай ажилтны тоо (зэрэгцэн амарч буй нийт)
+          </p>
+        </div>
+        <div className="flex items-center gap-4 text-xs">
+          <div className="text-center">
+            <p className="text-lg font-bold text-foreground leading-none">{peakMonth?.count ?? 0}</p>
+            <p className="text-muted-foreground">{peakMonth ? MN_MONTHS[peakMonth.month - 1] : "–"} (оргил)</p>
+          </div>
+          <div className="w-px h-8 bg-border" />
+          <div className="text-center">
+            <p className="text-lg font-bold text-foreground leading-none">{totalWithLeave}</p>
+            <p className="text-muted-foreground">Нийт (давхар тоо)</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Bar chart */}
+      <div className="h-[110px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={chartData} margin={{ top: 4, right: 4, left: -28, bottom: 0 }} barCategoryGap="25%">
+            <XAxis
+              dataKey="label"
+              tick={{ fill: textColor, fontSize: 10 }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <YAxis
+              allowDecimals={false}
+              tick={{ fill: textColor, fontSize: 10 }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <Tooltip
+              contentStyle={{ backgroundColor: tooltipBg, border: `1px solid ${tooltipBdr}`, borderRadius: 8, color: isDark ? "#f1f5f9" : "#0f172a", fontSize: 12 }}
+              labelStyle={{ fontWeight: 600 }}
+              formatter={(v) => [`${String(v)} ажилтан`, "Амралттай"]}
+              labelFormatter={(label) => String(label)}
+            />
+            <Bar dataKey="count" radius={[3, 3, 0, 0]} maxBarSize={32}>
+              {chartData.map((entry) => (
+                <Cell
+                  key={entry.month}
+                  fill={
+                    entry.month === currentMonth
+                      ? "#3b82f6"
+                      : entry.count === maxCount && entry.count > 0
+                        ? "#6366f1"
+                        : "#94a3b8"
+                  }
+                />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+
+      {/* Legend */}
+      <div className="mt-1 flex items-center gap-4 text-[11px] text-muted-foreground">
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "#3b82f6" }} />
+          Одоогийн сар
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "#6366f1" }} />
+          Оргил сар
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "#94a3b8" }} />
+          Бусад сар
+        </span>
+      </div>
+    </div>
+  );
 }
 
-export function LeaveCalendarClient({ initialEntries, initialOrgHolidays, initialYear, initialMonth, units }: Props) {
-  const [year,         setYear]         = useState(initialYear);
-  const [month,        setMonth]        = useState(initialMonth);
-  const [unitId,       setUnitId]       = useState<string | undefined>(undefined);
-  const [entries,      setEntries]      = useState<LeaveCalendarEntry[]>(initialEntries);
-  const [orgHolidays,  setOrgHolidays]  = useState<string[]>(initialOrgHolidays);
-  const [showAnnual,   setShowAnnual]   = useState(true);
-  const [showLifecycle,setShowLifecycle]= useState(false);
-  const [isPending, startTransition] = useTransition();
+// ── Main client component ─────────────────────────────────────────
+
+interface Props {
+  initialEntries:      LeaveCalendarEntry[];
+  initialOrgHolidays:  string[];
+  initialYear:         number;
+  initialMonth:        number;
+  units:               CalendarUnitOption[];
+  initialYearlyStats:  YearlyLeaveMonth[];
+}
+
+export function LeaveCalendarClient({
+  initialEntries, initialOrgHolidays, initialYear, initialMonth, units, initialYearlyStats,
+}: Props) {
+  const [year,          setYear]         = useState(initialYear);
+  const [month,         setMonth]        = useState(initialMonth);
+  const [unitId,        setUnitId]       = useState<string | undefined>(undefined);
+  const [entries,       setEntries]      = useState<LeaveCalendarEntry[]>(initialEntries);
+  const [orgHolidays,   setOrgHolidays]  = useState<string[]>(initialOrgHolidays);
+  const [showAnnual,    setShowAnnual]   = useState(true);
+  const [showLifecycle, setShowLifecycle]= useState(false);
+  const [yearlyStats,   setYearlyStats]  = useState<YearlyLeaveMonth[]>(initialYearlyStats);
+  const [isPending,     startTransition] = useTransition();
+  const prevYear = useRef(initialYear);
+
+  // Re-fetch yearly stats when year changes
+  useEffect(() => {
+    if (year !== prevYear.current) {
+      prevYear.current = year;
+      getYearlyLeaveStats(year).then(setYearlyStats);
+    }
+  }, [year]);
 
   const filteredEntries = useMemo(() =>
     entries.filter(e =>
@@ -92,7 +224,6 @@ export function LeaveCalendarClient({ initialEntries, initialOrgHolidays, initia
   const onLeaveCount = useMemo(() => new Set(filteredEntries.map(e => e.userId)).size, [filteredEntries]);
 
   // Overlap: 2+ employees from same unit on leave same day.
-  // When no unit filter, shows org-wide overlap (any 2 users same day).
   const hasOverlap = useMemo(() => {
     const lastDay = new Date(year, month, 0).getDate();
     for (let d = 1; d <= lastDay; d++) {
@@ -109,7 +240,10 @@ export function LeaveCalendarClient({ initialEntries, initialOrgHolidays, initia
 
   return (
     <div className="space-y-4">
-      {/* Controls */}
+      {/* ── Yearly overview ── */}
+      <YearlyOverview year={year} stats={yearlyStats} currentMonth={month} />
+
+      {/* ── Controls ── */}
       <div className="flex flex-wrap items-center gap-3">
         {/* Type filter checkboxes */}
         <div className="flex items-center gap-3">
@@ -185,7 +319,7 @@ export function LeaveCalendarClient({ initialEntries, initialOrgHolidays, initia
         </div>
       </div>
 
-      {/* Timeline */}
+      {/* ── Timeline ── */}
       <div className={isPending ? "opacity-60 pointer-events-none" : ""}>
         <LeaveTimeline entries={filteredEntries} year={year} month={month} orgHolidays={orgHolidays} />
       </div>

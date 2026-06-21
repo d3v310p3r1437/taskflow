@@ -1206,6 +1206,48 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
   return { ok: true, data: undefined };
 }
 
+// ── Yearly leave stats (monthly unique employee count) ────────────
+
+export type YearlyLeaveMonth = { month: number; count: number };
+
+export async function getYearlyLeaveStats(year: number): Promise<YearlyLeaveMonth[]> {
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+    throw new Error("Буруу жил.");
+  }
+  const session    = await requirePermission("hr:read");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId      = superAdmin ? null : await getSessionOrgId();
+
+  const leaves = await db
+    .select({
+      employeeId: annualLeaveRequests.employeeId,
+      startDate:  annualLeaveRequests.startDate,
+      endDate:    annualLeaveRequests.endDate,
+    })
+    .from(annualLeaveRequests)
+    .where(and(
+      orgId ? eq(annualLeaveRequests.organizationId, orgId) : undefined,
+      eq(annualLeaveRequests.status, "approved"),
+      gte(annualLeaveRequests.startDate, `${year}-01-01`),
+      lte(annualLeaveRequests.startDate, `${year}-12-31`),
+    ));
+
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return Array.from({ length: 12 }, (_, i) => {
+    const m          = i + 1;
+    const monthStart = `${year}-${pad(m)}-01`;
+    const lastDay    = new Date(year, m, 0).getDate();
+    const monthEnd   = `${year}-${pad(m)}-${pad(lastDay)}`;
+    // Count unique employees whose leave overlaps with this month
+    const employees  = new Set(
+      leaves
+        .filter((r) => r.startDate <= monthEnd && r.endDate >= monthStart)
+        .map((r) => r.employeeId),
+    );
+    return { month: m, count: employees.size };
+  });
+}
+
 // ── Org units for calendar filter ────────────────────────────────
 
 export type CalendarUnitOption = { id: string; name: string };

@@ -1,5 +1,5 @@
 import { guard } from "@/lib/rbac";
-import { getLeaveCalendarData, getCalendarOrgUnits } from "@/server/actions/annual-leave";
+import { getLeaveCalendarData, getCalendarOrgUnits, getYearlyLeaveStats } from "@/server/actions/annual-leave";
 import { PageHeader } from "@/components/shared";
 import { LeaveCalendarClient } from "./_components/LeaveCalendarClient";
 
@@ -8,9 +8,10 @@ export default async function LeaveCalendarPage() {
   const year  = now.getFullYear();
   const month = now.getMonth() + 1;
 
-  const [{ entries, orgHolidays }, units] = await guard(Promise.all([
+  const [{ entries, orgHolidays }, units, yearlyStats] = await guard(Promise.all([
     getLeaveCalendarData({ year, month }),
     getCalendarOrgUnits(),
+    getYearlyLeaveStats(year),
   ]));
 
   return (
@@ -29,6 +30,7 @@ export default async function LeaveCalendarPage() {
         initialYear={year}
         initialMonth={month}
         units={units}
+        initialYearlyStats={yearlyStats}
       />
     </div>
   );

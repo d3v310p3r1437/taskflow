@@ -10,6 +10,7 @@ import {
   orgUnits,
   userOrgUnits,
   users,
+  employeeProfiles,
 } from "@/db/schema";
 import {
   requirePermission,
@@ -452,7 +453,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
     )
     .orderBy(orgUnits.orderIndex, orgUnits.name);
 
-  // Active employees in scope (primary unit determines membership)
+  // Active employees in scope: profile_status=active excludes on_leave / archived
   const empRows = await db
     .select({
       userId:    users.id,
@@ -461,6 +462,10 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
       unitName:  orgUnits.name,
     })
     .from(users)
+    .innerJoin(employeeProfiles, and(
+      eq(employeeProfiles.userId, users.id),
+      eq(employeeProfiles.profileStatus, "active"),
+    ))
     .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
     .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
     .where(
