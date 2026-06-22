@@ -11,6 +11,7 @@ import {
 } from "@/server/actions/meetings";
 import { formatDate } from "@/lib/utils/format";
 import { AddAssignmentDialog } from "./_components/AddAssignmentDialog";
+import { AddTargetsDialog } from "./_components/AddTargetsDialog";
 import { EditMeetingDialog } from "./_components/EditMeetingDialog";
 import { EditAssignmentDialog } from "./_components/EditAssignmentDialog";
 import { DeleteMeetingButton } from "./_components/DeleteMeetingButton";
@@ -202,8 +203,17 @@ export default async function MeetingDetailPage({
                     </div>
                     {canManage && (
                       <div className="flex items-center gap-2 shrink-0">
-                        <EditAssignmentDialog assignment={a} />
-                        <DeleteAssignmentButton assignmentId={a.id} />
+                        {canManage && (
+                          <>
+                            <EditAssignmentDialog assignment={a} />
+                            <DeleteAssignmentButton assignmentId={a.id} />
+                          </>
+                        )}
+                        <AddTargetsDialog
+                          assignmentId={a.id}
+                          positions={positions}
+                          users={orgUsers}
+                        />
                       </div>
                     )}
                   </div>

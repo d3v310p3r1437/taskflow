@@ -65,6 +65,19 @@ async function seed() {
   console.log(`ℹ️  Нэгжийн төрөл: ${allUnitTypes.length} нийт.`);
 
   // ── 3. Permissions (key is UNIQUE — onConflictDoNothing аюулгүй) ─
+
+  // meeting:assign устаршсан эрхийг DB-с цэвэрлэх (идемпотент)
+  const [assignPerm] = await db
+    .select({ id: schema.permissions.id })
+    .from(schema.permissions)
+    .where(eq(schema.permissions.key, "meeting:assign"))
+    .limit(1);
+  if (assignPerm) {
+    await db.delete(schema.rolePermissions).where(eq(schema.rolePermissions.permissionId, assignPerm.id));
+    await db.delete(schema.permissions).where(eq(schema.permissions.id, assignPerm.id));
+    console.log("✅ meeting:assign устаршсан эрхийг цэвэрлэв.");
+  }
+
   const permDefs = [
     { key: "organizations:list",   description: "Байгууллагуудын жагсаалт харах" },
     { key: "organizations:create", description: "Байгууллага нэмэх" },
@@ -105,7 +118,7 @@ async function seed() {
     { key: "leave:manage",             description: "Нэгжийн амралтын давхцлын дүрэм тохируулах" },
     { key: "announcement:manage",      description: "Зарлал нийтлэх, засах" },
     { key: "safety:manage",            description: "ХАБЭА аюулгүй ажиллагааны заавар засах" },
-    { key: "meeting:manage",           description: "Хурал болон үүрэг үүсгэх, хуваарилах, засах" },
+    { key: "meeting:manage",           description: "Хурал болон үүрэг үүсгэх, засах, устгах (өндөр эрх)" },
     { key: "meeting:evaluate",         description: "Хурлын үүргийн гүйцэтгэлийг үнэлэх" },
   ];
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();

@@ -23,6 +23,7 @@ import {
   updateMeetingSchema,
   addAssignmentSchema,
   updateAssignmentSchema,
+  addTargetsSchema,
   writeFulfillmentSchema,
   delegateFulfillmentSchema,
   evaluateTargetSchema,
@@ -94,7 +95,7 @@ export type OrgUserOption = { id: string; lastName: string; firstName: string };
 
 // ── Helpers ────────────────────────────────────────────────────
 
-async function canManageMeetings(perms: string[]): Promise<boolean> {
+function canManageMeetings(perms: string[]): boolean {
   return perms.includes("*") || perms.includes("meeting:manage");
 }
 
@@ -390,7 +391,7 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const perms = await getMyPermissions();
-  const canManage = await canManageMeetings(perms);
+  const canManage = canManageMeetings(perms);
 
   if (canManage) {
     const rows = await db
@@ -492,7 +493,7 @@ export async function getMeetingById(
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const perms = await getMyPermissions();
-  const canManage = await canManageMeetings(perms);
+  const canManage = canManageMeetings(perms);
 
   const [meeting] = await db
     .select()
@@ -502,7 +503,7 @@ export async function getMeetingById(
 
   if (!meeting) return { ok: false, error: "Хурал олдсонгүй." };
 
-  // Access check for non-managers
+  // Access check: manager sees all; others must be a target
   if (!canManage) {
     const [target] = await db
       .select({ id: meetingAssignmentTargets.id })
@@ -661,11 +662,128 @@ export async function deleteAssignment(id: string): Promise<ActionResult<void>> 
   return { ok: true, data: undefined };
 }
 
+// ── addTargets ─────────────────────────────────────────────────
+// Adds recipients to an EXISTING assignment. Requires meeting:manage.
+// Assignee who already has a target is skipped (onConflictDoNothing).
+
+export async function addTargets(
+  assignmentId: string,
+  raw: unknown,
+): Promise<ActionResult<void>> {
+  const session = await requirePermission("meeting:manage");
+  const orgId = await getSessionOrgId();
+
+  const parsed = addTargetsSchema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "Оруулсан мэдээлэл буруу байна.",
+      fieldErrors: zodFieldErrors(parsed.error.issues),
+    };
+  }
+
+  const [assignment] = await db
+    .select({ id: meetingAssignments.id, meetingId: meetingAssignments.meetingId })
+    .from(meetingAssignments)
+    .where(and(eq(meetingAssignments.id, assignmentId), eq(meetingAssignments.organizationId, orgId)))
+    .limit(1);
+  if (!assignment) return { ok: false, error: "Үүрэг олдсонгүй." };
+
+  type TargetEntry = {
+    assigneeUserId: string;
+    sourceType: string;
+    sourcePositionId: string | null;
+  };
+  const targetMap = new Map<string, TargetEntry>();
+
+  const d = parsed.data;
+  const positionRecipients = d.recipients.filter((r) => r.type === "position");
+  const userRecipients     = d.recipients.filter((r) => r.type === "user");
+
+  if (positionRecipients.length > 0) {
+    const positionIds = positionRecipients.map((r) => r.id);
+    const positionUsers = await db
+      .selectDistinct({ userId: userOrgUnits.userId, positionId: userOrgUnits.positionId })
+      .from(userOrgUnits)
+      .innerJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
+      .innerJoin(users, eq(userOrgUnits.userId, users.id))
+      .where(
+        and(
+          inArray(userOrgUnits.positionId, positionIds),
+          eq(orgUnits.organizationId, orgId),
+          eq(users.isActive, true),
+        ),
+      );
+    const byPosition = new Map<string, string[]>();
+    for (const { userId, positionId } of positionUsers) {
+      if (!positionId) continue;
+      if (!byPosition.has(positionId)) byPosition.set(positionId, []);
+      byPosition.get(positionId)!.push(userId);
+    }
+    for (const r of positionRecipients) {
+      for (const userId of byPosition.get(r.id) ?? []) {
+        if (!targetMap.has(userId)) {
+          targetMap.set(userId, { assigneeUserId: userId, sourceType: "position", sourcePositionId: r.id });
+        }
+      }
+    }
+  }
+
+  if (userRecipients.length > 0) {
+    const userIds = userRecipients.map((r) => r.id);
+    const validUsers = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(inArray(users.id, userIds), eq(users.organizationId, orgId), eq(users.isActive, true)));
+    const validUserSet = new Set(validUsers.map((u) => u.id));
+    for (const r of userRecipients) {
+      if (validUserSet.has(r.id) && !targetMap.has(r.id)) {
+        targetMap.set(r.id, { assigneeUserId: r.id, sourceType: "user", sourcePositionId: null });
+      }
+    }
+  }
+
+  const targetValues = [...targetMap.values()];
+  if (targetValues.length === 0) {
+    return { ok: false, error: "Хариуцагч олдсонгүй эсвэл тохирох хүн байхгүй." };
+  }
+
+  await db
+    .insert(meetingAssignmentTargets)
+    .values(
+      targetValues.map((t) => ({
+        organizationId:   orgId,
+        assignmentId:     assignmentId,
+        assigneeUserId:   t.assigneeUserId,
+        sourceType:       t.sourceType,
+        sourcePositionId: t.sourcePositionId,
+        status:           "assigned",
+      })),
+    )
+    .onConflictDoNothing();
+
+  for (const t of targetValues) {
+    void notify({
+      organizationId: orgId,
+      userId:         t.assigneeUserId,
+      actorId:        session.user.id,
+      type:           "meeting_assignment",
+      title:          "Хурлын үүрэг хуваарилагдлаа",
+      body:           (actor) => `${actor} танд хурлын үүрэг хуваарилав.`,
+      link:           `/meetings/${assignment.meetingId}`,
+    });
+  }
+
+  revalidatePath(`/meetings/${assignment.meetingId}`);
+  return { ok: true, data: undefined };
+}
+
 // ── getOrgPositions (for assignment form) ──────────────────────
 
 export async function getOrgPositions(): Promise<OrgPositionOption[]> {
-  await requirePermission("meeting:manage");
   const orgId = await getSessionOrgId();
+  const perms = await getMyPermissions();
+  if (!canManageMeetings(perms)) return [];
 
   return db
     .select({ id: positions.id, name: positions.name })
@@ -677,8 +795,9 @@ export async function getOrgPositions(): Promise<OrgPositionOption[]> {
 // ── getOrgActiveUsers (for assignment form) ────────────────────
 
 export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
-  await requirePermission("meeting:manage");
   const orgId = await getSessionOrgId();
+  const perms = await getMyPermissions();
+  if (!canManageMeetings(perms)) return [];
 
   return db
     .select({
@@ -697,27 +816,22 @@ export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
 export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
-  const perms   = await getMyPermissions();
 
-  if (!perms.includes("*") && !perms.includes("meeting:manage")) {
-    const [myTarget] = await db
-      .select({ id: meetingAssignmentTargets.id })
-      .from(meetingAssignmentTargets)
-      .where(
-        and(
-          eq(meetingAssignmentTargets.assigneeUserId, session.user.id),
-          eq(meetingAssignmentTargets.organizationId, orgId),
-        ),
-      )
-      .limit(1);
-    if (!myTarget) return [];
-  }
+  const myUnitRows = await db
+    .select({ orgUnitId: userOrgUnits.orgUnitId })
+    .from(userOrgUnits)
+    .where(eq(userOrgUnits.userId, session.user.id));
+
+  const myUnitIds = myUnitRows.map((r) => r.orgUnitId);
+  if (myUnitIds.length === 0) return [];
 
   return db
-    .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
-    .from(users)
+    .selectDistinct({ id: users.id, lastName: users.lastName, firstName: users.firstName })
+    .from(userOrgUnits)
+    .innerJoin(users, eq(userOrgUnits.userId, users.id))
     .where(
       and(
+        inArray(userOrgUnits.orgUnitId, myUnitIds),
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
       ),
@@ -876,6 +990,27 @@ export async function delegateFulfillment(
     .where(and(eq(users.id, specialistId), eq(users.organizationId, orgId), eq(users.isActive, true)))
     .limit(1);
   if (!specialist) return { ok: false, error: "Сонгосон хэрэглэгч олдсонгүй." };
+
+  // Verify specialist is in the same org unit as the delegator
+  const myUnitRows = await db
+    .select({ orgUnitId: userOrgUnits.orgUnitId })
+    .from(userOrgUnits)
+    .where(eq(userOrgUnits.userId, session.user.id));
+  const myUnitIds = myUnitRows.map((r) => r.orgUnitId);
+  if (myUnitIds.length === 0) {
+    return { ok: false, error: "Та нэгжид бүртгэлгүй байна. Даатгах боломжгүй." };
+  }
+  const [inUnit] = await db
+    .select({ orgUnitId: userOrgUnits.orgUnitId })
+    .from(userOrgUnits)
+    .where(
+      and(
+        eq(userOrgUnits.userId, specialistId),
+        inArray(userOrgUnits.orgUnitId, myUnitIds),
+      ),
+    )
+    .limit(1);
+  if (!inUnit) return { ok: false, error: "Мэргэжилтэн таны харьяа нэгжид байхгүй байна." };
 
   await db
     .update(meetingAssignmentTargets)

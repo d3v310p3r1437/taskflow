@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
-import { eq, and, inArray, desc, lte, gt, lt } from "drizzle-orm";
+import { eq, and, inArray, ne, desc, lte, gt, lt } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -119,10 +119,11 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
 
   const baseCondition =
     scope.type === "wide"
-      ? and(eq(users.organizationId, orgId), eq(users.isActive, true))
+      ? and(eq(users.organizationId, orgId), eq(users.isActive, true), ne(users.id, session.user.id))
       : and(
           eq(users.organizationId, orgId),
           eq(users.isActive, true),
+          ne(users.id, session.user.id),
           inArray(userOrgUnits.orgUnitId, scope.unitIds)
         );
 
@@ -476,6 +477,10 @@ export async function createTasks(
   }
 
   const { title, dueDate, priority, assigneeIds, attachmentUrl } = parsed.data;
+
+  if (assigneeIds.includes(session.user.id)) {
+    return { ok: false, error: "Өөртөө даалгавар өгөх боломжгүй." };
+  }
 
   // Verify all assignees belong to org and are active
   const validAssignees = await db

@@ -31,6 +31,11 @@ export const updateAssignmentSchema = z.object({
 });
 export type UpdateAssignmentInput = z.output<typeof updateAssignmentSchema>;
 
+export const addTargetsSchema = z.object({
+  recipients: z.array(recipientSchema).min(1, m.minItems(1)),
+});
+export type AddTargetsInput = z.output<typeof addTargetsSchema>;
+
 export const writeFulfillmentSchema = z.object({
   text: z.string().min(1, m.required),
 });

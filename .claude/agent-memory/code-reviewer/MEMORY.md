@@ -29,5 +29,7 @@
 - [listForHr trusts client organizationId](pattern-listfor-hr-client-orgid.md) — RESOLVED by Group A: effectiveOrgId = sessionOrg ?? clientOrg, session wins for non-super-admin. See convention-hr-org-scope-helpers
 - [HR org-scope guard pattern (Group A baseline)](convention-hr-org-scope-helpers.md) — getReadScope/getWriteScope/isAuthorized/resolveProfile + fail-closed file-key org checks; validated secure pattern
 - [Leave advisory-lock concurrency guard](convention-leave-advisory-lock.md) — pg_advisory_xact_lock(hashtext(profileId)) in request/grant tx; approve NOT covered; recalc still UTC-slices endDate
-- [Meeting recipient resolution N+1](pattern-meeting-recipient-resolution-n-plus-1.md) — addAssignment queries DB per recipient in a for-loop; should batch via inArray; recurring loop-query shape
+- [Meeting recipient resolution N+1](pattern-meeting-recipient-resolution-n-plus-1.md) — RESOLVED: addAssignment+addTargets now batch via two inArray queries (position/user split)
 - [Meetings hard-delete diverges from soft-delete norm](pattern-meeting-hard-delete-not-transactional.md) — deleteMeeting/Assignment cascade hard-delete (loses eval history); single-stmt so atomic, not a race
+- [Meetings permission model (assign removed)](convention-meeting-manage-vs-assign.md) — meeting:assign deleted; all manage+staffing now meeting:manage; fulfillment ownership-only; delegation org-unit scoped
+- [Task self-assign guard (two-layer)](convention-task-self-assign-guard.md) — getAssignableUsers ne(self) in both branches + createTasks includes(self) check before DB; server guard authoritative
