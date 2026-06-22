@@ -28,7 +28,7 @@ import {
   delegateFulfillmentSchema,
   evaluateTargetSchema,
 } from "@/lib/validators/meetings";
-import { eq, and, inArray, desc, sql, gte, lte } from "drizzle-orm";
+import { eq, and, inArray, desc, sql, gte, lte, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 // ── Public types for UI ────────────────────────────────────────
@@ -834,6 +834,7 @@ export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
         inArray(userOrgUnits.orgUnitId, myUnitIds),
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
+        ne(users.id, session.user.id),
       ),
     )
     .orderBy(users.lastName, users.firstName);
@@ -982,8 +983,10 @@ export async function delegateFulfillment(
   if (target.assigneeUserId !== session.user.id) return { ok: false, error: "Зөвхөн хариуцагч өөрөө даатгах эрхтэй." };
   if (target.status !== "assigned") return { ok: false, error: "Энэ төлөвт байгаа target-д даатгах боломжгүй." };
 
-  // Verify specialist belongs to org and is active
   const specialistId = parsed.data.specialistUserId;
+  if (specialistId === session.user.id) return { ok: false, error: "Өөртөө даатгах боломжгүй." };
+
+  // Verify specialist belongs to org and is active
   const [specialist] = await db
     .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
     .from(users)
