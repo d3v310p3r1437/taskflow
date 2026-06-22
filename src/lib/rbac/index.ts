@@ -9,7 +9,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
-import { users, userRoles, roles, rolePermissions, permissions, userOrgUnits } from "@/db/schema";
+import { users, userRoles, roles, rolePermissions, permissions, userOrgUnits, orgUnits } from "@/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 export class AuthError extends Error {
@@ -124,6 +124,78 @@ export async function guard<T>(promise: Promise<T>): Promise<T> {
     }
     throw err;
   }
+}
+
+/**
+ * Asserts the current session has AT LEAST ONE of the given permission keys.
+ * Returns the session and the full set of granted keys so the caller can
+ * decide which scope applies (broad vs. :unit variant).
+ */
+export async function requireAnyPermission(permissionKeys: string[]) {
+  const session = await requireSession();
+  const userId = session.user.id;
+
+  if (await isSuperAdmin(userId)) return { session, grantedKeys: permissionKeys };
+
+  const userRoleRows = await db
+    .select({ roleId: userRoles.roleId })
+    .from(userRoles)
+    .where(eq(userRoles.userId, userId));
+
+  if (userRoleRows.length === 0) {
+    throw new AuthError("FORBIDDEN", "Энэ үйлдлийг гүйцэтгэх эрх байхгүй.");
+  }
+
+  const roleIds = userRoleRows.map((r) => r.roleId);
+  const granted = await db
+    .select({ key: permissions.key })
+    .from(rolePermissions)
+    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+    .where(inArray(rolePermissions.roleId, roleIds));
+
+  const grantedSet = new Set(granted.map((p) => p.key));
+  if (!permissionKeys.some((k) => grantedSet.has(k))) {
+    throw new AuthError("FORBIDDEN", "Энэ үйлдлийг гүйцэтгэх эрх байхгүй.");
+  }
+
+  return { session, grantedKeys: [...grantedSet] };
+}
+
+/**
+ * Returns all unit IDs the user is scoped to:
+ * their own user_org_units entries PLUS all recursive descendants.
+ * Uses a visited set to guard against circular hierarchies.
+ */
+export async function getUnitScopeIds(userId: string, userOrgId: string): Promise<string[]> {
+  const assignedRows = await db
+    .select({ orgUnitId: userOrgUnits.orgUnitId })
+    .from(userOrgUnits)
+    .where(eq(userOrgUnits.userId, userId));
+
+  if (assignedRows.length === 0) return [];
+
+  const allUnits = await db
+    .select({ id: orgUnits.id, parentId: orgUnits.parentId })
+    .from(orgUnits)
+    .where(eq(orgUnits.organizationId, userOrgId));
+
+  const childMap = new Map<string, string[]>();
+  for (const u of allUnits) {
+    if (u.parentId) {
+      if (!childMap.has(u.parentId)) childMap.set(u.parentId, []);
+      childMap.get(u.parentId)!.push(u.id);
+    }
+  }
+
+  const visited = new Set<string>();
+  const queue = assignedRows.map((r) => r.orgUnitId);
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    for (const child of childMap.get(id) ?? []) queue.push(child);
+  }
+  return [...visited];
 }
 
 /**

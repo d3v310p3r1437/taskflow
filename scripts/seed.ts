@@ -120,6 +120,10 @@ async function seed() {
     { key: "safety:manage",            description: "ХАБЭА аюулгүй ажиллагааны заавар засах" },
     { key: "meeting:manage",           description: "Хурал болон үүрэг үүсгэх, засах, устгах (өндөр эрх)" },
     { key: "meeting:evaluate",         description: "Хурлын үүргийн гүйцэтгэлийг үнэлэх" },
+    { key: "hr:read:unit",             description: "HR дашбоард + ажилчдын жагсаалт — зөвхөн өөрийн нэгж scope" },
+    { key: "children:read:unit",       description: "Хүүхдийн бүртгэл — зөвхөн өөрийн нэгж scope" },
+    { key: "leave:read:unit",          description: "Амралтын календарь + үлдэгдэл — зөвхөн өөрийн нэгж scope" },
+    { key: "leave:manage:unit",        description: "Амралтын давхцлын дүрэм — зөвхөн өөрийн нэгж scope" },
   ];
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
   const allPerms = await db.select().from(schema.permissions);

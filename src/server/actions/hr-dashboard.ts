@@ -24,7 +24,7 @@ import {
   LEAVE_TYPE_LABELS,
   APPOINTMENT_SUBTYPES,
 } from "@/db/schema";
-import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { requireAnyPermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { collectDescendantUnitIds } from "./tasks";
 import { mergeAndSumMonths, monthsBetween } from "@/lib/utils/service-duration";
 
@@ -126,15 +126,38 @@ export type HrDashboardData = {
   }[];
 };
 
+function emptyDashboard(isScopedView: boolean): HrDashboardData & { isScopedView: boolean } {
+  return {
+    totalEmployees: 0, activeEmployees: 0, archivedEmployees: 0, onLeaveEmployees: 0,
+    subtypeCounts: {}, coversCount: 0, havsranCoversCount: 0, pendingRequests: 0,
+    appointedInPeriod: 0, dismissedInPeriod: 0, newlyRegistered: 0,
+    genderBreakdown: { male: 0, female: 0, other: 0 },
+    ageGroups: [], byUnit: [], educationBreakdown: [], languageBreakdown: [],
+    competencyAverages: [], serviceGroups: [], retirementApproaching: [],
+    positionTypeBreakdown: [], leaveByType: [], retiredInPeriod: 0, activeLeaveList: [],
+    taskStats: { assignedInPeriod: 0, closedInPeriod: 0, cancelledInPeriod: 0, activeNow: 0, inReviewNow: 0, overdueNow: 0, orgAvgStarRating: null },
+    topPerformers: [], unitTaskComparison: [], isScopedView,
+  };
+}
+
 export async function getHrDashboardData(
   filters: HrDashboardFilters
-): Promise<HrDashboardData> {
-  const session = await requirePermission("hr:read");
+): Promise<HrDashboardData & { isScopedView: boolean }> {
+  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "hr:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
+  const isScoped = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("hr:read:unit");
 
-  // Resolve descendant unit IDs for unit filter
-  let unitIds: string[] | null = null;
+  // Scope unit IDs for :unit permission
+  let scopeUnitIds: string[] | null = null;
+  if (isScoped && orgId) {
+    scopeUnitIds = await getUnitScopeIds(session.user.id, orgId);
+    // Fail-closed: if the user has no assigned units, return empty data
+    if (scopeUnitIds.length === 0) return emptyDashboard(true);
+  }
+
+  // Resolve descendant unit IDs for user-selected filter, then intersect with scope
+  let selectedUnitIds: string[] | null = null;
   if (filters.orgUnitId) {
     const orgIdForUnit =
       orgId ??
@@ -146,14 +169,25 @@ export async function getHrDashboardData(
           .limit(1)
       )[0]?.oi;
     if (orgIdForUnit) {
-      unitIds = await collectDescendantUnitIds(orgIdForUnit, [filters.orgUnitId]);
+      selectedUnitIds = await collectDescendantUnitIds(orgIdForUnit, [filters.orgUnitId]);
+      // Filter bypass guard: intersect with scope so client cannot select out-of-scope units
+      if (scopeUnitIds) {
+        const scopeSet = new Set(scopeUnitIds);
+        selectedUnitIds = selectedUnitIds.filter((id) => scopeSet.has(id));
+        // Fail-closed: out-of-scope unit selected → return empty
+        if (selectedUnitIds.length === 0) return emptyDashboard(true);
+      }
     }
   }
+
+  // Final effective unit filter: user-selected (already intersected) or full scope
+  const unitIds = selectedUnitIds ?? scopeUnitIds;
 
   const orgFilter = orgId ? eq(users.organizationId, orgId) : undefined;
   const genderFilter = filters.gender
     ? eq(employeeProfiles.gender, filters.gender)
     : undefined;
+  // unitIds is non-empty here (empty cases returned early above)
   const unitFilter =
     unitIds && unitIds.length > 0
       ? inArray(userOrgUnits.orgUnitId, unitIds)
@@ -1006,14 +1040,27 @@ export async function getHrDashboardData(
     taskStats,
     topPerformers,
     unitTaskComparison,
+    isScopedView: isScoped,
   };
 }
 
 export async function getHrOrgUnitsForFilter() {
-  const session = await requirePermission("hr:read");
+  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "hr:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   if (superAdmin) return [];
   const orgId = await getSessionOrgId();
+  const isScoped = !grantedKeys.includes("hr:read") && grantedKeys.includes("hr:read:unit");
+
+  if (isScoped) {
+    const scopeIds = await getUnitScopeIds(session.user.id, orgId);
+    if (scopeIds.length === 0) return [];
+    return db
+      .select({ id: orgUnits.id, name: orgUnits.name })
+      .from(orgUnits)
+      .where(and(eq(orgUnits.organizationId, orgId), inArray(orgUnits.id, scopeIds)))
+      .orderBy(orgUnits.orderIndex, orgUnits.name);
+  }
+
   return db
     .select({ id: orgUnits.id, name: orgUnits.name })
     .from(orgUnits)

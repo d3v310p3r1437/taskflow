@@ -12,7 +12,7 @@ import {
   orgUnits,
   users,
 } from "@/db/schema";
-import { requireSession, requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { AuthError, requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { setMaxConcurrentSchema, addConflictPairSchema } from "@/lib/validators/leave-rules";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -38,6 +38,31 @@ export type OverlapRulesData = {
 };
 
 export type UnitEmployeeOption = { profileId: string; name: string };
+
+// ── Internal scope helper ────────────────────────────────────────
+
+/** Checks leave:manage OR leave:manage:unit, returns scope info. */
+async function resolveRulesScope() {
+  const { session, grantedKeys } = await requireAnyPermission(["leave:manage", "leave:manage:unit"]);
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = superAdmin ? null : await getSessionOrgId();
+  const isScoped = !superAdmin && !grantedKeys.includes("leave:manage") && grantedKeys.includes("leave:manage:unit");
+  return { session, superAdmin, orgId, isScoped };
+}
+
+/** Returns scope unit IDs if scoped; throws FORBIDDEN if orgUnitId is out of scope. */
+async function assertUnitInScope(
+  orgUnitId: string,
+  userId: string,
+  userOrgId: string,
+  isScoped: boolean
+): Promise<void> {
+  if (!isScoped) return;
+  const scopeIds = await getUnitScopeIds(userId, userOrgId);
+  if (!scopeIds.includes(orgUnitId)) {
+    throw new AuthError("FORBIDDEN", "Энэ нэгжид хандах эрх байхгүй.");
+  }
+}
 
 // ── Internal conflict-check core ──────────────────────────────────
 
@@ -233,9 +258,8 @@ export async function checkLeaveConflictsForProfile(params: {
 // ── Read: rules for a unit ────────────────────────────────────────
 
 export async function getOverlapRules(orgUnitId: string): Promise<OverlapRulesData> {
-  const session    = await requirePermission("leave:manage");
-  const superAdmin = await isSuperAdmin(session.user.id);
-  const orgId      = superAdmin ? null : await getSessionOrgId();
+  const { session, orgId, isScoped } = await resolveRulesScope();
+  if (isScoped && orgId) await assertUnitInScope(orgUnitId, session.user.id, orgId, isScoped);
 
   const [rule] = await db
     .select({ maxConcurrent: leaveOverlapRules.maxConcurrent })
@@ -294,9 +318,8 @@ export async function getOverlapRules(orgUnitId: string): Promise<OverlapRulesDa
 // ── Read: employees in a unit (for add-pair select) ──────────────
 
 export async function getUnitEmployees(orgUnitId: string): Promise<UnitEmployeeOption[]> {
-  const session    = await requirePermission("leave:manage");
-  const superAdmin = await isSuperAdmin(session.user.id);
-  const orgId      = superAdmin ? null : await getSessionOrgId();
+  const { session, orgId, isScoped } = await resolveRulesScope();
+  if (isScoped && orgId) await assertUnitInScope(orgUnitId, session.user.id, orgId, isScoped);
 
   const aptRows = await db
     .select({
@@ -326,9 +349,21 @@ export async function getUnitEmployees(orgUnitId: string): Promise<UnitEmployeeO
 // ── Read: org units for the rules page selector ───────────────────
 
 export async function getOrgUnitsForRules(): Promise<Array<{ id: string; name: string }>> {
-  const session    = await requirePermission("leave:manage");
-  const superAdmin = await isSuperAdmin(session.user.id);
-  const orgId      = superAdmin ? null : await getSessionOrgId();
+  const { session, superAdmin, orgId, isScoped } = await resolveRulesScope();
+
+  if (isScoped && orgId) {
+    const scopeIds = await getUnitScopeIds(session.user.id, orgId);
+    if (scopeIds.length === 0) return [];
+    return db
+      .select({ id: orgUnits.id, name: orgUnits.name })
+      .from(orgUnits)
+      .where(and(
+        eq(orgUnits.organizationId, orgId),
+        eq(orgUnits.isActive, true),
+        inArray(orgUnits.id, scopeIds),
+      ))
+      .orderBy(orgUnits.name);
+  }
 
   return db
     .select({ id: orgUnits.id, name: orgUnits.name })
@@ -343,9 +378,7 @@ export async function getOrgUnitsForRules(): Promise<Array<{ id: string; name: s
 // ── Write: upsert max-concurrent rule ────────────────────────────
 
 export async function setMaxConcurrent(input: unknown): Promise<ActionResult> {
-  const session    = await requirePermission("leave:manage");
-  const superAdmin = await isSuperAdmin(session.user.id);
-  const orgId      = superAdmin ? null : await getSessionOrgId();
+  const { session, orgId, isScoped } = await resolveRulesScope();
 
   const parsed = setMaxConcurrentSchema.safeParse(input);
   if (!parsed.success) {
@@ -361,6 +394,7 @@ export async function setMaxConcurrent(input: unknown): Promise<ActionResult> {
 
   if (!unit) return { ok: false, error: "Нэгж олдсонгүй." };
   if (orgId && unit.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
+  if (isScoped && orgId) await assertUnitInScope(orgUnitId, session.user.id, orgId, isScoped);
 
   const effectiveOrgId = orgId ?? unit.organizationId;
 
@@ -385,9 +419,7 @@ export async function setMaxConcurrent(input: unknown): Promise<ActionResult> {
 // ── Write: add conflict pair ──────────────────────────────────────
 
 export async function addConflictPair(input: unknown): Promise<ActionResult> {
-  const session    = await requirePermission("leave:manage");
-  const superAdmin = await isSuperAdmin(session.user.id);
-  const orgId      = superAdmin ? null : await getSessionOrgId();
+  const { session, orgId, isScoped } = await resolveRulesScope();
 
   const parsed = addConflictPairSchema.safeParse(input);
   if (!parsed.success) {
@@ -403,6 +435,7 @@ export async function addConflictPair(input: unknown): Promise<ActionResult> {
 
   if (!unit) return { ok: false, error: "Нэгж олдсонгүй." };
   if (orgId && unit.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
+  if (isScoped && orgId) await assertUnitInScope(orgUnitId, session.user.id, orgId, isScoped);
 
   const effectiveOrgId = orgId ?? unit.organizationId;
 
@@ -444,18 +477,17 @@ export async function addConflictPair(input: unknown): Promise<ActionResult> {
 // ── Write: remove conflict pair ───────────────────────────────────
 
 export async function removeConflictPair(id: string): Promise<ActionResult> {
-  const session    = await requirePermission("leave:manage");
-  const superAdmin = await isSuperAdmin(session.user.id);
-  const orgId      = superAdmin ? null : await getSessionOrgId();
+  const { session, orgId, isScoped } = await resolveRulesScope();
 
   const [pair] = await db
-    .select({ id: leaveConflictPairs.id, organizationId: leaveConflictPairs.organizationId })
+    .select({ id: leaveConflictPairs.id, organizationId: leaveConflictPairs.organizationId, orgUnitId: leaveConflictPairs.orgUnitId })
     .from(leaveConflictPairs)
     .where(eq(leaveConflictPairs.id, id))
     .limit(1);
 
   if (!pair) return { ok: false, error: "Тэмдэглэл олдсонгүй." };
   if (orgId && pair.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
+  if (isScoped && orgId) await assertUnitInScope(pair.orgUnitId, session.user.id, orgId, isScoped);
 
   await db.delete(leaveConflictPairs).where(eq(leaveConflictPairs.id, id));
 

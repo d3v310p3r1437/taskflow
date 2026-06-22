@@ -14,7 +14,8 @@ import {
   orgUnits,
   positions,
 } from "@/db/schema";
-import { requireSession, requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
+import { collectDescendantUnitIds } from "./tasks";
 import { notify } from "@/lib/notify";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
 import { calcLeaveEntitlement, countWorkDays, addWorkDays, toLocalDateStr, type WorkCondition } from "@/lib/utils/leave-entitlement";
@@ -252,8 +253,8 @@ export async function getMyLeaveEntitlement(): Promise<LeaveEntitlementInfo> {
     workCondition:     profile.workCondition ?? "normal",
     isDisabledOrMinor: profile.isDisabledOrMinor ?? false,
     leaveExtraDays:    profile.leaveExtraDays ?? 0,
-    eligibilityError:  eligibility.eligible ? undefined : eligibility.reason,
-    eligibleFrom:      eligibility.eligible ? undefined : eligibility.eligibleFrom,
+    eligibilityError:  (eligibility.eligible || usedDays > 0) ? undefined : eligibility.reason,
+    eligibleFrom:      (eligibility.eligible || usedDays > 0) ? undefined : eligibility.eligibleFrom,
     orgHolidays:       [...orgHolidaySet],
   };
 }
@@ -694,11 +695,34 @@ export async function getLeaveCalendarData(params: {
   month:   number;
   unitId?: string;
 }): Promise<{ entries: LeaveCalendarEntry[]; orgHolidays: string[] }> {
-  const session    = await requirePermission("hr:read");
+  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
+  const isScoped   = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+
+  let scopeUnitIds: string[] | null = null;
+  if (isScoped && orgId) {
+    scopeUnitIds = await getUnitScopeIds(session.user.id, orgId);
+  }
 
   const { year, month, unitId } = params;
+
+  // Effective unit set for in-memory filtering (scope + optional client filter, intersected)
+  let effectiveUnitSet: Set<string> | null = null;
+  if (unitId || scopeUnitIds) {
+    let selected: string[] | null = null;
+    if (unitId && orgId) {
+      selected = await collectDescendantUnitIds(orgId, [unitId]);
+    }
+    const base = selected ?? scopeUnitIds ?? null;
+    if (base && scopeUnitIds) {
+      const scopeSet = new Set(scopeUnitIds);
+      effectiveUnitSet = new Set((selected ?? base).filter((id) => scopeSet.has(id)));
+    } else if (base) {
+      effectiveUnitSet = new Set(base);
+    }
+  }
+
   const pad        = (n: number) => String(n).padStart(2, "0");
   const monthStart = `${year}-${pad(month)}-01`;
   const lastDay    = new Date(year, month, 0).getDate();
@@ -780,7 +804,7 @@ export async function getLeaveCalendarData(params: {
     const profile = profileMap.get(r.employeeId);
     if (!profile) continue;
     const unit = unitMap.get(r.employeeId) ?? { unitId: null, unitName: null };
-    if (unitId && unit.unitId !== unitId) continue;
+    if (effectiveUnitSet && !effectiveUnitSet.has(unit.unitId ?? "")) continue;
     result.push({
       id: r.id, userId: profile.userId, profileId: r.employeeId,
       lastName: profile.lastName ?? "", firstName: profile.firstName ?? "",
@@ -793,7 +817,7 @@ export async function getLeaveCalendarData(params: {
     const profile = profileMap.get(r.profileId);
     if (!profile) continue;
     const unit = unitMap.get(r.profileId) ?? { unitId: null, unitName: null };
-    if (unitId && unit.unitId !== unitId) continue;
+    if (effectiveUnitSet && !effectiveUnitSet.has(unit.unitId ?? "")) continue;
     result.push({
       id: r.id, userId: profile.userId, profileId: r.profileId,
       lastName: profile.lastName ?? "", firstName: profile.firstName ?? "",
@@ -824,9 +848,25 @@ export type LeaveBalanceRow = {
 };
 
 export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalanceRow[]> {
-  const session    = await requirePermission("hr:read");
+  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
+  const isScoped   = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+
+  // Compute effective unit filter: intersect client selection with scope
+  let effectiveUnitSet: Set<string> | null = null;
+  if (isScoped && orgId) {
+    const scopeIds = await getUnitScopeIds(session.user.id, orgId);
+    if (unitId) {
+      const selected = await collectDescendantUnitIds(orgId, [unitId]);
+      const scopeSet = new Set(scopeIds);
+      effectiveUnitSet = new Set(selected.filter((id) => scopeSet.has(id)));
+    } else {
+      effectiveUnitSet = new Set(scopeIds);
+    }
+  } else if (unitId && orgId) {
+    effectiveUnitSet = new Set(await collectDescendantUnitIds(orgId, [unitId]));
+  }
 
   // Batch-fetch design: one query per data type then assemble in memory.
   // Safe at current scale (~200 active employees). Add pagination if > 1000.
@@ -929,7 +969,7 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
     const empUnitId  = primaryApt?.orgUnitId ?? null;
     const empPosId   = primaryApt?.positionId ?? null;
 
-    if (unitId && empUnitId !== unitId) continue;
+    if (effectiveUnitSet && !effectiveUnitSet.has(empUnitId ?? "")) continue;
 
     const history = historyByProfile.get(p.id) ?? [];
     const { totalServiceMonths } = calcServiceDuration(history, apts);
@@ -1372,15 +1412,38 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
 export type CalendarUnitOption = { id: string; name: string };
 
 export async function getCalendarOrgUnits(): Promise<CalendarUnitOption[]> {
-  const session    = await requirePermission("hr:read");
+  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
+
+  if (!orgId) {
+    return db
+      .select({ id: orgUnits.id, name: orgUnits.name })
+      .from(orgUnits)
+      .where(eq(orgUnits.isActive, true))
+      .orderBy(orgUnits.name);
+  }
+
+  const isScoped = !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+  if (isScoped) {
+    const scopeIds = await getUnitScopeIds(session.user.id, orgId);
+    if (scopeIds.length === 0) return [];
+    return db
+      .select({ id: orgUnits.id, name: orgUnits.name })
+      .from(orgUnits)
+      .where(and(
+        eq(orgUnits.organizationId, orgId),
+        eq(orgUnits.isActive, true),
+        inArray(orgUnits.id, scopeIds),
+      ))
+      .orderBy(orgUnits.name);
+  }
 
   return db
     .select({ id: orgUnits.id, name: orgUnits.name })
     .from(orgUnits)
     .where(and(
-      orgId ? eq(orgUnits.organizationId, orgId) : undefined,
+      eq(orgUnits.organizationId, orgId),
       eq(orgUnits.isActive, true),
     ))
     .orderBy(orgUnits.name);

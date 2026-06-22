@@ -1,11 +1,10 @@
-import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/shared";
 import {
   getOrgUnitsForRules,
   getOverlapRules,
   getUnitEmployees,
 } from "@/server/actions/leave-rules";
-import { requirePermission } from "@/lib/rbac";
+import { guard } from "@/lib/rbac";
 import { OverlapRulesClient } from "./_components/OverlapRulesClient";
 
 interface Props {
@@ -13,16 +12,11 @@ interface Props {
 }
 
 export default async function LeaveRulesPage({ searchParams }: Props) {
-  try {
-    await requirePermission("leave:manage");
-  } catch {
-    redirect("/forbidden");
-  }
 
   const { unitId } = await searchParams;
 
   const [units, rules, employees] = await Promise.all([
-    getOrgUnitsForRules(),
+    guard(getOrgUnitsForRules()),
     unitId ? getOverlapRules(unitId) : Promise.resolve(null),
     unitId ? getUnitEmployees(unitId) : Promise.resolve([]),
   ]);

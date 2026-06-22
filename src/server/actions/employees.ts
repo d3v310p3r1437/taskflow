@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, inArray } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "@/db";
 import {
@@ -12,7 +12,7 @@ import {
   positions,
   employeeProfiles,
 } from "@/db/schema";
-import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { employeeCreateSchema, employeeUpdateSchema } from "@/lib/validators/employees";
@@ -23,9 +23,15 @@ import type { ActionResult } from "./types";
 // ── Read ─────────────────────────────────────────────────────
 
 export async function getEmployees() {
-  const session = await requirePermission("hr:read");
+  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "hr:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
+  const isScoped = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("hr:read:unit");
+  let scopeUnitIds: string[] | null = null;
+  if (isScoped && orgId) {
+    scopeUnitIds = await getUnitScopeIds(session.user.id, orgId);
+    if (scopeUnitIds.length === 0) return [];
+  }
 
   const rows = await db
     .select({
@@ -86,14 +92,19 @@ export async function getEmployees() {
     )
     .leftJoin(orgUnits,  eq(userOrgUnits.orgUnitId,  orgUnits.id))
     .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
-    .where(orgId ? eq(users.organizationId, orgId) : undefined)
+    .where(and(
+      orgId ? eq(users.organizationId, orgId) : undefined,
+      scopeUnitIds && scopeUnitIds.length > 0
+        ? inArray(userOrgUnits.orgUnitId, scopeUnitIds)
+        : undefined,
+    ))
     .orderBy(users.lastName, users.firstName);
 
   return rows;
 }
 
 export async function getEmployeeById(id: string) {
-  const session = await requirePermission("hr:read");
+  const { session } = await requireAnyPermission(["hr:read", "hr:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
 
   const [row] = await db

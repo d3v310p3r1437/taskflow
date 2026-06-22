@@ -15,7 +15,7 @@ import {
   orgUnits,
   users,
 } from "@/db/schema";
-import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import {
   familySchema,
@@ -26,6 +26,7 @@ import {
   childrenSchema,
 } from "@/lib/validators/employee-extra";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
+import { collectDescendantUnitIds } from "./tasks";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -41,10 +42,11 @@ async function resolveProfile(profileId: string) {
 }
 
 async function getReadScope() {
-  const session = await requirePermission("hr:read");
+  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "children:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
-  return { orgId };
+  const isScoped = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("children:read:unit");
+  return { orgId, isScoped, userId: session.user.id };
 }
 
 async function getWriteScope() {
@@ -515,20 +517,39 @@ export type OrgChildRow = {
 };
 
 export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRow[]> {
-  const { orgId } = await getReadScope();
+  const { orgId, isScoped, userId } = await getReadScope();
   if (!orgId) return [];
+
+  // Compute scope unit IDs for children:read:unit permission
+  let scopeUnitIds: string[] | null = null;
+  if (isScoped) {
+    scopeUnitIds = await getUnitScopeIds(userId, orgId);
+  }
+
+  // Effective unit IDs: intersect client-provided filter with scope (bypass guard)
+  let effectiveUnitIds: string[] | null = null;
+  if (orgUnitId) {
+    // Resolve orgUnitId and its descendants
+    const descs = await collectDescendantUnitIds(orgId, [orgUnitId]);
+    effectiveUnitIds = scopeUnitIds
+      ? descs.filter((id) => scopeUnitIds!.includes(id))
+      : descs;
+  } else if (scopeUnitIds) {
+    effectiveUnitIds = scopeUnitIds;
+  }
 
   // When filtering by unit: use subquery so employees without an active appointment
   // are NOT silently excluded (LEFT JOIN + WHERE would exclude them).
   const whereConditions = [eq(employeeChildren.organizationId, orgId)];
-  if (orgUnitId) {
+  if (effectiveUnitIds) {
+    if (effectiveUnitIds.length === 0) return [];
     whereConditions.push(
       inArray(
         employeeProfiles.id,
         db.select({ id: employeeAppointments.employeeId })
           .from(employeeAppointments)
           .where(and(
-            eq(employeeAppointments.orgUnitId, orgUnitId),
+            inArray(employeeAppointments.orgUnitId, effectiveUnitIds),
             eq(employeeAppointments.isCurrent, true),
           ))
       )
