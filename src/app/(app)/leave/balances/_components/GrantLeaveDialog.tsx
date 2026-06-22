@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useTransition, useEffect, useMemo, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,7 +10,7 @@ import { FormField, FormActions, inputClass } from "@/components/shared";
 import { grantLeaveSchema, type GrantLeaveInput } from "@/lib/validators/annual-leave";
 import { grantLeaveDirectly } from "@/server/actions/annual-leave";
 import { checkLeaveConflictsForProfile } from "@/server/actions/leave-rules";
-import { countWorkDays, addWorkDays } from "@/lib/utils/leave-entitlement";
+import { countWorkDays, addWorkDays, toLocalDateStr } from "@/lib/utils/leave-entitlement";
 import { ConflictWarning } from "../../_components/ConflictWarning";
 import type { Resolver } from "react-hook-form";
 import type { LeaveBalanceRow } from "@/server/actions/annual-leave";
@@ -26,10 +26,15 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [previewDays, setPreviewDays] = useState<number | null>(null);
-  const [canonicalEnd, setCanonicalEnd] = useState<string | null>(null);
+  const [workDaysInput, setWorkDaysInput] = useState<number | "">(employee.remainingDays > 0 ? employee.remainingDays : 1);
+  const workDaysUserTouched = useRef(false);
   const [conflictResult, setConflictResult] = useState<ConflictResult | null>(null);
   const [pendingOverride, setPendingOverride] = useState<{ values: GrantLeaveInput; warning: string } | null>(null);
+
+  const holidaySet = useMemo(
+    () => (orgHolidays?.length ? new Set(orgHolidays) : undefined),
+    [orgHolidays],
+  );
 
   const fullName = `${employee.lastName.charAt(0)}.${employee.firstName}`;
 
@@ -41,28 +46,49 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
   const startDate = form.watch("startDate");
   const endDate   = form.watch("endDate");
 
-  // Work-day preview + canonical end_date тооцоолно
+  // startDate солигдоход workDays-аас endDate дахин тооцоолно
   useEffect(() => {
-    if (startDate && endDate && endDate >= startDate) {
-      const holidaySet = orgHolidays?.length ? new Set(orgHolidays) : undefined;
-      const days = countWorkDays(
-        new Date(startDate + "T00:00:00"),
-        new Date(endDate   + "T00:00:00"),
-        holidaySet,
-      );
-      if (days > 0) {
-        setPreviewDays(days);
-        const cEnd = addWorkDays(new Date(startDate + "T00:00:00"), days, holidaySet).toISOString().slice(0, 10);
-        setCanonicalEnd(cEnd);
-      } else {
-        setPreviewDays(null);
-        setCanonicalEnd(null);
-      }
-    } else {
-      setPreviewDays(null);
-      setCanonicalEnd(null);
+    if (!startDate || workDaysInput === "" || (workDaysInput as number) <= 0) return;
+    const s = new Date(startDate + "T00:00:00");
+    if (isNaN(s.getTime())) return;
+    const end = addWorkDays(s, workDaysInput as number, holidaySet);
+    form.setValue("endDate", toLocalDateStr(end), { shouldValidate: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startDate]);
+
+  function handleWorkDaysChange(val: string) {
+    const n = val === "" ? "" : parseInt(val, 10);
+    const safe = val === "" || isNaN(n as number) ? "" : (n as number);
+    setWorkDaysInput(safe);
+    workDaysUserTouched.current = true;
+    if (!startDate || safe === "" || (safe as number) <= 0) return;
+    const s = new Date(startDate + "T00:00:00");
+    if (isNaN(s.getTime())) return;
+    const end = addWorkDays(s, safe as number, holidaySet);
+    form.setValue("endDate", toLocalDateStr(end), { shouldValidate: false });
+  }
+
+  function handleEndDateChange(val: string) {
+    if (!startDate || !val || val < startDate) {
+      form.setValue("endDate", val, { shouldValidate: true });
+      setWorkDaysInput("");
+      return;
     }
-  }, [startDate, endDate, orgHolidays]);
+    const days = countWorkDays(
+      new Date(startDate + "T00:00:00"),
+      new Date(val + "T00:00:00"),
+      holidaySet,
+    );
+    if (days > 0) {
+      const canonical = toLocalDateStr(addWorkDays(new Date(startDate + "T00:00:00"), days, holidaySet));
+      form.setValue("endDate", canonical, { shouldValidate: true });
+      setWorkDaysInput(days);
+    } else {
+      form.setValue("endDate", val, { shouldValidate: true });
+      setWorkDaysInput("");
+    }
+    workDaysUserTouched.current = false;
+  }
 
   // Conflict check — debounced 600ms
   useEffect(() => {
@@ -92,8 +118,8 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
       if (!v) {
         form.reset({ employeeId: employee.profileId, startDate: "", endDate: "", reason: "" });
         setServerError(null);
-        setPreviewDays(null);
-        setCanonicalEnd(null);
+        setWorkDaysInput(employee.remainingDays > 0 ? employee.remainingDays : 1);
+        workDaysUserTouched.current = false;
         setConflictResult(null);
         setPendingOverride(null);
       }
@@ -133,7 +159,7 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
     submitValues({ ...pendingOverride.values, forceOverride: true });
   }
 
-  const exceedsBalance = previewDays !== null && previewDays > employee.remainingDays;
+  const exceedsBalance = workDaysInput !== "" && (workDaysInput as number) > employee.remainingDays;
 
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
@@ -204,40 +230,51 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
               <form onSubmit={form.handleSubmit(onSubmit)} className="mt-4 space-y-4">
                 <input type="hidden" {...form.register("employeeId")} />
 
+                <FormField name="startDate" label="Эхлэх огноо" required>
+                  <input
+                    type="date"
+                    {...form.register("startDate")}
+                    className={inputClass}
+                    disabled={isPending}
+                  />
+                </FormField>
+
                 <div className="grid grid-cols-2 gap-3">
-                  <FormField name="startDate" label="Эхлэх огноо" required>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Ажлын өдөр <span className="text-muted-foreground/60">(хоног)</span>
+                    </label>
                     <input
-                      type="date"
-                      {...form.register("startDate")}
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={workDaysInput}
+                      onChange={(e) => handleWorkDaysChange(e.target.value)}
+                      placeholder="0"
                       className={inputClass}
                       disabled={isPending}
                     />
-                  </FormField>
+                  </div>
                   <FormField name="endDate" label="Дуусах огноо" required>
                     <input
                       type="date"
-                      {...form.register("endDate")}
+                      value={endDate || ""}
                       min={startDate || undefined}
+                      onChange={(e) => handleEndDateChange(e.target.value)}
                       className={inputClass}
                       disabled={isPending}
                     />
                   </FormField>
                 </div>
 
-                {previewDays !== null && (
+                {workDaysInput !== "" && (workDaysInput as number) > 0 && endDate && (
                   <div className={`rounded-lg px-3 py-2 text-sm space-y-0.5 ${exceedsBalance ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
                     {exceedsBalance ? (
-                      <p>⚠ Ажлын өдөр: {previewDays} — үлдэгдлээс ({employee.remainingDays} өдөр) хэтрэх тул хадгалах боломжгүй.</p>
+                      <p>⚠ Ажлын өдөр: {workDaysInput} — үлдэгдлээс ({employee.remainingDays} өдөр) хэтрэх тул хадгалах боломжгүй.</p>
                     ) : (
-                      <p>✓ Ажлын өдөр: {previewDays} өдөр</p>
+                      <p>✓ Ажлын өдөр: {workDaysInput} өдөр</p>
                     )}
-                    {canonicalEnd && canonicalEnd !== endDate && (
-                      <p className="text-xs opacity-80">
-                        Хадгалагдах дуусах огноо: <span className="font-semibold">{canonicalEnd}</span>
-                        {" "}(баяр/амралтын өдөр хасагдсан)
-                      </p>
-                    )}
-                    {canonicalEnd && canonicalEnd.slice(0, 4) !== startDate.slice(0, 4) && (
+                    {endDate && startDate && endDate.slice(0, 4) !== startDate.slice(0, 4) && (
                       <p className="text-xs font-medium">⚠ Амралт он дамнаж байна — хоногоо багасгана уу.</p>
                     )}
                   </div>

@@ -11,7 +11,7 @@ export function RichTextContent({ html, className }: Props) {
   if (!clean.trim()) return null;
   return (
     <div
-      className={cn("prose prose-sm dark:prose-invert max-w-none", className)}
+      className={cn("prose prose-sm dark:prose-invert max-w-none flow-root", className)}
       dangerouslySetInnerHTML={{ __html: clean }}
     />
   );

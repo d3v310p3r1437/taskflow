@@ -4,9 +4,9 @@ import { useState, useTransition, useMemo, useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { LeaveTimeline } from "./LeaveTimeline";
 import { getLeaveCalendarData, getYearlyLeaveStats } from "@/server/actions/annual-leave";
-import type { LeaveCalendarEntry, CalendarUnitOption, YearlyLeaveMonth } from "@/server/actions/annual-leave";
+import type { LeaveCalendarEntry, CalendarUnitOption, YearlyLeaveStats } from "@/server/actions/annual-leave";
 import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, LabelList,
 } from "recharts";
 import { useTheme } from "next-themes";
 
@@ -44,7 +44,7 @@ const MN_MONTHS = [
 // ── Yearly overview chart ─────────────────────────────────────────
 function YearlyOverview({ year, stats, currentMonth }: {
   year:         number;
-  stats:        YearlyLeaveMonth[];
+  stats:        YearlyLeaveStats;
   currentMonth: number;
 }) {
   const { resolvedTheme } = useTheme();
@@ -57,18 +57,18 @@ function YearlyOverview({ year, stats, currentMonth }: {
   const tooltipBg  = isDark ? "#1e293b" : "#ffffff";
   const tooltipBdr = isDark ? "#334155" : "#e2e8f0";
 
-  const total   = new Set(stats.flatMap((s) => Array(s.count).fill(s.month))).size; // not meaningful
-  const maxCount = Math.max(...stats.map((s) => s.count), 1);
-  const peakMonth = stats.reduce((a, b) => (b.count > a.count ? b : a), stats[0]);
-  const totalWithLeave = stats.reduce((sum, s) => sum + s.count, 0);
+  const { months, uniqueCount, totalEmployees } = stats;
+  const notOnLeave = Math.max(0, totalEmployees - uniqueCount);
+  const maxCount   = Math.max(...months.map((s) => s.count), 1);
+  const peakMonth = months.reduce((a, b) => (b.count > a.count ? b : a), months[0]);
 
-  const chartData = stats.map((s) => ({
+  const chartData = months.map((s) => ({
     month: s.month,
     label: `${s.month}с`,
     count: s.count,
   }));
 
-  if (stats.every((s) => s.count === 0)) return null;
+  if (months.every((s) => s.count === 0)) return null;
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -89,16 +89,26 @@ function YearlyOverview({ year, stats, currentMonth }: {
           </div>
           <div className="w-px h-8 bg-border" />
           <div className="text-center">
-            <p className="text-lg font-bold text-foreground leading-none">{totalWithLeave}</p>
-            <p className="text-muted-foreground">Нийт (давхар тоо)</p>
+            <p className="text-lg font-bold text-foreground leading-none">{uniqueCount}</p>
+            <p className="text-muted-foreground">Жилд амарсан</p>
+          </div>
+          <div className="w-px h-8 bg-border" />
+          <div className="text-center">
+            <p className="text-lg font-bold text-foreground leading-none">{totalEmployees}</p>
+            <p className="text-muted-foreground">Нийт ажилтан</p>
+          </div>
+          <div className="w-px h-8 bg-border" />
+          <div className="text-center">
+            <p className="text-lg font-bold text-foreground leading-none">{notOnLeave}</p>
+            <p className="text-muted-foreground text-amber-600 dark:text-amber-400">Амраагүй</p>
           </div>
         </div>
       </div>
 
       {/* Bar chart */}
-      <div className="h-[110px]">
+      <div className="h-[130px]">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} margin={{ top: 4, right: 4, left: -28, bottom: 0 }} barCategoryGap="25%">
+          <BarChart data={chartData} margin={{ top: 16, right: 4, left: -28, bottom: 0 }} barCategoryGap="25%">
             <XAxis
               dataKey="label"
               tick={{ fill: textColor, fontSize: 10 }}
@@ -112,8 +122,17 @@ function YearlyOverview({ year, stats, currentMonth }: {
               tickLine={false}
             />
             <Tooltip
-              contentStyle={{ backgroundColor: tooltipBg, border: `1px solid ${tooltipBdr}`, borderRadius: 8, color: isDark ? "#f1f5f9" : "#0f172a", fontSize: 12 }}
-              labelStyle={{ fontWeight: 600 }}
+              contentStyle={{
+                backgroundColor: tooltipBg,
+                border: `1px solid ${tooltipBdr}`,
+                borderRadius: 8,
+                color: isDark ? "#f1f5f9" : "#0f172a",
+                fontSize: 12,
+                boxShadow: isDark ? "0 4px 16px rgba(0,0,0,0.5)" : "0 4px 16px rgba(0,0,0,0.08)",
+              }}
+              labelStyle={{ fontWeight: 600, color: isDark ? "#f1f5f9" : "#0f172a" }}
+              itemStyle={{ color: isDark ? "#94a3b8" : "#475569" }}
+              cursor={{ fill: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)" }}
               formatter={(v) => [`${String(v)} ажилтан`, "Амралттай"]}
               labelFormatter={(label) => String(label)}
             />
@@ -130,6 +149,12 @@ function YearlyOverview({ year, stats, currentMonth }: {
                   }
                 />
               ))}
+              <LabelList
+                dataKey="count"
+                position="top"
+                style={{ fontSize: 9, fontWeight: 600, fill: textColor }}
+                formatter={(v) => ((v as number) > 0 ? String(v) : "")}
+              />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -162,7 +187,7 @@ interface Props {
   initialYear:         number;
   initialMonth:        number;
   units:               CalendarUnitOption[];
-  initialYearlyStats:  YearlyLeaveMonth[];
+  initialYearlyStats:  YearlyLeaveStats;
 }
 
 export function LeaveCalendarClient({
@@ -175,17 +200,15 @@ export function LeaveCalendarClient({
   const [orgHolidays,   setOrgHolidays]  = useState<string[]>(initialOrgHolidays);
   const [showAnnual,    setShowAnnual]   = useState(true);
   const [showLifecycle, setShowLifecycle]= useState(false);
-  const [yearlyStats,   setYearlyStats]  = useState<YearlyLeaveMonth[]>(initialYearlyStats);
+  const [yearlyStats,   setYearlyStats]  = useState<YearlyLeaveStats>(initialYearlyStats);
   const [isPending,     startTransition] = useTransition();
-  const prevYear = useRef(initialYear);
+  const isInitialMount = useRef(true);
 
-  // Re-fetch yearly stats when year changes
+  // year эсвэл unitId өөрчлөгдөхөд yearly stats дахин fetch (эхний render алгасна)
   useEffect(() => {
-    if (year !== prevYear.current) {
-      prevYear.current = year;
-      getYearlyLeaveStats(year).then(setYearlyStats);
-    }
-  }, [year]);
+    if (isInitialMount.current) { isInitialMount.current = false; return; }
+    getYearlyLeaveStats(year, unitId).then(setYearlyStats);
+  }, [year, unitId]);
 
   const filteredEntries = useMemo(() =>
     entries.filter(e =>

@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { requestLeaveSchema, type RequestLeaveInput } from "@/lib/validators/annual-leave";
 import { requestLeave } from "@/server/actions/annual-leave";
 import { checkLeaveConflictsAsEmployee } from "@/server/actions/leave-rules";
-import { countWorkDays, addWorkDays } from "@/lib/utils/leave-entitlement";
+import { countWorkDays, addWorkDays, toLocalDateStr } from "@/lib/utils/leave-entitlement";
 import { FormField, FormActions, inputClass } from "@/components/shared";
 import { ConflictWarning } from "./ConflictWarning";
 import type { Resolver } from "react-hook-form";
@@ -62,7 +62,7 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
     const s = new Date(watchStart + "T00:00:00");
     if (isNaN(s.getTime())) { setEndDateInput(""); return; }
     const end = addWorkDays(s, watchWorkDays, holidaySet);
-    setEndDateInput(end.toISOString().slice(0, 10));
+    setEndDateInput(toLocalDateStr(end));
   }, [watchStart, watchWorkDays, holidaySet]);
 
   // endDateInput гараар өөрчлөгдөхөд → workDays дахин тооцоолно (хоёр чиглэлт)

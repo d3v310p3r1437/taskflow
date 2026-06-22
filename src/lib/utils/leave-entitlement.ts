@@ -17,6 +17,11 @@ function isHoliday(cur: Date, orgHolidays?: ReadonlySet<string>): boolean {
   return orgHolidays?.has(iso) ?? false;
 }
 
+/** Date → "YYYY-MM-DD" local time. toISOString() UTC хөрвүүлэлтийг зайлсхийнэ (timezone-safe). */
+export function toLocalDateStr(d: Date): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
 /** start-ээс n ажлын өдөр зарцуулахад хүрэх огноог буцаана (start = 1-р өдөр). */
 export function addWorkDays(start: Date, n: number, orgHolidays?: ReadonlySet<string>): Date {
   if (n <= 0) return new Date(start);

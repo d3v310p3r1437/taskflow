@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEditor, EditorContent, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { Extension } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import TextAlign from "@tiptap/extension-text-align";
@@ -12,10 +13,51 @@ import {
   Bold, Italic, List, ListOrdered,
   AlignLeft, AlignCenter, AlignRight,
   Heading1, Heading2, ImageIcon, Loader2,
-  Trash2, Smile,
+  Trash2, Smile, MoveLeft, MoveRight, ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { uploadBriefingImage } from "@/server/actions/briefing-image-upload";
+
+// ── FontSize extension ────────────────────────────────────────────
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    fontSize: {
+      setFontSize: (size: string) => ReturnType;
+      unsetFontSize: () => ReturnType;
+    };
+  }
+}
+const FontSize = Extension.create({
+  name: "fontSize",
+  addOptions() { return { types: ["textStyle"] }; },
+  addGlobalAttributes() {
+    return [{
+      types: this.options.types,
+      attributes: {
+        fontSize: {
+          default: null,
+          parseHTML: (el) => el.style.fontSize || null,
+          renderHTML: (attrs) => attrs.fontSize ? { style: `font-size: ${attrs.fontSize}` } : {},
+        },
+      },
+    }];
+  },
+  addCommands() {
+    return {
+      setFontSize: (fontSize: string) => ({ chain }: { chain: any }) =>
+        chain().setMark("textStyle", { fontSize }).run(),
+      unsetFontSize: () => ({ chain }: { chain: any }) =>
+        chain().setMark("textStyle", { fontSize: null }).removeEmptyTextStyle().run(),
+    } as any;
+  },
+});
+
+const FONT_SIZES = [
+  { label: "Жижиг",   value: "12px" },
+  { label: "Энгийн",  value: null   },
+  { label: "Том",     value: "18px" },
+  { label: "Маш том", value: "24px" },
+] as const;
 
 // ── Types ─────────────────────────────────────────────────────────
 interface NodeViewComponentProps {
@@ -59,13 +101,29 @@ function ResizableImageView({ node, updateAttributes, deleteNode, selected }: No
   };
 
   const currentAlign = (align as string | undefined) ?? "left";
+  const isFloatLeft  = currentAlign === "float-left";
+  const isFloatRight = currentAlign === "float-right";
 
-  const wrapperAlign =
-    currentAlign === "center" ? "mx-auto" :
-    currentAlign === "right"  ? "ml-auto"  : "";
+  const wrapperStyle: React.CSSProperties = isFloatLeft
+    ? { float: "left", marginRight: 8, marginBottom: 4 }
+    : isFloatRight
+    ? { float: "right", marginLeft: 8, marginBottom: 4 }
+    : currentAlign === "center"
+    ? { display: "flex", justifyContent: "center" }
+    : currentAlign === "right"
+    ? { display: "flex", justifyContent: "flex-end" }
+    : {};
+
+  const ALIGN_BUTTONS = [
+    { a: "left",        icon: <AlignLeft  className="h-3.5 w-3.5" />, title: "Зүүн" },
+    { a: "center",      icon: <AlignCenter className="h-3.5 w-3.5" />, title: "Төв" },
+    { a: "right",       icon: <AlignRight className="h-3.5 w-3.5" />, title: "Баруун" },
+    { a: "float-left",  icon: <MoveLeft   className="h-3.5 w-3.5" />, title: "Текст тойрох (зүүн)" },
+    { a: "float-right", icon: <MoveRight  className="h-3.5 w-3.5" />, title: "Текст тойрох (баруун)" },
+  ] as const;
 
   return (
-    <NodeViewWrapper as="div" className="my-2" style={{ display: "flex", justifyContent: currentAlign === "center" ? "center" : currentAlign === "right" ? "flex-end" : "flex-start" }}>
+    <NodeViewWrapper as="div" className={isFloatLeft || isFloatRight ? "" : "my-2"} style={wrapperStyle}>
       <div
         className={cn("relative inline-block select-none", selected && "ring-2 ring-primary ring-offset-2 rounded")}
         style={{ width: width ? `${width}px` : "auto", maxWidth: "100%" }}
@@ -87,21 +145,24 @@ function ResizableImageView({ node, updateAttributes, deleteNode, selected }: No
             />
             {/* Floating control bar */}
             <div className="absolute top-1.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-lg bg-background/95 backdrop-blur shadow-md border border-border px-1.5 py-1 z-10 whitespace-nowrap">
-              {(["left", "center", "right"] as const).map((a) => (
-                <button
-                  key={a}
-                  type="button"
-                  onMouseDown={(e) => { e.preventDefault(); updateAttributes({ align: a }); }}
-                  className={cn(
-                    "flex h-6 w-6 items-center justify-center rounded text-xs transition-colors",
-                    currentAlign === a
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted",
-                  )}
-                  title={a === "left" ? "Зүүн" : a === "center" ? "Төв" : "Баруун"}
-                >
-                  {a === "left" ? <AlignLeft className="h-3.5 w-3.5" /> : a === "center" ? <AlignCenter className="h-3.5 w-3.5" /> : <AlignRight className="h-3.5 w-3.5" />}
-                </button>
+              {ALIGN_BUTTONS.map(({ a, icon, title: t }, i) => (
+                <>
+                  {i === 3 && <div key="div" className="w-px h-4 bg-border mx-0.5" />}
+                  <button
+                    key={a}
+                    type="button"
+                    onMouseDown={(e) => { e.preventDefault(); updateAttributes({ align: a }); }}
+                    className={cn(
+                      "flex h-6 w-6 items-center justify-center rounded text-xs transition-colors",
+                      currentAlign === a
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-muted",
+                    )}
+                    title={t}
+                  >
+                    {icon}
+                  </button>
+                </>
               ))}
               <div className="w-px h-4 bg-border mx-0.5" />
               <button
@@ -136,14 +197,20 @@ const ResizableImageExtension = Image.extend({
       align: {
         default: "left",
         parseHTML: (el) => {
-          const cls = el.getAttribute("class") ?? "";
-          if (cls.includes("mx-auto")) return "center";
-          if (cls.includes("float-right")) return "right";
+          const cls   = el.getAttribute("class") ?? "";
+          const style = el.getAttribute("style") ?? "";
+          if (style.includes("float: left")  || style.includes("float:left"))  return "float-left";
+          if (style.includes("float: right") || style.includes("float:right")) return "float-right";
+          if (cls.includes("float-right")) return "float-right";
+          if (cls.includes("mx-auto"))     return "center";
+          if (style.includes("margin-left: auto") || style.includes("margin-left:auto")) return "right";
           return "left";
         },
         renderHTML: (attrs) => {
-          if (attrs.align === "center") return { class: "mx-auto block" };
-          if (attrs.align === "right")  return { class: "float-right ml-2 mb-2" };
+          if (attrs.align === "center")      return { style: "display: block; margin-left: auto; margin-right: auto;" };
+          if (attrs.align === "right")       return { style: "display: block; margin-left: auto;" };
+          if (attrs.align === "float-left")  return { style: "float: left; margin-right: 8px; margin-bottom: 4px;" };
+          if (attrs.align === "float-right") return { style: "float: right; margin-left: 8px; margin-bottom: 4px;" };
           return {};
         },
       },
@@ -206,31 +273,34 @@ interface Props {
 
 // ── Component ─────────────────────────────────────────────────────
 export function RichTextEditor({ value, onChange, disabled, minHeight = 200, placeholder }: Props) {
-  const [uploading,     setUploading]     = useState(false);
-  const [showColors,    setShowColors]    = useState(false);
-  const [showHighlight, setShowHighlight] = useState(false);
-  const [showEmoji,     setShowEmoji]     = useState(false);
+  const [uploading,      setUploading]     = useState(false);
+  const [showColors,     setShowColors]    = useState(false);
+  const [showHighlight,  setShowHighlight] = useState(false);
+  const [showEmoji,      setShowEmoji]     = useState(false);
+  const [showFontSize,   setShowFontSize]  = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Close dropdowns on outside click
   useEffect(() => {
-    if (!showColors && !showHighlight && !showEmoji) return;
+    if (!showColors && !showHighlight && !showEmoji && !showFontSize) return;
     const close = (e: MouseEvent) => {
       if (!(e.target as HTMLElement).closest("[data-rte-popup]")) {
         setShowColors(false);
         setShowHighlight(false);
         setShowEmoji(false);
+        setShowFontSize(false);
       }
     };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
-  }, [showColors, showHighlight, showEmoji]);
+  }, [showColors, showHighlight, showEmoji, showFontSize]);
 
   const editor = useEditor({
     extensions: [
       StarterKit,
       TextStyle,
       Color,
+      FontSize,
       Highlight.configure({ multicolor: true }),
       ResizableImageExtension.configure({ inline: false }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
@@ -381,6 +451,41 @@ export function RichTextEditor({ value, onChange, disabled, minHeight = 200, pla
               >
                 Арилгах
               </button>
+            </div>
+          )}
+        </div>
+
+        {/* ── FONT SIZE ── */}
+        <div className="relative" data-rte-popup>
+          <button
+            type="button"
+            title="Текстийн хэмжээ"
+            onClick={() => { setShowFontSize(!showFontSize); setShowColors(false); setShowHighlight(false); setShowEmoji(false); }}
+            className="flex h-7 items-center gap-0.5 rounded px-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <span className="text-sm font-bold leading-none">T</span>
+            <ChevronDown className="h-3 w-3" />
+          </button>
+          {showFontSize && (
+            <div className="absolute top-8 left-0 z-50 rounded-lg border border-border bg-popover p-1 shadow-lg w-28" data-rte-popup>
+              {FONT_SIZES.map(({ label, value }) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="w-full text-left rounded px-2 py-1 hover:bg-muted transition-colors text-foreground"
+                  style={value ? { fontSize: value } : { fontSize: "0.875rem" }}
+                  onClick={() => {
+                    if (value) {
+                      editor.chain().focus().setFontSize(value).run();
+                    } else {
+                      editor.chain().focus().unsetFontSize().run();
+                    }
+                    setShowFontSize(false);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           )}
         </div>

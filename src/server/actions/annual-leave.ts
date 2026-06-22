@@ -17,7 +17,7 @@ import {
 import { requireSession, requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
-import { calcLeaveEntitlement, countWorkDays, addWorkDays, type WorkCondition } from "@/lib/utils/leave-entitlement";
+import { calcLeaveEntitlement, countWorkDays, addWorkDays, toLocalDateStr, type WorkCondition } from "@/lib/utils/leave-entitlement";
 import { requestLeaveSchema, rejectLeaveSchema, grantLeaveSchema, cancelLeaveByHrSchema } from "@/lib/validators/annual-leave";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -315,10 +315,24 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
 
   if (requestRows.length === 0) return [];
 
+  // Employee profile → userId mapping-г эхлээд fetch хийж,
+  // requestedBy/reviewedBy + employee userId-г нэгтгэн нэг batch-д татна
+  const profileIds  = [...new Set(requestRows.map((r) => r.employeeId))];
+  const profileRows = await db
+    .select({ id: employeeProfiles.id, userId: employeeProfiles.userId })
+    .from(employeeProfiles)
+    .where(inArray(employeeProfiles.id, profileIds));
+
+  const profileToUser = new Map(profileRows.map((p) => [p.id, p.userId]));
+
   const userIds = new Set<string>();
   for (const r of requestRows) {
     userIds.add(r.requestedBy);
     if (r.reviewedBy) userIds.add(r.reviewedBy);
+  }
+  // Шууд олгосон амралтад requestedBy = admin тул employee userId тусад нь нэмнэ
+  for (const p of profileRows) {
+    userIds.add(p.userId);
   }
 
   const userRows = await db
@@ -327,14 +341,6 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
     .where(inArray(users.id, [...userIds]));
 
   const userMap = new Map(userRows.map((u) => [u.id, u]));
-
-  const profileIds  = [...new Set(requestRows.map((r) => r.employeeId))];
-  const profileRows = await db
-    .select({ id: employeeProfiles.id, userId: employeeProfiles.userId })
-    .from(employeeProfiles)
-    .where(inArray(employeeProfiles.id, profileIds));
-
-  const profileToUser = new Map(profileRows.map((p) => [p.id, p.userId]));
 
   return requestRows.map((r) => {
     const empUserId = profileToUser.get(r.employeeId);
@@ -410,7 +416,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   const leaveYear   = new Date(startDate + "T00:00:00").getFullYear();
   const orgHolidays = await getOrgHolidaySet(profile.organizationId, leaveYear);
   const start       = new Date(startDate + "T00:00:00");
-  const endDate     = addWorkDays(start, workDays, orgHolidays).toISOString().slice(0, 10);
+  const endDate     = toLocalDateStr(addWorkDays(start, workDays, orgHolidays));
 
   // Он дамнах хамгаалалт
   if (endDate.slice(0, 4) !== startDate.slice(0, 4)) {
@@ -996,7 +1002,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
   if (workDays <= 0) return { ok: false, error: "Сонгосон хугацаанд ажлын өдөр байхгүй байна." };
 
   // Canonical end_date: work_days-аар дахин тооцоолж хадгална
-  const canonicalEnd = addWorkDays(new Date(startDate + "T00:00:00"), workDays, orgHolidays).toISOString().slice(0, 10);
+  const canonicalEnd = toLocalDateStr(addWorkDays(new Date(startDate + "T00:00:00"), workDays, orgHolidays));
   if (canonicalEnd.slice(0, 4) !== startDate.slice(0, 4)) {
     return { ok: false, error: "Амралт он дамнаж байна. Хоногоо багасгана уу." };
   }
@@ -1209,8 +1215,9 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
 // ── Yearly leave stats (monthly unique employee count) ────────────
 
 export type YearlyLeaveMonth = { month: number; count: number };
+export type YearlyLeaveStats = { months: YearlyLeaveMonth[]; uniqueCount: number; totalEmployees: number };
 
-export async function getYearlyLeaveStats(year: number): Promise<YearlyLeaveMonth[]> {
+export async function getYearlyLeaveStats(year: number, unitId?: string): Promise<YearlyLeaveStats> {
   if (!Number.isInteger(year) || year < 2000 || year > 2100) {
     throw new Error("Буруу жил.");
   }
@@ -1232,20 +1239,81 @@ export async function getYearlyLeaveStats(year: number): Promise<YearlyLeaveMont
       lte(annualLeaveRequests.startDate, `${year}-12-31`),
     ));
 
+  // unitId шүүлтүүр: тухайн нэгжийн ажилтнуудыг л тооцно
+  let allowedProfileIds: Set<string> | null = null;
+  if (unitId && leaves.length > 0) {
+    const profileIds = [...new Set(leaves.map((r) => r.employeeId))];
+    const aptRows = await db
+      .select({
+        employeeId:         employeeAppointments.employeeId,
+        orgUnitId:          employeeAppointments.orgUnitId,
+        appointmentSubtype: employeeAppointments.appointmentSubtype,
+      })
+      .from(employeeAppointments)
+      .where(and(
+        inArray(employeeAppointments.employeeId, profileIds),
+        eq(employeeAppointments.isCurrent, true),
+      ));
+
+    const unitForProfile = new Map<string, string | null>();
+    for (const apt of aptRows) {
+      const existing = unitForProfile.get(apt.employeeId);
+      if (!existing || apt.appointmentSubtype === "undsen") {
+        unitForProfile.set(apt.employeeId, apt.orgUnitId ?? null);
+      }
+    }
+    allowedProfileIds = new Set(
+      [...unitForProfile.entries()]
+        .filter(([, uid]) => uid === unitId)
+        .map(([pid]) => pid),
+    );
+  }
+
+  const filteredLeaves = allowedProfileIds
+    ? leaves.filter((r) => allowedProfileIds!.has(r.employeeId))
+    : leaves;
+
+  const uniqueCount = new Set(filteredLeaves.map((r) => r.employeeId)).size;
+
+  // Нийт идэвхтэй ажилтны тоо (нэгжийн шүүлтүүртэй)
+  let totalEmployees: number;
+  if (unitId) {
+    const rows = await db
+      .selectDistinct({ id: employeeProfiles.id })
+      .from(employeeProfiles)
+      .innerJoin(employeeAppointments, eq(employeeAppointments.employeeId, employeeProfiles.id))
+      .where(and(
+        orgId ? eq(employeeProfiles.organizationId, orgId) : undefined,
+        eq(employeeProfiles.profileStatus, "active"),
+        eq(employeeAppointments.orgUnitId, unitId),
+        eq(employeeAppointments.isCurrent, true),
+      ));
+    totalEmployees = rows.length;
+  } else {
+    const rows = await db
+      .select({ id: employeeProfiles.id })
+      .from(employeeProfiles)
+      .where(and(
+        orgId ? eq(employeeProfiles.organizationId, orgId) : undefined,
+        eq(employeeProfiles.profileStatus, "active"),
+      ));
+    totalEmployees = rows.length;
+  }
+
   const pad = (n: number) => String(n).padStart(2, "0");
-  return Array.from({ length: 12 }, (_, i) => {
+  const months = Array.from({ length: 12 }, (_, i) => {
     const m          = i + 1;
     const monthStart = `${year}-${pad(m)}-01`;
     const lastDay    = new Date(year, m, 0).getDate();
     const monthEnd   = `${year}-${pad(m)}-${pad(lastDay)}`;
-    // Count unique employees whose leave overlaps with this month
     const employees  = new Set(
-      leaves
+      filteredLeaves
         .filter((r) => r.startDate <= monthEnd && r.endDate >= monthStart)
         .map((r) => r.employeeId),
     );
     return { month: m, count: employees.size };
   });
+  return { months, uniqueCount, totalEmployees };
 }
 
 // ── Org units for calendar filter ────────────────────────────────

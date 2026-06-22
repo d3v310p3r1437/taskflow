@@ -17,6 +17,13 @@ const ALLOWED_STYLE_PROPS = new Set([
   "width",
   "height",
   "text-align",
+  "float",
+  "font-size",
+  "margin-left",
+  "margin-right",
+  "margin-top",
+  "margin-bottom",
+  "display",
 ]);
 
 // Block dangerous CSS value patterns regardless of property.
