@@ -203,84 +203,85 @@ export async function createEmployee(
     const birthDate = regParsed ? toDateInputValue(regParsed.birthDate) : (d.birthDate ?? null);
     const gender    = regParsed?.gender ?? d.gender ?? null;
 
-    // Email uniqueness (global — Better-Auth requires unique email)
-    const [emailExists] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.email, d.email))
-      .limit(1);
-    if (emailExists) {
-      return {
-        ok: false,
-        error: m.duplicate("И-мэйл хаяг"),
-        fieldErrors: { email: m.duplicate("И-мэйл хаяг") },
-      };
-    }
-
-    // Register uniqueness within org
-    const [regExists] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.organizationId, orgId), eq(users.registerNo, d.registerNo)))
-      .limit(1);
-    if (regExists) {
-      return {
-        ok: false,
-        error: m.duplicate("Регистрийн дугаар"),
-        fieldErrors: { registerNo: m.duplicate("Регистрийн дугаар") },
-      };
-    }
-
-    // Create user record
-    const [created] = await db
-      .insert(users)
-      .values({
-        organizationId: orgId,
-        lastName:       d.lastName,
-        firstName:      d.firstName,
-        registerNo:     d.registerNo,
-        phone:          d.phone || null,
-        email:          d.email,
-        name:           `${d.lastName} ${d.firstName}`,
-        emailVerified:  false,
-        isActive:       true,
-        mustChangePassword: true,
-      })
-      .returning({ id: users.id });
-
-    // Create Better-Auth credential account
+    // Hash before tx — CPU work, no DB connection needed
     const passwordHash = await hashPassword(d.initialPassword);
-    await db.insert(accounts).values({
-      id:          crypto.randomUUID(),
-      userId:      created.id,
-      accountId:   created.id,
-      providerId:  "credential",
-      password:    passwordHash,
-    });
 
-    // Create employee profile
-    await db.insert(employeeProfiles).values({
-      userId:                  created.id,
-      organizationId:          orgId,
-      citizenship:             d.citizenship || null,
-      clanName:                d.clanName || null,
-      gender,
-      birthDate,
-      ethnicity:               d.ethnicity || null,
-      birthProvince:           d.birthProvince || null,
-      birthSum:                d.birthSum || null,
-      permanentAddress:        d.permanentAddress || null,
-      permanentLat:            d.permanentLat ?? null,
-      permanentLng:            d.permanentLng ?? null,
-      temporaryAddress:        d.temporaryAddress || null,
-      phone2:                  d.phone2 || null,
-      emergencyContactName:    d.emergencyContactName || null,
-      emergencyContactRelation:d.emergencyContactRelation || null,
-      emergencyContactPhone:   d.emergencyContactPhone || null,
-      maritalStatus:           d.maritalStatus || null,
-      socialInsuranceNo:       d.socialInsuranceNo || null,
-      profileStatus:           d.profileStatus,
-    });
+    // All three inserts in one transaction; uniqueness checks inside → no TOCTOU
+    let created!: { id: string };
+    try {
+      created = await db.transaction(async (tx) => {
+        const [emailExists] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.email, d.email))
+          .limit(1);
+        if (emailExists) throw new Error("DUP_EMAIL");
+
+        const [regExists] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.organizationId, orgId), eq(users.registerNo, d.registerNo)))
+          .limit(1);
+        if (regExists) throw new Error("DUP_REGISTER");
+
+        const [user] = await tx
+          .insert(users)
+          .values({
+            organizationId: orgId,
+            lastName:       d.lastName,
+            firstName:      d.firstName,
+            registerNo:     d.registerNo,
+            phone:          d.phone || null,
+            email:          d.email,
+            name:           `${d.lastName} ${d.firstName}`,
+            emailVerified:  false,
+            isActive:       true,
+            mustChangePassword: true,
+          })
+          .returning({ id: users.id });
+
+        await tx.insert(accounts).values({
+          id:          crypto.randomUUID(),
+          userId:      user.id,
+          accountId:   user.id,
+          providerId:  "credential",
+          password:    passwordHash,
+        });
+
+        await tx.insert(employeeProfiles).values({
+          userId:                  user.id,
+          organizationId:          orgId,
+          citizenship:             d.citizenship || null,
+          clanName:                d.clanName || null,
+          gender,
+          birthDate,
+          ethnicity:               d.ethnicity || null,
+          birthProvince:           d.birthProvince || null,
+          birthSum:                d.birthSum || null,
+          permanentAddress:        d.permanentAddress || null,
+          permanentLat:            d.permanentLat ?? null,
+          permanentLng:            d.permanentLng ?? null,
+          temporaryAddress:        d.temporaryAddress || null,
+          phone2:                  d.phone2 || null,
+          emergencyContactName:    d.emergencyContactName || null,
+          emergencyContactRelation:d.emergencyContactRelation || null,
+          emergencyContactPhone:   d.emergencyContactPhone || null,
+          maritalStatus:           d.maritalStatus || null,
+          socialInsuranceNo:       d.socialInsuranceNo || null,
+          profileStatus:           d.profileStatus,
+        });
+
+        return user;
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === "DUP_EMAIL") {
+        return { ok: false, error: m.duplicate("И-мэйл хаяг"), fieldErrors: { email: m.duplicate("И-мэйл хаяг") } };
+      }
+      if (err instanceof Error && err.message === "DUP_REGISTER") {
+        return { ok: false, error: m.duplicate("Регистрийн дугаар"), fieldErrors: { registerNo: m.duplicate("Регистрийн дугаар") } };
+      }
+      throw err;
+    }
 
     revalidatePath("/hr");
     return { ok: true, data: { id: created.id } };

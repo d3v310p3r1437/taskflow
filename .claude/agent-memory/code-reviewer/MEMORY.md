@@ -28,3 +28,4 @@
 - [createEmployee not transactional](pattern-createemployee-no-transaction.md) — users+accounts+profile as 3 separate inserts; orphan rows on partial failure; uniqueness is TOCTOU
 - [listForHr trusts client organizationId](pattern-listfor-hr-client-orgid.md) — RESOLVED by Group A: effectiveOrgId = sessionOrg ?? clientOrg, session wins for non-super-admin. See convention-hr-org-scope-helpers
 - [HR org-scope guard pattern (Group A baseline)](convention-hr-org-scope-helpers.md) — getReadScope/getWriteScope/isAuthorized/resolveProfile + fail-closed file-key org checks; validated secure pattern
+- [Leave advisory-lock concurrency guard](convention-leave-advisory-lock.md) — pg_advisory_xact_lock(hashtext(profileId)) in request/grant tx; approve NOT covered; recalc still UTC-slices endDate

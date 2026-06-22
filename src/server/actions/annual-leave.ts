@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, or, desc, asc, gte, lte, inArray, isNull } from "drizzle-orm";
+import { eq, and, or, desc, asc, gte, lte, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   annualLeaveRequests,
@@ -432,9 +432,12 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
     profile.leaveExtraDays ?? 0,
   );
 
-  // ── 4. Эрхийн хязгаар (transaction дотор TOCTOU хамгаалалт) ─
+  // ── 4. Эрхийн хязгаар + давхцал шалгалт (transaction дотор lock) ─
   try {
     await db.transaction(async (tx) => {
+      // Нэг ажилтны concurrent хүсэлтийг serialization хийнэ
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${profile.id})::bigint)`);
+
       const rows = await tx
         .select({ status: annualLeaveRequests.status, workDays: annualLeaveRequests.workDays })
         .from(annualLeaveRequests)
@@ -456,6 +459,19 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
         throw new Error(`OVER_LIMIT:${available}`);
       }
 
+      // Огнооны давхцал шалгалт
+      const [overlap] = await tx
+        .select({ id: annualLeaveRequests.id })
+        .from(annualLeaveRequests)
+        .where(and(
+          eq(annualLeaveRequests.employeeId, profile.id),
+          inArray(annualLeaveRequests.status, ["approved", "pending"]),
+          lte(annualLeaveRequests.startDate, endDate),
+          gte(annualLeaveRequests.endDate, startDate),
+        ))
+        .limit(1);
+      if (overlap) throw new Error("OVERLAP");
+
       await tx.insert(annualLeaveRequests).values({
         organizationId: profile.organizationId,
         employeeId:     profile.id,
@@ -475,6 +491,9 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
         ok: false,
         error: `Үлдэгдэл амралтын эрх хүрэлцэхгүй байна. Боломжтой: ${available} өдөр (pending хүсэлт оролцуулан), хүссэн: ${workDays} өдөр.`,
       };
+    }
+    if (msg === "OVERLAP") {
+      return { ok: false, error: "Сонгосон хугацаанд өөр амралтын хүсэлт байна." };
     }
     throw err;
   }
@@ -531,8 +550,11 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
     );
   }
 
-  // Balance check + status update — нэг transaction дотор (concurrent approve → overbooking хаана)
+  // Balance check + status update — нэг transaction дотор (concurrent approve/grant → overbooking хаана)
   const txResult = await db.transaction(async (tx) => {
+    // request/approve/grant гурав нэг lock domain дотор serialize болно
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${req.employeeId})::bigint)`);
+
     // Status дахин шалгах: хоёр зэрэг батлалтын үед нэг нь энд зогсоно
     const [current] = await tx
       .select({ status: annualLeaveRequests.status })
@@ -1015,6 +1037,8 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
 
   try {
     await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${profile.id})::bigint)`);
+
       const rows = await tx
         .select({ workDays: annualLeaveRequests.workDays })
         .from(annualLeaveRequests)
@@ -1028,6 +1052,19 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
       if (alreadyUsed + workDays > entitlementDays) {
         throw new Error(`OVER_LIMIT:${Math.max(0, entitlementDays - alreadyUsed)}`);
       }
+
+      const [overlap] = await tx
+        .select({ id: annualLeaveRequests.id })
+        .from(annualLeaveRequests)
+        .where(and(
+          eq(annualLeaveRequests.employeeId, profile.id),
+          inArray(annualLeaveRequests.status, ["approved", "pending"]),
+          lte(annualLeaveRequests.startDate, canonicalEnd),
+          gte(annualLeaveRequests.endDate, startDate),
+        ))
+        .limit(1);
+      if (overlap) throw new Error("OVERLAP");
+
       await tx.insert(annualLeaveRequests).values({
         organizationId: profile.organizationId, employeeId: profile.id,
         requestedBy: session.user.id, startDate, endDate: canonicalEnd, workDays,
@@ -1039,6 +1076,9 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     const msg = err instanceof Error ? err.message : "";
     if (msg.startsWith("OVER_LIMIT:")) {
       return { ok: false, error: `Ажилтны амралтын эрх хүрэлцэхгүй байна. Боломжтой: ${msg.split(":")[1]} өдөр, хүссэн: ${workDays} өдөр.` };
+    }
+    if (msg === "OVERLAP") {
+      return { ok: false, error: "Сонгосон хугацаанд ажилтны өөр амралт байна." };
     }
     throw err;
   }
