@@ -21,3 +21,10 @@
 - [Orphan status in state machine](pattern-orphan-status-in-state-machine.md) — enum declares a status (meeting target "approved") no transition sets; guards may not account for it
 - [Aggregate over incomplete set](pattern-aggregate-over-incomplete-set.md) — combined/avg score divides over ALL rows treating un-evaluated null as 0; understates real figure (e.g. calcAssignmentScore)
 - [unit→user query skips own org filter](pattern-unituser-query-no-org-filter.md) — userOrgUnits resolution filters orgUnitId+isPrimary only, relies on upstream unitId org-validate; defense-in-depth gap
+- [Leave balance not atomic across actions](pattern-leave-balance-not-atomic-vs-grant.md) — request/approve/grant count different sets (approved vs approved+pending); no row-lock, overbook open under concurrency
+- [Leave has no self-overlap guard](pattern-leave-no-overlap-guard.md) — annual-leave enforces yearly total only; same employee can hold overlapping pending/approved ranges; conflict-check is UI-only advisory
+- [Holiday recalc unbounded fan-out](pattern-leave-recalc-unbounded.md) — recalcLeaveEndDate runs Promise.all of 1 UPDATE per active leave on every holiday CRUD, no batch/tx; super-admin delete hits all orgs
+- [HR file-upload actions skip org-validate](pattern-fileupload-no-org-validate.md) — RESOLVED by Group A: now DB profile org-check + fail-closed file-key UUID/traversal guard. See convention-hr-org-scope-helpers
+- [createEmployee not transactional](pattern-createemployee-no-transaction.md) — users+accounts+profile as 3 separate inserts; orphan rows on partial failure; uniqueness is TOCTOU
+- [listForHr trusts client organizationId](pattern-listfor-hr-client-orgid.md) — RESOLVED by Group A: effectiveOrgId = sessionOrg ?? clientOrg, session wins for non-super-admin. See convention-hr-org-scope-helpers
+- [HR org-scope guard pattern (Group A baseline)](convention-hr-org-scope-helpers.md) — getReadScope/getWriteScope/isAuthorized/resolveProfile + fail-closed file-key org checks; validated secure pattern

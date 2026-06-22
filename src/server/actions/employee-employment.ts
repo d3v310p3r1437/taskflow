@@ -93,21 +93,25 @@ async function syncPrimaryAssignment(
 // ORG UNIT + POSITION LISTS (for appointment form selects)
 // ─────────────────────────────────────────────────────────────
 
-export async function listOrgUnitsForHr(organizationId: string) {
-  await requirePermission("hr:read");
+export async function listOrgUnitsForHr(organizationId?: string) {
+  const { orgId } = await getReadScope();
+  const effectiveOrgId = orgId ?? organizationId;
+  if (!effectiveOrgId) return [];
   return db
     .select({ id: orgUnits.id, name: orgUnits.name })
     .from(orgUnits)
-    .where(and(eq(orgUnits.organizationId, organizationId), eq(orgUnits.isActive, true)))
+    .where(and(eq(orgUnits.organizationId, effectiveOrgId), eq(orgUnits.isActive, true)))
     .orderBy(orgUnits.name);
 }
 
-export async function listPositionsForHr(organizationId: string) {
-  await requirePermission("hr:read");
+export async function listPositionsForHr(organizationId?: string) {
+  const { orgId } = await getReadScope();
+  const effectiveOrgId = orgId ?? organizationId;
+  if (!effectiveOrgId) return [];
   return db
     .select({ id: positions.id, name: positions.name, orgUnitId: positions.orgUnitId })
     .from(positions)
-    .where(eq(positions.organizationId, organizationId))
+    .where(eq(positions.organizationId, effectiveOrgId))
     .orderBy(positions.name);
 }
 
