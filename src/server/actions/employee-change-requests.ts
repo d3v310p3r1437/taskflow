@@ -480,9 +480,30 @@ export async function approveChangeRequest(
 
   const payload  = request.payload  as Record<string, string | null>;
   const now      = new Date();
-  const targetId = request.targetId;
 
-  await db.transaction(async (tx) => {
+  const txResult = await db.transaction(async (tx) => {
+    // ── Stale check: detect concurrent direct edits ───────────
+    const targetId = request.targetId;
+    const isUpdate = request.action === "update" || request.entityType === "profile";
+    if (isUpdate) {
+      let entityUpdatedAt: Date | null = null;
+      if (request.entityType === "profile") {
+        const [r] = await tx.select({ u: employeeProfiles.updatedAt }).from(employeeProfiles).where(eq(employeeProfiles.id, request.employeeId)).limit(1);
+        entityUpdatedAt = r?.u ?? null;
+      } else if (targetId && request.action === "update") {
+        switch (request.entityType) {
+          case "language": { const [r] = await tx.select({ u: employeeLanguages.updatedAt }).from(employeeLanguages).where(eq(employeeLanguages.id, targetId)).limit(1); entityUpdatedAt = r?.u ?? null; break; }
+          case "family":   { const [r] = await tx.select({ u: employeeFamily.updatedAt   }).from(employeeFamily  ).where(eq(employeeFamily.id,    targetId)).limit(1); entityUpdatedAt = r?.u ?? null; break; }
+          case "award":    { const [r] = await tx.select({ u: employeeAwards.updatedAt   }).from(employeeAwards  ).where(eq(employeeAwards.id,    targetId)).limit(1); entityUpdatedAt = r?.u ?? null; break; }
+          case "work":     { const [r] = await tx.select({ u: employeeWorks.updatedAt    }).from(employeeWorks   ).where(eq(employeeWorks.id,     targetId)).limit(1); entityUpdatedAt = r?.u ?? null; break; }
+          case "children": { const [r] = await tx.select({ u: employeeChildren.updatedAt }).from(employeeChildren).where(eq(employeeChildren.id,  targetId)).limit(1); entityUpdatedAt = r?.u ?? null; break; }
+        }
+      }
+      if (entityUpdatedAt && entityUpdatedAt > request.createdAt) {
+        return { ok: false as const, error: "Өгөгдөл өөрчлөгдсөн байна. Хүсэлтийг дахин шалгаад батална уу." };
+      }
+    }
+
     // ── Apply payload to the correct table ───────────────────
     switch (request.entityType) {
 
@@ -683,7 +704,11 @@ export async function approveChangeRequest(
         updatedAt:  now,
       })
       .where(eq(employeeChangeRequests.id, id));
+
+    return { ok: true as const };
   });
+
+  if (!txResult.ok) return txResult;
 
   // Revalidate affected pages
   revalidatePath("/hr/change-requests");

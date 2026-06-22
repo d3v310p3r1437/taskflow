@@ -527,30 +527,8 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
 
   // work_days нь хүсэлт үед тогтоогдсон — дахин тооцоолохгүй (баяр өөрчлөгдсөн бол recalcLeaveEndDate аль хэдийн шинэчилсэн)
 
-  // Entitlement тооцоо — calcServiceYears нь db ашиглах тул transaction-аас гадуур
-  const empProfile = await db
-    .select({
-      workCondition:     employeeProfiles.workCondition,
-      leaveExtraDays:    employeeProfiles.leaveExtraDays,
-      isDisabledOrMinor: employeeProfiles.isDisabledOrMinor,
-    })
-    .from(employeeProfiles)
-    .where(eq(employeeProfiles.id, req.employeeId))
-    .limit(1)
-    .then((r) => r[0]);
-
-  let entitlement: number | null = null;
-  if (empProfile) {
-    const serviceYears = await calcServiceYears(req.employeeId);
-    entitlement = calcLeaveEntitlement(
-      serviceYears,
-      (empProfile.workCondition ?? "normal") as WorkCondition,
-      empProfile.isDisabledOrMinor ?? false,
-      empProfile.leaveExtraDays ?? 0,
-    );
-  }
-
   // Balance check + status update — нэг transaction дотор (concurrent approve/grant → overbooking хаана)
+  // Entitlement тооцоо advisory lock-ийн дараа (concurrent empProfile өөрчлөлтөд хуучин утга хэрэглэхгүйн тулд)
   const txResult = await db.transaction(async (tx) => {
     // request/approve/grant гурав нэг lock domain дотор serialize болно
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${req.employeeId})::bigint)`);
@@ -564,6 +542,29 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
 
     if (!current || current.status !== "pending") {
       return { ok: false as const, error: "Хүсэлт аль хэдийн шийдэгдсэн байна." };
+    }
+
+    // Entitlement тооцоо lock-ийн дараа, tx дотор
+    const empProfileRow = await db
+      .select({
+        workCondition:     employeeProfiles.workCondition,
+        leaveExtraDays:    employeeProfiles.leaveExtraDays,
+        isDisabledOrMinor: employeeProfiles.isDisabledOrMinor,
+      })
+      .from(employeeProfiles)
+      .where(eq(employeeProfiles.id, req.employeeId))
+      .limit(1)
+      .then((r) => r[0]);
+
+    let entitlement: number | null = null;
+    if (empProfileRow) {
+      const serviceYears = await calcServiceYears(req.employeeId);
+      entitlement = calcLeaveEntitlement(
+        serviceYears,
+        (empProfileRow.workCondition ?? "normal") as WorkCondition,
+        empProfileRow.isDisabledOrMinor ?? false,
+        empProfileRow.leaveExtraDays ?? 0,
+      );
     }
 
     if (entitlement !== null) {
@@ -1203,7 +1204,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
       if (newWorkDays > 0) {
         // Жинхэнэ хэсэгчилсэн цуцлалт — ажлын өдөр байна
         isActualPartial = true;
-        await db
+        const [updated] = await db
           .update(annualLeaveRequests)
           .set({
             endDate:         newEndDate,
@@ -1213,7 +1214,9 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
             originalEndDate: req.originalEndDate ?? req.endDate,
             updatedAt:       new Date(),
           })
-          .where(eq(annualLeaveRequests.id, id));
+          .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "approved")))
+          .returning({ id: annualLeaveRequests.id });
+        if (!updated) isActualPartial = false;
       }
       // newWorkDays = 0: тухайн хугацаанд ажлын өдөр байхгүй (амралт/бямба/ням) → бүрэн цуцлах
     }
@@ -1222,10 +1225,15 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
 
   if (!isActualPartial) {
     // Бүрэн цуцлалт: pending, future approved, cancelDate ирмэг, эсвэл range дотор ажлын өдөр 0
-    await db
+    const [cancelled] = await db
       .update(annualLeaveRequests)
       .set({ status: "cancelled", updatedAt: new Date() })
-      .where(eq(annualLeaveRequests.id, id));
+      .where(and(
+        eq(annualLeaveRequests.id, id),
+        inArray(annualLeaveRequests.status, ["pending", "approved"]),
+      ))
+      .returning({ id: annualLeaveRequests.id });
+    if (!cancelled) return { ok: false, error: "Амралт аль хэдийн өөр төлөвт шилжсэн байна." };
   }
 
   const [profile] = await db

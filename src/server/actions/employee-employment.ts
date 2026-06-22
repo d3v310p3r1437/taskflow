@@ -369,83 +369,84 @@ export async function upsertAppointment(
       ),
     );
 
-    if (id) {
-      const [oldApt] = await db
-        .select({ isCurrent: employeeAppointments.isCurrent, appointmentSubtype: employeeAppointments.appointmentSubtype })
-        .from(employeeAppointments)
-        .where(and(eq(employeeAppointments.id, id), eq(employeeAppointments.employeeId, employeeProfileId)))
-        .limit(1);
-      const wasCurrent  = oldApt?.isCurrent ?? false;
-      const oldWasPrimary = wasCurrent && isPrimarySubtype(oldApt?.appointmentSubtype);
+    const txResult = await db.transaction(async (tx) => {
+      if (id) {
+        const [oldApt] = await tx
+          .select({ isCurrent: employeeAppointments.isCurrent, appointmentSubtype: employeeAppointments.appointmentSubtype })
+          .from(employeeAppointments)
+          .where(and(eq(employeeAppointments.id, id), eq(employeeAppointments.employeeId, employeeProfileId)))
+          .limit(1);
+        const wasCurrent    = oldApt?.isCurrent ?? false;
+        const oldWasPrimary = wasCurrent && isPrimarySubtype(oldApt?.appointmentSubtype);
 
-      // Засварлахдаа: одоогийн биш байсан томилгоог үндсэн болгох гэж байвал давхардал шалгана
-      if (data.isCurrent && !wasCurrent && isPrimarySubtype(data.appointmentSubtype)) {
-        const [conflict] = await db
+        // Засварлахдаа: одоогийн биш байсан томилгоог үндсэн болгох гэж байвал давхардал шалгана
+        if (data.isCurrent && !wasCurrent && isPrimarySubtype(data.appointmentSubtype)) {
+          const [conflict] = await tx
+            .select({ id: employeeAppointments.id })
+            .from(employeeAppointments)
+            .where(and(existingPrimaryCondition, not(eq(employeeAppointments.id, id))))
+            .limit(1);
+          if (conflict) {
+            return { ok: false as const, error: "Аль хэдийн идэвхтэй үндсэн томилгоо байна. Шинэ томилгоо нэмэхийн өмнө одоогийн томилгоог Чөлөөлөх эсвэл Шилжүүлэх үйлдлээр дуусгавар болгоно уу." };
+          }
+        }
+
+        await tx
+          .update(employeeAppointments)
+          .set({ ...data, updatedAt: new Date() })
+          .where(and(
+            eq(employeeAppointments.id, id),
+            eq(employeeAppointments.employeeId, employeeProfileId),
+          ));
+
+        if (profile.userId) {
+          const newIsPrimary = data.isCurrent && isPrimarySubtype(data.appointmentSubtype);
+          if (newIsPrimary) {
+            await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, profile.userId), eq(userOrgUnits.isPrimary, true)));
+            if (data.orgUnitId) await tx.insert(userOrgUnits).values({ userId: profile.userId, orgUnitId: data.orgUnitId, positionId: data.positionId ?? null, isPrimary: true, isManager: false });
+          } else if (oldWasPrimary) {
+            await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, profile.userId), eq(userOrgUnits.isPrimary, true)));
+          }
+        }
+
+        return { ok: true as const, data: { id } };
+      }
+
+      // Шинэ үндсэн томилгоо оруулахдаа давхардал шалгана
+      if (data.isCurrent && isPrimarySubtype(data.appointmentSubtype)) {
+        const [conflict] = await tx
           .select({ id: employeeAppointments.id })
           .from(employeeAppointments)
-          .where(and(existingPrimaryCondition, not(eq(employeeAppointments.id, id))))
+          .where(existingPrimaryCondition)
           .limit(1);
         if (conflict) {
-          return { ok: false, error: "Аль хэдийн идэвхтэй үндсэн томилгоо байна. Шинэ томилгоо нэмэхийн өмнө одоогийн томилгоог Чөлөөлөх эсвэл Шилжүүлэх үйлдлээр дуусгавар болгоно уу." };
+          return { ok: false as const, error: "Аль хэдийн идэвхтэй үндсэн томилгоо байна. Шинэ томилгоо нэмэхийн өмнө одоогийн томилгоог Чөлөөлөх эсвэл Шилжүүлэх үйлдлээр дуусгавар болгоно уу." };
         }
       }
 
-      await db
-        .update(employeeAppointments)
-        .set({ ...data, updatedAt: new Date() })
-        .where(and(
-          eq(employeeAppointments.id, id),
-          eq(employeeAppointments.employeeId, employeeProfileId),
-        ));
-
-      if (profile.userId) {
-        const newIsPrimary = data.isCurrent && isPrimarySubtype(data.appointmentSubtype);
-        if (newIsPrimary) {
-          await syncPrimaryAssignment(profile.userId, data.orgUnitId, data.positionId);
-        } else if (oldWasPrimary) {
-          // Was primary+current, now either not-current or secondary → remove orphaned row
-          await db.delete(userOrgUnits).where(and(
-            eq(userOrgUnits.userId, profile.userId),
-            eq(userOrgUnits.isPrimary, true),
-          ));
-        }
-      }
-
-      revalidatePath(`/hr/${profile.userId}`);
-      if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
-      return { ok: true, data: { id } };
-    }
-
-    // Шинэ үндсэн томилгоо оруулахдаа давхардал шалгана
-    if (data.isCurrent && isPrimarySubtype(data.appointmentSubtype)) {
-      const [conflict] = await db
-        .select({ id: employeeAppointments.id })
+      const [maxRow] = await tx
+        .select({ m: max(employeeAppointments.orderIndex) })
         .from(employeeAppointments)
-        .where(existingPrimaryCondition)
-        .limit(1);
-      if (conflict) {
-        return { ok: false, error: "Аль хэдийн идэвхтэй үндсэн томилгоо байна. Шинэ томилгоо нэмэхийн өмнө одоогийн томилгоог Чөлөөлөх эсвэл Шилжүүлэх үйлдлээр дуусгавар болгоно уу." };
+        .where(eq(employeeAppointments.employeeId, employeeProfileId));
+      const orderIndex = (maxRow?.m ?? -1) + 1;
+
+      const [inserted] = await tx
+        .insert(employeeAppointments)
+        .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
+        .returning({ id: employeeAppointments.id });
+
+      if (data.isCurrent && profile.userId && isPrimarySubtype(data.appointmentSubtype)) {
+        await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, profile.userId), eq(userOrgUnits.isPrimary, true)));
+        if (data.orgUnitId) await tx.insert(userOrgUnits).values({ userId: profile.userId, orgUnitId: data.orgUnitId, positionId: data.positionId ?? null, isPrimary: true, isManager: false });
       }
-    }
 
-    const [maxRow] = await db
-      .select({ m: max(employeeAppointments.orderIndex) })
-      .from(employeeAppointments)
-      .where(eq(employeeAppointments.employeeId, employeeProfileId));
-    const orderIndex = (maxRow?.m ?? -1) + 1;
+      return { ok: true as const, data: { id: inserted.id } };
+    });
 
-    const [inserted] = await db
-      .insert(employeeAppointments)
-      .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
-      .returning({ id: employeeAppointments.id });
-
-    if (data.isCurrent && profile.userId && isPrimarySubtype(data.appointmentSubtype)) {
-      await syncPrimaryAssignment(profile.userId, data.orgUnitId, data.positionId);
-    }
-
+    if (!txResult.ok) return txResult;
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
-    return { ok: true, data: { id: inserted.id } };
+    return txResult;
   } catch {
     return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
   }

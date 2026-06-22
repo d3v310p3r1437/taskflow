@@ -76,9 +76,10 @@ async function nextOrder(
   return (row?.m ?? -1) + 1;
 }
 
-function revalidate(profileId: string) {
+function revalidate(profileId: string, userId?: string | null) {
   revalidatePath(`/hr`);
   revalidatePath(`/hr/children`);
+  if (userId) revalidatePath(`/hr/${userId}`);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -128,7 +129,7 @@ export async function upsertFamily(
     });
   }
 
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны гэр бүлийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
@@ -145,7 +146,7 @@ export async function deleteFamily(
   await db
     .delete(employeeFamily)
     .where(and(eq(employeeFamily.id, id), eq(employeeFamily.employeeId, profileId)));
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны гэр бүлийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
@@ -200,7 +201,7 @@ export async function upsertMilitary(
     });
   }
 
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны цэргийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
@@ -252,7 +253,7 @@ export async function upsertAward(
     });
   }
 
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны шагналын мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
@@ -269,7 +270,7 @@ export async function deleteAward(
   await db
     .delete(employeeAwards)
     .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId)));
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны шагналын мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
@@ -322,7 +323,7 @@ export async function upsertLegalRecord(
     });
   }
 
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хууль эрх зүйн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
@@ -339,7 +340,7 @@ export async function deleteLegalRecord(
   await db
     .delete(employeeLegalRecords)
     .where(and(eq(employeeLegalRecords.id, id), eq(employeeLegalRecords.employeeId, profileId)));
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хууль эрх зүйн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
@@ -391,7 +392,7 @@ export async function upsertWork(
     });
   }
 
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны бүтээлийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
@@ -408,7 +409,7 @@ export async function deleteWork(
   await db
     .delete(employeeWorks)
     .where(and(eq(employeeWorks.id, id), eq(employeeWorks.employeeId, profileId)));
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны бүтээлийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
@@ -471,7 +472,7 @@ export async function upsertChild(
     });
   }
 
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хүүхдийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
@@ -488,7 +489,7 @@ export async function deleteChild(
   await db
     .delete(employeeChildren)
     .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId)));
-  revalidate(profileId);
+  revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хүүхдийн мэдээллийг шинэчиллээ.`, link: `/hr/${profile.userId}` });
   return { ok: true, data: undefined };
 }
