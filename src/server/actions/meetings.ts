@@ -230,49 +230,49 @@ export async function addAssignment(
   };
   const targetMap = new Map<string, TargetEntry>();
 
-  for (const r of d.recipients) {
-    if (r.type === "position") {
-      // Snapshot: find all users in this position within the org
-      const positionUsers = await db
-        .selectDistinct({ userId: userOrgUnits.userId })
-        .from(userOrgUnits)
-        .innerJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
-        .innerJoin(users, eq(userOrgUnits.userId, users.id))
-        .where(
-          and(
-            eq(userOrgUnits.positionId, r.id),
-            eq(orgUnits.organizationId, orgId),
-            eq(users.isActive, true),
-          ),
-        );
-      for (const { userId } of positionUsers) {
+  // Batch-resolve all recipients with two queries instead of one per recipient
+  const positionRecipients = d.recipients.filter((r) => r.type === "position");
+  const userRecipients     = d.recipients.filter((r) => r.type === "user");
+
+  if (positionRecipients.length > 0) {
+    const positionIds = positionRecipients.map((r) => r.id);
+    const positionUsers = await db
+      .selectDistinct({ userId: userOrgUnits.userId, positionId: userOrgUnits.positionId })
+      .from(userOrgUnits)
+      .innerJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
+      .innerJoin(users, eq(userOrgUnits.userId, users.id))
+      .where(
+        and(
+          inArray(userOrgUnits.positionId, positionIds),
+          eq(orgUnits.organizationId, orgId),
+          eq(users.isActive, true),
+        ),
+      );
+    const byPosition = new Map<string, string[]>();
+    for (const { userId, positionId } of positionUsers) {
+      if (!positionId) continue;
+      if (!byPosition.has(positionId)) byPosition.set(positionId, []);
+      byPosition.get(positionId)!.push(userId);
+    }
+    for (const r of positionRecipients) {
+      for (const userId of byPosition.get(r.id) ?? []) {
         if (!targetMap.has(userId)) {
-          targetMap.set(userId, {
-            assigneeUserId:   userId,
-            sourceType:       "position",
-            sourcePositionId: r.id,
-          });
+          targetMap.set(userId, { assigneeUserId: userId, sourceType: "position", sourcePositionId: r.id });
         }
       }
-    } else {
-      // Direct user — verify they belong to org and are active
-      const [userCheck] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(
-          and(
-            eq(users.id, r.id),
-            eq(users.organizationId, orgId),
-            eq(users.isActive, true),
-          ),
-        )
-        .limit(1);
-      if (userCheck && !targetMap.has(r.id)) {
-        targetMap.set(r.id, {
-          assigneeUserId:   r.id,
-          sourceType:       "user",
-          sourcePositionId: null,
-        });
+    }
+  }
+
+  if (userRecipients.length > 0) {
+    const userIds = userRecipients.map((r) => r.id);
+    const validUsers = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(inArray(users.id, userIds), eq(users.organizationId, orgId), eq(users.isActive, true)));
+    const validUserSet = new Set(validUsers.map((u) => u.id));
+    for (const r of userRecipients) {
+      if (validUserSet.has(r.id) && !targetMap.has(r.id)) {
+        targetMap.set(r.id, { assigneeUserId: r.id, sourceType: "user", sourcePositionId: null });
       }
     }
   }
@@ -697,6 +697,21 @@ export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
 export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
+  const perms   = await getMyPermissions();
+
+  if (!perms.includes("*") && !perms.includes("meeting:manage")) {
+    const [myTarget] = await db
+      .select({ id: meetingAssignmentTargets.id })
+      .from(meetingAssignmentTargets)
+      .where(
+        and(
+          eq(meetingAssignmentTargets.assigneeUserId, session.user.id),
+          eq(meetingAssignmentTargets.organizationId, orgId),
+        ),
+      )
+      .limit(1);
+    if (!myTarget) return [];
+  }
 
   return db
     .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })

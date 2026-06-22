@@ -583,7 +583,10 @@ export async function getAnnouncementReadStatus(
       })
       .from(users)
       .where(
-        sql`${users.id} = ANY(ARRAY[${sql.join(recipientIds.map((id) => sql`${id}::uuid`), sql`, `)}])`,
+        and(
+          sql`${users.id} = ANY(ARRAY[${sql.join(recipientIds.map((id) => sql`${id}::uuid`), sql`, `)}])`,
+          eq(users.organizationId, orgId),
+        ),
       );
 
     const readList: ReadStatusUser[]   = [];
@@ -656,7 +659,7 @@ export async function updateAnnouncement(
     const orgId   = await getSessionOrgId();
 
     const [ann] = await db
-      .select({ authorId: announcements.authorId })
+      .select({ authorId: announcements.authorId, audienceType: announcements.audienceType })
       .from(announcements)
       .where(
         and(
@@ -669,6 +672,14 @@ export async function updateAnnouncement(
     if (!ann) return { ok: false, error: "Зарлал олдсонгүй." };
 
     await requireAuthorOrManage(ann.authorId, userId);
+
+    const oldTargetRows = await db
+      .select({ orgUnitId: announcementTargets.orgUnitId, targetUserId: announcementTargets.userId })
+      .from(announcementTargets)
+      .where(eq(announcementTargets.announcementId, id));
+    const oldTargetIds = oldTargetRows.map((t) => t.orgUnitId ?? t.targetUserId).filter(Boolean) as string[];
+    const oldRecipientIds = await resolveRecipientIds(orgId, ann.audienceType, oldTargetIds);
+    const oldRecipientSet = new Set(oldRecipientIds);
 
     const raw = {
       title:         formData.get("title") as string,
@@ -758,6 +769,24 @@ export async function updateAnnouncement(
     revalidatePath("/announcements");
     revalidatePath(`/announcements/${id}`);
     revalidatePath("/announcements/manage");
+
+    const newRecipientIds = await resolveRecipientIds(orgId, audienceType, validTargetIds);
+    void Promise.all(
+      newRecipientIds
+        .filter((uid) => !oldRecipientSet.has(uid))
+        .map((uid) =>
+          notify({
+            organizationId: orgId,
+            userId:         uid,
+            actorId:        session.user.id,
+            type:           "announcement_updated",
+            title:          "Зарлал шинэчлэгдлээ",
+            body:           (actorLabel) => `${actorLabel}: ${title}`,
+            link:           `/announcements/${id}`,
+          }),
+        ),
+    );
+
     return { ok: true, data: undefined };
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: err.message };

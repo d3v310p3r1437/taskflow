@@ -67,28 +67,6 @@ function isPrimarySubtype(subtype: string | null | undefined): boolean {
   return !subtype || !(SECONDARY_SUBTYPES as readonly string[]).includes(subtype);
 }
 
-// ── Sync helpers ──────────────────────────────────────────────
-
-async function syncPrimaryAssignment(
-  userId: string,
-  orgUnitId: string | undefined,
-  positionId: string | undefined,
-) {
-  await db.delete(userOrgUnits).where(and(
-    eq(userOrgUnits.userId, userId),
-    eq(userOrgUnits.isPrimary, true),
-  ));
-  if (orgUnitId) {
-    await db.insert(userOrgUnits).values({
-      userId,
-      orgUnitId,
-      positionId: positionId ?? null,
-      isPrimary: true,
-      isManager: false,
-    });
-  }
-}
-
 // ─────────────────────────────────────────────────────────────
 // ORG UNIT + POSITION LISTS (for appointment form selects)
 // ─────────────────────────────────────────────────────────────

@@ -559,7 +559,7 @@ export async function approveChangeRequest(
             category:     payload.category     ?? "ger_bul",
             relationType: payload.relationType ?? "",
             name:         payload.name         ?? "",
-            birthYear:    payload.birthYear ? parseInt(payload.birthYear, 10) : undefined,
+            birthYear:    payload.birthYear ? Number(payload.birthYear) : undefined,
             birthPlace:   payload.birthPlace   ?? undefined,
             occupation:   payload.occupation   ?? undefined,
           });
@@ -568,7 +568,7 @@ export async function approveChangeRequest(
             category:     payload.category     ?? "ger_bul",
             relationType: payload.relationType ?? "",
             name:         payload.name         ?? "",
-            birthYear:    payload.birthYear ? parseInt(payload.birthYear, 10) : null,
+            birthYear:    payload.birthYear ? Number(payload.birthYear) : null,
             birthPlace:   payload.birthPlace   ?? null,
             occupation:   payload.occupation   ?? null,
             updatedAt:    now,

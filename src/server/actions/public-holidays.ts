@@ -47,43 +47,43 @@ async function recalcLeaveEndDate(orgId: string, client: any = db): Promise<void
   );
   const holidayByYear = new Map(holidayEntries);
 
-  await Promise.all(
-    requests.map(async (req: { id: string; startDate: string; endDate: string; workDays: number; earlyTerminated: boolean }) => {
-      const startYear = parseInt(req.startDate.slice(0, 4), 10);
-      const holidays  = holidayByYear.get(startYear) ?? new Set<string>();
+  // Process in chunks to avoid exhausting the connection pool on large datasets
+  const CHUNK = 20;
+  for (let i = 0; i < requests.length; i += CHUNK) {
+    await Promise.all(
+      requests.slice(i, i + CHUNK).map(async (req: { id: string; startDate: string; endDate: string; workDays: number; earlyTerminated: boolean }) => {
+        const startYear = parseInt(req.startDate.slice(0, 4), 10);
+        const holidays  = holidayByYear.get(startYear) ?? new Set<string>();
 
-      if (req.earlyTerminated) {
-        const newWorkDays = countWorkDays(
-          new Date(req.startDate + "T00:00:00"),
-          new Date(req.endDate   + "T00:00:00"),
-          holidays,
-        );
-        if (newWorkDays !== req.workDays) {
+        if (req.earlyTerminated) {
+          const newWorkDays = countWorkDays(
+            new Date(req.startDate + "T00:00:00"),
+            new Date(req.endDate   + "T00:00:00"),
+            holidays,
+          );
+          if (newWorkDays !== req.workDays) {
+            await client
+              .update(annualLeaveRequests)
+              .set({ workDays: newWorkDays, updatedAt: new Date() })
+              .where(eq(annualLeaveRequests.id, req.id));
+          }
+          return;
+        }
+
+        const newEnd     = addWorkDays(new Date(req.startDate + "T00:00:00"), req.workDays, holidays);
+        const newEndDate = toLocalDateStr(newEnd);
+
+        if (parseInt(newEndDate.slice(0, 4), 10) !== startYear) return;
+
+        if (newEndDate !== req.endDate) {
           await client
             .update(annualLeaveRequests)
-            .set({ workDays: newWorkDays, updatedAt: new Date() })
+            .set({ endDate: newEndDate, updatedAt: new Date() })
             .where(eq(annualLeaveRequests.id, req.id));
         }
-        return;
-      }
-
-      const newEnd    = addWorkDays(
-        new Date(req.startDate + "T00:00:00"),
-        req.workDays,
-        holidays,
-      );
-      const newEndDate = toLocalDateStr(newEnd);
-
-      if (parseInt(newEndDate.slice(0, 4), 10) !== startYear) return;
-
-      if (newEndDate !== req.endDate) {
-        await client
-          .update(annualLeaveRequests)
-          .set({ endDate: newEndDate, updatedAt: new Date() })
-          .where(eq(annualLeaveRequests.id, req.id));
-      }
-    }),
-  );
+      }),
+    );
+  }
 }
 
 function revalidateLeavePages() {

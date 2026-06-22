@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, or, isNull, inArray, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { eq, and, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "@/db";
 import {
@@ -12,7 +11,6 @@ import {
   orgUnits,
   positions,
   employeeProfiles,
-  employeeAppointments,
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
@@ -29,10 +27,6 @@ export async function getEmployees() {
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
 
-  // Aliased tables for the appointment-based fallback
-  const aptOrgUnits  = alias(orgUnits,  "apt_org_units");
-  const aptPositions = alias(positions, "apt_positions");
-
   const rows = await db
     .select({
       id:              users.id,
@@ -45,10 +39,24 @@ export async function getEmployees() {
       isActive:        users.isActive,
       profileStatus:   employeeProfiles.profileStatus,
       gender:          employeeProfiles.gender,
-      // Prefer user_org_units (primary); fall back to the current primary appointment
-      primaryUnitName: sql<string | null>`COALESCE(${orgUnits.name}, ${aptOrgUnits.name})`,
-      positionName:    sql<string | null>`COALESCE(${positions.name}, ${aptPositions.name})`,
-      // Correlated subquery: хэний оронд гүйцэтгэж байна — олон row гарахаас хамгаалсан
+      // Prefer user_org_units (primary); fall back to current primary appointment via
+      // correlated subquery so multiple isCurrent rows never multiply output rows.
+      primaryUnitName: sql<string | null>`COALESCE(${orgUnits.name}, (
+        SELECT ou.name FROM employee_appointments ea
+        JOIN org_units ou ON ou.id = ea.org_unit_id
+        WHERE ea.employee_id = ${employeeProfiles.id}
+          AND ea.is_current = true
+          AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN ('undsen','geree','turshilt'))
+        LIMIT 1
+      ))`,
+      positionName: sql<string | null>`COALESCE(${positions.name}, (
+        SELECT p.name FROM employee_appointments ea
+        JOIN positions p ON p.id = ea.position_id
+        WHERE ea.employee_id = ${employeeProfiles.id}
+          AND ea.is_current = true
+          AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN ('undsen','geree','turshilt'))
+        LIMIT 1
+      ))`,
       coversFirstName: sql<string | null>`(
         SELECT u2.first_name
         FROM employee_appointments ea2
@@ -76,22 +84,8 @@ export async function getEmployees() {
       userOrgUnits,
       and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true))
     )
-    .leftJoin(orgUnits,   eq(userOrgUnits.orgUnitId,  orgUnits.id))
-    .leftJoin(positions,  eq(userOrgUnits.positionId, positions.id))
-    // Fallback: current primary appointment (undsen/geree/turshilt or no subtype)
-    .leftJoin(
-      employeeAppointments,
-      and(
-        eq(employeeAppointments.employeeId, employeeProfiles.id),
-        eq(employeeAppointments.isCurrent, true),
-        or(
-          isNull(employeeAppointments.appointmentSubtype),
-          inArray(employeeAppointments.appointmentSubtype, ["undsen", "geree", "turshilt"])
-        )
-      )
-    )
-    .leftJoin(aptOrgUnits,  eq(employeeAppointments.orgUnitId,  aptOrgUnits.id))
-    .leftJoin(aptPositions, eq(employeeAppointments.positionId, aptPositions.id))
+    .leftJoin(orgUnits,  eq(userOrgUnits.orgUnitId,  orgUnits.id))
+    .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
     .where(orgId ? eq(users.organizationId, orgId) : undefined)
     .orderBy(users.lastName, users.firstName);
 
@@ -286,7 +280,7 @@ export async function createEmployee(
     revalidatePath("/hr");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
   }
 }
 
@@ -459,7 +453,7 @@ export async function updateEmployee(
     });
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
   }
 }
 
@@ -492,6 +486,6 @@ export async function toggleEmployeeActive(id: string): Promise<ActionResult> {
     revalidatePath("/hr");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
   }
 }

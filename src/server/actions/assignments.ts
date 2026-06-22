@@ -60,9 +60,13 @@ export async function getUserAssignments(userId: string) {
       isManager:    userOrgUnits.isManager,
     })
     .from(userOrgUnits)
+    .innerJoin(users, eq(users.id, userOrgUnits.userId))
     .leftJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
     .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
-    .where(eq(userOrgUnits.userId, userId))
+    .where(and(
+      eq(userOrgUnits.userId, userId),
+      superAdmin ? undefined : eq(users.organizationId, orgId),
+    ))
     .orderBy(userOrgUnits.isPrimary);
 }
 

@@ -29,3 +29,5 @@
 - [listForHr trusts client organizationId](pattern-listfor-hr-client-orgid.md) — RESOLVED by Group A: effectiveOrgId = sessionOrg ?? clientOrg, session wins for non-super-admin. See convention-hr-org-scope-helpers
 - [HR org-scope guard pattern (Group A baseline)](convention-hr-org-scope-helpers.md) — getReadScope/getWriteScope/isAuthorized/resolveProfile + fail-closed file-key org checks; validated secure pattern
 - [Leave advisory-lock concurrency guard](convention-leave-advisory-lock.md) — pg_advisory_xact_lock(hashtext(profileId)) in request/grant tx; approve NOT covered; recalc still UTC-slices endDate
+- [Meeting recipient resolution N+1](pattern-meeting-recipient-resolution-n-plus-1.md) — addAssignment queries DB per recipient in a for-loop; should batch via inArray; recurring loop-query shape
+- [Meetings hard-delete diverges from soft-delete norm](pattern-meeting-hard-delete-not-transactional.md) — deleteMeeting/Assignment cascade hard-delete (loses eval history); single-stmt so atomic, not a race

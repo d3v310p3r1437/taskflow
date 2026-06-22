@@ -160,6 +160,7 @@ export type MyTask = {
 
 export async function getMyTasks(): Promise<MyTask[]> {
   const session = await requireSession();
+  const orgId = await getSessionOrgId();
 
   const assigner = alias(users, "assigner");
 
@@ -178,7 +179,7 @@ export async function getMyTasks(): Promise<MyTask[]> {
     })
     .from(tasks)
     .innerJoin(assigner, eq(assigner.id, tasks.assignedBy))
-    .where(eq(tasks.assignedTo, session.user.id))
+    .where(and(eq(tasks.assignedTo, session.user.id), eq(tasks.organizationId, orgId)))
     .orderBy(desc(tasks.createdAt));
 
   return rows as MyTask[];
@@ -206,6 +207,7 @@ export type AssignedBatch = {
 
 export async function getAssignedByMe(): Promise<AssignedBatch[]> {
   const session = await requireSession();
+  const orgId = await getSessionOrgId();
 
   const assignee = alias(users, "assignee");
 
@@ -228,7 +230,7 @@ export async function getAssignedByMe(): Promise<AssignedBatch[]> {
     .from(tasks)
     .innerJoin(assignee, eq(assignee.id, tasks.assignedTo))
     .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
-    .where(eq(tasks.assignedBy, session.user.id))
+    .where(and(eq(tasks.assignedBy, session.user.id), eq(tasks.organizationId, orgId)))
     .orderBy(desc(tasks.createdAt));
 
   // Group by batchId (preserve insertion order = newest first)
@@ -359,6 +361,7 @@ export async function getTaskById(
   taskId: string
 ): Promise<TaskDetail | null> {
   const session = await requireSession();
+  const orgId = await getSessionOrgId();
 
   const [row] = await db
     .select({
@@ -379,7 +382,7 @@ export async function getTaskById(
     })
     .from(tasks)
     .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
-    .where(eq(tasks.id, taskId))
+    .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
     .limit(1);
 
   if (!row) return null;
@@ -513,7 +516,7 @@ export async function createTasks(
   const parsedDue = dueDate ? new Date(dueDate) : null;
   const cleanUrl = attachmentUrl || null;
 
-  await db.transaction(async (tx) => {
+  const inserted = await db.transaction(async (tx) => {
     const newTasks = validAssignees.map((assignee) => ({
       organizationId: orgId,
       batchId,
@@ -527,30 +530,30 @@ export async function createTasks(
       attachmentUrl: cleanUrl,
     }));
 
-    const inserted = await tx.insert(tasks).values(newTasks).returning({ id: tasks.id, assignedTo: tasks.assignedTo });
+    const rows = await tx.insert(tasks).values(newTasks).returning({ id: tasks.id, assignedTo: tasks.assignedTo });
 
-    // task_actions: "created" entry per task
     await tx.insert(taskActions).values(
-      inserted.map((t) => ({
+      rows.map((t) => ({
         taskId:     t.id,
         actorId:    session.user.id,
         actionType: "created" as const,
       }))
     );
 
-    // Notifications — fire after insert, within transaction so they're consistent
-    for (const t of inserted) {
-      await notify({
-        organizationId: orgId,
-        userId:   t.assignedTo,
-        actorId:  session.user.id,
-        type:     "task_assigned",
-        title:    "Шинэ даалгавар",
-        body:     (actor) => `[${actor}] танд "${title}" даалгавар өглөө.`,
-        link:     `/tasks/${t.id}`,
-      });
-    }
+    return rows;
   });
+
+  for (const t of inserted) {
+    void notify({
+      organizationId: orgId,
+      userId:   t.assignedTo,
+      actorId:  session.user.id,
+      type:     "task_assigned",
+      title:    "Шинэ даалгавар",
+      body:     (actor) => `[${actor}] танд "${title}" даалгавар өглөө.`,
+      link:     `/tasks/${t.id}`,
+    });
+  }
 
   revalidatePath("/tasks/assigned");
   return { ok: true, data: { batchId, count: validAssignees.length } };
@@ -637,16 +640,16 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
       note,
       attachmentUrl: cleanUrl,
     });
+  });
 
-    await notify({
-      organizationId: orgId,
-      userId:   task.assignedBy,
-      actorId:  session.user.id,
-      type:     "task_submitted",
-      title:    "Биелэлт илгээгдлээ",
-      body:     (actor) => `[${actor}] "${task.title}" даалгаварт биелэлт илгээлээ.`,
-      link:     `/tasks/${taskId}`,
-    });
+  void notify({
+    organizationId: orgId,
+    userId:   task.assignedBy,
+    actorId:  session.user.id,
+    type:     "task_submitted",
+    title:    "Биелэлт илгээгдлээ",
+    body:     (actor) => `[${actor}] "${task.title}" даалгаварт биелэлт илгээлээ.`,
+    link:     `/tasks/${taskId}`,
   });
 
   revalidatePath(`/tasks/${taskId}`);
@@ -678,16 +681,16 @@ export async function returnTask(input: unknown): Promise<ActionResult<void>> {
   await db.transaction(async (tx) => {
     await tx.update(tasks).set({ status: "returned", updatedAt: new Date() }).where(eq(tasks.id, taskId));
     await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "returned", note });
+  });
 
-    await notify({
-      organizationId: orgId,
-      userId:   task.assignedTo,
-      actorId:  session.user.id,
-      type:     "task_returned",
-      title:    "Даалгавар буцаагдлаа",
-      body:     (actor) => `[${actor}] таны биелэлтийг буцааж "${task.title}" даалгаварыг засахыг хүслээ.`,
-      link:     `/tasks/${taskId}`,
-    });
+  void notify({
+    organizationId: orgId,
+    userId:   task.assignedTo,
+    actorId:  session.user.id,
+    type:     "task_returned",
+    title:    "Даалгавар буцаагдлаа",
+    body:     (actor) => `[${actor}] таны биелэлтийг буцааж "${task.title}" даалгаварыг засахыг хүслээ.`,
+    link:     `/tasks/${taskId}`,
   });
 
   revalidatePath(`/tasks/${taskId}`);
@@ -730,16 +733,16 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
       actionType: "closed",
       note:       cleanNote,
     });
+  });
 
-    await notify({
-      organizationId: orgId,
-      userId:   task.assignedTo,
-      actorId:  session.user.id,
-      type:     "task_closed",
-      title:    "Даалгавар хаагдлаа",
-      body:     (actor) => `[${actor}] таны "${task.title}" даалгаврыг ${"★".repeat(starRating)} одоор үнэлж хааллаа.`,
-      link:     `/tasks/${taskId}`,
-    });
+  void notify({
+    organizationId: orgId,
+    userId:   task.assignedTo,
+    actorId:  session.user.id,
+    type:     "task_closed",
+    title:    "Даалгавар хаагдлаа",
+    body:     (actor) => `[${actor}] таны "${task.title}" даалгаврыг ${"★".repeat(starRating)} одоор үнэлж хааллаа.`,
+    link:     `/tasks/${taskId}`,
   });
 
   revalidatePath(`/tasks/${taskId}`);
@@ -773,16 +776,16 @@ export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
   await db.transaction(async (tx) => {
     await tx.update(tasks).set({ status: "cancelled", updatedAt: new Date() }).where(eq(tasks.id, taskId));
     await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "cancelled" });
+  });
 
-    await notify({
-      organizationId: orgId,
-      userId:   task.assignedTo,
-      actorId:  session.user.id,
-      type:     "task_cancelled",
-      title:    "Даалгавар цуцлагдлаа",
-      body:     (actor) => `[${actor}] "${task.title}" даалгаврыг цуцалсан байна.`,
-      link:     `/tasks/${taskId}`,
-    });
+  void notify({
+    organizationId: orgId,
+    userId:   task.assignedTo,
+    actorId:  session.user.id,
+    type:     "task_cancelled",
+    title:    "Даалгавар цуцлагдлаа",
+    body:     (actor) => `[${actor}] "${task.title}" даалгаврыг цуцалсан байна.`,
+    link:     `/tasks/${taskId}`,
   });
 
   revalidatePath(`/tasks/${taskId}`);
@@ -1011,30 +1014,30 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
       await tx.update(taskExtensionRequests)
         .set({ status: "approved", reviewedBy: session.user.id, reviewedAt: now, updatedAt: now })
         .where(eq(taskExtensionRequests.id, requestId));
-      await notify({
-        organizationId: orgId,
-        userId:   task.assignedTo,
-        actorId:  session.user.id,
-        type:     "task_extension_approved",
-        title:    "Хугацаа сунгалт зөвшөөрөгдлөө",
-        body:     (actor) => `[${actor}] "${task.title}" даалгаврын хугацаа сунгах хүсэлтийг зөвшөөрлөө.`,
-        link:     `/tasks/${req.taskId}`,
-      });
+    });
+    void notify({
+      organizationId: orgId,
+      userId:   task.assignedTo,
+      actorId:  session.user.id,
+      type:     "task_extension_approved",
+      title:    "Хугацаа сунгалт зөвшөөрөгдлөө",
+      body:     (actor) => `[${actor}] "${task.title}" даалгаврын хугацаа сунгах хүсэлтийг зөвшөөрлөө.`,
+      link:     `/tasks/${req.taskId}`,
     });
   } else {
     await db.transaction(async (tx) => {
       await tx.update(taskExtensionRequests)
         .set({ status: "rejected", reviewedBy: session.user.id, reviewedAt: now, reviewNote: reviewNote || null, updatedAt: now })
         .where(eq(taskExtensionRequests.id, requestId));
-      await notify({
-        organizationId: orgId,
-        userId:   task.assignedTo,
-        actorId:  session.user.id,
-        type:     "task_extension_rejected",
-        title:    "Хугацаа сунгалт татгалзагдлаа",
-        body:     (actor) => `[${actor}] "${task.title}" даалгаврын хугацаа сунгах хүсэлтийг татгалзлаа.`,
-        link:     `/tasks/${req.taskId}`,
-      });
+    });
+    void notify({
+      organizationId: orgId,
+      userId:   task.assignedTo,
+      actorId:  session.user.id,
+      type:     "task_extension_rejected",
+      title:    "Хугацаа сунгалт татгалзагдлаа",
+      body:     (actor) => `[${actor}] "${task.title}" даалгаврын хугацаа сунгах хүсэлтийг татгалзлаа.`,
+      link:     `/tasks/${req.taskId}`,
     });
   }
 

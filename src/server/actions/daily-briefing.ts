@@ -24,6 +24,7 @@ import { upsertVisionSchema, upsertSafetyBriefingSchema } from "@/lib/validators
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import { sanitizeHtml } from "@/lib/sanitize";
+import { formatDate } from "@/lib/utils/format";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -57,7 +58,7 @@ export type SafetyBriefingRow = {
 // ── Helpers ────────────────────────────────────────────────────
 
 function todayStr(): string {
-  return new Date().toISOString().split("T")[0];
+  return formatDate(new Date());
 }
 
 function hasContent(v: VisionData | null): boolean {

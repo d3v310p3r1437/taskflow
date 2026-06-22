@@ -7,7 +7,7 @@ metadata:
 
 ШИНЭЧЛЭГДСЭН (2026-06-18 review): toggleReaction дотор line ~930 `if (!REACTION_TYPES.includes(reactionType)) return {ok:false}` runtime guard нэмэгдсэн — өмнөх "Zod/enum guard байхгүй" асуудал ЗАСАГДСАН. Тиймээс reaction insert талдаа enum guard одоо байгаа.
 
-Үлдсэн/шинэ хэв маяг: announcement reaction action-уудын users JOIN дээр organizationId шүүлт алгасах нь давтагдаж байна. getReactionDetails (innerJoin users on reactionId) дээр `eq(users.organizationId, orgId)` байхгүй. Reaction мөр бүр тухайн announcement-ийнх (announcementId нь org-validated) тул practically cross-org мөр орж ирэхгүй (reaction зөвхөн audience member-ээс орно), гэхдээ defense-in-depth конвенцоор JOIN бүрт org шүүлт байх ёстой. resolveRecipientIds доторх recipientUsers select (line ~579) дээр ч org шүүлтгүй — ижил хэв маяг.
+ШИНЭЧЛЭГДСЭН (2026-06-22 review): getReactionDetails-ийн users JOIN дээр одоо `eq(users.organizationId, orgId)` нэмэгдсэн (announcements.ts ~line 1077) — өмнөх gap ЗАСАГДСАН. Үлдсэн жижиг ижил хэв маяг: resolveRecipientIds доторх recipientUsers select (~line 579 `WHERE users.id = ANY(...)`) дээр org шүүлт алга — гэхдээ recipientIds нь org-scoped resolveRecipientIds-аас ирдэг тул practically аюулгүй.
 
 **Why:** Бусад action (markAnnouncementRead, getReactionSummary) announcement-ийг org-аар шүүж байж л reaction/read уншдаг. JOIN дээр давхар org шүүлт нь RLS дээрх app-layer defense-in-depth конвенц.
 

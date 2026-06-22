@@ -544,8 +544,8 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
       return { ok: false as const, error: "Хүсэлт аль хэдийн шийдэгдсэн байна." };
     }
 
-    // Entitlement тооцоо lock-ийн дараа, tx дотор
-    const empProfileRow = await db
+    // Entitlement тооцоо lock-ийн дараа, tx snapshot дотор
+    const empProfileRow = await tx
       .select({
         workCondition:     employeeProfiles.workCondition,
         leaveExtraDays:    employeeProfiles.leaveExtraDays,
@@ -828,6 +828,8 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
 
+  // Batch-fetch design: one query per data type then assemble in memory.
+  // Safe at current scale (~200 active employees). Add pagination if > 1000.
   const profileRows = await db
     .select({
       id: employeeProfiles.id, userId: employeeProfiles.userId,
@@ -842,7 +844,8 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
     .where(and(
       orgId ? eq(employeeProfiles.organizationId, orgId) : undefined,
       eq(employeeProfiles.profileStatus, "active"),
-    ));
+    ))
+    .limit(1000);
 
   if (profileRows.length === 0) return [];
   const allProfileIds = profileRows.map((p) => p.id);
