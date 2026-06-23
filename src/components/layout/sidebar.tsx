@@ -60,8 +60,8 @@ const navGroups: NavGroup[] = [
     label: "УДИРДЛАГА",
     items: [
       { href: "/vision",         label: "Алсын харааны тохиргоо", icon: Target, permission: "organizations:update" },
-      { href: "/safety-briefings",  label: "ХАБЭА заавар",      icon: ShieldCheck, permission: "safety:manage" },
-      { href: "/briefings/report",  label: "Танилцсан тайлан", icon: Activity,     anyPermission: ["hr:read", "safety:manage"] },
+      { href: "/safety-briefings",  label: "ХАБЭА заавар",      icon: ShieldCheck, anyPermission: ["safety:manage", "safety:manage:unit"] },
+      { href: "/briefings/report",  label: "Танилцсан тайлан", icon: Activity,     anyPermission: ["hr:read", "safety:manage", "briefing:report:unit"] },
       { href: "/organizations", label: "Байгууллагууд",   icon: Building2,     permission: "organizations:list" },
       { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid,    permission: "units:list" },
       { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,     permission: "positions:list" },

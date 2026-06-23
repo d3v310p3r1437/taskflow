@@ -14,9 +14,11 @@ import {
 } from "@/db/schema";
 import {
   requirePermission,
+  requireAnyPermission,
   requireSession,
   getSessionOrgId,
   getMyPermissions,
+  getUnitScopeIds,
   AuthError,
 } from "@/lib/rbac";
 import { z } from "zod";
@@ -241,7 +243,7 @@ export async function upsertVision(input: unknown): Promise<ActionResult> {
 
 export async function upsertSafetyBriefing(input: unknown): Promise<ActionResult> {
   try {
-    const session = await requirePermission("safety:manage");
+    const { session, grantedKeys } = await requireAnyPermission(["safety:manage", "safety:manage:unit"]);
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
 
@@ -250,6 +252,15 @@ export async function upsertSafetyBriefing(input: unknown): Promise<ActionResult
 
     const { orgUnitId } = parsed.data;
     const content = sanitizeHtml(parsed.data.content);
+
+    // :unit scope — verify target unit is within user's scope
+    const isScoped = !grantedKeys.includes("safety:manage");
+    if (isScoped) {
+      const scopeIds = await getUnitScopeIds(userId, orgId);
+      if (!scopeIds.includes(orgUnitId)) {
+        return { ok: false, error: "Энэ нэгжид хандах эрх байхгүй." };
+      }
+    }
 
     // Verify the unit belongs to this org
     const [unitRow] = await db
@@ -287,14 +298,29 @@ export async function getSafetyBriefings(): Promise<{
   units: { id: string; name: string }[];
   briefings: SafetyBriefingRow[];
 }> {
-  await requirePermission("safety:manage");
-  const orgId = await getSessionOrgId();
+  const { session, grantedKeys } = await requireAnyPermission(["safety:manage", "safety:manage:unit"]);
+  const orgId  = await getSessionOrgId();
+  const userId = session.user.id;
+
+  // :unit scope — restrict to user's own units + descendants
+  const isScoped = !grantedKeys.includes("safety:manage");
+  let scopeUnitIds: string[] | null = null;
+  if (isScoped) {
+    scopeUnitIds = await getUnitScopeIds(userId, orgId);
+    if (scopeUnitIds.length === 0) return { units: [], briefings: [] };
+  }
 
   const [units, briefings] = await Promise.all([
     db
       .select({ id: orgUnits.id, name: orgUnits.name })
       .from(orgUnits)
-      .where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true)))
+      .where(
+        and(
+          eq(orgUnits.organizationId, orgId),
+          eq(orgUnits.isActive, true),
+          scopeUnitIds !== null ? inArray(orgUnits.id, scopeUnitIds) : undefined,
+        )
+      )
       .orderBy(orgUnits.orderIndex, orgUnits.name),
 
     db
@@ -308,7 +334,12 @@ export async function getSafetyBriefings(): Promise<{
       })
       .from(safetyBriefings)
       .innerJoin(orgUnits, eq(safetyBriefings.orgUnitId, orgUnits.id))
-      .where(eq(safetyBriefings.organizationId, orgId)),
+      .where(
+        and(
+          eq(safetyBriefings.organizationId, orgId),
+          scopeUnitIds !== null ? inArray(safetyBriefings.orgUnitId, scopeUnitIds) : undefined,
+        )
+      ),
   ]);
 
   return { units, briefings };
@@ -361,7 +392,7 @@ export type BriefingReportData = {
     todayPct:       number | null;
   };
   units: { id: string; name: string }[];
-  scope: "org" | "unit";
+  scope: "org" | "unit" | "self";
 };
 
 function generateDates(start: string, end: string): string[] {
@@ -391,31 +422,37 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
   if (endMs < startMs) throw new Error("Дуусах огноо эхлэх огноогоос өмнө байна.");
   if (endMs - startMs > 90 * 24 * 60 * 60 * 1000) throw new Error("Огнооны хязгаар 90 хоногоос ихгүй байна.");
 
-  const perms           = await getMyPermissions();
-  const hasHrRead       = perms.includes("*") || perms.includes("hr:read");
-  const hasSafetyManage = perms.includes("*") || perms.includes("safety:manage");
+  const perms = await getMyPermissions();
+  const hasHrRead           = perms.includes("*") || perms.includes("hr:read");
+  const hasBriefingUnit     = perms.includes("briefing:report:unit");
+  const hasSafetyManage     = perms.includes("*") || perms.includes("safety:manage");
 
-  if (!hasHrRead && !hasSafetyManage) {
-    throw new AuthError("FORBIDDEN", "Энэ тайланг харах эрх байхгүй.");
-  }
-
-  // safety:manage only → restrict to units where user isManager = true
+  // Priority: hr:read (all) > briefing:report:unit (unit+descendants) >
+  //           safety:manage (isManager units) > self-only > FORBIDDEN
   let scopeUnitIds: string[] | null = null;
+  let isSelf = false;
+
   if (!hasHrRead) {
-    const managed = await db
-      .select({ orgUnitId: userOrgUnits.orgUnitId })
-      .from(userOrgUnits)
-      .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isManager, true)));
-    scopeUnitIds = managed.map((r) => r.orgUnitId);
+    if (hasBriefingUnit) {
+      scopeUnitIds = await getUnitScopeIds(userId, orgId);
+    } else if (hasSafetyManage) {
+      const managed = await db
+        .select({ orgUnitId: userOrgUnits.orgUnitId })
+        .from(userOrgUnits)
+        .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isManager, true)));
+      scopeUnitIds = managed.map((r) => r.orgUnitId);
+    } else {
+      // Any authenticated user sees their own row only
+      isSelf = true;
+    }
   }
 
-  // Apply unitId filter; verify scope and org membership
+  // Apply unitId filter (ignored for self-scope)
   let effectiveUnitIds: string[] | null = scopeUnitIds;
-  if (unitId) {
+  if (unitId && !isSelf) {
     if (scopeUnitIds !== null && !scopeUnitIds.includes(unitId)) {
       throw new AuthError("FORBIDDEN", "Энэ нэгжийн тайланг харах эрх байхгүй.");
     }
-    // Verify the unit belongs to this org (defense-in-depth for hr:read path)
     const [unitRow] = await db
       .select({ id: orgUnits.id })
       .from(orgUnits)
@@ -427,8 +464,8 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
 
   const dates = generateDates(startDate, endDate);
 
-  // Early return if no units in scope
-  if (effectiveUnitIds !== null && effectiveUnitIds.length === 0) {
+  // Early return if scope resolves to empty units (but not self)
+  if (!isSelf && effectiveUnitIds !== null && effectiveUnitIds.length === 0) {
     return {
       dates,
       dailyStats: dates.map((d) => ({ date: d, acked: 0, total: 0, pct: 0 })),
@@ -439,8 +476,8 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
     };
   }
 
-  // Units for dropdown — scoped to managed units for safety:manage
-  const unitList = await db
+  // Units for dropdown — empty for self-scope
+  const unitList = isSelf ? [] : await db
     .select({ id: orgUnits.id, name: orgUnits.name })
     .from(orgUnits)
     .where(
@@ -454,7 +491,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
     )
     .orderBy(orgUnits.orderIndex, orgUnits.name);
 
-  // Active employees in scope: profile_status=active excludes on_leave / archived
+  // Active employees in scope
   const empRows = await db
     .select({
       userId:    users.id,
@@ -473,9 +510,11 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
       and(
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
-        effectiveUnitIds !== null
-          ? inArray(userOrgUnits.orgUnitId, effectiveUnitIds)
-          : undefined,
+        isSelf
+          ? eq(users.id, userId)
+          : effectiveUnitIds !== null
+            ? inArray(userOrgUnits.orgUnitId, effectiveUnitIds)
+            : undefined,
       )
     )
     .orderBy(users.lastName, users.firstName);
@@ -539,7 +578,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
     employees,
     summary: { totalEmployees, avgPct, todayAcked, todayPct },
     units:   unitList,
-    scope:   hasHrRead ? "org" : "unit",
+    scope:   hasHrRead ? "org" : isSelf ? "self" : "unit",
   };
 }
 

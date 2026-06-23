@@ -14,7 +14,7 @@ interface Filters {
 interface Props {
   units:   { id: string; name: string }[];
   filters: Filters;
-  scope:   "org" | "unit";
+  scope:   "org" | "unit" | "self";
 }
 
 function pad(n: number) {
@@ -113,7 +113,7 @@ export function BriefingFilters({ units, filters, scope }: Props) {
     }
   }
 
-  const allLabel = scope === "org" ? "Бүгд нэгж" : "Бүгд удирдах нэгж";
+  const allLabel = scope === "org" ? "Бүгд нэгж" : scope === "unit" ? "Бүгд удирдах нэгж" : "Өөрийн бүртгэл";
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 shadow-sm space-y-3">

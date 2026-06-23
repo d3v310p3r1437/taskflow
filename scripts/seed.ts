@@ -124,6 +124,8 @@ async function seed() {
     { key: "children:read:unit",       description: "Хүүхдийн бүртгэл — зөвхөн өөрийн нэгж scope" },
     { key: "leave:read:unit",          description: "Амралтын календарь + үлдэгдэл — зөвхөн өөрийн нэгж scope" },
     { key: "leave:manage:unit",        description: "Амралтын давхцлын дүрэм — зөвхөн өөрийн нэгж scope" },
+    { key: "safety:manage:unit",       description: "ХАБЭА заавар — зөвхөн өөрийн нэгж + дэд scope" },
+    { key: "briefing:report:unit",     description: "Танилцсан тайлан — зөвхөн өөрийн нэгж + дэд scope" },
   ];
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
   const allPerms = await db.select().from(schema.permissions);
