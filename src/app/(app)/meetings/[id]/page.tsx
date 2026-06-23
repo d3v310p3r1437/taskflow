@@ -10,6 +10,7 @@ import {
   type AssignmentTarget,
 } from "@/server/actions/meetings";
 import { formatDate } from "@/lib/utils/format";
+import { calcAssignmentScore } from "@/lib/utils/meeting-utils";
 import { AddAssignmentDialog } from "./_components/AddAssignmentDialog";
 import { AddTargetsDialog } from "./_components/AddTargetsDialog";
 import { EditMeetingDialog } from "./_components/EditMeetingDialog";
@@ -27,11 +28,6 @@ function isOverdue(dateStr: string): boolean {
   return new Date(dateStr).getTime() < Date.now();
 }
 
-function calcAssignmentScore(targets: AssignmentTarget[]): number | null {
-  if (targets.length === 0) return null;
-  const sum = targets.reduce((acc, t) => acc + (t.score ?? 0), 0);
-  return Math.round(sum / targets.length);
-}
 
 function ScoreBadge({ score }: { score: number }) {
   const cls = score >= 90 ? "text-green-600 dark:text-green-400"
