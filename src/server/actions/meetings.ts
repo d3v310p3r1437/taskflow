@@ -260,7 +260,12 @@ export async function addAssignment(
     const positionUsers = allPositionUsers.filter(
       (u) => !u.profileStatus || u.profileStatus === "active",
     );
-    skippedUserCount += allPositionUsers.length - positionUsers.length;
+    const skippedPositionUserIds = new Set(
+      allPositionUsers
+        .filter((u) => u.profileStatus && u.profileStatus !== "active")
+        .map((u) => u.userId),
+    );
+    skippedUserCount += skippedPositionUserIds.size;
 
     const byPosition = new Map<string, string[]>();
     for (const { userId, positionId } of positionUsers) {
@@ -749,7 +754,12 @@ export async function addTargets(
     const positionUsers = allPositionUsers.filter(
       (u) => !u.profileStatus || u.profileStatus === "active",
     );
-    skippedUserCount += allPositionUsers.length - positionUsers.length;
+    const skippedPositionUserIds = new Set(
+      allPositionUsers
+        .filter((u) => u.profileStatus && u.profileStatus !== "active")
+        .map((u) => u.userId),
+    );
+    skippedUserCount += skippedPositionUserIds.size;
 
     const byPosition = new Map<string, string[]>();
     for (const { userId, positionId } of positionUsers) {
