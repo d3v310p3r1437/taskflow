@@ -460,7 +460,7 @@ export async function updateEmployee(
       type:           "hr_profile_updated",
       title:          "Мэдээлэл шинэчлэгдлээ",
       body:           "Таны үндсэн мэдээлэл шинэчлэгдлээ",
-      link:           `/hr/${id}`,
+      link:           "/my-profile",
     });
     return { ok: true, data: undefined };
   } catch (err: unknown) {
