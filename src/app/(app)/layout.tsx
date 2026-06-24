@@ -27,6 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         .select({
           mustChangePassword: users.mustChangePassword,
           organizationId: users.organizationId,
+          avatarUrl: users.avatarUrl,
         })
         .from(users)
         .where(eq(users.id, session.user.id))
@@ -89,7 +90,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             restrictedMode={restrictedMode}
           />
           <div className="flex flex-1 flex-col overflow-hidden">
-            <Header />
+            <Header photoUrl={userRow?.avatarUrl ?? null} />
             <main className="flex-1 overflow-auto p-6">{children}</main>
           </div>
         </div>

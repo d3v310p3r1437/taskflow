@@ -1,8 +1,10 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { storage } from "@/lib/storage";
 import {
   users,
   employeeProfiles,
@@ -25,6 +27,7 @@ import {
 } from "@/db/schema";
 import type { CompetencyKey } from "@/db/schema";
 import { requireSession } from "@/lib/rbac";
+import type { ActionResult } from "./types";
 import type { CompetencyEntry } from "./employee-details";
 import type { AppointmentWithNames } from "./employee-employment";
 
@@ -201,4 +204,50 @@ export async function getMyFullEmployeeData() {
     works,
     children,
   };
+}
+
+// ── Upload own profile photo ───────────────────────────────────
+
+const IMG_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_BYTES = 5 * 1024 * 1024;
+
+export async function uploadMyPhoto(
+  formData: FormData,
+): Promise<ActionResult<{ url: string }>> {
+  try {
+    const session = await requireSession();
+    const userId = session.user.id;
+
+    const [profile] = await db
+      .select({ id: employeeProfiles.id, organizationId: employeeProfiles.organizationId })
+      .from(employeeProfiles)
+      .where(eq(employeeProfiles.userId, userId))
+      .limit(1);
+
+    if (!profile) return { ok: false, error: "Таны хувийн хэрэг олдсонгүй" };
+
+    const file = formData.get("file") as File | null;
+    if (!file || file.size === 0) return { ok: false, error: "Зураг сонгоогүй байна" };
+    if (file.size > MAX_BYTES) return { ok: false, error: "Зургийн хэмжээ 5MB-аас хэтрэхгүй байх ёстой" };
+    if (!IMG_TYPES.includes(file.type)) return { ok: false, error: "Зөвхөн зураг файл (JPG/PNG/WebP) зөвшөөрнө" };
+
+    const { url } = await storage.uploadFile(file, `${profile.organizationId}/employee-photos`);
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(employeeProfiles)
+        .set({ photoUrl: url, updatedAt: new Date() })
+        .where(eq(employeeProfiles.id, profile.id));
+      await tx
+        .update(users)
+        .set({ image: url, avatarUrl: url, updatedAt: new Date() })
+        .where(eq(users.id, userId));
+    });
+
+    revalidatePath("/my-profile");
+    revalidatePath("/", "layout");
+    return { ok: true, data: { url } };
+  } catch {
+    return { ok: false, error: "Зураг хуулахад алдаа гарлаа" };
+  }
 }

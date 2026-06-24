@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/shared";
 import { EmployeeDetailTabs } from "@/app/(app)/(guarded)/hr/[id]/_components/EmployeeDetailTabs";
 import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
 import type { LeaveType } from "@/db/schema/employee-employment";
+import { MyPhotoUploadButton } from "./_components/MyPhotoUploadButton";
 
 export default async function MyProfilePage() {
   const [data, pendingRequests] = await Promise.all([
@@ -89,15 +90,17 @@ export default async function MyProfilePage() {
       <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
         <div className="flex items-center gap-5">
           {photo ? (
-            <div className="relative h-16 w-16 overflow-hidden rounded-full border border-border">
+            <div className="relative h-16 w-16 overflow-hidden rounded-full border border-border group cursor-pointer">
               <Image src={photo} alt={initials} fill className="object-cover" unoptimized />
+              <MyPhotoUploadButton />
             </div>
           ) : (
             <div
-              className="flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold"
+              className="relative flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold group cursor-pointer"
               style={{ backgroundColor: color.bg, color: color.text, outline: `2px solid ${color.ring}`, outlineOffset: "2px" }}
             >
               {initials}
+              <MyPhotoUploadButton />
             </div>
           )}
           <div className="min-w-0 flex-1">

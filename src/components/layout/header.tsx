@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/layout/notification-bell";
@@ -7,7 +8,11 @@ import { signOut, useSession } from "@/lib/auth/client";
 import { LogOut } from "lucide-react";
 import { getUserColor } from "@/lib/utils/unit-colors";
 
-export function Header() {
+interface HeaderProps {
+  photoUrl?: string | null;
+}
+
+export function Header({ photoUrl }: HeaderProps) {
   const { data: session } = useSession();
   const router = useRouter();
 
@@ -44,12 +49,15 @@ export function Header() {
           <>
             <div className="mx-1 h-6 w-px bg-border" />
 
-            {/* User avatar + name */}
-            <div className="flex items-center gap-2.5">
+            {/* User avatar + name → /my-profile */}
+            <Link
+              href="/my-profile"
+              className="flex items-center gap-2.5 rounded-lg px-1 py-0.5 transition-colors hover:bg-muted"
+            >
               <div
-                className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold shrink-0"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold shrink-0 overflow-hidden"
                 style={
-                  color
+                  !photoUrl && color
                     ? {
                         backgroundColor: color.bg,
                         color: color.text,
@@ -59,12 +67,21 @@ export function Header() {
                     : undefined
                 }
               >
-                {initials}
+                {photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={photoUrl}
+                    alt={user.name ?? ""}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  initials
+                )}
               </div>
               <span className="hidden sm:block text-sm font-medium text-foreground leading-none">
                 {user.name}
               </span>
-            </div>
+            </Link>
 
             <button
               onClick={handleSignOut}
