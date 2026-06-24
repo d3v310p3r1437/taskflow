@@ -1,10 +1,11 @@
 import { PageHeader } from "@/components/shared";
-import { guard } from "@/lib/rbac";
+import { guard, requirePermission } from "@/lib/rbac";
 import { getAnnouncementFormData } from "@/server/actions/announcements";
 import { NewAnnouncementForm } from "../_components/NewAnnouncementForm";
 
 export default async function NewAnnouncementPage() {
-  const { units, users } = await guard(getAnnouncementFormData());
+  await guard(requirePermission("announcement:manage"));
+  const { units, users } = await getAnnouncementFormData();
 
   return (
     <div className="space-y-6">

@@ -1123,7 +1123,7 @@ export async function getAnnouncementFormData(): Promise<{
   units: OrgUnitOption[];
   users: UserOption[];
 }> {
-  await requirePermission("announcement:manage");
+  await requireSession();
   const orgId = await getSessionOrgId();
 
   const [unitRows, userRows] = await Promise.all([
