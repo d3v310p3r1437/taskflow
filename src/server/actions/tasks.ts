@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
-import { eq, and, inArray, ne, desc, lte, gt, lt, isNull, or } from "drizzle-orm";
+import { eq, and, inArray, ne, desc, lte, gt, lt } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -23,6 +23,7 @@ import {
   getSessionOrgId,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
+import { activeProfileFilter } from "@/lib/leave-guard";
 import { storage } from "@/lib/storage";
 import {
   createTasksSchema,
@@ -118,7 +119,7 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
 
   if (scope.type === "none") return { scope: "none", users: [] };
 
-  const activeProfile = or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active"));
+  const activeProfile = activeProfileFilter;
   const baseCondition =
     scope.type === "wide"
       ? and(eq(users.organizationId, orgId), eq(users.isActive, true), ne(users.id, session.user.id), activeProfile)
@@ -500,14 +501,27 @@ export async function createTasks(
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
         inArray(users.id, assigneeIds),
-        or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active")),
+        activeProfileFilter,
       )
     );
 
   const validIds = new Set(validAssignees.map((u) => u.id));
-  const invalidCount = assigneeIds.filter((id) => !validIds.has(id)).length;
-  if (invalidCount > 0) {
-    return { ok: false, error: "Зарим хүн энэ байгууллагад харьяалагддаггүй, идэвхгүй, эсвэл чөлөөтэй байна." };
+  const invalidIds = assigneeIds.filter((id) => !validIds.has(id));
+  if (invalidIds.length > 0) {
+    const namedInvalids = await db
+      .select({ lastName: users.lastName, firstName: users.firstName })
+      .from(users)
+      .where(and(eq(users.organizationId, orgId), inArray(users.id, invalidIds)));
+    const names = namedInvalids
+      .map((u) => `${u.lastName ?? ""} ${u.firstName ?? ""}`.trim())
+      .filter(Boolean)
+      .join(", ");
+    return {
+      ok: false,
+      error: names
+        ? `Дараах хүн(нүүд) идэвхгүй эсвэл чөлөөтэй байна: ${names}`
+        : "Зарим хүн энэ байгууллагад харьяалагддаггүй, идэвхгүй, эсвэл чөлөөтэй байна.",
+    };
   }
 
   // Verify scope: assignees must be within assigner's scope

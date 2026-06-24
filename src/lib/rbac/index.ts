@@ -5,6 +5,7 @@
  *   await requirePermission("organizations:update");
  *   const superAdmin = await isSuperAdmin(session.user.id);
  */
+import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
@@ -71,31 +72,36 @@ export async function getSessionOrgId(): Promise<string> {
 /**
  * Returns the current user's effective permission keys.
  * Super-admins get ["*"] (wildcard — matches everything).
- * Unauthenticated users get [].
+ * Unauthenticated users or errors get [] (fail-closed).
+ * React-cached — deduplicated across server components within the same request.
  */
-export async function getMyPermissions(): Promise<string[]> {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user) return [];
+export const getMyPermissions = cache(async (): Promise<string[]> => {
+  try {
+    const session = await auth.api.getSession({ headers: await headers() });
+    if (!session?.user) return [];
 
-  const userId = session.user.id;
-  if (await isSuperAdmin(userId)) return ["*"];
+    const userId = session.user.id;
+    if (await isSuperAdmin(userId)) return ["*"];
 
-  const userRoleRows = await db
-    .select({ roleId: userRoles.roleId })
-    .from(userRoles)
-    .where(eq(userRoles.userId, userId));
+    const userRoleRows = await db
+      .select({ roleId: userRoles.roleId })
+      .from(userRoles)
+      .where(eq(userRoles.userId, userId));
 
-  if (userRoleRows.length === 0) return [];
+    if (userRoleRows.length === 0) return [];
 
-  const roleIds = userRoleRows.map((r) => r.roleId);
-  const granted = await db
-    .select({ key: permissions.key })
-    .from(rolePermissions)
-    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-    .where(inArray(rolePermissions.roleId, roleIds));
+    const roleIds = userRoleRows.map((r) => r.roleId);
+    const granted = await db
+      .select({ key: permissions.key })
+      .from(rolePermissions)
+      .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+      .where(inArray(rolePermissions.roleId, roleIds));
 
-  return [...new Set(granted.map((p) => p.key))];
-}
+    return [...new Set(granted.map((p) => p.key))];
+  } catch {
+    return [];
+  }
+});
 
 /**
  * Returns the org_unit_id of the authenticated user's primary assignment, or null.

@@ -7,8 +7,8 @@ import { PermissionsProvider } from "@/components/providers/permissions-provider
 import { getMyPermissions } from "@/lib/rbac";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
-import { users, employeeChangeRequests, employeeProfiles } from "@/db/schema";
-import { isManagementUser } from "@/lib/leave-guard";
+import { users, employeeChangeRequests } from "@/db/schema";
+import { isManagementUser, getProfileStatus } from "@/lib/leave-guard";
 import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
 import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
@@ -22,16 +22,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // Force password change check + fetch organizationId in one query
   if (session?.user) {
-    const [userRow] = await db
-      .select({
-        mustChangePassword: users.mustChangePassword,
-        organizationId: users.organizationId,
-        profileStatus: employeeProfiles.profileStatus,
-      })
-      .from(users)
-      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
-      .where(eq(users.id, session.user.id))
-      .limit(1);
+    const [[userRow], profileStatus] = await Promise.all([
+      db
+        .select({
+          mustChangePassword: users.mustChangePassword,
+          organizationId: users.organizationId,
+        })
+        .from(users)
+        .where(eq(users.id, session.user.id))
+        .limit(1),
+      getProfileStatus(session.user.id),
+    ]);
 
     if (userRow?.mustChangePassword) {
       redirect("/change-password");
@@ -49,7 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ]);
 
     const restrictedMode =
-      userRow?.profileStatus === "on_leave" && !isManagementUser(permissions);
+      profileStatus === "on_leave" && !isManagementUser(permissions);
 
     // Pending change-request count — only for HR users (avoids the query for everyone)
     let hrPendingCount = 0;
@@ -104,11 +105,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     );
   }
 
-  // No session — fetch permissions (will return []) and still render layout
-  const [permissions, branding] = await Promise.all([
-    getMyPermissions(),
-    Promise.resolve(null),
-  ]);
+  // No session — render shell layout for non-guarded (app)/ pages
+  // (e.g. /my-profile, /change-password, /forbidden).
+  // Pages under (guarded)/ redirect to /login via (guarded)/layout.tsx before reaching here.
+  const permissions: string[] = [];
 
   return (
     <PermissionsProvider permissions={permissions}>

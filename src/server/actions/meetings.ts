@@ -18,6 +18,7 @@ import {
   AuthError,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
+import { activeProfileFilter } from "@/lib/leave-guard";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
   createMeetingSchema,
@@ -29,7 +30,7 @@ import {
   delegateFulfillmentSchema,
   evaluateTargetSchema,
 } from "@/lib/validators/meetings";
-import { eq, and, inArray, desc, sql, gte, lte, ne, isNull, or } from "drizzle-orm";
+import { eq, and, inArray, desc, sql, gte, lte, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 // ── Public types for UI ────────────────────────────────────────
@@ -293,7 +294,7 @@ export async function addAssignment(
           inArray(users.id, userIds),
           eq(users.organizationId, orgId),
           eq(users.isActive, true),
-          or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active")),
+          activeProfileFilter,
         )
       );
     const validUserSet = new Set(validUsers.map((u) => u.id));
@@ -787,7 +788,7 @@ export async function addTargets(
           inArray(users.id, userIds),
           eq(users.organizationId, orgId),
           eq(users.isActive, true),
-          or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active")),
+          activeProfileFilter,
         )
       );
     const validUserSet = new Set(validUsers.map((u) => u.id));
@@ -870,7 +871,7 @@ export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
       and(
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
-        or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active")),
+        activeProfileFilter,
       )
     )
     .orderBy(users.lastName, users.firstName);
@@ -902,7 +903,7 @@ export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
         ne(users.id, session.user.id),
-        or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active")),
+        activeProfileFilter,
       ),
     )
     .orderBy(users.lastName, users.firstName);
