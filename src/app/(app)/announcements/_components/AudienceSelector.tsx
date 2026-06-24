@@ -42,10 +42,12 @@ function MultiSelect({
 
   return (
     <div className="relative">
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground hover:bg-muted/40 focus:outline-none focus:ring-2 focus:ring-primary/30"
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen((o) => !o); } }}
+        className="flex min-h-9 w-full cursor-pointer items-center justify-between rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground hover:bg-muted/40 focus:outline-none focus:ring-2 focus:ring-primary/30"
       >
         <span className="flex min-w-0 flex-1 flex-wrap gap-1">
           {selected.length === 0 ? (
@@ -69,7 +71,7 @@ function MultiSelect({
           )}
         </span>
         <ChevronDown className={cn("ml-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-      </button>
+      </div>
 
       {open && (
         <div className="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md border border-border bg-card shadow-md">

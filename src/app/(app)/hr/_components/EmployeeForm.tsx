@@ -202,8 +202,13 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
         setServerError(result.error);
         return;
       }
-      router.push("/hr");
-      router.refresh();
+      if (isEdit) {
+        router.push("/hr");
+        router.refresh();
+      } else {
+        // Navigate to new employee's profile page — avoids stale router cache for /hr
+        router.push(`/hr/${(result as { ok: true; data: { id: string } }).data.id}`);
+      }
     });
   }
 
