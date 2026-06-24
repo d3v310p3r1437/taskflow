@@ -7,7 +7,8 @@ import { PermissionsProvider } from "@/components/providers/permissions-provider
 import { getMyPermissions } from "@/lib/rbac";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
-import { users, employeeChangeRequests } from "@/db/schema";
+import { users, employeeChangeRequests, employeeProfiles } from "@/db/schema";
+import { isManagementUser } from "@/lib/leave-guard";
 import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
 import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
@@ -22,8 +23,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Force password change check + fetch organizationId in one query
   if (session?.user) {
     const [userRow] = await db
-      .select({ mustChangePassword: users.mustChangePassword, organizationId: users.organizationId })
+      .select({
+        mustChangePassword: users.mustChangePassword,
+        organizationId: users.organizationId,
+        profileStatus: employeeProfiles.profileStatus,
+      })
       .from(users)
+      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
       .where(eq(users.id, session.user.id))
       .limit(1);
 
@@ -41,6 +47,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       getUnreadAnnouncementCount(),
       getMyBriefing().catch(() => null),
     ]);
+
+    const restrictedMode =
+      userRow?.profileStatus === "on_leave" && !isManagementUser(permissions);
 
     // Pending change-request count — only for HR users (avoids the query for everyone)
     let hrPendingCount = 0;
@@ -76,6 +85,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             orgLogoUrl={branding?.logoUrl ?? null}
             hrPendingCount={hrPendingCount}
             unreadAnnouncementCount={unreadAnnouncementCount ?? 0}
+            restrictedMode={restrictedMode}
           />
           <div className="flex flex-1 flex-col overflow-hidden">
             <Header />

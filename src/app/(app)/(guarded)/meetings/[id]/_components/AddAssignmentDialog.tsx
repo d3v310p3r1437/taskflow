@@ -111,7 +111,11 @@ export function AddAssignmentDialog({ meetingId, positions, users }: Props) {
         toast.error(result.error);
         return;
       }
-      toast.success("Үүрэг амжилттай нэмэгдлээ.");
+      if (result.data.warning) {
+        toast.warning(result.data.warning);
+      } else {
+        toast.success("Үүрэг амжилттай нэмэгдлээ.");
+      }
       resetForm();
       setOpen(false);
       router.refresh();

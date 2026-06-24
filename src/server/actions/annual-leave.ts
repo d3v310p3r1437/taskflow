@@ -68,6 +68,7 @@ async function resolveMyProfile(userId: string) {
       workCondition:     employeeProfiles.workCondition,
       leaveExtraDays:    employeeProfiles.leaveExtraDays,
       isDisabledOrMinor: employeeProfiles.isDisabledOrMinor,
+      profileStatus:     employeeProfiles.profileStatus,
     })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.userId, userId))
@@ -375,6 +376,12 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   const profile = await resolveMyProfile(session.user.id);
   if (!profile) {
     return { ok: false, error: "Ажилтны профайл олдсонгүй. HR-тэй холбогдоно уу." };
+  }
+  if (profile.profileStatus === "archive") {
+    return { ok: false, error: "Архивласан ажилтан амралт хүсэх боломжгүй." };
+  }
+  if (profile.profileStatus === "on_leave") {
+    return { ok: false, error: "Та одоо чөлөөтэй байгаа тул шинэ амралт хүсэх боломжгүй." };
   }
 
   const parsed = requestLeaveSchema.safeParse(input);

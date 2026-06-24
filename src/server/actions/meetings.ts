@@ -9,6 +9,7 @@ import {
 } from "@/db/schema/meetings";
 import { users, userOrgUnits } from "@/db/schema/users";
 import { orgUnits, positions } from "@/db/schema/organizations";
+import { employeeProfiles } from "@/db/schema/employee-profiles";
 import {
   requirePermission,
   getSessionOrgId,
@@ -28,7 +29,7 @@ import {
   delegateFulfillmentSchema,
   evaluateTargetSchema,
 } from "@/lib/validators/meetings";
-import { eq, and, inArray, desc, sql, gte, lte, ne } from "drizzle-orm";
+import { eq, and, inArray, desc, sql, gte, lte, ne, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 // ── Public types for UI ────────────────────────────────────────
@@ -201,7 +202,7 @@ export async function updateMeeting(
 
 export async function addAssignment(
   raw: unknown,
-): Promise<ActionResult<void>> {
+): Promise<ActionResult<{ warning?: string }>> {
   const session = await requirePermission("meeting:manage");
   const orgId = await getSessionOrgId();
 
@@ -235,13 +236,20 @@ export async function addAssignment(
   const positionRecipients = d.recipients.filter((r) => r.type === "position");
   const userRecipients     = d.recipients.filter((r) => r.type === "user");
 
+  let skippedUserCount = 0;
+
   if (positionRecipients.length > 0) {
     const positionIds = positionRecipients.map((r) => r.id);
-    const positionUsers = await db
-      .selectDistinct({ userId: userOrgUnits.userId, positionId: userOrgUnits.positionId })
+    const allPositionUsers = await db
+      .selectDistinct({
+        userId:        userOrgUnits.userId,
+        positionId:    userOrgUnits.positionId,
+        profileStatus: employeeProfiles.profileStatus,
+      })
       .from(userOrgUnits)
       .innerJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
       .innerJoin(users, eq(userOrgUnits.userId, users.id))
+      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
       .where(
         and(
           inArray(userOrgUnits.positionId, positionIds),
@@ -249,6 +257,11 @@ export async function addAssignment(
           eq(users.isActive, true),
         ),
       );
+    const positionUsers = allPositionUsers.filter(
+      (u) => !u.profileStatus || u.profileStatus === "active",
+    );
+    skippedUserCount += allPositionUsers.length - positionUsers.length;
+
     const byPosition = new Map<string, string[]>();
     for (const { userId, positionId } of positionUsers) {
       if (!positionId) continue;
@@ -269,8 +282,17 @@ export async function addAssignment(
     const validUsers = await db
       .select({ id: users.id })
       .from(users)
-      .where(and(inArray(users.id, userIds), eq(users.organizationId, orgId), eq(users.isActive, true)));
+      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .where(
+        and(
+          inArray(users.id, userIds),
+          eq(users.organizationId, orgId),
+          eq(users.isActive, true),
+          or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active")),
+        )
+      );
     const validUserSet = new Set(validUsers.map((u) => u.id));
+    skippedUserCount += userRecipients.length - validUserSet.size;
     for (const r of userRecipients) {
       if (validUserSet.has(r.id) && !targetMap.has(r.id)) {
         targetMap.set(r.id, { assigneeUserId: r.id, sourceType: "user", sourcePositionId: null });
@@ -327,7 +349,10 @@ export async function addAssignment(
   }
 
   revalidatePath(`/meetings/${d.meetingId}`);
-  return { ok: true, data: undefined };
+  const warning = skippedUserCount > 0
+    ? `${skippedUserCount} ажилтан чөлөөтэй байсан тул хасагдсан.`
+    : undefined;
+  return { ok: true, data: { warning } };
 }
 
 // ── updateAssignment ───────────────────────────────────────────
@@ -669,7 +694,7 @@ export async function deleteAssignment(id: string): Promise<ActionResult<void>> 
 export async function addTargets(
   assignmentId: string,
   raw: unknown,
-): Promise<ActionResult<void>> {
+): Promise<ActionResult<{ warning?: string }>> {
   const session = await requirePermission("meeting:manage");
   const orgId = await getSessionOrgId();
 
@@ -700,13 +725,20 @@ export async function addTargets(
   const positionRecipients = d.recipients.filter((r) => r.type === "position");
   const userRecipients     = d.recipients.filter((r) => r.type === "user");
 
+  let skippedUserCount = 0;
+
   if (positionRecipients.length > 0) {
     const positionIds = positionRecipients.map((r) => r.id);
-    const positionUsers = await db
-      .selectDistinct({ userId: userOrgUnits.userId, positionId: userOrgUnits.positionId })
+    const allPositionUsers = await db
+      .selectDistinct({
+        userId:        userOrgUnits.userId,
+        positionId:    userOrgUnits.positionId,
+        profileStatus: employeeProfiles.profileStatus,
+      })
       .from(userOrgUnits)
       .innerJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
       .innerJoin(users, eq(userOrgUnits.userId, users.id))
+      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
       .where(
         and(
           inArray(userOrgUnits.positionId, positionIds),
@@ -714,6 +746,11 @@ export async function addTargets(
           eq(users.isActive, true),
         ),
       );
+    const positionUsers = allPositionUsers.filter(
+      (u) => !u.profileStatus || u.profileStatus === "active",
+    );
+    skippedUserCount += allPositionUsers.length - positionUsers.length;
+
     const byPosition = new Map<string, string[]>();
     for (const { userId, positionId } of positionUsers) {
       if (!positionId) continue;
@@ -734,8 +771,17 @@ export async function addTargets(
     const validUsers = await db
       .select({ id: users.id })
       .from(users)
-      .where(and(inArray(users.id, userIds), eq(users.organizationId, orgId), eq(users.isActive, true)));
+      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .where(
+        and(
+          inArray(users.id, userIds),
+          eq(users.organizationId, orgId),
+          eq(users.isActive, true),
+          or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active")),
+        )
+      );
     const validUserSet = new Set(validUsers.map((u) => u.id));
+    skippedUserCount += userRecipients.length - validUserSet.size;
     for (const r of userRecipients) {
       if (validUserSet.has(r.id) && !targetMap.has(r.id)) {
         targetMap.set(r.id, { assigneeUserId: r.id, sourceType: "user", sourcePositionId: null });
@@ -775,7 +821,10 @@ export async function addTargets(
   }
 
   revalidatePath(`/meetings/${assignment.meetingId}`);
-  return { ok: true, data: undefined };
+  const warning = skippedUserCount > 0
+    ? `${skippedUserCount} ажилтан чөлөөтэй байсан тул хасагдсан.`
+    : undefined;
+  return { ok: true, data: { warning } };
 }
 
 // ── getOrgPositions (for assignment form) ──────────────────────
@@ -806,7 +855,14 @@ export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
       firstName: users.firstName,
     })
     .from(users)
-    .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
+    .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+    .where(
+      and(
+        eq(users.organizationId, orgId),
+        eq(users.isActive, true),
+        or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active")),
+      )
+    )
     .orderBy(users.lastName, users.firstName);
 }
 
@@ -829,12 +885,14 @@ export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
     .selectDistinct({ id: users.id, lastName: users.lastName, firstName: users.firstName })
     .from(userOrgUnits)
     .innerJoin(users, eq(userOrgUnits.userId, users.id))
+    .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
     .where(
       and(
         inArray(userOrgUnits.orgUnitId, myUnitIds),
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
         ne(users.id, session.user.id),
+        or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active")),
       ),
     )
     .orderBy(users.lastName, users.firstName);

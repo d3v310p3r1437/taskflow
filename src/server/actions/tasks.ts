@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
-import { eq, and, inArray, ne, desc, lte, gt, lt } from "drizzle-orm";
+import { eq, and, inArray, ne, desc, lte, gt, lt, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -13,6 +13,7 @@ import {
   userOrgUnits,
   orgUnits,
   positions,
+  employeeProfiles,
 } from "@/db/schema";
 import {
   requirePermission,
@@ -117,14 +118,16 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
 
   if (scope.type === "none") return { scope: "none", users: [] };
 
+  const activeProfile = or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active"));
   const baseCondition =
     scope.type === "wide"
-      ? and(eq(users.organizationId, orgId), eq(users.isActive, true), ne(users.id, session.user.id))
+      ? and(eq(users.organizationId, orgId), eq(users.isActive, true), ne(users.id, session.user.id), activeProfile)
       : and(
           eq(users.organizationId, orgId),
           eq(users.isActive, true),
           ne(users.id, session.user.id),
-          inArray(userOrgUnits.orgUnitId, scope.unitIds)
+          inArray(userOrgUnits.orgUnitId, scope.unitIds),
+          activeProfile,
         );
 
   const rows = await db
@@ -138,8 +141,9 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
     })
     .from(users)
     .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
-    .leftJoin(orgUnits,   eq(userOrgUnits.orgUnitId, orgUnits.id))
-    .leftJoin(positions,  eq(userOrgUnits.positionId, positions.id))
+    .leftJoin(orgUnits,     eq(userOrgUnits.orgUnitId, orgUnits.id))
+    .leftJoin(positions,    eq(userOrgUnits.positionId, positions.id))
+    .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
     .where(baseCondition as ReturnType<typeof and>)
     .orderBy(users.id, users.lastName, users.firstName);
 
@@ -482,26 +486,28 @@ export async function createTasks(
     return { ok: false, error: "Өөртөө даалгавар өгөх боломжгүй." };
   }
 
-  // Verify all assignees belong to org and are active
+  // Verify all assignees belong to org, are active, and not on leave
   const validAssignees = await db
     .select({
-      id:        users.id,
-      unitId:    userOrgUnits.orgUnitId,
+      id:     users.id,
+      unitId: userOrgUnits.orgUnitId,
     })
     .from(users)
     .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+    .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
     .where(
       and(
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
-        inArray(users.id, assigneeIds)
+        inArray(users.id, assigneeIds),
+        or(isNull(employeeProfiles.id), eq(employeeProfiles.profileStatus, "active")),
       )
     );
 
   const validIds = new Set(validAssignees.map((u) => u.id));
   const invalidCount = assigneeIds.filter((id) => !validIds.has(id)).length;
   if (invalidCount > 0) {
-    return { ok: false, error: "Зарим хүн энэ байгууллагад харьяалагддаггүй эсвэл идэвхгүй байна." };
+    return { ok: false, error: "Зарим хүн энэ байгууллагад харьяалагддаггүй, идэвхгүй, эсвэл чөлөөтэй байна." };
   }
 
   // Verify scope: assignees must be within assigner's scope

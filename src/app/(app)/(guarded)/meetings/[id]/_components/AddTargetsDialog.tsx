@@ -93,7 +93,11 @@ export function AddTargetsDialog({ assignmentId, positions, users }: Props) {
         toast.error(result.error);
         return;
       }
-      toast.success("Хариуцагч амжилттай нэмэгдлээ.");
+      if (result.data.warning) {
+        toast.warning(result.data.warning);
+      } else {
+        toast.success("Хариуцагч амжилттай нэмэгдлээ.");
+      }
       resetForm();
       setOpen(false);
       router.refresh();

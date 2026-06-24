@@ -4,7 +4,7 @@ import { getMyFullEmployeeData } from "@/server/actions/my-profile";
 import { getMyPendingChangeRequests } from "@/server/actions/employee-change-requests";
 import { getUserColor } from "@/lib/utils/unit-colors";
 import { StatusBadge } from "@/components/shared";
-import { EmployeeDetailTabs } from "@/app/(app)/hr/[id]/_components/EmployeeDetailTabs";
+import { EmployeeDetailTabs } from "@/app/(app)/(guarded)/hr/[id]/_components/EmployeeDetailTabs";
 import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
 import type { LeaveType } from "@/db/schema/employee-employment";
 
