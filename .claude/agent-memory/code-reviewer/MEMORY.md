@@ -41,3 +41,5 @@
 - [SELECT-then-INSERT null-FK UNIQUE race](pattern-selectinsert-null-unique-race.md) — findOrCreate header with nullable col in UNIQUE: PG NULL distinct = no dup protection on null case; non-null bare INSERT = unhandled 23505
 - [scheduleEntries.employeeId = employeeProfiles.id](pattern-schedule-entry-employeeid-is-profileid.md) — schedule FK is profile id not users.id; report joins profile→users; org-isolate on employeeProfiles
 - [Recharts hsl(var()) only valid for bare triplets](pattern-recharts-hsl-var-broken.md) — chart axes inline hsl(var(--token)) break if token is wrapped color not raw HSL triplet; verify globals.css token format
+- [Client export formula-injection](pattern-client-export-no-sanitize.md) — exceljs/CSV client export writes user names+shift names into cells with no `=+-@` formula-injection guard; html2canvas safe
+- [Leave-overlap date string compare](pattern-leave-overlap-date-string-compare.md) — schedule↔leave overlap via lte/gte on PG date strings; correct only because zero-padded ISO; earlyTerminated endDate already shortened

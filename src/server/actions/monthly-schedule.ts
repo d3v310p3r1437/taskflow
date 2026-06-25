@@ -379,43 +379,52 @@ export async function setScheduleEntry(
     if (!st) return { ok: false, error: "Цагийн төрөл олдсонгүй." };
   }
 
-  // Guard: block assigning a shift if the employee has an approved leave on this date
-  const [activeLeave] = await db
-    .select({ id: annualLeaveRequests.id })
-    .from(annualLeaveRequests)
-    .where(
-      and(
-        eq(annualLeaveRequests.organizationId, orgId),
-        eq(annualLeaveRequests.employeeId, employeeId),
-        eq(annualLeaveRequests.status, "approved"),
-        lte(annualLeaveRequests.startDate, workDate),
-        gte(annualLeaveRequests.endDate, workDate),
-      ),
-    )
-    .limit(1);
-  if (activeLeave) return { ok: false, error: "Тухайн өдөр ажилтан зөвшөөрөгдсөн амралттай байна." };
+  // Guard + INSERT in one transaction to close the TOCTOU window:
+  // a concurrent leave approval between check and write cannot sneak through.
+  let leaveConflict = false;
+  await db.transaction(async (tx) => {
+    const [activeLeave] = await tx
+      .select({ id: annualLeaveRequests.id })
+      .from(annualLeaveRequests)
+      .where(
+        and(
+          eq(annualLeaveRequests.organizationId, orgId),
+          eq(annualLeaveRequests.employeeId, employeeId),
+          eq(annualLeaveRequests.status, "approved"),
+          lte(annualLeaveRequests.startDate, workDate),
+          gte(annualLeaveRequests.endDate, workDate),
+        ),
+      )
+      .limit(1);
 
-  await db
-    .insert(scheduleEntries)
-    .values({
-      organizationId: orgId,
-      scheduleId,
-      employeeId,
-      workDate,
-      shiftTypeId: shiftTypeId ?? null,
-      isDayOff,
-      note: note ?? null,
-    })
-    .onConflictDoUpdate({
-      target: [scheduleEntries.scheduleId, scheduleEntries.employeeId, scheduleEntries.workDate],
-      set: {
+    if (activeLeave) {
+      leaveConflict = true;
+      return;
+    }
+
+    await tx
+      .insert(scheduleEntries)
+      .values({
+        organizationId: orgId,
+        scheduleId,
+        employeeId,
+        workDate,
         shiftTypeId: shiftTypeId ?? null,
         isDayOff,
         note: note ?? null,
-        updatedAt: new Date(),
-      },
-    });
+      })
+      .onConflictDoUpdate({
+        target: [scheduleEntries.scheduleId, scheduleEntries.employeeId, scheduleEntries.workDate],
+        set: {
+          shiftTypeId: shiftTypeId ?? null,
+          isDayOff,
+          note: note ?? null,
+          updatedAt: new Date(),
+        },
+      });
+  });
 
+  if (leaveConflict) return { ok: false, error: "Тухайн өдөр ажилтан зөвшөөрөгдсөн амралттай байна." };
   return { ok: true, data: undefined };
 }
 
@@ -484,6 +493,40 @@ export async function bulkSetEntries(
     .where(and(inArray(employeeProfiles.id, uniqueEmpIds), eq(employeeProfiles.organizationId, orgId)));
   if (validEmps.length !== uniqueEmpIds.length)
     return { ok: false, error: "Нэг буюу хэд хэдэн ажилтан олдсонгүй." };
+
+  // Fetch approved leaves for all relevant employees × dates to block in one query
+  const firstDay = entries.reduce((a, e) => (e.workDate < a ? e.workDate : a), entries[0].workDate);
+  const lastDay  = entries.reduce((a, e) => (e.workDate > a ? e.workDate : a), entries[0].workDate);
+  const rawLeaves = await db
+    .select({
+      employeeId: annualLeaveRequests.employeeId,
+      startDate:  annualLeaveRequests.startDate,
+      endDate:    annualLeaveRequests.endDate,
+    })
+    .from(annualLeaveRequests)
+    .where(
+      and(
+        eq(annualLeaveRequests.organizationId, orgId),
+        eq(annualLeaveRequests.status, "approved"),
+        inArray(annualLeaveRequests.employeeId, uniqueEmpIds),
+        lte(annualLeaveRequests.startDate, lastDay),
+        gte(annualLeaveRequests.endDate, firstDay),
+      ),
+    );
+
+  // Build Set<"employeeId|workDate"> for O(1) lookup
+  const leaveBlocked = new Set<string>();
+  for (const lv of rawLeaves) {
+    for (const e of entries) {
+      if (e.employeeId === lv.employeeId && e.workDate >= lv.startDate && e.workDate <= lv.endDate) {
+        leaveBlocked.add(`${e.employeeId}|${e.workDate}`);
+      }
+    }
+  }
+
+  const blocked = entries.filter((e) => leaveBlocked.has(`${e.employeeId}|${e.workDate}`));
+  if (blocked.length > 0)
+    return { ok: false, error: `${blocked.length} өдөр зөвшөөрөгдсөн амралттай давхцаж байна.` };
 
   await db.transaction(async (tx) => {
     for (const e of entries) {

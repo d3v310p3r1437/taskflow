@@ -188,6 +188,11 @@ export function MonthlyScheduleClient({
   };
 
   // ── Excel export ──────────────────────────────────────────────
+  // Prevent formula injection: prefix cells that start with formula-trigger chars
+  function safeCell(v: string): string {
+    return /^[=+\-@\t\r]/.test(v) ? "'" + v : v;
+  }
+
   const handleExportExcel = async () => {
     if (!filteredData) return;
     setExporting(true);
@@ -235,9 +240,9 @@ export function MonthlyScheduleClient({
         });
 
         ws.addRow([
-          `${emp.lastName} ${emp.firstName}`,
-          emp.positionName ?? "",
-          ...dayCells,
+          safeCell(`${emp.lastName} ${emp.firstName}`),
+          safeCell(emp.positionName ?? ""),
+          ...dayCells.map((c) => safeCell(c)),
           shiftCount,
           Math.round(totalHours * 10) / 10,
           Math.round(nightHours * 10) / 10,
