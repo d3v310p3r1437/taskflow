@@ -1,10 +1,17 @@
 import { PageHeader } from "@/components/shared";
 import { guard } from "@/lib/rbac";
-import { getScheduleOrgUnits } from "@/server/actions/monthly-schedule";
+import {
+  getScheduleOrgUnits,
+  getRotatingPositions,
+} from "@/server/actions/monthly-schedule";
 import { MonthlyScheduleClient } from "./_components/MonthlyScheduleClient";
 
 export default async function MonthlySchedulePage() {
-  const orgUnitsResult = await guard(getScheduleOrgUnits());
+  const [orgUnits, posResult] = await Promise.all([
+    guard(getScheduleOrgUnits()),
+    guard(getRotatingPositions()),
+  ]);
+  const rotatingPositions = posResult.ok ? posResult.data : [];
 
   const now   = new Date();
   const year  = now.getFullYear();
@@ -22,7 +29,8 @@ export default async function MonthlySchedulePage() {
         ]}
       />
       <MonthlyScheduleClient
-        orgUnits={orgUnitsResult}
+        orgUnits={orgUnits}
+        rotatingPositions={rotatingPositions}
         initialYear={year}
         initialMonth={month}
       />

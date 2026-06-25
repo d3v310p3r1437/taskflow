@@ -43,3 +43,4 @@
 - [Recharts hsl(var()) only valid for bare triplets](pattern-recharts-hsl-var-broken.md) — chart axes inline hsl(var(--token)) break if token is wrapped color not raw HSL triplet; verify globals.css token format
 - [Client export formula-injection](pattern-client-export-no-sanitize.md) — exceljs/CSV client export writes user names+shift names into cells with no `=+-@` formula-injection guard; html2canvas safe
 - [Leave-overlap date string compare](pattern-leave-overlap-date-string-compare.md) — schedule↔leave overlap via lte/gte on PG date strings; correct only because zero-padded ISO; earlyTerminated endDate already shortened
+- [Rotating-position filter ignores employee override](pattern-rotating-filter-ignores-override.md) — getRotatingPositions checks only position-default isRotating, not employeeShiftSettings override; diverges from matrix; filter incomplete

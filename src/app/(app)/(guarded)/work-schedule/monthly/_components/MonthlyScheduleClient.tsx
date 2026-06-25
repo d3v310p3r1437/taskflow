@@ -18,6 +18,7 @@ import {
   clearScheduleEntry,
   type ScheduleMatrixData,
   type OrgUnitOption,
+  type PositionOption,
 } from "@/server/actions/monthly-schedule";
 import { ScheduleMatrix } from "./ScheduleMatrix";
 
@@ -33,12 +34,14 @@ function pad(n: number) {
 
 interface MonthlyScheduleClientProps {
   orgUnits: OrgUnitOption[];
+  rotatingPositions: PositionOption[];
   initialYear: number;
   initialMonth: number;
 }
 
 export function MonthlyScheduleClient({
   orgUnits,
+  rotatingPositions,
   initialYear,
   initialMonth,
 }: MonthlyScheduleClientProps) {
@@ -84,20 +87,6 @@ export function MonthlyScheduleClient({
     if (month === 12) { setYear((y) => y + 1); setMonth(1); }
     else setMonth((m) => m + 1);
   };
-
-  // Derive unique positions from the loaded employees for the position dropdown
-  const positionOptions = useMemo(() => {
-    if (!matrix) return [];
-    const seen = new Map<string, string>();
-    for (const emp of matrix.employees) {
-      if (emp.positionId && emp.positionName) {
-        seen.set(emp.positionId, emp.positionName);
-      }
-    }
-    return Array.from(seen.entries())
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [matrix]);
 
   // Filter employees client-side by selected position
   const filteredData = useMemo(() => {
@@ -174,13 +163,61 @@ export function MonthlyScheduleClient({
     setExporting(true);
     try {
       const html2canvas = (await import("html2canvas")).default;
-      const canvas = await html2canvas(matrixRef.current, { scale: 2, useCORS: true });
+      const orig = matrixRef.current;
+
+      // html2canvas CSS parser crashes on oklch/oklab (Tailwind v4).
+      // Fix: in onclone, remove all stylesheets from the cloned doc so the
+      // parser never sees them, then stamp browser-resolved RGB values (and
+      // all layout props) as inline styles — html2canvas renders from those.
+      const STYLE_PROPS = [
+        "display", "visibility", "opacity", "boxSizing", "overflow", "overflowX", "overflowY",
+        "position", "top", "left", "right", "bottom", "zIndex",
+        "width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight",
+        "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+        "marginTop", "marginRight", "marginBottom", "marginLeft",
+        "borderCollapse", "borderSpacing",
+        "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth",
+        "borderTopStyle", "borderRightStyle", "borderBottomStyle", "borderLeftStyle",
+        "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor",
+        "borderTopLeftRadius", "borderTopRightRadius",
+        "borderBottomLeftRadius", "borderBottomRightRadius",
+        "backgroundColor", "color",
+        "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight",
+        "textAlign", "verticalAlign", "whiteSpace", "textOverflow",
+        "flexDirection", "flexWrap", "justifyContent", "alignItems",
+      ];
+
+      const canvas = await html2canvas(orig, {
+        scale: 2,
+        useCORS: true,
+        width:  orig.scrollWidth,
+        height: orig.scrollHeight,
+        windowWidth:  orig.scrollWidth,
+        windowHeight: orig.scrollHeight,
+        onclone: (clonedDoc, clonedEl) => {
+          // Remove stylesheets — they contain oklch/oklab which crashes the parser
+          clonedDoc.querySelectorAll("style, link[rel='stylesheet']").forEach((el) => el.remove());
+
+          // Copy all layout + color props (browser already resolved them to rgb())
+          const origNodes  = [orig,      ...orig.querySelectorAll<HTMLElement>("*")];
+          const cloneNodes = [clonedEl,  ...clonedEl.querySelectorAll<HTMLElement>("*")];
+          origNodes.forEach((o, idx) => {
+            const cl = cloneNodes[idx];
+            if (!(cl instanceof HTMLElement)) return;
+            const cs = window.getComputedStyle(o);
+            STYLE_PROPS.forEach((p) => {
+              try { (cl.style as unknown as Record<string, string>)[p] = (cs as unknown as Record<string, string>)[p]; } catch {}
+            });
+          });
+        },
+      });
       const url = canvas.toDataURL("image/png");
       const a = document.createElement("a");
       a.href = url;
       a.download = `хуваарь-${year}-${pad(month)}.png`;
       a.click();
-    } catch {
+    } catch (err) {
+      console.error("PNG export error:", err);
       toast.error("Зураг татахад алдаа гарлаа.");
     } finally {
       setExporting(false);
@@ -217,8 +254,10 @@ export function MonthlyScheduleClient({
 
       // Data rows
       for (const emp of filteredData.employees) {
-        const empEntries = filteredData.entries[emp.id] ?? {};
-        const leaveSet   = new Set(filteredData.leaves[emp.id] ?? []);
+        const empEntries  = filteredData.entries[emp.id] ?? {};
+        const leaveSpans  = filteredData.leaves[emp.id] ?? [];
+        const isOnLeave   = (dateStr: string) =>
+          leaveSpans.some((s) => dateStr >= s.startDate && dateStr <= s.endDate);
 
         let shiftCount = 0;
         let totalHours = 0;
@@ -226,7 +265,7 @@ export function MonthlyScheduleClient({
 
         const dayCells = days.map((d) => {
           const dateStr = `${year}-${pad(month)}-${pad(d)}`;
-          if (leaveSet.has(dateStr)) return "АМ";
+          if (isOnLeave(dateStr)) return "АМ";
           const entry = empEntries[dateStr];
           if (!entry) return "";
           if (entry.isDayOff) return "АМ";
@@ -310,7 +349,7 @@ export function MonthlyScheduleClient({
         )}
 
         {/* Position filter */}
-        {positionOptions.length > 0 && (
+        {rotatingPositions.length > 0 && (
           <Select
             value={positionId ?? "all"}
             onValueChange={(v) => setPositionId(v === "all" ? undefined : v)}
@@ -320,7 +359,7 @@ export function MonthlyScheduleClient({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Бүх албан тушаал</SelectItem>
-              {positionOptions.map((p) => (
+              {rotatingPositions.map((p) => (
                 <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
               ))}
             </SelectContent>

@@ -33,7 +33,7 @@ import {
   getScheduleSummary,
   type ScheduleSummaryData,
 } from "@/server/actions/schedule-report";
-import { type OrgUnitOption } from "@/server/actions/monthly-schedule";
+import { type OrgUnitOption, type PositionOption } from "@/server/actions/monthly-schedule";
 import { formatShortName } from "@/lib/utils/format-short-name";
 
 const MONTH_LABELS = [
@@ -44,11 +44,12 @@ const MONTH_LABELS = [
 
 interface Props {
   orgUnits: OrgUnitOption[];
+  rotatingPositions: PositionOption[];
   initialYear: number;
   initialMonth: number;
 }
 
-export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Props) {
+export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear, initialMonth }: Props) {
   const [year, setYear]           = useState(initialYear);
   const [month, setMonth]         = useState(initialMonth);
   const [unitId, setUnitId]       = useState<string | undefined>(undefined);
@@ -77,17 +78,7 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
     load(year, month, unitId);
   }, [year, month, unitId, load]);
 
-  // Derive unique positions from loaded data
-  const positionOptions = useMemo(() => {
-    if (!data) return [];
-    const seen = new Map<string, string>();
-    for (const row of data.rows) {
-      if (row.positionId && row.positionName) seen.set(row.positionId, row.positionName);
-    }
-    return Array.from(seen.entries())
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [data]);
+  // rotatingPositions prop is the authoritative list of filterable positions
 
   // Filter rows by selected position
   const filteredRows = useMemo(() => {
@@ -150,7 +141,7 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
           </SelectContent>
         </Select>
 
-        {positionOptions.length > 0 && (
+        {rotatingPositions.length > 0 && (
           <Select
             value={positionId ?? "__all__"}
             onValueChange={(v) => setPositionId(v === "__all__" ? undefined : v)}
@@ -160,7 +151,7 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="__all__">Бүх албан тушаал</SelectItem>
-              {positionOptions.map((p) => (
+              {rotatingPositions.map((p) => (
                 <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
               ))}
             </SelectContent>

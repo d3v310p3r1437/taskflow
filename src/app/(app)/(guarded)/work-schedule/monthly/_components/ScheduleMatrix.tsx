@@ -7,6 +7,7 @@ import { formatShortName } from "@/lib/utils/format-short-name";
 import type {
   ScheduleMatrixData,
   ScheduleEntryCell,
+  LeaveSpan,
 } from "@/server/actions/monthly-schedule";
 
 // Mongolian weekday abbreviations, index 0=Sun … 6=Sat
@@ -38,6 +39,57 @@ function buildDays(year: number, month: number, daysInMonth: number) {
   });
 }
 
+// Per-day leave rendering info for a single employee row
+type DayLeaveInfo = {
+  isLeave: true;
+  skip: boolean;        // true = this day is interior of a merged span (don't render a <td>)
+  isMerge: boolean;     // true = this is the start of a merged span
+  colspan: number;
+  label: string;
+};
+
+/**
+ * Converts an employee's leave spans into a day-number → DayLeaveInfo map.
+ * Spans > 3 visible days that don't touch the first 3 or last 3 days of the
+ * month are merged (colSpan); shorter or boundary spans show individual АМ badges.
+ */
+function buildLeaveDayInfo(
+  spans: LeaveSpan[],
+  year: number,
+  month: number,
+  daysInMonth: number,
+): Record<number, DayLeaveInfo> {
+  const result: Record<number, DayLeaveInfo> = {};
+
+  for (const span of spans) {
+    // Determine visible start/end day within this month
+    const spanStart = new Date(span.startDate + "T00:00:00");
+    const spanEnd   = new Date(span.endDate   + "T00:00:00");
+
+    const startDay = (spanStart.getFullYear() === year && spanStart.getMonth() + 1 === month)
+      ? spanStart.getDate()
+      : 1;
+    const endDay = (spanEnd.getFullYear() === year && spanEnd.getMonth() + 1 === month)
+      ? spanEnd.getDate()
+      : daysInMonth;
+
+    const visibleLen = endDay - startDay + 1;
+    const isMerged   = visibleLen > 3;
+
+    for (let d = startDay; d <= endDay; d++) {
+      if (isMerged) {
+        result[d] = d === startDay
+          ? { isLeave: true, skip: false, isMerge: true,  colspan: visibleLen, label: span.label }
+          : { isLeave: true, skip: true,  isMerge: false, colspan: 1,          label: span.label };
+      } else {
+        result[d] = { isLeave: true, skip: false, isMerge: false, colspan: 1, label: span.label };
+      }
+    }
+  }
+
+  return result;
+}
+
 function CellBadge({ entry }: { entry: ScheduleEntryCell | undefined }) {
   if (!entry) return null;
   if (entry.isDayOff) {
@@ -49,7 +101,6 @@ function CellBadge({ entry }: { entry: ScheduleEntryCell | undefined }) {
   }
   if (entry.shiftTypeId) {
     const bg   = entry.shiftTypeColor ?? "#6b7280";
-    // Strip "/" and trim before abbreviating so "24/7" → "24", not "24/"
     const abbr = (entry.shiftTypeName ?? "?").replace(/\//g, "").trim().slice(0, 3) || "?";
     return (
       <span
@@ -94,13 +145,15 @@ export function ScheduleMatrix({
 }: ScheduleMatrixProps) {
   const days       = buildDays(data.year, data.month, data.daysInMonth);
   const holidaySet = new Set(data.holidays);
-  const leaveSetMap = useMemo(() => {
-    const map: Record<string, Set<string>> = {};
-    for (const [empId, dates] of Object.entries(data.leaves ?? {})) {
-      map[empId] = new Set(dates);
+
+  // Pre-compute leave day info per employee
+  const leaveInfoMap = useMemo(() => {
+    const map: Record<string, Record<number, DayLeaveInfo>> = {};
+    for (const [empId, spans] of Object.entries(data.leaves ?? {})) {
+      map[empId] = buildLeaveDayInfo(spans, data.year, data.month, data.daysInMonth);
     }
     return map;
-  }, [data.leaves]);
+  }, [data.leaves, data.year, data.month, data.daysInMonth]);
 
   if (data.employees.length === 0) {
     return (
@@ -119,11 +172,7 @@ export function ScheduleMatrix({
         {/* Header */}
         <thead>
           <tr className="border-b bg-muted/50">
-            {/* Sticky employee column header */}
-            <th
-              className="sticky left-0 z-10 min-w-44 border-r bg-muted/50 px-3 py-2 text-left font-medium"
-              rowSpan={2}
-            >
+            <th className="sticky left-0 z-10 min-w-44 border-r bg-muted/50 px-3 py-2 text-left font-medium">
               Ажилтан
             </th>
             {days.map(({ day, dateStr, wdLabel, isWeekend }) => {
@@ -166,6 +215,78 @@ export function ScheduleMatrix({
         <tbody>
           {data.employees.map((emp, rowIdx) => {
             const { shiftCount, totalHours, nightHours } = rowSummary(emp.id, data.entries);
+            const leaveDays = leaveInfoMap[emp.id] ?? {};
+
+            // Build cells using a for-loop so we can skip interior merged cells
+            const cells: React.ReactNode[] = [];
+            for (const { day, dateStr, isWeekend } of days) {
+              const leaveInfo = leaveDays[day];
+
+              // Skip interior days of a merged leave span
+              if (leaveInfo?.skip) continue;
+
+              const isHoliday = holidaySet.has(dateStr);
+              const isPending = pending.has(`${emp.id}_${dateStr}`);
+              const entry     = data.entries[emp.id]?.[dateStr];
+
+              if (leaveInfo?.isLeave) {
+                cells.push(
+                  <td
+                    key={day}
+                    colSpan={leaveInfo.colspan}
+                    className="border-r p-0 text-center bg-green-200 dark:bg-green-900/60"
+                  >
+                    <div className="flex h-9 w-full items-center justify-center overflow-hidden px-0.5">
+                      {leaveInfo.isMerge ? (
+                        <span className="truncate rounded px-1.5 py-0.5 text-[10px] font-semibold text-green-800 dark:text-green-200">
+                          {leaveInfo.label}
+                        </span>
+                      ) : (
+                        <span className="rounded px-1 py-0.5 text-[10px] font-semibold text-green-800 dark:text-green-200">
+                          АМ
+                        </span>
+                      )}
+                    </div>
+                  </td>,
+                );
+              } else {
+                cells.push(
+                  <td
+                    key={day}
+                    className={cn(
+                      "border-r p-0 text-center",
+                      isHoliday
+                        ? "bg-amber-50 dark:bg-amber-900/10"
+                        : isWeekend
+                          ? "bg-slate-50 dark:bg-slate-800/20"
+                          : undefined,
+                    )}
+                  >
+                    <CellPopover
+                      entry={entry}
+                      shiftTypes={data.shiftTypes}
+                      disabled={isPending}
+                      onSelect={(stId, isDayOff) => onCellSelect(emp.id, dateStr, stId, isDayOff)}
+                      onClear={() => onCellClear(emp.id, dateStr)}
+                    >
+                      <button
+                        type="button"
+                        className={cn(
+                          "flex h-9 w-full items-center justify-center transition-colors",
+                          isPending
+                            ? "cursor-wait opacity-50"
+                            : "cursor-pointer hover:bg-accent/60",
+                        )}
+                        disabled={isPending}
+                      >
+                        <CellBadge entry={entry} />
+                      </button>
+                    </CellPopover>
+                  </td>,
+                );
+              }
+            }
+
             return (
               <tr
                 key={emp.id}
@@ -188,60 +309,9 @@ export function ScheduleMatrix({
                   )}
                 </td>
 
-                {/* Day cells */}
-                {days.map(({ day, dateStr, isWeekend }) => {
-                  const isHoliday = holidaySet.has(dateStr);
-                  const isOnLeave = leaveSetMap[emp.id]?.has(dateStr) ?? false;
-                  const entry     = data.entries[emp.id]?.[dateStr];
-                  const isPending = pending.has(`${emp.id}_${dateStr}`);
+                {cells}
 
-                  return (
-                    <td
-                      key={day}
-                      className={cn(
-                        "border-r p-0 text-center",
-                        isOnLeave
-                          ? "bg-green-50 dark:bg-green-900/10"
-                          : isHoliday
-                            ? "bg-amber-50 dark:bg-amber-900/10"
-                            : isWeekend
-                              ? "bg-slate-50 dark:bg-slate-800/20"
-                              : undefined,
-                      )}
-                    >
-                      {isOnLeave ? (
-                        <div className="flex h-9 w-full items-center justify-center">
-                          <span className="rounded px-1 py-0.5 text-[10px] font-semibold bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">
-                            АМ
-                          </span>
-                        </div>
-                      ) : (
-                        <CellPopover
-                          entry={entry}
-                          shiftTypes={data.shiftTypes}
-                          disabled={isPending}
-                          onSelect={(stId, isDayOff) => onCellSelect(emp.id, dateStr, stId, isDayOff)}
-                          onClear={() => onCellClear(emp.id, dateStr)}
-                        >
-                          <button
-                            type="button"
-                            className={cn(
-                              "flex h-9 w-full items-center justify-center transition-colors",
-                              isPending
-                                ? "cursor-wait opacity-50"
-                                : "cursor-pointer hover:bg-accent/60",
-                            )}
-                            disabled={isPending}
-                          >
-                            <CellBadge entry={entry} />
-                          </button>
-                        </CellPopover>
-                      )}
-                    </td>
-                  );
-                })}
-
-                {/* Row summary: shift count + total hours · night hours */}
+                {/* Row summary */}
                 <td className="sticky right-0 z-10 border-l px-2 py-1.5 text-center bg-muted/30 text-xs whitespace-nowrap">
                   <div className="font-semibold">{shiftCount}ш</div>
                   <div className="text-muted-foreground">

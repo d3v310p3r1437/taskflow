@@ -1,6 +1,6 @@
 "use server";
 
-import { eq, and, or, isNull, isNotNull, gte, lte, inArray } from "drizzle-orm";
+import { eq, and, or, isNull, isNotNull, gte, lte, inArray, exists, sql } from "drizzle-orm";
 import { calcNightHours } from "@/lib/utils/night-hours";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
@@ -56,6 +56,18 @@ export type OrgUnitOption = {
   name: string;
 };
 
+export type PositionOption = {
+  id: string;
+  name: string;
+};
+
+/** One approved leave span for an employee; dates may extend outside the current month. */
+export type LeaveSpan = {
+  startDate: string; // YYYY-MM-DD
+  endDate: string;   // YYYY-MM-DD
+  label: string;     // e.g. "Ээлжийн амралт"
+};
+
 export type ScheduleMatrixData = {
   scheduleId: string;
   year: number;
@@ -66,7 +78,7 @@ export type ScheduleMatrixData = {
   entries: Record<string, Record<string, ScheduleEntryCell>>;
   holidays: string[];        // YYYY-MM-DD
   shiftTypes: ScheduleShiftType[];
-  leaves: Record<string, string[]>; // employeeId → leave date strings (YYYY-MM-DD) in this month
+  leaves: Record<string, LeaveSpan[]>; // employeeId → approved leave spans
 };
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -183,16 +195,110 @@ async function fetchRotatingEmployees(
 
 // ── Public actions ────────────────────────────────────────────
 
-/** Org units list for the unit filter dropdown. */
+/** Org units that contain at least one employee with an effective rotating shift. */
 export async function getScheduleOrgUnits(): Promise<OrgUnitOption[]> {
   await requirePermission("schedule:manage");
   const orgId = await getSessionOrgId();
+
+  const empShift = alias(shiftTypes, "emp_shift");
+  const posShift = alias(shiftTypes, "pos_shift");
+
   const rows = await db
-    .select({ id: orgUnits.id, name: orgUnits.name })
-    .from(orgUnits)
-    .where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true)))
+    .selectDistinct({ id: orgUnits.id, name: orgUnits.name })
+    .from(employeeProfiles)
+    .innerJoin(users, and(eq(users.id, employeeProfiles.userId), eq(users.isActive, true)))
+    .innerJoin(
+      userOrgUnits,
+      and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)),
+    )
+    .innerJoin(orgUnits, and(
+      eq(orgUnits.id, userOrgUnits.orgUnitId),
+      eq(orgUnits.isActive, true),
+    ))
+    .leftJoin(positions, eq(positions.id, userOrgUnits.positionId))
+    .leftJoin(employeeShiftSettings, eq(employeeShiftSettings.employeeId, employeeProfiles.id))
+    .leftJoin(empShift, eq(empShift.id, employeeShiftSettings.shiftTypeId))
+    .leftJoin(positionShiftTypes, eq(positionShiftTypes.positionId, positions.id))
+    .leftJoin(posShift, eq(posShift.id, positionShiftTypes.shiftTypeId))
+    .where(
+      and(
+        eq(employeeProfiles.organizationId, orgId),
+        eq(employeeProfiles.profileStatus, "active"),
+        or(
+          and(isNotNull(employeeShiftSettings.shiftTypeId), eq(empShift.isRotating, true)),
+          and(isNull(employeeShiftSettings.shiftTypeId), eq(posShift.isRotating, true)),
+        ),
+      ),
+    )
     .orderBy(orgUnits.name);
+
   return rows;
+}
+
+/**
+ * Positions that appear in the rotating-employee filter dropdown.
+ * Includes positions where EITHER:
+ *   (a) the position itself has a rotating default shift (positionShiftTypes), OR
+ *   (b) at least one active employee in that position has a rotating override (employeeShiftSettings).
+ * Must match fetchRotatingEmployees so the dropdown never hides an employee that is in the matrix.
+ */
+export async function getRotatingPositions(): Promise<ActionResult<PositionOption[]>> {
+  await requirePermission("schedule:manage");
+  const orgId = await getSessionOrgId();
+
+  const overrideShift = alias(shiftTypes, "override_shift");
+
+  const rows = await db
+    .selectDistinct({ id: positions.id, name: positions.name })
+    .from(positions)
+    .where(
+      and(
+        eq(positions.organizationId, orgId),
+        or(
+          // (a) position-level rotating default
+          exists(
+            db.select({ _: sql`1` })
+              .from(positionShiftTypes)
+              .innerJoin(
+                shiftTypes,
+                and(
+                  eq(shiftTypes.id, positionShiftTypes.shiftTypeId),
+                  eq(shiftTypes.isRotating, true),
+                  eq(shiftTypes.isActive, true),
+                ),
+              )
+              .where(eq(positionShiftTypes.positionId, positions.id)),
+          ),
+          // (b) at least one employee in this position has a rotating override
+          exists(
+            db.select({ _: sql`1` })
+              .from(userOrgUnits)
+              .innerJoin(users, and(eq(users.id, userOrgUnits.userId), eq(users.isActive, true)))
+              .innerJoin(
+                employeeProfiles,
+                and(
+                  eq(employeeProfiles.userId, users.id),
+                  eq(employeeProfiles.organizationId, orgId),
+                  eq(employeeProfiles.profileStatus, "active"),
+                ),
+              )
+              .innerJoin(employeeShiftSettings, eq(employeeShiftSettings.employeeId, employeeProfiles.id))
+              .innerJoin(
+                overrideShift,
+                and(
+                  eq(overrideShift.id, employeeShiftSettings.shiftTypeId),
+                  eq(overrideShift.isRotating, true),
+                  eq(overrideShift.isActive, true),
+                ),
+              )
+              .where(eq(userOrgUnits.positionId, positions.id)),
+          ),
+        ),
+      ),
+    )
+    .orderBy(positions.name);
+
+  return { ok: true, data: rows };
 }
 
 /**
@@ -208,9 +314,10 @@ export async function getOrCreateScheduleMatrix(
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
-  const scheduleId = await findOrCreateSchedule(
-    orgId, year, month, session.user.id, orgUnitId,
-  );
+  // Always use the org-wide schedule (orgUnitId=null) so entries entered in the
+  // "all units" view are visible when filtering by unit.
+  // orgUnitId is passed only to fetchRotatingEmployees to filter the employee list.
+  const scheduleId = await findOrCreateSchedule(orgId, year, month, session.user.id);
 
   const daysInMonth = new Date(year, month, 0).getDate();
   const firstDay    = dateKey(year, month, 1);
@@ -283,18 +390,15 @@ export async function getOrCreateScheduleMatrix(
       : Promise.resolve([]),
   ]);
 
-  // Build leaves map: employeeId → date strings in this month
-  const leaves: Record<string, string[]> = {};
+  // Build leaves map: employeeId → LeaveSpan[] (spans that overlap with this month)
+  const leaves: Record<string, LeaveSpan[]> = {};
   for (const leave of rawLeaves) {
-    const start = new Date(leave.startDate + "T00:00:00");
-    const end   = new Date(leave.endDate   + "T00:00:00");
     if (!leaves[leave.employeeId]) leaves[leave.employeeId] = [];
-    const cur = new Date(start);
-    while (cur <= end) {
-      const dk = `${cur.getFullYear()}-${zeroPad(cur.getMonth() + 1)}-${zeroPad(cur.getDate())}`;
-      if (dk >= firstDay && dk <= lastDay) leaves[leave.employeeId].push(dk);
-      cur.setDate(cur.getDate() + 1);
-    }
+    leaves[leave.employeeId].push({
+      startDate: leave.startDate,
+      endDate:   leave.endDate,
+      label:     "Ээлжийн амралт",
+    });
   }
 
   // Build employeeId → dateStr → cell map
