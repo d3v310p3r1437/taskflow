@@ -104,8 +104,9 @@ const navGroups: NavGroup[] = [
   {
     label: "ЦАГИЙН ХУВААРЬ",
     items: [
-      { href: "/work-schedule",           label: "Цагийн төрлүүд",         icon: Clock,     permission: "schedule:manage" },
-      { href: "/work-schedule/positions", label: "Албан тушаалын тохиргоо", icon: Clock,     permission: "schedule:manage" },
+      { href: "/work-schedule",          label: "Цагийн төрлүүд",         icon: Clock,        permission: "schedule:manage" },
+      { href: "/work-schedule/positions", label: "Албан тушаалын тохиргоо", icon: Clock,       permission: "schedule:manage" },
+      { href: "/work-schedule/monthly",  label: "Сарын хуваарь",          icon: CalendarDays, permission: "schedule:manage" },
     ],
   },
 ];

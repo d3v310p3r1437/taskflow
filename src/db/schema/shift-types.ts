@@ -1,9 +1,10 @@
 import {
   pgTable, uuid, varchar, timestamp, boolean, integer,
-  time, doublePrecision, unique,
+  time, doublePrecision, unique, date,
 } from "drizzle-orm/pg-core";
-import { organizations, positions } from "./organizations";
+import { organizations, orgUnits, positions } from "./organizations";
 import { employeeProfiles } from "./employee-profiles";
+import { users } from "./users";
 
 export const shiftTypes = pgTable("shift_types", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -65,3 +66,41 @@ export type ShiftType            = typeof shiftTypes.$inferSelect;
 export type NewShiftType         = typeof shiftTypes.$inferInsert;
 export type PositionShiftType    = typeof positionShiftTypes.$inferSelect;
 export type EmployeeShiftSetting = typeof employeeShiftSettings.$inferSelect;
+
+// ── Monthly schedule (header) ─────────────────────────────────
+// UNIQUE enforced in app layer for null orgUnitId (PG treats NULL as distinct in constraints)
+export const monthlySchedules = pgTable(
+  "monthly_schedules",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    year:           integer("year").notNull(),
+    month:          integer("month").notNull(),
+    orgUnitId:      uuid("org_unit_id").references(() => orgUnits.id, { onDelete: "set null" }),
+    createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("uq_monthly_schedule").on(t.organizationId, t.year, t.month, t.orgUnitId)],
+);
+
+// ── Schedule entries (sparse — only assigned cells stored) ────
+export const scheduleEntries = pgTable(
+  "schedule_entries",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    scheduleId:     uuid("schedule_id").notNull().references(() => monthlySchedules.id, { onDelete: "cascade" }),
+    employeeId:     uuid("employee_id").notNull().references(() => employeeProfiles.id, { onDelete: "cascade" }),
+    workDate:       date("work_date").notNull(),
+    shiftTypeId:    uuid("shift_type_id").references(() => shiftTypes.id, { onDelete: "set null" }),
+    isDayOff:       boolean("is_day_off").notNull().default(false),
+    note:           varchar("note", { length: 500 }),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("uq_schedule_entry").on(t.scheduleId, t.employeeId, t.workDate)],
+);
+
+export type MonthlySchedule  = typeof monthlySchedules.$inferSelect;
+export type ScheduleEntry    = typeof scheduleEntries.$inferSelect;

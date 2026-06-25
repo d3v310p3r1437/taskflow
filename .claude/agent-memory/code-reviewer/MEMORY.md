@@ -37,3 +37,5 @@
 - [Task self-assign guard (two-layer)](convention-task-self-assign-guard.md) — getAssignableUsers ne(self) in both branches + createTasks includes(self) check before DB; server guard authoritative
 - [Profile-status active filter](convention-profile-status-active-filter.md) — assignment queries use or(isNull(profile.id), eq(profileStatus,"active")); excludes on_leave+archive, keeps profile-less; bare eq is a bug
 - [Leave guard on_leave only](pattern-leave-guard-on-leave-only.md) — (guarded) layout redirects on_leave→/my-profile (outside group, no loop); ignores archive; layout-only, server actions not gated; MANAGEMENT_PERMS allowlist bypass
+- [Server action skips Zod validate step](pattern-server-action-no-zod-validate.md) — newer grid/UPSERT actions (monthly-schedule) take raw positional params, no .parse(); workDate unvalidated, employeeId not org-revalidated
+- [SELECT-then-INSERT null-FK UNIQUE race](pattern-selectinsert-null-unique-race.md) — findOrCreate header with nullable col in UNIQUE: PG NULL distinct = no dup protection on null case; non-null bare INSERT = unhandled 23505
