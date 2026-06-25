@@ -32,6 +32,7 @@ import {
   ShieldCheck,
   Activity,
   Presentation,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -100,6 +101,13 @@ const navGroups: NavGroup[] = [
       { href: "/meetings/dashboard", label: "Хурлын тайлан", icon: BarChart3, anyPermission: ["meeting:manage", "meeting:evaluate"] },
     ],
   },
+  {
+    label: "ЦАГИЙН ХУВААРЬ",
+    items: [
+      { href: "/work-schedule",           label: "Цагийн төрлүүд",         icon: Clock,     permission: "schedule:manage" },
+      { href: "/work-schedule/positions", label: "Албан тушаалын тохиргоо", icon: Clock,     permission: "schedule:manage" },
+    ],
+  },
 ];
 
 const settingsItem: NavItem = {
@@ -136,7 +144,8 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
         (!pathname.startsWith("/hr/change-requests") && !pathname.startsWith("/hr/dashboard") && !pathname.startsWith("/hr/children"))) &&
       (item.href !== "/tasks/my" || !pathname.startsWith("/tasks/assigned")) &&
       (item.href !== "/leave" || pathname === "/leave" || (!pathname.startsWith("/leave/requests") && !pathname.startsWith("/leave/calendar") && !pathname.startsWith("/leave/balances") && !pathname.startsWith("/leave/holidays") && !pathname.startsWith("/leave/rules"))) &&
-      (item.href !== "/meetings" || !pathname.startsWith("/meetings/dashboard"));
+      (item.href !== "/meetings" || !pathname.startsWith("/meetings/dashboard")) &&
+      (item.href !== "/work-schedule" || pathname === "/work-schedule" || !pathname.startsWith("/work-schedule/positions"));
     const Icon = item.icon;
     const badge =
       (item.href === "/hr/change-requests" && hrPendingCount > 0)

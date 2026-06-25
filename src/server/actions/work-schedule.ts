@@ -1,0 +1,369 @@
+"use server";
+
+import { eq, and } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db";
+import { requirePermission, requireAnyPermission, getSessionOrgId } from "@/lib/rbac";
+import { zodFieldErrors, type ActionResult } from "./types";
+import {
+  createShiftTypeSchema,
+  updateShiftTypeSchema,
+  assignPositionShiftSchema,
+  setEmployeeShiftSettingSchema,
+  type CreateShiftTypeInput,
+  type UpdateShiftTypeInput,
+  type AssignPositionShiftInput,
+  type SetEmployeeShiftSettingInput,
+} from "@/lib/validators/shift-types";
+import {
+  shiftTypes,
+  positionShiftTypes,
+  employeeShiftSettings,
+  type ShiftType,
+} from "@/db/schema";
+import { positions } from "@/db/schema";
+import { employeeProfiles, userOrgUnits } from "@/db/schema";
+
+// ── Shared output types ───────────────────────────────────────
+
+export type ShiftTypeItem = {
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  breakMinutes: number;
+  isRotating: boolean;
+  workHours: number;
+  color: string | null;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type PositionShiftAssignment = {
+  positionId: string;
+  positionName: string;
+  shiftTypeId: string | null;
+  shiftTypeName: string | null;
+  shiftTypeColor: string | null;
+};
+
+export type EffectiveShift = {
+  shiftTypeId: string | null;
+  shiftTypeName: string | null;
+  effectiveStartTime: string | null;
+  effectiveEndTime: string | null;
+  breakMinutes: number;
+  workHours: number | null;
+  isRotating: boolean;
+  color: string | null;
+  source: "employee" | "position" | "custom" | null;
+};
+
+// ── Shift type CRUD ───────────────────────────────────────────
+
+export async function listShiftTypes(): Promise<ShiftTypeItem[]> {
+  await requirePermission("schedule:manage");
+  const orgId = await getSessionOrgId();
+  const rows = await db
+    .select()
+    .from(shiftTypes)
+    .where(eq(shiftTypes.organizationId, orgId))
+    .orderBy(shiftTypes.name);
+  return rows.map((r) => ({ ...r, workHours: r.workHours ?? 0 }));
+}
+
+export async function listActiveShiftTypes(): Promise<ActionResult<ShiftTypeItem[]>> {
+  await requireAnyPermission(["hr:read", "hr:read:unit", "hr:write", "schedule:manage"]);
+  const orgId = await getSessionOrgId();
+  const rows = await db
+    .select()
+    .from(shiftTypes)
+    .where(and(eq(shiftTypes.organizationId, orgId), eq(shiftTypes.isActive, true)))
+    .orderBy(shiftTypes.name);
+  return { ok: true, data: rows.map((r) => ({ ...r, workHours: r.workHours ?? 0 })) };
+}
+
+export async function createShiftType(input: CreateShiftTypeInput): Promise<ActionResult<string>> {
+  await requirePermission("schedule:manage");
+  const orgId = await getSessionOrgId();
+  const parsed = createShiftTypeSchema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+
+  const { name, startTime, endTime, breakMinutes, isRotating, workHours, color } = parsed.data;
+  const [row] = await db
+    .insert(shiftTypes)
+    .values({ organizationId: orgId, name, startTime, endTime, breakMinutes, isRotating, workHours, color: color || null })
+    .returning({ id: shiftTypes.id });
+
+  revalidatePath("/work-schedule");
+  return { ok: true, data: row.id };
+}
+
+export async function updateShiftType(id: string, input: UpdateShiftTypeInput): Promise<ActionResult> {
+  await requirePermission("schedule:manage");
+  const orgId = await getSessionOrgId();
+  const parsed = updateShiftTypeSchema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+
+  const { name, startTime, endTime, breakMinutes, isRotating, workHours, color } = parsed.data;
+  await db
+    .update(shiftTypes)
+    .set({ name, startTime, endTime, breakMinutes, isRotating, workHours, color: color || null, updatedAt: new Date() })
+    .where(and(eq(shiftTypes.id, id), eq(shiftTypes.organizationId, orgId)));
+
+  revalidatePath("/work-schedule");
+  return { ok: true, data: undefined };
+}
+
+export async function toggleShiftType(id: string): Promise<ActionResult> {
+  await requirePermission("schedule:manage");
+  const orgId = await getSessionOrgId();
+  const [row] = await db
+    .select({ isActive: shiftTypes.isActive })
+    .from(shiftTypes)
+    .where(and(eq(shiftTypes.id, id), eq(shiftTypes.organizationId, orgId)));
+  if (!row) return { ok: false, error: "Цагийн төрөл олдсонгүй." };
+
+  await db
+    .update(shiftTypes)
+    .set({ isActive: !row.isActive, updatedAt: new Date() })
+    .where(and(eq(shiftTypes.id, id), eq(shiftTypes.organizationId, orgId)));
+
+  revalidatePath("/work-schedule");
+  return { ok: true, data: undefined };
+}
+
+// ── Position → default shift assignment ──────────────────────
+
+export async function listPositionShiftAssignments(): Promise<PositionShiftAssignment[]> {
+  await requirePermission("schedule:manage");
+  const orgId = await getSessionOrgId();
+
+  const rows = await db
+    .select({
+      positionId:     positions.id,
+      positionName:   positions.name,
+      shiftTypeId:    positionShiftTypes.shiftTypeId,
+      shiftTypeName:  shiftTypes.name,
+      shiftTypeColor: shiftTypes.color,
+    })
+    .from(positions)
+    .leftJoin(positionShiftTypes, eq(positionShiftTypes.positionId, positions.id))
+    .leftJoin(shiftTypes, eq(shiftTypes.id, positionShiftTypes.shiftTypeId))
+    .where(eq(positions.organizationId, orgId))
+    .orderBy(positions.name);
+
+  return rows.map((r) => ({
+    positionId:     r.positionId,
+    positionName:   r.positionName,
+    shiftTypeId:    r.shiftTypeId ?? null,
+    shiftTypeName:  r.shiftTypeName ?? null,
+    shiftTypeColor: r.shiftTypeColor ?? null,
+  }));
+}
+
+export async function assignShiftToPosition(input: AssignPositionShiftInput): Promise<ActionResult> {
+  await requirePermission("schedule:manage");
+  const orgId = await getSessionOrgId();
+  const parsed = assignPositionShiftSchema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, error: "Оруулсан мэдээлэл буруу байна." };
+
+  const { positionId, shiftTypeId } = parsed.data;
+
+  const [pos] = await db
+    .select({ id: positions.id })
+    .from(positions)
+    .where(and(eq(positions.id, positionId), eq(positions.organizationId, orgId)));
+  if (!pos) return { ok: false, error: "Албан тушаал олдсонгүй." };
+
+  if (shiftTypeId === null) {
+    await db
+      .delete(positionShiftTypes)
+      .where(and(eq(positionShiftTypes.positionId, positionId), eq(positionShiftTypes.organizationId, orgId)));
+  } else {
+    const [st] = await db
+      .select({ id: shiftTypes.id })
+      .from(shiftTypes)
+      .where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.organizationId, orgId)));
+    if (!st) return { ok: false, error: "Цагийн төрөл олдсонгүй." };
+
+    await db
+      .insert(positionShiftTypes)
+      .values({ organizationId: orgId, positionId, shiftTypeId })
+      .onConflictDoUpdate({ target: positionShiftTypes.positionId, set: { shiftTypeId } });
+  }
+
+  revalidatePath("/work-schedule/positions");
+  return { ok: true, data: undefined };
+}
+
+// ── Employee shift override ───────────────────────────────────
+
+export async function setEmployeeShiftSetting(input: SetEmployeeShiftSettingInput): Promise<ActionResult> {
+  await requireAnyPermission(["hr:write", "schedule:manage"]);
+  const orgId = await getSessionOrgId();
+  const parsed = setEmployeeShiftSettingSchema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, error: "Оруулсан мэдээлэл буруу байна." };
+
+  const { employeeId, customStartTime, customEndTime } = parsed.data;
+  // Normalize empty string (from select reset) to null
+  const shiftTypeId = parsed.data.shiftTypeId || null;
+
+  const [ep] = await db
+    .select({ id: employeeProfiles.id })
+    .from(employeeProfiles)
+    .where(and(eq(employeeProfiles.id, employeeId), eq(employeeProfiles.organizationId, orgId)));
+  if (!ep) return { ok: false, error: "Ажилтан олдсонгүй." };
+
+  // Verify the override shift type belongs to the same org
+  if (shiftTypeId) {
+    const [st] = await db
+      .select({ id: shiftTypes.id })
+      .from(shiftTypes)
+      .where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.organizationId, orgId)));
+    if (!st) return { ok: false, error: "Цагийн төрөл олдсонгүй." };
+  }
+
+  const norm = (v: string | null | undefined) => (v && v.length >= 5 ? v.slice(0, 5) : null);
+
+  await db
+    .insert(employeeShiftSettings)
+    .values({
+      organizationId:  orgId,
+      employeeId,
+      shiftTypeId:     shiftTypeId ?? null,
+      customStartTime: norm(customStartTime),
+      customEndTime:   norm(customEndTime),
+    })
+    .onConflictDoUpdate({
+      target: employeeShiftSettings.employeeId,
+      set: {
+        shiftTypeId:     shiftTypeId ?? null,
+        customStartTime: norm(customStartTime),
+        customEndTime:   norm(customEndTime),
+        updatedAt:       new Date(),
+      },
+    });
+
+  revalidatePath("/hr");
+  return { ok: true, data: undefined };
+}
+
+// ── Raw employee setting (for form defaults) ──────────────────
+
+export type EmployeeShiftSettingData = {
+  shiftTypeId:     string | null;
+  customStartTime: string | null;
+  customEndTime:   string | null;
+};
+
+export async function getEmployeeShiftSetting(
+  employeeProfileId: string,
+): Promise<ActionResult<EmployeeShiftSettingData | null>> {
+  await requireAnyPermission(["hr:write", "schedule:manage"]);
+  const orgId = await getSessionOrgId();
+  const [setting] = await db
+    .select()
+    .from(employeeShiftSettings)
+    .where(
+      and(
+        eq(employeeShiftSettings.employeeId, employeeProfileId),
+        eq(employeeShiftSettings.organizationId, orgId),
+      ),
+    );
+  if (!setting) return { ok: true, data: null };
+  return {
+    ok: true,
+    data: {
+      shiftTypeId:     setting.shiftTypeId ?? null,
+      customStartTime: setting.customStartTime ? setting.customStartTime.slice(0, 5) : null,
+      customEndTime:   setting.customEndTime   ? setting.customEndTime.slice(0, 5)   : null,
+    },
+  };
+}
+
+// ── Effective shift lookup ────────────────────────────────────
+// Эрэмбэ: shiftType → employee.shiftTypeId > position.shiftTypeId > null
+//          times    → employee.customStart/End > shiftType.start/End > null
+
+export async function getEmployeeEffectiveShift(employeeProfileId: string): Promise<ActionResult<EffectiveShift>> {
+  await requireAnyPermission(["hr:write", "schedule:manage"]);
+  const orgId = await getSessionOrgId();
+
+  const [ep] = await db
+    .select({ userId: employeeProfiles.userId })
+    .from(employeeProfiles)
+    .where(and(eq(employeeProfiles.id, employeeProfileId), eq(employeeProfiles.organizationId, orgId)));
+  if (!ep) return { ok: false, error: "Ажилтан олдсонгүй." };
+
+  const [setting] = await db
+    .select()
+    .from(employeeShiftSettings)
+    .where(
+      and(
+        eq(employeeShiftSettings.employeeId, employeeProfileId),
+        eq(employeeShiftSettings.organizationId, orgId),
+      ),
+    );
+
+  const [primaryUnit] = await db
+    .select({ positionId: userOrgUnits.positionId })
+    .from(userOrgUnits)
+    .where(and(eq(userOrgUnits.userId, ep.userId), eq(userOrgUnits.isPrimary, true)));
+
+  let positionShiftTypeId: string | null = null;
+  if (primaryUnit?.positionId) {
+    const [pst] = await db
+      .select({ shiftTypeId: positionShiftTypes.shiftTypeId })
+      .from(positionShiftTypes)
+      .where(
+        and(
+          eq(positionShiftTypes.positionId, primaryUnit.positionId),
+          eq(positionShiftTypes.organizationId, orgId),
+        ),
+      );
+    positionShiftTypeId = pst?.shiftTypeId ?? null;
+  }
+
+  const effectiveShiftTypeId = setting?.shiftTypeId ?? positionShiftTypeId;
+
+  let shiftTypeRow: ShiftType | null = null;
+  if (effectiveShiftTypeId) {
+    const [st] = await db
+      .select()
+      .from(shiftTypes)
+      .where(and(eq(shiftTypes.id, effectiveShiftTypeId), eq(shiftTypes.organizationId, orgId)));
+    shiftTypeRow = st ?? null;
+  }
+
+  const effectiveStart = setting?.customStartTime ?? shiftTypeRow?.startTime ?? null;
+  const effectiveEnd   = setting?.customEndTime   ?? shiftTypeRow?.endTime   ?? null;
+
+  const source: EffectiveShift["source"] = setting?.shiftTypeId
+    ? "employee"
+    : setting?.customStartTime
+    ? "custom"
+    : positionShiftTypeId
+    ? "position"
+    : null;
+
+  return {
+    ok: true,
+    data: {
+      shiftTypeId:        effectiveShiftTypeId ?? null,
+      shiftTypeName:      shiftTypeRow?.name ?? null,
+      effectiveStartTime: effectiveStart ? effectiveStart.slice(0, 5) : null,
+      effectiveEndTime:   effectiveEnd   ? effectiveEnd.slice(0, 5)   : null,
+      breakMinutes:       shiftTypeRow?.breakMinutes ?? 0,
+      workHours:          shiftTypeRow?.workHours ?? null,
+      isRotating:         shiftTypeRow?.isRotating ?? false,
+      color:              shiftTypeRow?.color ?? null,
+      source,
+    },
+  };
+}

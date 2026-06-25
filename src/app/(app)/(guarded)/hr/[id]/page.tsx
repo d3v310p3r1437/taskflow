@@ -16,6 +16,9 @@ import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
 import {
   listFamily, getMilitary, listAwards, listLegalRecords, listWorks, listChildren,
 } from "@/server/actions/employee-extra";
+import {
+  getEmployeeEffectiveShift, getEmployeeShiftSetting, listActiveShiftTypes,
+} from "@/server/actions/work-schedule";
 import { guard, getMyPermissions } from "@/lib/rbac";
 import { StatusBadge } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
@@ -31,9 +34,10 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
   const profileId = employee.profileId;
   const myPerms = await getMyPermissions();
 
-  const isStar             = myPerms.includes("*");
-  const canWrite           = isStar || myPerms.includes("hr:write");
-  const canReadSensitive   = isStar || myPerms.includes("hr:read-sensitive");
+  const isStar              = myPerms.includes("*");
+  const canWrite            = isStar || myPerms.includes("hr:write");
+  const canReadSensitive    = isStar || myPerms.includes("hr:read-sensitive");
+  const canScheduleManage   = isStar || myPerms.includes("schedule:manage") || myPerms.includes("hr:write");
 
   const [
     educations, trainings, competencies, languages,
@@ -41,6 +45,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     orgUnits, positionList,
     familyItems, children, military, awards, works,
     legalRecords,
+    effectiveShiftResult, rawShiftSettingResult, activeShiftTypesResult,
   ] = await Promise.all([
     profileId ? listEducation(profileId)        : Promise.resolve([]),
     profileId ? listTrainings(profileId)         : Promise.resolve([]),
@@ -58,6 +63,9 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     profileId ? listAwards(profileId)            : Promise.resolve([]),
     profileId ? listWorks(profileId)             : Promise.resolve([]),
     profileId && canReadSensitive ? listLegalRecords(profileId) : Promise.resolve([]),
+    profileId && canScheduleManage ? getEmployeeEffectiveShift(profileId) : Promise.resolve({ ok: true as const, data: null }),
+    profileId && canScheduleManage ? getEmployeeShiftSetting(profileId)   : Promise.resolve({ ok: true as const, data: null }),
+    canScheduleManage ? listActiveShiftTypes() : Promise.resolve({ ok: true as const, data: [] }),
   ]);
 
   const initials = `${employee.lastName.charAt(0)}${employee.firstName.charAt(0)}`.toUpperCase();
@@ -158,6 +166,10 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
         awards={awards}
         legalRecords={legalRecords}
         works={works}
+      canScheduleManage={canScheduleManage && !!profileId}
+      effectiveShift={effectiveShiftResult.ok ? effectiveShiftResult.data : null}
+      rawShiftSetting={rawShiftSettingResult.ok ? rawShiftSettingResult.data : null}
+      activeShiftTypes={activeShiftTypesResult.ok ? activeShiftTypesResult.data : []}
       />
     </div>
   );

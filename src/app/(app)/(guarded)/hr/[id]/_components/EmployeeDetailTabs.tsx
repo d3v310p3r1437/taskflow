@@ -1,16 +1,18 @@
 "use client";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BasicInfoTab }  from "./BasicInfoTab";
-import { EducationTab }  from "./EducationTab";
-import { CompetencyTab } from "./CompetencyTab";
-import { EmploymentTab } from "./EmploymentTab";
-import { FamilyTab }     from "./FamilyTab";
-import { ExtraTab }      from "./ExtraTab";
-import { LegalTab }      from "./LegalTab";
+import { BasicInfoTab }     from "./BasicInfoTab";
+import { EducationTab }     from "./EducationTab";
+import { CompetencyTab }    from "./CompetencyTab";
+import { EmploymentTab }    from "./EmploymentTab";
+import { FamilyTab }        from "./FamilyTab";
+import { ExtraTab }         from "./ExtraTab";
+import { LegalTab }         from "./LegalTab";
+import { EmployeeShiftTab } from "./EmployeeShiftTab";
 import type { CompetencyEntry } from "@/server/actions/employee-details";
 import type { AppointmentWithNames, SubstituteInfo } from "@/server/actions/employee-employment";
 import type { PendingRequestRef } from "@/server/actions/employee-change-requests";
+import type { EffectiveShift, EmployeeShiftSettingData, ShiftTypeItem } from "@/server/actions/work-schedule";
 import type {
   EmployeeEducation, EmployeeTraining, EmployeeLanguage,
   EmploymentHistory, EmployeeLeave,
@@ -68,6 +70,10 @@ interface Props {
   awards: EmployeeAward[];
   legalRecords: EmployeeLegalRecord[];
   works: EmployeeWork[];
+  canScheduleManage?: boolean;
+  effectiveShift?: EffectiveShift | null;
+  rawShiftSetting?: EmployeeShiftSettingData | null;
+  activeShiftTypes?: ShiftTypeItem[];
 }
 
 export function EmployeeDetailTabs({
@@ -76,6 +82,7 @@ export function EmployeeDetailTabs({
   educations, trainings, competencies, languages,
   employmentHistory, appointments, activeLeave, activeSubstitutes, orgUnits, positionList,
   familyItems, children, military, awards, legalRecords, works,
+  canScheduleManage, effectiveShift, rawShiftSetting, activeShiftTypes = [],
 }: Props) {
   const legalCanWrite = canWriteSensitive ?? canReadSensitive;
   return (
@@ -102,6 +109,11 @@ export function EmployeeDetailTabs({
         {canReadSensitive && (
           <TabsTrigger value="legal" className="rounded-md px-4 py-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm text-destructive data-[state=active]:text-destructive">
             Хууль зүй
+          </TabsTrigger>
+        )}
+        {canScheduleManage && (
+          <TabsTrigger value="shift" className="rounded-md px-4 py-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm">
+            Цагийн хуваарь
           </TabsTrigger>
         )}
       </TabsList>
@@ -175,6 +187,18 @@ export function EmployeeDetailTabs({
             profileId={profileId}
             canWrite={legalCanWrite}
             legalRecords={legalRecords}
+          />
+        </TabsContent>
+      )}
+
+      {canScheduleManage && effectiveShift && (
+        <TabsContent value="shift">
+          <EmployeeShiftTab
+            profileId={profileId}
+            canWrite={!!canScheduleManage}
+            effectiveShift={effectiveShift}
+            rawSetting={rawShiftSetting ?? null}
+            activeShiftTypes={activeShiftTypes}
           />
         </TabsContent>
       )}
