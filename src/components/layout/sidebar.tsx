@@ -83,6 +83,7 @@ const navGroups: NavGroup[] = [
       { href: "/leave/balances",    label: "Үлдэгдэл хяналт",      icon: BarChart2,      anyPermission: ["hr:read", "leave:read:unit"] },
       { href: "/leave/rules",       label: "Амралтын дүрэм",       icon: ShieldAlert,    anyPermission: ["leave:manage", "leave:manage:unit"] },
       { href: "/leave/holidays",    label: "Баярын өдрүүд",        icon: PartyPopper,    permission: "hr:write" },
+      { href: "/my-schedule",        label: "Миний хуваарь",         icon: CalendarDays },
       { href: "/my-profile",        label: "Миний профайл",         icon: CircleUser },
     ],
   },
@@ -107,6 +108,7 @@ const navGroups: NavGroup[] = [
       { href: "/work-schedule",          label: "Цагийн төрлүүд",         icon: Clock,        permission: "schedule:manage" },
       { href: "/work-schedule/positions", label: "Албан тушаалын тохиргоо", icon: Clock,       permission: "schedule:manage" },
       { href: "/work-schedule/monthly",  label: "Сарын хуваарь",          icon: CalendarDays, permission: "schedule:manage" },
+      { href: "/work-schedule/report",   label: "Цагийн тайлан",           icon: BarChart3,    permission: "schedule:manage" },
     ],
   },
 ];
@@ -146,7 +148,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
       (item.href !== "/tasks/my" || !pathname.startsWith("/tasks/assigned")) &&
       (item.href !== "/leave" || pathname === "/leave" || (!pathname.startsWith("/leave/requests") && !pathname.startsWith("/leave/calendar") && !pathname.startsWith("/leave/balances") && !pathname.startsWith("/leave/holidays") && !pathname.startsWith("/leave/rules"))) &&
       (item.href !== "/meetings" || !pathname.startsWith("/meetings/dashboard")) &&
-      (item.href !== "/work-schedule" || pathname === "/work-schedule" || !pathname.startsWith("/work-schedule/positions"));
+      (item.href !== "/work-schedule" || pathname === "/work-schedule" || (!pathname.startsWith("/work-schedule/positions") && !pathname.startsWith("/work-schedule/monthly") && !pathname.startsWith("/work-schedule/report")));
     const Icon = item.icon;
     const badge =
       (item.href === "/hr/change-requests" && hrPendingCount > 0)

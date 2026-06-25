@@ -1,0 +1,313 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Users,
+  Clock,
+  Moon,
+  CalendarOff,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { toast } from "sonner";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
+import {
+  getScheduleSummary,
+  type ScheduleSummaryData,
+} from "@/server/actions/schedule-report";
+import { type OrgUnitOption } from "@/server/actions/monthly-schedule";
+
+const MONTH_LABELS = [
+  "", "1-р сар", "2-р сар", "3-р сар", "4-р сар",
+  "5-р сар", "6-р сар", "7-р сар", "8-р сар",
+  "9-р сар", "10-р сар", "11-р сар", "12-р сар",
+];
+
+interface Props {
+  orgUnits: OrgUnitOption[];
+  initialYear: number;
+  initialMonth: number;
+}
+
+export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Props) {
+  const [year, setYear]     = useState(initialYear);
+  const [month, setMonth]   = useState(initialMonth);
+  const [unitId, setUnitId] = useState<string | undefined>(undefined);
+  const [data, setData]     = useState<ScheduleSummaryData | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const loadToken = useRef(0);
+
+  const load = useCallback(async (y: number, m: number, uid: string | undefined) => {
+    setLoading(true);
+    setData(null);
+    const token = ++loadToken.current;
+    const result = await getScheduleSummary(y, m, uid ?? null);
+    if (loadToken.current !== token) return;
+    setLoading(false);
+    if (result.ok) {
+      setData(result.data);
+    } else {
+      toast.error(result.error);
+    }
+  }, []);
+
+  useEffect(() => { load(year, month, unitId); }, [year, month, unitId, load]);
+
+  function prevMonth() {
+    if (month === 1) { setYear((y) => y - 1); setMonth(12); }
+    else setMonth((m) => m - 1);
+  }
+  function nextMonth() {
+    if (month === 12) { setYear((y) => y + 1); setMonth(1); }
+    else setMonth((m) => m + 1);
+  }
+
+  // Chart data — top 25 by total hours
+  const chartData = data
+    ? [...data.rows]
+        .sort((a, b) => b.totalHours - a.totalHours)
+        .slice(0, 25)
+        .map((r) => ({
+          name: r.lastName,
+          fullName: `${r.lastName} ${r.firstName}`,
+          "Нийт цаг": r.totalHours,
+          "Шөнийн цаг": r.nightHours,
+        }))
+    : [];
+
+  return (
+    <div className="space-y-5">
+      {/* Controls */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-1">
+          <Button variant="outline" size="icon" onClick={prevMonth} className="h-8 w-8">
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <span className="min-w-[90px] text-center text-sm font-medium">
+            {year} / {MONTH_LABELS[month]}
+          </span>
+          <Button variant="outline" size="icon" onClick={nextMonth} className="h-8 w-8">
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <Select
+          value={unitId ?? "__all__"}
+          onValueChange={(v) => setUnitId(v === "__all__" ? undefined : v)}
+        >
+          <SelectTrigger className="h-8 w-52 text-sm">
+            <SelectValue placeholder="Бүх нэгж" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">Бүх нэгж</SelectItem>
+            {orgUnits.map((u) => (
+              <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Stat cards */}
+      {loading ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="h-24 rounded-xl bg-muted animate-pulse" />
+          ))}
+        </div>
+      ) : data ? (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <StatCard
+            icon={<Users className="h-5 w-5 text-blue-500" />}
+            label="Ажилтан"
+            value={data.totalStats.employeeCount}
+            unit="хүн"
+            bg="bg-blue-50 dark:bg-blue-950/30"
+          />
+          <StatCard
+            icon={<Clock className="h-5 w-5 text-indigo-500" />}
+            label="Нийт ээлж"
+            value={data.totalStats.totalShifts}
+            unit="ээлж"
+            bg="bg-indigo-50 dark:bg-indigo-950/30"
+          />
+          <StatCard
+            icon={<Clock className="h-5 w-5 text-violet-500" />}
+            label="Нийт цаг"
+            value={data.totalStats.totalHours}
+            unit="цаг"
+            bg="bg-violet-50 dark:bg-violet-950/30"
+          />
+          <StatCard
+            icon={<Moon className="h-5 w-5 text-amber-500" />}
+            label="Шөнийн цаг"
+            value={data.totalStats.nightHours}
+            unit="цаг"
+            bg="bg-amber-50 dark:bg-amber-950/30"
+          />
+        </div>
+      ) : null}
+
+      {/* Table */}
+      {loading ? (
+        <div className="space-y-2">
+          {[...Array(5)].map((_, i) => (
+            <div key={i} className="h-10 rounded-lg bg-muted animate-pulse" />
+          ))}
+        </div>
+      ) : data && data.rows.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
+          <CalendarOff className="h-8 w-8 opacity-40" />
+          <p className="text-sm">Энэ сард хуваарийн өгөгдөл байхгүй байна.</p>
+        </div>
+      ) : data ? (
+        <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/40">
+                  <th className="px-4 py-3 text-left font-medium text-muted-foreground">#</th>
+                  <th className="px-4 py-3 text-left font-medium text-muted-foreground">Ажилтан</th>
+                  <th className="px-4 py-3 text-left font-medium text-muted-foreground">Нэгж</th>
+                  <th className="px-4 py-3 text-center font-medium text-muted-foreground">Ээлж</th>
+                  <th className="px-4 py-3 text-center font-medium text-muted-foreground">
+                    <span className="text-violet-600 dark:text-violet-400">Нийт цаг</span>
+                  </th>
+                  <th className="px-4 py-3 text-center font-medium text-muted-foreground">
+                    <span className="flex items-center justify-center gap-1 text-amber-600 dark:text-amber-400">
+                      <Moon className="h-3.5 w-3.5" />Шөнийн цаг
+                    </span>
+                  </th>
+                  <th className="px-4 py-3 text-center font-medium text-muted-foreground">Амралт</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.rows.map((row, idx) => (
+                  <tr
+                    key={row.employeeId}
+                    className="border-b border-border/50 hover:bg-muted/30 transition-colors"
+                  >
+                    <td className="px-4 py-2.5 text-muted-foreground">{idx + 1}</td>
+                    <td className="px-4 py-2.5 font-medium">
+                      {row.lastName} {row.firstName}
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      {row.orgUnitName ?? "—"}
+                    </td>
+                    <td className="px-4 py-2.5 text-center">{row.totalShifts}</td>
+                    <td className="px-4 py-2.5 text-center font-semibold text-violet-600 dark:text-violet-400">
+                      {row.totalHours}
+                    </td>
+                    <td className="px-4 py-2.5 text-center">
+                      {row.nightHours > 0 ? (
+                        <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
+                          <Moon className="h-3 w-3" />{row.nightHours}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">0</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-center text-muted-foreground">
+                      {row.dayOffCount > 0 ? row.dayOffCount : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Bar chart */}
+      {data && chartData.length > 0 && (
+        <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+          <h3 className="mb-1 text-sm font-semibold text-foreground">
+            Ажилтнаар цагийн задаргаа
+          </h3>
+          <p className="mb-4 text-xs text-muted-foreground">
+            Нийт цаг (нил) ба шөнийн цаг (шаргал) харьцуулалт
+            {data.rows.length > 25 && ` — нийт ${data.rows.length} ажилтнаас ТОП 25`}
+          </p>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 40 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis
+                dataKey="name"
+                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                angle={-45}
+                textAnchor="end"
+                interval={0}
+              />
+              <YAxis
+                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                label={{
+                  value: "цаг",
+                  angle: -90,
+                  position: "insideLeft",
+                  style: { fontSize: 11, fill: "hsl(var(--muted-foreground))" },
+                }}
+              />
+              <Tooltip
+                formatter={(value, name) => [`${value} цаг`, name]}
+                labelFormatter={(label, payload) =>
+                  payload?.[0]?.payload?.fullName ?? label
+                }
+                contentStyle={{
+                  backgroundColor: "hsl(var(--card))",
+                  borderColor: "hsl(var(--border))",
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+              />
+              <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+              <Bar dataKey="Нийт цаг"    fill="#6366f1" radius={[3, 3, 0, 0]} maxBarSize={32} />
+              <Bar dataKey="Шөнийн цаг"  fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={32} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Stat card ─────────────────────────────────────────────────
+
+interface StatCardProps {
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  unit: string;
+  bg: string;
+}
+
+function StatCard({ icon, label, value, unit, bg }: StatCardProps) {
+  return (
+    <div className={`rounded-xl border border-border p-4 shadow-sm ${bg}`}>
+      <div className="mb-2 flex items-center gap-2">
+        {icon}
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      </div>
+      <p className="text-2xl font-bold text-foreground leading-none">
+        {value}
+      </p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{unit}</p>
+    </div>
+  );
+}
