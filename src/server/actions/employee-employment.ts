@@ -87,10 +87,22 @@ export async function listPositionsForHr(organizationId?: string) {
   const effectiveOrgId = orgId ?? organizationId;
   if (!effectiveOrgId) return [];
   return db
-    .select({ id: positions.id, name: positions.name, orgUnitId: positions.orgUnitId })
+    .select({ id: positions.id, name: positions.name, orgUnitId: positions.orgUnitId, positionType: positions.positionType })
     .from(positions)
     .where(eq(positions.organizationId, effectiveOrgId))
     .orderBy(positions.name);
+}
+
+export async function getOrgNameForHr(organizationId?: string): Promise<string> {
+  const { orgId } = await getReadScope();
+  const effectiveOrgId = orgId ?? organizationId;
+  if (!effectiveOrgId) return "";
+  const [row] = await db
+    .select({ name: organizations.name })
+    .from(organizations)
+    .where(eq(organizations.id, effectiveOrgId))
+    .limit(1);
+  return row?.name ?? "";
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -156,6 +156,7 @@ export default async function MyProfilePage() {
         activeSubstitutes={[]}
         orgUnits={[]}
         positionList={[]}
+        orgName=""
         familyItems={familyItems}
         children={children}
         military={military}

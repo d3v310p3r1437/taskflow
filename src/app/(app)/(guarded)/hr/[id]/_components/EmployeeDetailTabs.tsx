@@ -64,6 +64,7 @@ interface Props {
   activeSubstitutes: SubstituteInfo[];
   orgUnits: OrgUnitSimple[];
   positionList: PositionSimple[];
+  orgName: string;
   familyItems: EmployeeFamily[];
   children: EmployeeChild[];
   military: EmployeeMilitary | null;
@@ -80,7 +81,7 @@ export function EmployeeDetailTabs({
   employee, profileId, profileStatus, canWrite, canReadSensitive, canWriteSensitive,
   isOwnProfile, pendingCount, pendingRequests = [],
   educations, trainings, competencies, languages,
-  employmentHistory, appointments, activeLeave, activeSubstitutes, orgUnits, positionList,
+  employmentHistory, appointments, activeLeave, activeSubstitutes, orgUnits, positionList, orgName,
   familyItems, children, military, awards, legalRecords, works,
   canScheduleManage, effectiveShift, rawShiftSetting, activeShiftTypes = [],
 }: Props) {
@@ -133,6 +134,7 @@ export function EmployeeDetailTabs({
           activeSubstitutes={activeSubstitutes}
           orgUnits={orgUnits}
           positionList={positionList}
+          orgName={orgName}
         />
       </TabsContent>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   Plus, Pencil, Trash2, Briefcase, Award, Clock, Building2, Loader2,
@@ -46,7 +46,7 @@ import type { EmploymentHistory, EmployeeLeave } from "@/db/schema";
 // ─────────────────────────────────────────────────────────────
 
 type OrgUnitSimple  = { id: string; name: string };
-type PositionSimple = { id: string; name: string; orgUnitId: string | null };
+type PositionSimple = { id: string; name: string; orgUnitId: string | null; positionType?: string | null };
 
 type ActionType =
   | "terminate"
@@ -66,6 +66,7 @@ interface Props {
   activeSubstitutes: SubstituteInfo[];
   orgUnits:          OrgUnitSimple[];
   positionList:      PositionSimple[];
+  orgName:           string;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -84,6 +85,72 @@ const APT_VARIANT: Record<string, StatusVariant> = {
   zereg_dev:  "success",
   shiljuuleg: "neutral",
 };
+
+// ─────────────────────────────────────────────────────────────
+// Inline combobox — type or pick from suggestions
+// ─────────────────────────────────────────────────────────────
+
+function InlineCombobox({
+  value,
+  onChange,
+  suggestions,
+  placeholder,
+  onSelectSuggestion,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  suggestions: string[];
+  placeholder?: string;
+  onSelectSuggestion?: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function onClick(e: MouseEvent) {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, []);
+
+  const visible = open
+    ? (value.trim()
+        ? suggestions.filter(s => s.toLowerCase().includes(value.toLowerCase()))
+        : suggestions
+      ).slice(0, 8)
+    : [];
+
+  return (
+    <div ref={ref} className="relative">
+      <Input
+        value={value}
+        onChange={e => { onChange(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        placeholder={placeholder}
+      />
+      {visible.length > 0 && (
+        <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-lg border border-border bg-popover shadow-md">
+          {visible.map(s => (
+            <button
+              key={s}
+              type="button"
+              className="w-full px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
+              onMouseDown={e => {
+                e.preventDefault();
+                onChange(s);
+                onSelectSuggestion?.(s);
+                setOpen(false);
+              }}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ─────────────────────────────────────────────────────────────
 // Employment History Dialog
@@ -115,34 +182,42 @@ const emptyHist = (): HistFields => ({
 });
 
 function HistoryDialog({
-  open, onClose, profileId, initial,
+  open, onClose, profileId, orgName, orgUnits, positionList, initial,
 }: {
   open: boolean;
   onClose: () => void;
   profileId: string;
+  orgName: string;
+  orgUnits: OrgUnitSimple[];
+  positionList: PositionSimple[];
   initial?: EmploymentHistory | null;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [fields, setFields] = useState<HistFields>(() =>
-    initial
-      ? {
-          id: initial.id,
-          organizationName: initial.organizationName,
-          unitName: initial.unitName ?? "",
-          positionName: initial.positionName,
-          positionCategory: initial.positionCategory ?? "",
-          positionType: initial.positionType ?? "",
-          startDate: initial.startDate ?? "",
-          startOrderNo: initial.startOrderNo ?? "",
-          endDate: initial.endDate ?? "",
-          endOrderNo: initial.endOrderNo ?? "",
-          reason: initial.reason ?? "",
-          isInternal: initial.isInternal,
-          orderFileUrl: initial.orderFileUrl ?? "",
-        }
-      : emptyHist(),
-  );
+  const [positionFromList, setPositionFromList] = useState(false);
+
+  const makeFields = (src?: EmploymentHistory | null): HistFields => {
+    if (src) {
+      return {
+        id:               src.id,
+        organizationName: src.isInternal ? orgName : src.organizationName,
+        unitName:         src.unitName ?? "",
+        positionName:     src.positionName,
+        positionCategory: src.positionCategory ?? "",
+        positionType:     src.positionType ?? "",
+        startDate:        src.startDate ?? "",
+        startOrderNo:     src.startOrderNo ?? "",
+        endDate:          src.endDate ?? "",
+        endOrderNo:       src.endOrderNo ?? "",
+        reason:           src.reason ?? "",
+        isInternal:       src.isInternal,
+        orderFileUrl:     src.orderFileUrl ?? "",
+      };
+    }
+    return { ...emptyHist(), organizationName: orgName };
+  };
+
+  const [fields, setFields] = useState<HistFields>(() => makeFields(initial));
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   function set(k: keyof HistFields, v: string | boolean) {
@@ -151,30 +226,19 @@ function HistoryDialog({
   }
 
   function handleIsInternalToggle(internal: boolean) {
+    setPositionFromList(false);
     setFields(f => ({
       ...f,
-      isInternal: internal,
+      isInternal:       internal,
+      organizationName: internal ? orgName : "",
       ...(internal ? { positionCategory: "", positionType: "" } : {}),
     }));
   }
 
   function handleClose() {
-    setFields(initial ? {
-      id: initial.id,
-      organizationName: initial.organizationName,
-      unitName: initial.unitName ?? "",
-      positionName: initial.positionName,
-      positionCategory: initial.positionCategory ?? "",
-      positionType: initial.positionType ?? "",
-      startDate: initial.startDate ?? "",
-      startOrderNo: initial.startOrderNo ?? "",
-      endDate: initial.endDate ?? "",
-      endOrderNo: initial.endOrderNo ?? "",
-      reason: initial.reason ?? "",
-      isInternal: initial.isInternal,
-      orderFileUrl: initial.orderFileUrl ?? "",
-    } : emptyHist());
+    setFields(makeFields(initial));
     setErrors({});
+    setPositionFromList(false);
     onClose();
   }
 
@@ -218,36 +282,74 @@ function HistoryDialog({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2 space-y-1.5">
-              <Label>Байгуулагын нэр <span className="text-destructive">*</span></Label>
-              <Input
-                value={fields.organizationName}
-                onChange={e => set("organizationName", e.target.value)}
-                placeholder="Байгуулагын нэр"
+          {/* Байгуулагын нэр */}
+          <div className="space-y-1.5">
+            <Label>
+              Байгуулагын нэр
+              {!fields.isInternal && <span className="ml-1 text-destructive">*</span>}
+            </Label>
+            {fields.isInternal ? (
+              <Input value={orgName} disabled className="bg-muted/30 opacity-70" />
+            ) : (
+              <>
+                <Input
+                  value={fields.organizationName}
+                  onChange={e => set("organizationName", e.target.value)}
+                  placeholder="Байгуулагын нэр"
+                />
+                {errors.organizationName && <p className="text-xs text-destructive">{errors.organizationName}</p>}
+              </>
+            )}
+          </div>
+
+          {/* Нэгжийн нэр */}
+          <div className="space-y-1.5">
+            <Label>Нэгжийн нэр</Label>
+            {fields.isInternal ? (
+              <InlineCombobox
+                value={fields.unitName}
+                onChange={v => set("unitName", v)}
+                suggestions={orgUnits.map(u => u.name)}
+                placeholder="Нэгж сонгох эсвэл оруулах"
               />
-              {errors.organizationName && <p className="text-xs text-destructive">{errors.organizationName}</p>}
-            </div>
-            <div className="col-span-2 space-y-1.5">
-              <Label>Нэгжийн нэр</Label>
+            ) : (
               <Input
                 value={fields.unitName}
                 onChange={e => set("unitName", e.target.value)}
                 placeholder="Нэгж, хэлтэс"
               />
-            </div>
+            )}
           </div>
 
+          {/* Албан тушаалын нэр */}
           <div className="space-y-1.5">
             <Label>Албан тушаалын нэр <span className="text-destructive">*</span></Label>
-            <Input
-              value={fields.positionName}
-              onChange={e => set("positionName", e.target.value)}
-              placeholder="Албан тушаалын нэр"
-            />
+            {fields.isInternal ? (
+              <InlineCombobox
+                value={fields.positionName}
+                onChange={v => {
+                  set("positionName", v);
+                  setPositionFromList(false);
+                }}
+                suggestions={positionList.map(p => p.name)}
+                placeholder="Тушаал сонгох эсвэл оруулах"
+                onSelectSuggestion={name => {
+                  const pos = positionList.find(p => p.name === name);
+                  set("positionType", pos?.positionType ?? "");
+                  setPositionFromList(true);
+                }}
+              />
+            ) : (
+              <Input
+                value={fields.positionName}
+                onChange={e => set("positionName", e.target.value)}
+                placeholder="Албан тушаалын нэр"
+              />
+            )}
             {errors.positionName && <p className="text-xs text-destructive">{errors.positionName}</p>}
           </div>
 
+          {/* Ангилал / Төрөл */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Ангилал</Label>
@@ -285,16 +387,19 @@ function HistoryDialog({
             </div>
             <div className="space-y-1.5">
               <Label>Төрөл</Label>
-              {fields.isInternal ? (
-                <Select value={fields.positionType || "__none__"} disabled>
-                  <SelectTrigger className="opacity-60"><SelectValue placeholder="—" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
-                    {POSITION_TYPES.map(t => (
-                      <SelectItem key={t} value={t}>{POSITION_TYPE_LABELS[t]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              {fields.isInternal && positionFromList ? (
+                <>
+                  <Select value={fields.positionType || "__none__"} disabled>
+                    <SelectTrigger className="opacity-60"><SelectValue placeholder="—" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
+                      {POSITION_TYPES.map(t => (
+                        <SelectItem key={t} value={t}>{POSITION_TYPE_LABELS[t]}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">Тушаалаас автомат</p>
+                </>
               ) : (
                 <Select value={fields.positionType || "__none__"} onValueChange={v => set("positionType", v === "__none__" ? "" : v)}>
                   <SelectTrigger><SelectValue placeholder="Төрөл сонгох" /></SelectTrigger>
@@ -306,7 +411,6 @@ function HistoryDialog({
                   </SelectContent>
                 </Select>
               )}
-              {fields.isInternal && <p className="text-xs text-muted-foreground">Тушаалаас автомат</p>}
             </div>
           </div>
 
@@ -339,7 +443,6 @@ function HistoryDialog({
             <Label>Тушаалын файл</Label>
             <FileAttachment value={fields.orderFileUrl || null} onChange={url => set("orderFileUrl", url ?? "")} folder="hr-docs" label="Тушаал хавсаргах" />
           </div>
-
         </div>
 
         <DialogFooter>
@@ -1544,7 +1647,7 @@ function ActionChooserDialog({
 // ─────────────────────────────────────────────────────────────
 
 export function EmploymentTab({
-  profileId, profileStatus, canWrite, history, appointments, activeLeave, activeSubstitutes, orgUnits, positionList,
+  profileId, profileStatus, canWrite, history, appointments, activeLeave, activeSubstitutes, orgUnits, positionList, orgName,
 }: Props) {
   const router = useRouter();
   const [isPending, startTransitionFn] = useTransition();
@@ -1729,6 +1832,9 @@ export function EmploymentTab({
         open={histOpen}
         onClose={() => { setHistOpen(false); setEditHist(null); }}
         profileId={profileId}
+        orgName={orgName}
+        orgUnits={orgUnits}
+        positionList={positionList}
         initial={editHist}
       />
       <AppointmentDialog

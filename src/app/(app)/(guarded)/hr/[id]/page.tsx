@@ -9,7 +9,7 @@ import {
 import {
   listEmploymentHistory, listAppointments,
   listOrgUnitsForHr, listPositionsForHr,
-  getActiveLeave, getActiveSubstitutes,
+  getActiveLeave, getActiveSubstitutes, getOrgNameForHr,
 } from "@/server/actions/employee-employment";
 import type { LeaveType } from "@/db/schema/employee-employment";
 import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
@@ -46,6 +46,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     familyItems, children, military, awards, works,
     legalRecords,
     effectiveShiftResult, rawShiftSettingResult, activeShiftTypesResult,
+    orgName,
   ] = await Promise.all([
     profileId ? listEducation(profileId)        : Promise.resolve([]),
     profileId ? listTrainings(profileId)         : Promise.resolve([]),
@@ -66,6 +67,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     profileId && canScheduleManage ? getEmployeeEffectiveShift(profileId) : Promise.resolve({ ok: true as const, data: null }),
     profileId && canScheduleManage ? getEmployeeShiftSetting(profileId)   : Promise.resolve({ ok: true as const, data: null }),
     canScheduleManage ? listActiveShiftTypes() : Promise.resolve({ ok: true as const, data: [] }),
+    employee.organizationId ? getOrgNameForHr(employee.organizationId) : Promise.resolve(""),
   ]);
 
   const initials = `${employee.lastName.charAt(0)}${employee.firstName.charAt(0)}`.toUpperCase();
@@ -160,6 +162,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
         activeSubstitutes={activeSubstitutes}
         orgUnits={orgUnits}
         positionList={positionList}
+        orgName={orgName}
         familyItems={familyItems}
         children={children}
         military={military}
