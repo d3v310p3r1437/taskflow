@@ -17,10 +17,15 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
   const [isPending, startTransition] = useTransition();
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState<string | null>(null);
+  const [showUnconfiguredOnly, setShowUnconfiguredOnly] = useState(false);
 
-  const filtered = search.trim()
-    ? assignments.filter((a) => a.positionName.toLowerCase().includes(search.toLowerCase()))
-    : assignments;
+  const unconfiguredCount = assignments.filter((a) => !a.shiftTypeId).length;
+
+  const filtered = assignments.filter((a) => {
+    const matchSearch = !search.trim() || a.positionName.toLowerCase().includes(search.toLowerCase());
+    const matchFilter = !showUnconfiguredOnly || !a.shiftTypeId;
+    return matchSearch && matchFilter;
+  });
 
   function handleChange(positionId: string, shiftTypeId: string) {
     setSaving(positionId);
@@ -41,15 +46,32 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Search */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Албан тушаалаар хайх..."
-          className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2.5 text-sm placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 transition-shadow"
-        />
+      {/* Search + filter */}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Албан тушаалаар хайх..."
+            className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2.5 text-sm placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 transition-shadow"
+          />
+        </div>
+        <button
+          onClick={() => setShowUnconfiguredOnly((v) => !v)}
+          className={`whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+            showUnconfiguredOnly
+              ? "border-amber-400 bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+              : "border-border bg-background text-muted-foreground hover:bg-muted/30"
+          }`}
+        >
+          {showUnconfiguredOnly ? "Тохируулаагүй" : "Бүгд"}
+          {unconfiguredCount > 0 && (
+            <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs ${showUnconfiguredOnly ? "bg-amber-500/20" : "bg-muted"}`}>
+              {unconfiguredCount}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Table */}
@@ -72,9 +94,17 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
             )}
             {filtered.map((row) => {
               const isSavingThis = saving === row.positionId;
+              const isUnconfigured = !row.shiftTypeId;
               return (
-                <tr key={row.positionId} className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors">
-                  <td className="px-4 py-3 font-medium text-foreground">{row.positionName}</td>
+                <tr key={row.positionId} className={`border-b border-border last:border-0 hover:bg-muted/30 transition-colors ${isUnconfigured ? "bg-amber-50/50 dark:bg-amber-950/10" : ""}`}>
+                  <td className="px-4 py-3 font-medium text-foreground">
+                    {row.positionName}
+                    {isUnconfigured && (
+                      <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                        тохируулаагүй
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <select
                       disabled={isPending}

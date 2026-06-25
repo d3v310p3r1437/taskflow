@@ -150,6 +150,14 @@ function HistoryDialog({
     setErrors(e => { const n = { ...e }; delete n[k]; return n; });
   }
 
+  function handleIsInternalToggle(internal: boolean) {
+    setFields(f => ({
+      ...f,
+      isInternal: internal,
+      ...(internal ? { positionCategory: "", positionType: "" } : {}),
+    }));
+  }
+
   function handleClose() {
     setFields(initial ? {
       id: initial.id,
@@ -192,6 +200,24 @@ function HistoryDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
+          {/* Байгуулагын төрөл сонголт */}
+          <div className="flex overflow-hidden rounded-lg border border-border text-sm font-medium">
+            <button
+              type="button"
+              onClick={() => handleIsInternalToggle(true)}
+              className={`flex-1 px-3 py-2 transition-colors ${fields.isInternal ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:bg-muted/50"}`}
+            >
+              Одоогийн байгуулага
+            </button>
+            <button
+              type="button"
+              onClick={() => handleIsInternalToggle(false)}
+              className={`flex-1 border-l border-border px-3 py-2 transition-colors ${!fields.isInternal ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:bg-muted/50"}`}
+            >
+              Өөр байгуулага
+            </button>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2 space-y-1.5">
               <Label>Байгуулагын нэр <span className="text-destructive">*</span></Label>
@@ -314,12 +340,6 @@ function HistoryDialog({
             <FileAttachment value={fields.orderFileUrl || null} onChange={url => set("orderFileUrl", url ?? "")} folder="hr-docs" label="Тушаал хавсаргах" />
           </div>
 
-          <div className="flex items-center gap-2">
-            <Checkbox id="isInternal" checked={fields.isInternal} onCheckedChange={v => set("isInternal", !!v)} />
-            <Label htmlFor="isInternal" className="font-normal cursor-pointer">
-              Энэ байгуулагад ажилласан (хугацаа тооцоонд оруулах)
-            </Label>
-          </div>
         </div>
 
         <DialogFooter>
@@ -419,22 +439,25 @@ function AppointmentDialog({
   }
 
   function handleUnitChange(v: string) {
+    const unitId = v === "__none__" ? "" : v;
     setFields(f => {
-      const newF = { ...f, orgUnitId: v };
-      // нэгж өөрчлөгдвөл position-г цэвэрлэ (хэрэв хамааралгүй)
-      if (f.positionId) {
+      const newF = { ...f, orgUnitId: unitId };
+      if (unitId && f.positionId) {
         const pos = positionList.find(p => p.id === f.positionId);
-        if (pos && pos.orgUnitId && pos.orgUnitId !== v) newF.positionId = "";
+        if (pos && pos.orgUnitId && pos.orgUnitId !== unitId) newF.positionId = "";
+      }
+      if (!unitId && f.positionId) {
+        const pos = positionList.find(p => p.id === f.positionId);
+        if (pos?.orgUnitId) newF.positionId = "";
       }
       newF.coversUserId = "";
       return newF;
     });
     setErrors(e => { const n = { ...e }; delete n.orgUnitId; return n; });
-    // Дараа load хийх (state-ийн шинэ утгаар)
     setTimeout(() => {
       setFields(cur => {
-        if (isSecondarySubtype(cur.appointmentSubtype) && v && cur.positionId) {
-          loadCandidates(v, cur.positionId);
+        if (isSecondarySubtype(cur.appointmentSubtype) && unitId && cur.positionId) {
+          loadCandidates(unitId, cur.positionId);
         } else {
           setCandidates([]);
         }
@@ -444,11 +467,17 @@ function AppointmentDialog({
   }
 
   function handlePositionChange(v: string) {
-    setFields(f => ({ ...f, positionId: v === "__none__" ? "" : v, coversUserId: "" }));
+    const posId = v === "__none__" ? "" : v;
+    const pos = posId ? positionList.find(p => p.id === posId) : null;
+    setFields(f => ({
+      ...f,
+      positionId: posId,
+      orgUnitId: pos?.orgUnitId ?? f.orgUnitId,
+      coversUserId: "",
+    }));
     setErrors(e => { const n = { ...e }; delete n.positionId; return n; });
     setTimeout(() => {
       setFields(cur => {
-        const posId = v === "__none__" ? "" : v;
         if (isSecondarySubtype(cur.appointmentSubtype) && cur.orgUnitId && posId) {
           loadCandidates(cur.orgUnitId, posId);
         } else {
@@ -504,6 +533,11 @@ function AppointmentDialog({
   const filteredPositions = fields.orgUnitId
     ? positionList.filter(p => !p.orgUnitId || p.orgUnitId === fields.orgUnitId)
     : positionList;
+  const filteredUnits = (() => {
+    if (!fields.positionId) return orgUnits;
+    const pos = positionList.find(p => p.id === fields.positionId);
+    return pos?.orgUnitId ? orgUnits.filter(u => u.id === pos.orgUnitId) : orgUnits;
+  })();
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
@@ -532,10 +566,11 @@ function AppointmentDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Нэгж</Label>
-              <Select value={fields.orgUnitId || undefined} onValueChange={handleUnitChange}>
+              <Select value={fields.orgUnitId || "__none__"} onValueChange={handleUnitChange}>
                 <SelectTrigger><SelectValue placeholder="Нэгж сонгох" /></SelectTrigger>
                 <SelectContent>
-                  {orgUnits.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
+                  <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
+                  {filteredUnits.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
