@@ -31,6 +31,7 @@ export type EmployeeSummaryRow = {
   employeeId: string;
   lastName: string;
   firstName: string;
+  positionId: string | null;
   positionName: string | null;
   orgUnitName: string | null;
   totalShifts: number;
@@ -112,6 +113,7 @@ export async function getScheduleSummary(
       employeeId:     scheduleEntries.employeeId,
       lastName:       users.lastName,
       firstName:      users.firstName,
+      positionId:     positions.id,
       positionName:   positions.name,
       orgUnitName:    empOrgUnit.name,
       workDate:       scheduleEntries.workDate,
@@ -169,6 +171,7 @@ export async function getScheduleSummary(
         employeeId:     r.employeeId,
         lastName:       r.lastName,
         firstName:      r.firstName,
+        positionId:     r.positionId ?? null,
         positionName:   r.positionName ?? null,
         orgUnitName:    r.orgUnitName ?? null,
         totalShifts:    0,

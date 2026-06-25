@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { CellPopover } from "./CellPopover";
 import { formatShortName } from "@/lib/utils/format-short-name";
@@ -93,6 +94,13 @@ export function ScheduleMatrix({
 }: ScheduleMatrixProps) {
   const days       = buildDays(data.year, data.month, data.daysInMonth);
   const holidaySet = new Set(data.holidays);
+  const leaveSetMap = useMemo(() => {
+    const map: Record<string, Set<string>> = {};
+    for (const [empId, dates] of Object.entries(data.leaves ?? {})) {
+      map[empId] = new Set(dates);
+    }
+    return map;
+  }, [data.leaves]);
 
   if (data.employees.length === 0) {
     return (
@@ -183,6 +191,7 @@ export function ScheduleMatrix({
                 {/* Day cells */}
                 {days.map(({ day, dateStr, isWeekend }) => {
                   const isHoliday = holidaySet.has(dateStr);
+                  const isOnLeave = leaveSetMap[emp.id]?.has(dateStr) ?? false;
                   const entry     = data.entries[emp.id]?.[dateStr];
                   const isPending = pending.has(`${emp.id}_${dateStr}`);
 
@@ -191,33 +200,43 @@ export function ScheduleMatrix({
                       key={day}
                       className={cn(
                         "border-r p-0 text-center",
-                        isHoliday
-                          ? "bg-amber-50 dark:bg-amber-900/10"
-                          : isWeekend
-                            ? "bg-slate-50 dark:bg-slate-800/20"
-                            : undefined,
+                        isOnLeave
+                          ? "bg-green-50 dark:bg-green-900/10"
+                          : isHoliday
+                            ? "bg-amber-50 dark:bg-amber-900/10"
+                            : isWeekend
+                              ? "bg-slate-50 dark:bg-slate-800/20"
+                              : undefined,
                       )}
                     >
-                      <CellPopover
-                        entry={entry}
-                        shiftTypes={data.shiftTypes}
-                        disabled={isPending}
-                        onSelect={(stId, isDayOff) => onCellSelect(emp.id, dateStr, stId, isDayOff)}
-                        onClear={() => onCellClear(emp.id, dateStr)}
-                      >
-                        <button
-                          type="button"
-                          className={cn(
-                            "flex h-9 w-full items-center justify-center transition-colors",
-                            isPending
-                              ? "cursor-wait opacity-50"
-                              : "cursor-pointer hover:bg-accent/60",
-                          )}
+                      {isOnLeave ? (
+                        <div className="flex h-9 w-full items-center justify-center">
+                          <span className="rounded px-1 py-0.5 text-[10px] font-semibold bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">
+                            АМ
+                          </span>
+                        </div>
+                      ) : (
+                        <CellPopover
+                          entry={entry}
+                          shiftTypes={data.shiftTypes}
                           disabled={isPending}
+                          onSelect={(stId, isDayOff) => onCellSelect(emp.id, dateStr, stId, isDayOff)}
+                          onClear={() => onCellClear(emp.id, dateStr)}
                         >
-                          <CellBadge entry={entry} />
-                        </button>
-                      </CellPopover>
+                          <button
+                            type="button"
+                            className={cn(
+                              "flex h-9 w-full items-center justify-center transition-colors",
+                              isPending
+                                ? "cursor-wait opacity-50"
+                                : "cursor-pointer hover:bg-accent/60",
+                            )}
+                            disabled={isPending}
+                          >
+                            <CellBadge entry={entry} />
+                          </button>
+                        </CellPopover>
+                      )}
                     </td>
                   );
                 })}
@@ -229,7 +248,7 @@ export function ScheduleMatrix({
                     {totalHours}ц
                     {nightHours > 0 && (
                       <span className="text-amber-600 dark:text-amber-400">
-                        {" · шөнө "}{nightHours}ц
+                        {" · "}{nightHours}ц
                       </span>
                     )}
                   </div>

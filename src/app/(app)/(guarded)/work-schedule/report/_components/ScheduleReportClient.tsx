@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -49,11 +49,12 @@ interface Props {
 }
 
 export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Props) {
-  const [year, setYear]       = useState(initialYear);
-  const [month, setMonth]     = useState(initialMonth);
-  const [unitId, setUnitId]   = useState<string | undefined>(undefined);
-  const [data, setData]       = useState<ScheduleSummaryData | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [year, setYear]           = useState(initialYear);
+  const [month, setMonth]         = useState(initialMonth);
+  const [unitId, setUnitId]       = useState<string | undefined>(undefined);
+  const [positionId, setPositionId] = useState<string | undefined>(undefined);
+  const [data, setData]           = useState<ScheduleSummaryData | null>(null);
+  const [loading, setLoading]     = useState(false);
 
   const loadToken = useRef(0);
 
@@ -71,7 +72,29 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
     }
   }, []);
 
-  useEffect(() => { load(year, month, unitId); }, [year, month, unitId, load]);
+  useEffect(() => {
+    setPositionId(undefined);
+    load(year, month, unitId);
+  }, [year, month, unitId, load]);
+
+  // Derive unique positions from loaded data
+  const positionOptions = useMemo(() => {
+    if (!data) return [];
+    const seen = new Map<string, string>();
+    for (const row of data.rows) {
+      if (row.positionId && row.positionName) seen.set(row.positionId, row.positionName);
+    }
+    return Array.from(seen.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [data]);
+
+  // Filter rows by selected position
+  const filteredRows = useMemo(() => {
+    if (!data) return null;
+    if (!positionId) return data.rows;
+    return data.rows.filter((r) => r.positionId === positionId);
+  }, [data, positionId]);
 
   function prevMonth() {
     if (month === 1) { setYear((y) => y - 1); setMonth(12); }
@@ -83,8 +106,8 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
   }
 
   // Stacked bar: bottom = day hours, top = night hours, sum = totalHours
-  const chartData = data
-    ? [...data.rows]
+  const chartData = filteredRows
+    ? [...filteredRows]
         .sort((a, b) => b.totalHours - a.totalHours)
         .slice(0, 25)
         .map((r) => ({
@@ -116,7 +139,7 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
           value={unitId ?? "__all__"}
           onValueChange={(v) => setUnitId(v === "__all__" ? undefined : v)}
         >
-          <SelectTrigger className="h-8 w-52 text-sm">
+          <SelectTrigger className="h-8 w-48 text-sm">
             <SelectValue placeholder="Бүх нэгж" />
           </SelectTrigger>
           <SelectContent>
@@ -126,6 +149,23 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
             ))}
           </SelectContent>
         </Select>
+
+        {positionOptions.length > 0 && (
+          <Select
+            value={positionId ?? "__all__"}
+            onValueChange={(v) => setPositionId(v === "__all__" ? undefined : v)}
+          >
+            <SelectTrigger className="h-8 w-48 text-sm">
+              <SelectValue placeholder="Бүх албан тушаал" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">Бүх албан тушаал</SelectItem>
+              {positionOptions.map((p) => (
+                <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       {/* Stat cards */}
@@ -175,12 +215,12 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
             <div key={i} className="h-10 rounded-lg bg-muted animate-pulse" />
           ))}
         </div>
-      ) : data && data.rows.length === 0 ? (
+      ) : filteredRows && filteredRows.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
           <CalendarOff className="h-8 w-8 opacity-40" />
           <p className="text-sm">Энэ сард хуваарийн өгөгдөл байхгүй байна.</p>
         </div>
-      ) : data ? (
+      ) : filteredRows ? (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -201,7 +241,7 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((row, idx) => (
+                {filteredRows.map((row, idx) => (
                   <tr
                     key={row.employeeId}
                     className="border-b border-border/50 hover:bg-muted/30 transition-colors"
@@ -235,14 +275,14 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
       ) : null}
 
       {/* Stacked bar chart: day hours (bottom) + night hours (top) = total */}
-      {data && chartData.length > 0 && (
+      {filteredRows && chartData.length > 0 && (
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
           <h3 className="mb-1 text-sm font-semibold text-foreground">
             Ажилтнаар цагийн задаргаа
           </h3>
           <p className="mb-4 text-xs text-muted-foreground">
             Нийт цагийн доторх шөнийн цаг (шаргал) харагдана
-            {data.rows.length > 25 && ` — нийт ${data.rows.length} ажилтнаас ТОП 25`}
+            {filteredRows.length > 25 && ` — нийт ${filteredRows.length} ажилтнаас ТОП 25`}
           </p>
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={chartData} margin={{ top: 16, right: 8, left: 0, bottom: 44 }}>

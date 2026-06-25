@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -27,6 +27,10 @@ const MONTH_LABELS = [
   "9-р сар", "10-р сар", "11-р сар", "12-р сар",
 ];
 
+function pad(n: number) {
+  return String(n).padStart(2, "0");
+}
+
 interface MonthlyScheduleClientProps {
   orgUnits: OrgUnitOption[];
   initialYear: number;
@@ -38,15 +42,17 @@ export function MonthlyScheduleClient({
   initialYear,
   initialMonth,
 }: MonthlyScheduleClientProps) {
-  const [year, setYear]         = useState(initialYear);
-  const [month, setMonth]       = useState(initialMonth);
-  const [unitId, setUnitId]     = useState<string | undefined>(undefined);
-  const [matrix, setMatrix]     = useState<ScheduleMatrixData | null>(null);
-  const [loading, setLoading]   = useState(false);
-  const [pending, setPending]   = useState<Set<string>>(new Set());
+  const [year, setYear]           = useState(initialYear);
+  const [month, setMonth]         = useState(initialMonth);
+  const [unitId, setUnitId]       = useState<string | undefined>(undefined);
+  const [positionId, setPositionId] = useState<string | undefined>(undefined);
+  const [matrix, setMatrix]       = useState<ScheduleMatrixData | null>(null);
+  const [loading, setLoading]     = useState(false);
+  const [pending, setPending]     = useState<Set<string>>(new Set());
+  const [exporting, setExporting] = useState(false);
 
-  // Track the latest load token to ignore stale responses
-  const loadToken = useRef(0);
+  const matrixRef  = useRef<HTMLDivElement>(null);
+  const loadToken  = useRef(0);
 
   const loadMatrix = useCallback(
     async (y: number, m: number, uid: string | undefined) => {
@@ -54,7 +60,7 @@ export function MonthlyScheduleClient({
       setMatrix(null);
       const token = ++loadToken.current;
       const result = await getOrCreateScheduleMatrix(y, m, uid);
-      if (loadToken.current !== token) return; // stale
+      if (loadToken.current !== token) return;
       setLoading(false);
       if (result.ok) {
         setMatrix(result.data);
@@ -66,6 +72,7 @@ export function MonthlyScheduleClient({
   );
 
   useEffect(() => {
+    setPositionId(undefined); // reset position filter when unit changes
     loadMatrix(year, month, unitId);
   }, [year, month, unitId, loadMatrix]);
 
@@ -78,6 +85,26 @@ export function MonthlyScheduleClient({
     else setMonth((m) => m + 1);
   };
 
+  // Derive unique positions from the loaded employees for the position dropdown
+  const positionOptions = useMemo(() => {
+    if (!matrix) return [];
+    const seen = new Map<string, string>();
+    for (const emp of matrix.employees) {
+      if (emp.positionId && emp.positionName) {
+        seen.set(emp.positionId, emp.positionName);
+      }
+    }
+    return Array.from(seen.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [matrix]);
+
+  // Filter employees client-side by selected position
+  const filteredData = useMemo(() => {
+    if (!matrix || !positionId) return matrix;
+    return { ...matrix, employees: matrix.employees.filter((e) => e.positionId === positionId) };
+  }, [matrix, positionId]);
+
   const handleCellSelect = async (
     employeeId: string,
     date: string,
@@ -87,7 +114,6 @@ export function MonthlyScheduleClient({
     if (!matrix) return;
     const key = `${employeeId}_${date}`;
 
-    // Optimistic update
     setMatrix((prev) => {
       if (!prev) return prev;
       const newEntries = { ...prev.entries };
@@ -115,7 +141,6 @@ export function MonthlyScheduleClient({
 
     if (!result.ok) {
       toast.error(result.error ?? "Ээлж хадгалахад алдаа гарлаа.");
-      // Reload to revert optimistic update
       loadMatrix(year, month, unitId);
     }
   };
@@ -124,7 +149,6 @@ export function MonthlyScheduleClient({
     if (!matrix) return;
     const key = `${employeeId}_${date}`;
 
-    // Optimistic update
     setMatrix((prev) => {
       if (!prev) return prev;
       const newEntries = { ...prev.entries };
@@ -141,6 +165,107 @@ export function MonthlyScheduleClient({
     if (!result.ok) {
       toast.error(result.error ?? "Нүд цэвэрлэхэд алдаа гарлаа.");
       loadMatrix(year, month, unitId);
+    }
+  };
+
+  // ── PNG export ────────────────────────────────────────────────
+  const handleExportPng = async () => {
+    if (!matrixRef.current || !filteredData) return;
+    setExporting(true);
+    try {
+      const html2canvas = (await import("html2canvas")).default;
+      const canvas = await html2canvas(matrixRef.current, { scale: 2, useCORS: true });
+      const url = canvas.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `хуваарь-${year}-${pad(month)}.png`;
+      a.click();
+    } catch {
+      toast.error("Зураг татахад алдаа гарлаа.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  // ── Excel export ──────────────────────────────────────────────
+  const handleExportExcel = async () => {
+    if (!filteredData) return;
+    setExporting(true);
+    try {
+      const ExcelJS = (await import("exceljs")).default;
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet(`${year}-${pad(month)}`);
+
+      const days = Array.from({ length: filteredData.daysInMonth }, (_, i) => i + 1);
+
+      // Header row
+      ws.addRow([
+        "Ажилтан", "Албан тушаал",
+        ...days.map((d) => String(d)),
+        "Ээлж", "Нийт цаг", "Шөнийн цаг",
+      ]);
+
+      // Style header
+      const hdr = ws.getRow(1);
+      hdr.font = { bold: true };
+      hdr.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2E8F0" } };
+
+      // Data rows
+      for (const emp of filteredData.employees) {
+        const empEntries = filteredData.entries[emp.id] ?? {};
+        const leaveSet   = new Set(filteredData.leaves[emp.id] ?? []);
+
+        let shiftCount = 0;
+        let totalHours = 0;
+        let nightHours = 0;
+
+        const dayCells = days.map((d) => {
+          const dateStr = `${year}-${pad(month)}-${pad(d)}`;
+          if (leaveSet.has(dateStr)) return "АМ";
+          const entry = empEntries[dateStr];
+          if (!entry) return "";
+          if (entry.isDayOff) return "АМ";
+          if (entry.shiftTypeId) {
+            shiftCount++;
+            totalHours += entry.workHours ?? 0;
+            nightHours += entry.nightHours;
+            return entry.shiftTypeName ?? "";
+          }
+          return "";
+        });
+
+        ws.addRow([
+          `${emp.lastName} ${emp.firstName}`,
+          emp.positionName ?? "",
+          ...dayCells,
+          shiftCount,
+          Math.round(totalHours * 10) / 10,
+          Math.round(nightHours * 10) / 10,
+        ]);
+      }
+
+      // Column widths
+      ws.getColumn(1).width = 20;
+      ws.getColumn(2).width = 18;
+      for (let i = 3; i <= 2 + filteredData.daysInMonth; i++) ws.getColumn(i).width = 5;
+      ws.getColumn(3 + filteredData.daysInMonth).width = 6;
+      ws.getColumn(4 + filteredData.daysInMonth).width = 8;
+      ws.getColumn(5 + filteredData.daysInMonth).width = 10;
+
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `хуваарь-${year}-${pad(month)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Excel татахад алдаа гарлаа.");
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -167,21 +292,63 @@ export function MonthlyScheduleClient({
             value={unitId ?? "all"}
             onValueChange={(v) => setUnitId(v === "all" ? undefined : v)}
           >
-            <SelectTrigger className="w-52">
+            <SelectTrigger className="w-48">
               <SelectValue placeholder="Бүх нэгж" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Бүх нэгж</SelectItem>
               {orgUnits.map((u) => (
-                <SelectItem key={u.id} value={u.id}>
-                  {u.name}
-                </SelectItem>
+                <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
+        {/* Position filter */}
+        {positionOptions.length > 0 && (
+          <Select
+            value={positionId ?? "all"}
+            onValueChange={(v) => setPositionId(v === "all" ? undefined : v)}
+          >
+            <SelectTrigger className="w-48">
+              <SelectValue placeholder="Бүх албан тушаал" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Бүх албан тушаал</SelectItem>
+              {positionOptions.map((p) => (
+                <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
               ))}
             </SelectContent>
           </Select>
         )}
 
         {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+
+        {/* Export buttons */}
+        {filteredData && !loading && (
+          <div className="ml-auto flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportPng}
+              disabled={exporting}
+              className="gap-1.5"
+            >
+              {exporting ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+              Зураг татах
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportExcel}
+              disabled={exporting}
+              className="gap-1.5"
+            >
+              {exporting ? <Loader2 className="size-3.5 animate-spin" /> : <FileSpreadsheet className="size-3.5" />}
+              Excel татах
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Legend */}
@@ -196,7 +363,11 @@ export function MonthlyScheduleClient({
         </span>
         <span className="flex items-center gap-1">
           <span className="size-3 rounded-sm bg-blue-100 dark:bg-blue-900/40" />
-          АМ — Амралт
+          АМ — Амралт (хуваарь)
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="size-3 rounded-sm bg-green-100 dark:bg-green-900/40" />
+          АМ — Зөвшөөрөгдсөн амралт
         </span>
       </div>
 
@@ -205,13 +376,15 @@ export function MonthlyScheduleClient({
         <div className="flex items-center justify-center py-20">
           <Loader2 className="size-6 animate-spin text-muted-foreground" />
         </div>
-      ) : matrix ? (
-        <ScheduleMatrix
-          data={matrix}
-          pending={pending}
-          onCellSelect={handleCellSelect}
-          onCellClear={handleCellClear}
-        />
+      ) : filteredData ? (
+        <div ref={matrixRef}>
+          <ScheduleMatrix
+            data={filteredData}
+            pending={pending}
+            onCellSelect={handleCellSelect}
+            onCellClear={handleCellClear}
+          />
+        </div>
       ) : null}
     </div>
   );

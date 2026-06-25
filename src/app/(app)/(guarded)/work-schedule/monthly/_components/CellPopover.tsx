@@ -14,6 +14,8 @@ interface CellPopoverProps {
   onClear: () => void;
 }
 
+const POPOVER_HEIGHT = 230; // estimated max popover height in px
+
 export function CellPopover({
   children,
   entry,
@@ -22,7 +24,8 @@ export function CellPopover({
   onSelect,
   onClear,
 }: CellPopoverProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen]           = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -35,6 +38,15 @@ export function CellPopover({
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [open]);
+
+  const handleToggle = () => {
+    if (disabled) return;
+    if (!open && ref.current) {
+      const rect = ref.current.getBoundingClientRect();
+      setOpenUpward(window.innerHeight - rect.bottom < POPOVER_HEIGHT);
+    }
+    setOpen((v) => !v);
+  };
 
   const handle = (shiftTypeId: string | null, isDayOff: boolean) => {
     onSelect(shiftTypeId, isDayOff);
@@ -51,15 +63,20 @@ export function CellPopover({
       <div
         role="button"
         tabIndex={disabled ? -1 : 0}
-        onClick={() => !disabled && setOpen((v) => !v)}
-        onKeyDown={(e) => !disabled && e.key === "Enter" && setOpen((v) => !v)}
+        onClick={handleToggle}
+        onKeyDown={(e) => e.key === "Enter" && handleToggle()}
         className="outline-none"
       >
         {children}
       </div>
 
       {open && (
-        <div className="absolute z-50 left-1/2 -translate-x-1/2 top-full mt-1 w-52 rounded-md border bg-background shadow-lg p-2">
+        <div
+          className={cn(
+            "absolute z-50 left-1/2 -translate-x-1/2 w-52 rounded-md border bg-background shadow-lg p-2",
+            openUpward ? "bottom-full mb-1" : "top-full mt-1",
+          )}
+        >
           <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">Ээлж сонгох</p>
           <div className="flex flex-col gap-0.5">
             {shiftTypes.map((st) => (

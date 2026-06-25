@@ -17,6 +17,7 @@ import { organizations, orgUnits, positions } from "@/db/schema";
 import { employeeProfiles } from "@/db/schema";
 import { users, userOrgUnits } from "@/db/schema";
 import { publicHolidays } from "@/db/schema";
+import { annualLeaveRequests } from "@/db/schema";
 
 // ── Output types ──────────────────────────────────────────────
 
@@ -24,6 +25,7 @@ export type ScheduleEmployee = {
   id: string;
   lastName: string;
   firstName: string;
+  positionId: string | null;
   positionName: string | null;
   orgUnitName: string | null;
 };
@@ -64,6 +66,7 @@ export type ScheduleMatrixData = {
   entries: Record<string, Record<string, ScheduleEntryCell>>;
   holidays: string[];        // YYYY-MM-DD
   shiftTypes: ScheduleShiftType[];
+  leaves: Record<string, string[]>; // employeeId → leave date strings (YYYY-MM-DD) in this month
 };
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -135,6 +138,7 @@ async function fetchRotatingEmployees(
       id:           employeeProfiles.id,
       lastName:     users.lastName,
       firstName:    users.firstName,
+      positionId:   positions.id,
       positionName: positions.name,
       orgUnitName:  orgUnits.name,
       orgUnitId:    userOrgUnits.orgUnitId,
@@ -171,6 +175,7 @@ async function fetchRotatingEmployees(
     id:           r.id,
     lastName:     r.lastName,
     firstName:    r.firstName,
+    positionId:   r.positionId ?? null,
     positionName: r.positionName ?? null,
     orgUnitName:  r.orgUnitName ?? null,
   }));
@@ -211,9 +216,10 @@ export async function getOrCreateScheduleMatrix(
   const firstDay    = dateKey(year, month, 1);
   const lastDay     = dateKey(year, month, daysInMonth);
 
-  const [employees, rawEntries, rawHolidays, rawShiftTypes] = await Promise.all([
-    fetchRotatingEmployees(orgId, orgUnitId),
+  const employees = await fetchRotatingEmployees(orgId, orgUnitId);
+  const employeeIds = employees.map((e) => e.id);
 
+  const [rawEntries, rawHolidays, rawShiftTypes, rawLeaves] = await Promise.all([
     db
       .select({
         id:             scheduleEntries.id,
@@ -256,7 +262,40 @@ export async function getOrCreateScheduleMatrix(
       .from(shiftTypes)
       .where(and(eq(shiftTypes.organizationId, orgId), eq(shiftTypes.isActive, true)))
       .orderBy(shiftTypes.name),
+
+    employeeIds.length > 0
+      ? db
+          .select({
+            employeeId: annualLeaveRequests.employeeId,
+            startDate:  annualLeaveRequests.startDate,
+            endDate:    annualLeaveRequests.endDate,
+          })
+          .from(annualLeaveRequests)
+          .where(
+            and(
+              eq(annualLeaveRequests.organizationId, orgId),
+              eq(annualLeaveRequests.status, "approved"),
+              inArray(annualLeaveRequests.employeeId, employeeIds),
+              lte(annualLeaveRequests.startDate, lastDay),
+              gte(annualLeaveRequests.endDate, firstDay),
+            ),
+          )
+      : Promise.resolve([]),
   ]);
+
+  // Build leaves map: employeeId → date strings in this month
+  const leaves: Record<string, string[]> = {};
+  for (const leave of rawLeaves) {
+    const start = new Date(leave.startDate + "T00:00:00");
+    const end   = new Date(leave.endDate   + "T00:00:00");
+    if (!leaves[leave.employeeId]) leaves[leave.employeeId] = [];
+    const cur = new Date(start);
+    while (cur <= end) {
+      const dk = `${cur.getFullYear()}-${zeroPad(cur.getMonth() + 1)}-${zeroPad(cur.getDate())}`;
+      if (dk >= firstDay && dk <= lastDay) leaves[leave.employeeId].push(dk);
+      cur.setDate(cur.getDate() + 1);
+    }
+  }
 
   // Build employeeId → dateStr → cell map
   const entries: Record<string, Record<string, ScheduleEntryCell>> = {};
@@ -286,6 +325,7 @@ export async function getOrCreateScheduleMatrix(
       employees,
       entries,
       holidays: rawHolidays.map((h) => h.holidayDate),
+      leaves,
       shiftTypes: rawShiftTypes.map((s) => ({
         id:         s.id,
         name:       s.name,
@@ -338,6 +378,22 @@ export async function setScheduleEntry(
       .limit(1);
     if (!st) return { ok: false, error: "Цагийн төрөл олдсонгүй." };
   }
+
+  // Guard: block assigning a shift if the employee has an approved leave on this date
+  const [activeLeave] = await db
+    .select({ id: annualLeaveRequests.id })
+    .from(annualLeaveRequests)
+    .where(
+      and(
+        eq(annualLeaveRequests.organizationId, orgId),
+        eq(annualLeaveRequests.employeeId, employeeId),
+        eq(annualLeaveRequests.status, "approved"),
+        lte(annualLeaveRequests.startDate, workDate),
+        gte(annualLeaveRequests.endDate, workDate),
+      ),
+    )
+    .limit(1);
+  if (activeLeave) return { ok: false, error: "Тухайн өдөр ажилтан зөвшөөрөгдсөн амралттай байна." };
 
   await db
     .insert(scheduleEntries)
