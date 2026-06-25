@@ -152,10 +152,17 @@ export async function getScheduleSummary(
     )
     .orderBy(users.lastName, users.firstName);
 
-  // Group by employee and aggregate
-  const empMap = new Map<string, EmployeeSummaryRow>();
+  // Group by employee and aggregate.
+  // Guard against the same (employeeId, workDate) appearing in both an org-wide
+  // and a unit schedule when no orgUnitId filter is applied.
+  const empMap  = new Map<string, EmployeeSummaryRow>();
+  const seenDay = new Set<string>(); // "employeeId|workDate"
 
   for (const r of rows) {
+    const dayKey = `${r.employeeId}|${r.workDate}`;
+    if (seenDay.has(dayKey)) continue;
+    seenDay.add(dayKey);
+
     let emp = empMap.get(r.employeeId);
     if (!emp) {
       emp = {

@@ -39,3 +39,5 @@
 - [Leave guard on_leave only](pattern-leave-guard-on-leave-only.md) — (guarded) layout redirects on_leave→/my-profile (outside group, no loop); ignores archive; layout-only, server actions not gated; MANAGEMENT_PERMS allowlist bypass
 - [Server action skips Zod validate step](pattern-server-action-no-zod-validate.md) — newer grid/UPSERT actions (monthly-schedule) take raw positional params, no .parse(); workDate unvalidated, employeeId not org-revalidated
 - [SELECT-then-INSERT null-FK UNIQUE race](pattern-selectinsert-null-unique-race.md) — findOrCreate header with nullable col in UNIQUE: PG NULL distinct = no dup protection on null case; non-null bare INSERT = unhandled 23505
+- [scheduleEntries.employeeId = employeeProfiles.id](pattern-schedule-entry-employeeid-is-profileid.md) — schedule FK is profile id not users.id; report joins profile→users; org-isolate on employeeProfiles
+- [Recharts hsl(var()) only valid for bare triplets](pattern-recharts-hsl-var-broken.md) — chart axes inline hsl(var(--token)) break if token is wrapped color not raw HSL triplet; verify globals.css token format
