@@ -1,6 +1,7 @@
 "use server";
 
 import { eq, and, or, isNull, isNotNull, gte, lte, inArray } from "drizzle-orm";
+import { calcNightHours } from "@/lib/utils/night-hours";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { requirePermission, requireSession, getSessionOrgId } from "@/lib/rbac";
@@ -33,6 +34,7 @@ export type ScheduleEntryCell = {
   shiftTypeName: string | null;
   shiftTypeColor: string | null;
   workHours: number | null;
+  nightHours: number;
   isDayOff: boolean;
   note: string | null;
 };
@@ -43,6 +45,8 @@ export type ScheduleShiftType = {
   color: string | null;
   workHours: number;
   isRotating: boolean;
+  startTime: string;
+  endTime: string;
 };
 
 export type OrgUnitOption = {
@@ -218,6 +222,8 @@ export async function getOrCreateScheduleMatrix(
         shiftTypeId:    scheduleEntries.shiftTypeId,
         shiftTypeName:  shiftTypes.name,
         shiftTypeColor: shiftTypes.color,
+        startTime:      shiftTypes.startTime,
+        endTime:        shiftTypes.endTime,
         workHours:      shiftTypes.workHours,
         isDayOff:       scheduleEntries.isDayOff,
         note:           scheduleEntries.note,
@@ -239,11 +245,13 @@ export async function getOrCreateScheduleMatrix(
 
     db
       .select({
-        id:        shiftTypes.id,
-        name:      shiftTypes.name,
-        color:     shiftTypes.color,
-        workHours: shiftTypes.workHours,
+        id:         shiftTypes.id,
+        name:       shiftTypes.name,
+        color:      shiftTypes.color,
+        workHours:  shiftTypes.workHours,
         isRotating: shiftTypes.isRotating,
+        startTime:  shiftTypes.startTime,
+        endTime:    shiftTypes.endTime,
       })
       .from(shiftTypes)
       .where(and(eq(shiftTypes.organizationId, orgId), eq(shiftTypes.isActive, true)))
@@ -260,6 +268,9 @@ export async function getOrCreateScheduleMatrix(
       shiftTypeName:  e.shiftTypeName ?? null,
       shiftTypeColor: e.shiftTypeColor ?? null,
       workHours:      e.workHours ?? null,
+      nightHours:     (!e.isDayOff && e.startTime && e.endTime)
+        ? calcNightHours(e.startTime, e.endTime)
+        : 0,
       isDayOff:       e.isDayOff,
       note:           e.note ?? null,
     };
@@ -276,11 +287,13 @@ export async function getOrCreateScheduleMatrix(
       entries,
       holidays: rawHolidays.map((h) => h.holidayDate),
       shiftTypes: rawShiftTypes.map((s) => ({
-        id:        s.id,
-        name:      s.name,
-        color:     s.color ?? null,
-        workHours: s.workHours ?? 0,
+        id:         s.id,
+        name:       s.name,
+        color:      s.color ?? null,
+        workHours:  s.workHours ?? 0,
         isRotating: s.isRotating,
+        startTime:  s.startTime,
+        endTime:    s.endTime,
       })),
     },
   };

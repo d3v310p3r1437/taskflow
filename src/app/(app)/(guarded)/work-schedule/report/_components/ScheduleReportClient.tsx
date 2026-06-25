@@ -27,12 +27,14 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
+  LabelList,
 } from "recharts";
 import {
   getScheduleSummary,
   type ScheduleSummaryData,
 } from "@/server/actions/schedule-report";
 import { type OrgUnitOption } from "@/server/actions/monthly-schedule";
+import { formatShortName } from "@/lib/utils/format-short-name";
 
 const MONTH_LABELS = [
   "", "1-р сар", "2-р сар", "3-р сар", "4-р сар",
@@ -47,10 +49,10 @@ interface Props {
 }
 
 export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Props) {
-  const [year, setYear]     = useState(initialYear);
-  const [month, setMonth]   = useState(initialMonth);
-  const [unitId, setUnitId] = useState<string | undefined>(undefined);
-  const [data, setData]     = useState<ScheduleSummaryData | null>(null);
+  const [year, setYear]       = useState(initialYear);
+  const [month, setMonth]     = useState(initialMonth);
+  const [unitId, setUnitId]   = useState<string | undefined>(undefined);
+  const [data, setData]       = useState<ScheduleSummaryData | null>(null);
   const [loading, setLoading] = useState(false);
 
   const loadToken = useRef(0);
@@ -80,16 +82,17 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
     else setMonth((m) => m + 1);
   }
 
-  // Chart data — top 25 by total hours
+  // Stacked bar: bottom = day hours, top = night hours, sum = totalHours
   const chartData = data
     ? [...data.rows]
         .sort((a, b) => b.totalHours - a.totalHours)
         .slice(0, 25)
         .map((r) => ({
-          name: r.lastName,
-          fullName: `${r.lastName} ${r.firstName}`,
-          "Нийт цаг": r.totalHours,
-          "Шөнийн цаг": r.nightHours,
+          name:        formatShortName(r.lastName, r.firstName),
+          fullName:    `${r.lastName} ${r.firstName}`,
+          totalHours:  r.totalHours,
+          "Өдрийн цаг": Math.round((r.totalHours - r.nightHours) * 100) / 100,
+          "Шөнийн цаг":  r.nightHours,
         }))
     : [];
 
@@ -195,7 +198,6 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
                       <Moon className="h-3.5 w-3.5" />Шөнийн цаг
                     </span>
                   </th>
-                  <th className="px-4 py-3 text-center font-medium text-muted-foreground">Амралт</th>
                 </tr>
               </thead>
               <tbody>
@@ -206,7 +208,7 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
                   >
                     <td className="px-4 py-2.5 text-muted-foreground">{idx + 1}</td>
                     <td className="px-4 py-2.5 font-medium">
-                      {row.lastName} {row.firstName}
+                      {formatShortName(row.lastName, row.firstName)}
                     </td>
                     <td className="px-4 py-2.5 text-muted-foreground">
                       {row.orgUnitName ?? "—"}
@@ -224,9 +226,6 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
                         <span className="text-muted-foreground">0</span>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 text-center text-muted-foreground">
-                      {row.dayOffCount > 0 ? row.dayOffCount : "—"}
-                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -235,18 +234,18 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
         </div>
       ) : null}
 
-      {/* Bar chart */}
+      {/* Stacked bar chart: day hours (bottom) + night hours (top) = total */}
       {data && chartData.length > 0 && (
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
           <h3 className="mb-1 text-sm font-semibold text-foreground">
             Ажилтнаар цагийн задаргаа
           </h3>
           <p className="mb-4 text-xs text-muted-foreground">
-            Нийт цаг (нил) ба шөнийн цаг (шаргал) харьцуулалт
+            Нийт цагийн доторх шөнийн цаг (шаргал) харагдана
             {data.rows.length > 25 && ` — нийт ${data.rows.length} ажилтнаас ТОП 25`}
           </p>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 40 }}>
+          <ResponsiveContainer width="100%" height={280}>
+            <BarChart data={chartData} margin={{ top: 16, right: 8, left: 0, bottom: 44 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
               <XAxis
                 dataKey="name"
@@ -266,9 +265,13 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
               />
               <Tooltip
                 formatter={(value, name) => [`${value} цаг`, name]}
-                labelFormatter={(label, payload) =>
-                  payload?.[0]?.payload?.fullName ?? label
-                }
+                labelFormatter={(label, payload) => {
+                  const fullName   = payload?.[0]?.payload?.fullName ?? label;
+                  const totalHours = payload?.[0]?.payload?.totalHours;
+                  return totalHours != null
+                    ? `${fullName} (нийт ${totalHours}ц)`
+                    : fullName;
+                }}
                 contentStyle={{
                   backgroundColor: "hsl(var(--card))",
                   borderColor: "hsl(var(--border))",
@@ -277,8 +280,16 @@ export function ScheduleReportClient({ orgUnits, initialYear, initialMonth }: Pr
                 }}
               />
               <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
-              <Bar dataKey="Нийт цаг"    fill="#6366f1" radius={[3, 3, 0, 0]} maxBarSize={32} />
-              <Bar dataKey="Шөнийн цаг"  fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={32} />
+              {/* Stacked: day hours at bottom, night hours on top */}
+              <Bar dataKey="Өдрийн цаг" stackId="a" fill="#6366f1" maxBarSize={36} />
+              <Bar dataKey="Шөнийн цаг" stackId="a" fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={36}>
+                <LabelList
+                  dataKey="totalHours"
+                  position="top"
+                  style={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }}
+                  formatter={(v: unknown) => `${v}ц`}
+                />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>

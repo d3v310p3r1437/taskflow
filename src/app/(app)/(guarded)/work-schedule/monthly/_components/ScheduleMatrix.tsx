@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { CellPopover } from "./CellPopover";
+import { formatShortName } from "@/lib/utils/format-short-name";
 import type {
   ScheduleMatrixData,
   ScheduleEntryCell,
@@ -46,8 +47,9 @@ function CellBadge({ entry }: { entry: ScheduleEntryCell | undefined }) {
     );
   }
   if (entry.shiftTypeId) {
-    const bg    = entry.shiftTypeColor ?? "#6b7280";
-    const abbr  = entry.shiftTypeName?.slice(0, 3) ?? "?";
+    const bg   = entry.shiftTypeColor ?? "#6b7280";
+    // Strip "/" and trim before abbreviating so "24/7" → "24", not "24/"
+    const abbr = (entry.shiftTypeName ?? "?").replace(/\//g, "").trim().slice(0, 3) || "?";
     return (
       <span
         className="rounded px-1 py-0.5 text-[10px] font-semibold text-white"
@@ -64,19 +66,23 @@ function CellBadge({ entry }: { entry: ScheduleEntryCell | undefined }) {
 function rowSummary(
   employeeId: string,
   entries: Record<string, Record<string, ScheduleEntryCell>>,
-  shiftTypes: ScheduleMatrixData["shiftTypes"],
 ) {
   const emp = entries[employeeId] ?? {};
   let shiftCount = 0;
   let totalHours = 0;
+  let nightHours = 0;
   for (const cell of Object.values(emp)) {
     if (cell.shiftTypeId && !cell.isDayOff) {
       shiftCount++;
-      const st = shiftTypes.find((s) => s.id === cell.shiftTypeId);
-      totalHours += st?.workHours ?? 0;
+      totalHours += cell.workHours ?? 0;
+      nightHours += cell.nightHours;
     }
   }
-  return { shiftCount, totalHours: Math.round(totalHours * 10) / 10 };
+  return {
+    shiftCount,
+    totalHours: Math.round(totalHours * 10) / 10,
+    nightHours: Math.round(nightHours * 10) / 10,
+  };
 }
 
 export function ScheduleMatrix({
@@ -85,7 +91,7 @@ export function ScheduleMatrix({
   onCellSelect,
   onCellClear,
 }: ScheduleMatrixProps) {
-  const days      = buildDays(data.year, data.month, data.daysInMonth);
+  const days       = buildDays(data.year, data.month, data.daysInMonth);
   const holidaySet = new Set(data.holidays);
 
   if (data.employees.length === 0) {
@@ -151,7 +157,7 @@ export function ScheduleMatrix({
         {/* Rows */}
         <tbody>
           {data.employees.map((emp, rowIdx) => {
-            const { shiftCount, totalHours } = rowSummary(emp.id, data.entries, data.shiftTypes);
+            const { shiftCount, totalHours, nightHours } = rowSummary(emp.id, data.entries);
             return (
               <tr
                 key={emp.id}
@@ -165,7 +171,7 @@ export function ScheduleMatrix({
                   )}
                 >
                   <div className="font-medium leading-tight">
-                    {emp.lastName} {emp.firstName}
+                    {formatShortName(emp.lastName, emp.firstName)}
                   </div>
                   {emp.positionName && (
                     <div className="text-[10px] text-muted-foreground leading-tight truncate max-w-40">
@@ -176,9 +182,9 @@ export function ScheduleMatrix({
 
                 {/* Day cells */}
                 {days.map(({ day, dateStr, isWeekend }) => {
-                  const isHoliday  = holidaySet.has(dateStr);
-                  const entry      = data.entries[emp.id]?.[dateStr];
-                  const isPending  = pending.has(`${emp.id}_${dateStr}`);
+                  const isHoliday = holidaySet.has(dateStr);
+                  const entry     = data.entries[emp.id]?.[dateStr];
+                  const isPending = pending.has(`${emp.id}_${dateStr}`);
 
                   return (
                     <td
@@ -216,10 +222,17 @@ export function ScheduleMatrix({
                   );
                 })}
 
-                {/* Row summary */}
-                <td className="sticky right-0 z-10 border-l px-2 py-1.5 text-center bg-muted/30 text-xs">
+                {/* Row summary: shift count + total hours · night hours */}
+                <td className="sticky right-0 z-10 border-l px-2 py-1.5 text-center bg-muted/30 text-xs whitespace-nowrap">
                   <div className="font-semibold">{shiftCount}ш</div>
-                  <div className="text-muted-foreground">{totalHours}ц</div>
+                  <div className="text-muted-foreground">
+                    {totalHours}ц
+                    {nightHours > 0 && (
+                      <span className="text-amber-600 dark:text-amber-400">
+                        {" · шөнө "}{nightHours}ц
+                      </span>
+                    )}
+                  </div>
                 </td>
               </tr>
             );

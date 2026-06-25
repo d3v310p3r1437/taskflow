@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { calcNightHours } from "@/lib/utils/night-hours";
 import {
   getOrCreateScheduleMatrix,
   setScheduleEntry,
@@ -98,6 +99,9 @@ export function MonthlyScheduleClient({
         shiftTypeName:  st?.name ?? null,
         shiftTypeColor: st?.color ?? null,
         workHours:      st?.workHours ?? null,
+        nightHours:     (!isDayOff && st?.startTime && st?.endTime)
+          ? calcNightHours(st.startTime, st.endTime)
+          : 0,
         isDayOff,
         note:           empEntries[date]?.note ?? null,
       };

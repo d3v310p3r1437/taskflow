@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Moon, X } from "lucide-react";
+import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ScheduleEntryCell, ScheduleShiftType } from "@/server/actions/monthly-schedule";
 
@@ -81,20 +81,6 @@ export function CellPopover({
               </button>
             ))}
           </div>
-
-          <hr className="my-1.5 border-border" />
-
-          <button
-            type="button"
-            onClick={() => handle(null, true)}
-            className={cn(
-              "flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm transition-colors hover:bg-accent",
-              entry?.isDayOff && "bg-accent font-medium",
-            )}
-          >
-            <Moon className="size-3 text-blue-500" />
-            <span>Амралт</span>
-          </button>
 
           {entry && (
             <>
