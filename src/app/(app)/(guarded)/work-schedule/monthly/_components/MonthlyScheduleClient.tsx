@@ -69,8 +69,9 @@ export function MonthlyScheduleClient({
   const [pending, setPending]     = useState<Set<string>>(new Set());
   const [exporting, setExporting] = useState(false);
 
-  const matrixRef  = useRef<HTMLDivElement>(null);
-  const loadToken  = useRef(0);
+  const matrixRef        = useRef<HTMLDivElement>(null);
+  const loadToken        = useRef(0);
+  const cyclingEmployees = useRef(new Set<string>());
 
   const loadMatrix = useCallback(
     async (y: number, m: number, uid: string | undefined) => {
@@ -159,7 +160,8 @@ export function MonthlyScheduleClient({
     }
 
     // Auto-cycle fill: first 24h shift in the month → fill D+4, D+8, ... (skip occupied/leave)
-    if (isFirst24h && selectedSt) {
+    if (isFirst24h && selectedSt && !cyclingEmployees.current.has(employeeId)) {
+      cyclingEmployees.current.add(employeeId);
       const cycleDates = computeCycleDates(date, year, month);
       const empLeaves = matrix.leaves[employeeId] ?? [];
       const toFill = cycleDates.filter((d) =>
@@ -194,17 +196,20 @@ export function MonthlyScheduleClient({
 
         const bulkKeys = toFill.map((d) => `${employeeId}_${d}`);
         setPending((p) => { const s = new Set(p); bulkKeys.forEach((k) => s.add(k)); return s; });
-        const bulkResult = await bulkSetEntries(
-          matrix.scheduleId,
-          toFill.map((d) => ({ employeeId, workDate: d, shiftTypeId: selectedSt.id, isDayOff: false })),
-        );
-        setPending((p) => { const s = new Set(p); bulkKeys.forEach((k) => s.delete(k)); return s; });
-
-        if (!bulkResult.ok) {
-          toast.error(bulkResult.error ?? "Автомат бөглөхөд алдаа гарлаа.");
-          loadMatrix(year, month, unitId);
-        } else {
-          toast.success(`Автомат бөглөгдлөө (+${toFill.length} ээлж)`);
+        try {
+          const bulkResult = await bulkSetEntries(
+            matrix.scheduleId,
+            toFill.map((d) => ({ employeeId, workDate: d, shiftTypeId: selectedSt.id, isDayOff: false })),
+          );
+          if (!bulkResult.ok) {
+            toast.error(bulkResult.error ?? "Автомат бөглөхөд алдаа гарлаа.");
+            loadMatrix(year, month, unitId);
+          } else {
+            toast.success(`Автомат бөглөгдлөө (+${toFill.length} ээлж)`);
+          }
+        } finally {
+          setPending((p) => { const s = new Set(p); bulkKeys.forEach((k) => s.delete(k)); return s; });
+          cyclingEmployees.current.delete(employeeId);
         }
       }
     }

@@ -645,15 +645,7 @@ export async function bulkSetEntries(
           isDayOff: e.isDayOff,
           note: e.note ?? null,
         })
-        .onConflictDoUpdate({
-          target: [scheduleEntries.scheduleId, scheduleEntries.employeeId, scheduleEntries.workDate],
-          set: {
-            shiftTypeId: e.shiftTypeId ?? null,
-            isDayOff: e.isDayOff,
-            note: e.note ?? null,
-            updatedAt: new Date(),
-          },
-        });
+        .onConflictDoNothing();
     }
   });
 
