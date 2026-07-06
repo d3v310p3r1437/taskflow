@@ -44,3 +44,4 @@
 - [Client export formula-injection](pattern-client-export-no-sanitize.md) — exceljs/CSV client export writes user names+shift names into cells with no `=+-@` formula-injection guard; html2canvas safe
 - [Leave-overlap date string compare](pattern-leave-overlap-date-string-compare.md) — schedule↔leave overlap via lte/gte on PG date strings; correct only because zero-padded ISO; earlyTerminated endDate already shortened
 - [Rotating-position filter ignores employee override](pattern-rotating-filter-ignores-override.md) — getRotatingPositions checks only position-default isRotating, not employeeShiftSettings override; diverges from matrix; filter incomplete
+- [Bulk optimistic fill skips pending set](pattern-bulk-optimistic-no-pending.md) — schedule auto-cycle fill does optimistic setMatrix+bulkSetEntries but never adds pending keys; filled cells show no spinner, clickable mid-save

@@ -16,10 +16,25 @@ import {
   getOrCreateScheduleMatrix,
   setScheduleEntry,
   clearScheduleEntry,
+  bulkSetEntries,
   type ScheduleMatrixData,
   type OrgUnitOption,
   type PositionOption,
 } from "@/server/actions/monthly-schedule";
+
+/** Returns dates D+4, D+8, ... up to end of month (same year+month as startDate). */
+function computeCycleDates(startDate: string, year: number, month: number): string[] {
+  const lastDay = new Date(year, month, 0).getDate();
+  const startDay = parseInt(startDate.slice(8, 10), 10);
+  const mm = String(month).padStart(2, "0");
+  const dates: string[] = [];
+  let d = startDay + 4;
+  while (d <= lastDay) {
+    dates.push(`${year}-${mm}-${String(d).padStart(2, "0")}`);
+    d += 4;
+  }
+  return dates;
+}
 import { ScheduleMatrix } from "./ScheduleMatrix";
 
 const MONTH_LABELS = [
@@ -103,6 +118,15 @@ export function MonthlyScheduleClient({
     if (!matrix) return;
     const key = `${employeeId}_${date}`;
 
+    // Capture state before optimistic update to determine auto-cycle eligibility
+    const selectedSt = shiftTypeId ? matrix.shiftTypes.find((s) => s.id === shiftTypeId) : null;
+    const is24h = !isDayOff && (selectedSt?.workHours ?? 0) === 24;
+    const empExistingEntries = matrix.entries[employeeId] ?? {};
+    const isFirst24h = is24h && !Object.values(empExistingEntries).some(
+      (entry) => entry.shiftTypeId && (matrix.shiftTypes.find((s) => s.id === entry.shiftTypeId)?.workHours ?? 0) === 24,
+    );
+
+    // Single-cell optimistic update
     setMatrix((prev) => {
       if (!prev) return prev;
       const newEntries = { ...prev.entries };
@@ -131,6 +155,58 @@ export function MonthlyScheduleClient({
     if (!result.ok) {
       toast.error(result.error ?? "Ээлж хадгалахад алдаа гарлаа.");
       loadMatrix(year, month, unitId);
+      return;
+    }
+
+    // Auto-cycle fill: first 24h shift in the month → fill D+4, D+8, ... (skip occupied/leave)
+    if (isFirst24h && selectedSt) {
+      const cycleDates = computeCycleDates(date, year, month);
+      const empLeaves = matrix.leaves[employeeId] ?? [];
+      const toFill = cycleDates.filter((d) =>
+        !empExistingEntries[d] &&
+        !empLeaves.some((span) => d >= span.startDate && d <= span.endDate),
+      );
+
+      if (toFill.length > 0) {
+        // Optimistic update for all cycle dates
+        const nightH = (selectedSt.startTime && selectedSt.endTime)
+          ? calcNightHours(selectedSt.startTime, selectedSt.endTime)
+          : 0;
+        setMatrix((prev) => {
+          if (!prev) return prev;
+          const newEntries = { ...prev.entries };
+          const empEntries = { ...(newEntries[employeeId] ?? {}) };
+          for (const fillDate of toFill) {
+            empEntries[fillDate] = {
+              entryId:        "",
+              shiftTypeId:    selectedSt.id,
+              shiftTypeName:  selectedSt.name,
+              shiftTypeColor: selectedSt.color,
+              workHours:      selectedSt.workHours,
+              nightHours:     nightH,
+              isDayOff:       false,
+              note:           null,
+            };
+          }
+          newEntries[employeeId] = empEntries;
+          return { ...prev, entries: newEntries };
+        });
+
+        const bulkKeys = toFill.map((d) => `${employeeId}_${d}`);
+        setPending((p) => { const s = new Set(p); bulkKeys.forEach((k) => s.add(k)); return s; });
+        const bulkResult = await bulkSetEntries(
+          matrix.scheduleId,
+          toFill.map((d) => ({ employeeId, workDate: d, shiftTypeId: selectedSt.id, isDayOff: false })),
+        );
+        setPending((p) => { const s = new Set(p); bulkKeys.forEach((k) => s.delete(k)); return s; });
+
+        if (!bulkResult.ok) {
+          toast.error(bulkResult.error ?? "Автомат бөглөхөд алдаа гарлаа.");
+          loadMatrix(year, month, unitId);
+        } else {
+          toast.success(`Автомат бөглөгдлөө (+${toFill.length} ээлж)`);
+        }
+      }
     }
   };
 
