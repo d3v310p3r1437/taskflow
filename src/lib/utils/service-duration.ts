@@ -116,6 +116,7 @@ export function calcServiceDuration(
   }
 
   const allIntervals:    Interval[] = [];
+  const orgIntervals:    Interval[] = [];
   const publicIntervals: Interval[] = [];
   const otherIntervals:  Interval[] = [];
 
@@ -123,37 +124,28 @@ export function calcServiceDuration(
     const iv = toInterval(row.startDate, row.endDate, row.isCurrent);
     if (!iv) continue;
     allIntervals.push(iv);
-    const isGovt = row.positionCategory && GOVERNMENT_CATEGORIES.has(row.positionCategory);
-    if (isGovt) {
-      publicIntervals.push(iv);
+    if (row.isInternal) {
+      orgIntervals.push(iv);
     } else {
-      otherIntervals.push(iv);
+      const isGovt = row.positionCategory && GOVERNMENT_CATEGORIES.has(row.positionCategory);
+      if (isGovt) {
+        publicIntervals.push(iv);
+      } else {
+        otherIntervals.push(iv);
+      }
     }
   }
 
   for (const apt of appointments) {
     const iv = toInterval(apt.appointedDate, apt.endDate, apt.isCurrent);
-    if (iv) allIntervals.push(iv);
-  }
-
-  // Байгуулагад: одоогийн үндсэн томилгооны appointedDate → өнөөдөр.
-  // undsen subtype-ыг тэргүүлж, үгүй бол хамгийн эрт огноотойг ашиглана.
-  const currentApts = appointments.filter(a => a.isCurrent);
-  currentApts.sort((a, b) => {
-    const aUndsen = a.appointmentSubtype === "undsen" ? 0 : 1;
-    const bUndsen = b.appointmentSubtype === "undsen" ? 0 : 1;
-    if (aUndsen !== bUndsen) return aUndsen - bUndsen;
-    return (a.appointedDate ?? "").localeCompare(b.appointedDate ?? "");
-  });
-  const primaryApt = currentApts[0];
-
-  let orgServiceMonths = 0;
-  if (primaryApt?.appointedDate) {
-    const start = parseDate(primaryApt.appointedDate);
-    if (start) orgServiceMonths = monthsBetween(start, today);
+    if (iv) {
+      allIntervals.push(iv);
+      orgIntervals.push(iv);
+    }
   }
 
   const totalServiceMonths  = sumMonths(allIntervals);
+  const orgServiceMonths    = sumMonths(orgIntervals);
   const publicServiceMonths = sumMonths(publicIntervals);
   const otherServiceMonths  = sumMonths(otherIntervals);
 
