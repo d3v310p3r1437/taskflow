@@ -3,7 +3,9 @@
  * Давхардсан интервалуудыг merge хийж нэг л удаа тоолно.
  */
 export type RawInterval = { start: Date; end: Date };
-import { GOVERNMENT_CATEGORIES } from "@/db/schema/employee-employment";
+
+// Kept in sync with GOVERNMENT_CATEGORIES in db/schema/employee-employment.ts
+const GOVERNMENT_CATEGORIES = new Set(["tut", "tz", "tt", "tu"]);
 
 type Interval = { start: Date; end: Date };
 
