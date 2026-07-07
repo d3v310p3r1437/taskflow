@@ -10,16 +10,18 @@ import {
   MEETING_ASSIGNMENT_TARGET_STATUS_LABELS,
   type MeetingAssignmentTargetStatus,
 } from "@/db/schema/meetings";
+import { StatusBadge } from "@/components/shared";
+import type { StatusVariant } from "@/components/shared";
 import { formatDateTime } from "@/lib/utils/format";
 import { FulfillmentDialog } from "./FulfillmentDialog";
 import { DelegateDialog } from "./DelegateDialog";
 import { EvaluateDialog } from "./EvaluateDialog";
 
-const STATUS_CLASSES: Record<MeetingAssignmentTargetStatus, string> = {
-  assigned:  "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400",
-  submitted: "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400",
-  approved:  "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400",
-  evaluated: "bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400",
+const STATUS_VARIANT: Record<MeetingAssignmentTargetStatus, StatusVariant> = {
+  assigned:  "blue",
+  submitted: "warning",
+  approved:  "success",
+  evaluated: "purple",
 };
 
 interface Props {
@@ -36,7 +38,6 @@ export function TargetRow({ target, currentUserId, canEvaluate }: Props) {
   const isDelegated = target.delegatedToUserId === currentUserId;
   const status      = target.status as MeetingAssignmentTargetStatus;
   const statusLabel = MEETING_ASSIGNMENT_TARGET_STATUS_LABELS[status] ?? status;
-  const statusClass = STATUS_CLASSES[status] ?? "bg-muted text-muted-foreground";
 
   const assigneeName = `${target.assigneeLastName} ${target.assigneeFirstName}`;
   const delegateName = target.delegatedToFirstName
@@ -78,9 +79,7 @@ export function TargetRow({ target, currentUserId, canEvaluate }: Props) {
             <span className="text-[10px] text-muted-foreground/60">(тушаалаар)</span>
           )}
         </div>
-        <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${statusClass}`}>
-          {statusLabel}
-        </span>
+        <StatusBadge variant={STATUS_VARIANT[status] ?? "neutral"} label={statusLabel} />
       </div>
 
       {/* Delegated info */}
@@ -172,7 +171,7 @@ export function TargetRow({ target, currentUserId, canEvaluate }: Props) {
             <button
               onClick={handleSubmit}
               disabled={isPending}
-              className="inline-flex items-center gap-1.5 rounded-md border border-green-300 bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700 hover:bg-green-100 transition-colors disabled:opacity-50 dark:border-green-700 dark:bg-green-950/30 dark:text-green-400 dark:hover:bg-green-950/50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-green-300 bg-green-100 px-3 py-1.5 text-xs font-medium text-green-800 hover:bg-green-200 transition-colors disabled:opacity-50 dark:border-green-700 dark:bg-green-950/30 dark:text-green-400 dark:hover:bg-green-950/50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               {isPending ? "Илгээж байна..." : "Зөвшөөрөх"}

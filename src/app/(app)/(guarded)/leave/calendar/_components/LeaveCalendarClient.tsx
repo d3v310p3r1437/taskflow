@@ -332,7 +332,7 @@ export function LeaveCalendarClient({
           </span>
           {hasOverlap && (
             <span
-              className="flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+              className="flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
               title={unitId ? "Сонгосон нэгжид нэг өдөр 2+ ажилтан амралттай" : "Нэг өдөр 2+ ажилтан амралттай (нэгжийн шүүлтүүрийг ашиглана уу)"}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />

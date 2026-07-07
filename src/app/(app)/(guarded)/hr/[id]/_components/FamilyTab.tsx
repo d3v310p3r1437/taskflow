@@ -65,11 +65,7 @@ function PendingBadge() {
 
 function RelBadge({ type }: { type: string }) {
   const label = FAMILY_RELATION_LABELS[type as keyof typeof FAMILY_RELATION_LABELS] ?? type;
-  return (
-    <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-      {label}
-    </span>
-  );
+  return <StatusBadge variant="neutral" label={label} />;
 }
 
 // ── Gender badge ──────────────────────────────────────────────
@@ -77,13 +73,10 @@ function RelBadge({ type }: { type: string }) {
 function GenderBadge({ gender }: { gender: string | null | undefined }) {
   if (!gender) return null;
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-      gender === "male"
-        ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
-        : "bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400"
-    }`}>
-      {gender === "male" ? "Эрэгтэй" : "Эмэгтэй"}
-    </span>
+    <StatusBadge
+      variant={gender === "male" ? "blue" : "pink"}
+      label={gender === "male" ? "Эрэгтэй" : "Эмэгтэй"}
+    />
   );
 }
 
@@ -116,7 +109,7 @@ function FamilySection({
         <div className="flex items-center gap-2 font-medium text-foreground">
           {icon}
           {title}
-          <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+          <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
             {items.length}
           </span>
           {hasPendingAdd && <PendingBadge />}
@@ -328,7 +321,7 @@ function ChildrenSection({
         <div className="flex items-center gap-2 font-medium text-foreground">
           <Baby className="h-4 w-4 text-primary" />
           Хүүхэд
-          <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+          <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
             {items.length}
           </span>
           {hasPendingAdd && <PendingBadge />}

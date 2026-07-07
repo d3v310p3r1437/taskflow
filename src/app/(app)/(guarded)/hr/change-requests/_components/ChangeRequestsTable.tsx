@@ -150,7 +150,7 @@ function EntityDiff({
         {filledKeys.map(key => (
           <div key={key} className="text-sm">
             <p className="text-xs text-muted-foreground mb-0.5">{labels[key]}</p>
-            <span className="rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-700 dark:bg-green-900/40 dark:text-green-400 font-medium">
+            <span className="rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800 dark:bg-green-900/40 dark:text-green-400 font-medium">
               {fmtVal(key, payload[key])}
             </span>
           </div>
@@ -180,7 +180,7 @@ function EntityDiff({
               {fmtVal(key, oldPayload[key])}
             </span>
             <span className="text-muted-foreground text-xs">→</span>
-            <span className="rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-700 dark:bg-green-900/40 dark:text-green-400 font-medium">
+            <span className="rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800 dark:bg-green-900/40 dark:text-green-400 font-medium">
               {fmtVal(key, payload[key])}
             </span>
           </div>

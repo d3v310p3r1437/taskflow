@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Pencil, Pin, Users, Calendar, ClipboardList } from "lucide-react";
-import { PageHeader } from "@/components/shared";
+import { PageHeader, StatusBadge } from "@/components/shared";
+import type { StatusVariant } from "@/components/shared";
 import { requirePermission } from "@/lib/rbac";
 import { guard } from "@/lib/rbac";
 import { listManagedAnnouncements } from "@/server/actions/announcements";
@@ -10,12 +11,11 @@ import {
   type AnnouncementPriority,
   type AnnouncementAudience,
 } from "@/db/schema/announcements";
-import { cn } from "@/lib/utils";
 
-const PRIORITY_STYLES: Record<AnnouncementPriority, string> = {
-  normal:    "bg-muted text-muted-foreground",
-  important: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-  urgent:    "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+const PRIORITY_VARIANT: Record<AnnouncementPriority, StatusVariant> = {
+  normal:    "neutral",
+  important: "warning",
+  urgent:    "danger",
 };
 
 export default async function ManageAnnouncementsPage() {
@@ -77,18 +77,12 @@ export default async function ManageAnnouncementsPage() {
                         <div className="min-w-0">
                           <p className="font-medium text-foreground truncate max-w-xs">{row.title}</p>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={cn(
-                                "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                                PRIORITY_STYLES[priorityKey],
-                              )}
-                            >
-                              {ANNOUNCEMENT_PRIORITY_LABELS[priorityKey]}
-                            </span>
+                            <StatusBadge
+                              variant={PRIORITY_VARIANT[priorityKey]}
+                              label={ANNOUNCEMENT_PRIORITY_LABELS[priorityKey]}
+                            />
                             {isExpired && (
-                              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-                                Дууссан
-                              </span>
+                              <StatusBadge variant="neutral" label="Дууссан" />
                             )}
                             {/* Audience — shown inline on small screens */}
                             <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground sm:hidden">

@@ -14,7 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { ConfirmDialog } from "@/components/shared";
+import { ConfirmDialog, StatusBadge } from "@/components/shared";
+import type { StatusVariant } from "@/components/shared";
 import { upsertLegalRecord, deleteLegalRecord } from "@/server/actions/employee-extra";
 import {
   LEGAL_RECORD_TYPES, LEGAL_RECORD_TYPE_LABELS,
@@ -36,10 +37,10 @@ type LegalForm = {
 };
 const EMPTY: LegalForm = { recordType: "eruugiin", description: "", recordDate: "", resolution: "" };
 
-const TYPE_COLORS: Record<string, string> = {
-  eruugiin:  "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300",
-  sahilgiin: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
-  yos_zuiin: "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300",
+const TYPE_VARIANT: Record<string, StatusVariant> = {
+  eruugiin:  "danger",
+  sahilgiin: "warning",
+  yos_zuiin: "orange",
 };
 
 export function LegalTab({ profileId, canWrite, legalRecords }: Props) {
@@ -91,7 +92,7 @@ export function LegalTab({ profileId, canWrite, legalRecords }: Props) {
           <div className="flex items-center gap-2 font-medium text-foreground">
             <AlertTriangle className="h-4 w-4 text-destructive" />
             Хууль зүйн бүртгэл
-            <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+            <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
               {legalRecords.length}
             </span>
           </div>
@@ -111,9 +112,10 @@ export function LegalTab({ profileId, canWrite, legalRecords }: Props) {
               <li key={r.id} className="flex items-start justify-between gap-4 px-5 py-3.5">
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${TYPE_COLORS[r.recordType] ?? ""}`}>
-                      {LEGAL_RECORD_TYPE_LABELS[r.recordType as keyof typeof LEGAL_RECORD_TYPE_LABELS] ?? r.recordType}
-                    </span>
+                    <StatusBadge
+                      variant={TYPE_VARIANT[r.recordType] ?? "neutral"}
+                      label={LEGAL_RECORD_TYPE_LABELS[r.recordType as keyof typeof LEGAL_RECORD_TYPE_LABELS] ?? r.recordType}
+                    />
                     {r.recordDate && (
                       <span className="text-xs text-muted-foreground">{r.recordDate}</span>
                     )}

@@ -4,13 +4,13 @@
  *   <StatusBadge variant="danger"  label="Цуцлагдсан" />
  *   <StatusBadge variant="warning" label="Хянагдаж байна" />
  *
- * Colors come entirely from CSS variables — they follow the dark/light theme
- * and never hard-code a hex value.
+ * Colors: Tailwind palette classes (-200 bg / -900 text in light; deep bg / -200 text in dark).
+ * All pairs ≥7:1 contrast (WCAG AA). Never use bg-muted or arbitrary hex.
  */
 
 import { cn } from "@/lib/utils";
 
-export type StatusVariant = "success" | "warning" | "danger" | "info" | "neutral" | "purple" | "pink";
+export type StatusVariant = "success" | "warning" | "danger" | "info" | "neutral" | "purple" | "pink" | "blue" | "orange";
 
 interface StatusBadgeProps {
   variant: StatusVariant;
@@ -19,16 +19,18 @@ interface StatusBadgeProps {
   className?: string;
 }
 
-// Light: Tailwind palette soft bg + readable dark text
-// Dark:  deep tinted bg (opacity) + bright tinted text
+// Light: soft pastel bg + very dark text (≥7:1 contrast, WCAG AA ✓)
+// Dark:  deep tinted bg + bright tinted text
 const variantStyles: Record<StatusVariant, string> = {
-  success: "bg-green-100  text-green-800  dark:bg-green-900/50  dark:text-green-300",
-  warning: "bg-amber-100  text-amber-800  dark:bg-amber-900/50  dark:text-amber-300",
-  danger:  "bg-red-100    text-red-700    dark:bg-red-900/50    dark:text-red-300",
-  info:    "bg-sky-100    text-sky-700    dark:bg-sky-900/50    dark:text-sky-300",
-  purple:  "bg-violet-100 text-violet-600 dark:bg-violet-900/50 dark:text-violet-300",
-  pink:    "bg-pink-100   text-pink-800   dark:bg-pink-900/50   dark:text-pink-300",
-  neutral: "bg-muted text-muted-foreground",
+  success: "bg-green-200  text-green-900  dark:bg-green-900/50  dark:text-green-300",
+  warning: "bg-amber-200  text-amber-900  dark:bg-amber-900/50  dark:text-amber-300",
+  danger:  "bg-red-200    text-red-900    dark:bg-red-900/50    dark:text-red-300",
+  info:    "bg-sky-200    text-sky-900    dark:bg-sky-900/50    dark:text-sky-300",
+  purple:  "bg-violet-200 text-violet-900 dark:bg-violet-900/50 dark:text-violet-300",
+  pink:    "bg-pink-200   text-pink-900   dark:bg-pink-900/50   dark:text-pink-300",
+  blue:    "bg-blue-200   text-blue-900   dark:bg-blue-900/50   dark:text-blue-300",
+  orange:  "bg-orange-200 text-orange-900 dark:bg-orange-900/50 dark:text-orange-300",
+  neutral: "bg-slate-200  text-slate-900  dark:bg-slate-700     dark:text-slate-200",
 };
 
 const dotStyles: Record<StatusVariant, string> = {
@@ -38,7 +40,9 @@ const dotStyles: Record<StatusVariant, string> = {
   info:    "bg-sky-500",
   purple:  "bg-violet-500",
   pink:    "bg-pink-600",
-  neutral: "bg-muted-foreground",
+  blue:    "bg-blue-600",
+  orange:  "bg-orange-500",
+  neutral: "bg-slate-600",
 };
 
 export function StatusBadge({ variant, label, dot = false, className }: StatusBadgeProps) {

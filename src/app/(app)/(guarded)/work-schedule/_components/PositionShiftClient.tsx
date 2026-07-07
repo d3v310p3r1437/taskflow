@@ -61,7 +61,7 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
           onClick={() => setShowUnconfiguredOnly((v) => !v)}
           className={`whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
             showUnconfiguredOnly
-              ? "border-amber-400 bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+              ? "border-amber-400 bg-amber-200 text-amber-900 dark:bg-amber-900/40 dark:text-amber-300"
               : "border-border bg-background text-muted-foreground hover:bg-muted/30"
           }`}
         >
@@ -100,7 +100,7 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
                   <td className="px-4 py-3 font-medium text-foreground">
                     {row.positionName}
                     {isUnconfigured && (
-                      <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                      <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                         тохируулаагүй
                       </span>
                     )}

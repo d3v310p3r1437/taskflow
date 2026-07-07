@@ -1,17 +1,15 @@
 import Link from "next/link";
 import { fmtAgeYMD } from "@/lib/utils/parse-register";
+import { StatusBadge } from "@/components/shared";
 import type { OrgChildRow } from "@/server/actions/employee-extra";
 
 function GenderBadge({ gender }: { gender: string | null }) {
   if (!gender) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-      gender === "male"
-        ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
-        : "bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400"
-    }`}>
-      {gender === "male" ? "Эрэгтэй" : "Эмэгтэй"}
-    </span>
+    <StatusBadge
+      variant={gender === "male" ? "blue" : "pink"}
+      label={gender === "male" ? "Эрэгтэй" : "Эмэгтэй"}
+    />
   );
 }
 

@@ -8,11 +8,13 @@ import { EvaluationReferenceCards } from "./_components/EvaluationReferenceCards
 import { SelfEvaluationPanel } from "./_components/SelfEvaluationPanel";
 import { FinalEvaluationPanel } from "./_components/FinalEvaluationPanel";
 import { formatDate } from "@/lib/utils/format";
+import { StatusBadge } from "@/components/shared";
+import type { StatusVariant } from "@/components/shared";
 
-const statusColors: Record<string, string> = {
-  initiated:      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
-  self_evaluated: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
-  completed:      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300",
+const STATUS_VARIANT: Record<string, StatusVariant> = {
+  initiated:      "blue",
+  self_evaluated: "warning",
+  completed:      "success",
 };
 
 export default async function EvaluationDetailPage({
@@ -57,13 +59,10 @@ export default async function EvaluationDetailPage({
             <h1 className="text-lg font-bold text-foreground">{employeeName}</h1>
             <p className="text-sm text-muted-foreground">{ev.periodLabel}</p>
           </div>
-          <span
-            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
-              statusColors[ev.status] ?? "bg-muted text-muted-foreground"
-            }`}
-          >
-            {PERF_EVAL_STATUS_LABELS[ev.status as keyof typeof PERF_EVAL_STATUS_LABELS] ?? ev.status}
-          </span>
+          <StatusBadge
+            variant={STATUS_VARIANT[ev.status] ?? "neutral"}
+            label={PERF_EVAL_STATUS_LABELS[ev.status as keyof typeof PERF_EVAL_STATUS_LABELS] ?? ev.status}
+          />
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">

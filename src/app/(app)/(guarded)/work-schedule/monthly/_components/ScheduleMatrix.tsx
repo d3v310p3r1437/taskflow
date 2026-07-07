@@ -94,7 +94,7 @@ function CellBadge({ entry }: { entry: ScheduleEntryCell | undefined }) {
   if (!entry) return null;
   if (entry.isDayOff) {
     return (
-      <span className="rounded px-1 py-0.5 text-[10px] font-semibold bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+      <span className="rounded px-1 py-0.5 text-[10px] font-semibold bg-blue-200 text-blue-900 dark:bg-blue-900/40 dark:text-blue-300">
         АМ
       </span>
     );

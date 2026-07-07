@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { Pin, Paperclip } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { StatusBadge } from "@/components/shared";
+import type { StatusVariant } from "@/components/shared";
 import {
   ANNOUNCEMENT_PRIORITY_LABELS,
   type AnnouncementPriority,
 } from "@/db/schema/announcements";
 import type { AnnouncementRow } from "@/server/actions/announcements";
 
-const PRIORITY_STYLES: Record<AnnouncementPriority, string> = {
-  normal:    "bg-muted text-muted-foreground",
-  important: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-  urgent:    "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+const PRIORITY_VARIANT: Record<AnnouncementPriority, StatusVariant> = {
+  normal:    "neutral",
+  important: "warning",
+  urgent:    "danger",
 };
 
 interface Props {
@@ -46,14 +48,10 @@ export function AnnouncementCard({ announcement }: Props) {
               {isPinned && (
                 <Pin className="h-3.5 w-3.5 shrink-0 text-primary" />
               )}
-              <span
-                className={cn(
-                  "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                  PRIORITY_STYLES[priorityKey],
-                )}
-              >
-                {ANNOUNCEMENT_PRIORITY_LABELS[priorityKey]}
-              </span>
+              <StatusBadge
+                variant={PRIORITY_VARIANT[priorityKey]}
+                label={ANNOUNCEMENT_PRIORITY_LABELS[priorityKey]}
+              />
             </div>
             <p className={cn("text-sm font-semibold leading-snug text-foreground", isRead && "font-medium text-muted-foreground")}>
               {title}

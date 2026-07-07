@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Pin, Paperclip, Calendar, User } from "lucide-react";
-import { PageHeader } from "@/components/shared";
+import { PageHeader, StatusBadge } from "@/components/shared";
+import type { StatusVariant } from "@/components/shared";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import {
   getAnnouncementById,
@@ -14,16 +15,15 @@ import {
   type AnnouncementPriority,
   type AnnouncementAudience,
 } from "@/db/schema/announcements";
-import { cn } from "@/lib/utils";
 import { AnnouncementActions } from "../_components/AnnouncementActions";
 import { ReadStatusSection } from "../_components/ReadStatusSection";
 import { AnnouncementReactionsBar } from "../_components/AnnouncementReactionsBar";
 import { ReactionDetailsSection } from "../_components/ReactionDetailsSection";
 
-const PRIORITY_STYLES: Record<AnnouncementPriority, string> = {
-  normal:    "bg-muted text-muted-foreground",
-  important: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-  urgent:    "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+const PRIORITY_VARIANT: Record<AnnouncementPriority, StatusVariant> = {
+  normal:    "neutral",
+  important: "warning",
+  urgent:    "danger",
 };
 
 export default async function AnnouncementDetailPage({
@@ -80,17 +80,11 @@ export default async function AnnouncementDetailPage({
                 Тогтоосон
               </span>
             )}
-            <span
-              className={cn(
-                "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold",
-                PRIORITY_STYLES[priorityKey],
-              )}
-            >
-              {ANNOUNCEMENT_PRIORITY_LABELS[priorityKey]}
-            </span>
-            <span className="inline-flex items-center rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
-              {ANNOUNCEMENT_AUDIENCE_LABELS[audienceKey]}
-            </span>
+            <StatusBadge
+              variant={PRIORITY_VARIANT[priorityKey]}
+              label={ANNOUNCEMENT_PRIORITY_LABELS[priorityKey]}
+            />
+            <StatusBadge variant="neutral" label={ANNOUNCEMENT_AUDIENCE_LABELS[audienceKey]} />
           </div>
 
           <div className="mb-4 flex flex-wrap gap-4 text-xs text-muted-foreground">

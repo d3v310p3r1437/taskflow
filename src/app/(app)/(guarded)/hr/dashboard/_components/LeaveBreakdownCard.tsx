@@ -14,11 +14,11 @@ const LEAVE_VARIANT: Record<string, StatusVariant> = {
 
 // Summary pill colors — must match StatusBadge palette exactly
 const LEAVE_PILL: Record<string, string> = {
-  maternity:   "bg-pink-100   text-pink-800   dark:bg-pink-900/50   dark:text-pink-300",
-  childcare:   "bg-violet-100 text-violet-600 dark:bg-violet-900/50 dark:text-violet-300",
-  unpaid_long: "bg-amber-100  text-amber-800  dark:bg-amber-900/50  dark:text-amber-300",
-  training:    "bg-sky-100    text-sky-700    dark:bg-sky-900/50    dark:text-sky-300",
-  medical:     "bg-red-100    text-red-700    dark:bg-red-900/50    dark:text-red-300",
+  maternity:   "bg-pink-200   text-pink-900   dark:bg-pink-900/50   dark:text-pink-300",
+  childcare:   "bg-violet-200 text-violet-900 dark:bg-violet-900/50 dark:text-violet-300",
+  unpaid_long: "bg-amber-200  text-amber-900  dark:bg-amber-900/50  dark:text-amber-300",
+  training:    "bg-sky-200    text-sky-900    dark:bg-sky-900/50    dark:text-sky-300",
+  medical:     "bg-red-200    text-red-900    dark:bg-red-900/50    dark:text-red-300",
 };
 const LEAVE_DOT: Record<string, string> = {
   maternity:   "bg-pink-600",
@@ -27,8 +27,8 @@ const LEAVE_DOT: Record<string, string> = {
   training:    "bg-sky-500",
   medical:     "bg-red-500",
 };
-const DEFAULT_PILL = "bg-muted text-muted-foreground";
-const DEFAULT_DOT  = "bg-muted-foreground";
+const DEFAULT_PILL = "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+const DEFAULT_DOT  = "bg-slate-500";
 
 function formatDate(d: string | null) {
   if (!d) return "—";

@@ -55,7 +55,7 @@ export function EvaluateDialog({ targetId, currentScore, currentNote, assigneeNa
     <>
       <button
         onClick={handleOpen}
-        className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-100 transition-colors dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-400 dark:hover:bg-amber-950/50"
+        className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-100 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-200 transition-colors dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-400 dark:hover:bg-amber-950/50"
       >
         <Star className="h-3.5 w-3.5" />
         {currentScore !== null ? "Үнэлгээ засах" : "Үнэлэх"}

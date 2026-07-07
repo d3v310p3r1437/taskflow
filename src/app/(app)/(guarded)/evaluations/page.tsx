@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { TrendingUp, CalendarRange, User, ChevronRight } from "lucide-react";
-import { PageHeader, EmptyState } from "@/components/shared";
+import { PageHeader, EmptyState, StatusBadge } from "@/components/shared";
+import type { StatusVariant } from "@/components/shared";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import { getEvaluations } from "@/server/actions/performance-evaluations";
 import { PERF_EVAL_STATUS_LABELS } from "@/db/schema/performance-evaluations";
@@ -8,10 +9,10 @@ import { InitiateEvaluationDialog } from "./_components/InitiateEvaluationDialog
 import { getActiveEmployeesForEval } from "@/server/actions/performance-evaluations";
 import { formatDate } from "@/lib/utils/format";
 
-const statusColors: Record<string, string> = {
-  initiated:      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
-  self_evaluated: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
-  completed:      "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300",
+const STATUS_VARIANT: Record<string, StatusVariant> = {
+  initiated:      "blue",
+  self_evaluated: "warning",
+  completed:      "success",
 };
 
 export default async function EvaluationsPage() {
@@ -99,13 +100,10 @@ export default async function EvaluationsPage() {
                     {formatDate(ev.periodStart)} — {formatDate(ev.periodEnd)}
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        statusColors[ev.status] ?? "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {PERF_EVAL_STATUS_LABELS[ev.status as keyof typeof PERF_EVAL_STATUS_LABELS] ?? ev.status}
-                    </span>
+                    <StatusBadge
+                      variant={STATUS_VARIANT[ev.status] ?? "neutral"}
+                      label={PERF_EVAL_STATUS_LABELS[ev.status as keyof typeof PERF_EVAL_STATUS_LABELS] ?? ev.status}
+                    />
                   </td>
                   <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell text-sm">
                     {ev.initiatedByLastName.charAt(0)}.{ev.initiatedByFirstName}
