@@ -47,7 +47,7 @@ function PerformerList({
 
 export function EvalPerformerTable({ performers }: { performers: EvalPerformer[] }) {
   const top    = performers.slice(0, 5);
-  const bottom = performers.length > 5 ? [...performers].slice(-5).reverse() : [];
+  const bottom = performers.length > 5 ? performers.slice(5) : [];
 
   return (
     <div className="space-y-4">
@@ -60,7 +60,7 @@ export function EvalPerformerTable({ performers }: { performers: EvalPerformer[]
           <p className="text-xs font-semibold text-muted-foreground mb-1">Анхаарал шаардсан</p>
           <PerformerList
             performers={bottom}
-            startRank={performers.length - bottom.length + 1}
+            startRank={top.length + 1}
           />
         </div>
       )}

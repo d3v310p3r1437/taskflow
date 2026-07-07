@@ -55,3 +55,5 @@
 - [Unit-scope isPrimary INNER JOIN excludes no-primary emps](pattern-unit-scope-no-primary-excluded.md) — perf-eval :unit resolves via userOrgUnits.isPrimary=true; employee w/ no primary row invisible (fail-closed, not a leak)
 - [getEvaluationById employee self-access widening](pattern-getmypermissions-employee-self-access.md) — Phase2 swapped requireAnyPermission→requireSession+getMyPermissions so evaluated employee reads own eval; org+scope still enforced, deliberate
 - [finalizeEvaluation skips self_evaluated state](pattern-finalize-skips-selfeval-state.md) — finalize sets completed from ANY status incl initiated; finalize-first permanently locks out self-eval (self-eval needs status===initiated)
+- [Dashboard scope mixed-filter style](pattern-dashboard-scope-mixed-filter.md) — getEvaluationDashboard: 2 sub-queries reuse baseWhere, 2 hand-rebuild and() with ...scopeFilter; all correct now but rebuilt ones can silently drop scope
+- [Self-vs-final gap non-comparable populations](pattern-selfeval-avg-non-comparable.md) — dashboard gap=avgSelf(all self-scored)-avgFinal(completed only) mixes 2 row sets; my-evaluations gap uses bothScored per-row (correct)

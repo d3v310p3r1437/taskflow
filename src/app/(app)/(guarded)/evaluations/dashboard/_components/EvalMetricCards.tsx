@@ -59,11 +59,7 @@ export function EvalMetricCards({ data }: { data: EvalDashboardData }) {
       ? Math.round((data.selfEvaluatedCount / data.totalCount) * 100)
       : 0;
 
-  const gap =
-    data.avgSelfScore != null && data.avgFinalScore != null
-      ? Math.round((data.avgSelfScore - data.avgFinalScore) * 10) / 10
-      : null;
-
+  const gap = data.scoreDelta;
   const gapDisplay = gap != null ? (gap > 0 ? `+${gap}` : `${gap}`) : "—";
 
   return (
