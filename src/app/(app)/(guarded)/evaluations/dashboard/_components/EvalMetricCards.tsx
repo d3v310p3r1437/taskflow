@@ -1,4 +1,4 @@
-import { ClipboardCheck, Clock, TrendingUp, Users } from "lucide-react";
+import { ClipboardCheck, Clock, TrendingUp, Users, UserCheck, ArrowUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { EvalDashboardData } from "@/server/actions/performance-evaluations";
 
@@ -35,9 +35,39 @@ function MetricCard({
   );
 }
 
+function gapColor(gap: number) {
+  if (gap > 3)  return "text-amber-500";
+  if (gap < -3) return "text-blue-500";
+  return "text-emerald-500";
+}
+
+function gapBg(gap: number) {
+  if (gap > 3)  return "bg-amber-500/10";
+  if (gap < -3) return "bg-blue-500/10";
+  return "bg-emerald-500/10";
+}
+
+function gapSublabel(gap: number) {
+  if (gap > 3)  return "Ажилтнууд өөрийгөө өндрөөр үнэлдэг";
+  if (gap < -3) return "Ажилтнууд өөрийгөө доогуур үнэлдэг";
+  return "Өөрийн ба удирдлагын оноо нийцтэй";
+}
+
 export function EvalMetricCards({ data }: { data: EvalDashboardData }) {
+  const selfPct =
+    data.totalCount > 0
+      ? Math.round((data.selfEvaluatedCount / data.totalCount) * 100)
+      : 0;
+
+  const gap =
+    data.avgSelfScore != null && data.avgFinalScore != null
+      ? Math.round((data.avgSelfScore - data.avgFinalScore) * 10) / 10
+      : null;
+
+  const gapDisplay = gap != null ? (gap > 0 ? `+${gap}` : `${gap}`) : "—";
+
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
       <MetricCard
         label="Нийт үнэлгээ"
         value={data.totalCount}
@@ -66,6 +96,22 @@ export function EvalMetricCards({ data }: { data: EvalDashboardData }) {
         icon={Users}
         colorClass="text-violet-500"
         bgClass="bg-violet-500/10"
+      />
+      <MetricCard
+        label="Өөрийгөө үнэлсэн"
+        sublabel={`${data.selfEvaluatedCount} / ${data.totalCount} үнэлгээ (${selfPct}%)`}
+        value={data.selfEvaluatedCount}
+        icon={UserCheck}
+        colorClass="text-indigo-500"
+        bgClass="bg-indigo-500/10"
+      />
+      <MetricCard
+        label="Өөрийн vs удирдлагын зөрүү"
+        sublabel={gap != null ? gapSublabel(gap) : "Оноо байхгүй"}
+        value={gapDisplay}
+        icon={ArrowUpDown}
+        colorClass={gap != null ? gapColor(gap) : "text-muted-foreground"}
+        bgClass={gap != null ? gapBg(gap) : "bg-muted"}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, CalendarRange } from "lucide-react";
+import { ChevronRight, CalendarRange, UserCheck, ArrowUpDown } from "lucide-react";
 import { PageHeader, EmptyState } from "@/components/shared";
 import { requireSession } from "@/lib/rbac";
 import { getMyEvaluationHistory } from "@/server/actions/performance-evaluations";
@@ -26,11 +26,30 @@ export default async function MyEvaluationsPage() {
   const result = await getMyEvaluationHistory();
   const evals  = result.ok ? result.data : [];
 
-  const completed   = evals.filter((e) => e.status === "completed");
-  const avgFinal    =
+  const completed          = evals.filter((e) => e.status === "completed");
+  const selfEvaluated      = evals.filter((e) => e.selfScore != null);
+  const bothScored         = completed.filter((e) => e.selfScore != null && e.finalScore != null);
+
+  const avgFinal =
     completed.length > 0
       ? Math.round(
           (completed.reduce((s, e) => s + (e.finalScore ?? 0), 0) / completed.length) * 10,
+        ) / 10
+      : null;
+
+  const avgSelf =
+    selfEvaluated.length > 0
+      ? Math.round(
+          (selfEvaluated.reduce((s, e) => s + (e.selfScore ?? 0), 0) / selfEvaluated.length) * 10,
+        ) / 10
+      : null;
+
+  const gap =
+    bothScored.length > 0
+      ? Math.round(
+          (bothScored.reduce((s, e) => s + (e.selfScore ?? 0) - (e.finalScore ?? 0), 0) /
+            bothScored.length) *
+            10,
         ) / 10
       : null;
 
@@ -58,11 +77,64 @@ export default async function MyEvaluationsPage() {
               <p className="text-xs text-muted-foreground">Дууссан</p>
               <p className="mt-2 text-3xl font-bold text-emerald-500">{completed.length}</p>
             </div>
-            <div className="rounded-xl border border-border bg-card p-5 shadow-sm col-span-2 sm:col-span-1">
+            <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
               <p className="text-xs text-muted-foreground">Дундаж эцсийн оноо</p>
               <p className="mt-2 text-3xl font-bold text-violet-500">
                 {avgFinal != null ? avgFinal : "—"}
               </p>
+            </div>
+            {/* Өөрийгөө үнэлсэн карт */}
+            <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Өөрийгөө үнэлсэн</p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground/60">
+                    {selfEvaluated.length} / {evals.length} үнэлгээ
+                    {evals.length > 0 && ` (${Math.round((selfEvaluated.length / evals.length) * 100)}%)`}
+                  </p>
+                  <p className="mt-2 text-3xl font-bold text-indigo-500">
+                    {avgSelf != null ? avgSelf : "—"}
+                  </p>
+                </div>
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10">
+                  <UserCheck className="h-4.5 w-4.5 text-indigo-500" />
+                </div>
+              </div>
+            </div>
+            {/* Өөрийн vs удирдлагын зөрүү карт */}
+            <div className="rounded-xl border border-border bg-card p-5 shadow-sm col-span-2 sm:col-span-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">Өөрийн vs удирдлагын зөрүү</p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground/60">
+                    {gap == null
+                      ? "Дуусгасан үнэлгээ байхгүй"
+                      : gap > 3
+                      ? "Та өөрийгөө өндрөөр үнэлж байна"
+                      : gap < -3
+                      ? "Та өөрийгөө доогуур үнэлж байна"
+                      : "Өөрийн болон удирдлагын оноо нийцтэй"}
+                  </p>
+                  <p className={`mt-2 text-3xl font-bold ${
+                    gap == null
+                      ? "text-muted-foreground"
+                      : gap > 3
+                      ? "text-amber-500"
+                      : gap < -3
+                      ? "text-blue-500"
+                      : "text-emerald-500"
+                  }`}>
+                    {gap != null ? (gap > 0 ? `+${gap}` : `${gap}`) : "—"}
+                  </p>
+                </div>
+                <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                  gap == null ? "bg-muted" : gap > 3 ? "bg-amber-500/10" : gap < -3 ? "bg-blue-500/10" : "bg-emerald-500/10"
+                }`}>
+                  <ArrowUpDown className={`h-4.5 w-4.5 ${
+                    gap == null ? "text-muted-foreground" : gap > 3 ? "text-amber-500" : gap < -3 ? "text-blue-500" : "text-emerald-500"
+                  }`} />
+                </div>
+              </div>
             </div>
           </div>
 

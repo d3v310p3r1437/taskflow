@@ -710,6 +710,7 @@ export type EvalDashboardData = {
   totalCount: number;
   completedCount: number;
   pendingCount: number;
+  selfEvaluatedCount: number;
   avgFinalScore: number | null;
   avgSelfScore: number | null;
   employeeCount: number;
@@ -738,7 +739,7 @@ export async function getEvaluationDashboard(): Promise<ActionResult<EvalDashboa
         return {
           ok: true,
           data: {
-            totalCount: 0, completedCount: 0, pendingCount: 0,
+            totalCount: 0, completedCount: 0, pendingCount: 0, selfEvaluatedCount: 0,
             avgFinalScore: null, avgSelfScore: null, employeeCount: 0,
             trend: [], performers: [],
             scoreDistribution: SCORE_BUCKETS.map((b) => ({ label: b.label, count: 0 })),
@@ -759,12 +760,13 @@ export async function getEvaluationDashboard(): Promise<ActionResult<EvalDashboa
     const [statsRow, trendRows, scoreRows, performerRows] = await Promise.all([
       db
         .select({
-          total:         sql<number>`COUNT(*)::int`,
-          completed:     sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.status} = 'completed')::int`,
-          pending:       sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.status} IN ('initiated','self_evaluated'))::int`,
-          avgFinal:      sql<number | null>`ROUND(AVG(${performanceEvaluations.finalScore}) FILTER (WHERE ${performanceEvaluations.status} = 'completed'), 1)`,
-          avgSelf:       sql<number | null>`ROUND(AVG(${performanceEvaluations.selfScore}) FILTER (WHERE ${performanceEvaluations.selfScore} IS NOT NULL), 1)`,
-          employeeCount: sql<number>`COUNT(DISTINCT ${performanceEvaluations.employeeId})::int`,
+          total:             sql<number>`COUNT(*)::int`,
+          completed:         sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.status} = 'completed')::int`,
+          pending:           sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.status} IN ('initiated','self_evaluated'))::int`,
+          selfEvaluated:     sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.selfScore} IS NOT NULL)::int`,
+          avgFinal:          sql<number | null>`ROUND(AVG(${performanceEvaluations.finalScore}) FILTER (WHERE ${performanceEvaluations.status} = 'completed'), 1)`,
+          avgSelf:           sql<number | null>`ROUND(AVG(${performanceEvaluations.selfScore}) FILTER (WHERE ${performanceEvaluations.selfScore} IS NOT NULL), 1)`,
+          employeeCount:     sql<number>`COUNT(DISTINCT ${performanceEvaluations.employeeId})::int`,
         })
         .from(performanceEvaluations)
         .where(baseWhere)
@@ -832,12 +834,13 @@ export async function getEvaluationDashboard(): Promise<ActionResult<EvalDashboa
     return {
       ok: true,
       data: {
-        totalCount:    statsRow?.total         ?? 0,
-        completedCount: statsRow?.completed    ?? 0,
-        pendingCount:  statsRow?.pending       ?? 0,
-        avgFinalScore: statsRow?.avgFinal      ?? null,
-        avgSelfScore:  statsRow?.avgSelf       ?? null,
-        employeeCount: statsRow?.employeeCount ?? 0,
+        totalCount:         statsRow?.total             ?? 0,
+        completedCount:     statsRow?.completed         ?? 0,
+        pendingCount:       statsRow?.pending           ?? 0,
+        selfEvaluatedCount: statsRow?.selfEvaluated     ?? 0,
+        avgFinalScore:      statsRow?.avgFinal          ?? null,
+        avgSelfScore:       statsRow?.avgSelf           ?? null,
+        employeeCount:      statsRow?.employeeCount     ?? 0,
         trend: trendRows.map((r) => ({
           periodLabel:   getPeriodLabel(r.periodType, r.periodStart, r.periodEnd),
           periodStart:   r.periodStart,
