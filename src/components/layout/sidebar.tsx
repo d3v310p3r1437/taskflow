@@ -106,7 +106,9 @@ const navGroups: NavGroup[] = [
   {
     label: "ҮНЭЛГЭЭ",
     items: [
-      { href: "/evaluations", label: "Гүйцэтгэлийн үнэлгээ", icon: TrendingUp, anyPermission: ["evaluation:manage", "evaluation:manage:unit"] },
+      { href: "/evaluations",           label: "Гүйцэтгэлийн үнэлгээ", icon: TrendingUp, anyPermission: ["evaluation:manage", "evaluation:manage:unit"] },
+      { href: "/evaluations/dashboard", label: "Үнэлгээний тайлан",     icon: BarChart3,  anyPermission: ["evaluation:manage", "evaluation:manage:unit"] },
+      { href: "/my-evaluations",        label: "Миний үнэлгээ",          icon: BarChart2 },
     ],
   },
   {
@@ -155,6 +157,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
       (item.href !== "/tasks/my" || !pathname.startsWith("/tasks/assigned")) &&
       (item.href !== "/leave" || pathname === "/leave" || (!pathname.startsWith("/leave/requests") && !pathname.startsWith("/leave/calendar") && !pathname.startsWith("/leave/balances") && !pathname.startsWith("/leave/holidays") && !pathname.startsWith("/leave/rules"))) &&
       (item.href !== "/meetings" || !pathname.startsWith("/meetings/dashboard")) &&
+      (item.href !== "/evaluations" || !pathname.startsWith("/evaluations/dashboard")) &&
       (item.href !== "/work-schedule" || pathname === "/work-schedule" || (!pathname.startsWith("/work-schedule/positions") && !pathname.startsWith("/work-schedule/monthly") && !pathname.startsWith("/work-schedule/report")));
     const Icon = item.icon;
     const badge =

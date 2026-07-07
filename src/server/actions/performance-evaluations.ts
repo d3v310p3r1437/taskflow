@@ -29,6 +29,14 @@ import { alias } from "drizzle-orm/pg-core";
 
 const EVAL_PERMS = ["evaluation:manage", "evaluation:manage:unit"] as const;
 
+const SCORE_BUCKETS = [
+  { label: "0–59",   min: 0,  max: 59  },
+  { label: "60–69",  min: 60, max: 69  },
+  { label: "70–79",  min: 70, max: 79  },
+  { label: "80–89",  min: 80, max: 89  },
+  { label: "90–100", min: 90, max: 100 },
+] as const;
+
 // ── Public types ──────────────────────────────────────────────────
 
 export type EmployeeOption = {
@@ -685,5 +693,240 @@ export async function finalizeEvaluation(
       return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
     }
     return { ok: false, error: "Эцсийн үнэлгээ хадгалахад алдаа гарлаа." };
+  }
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────
+
+export type EvalPerformer = {
+  employeeId: string;
+  lastName: string;
+  firstName: string;
+  avgScore: number;
+  evalCount: number;
+};
+
+export type EvalDashboardData = {
+  totalCount: number;
+  completedCount: number;
+  pendingCount: number;
+  avgFinalScore: number | null;
+  avgSelfScore: number | null;
+  employeeCount: number;
+  trend: Array<{
+    periodLabel: string;
+    periodStart: string;
+    avgFinalScore: number | null;
+    avgSelfScore: number | null;
+    completedCount: number;
+  }>;
+  scoreDistribution: Array<{ label: string; count: number }>;
+  performers: EvalPerformer[];
+};
+
+export async function getEvaluationDashboard(): Promise<ActionResult<EvalDashboardData>> {
+  try {
+    const { session, grantedKeys } = await requireAnyPermission([...EVAL_PERMS]);
+    const orgId  = await getSessionOrgId();
+    const scoped = isUnitScoped(grantedKeys);
+
+    let profileIds: string[] | null = null;
+    if (scoped) {
+      const unitIds = await getUnitScopeIds(session.user.id, orgId);
+      profileIds = await getScopedEmployeeProfileIds(unitIds, orgId);
+      if (profileIds.length === 0) {
+        return {
+          ok: true,
+          data: {
+            totalCount: 0, completedCount: 0, pendingCount: 0,
+            avgFinalScore: null, avgSelfScore: null, employeeCount: 0,
+            trend: [], performers: [],
+            scoreDistribution: SCORE_BUCKETS.map((b) => ({ label: b.label, count: 0 })),
+          },
+        };
+      }
+    }
+
+    const scopeFilter = profileIds
+      ? [inArray(performanceEvaluations.employeeId, profileIds)]
+      : [];
+
+    const baseWhere = and(
+      eq(performanceEvaluations.organizationId, orgId),
+      ...scopeFilter,
+    );
+
+    const [statsRow, trendRows, scoreRows, performerRows] = await Promise.all([
+      db
+        .select({
+          total:         sql<number>`COUNT(*)::int`,
+          completed:     sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.status} = 'completed')::int`,
+          pending:       sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.status} IN ('initiated','self_evaluated'))::int`,
+          avgFinal:      sql<number | null>`ROUND(AVG(${performanceEvaluations.finalScore}) FILTER (WHERE ${performanceEvaluations.status} = 'completed'), 1)`,
+          avgSelf:       sql<number | null>`ROUND(AVG(${performanceEvaluations.selfScore}) FILTER (WHERE ${performanceEvaluations.selfScore} IS NOT NULL), 1)`,
+          employeeCount: sql<number>`COUNT(DISTINCT ${performanceEvaluations.employeeId})::int`,
+        })
+        .from(performanceEvaluations)
+        .where(baseWhere)
+        .then((r) => r[0]),
+
+      db
+        .select({
+          periodType:  performanceEvaluations.periodType,
+          periodStart: performanceEvaluations.periodStart,
+          periodEnd:   performanceEvaluations.periodEnd,
+          avgFinal:    sql<number | null>`ROUND(AVG(${performanceEvaluations.finalScore}) FILTER (WHERE ${performanceEvaluations.status} = 'completed'), 1)`,
+          avgSelf:     sql<number | null>`ROUND(AVG(${performanceEvaluations.selfScore}) FILTER (WHERE ${performanceEvaluations.selfScore} IS NOT NULL), 1)`,
+          completedCount: sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.status} = 'completed')::int`,
+        })
+        .from(performanceEvaluations)
+        .where(baseWhere)
+        .groupBy(
+          performanceEvaluations.periodType,
+          performanceEvaluations.periodStart,
+          performanceEvaluations.periodEnd,
+        )
+        .orderBy(performanceEvaluations.periodStart),
+
+      db
+        .select({ score: performanceEvaluations.finalScore })
+        .from(performanceEvaluations)
+        .where(
+          and(
+            eq(performanceEvaluations.organizationId, orgId),
+            eq(performanceEvaluations.status, "completed"),
+            sql`${performanceEvaluations.finalScore} IS NOT NULL`,
+            ...scopeFilter,
+          ),
+        ),
+
+      db
+        .select({
+          employeeId: performanceEvaluations.employeeId,
+          lastName:   users.lastName,
+          firstName:  users.firstName,
+          avgScore:   sql<number>`ROUND(AVG(${performanceEvaluations.finalScore}), 1)`,
+          evalCount:  sql<number>`COUNT(*)::int`,
+        })
+        .from(performanceEvaluations)
+        .innerJoin(employeeProfiles, eq(performanceEvaluations.employeeId, employeeProfiles.id))
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
+        .where(
+          and(
+            eq(performanceEvaluations.organizationId, orgId),
+            eq(performanceEvaluations.status, "completed"),
+            ...scopeFilter,
+          ),
+        )
+        .groupBy(performanceEvaluations.employeeId, users.lastName, users.firstName)
+        .orderBy(sql`AVG(${performanceEvaluations.finalScore}) DESC NULLS LAST`),
+    ]);
+
+    const buckets = SCORE_BUCKETS.map((b) => ({ label: b.label, min: b.min, max: b.max, count: 0 }));
+    for (const { score } of scoreRows) {
+      if (score == null) continue;
+      const b = buckets.find((b) => score >= b.min && score <= b.max);
+      if (b) b.count++;
+    }
+
+    return {
+      ok: true,
+      data: {
+        totalCount:    statsRow?.total         ?? 0,
+        completedCount: statsRow?.completed    ?? 0,
+        pendingCount:  statsRow?.pending       ?? 0,
+        avgFinalScore: statsRow?.avgFinal      ?? null,
+        avgSelfScore:  statsRow?.avgSelf       ?? null,
+        employeeCount: statsRow?.employeeCount ?? 0,
+        trend: trendRows.map((r) => ({
+          periodLabel:   getPeriodLabel(r.periodType, r.periodStart, r.periodEnd),
+          periodStart:   r.periodStart,
+          avgFinalScore: r.avgFinal,
+          avgSelfScore:  r.avgSelf,
+          completedCount: r.completedCount,
+        })),
+        scoreDistribution: buckets.map(({ label, count }) => ({ label, count })),
+        performers: performerRows.map((r) => ({
+          employeeId: r.employeeId,
+          lastName:   r.lastName,
+          firstName:  r.firstName,
+          avgScore:   Number(r.avgScore),
+          evalCount:  r.evalCount,
+        })),
+      },
+    };
+  } catch (err) {
+    if (err instanceof AuthError && err.code === "FORBIDDEN") {
+      return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
+    }
+    return { ok: false, error: "Дашбоардын мэдээлэл авахад алдаа гарлаа." };
+  }
+}
+
+// ── My evaluation history ─────────────────────────────────────────
+
+export type MyEvaluationItem = {
+  id: string;
+  periodType: string;
+  periodStart: string;
+  periodEnd: string;
+  periodLabel: string;
+  status: string;
+  selfScore: number | null;
+  selfComment: string | null;
+  selfEvaluatedAt: Date | null;
+  finalScore: number | null;
+  finalComment: string | null;
+  evaluatedAt: Date | null;
+  evaluatedByLastName: string | null;
+  evaluatedByFirstName: string | null;
+};
+
+export async function getMyEvaluationHistory(): Promise<ActionResult<MyEvaluationItem[]>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+
+    const evaluatedByUser = alias(users, "evaluated_by_user");
+
+    const rows = await db
+      .select({
+        id:                   performanceEvaluations.id,
+        periodType:           performanceEvaluations.periodType,
+        periodStart:          performanceEvaluations.periodStart,
+        periodEnd:            performanceEvaluations.periodEnd,
+        status:               performanceEvaluations.status,
+        selfScore:            performanceEvaluations.selfScore,
+        selfComment:          performanceEvaluations.selfComment,
+        selfEvaluatedAt:      performanceEvaluations.selfEvaluatedAt,
+        finalScore:           performanceEvaluations.finalScore,
+        finalComment:         performanceEvaluations.finalComment,
+        evaluatedAt:          performanceEvaluations.evaluatedAt,
+        evaluatedByLastName:  evaluatedByUser.lastName,
+        evaluatedByFirstName: evaluatedByUser.firstName,
+      })
+      .from(performanceEvaluations)
+      .innerJoin(employeeProfiles, eq(performanceEvaluations.employeeId, employeeProfiles.id))
+      .leftJoin(evaluatedByUser, eq(performanceEvaluations.evaluatedBy, evaluatedByUser.id))
+      .where(
+        and(
+          eq(performanceEvaluations.organizationId, orgId),
+          eq(employeeProfiles.userId, session.user.id),
+        ),
+      )
+      .orderBy(desc(performanceEvaluations.periodStart));
+
+    return {
+      ok: true,
+      data: rows.map((r) => ({
+        ...r,
+        periodLabel: getPeriodLabel(r.periodType, r.periodStart, r.periodEnd),
+      })),
+    };
+  } catch (err) {
+    if (err instanceof AuthError && err.code === "UNAUTHENTICATED") {
+      return { ok: false, error: "Нэвтрэх шаардлагатай." };
+    }
+    return { ok: false, error: "Үнэлгээний түүх авахад алдаа гарлаа." };
   }
 }
