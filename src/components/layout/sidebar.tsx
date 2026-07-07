@@ -33,6 +33,7 @@ import {
   Activity,
   Presentation,
   Clock,
+  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -100,6 +101,12 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/meetings",           label: "Хурлын үүрэг",  icon: Presentation },
       { href: "/meetings/dashboard", label: "Хурлын тайлан", icon: BarChart3, anyPermission: ["meeting:manage", "meeting:evaluate"] },
+    ],
+  },
+  {
+    label: "ҮНЭЛГЭЭ",
+    items: [
+      { href: "/evaluations", label: "Гүйцэтгэлийн үнэлгээ", icon: TrendingUp, permission: "evaluation:manage" },
     ],
   },
   {

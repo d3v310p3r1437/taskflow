@@ -47,3 +47,5 @@
 - [Bulk optimistic fill pending set](pattern-bulk-optimistic-no-pending.md) — RESOLVED: schedule auto-cycle now adds/removes pending keys; spinner+disable correct. Row-level race still open
 - [bulkSetEntries upsert overwrites occupied](pattern-bulk-upsert-overwrites-occupied.md) — auto-cycle relies on stale client filter to skip occupied; server onConflictDoUpdate silently overwrites; "only if empty" needs onConflictDoNothing
 - [Auto-cycle isFirst24h race](pattern-schedule-autocycle-race.md) — two quick 24h clicks on diff cells of same employee both read stale matrix → both fire cycles; per-cell pending lock insufficient
+- [AuthError code vs message](pattern-autherror-message-vs-code.md) — catch blocks test err.message.includes("FORBIDDEN") but FORBIDDEN lives in .code; check never matches → wrong user message (perf-eval)
+- [Reference/aggregation query org-scoped (good)](pattern-reference-query-org-scoped-good.md) — perf-eval getEvaluationReferences all 3 sub-queries org-filtered + join key matches source identity; secure baseline

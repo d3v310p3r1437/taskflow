@@ -120,6 +120,7 @@ async function seed() {
     { key: "safety:manage",            description: "ХАБЭА аюулгүй ажиллагааны заавар засах" },
     { key: "meeting:manage",           description: "Хурал болон үүрэг үүсгэх, засах, устгах (өндөр эрх)" },
     { key: "meeting:evaluate",         description: "Хурлын үүргийн гүйцэтгэлийг үнэлэх" },
+    { key: "evaluation:manage",        description: "Гүйцэтгэлийн үнэлгээ эхлүүлэх, удирдах" },
     { key: "hr:read:unit",             description: "HR дашбоард + ажилчдын жагсаалт — зөвхөн өөрийн нэгж scope" },
     { key: "children:read:unit",       description: "Хүүхдийн бүртгэл — зөвхөн өөрийн нэгж scope" },
     { key: "leave:read:unit",          description: "Амралтын календарь + үлдэгдэл — зөвхөн өөрийн нэгж scope" },
@@ -213,6 +214,7 @@ async function seed() {
     "safety:manage",
     "meeting:manage",
     "meeting:evaluate",
+    "evaluation:manage",
     "schedule:manage",
   ];
   const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
