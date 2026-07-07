@@ -350,7 +350,11 @@ export function InitiateEvaluationDialog({ employees }: Props) {
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={isPending || !employeeId}
+              disabled={
+                isPending ||
+                !employeeId ||
+                (periodType === "custom" && (!customStart || !customEnd))
+              }
             >
               {isPending ? (
                 <><Loader2 className="h-4 w-4 animate-spin mr-2" />Үүсгэж байна...</>

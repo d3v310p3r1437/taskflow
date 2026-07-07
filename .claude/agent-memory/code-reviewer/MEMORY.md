@@ -49,3 +49,7 @@
 - [Auto-cycle isFirst24h race](pattern-schedule-autocycle-race.md) — two quick 24h clicks on diff cells of same employee both read stale matrix → both fire cycles; per-cell pending lock insufficient
 - [AuthError code vs message](pattern-autherror-message-vs-code.md) — catch blocks test err.message.includes("FORBIDDEN") but FORBIDDEN lives in .code; check never matches → wrong user message (perf-eval)
 - [Reference/aggregation query org-scoped (good)](pattern-reference-query-org-scoped-good.md) — perf-eval getEvaluationReferences all 3 sub-queries org-filtered + join key matches source identity; secure baseline
+- [Perf-eval references org-scoped + mixed-id correct](pattern-perf-eval-references-org-scoped-good.md) — tasks/meeting keyed by users.id, schedule by profile.id; caller passes both; do NOT flag mixed ids
+- [onConflict/returning chain order](convention-onconflict-returning-order.md) — repo canon is .onConflictDoNothing().returning(); perf-eval reversed it (works, style-only, not a bug)
+- [Unit-scoped permission pair convention](convention-unit-scoped-permission-pair.md) — broad+:unit key pair; super-admin gets BOTH; scope check MUST be broad-absent AND unit-present, not just unit-present
+- [Unit-scope isPrimary INNER JOIN excludes no-primary emps](pattern-unit-scope-no-primary-excluded.md) — perf-eval :unit resolves via userOrgUnits.isPrimary=true; employee w/ no primary row invisible (fail-closed, not a leak)

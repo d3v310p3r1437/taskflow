@@ -20,7 +20,10 @@ export default async function EvaluationDetailPage({
 }) {
   await requireSession();
   const perms     = await getMyPermissions();
-  const canManage = perms.includes("*") || perms.includes("evaluation:manage");
+  const canManage =
+    perms.includes("*") ||
+    perms.includes("evaluation:manage") ||
+    perms.includes("evaluation:manage:unit");
   if (!canManage) redirect("/forbidden");
 
   const { id } = await params;

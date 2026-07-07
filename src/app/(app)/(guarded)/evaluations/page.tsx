@@ -17,7 +17,10 @@ const statusColors: Record<string, string> = {
 export default async function EvaluationsPage() {
   await requireSession();
   const perms      = await getMyPermissions();
-  const canManage  = perms.includes("*") || perms.includes("evaluation:manage");
+  const canManage  =
+    perms.includes("*") ||
+    perms.includes("evaluation:manage") ||
+    perms.includes("evaluation:manage:unit");
 
   const [evalsResult, empResult] = await Promise.all([
     getEvaluations(),

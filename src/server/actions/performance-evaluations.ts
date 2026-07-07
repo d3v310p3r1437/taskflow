@@ -4,17 +4,25 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { performanceEvaluations } from "@/db/schema/performance-evaluations";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
-import { users } from "@/db/schema/users";
+import { userOrgUnits, users } from "@/db/schema/users";
 import { tasks } from "@/db/schema/tasks";
 import { meetingAssignmentTargets } from "@/db/schema/meetings";
 import { scheduleEntries, shiftTypes } from "@/db/schema/shift-types";
-import { requirePermission, getSessionOrgId, requireSession, AuthError } from "@/lib/rbac";
+import {
+  requireAnyPermission,
+  getSessionOrgId,
+  AuthError,
+  getUnitScopeIds,
+} from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { initiateEvaluationSchema } from "@/lib/validators/performance-evaluations";
 import { getPeriodLabel } from "@/lib/utils/period";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+
+// Хоёр эрхийн нэр — нэг газар тодорхойлж бүх action ашиглана
+const EVAL_PERMS = ["evaluation:manage", "evaluation:manage:unit"] as const;
 
 // ── Public types ──────────────────────────────────────────────────
 
@@ -43,7 +51,7 @@ export type EvaluationListItem = {
 export type EvaluationReferences = {
   tasks: {
     closedCount: number;
-    /** Дундаж одны үнэлгээ 1–5 шкалаар. null = үнэлгээгүй даалгавар бий эсвэл тоо 0. */
+    /** Дундаж одны үнэлгээ 1–5 шкалаар. null = үнэлгээгүй эсвэл тоо 0. */
     avgStarRating: number | null;
   };
   meetingTargets: {
@@ -71,11 +79,47 @@ export type EvaluationDetail = EvaluationListItem & {
   references: EvaluationReferences;
 };
 
-// ── Helpers ───────────────────────────────────────────────────────
+// ── Private helpers ───────────────────────────────────────────────
+
+/**
+ * Гранттай эрхүүдийн дагуу нэгж scope идэвхтэй эсэхийг буцаана.
+ * evaluation:manage (бүх org) байхгүй, evaluation:manage:unit байвал true.
+ */
+function isUnitScoped(grantedKeys: string[]): boolean {
+  return (
+    !grantedKeys.includes("evaluation:manage") &&
+    grantedKeys.includes("evaluation:manage:unit")
+  );
+}
+
+/**
+ * Нэгж scope-т хамрагдах ажилтны employeeProfile.id-г буцаана.
+ * Ажилтны PRIMARY unit нь scopeUnitIds-т байх ёстой.
+ * HR модулийн employees.ts-тэй ижил хэв маяг.
+ */
+async function getScopedEmployeeProfileIds(
+  scopeUnitIds: string[],
+  orgId: string,
+): Promise<string[]> {
+  if (scopeUnitIds.length === 0) return [];
+  const rows = await db
+    .select({ id: employeeProfiles.id })
+    .from(employeeProfiles)
+    .innerJoin(
+      userOrgUnits,
+      and(
+        eq(userOrgUnits.userId, employeeProfiles.userId),
+        eq(userOrgUnits.isPrimary, true),
+        inArray(userOrgUnits.orgUnitId, scopeUnitIds),
+      ),
+    )
+    .where(eq(employeeProfiles.organizationId, orgId));
+  return rows.map((r) => r.id);
+}
 
 /**
  * Ажилтны тухайн мөчлөгт хамаарах гурван эх сурвалжийн автомат лавлагаа.
- * Гурван query бүр organizationId-аар шүүгдэнэ (cross-tenant цоорхойгүй).
+ * Гурван query бүр organizationId session-аас авсан orgId-аар шүүгдэнэ.
  */
 async function getEvaluationReferences(
   employeeId: string,
@@ -156,10 +200,24 @@ async function getEvaluationReferences(
 
 // ── Server Actions ────────────────────────────────────────────────
 
-/** Тухайн байгууллагын идэвхтэй ажилтнуудын жагсаалт (эхлүүлэх формд). */
+/**
+ * Үнэлгээ эхлүүлэх формд харуулах идэвхтэй ажилтнуудын жагсаалт.
+ * evaluation:manage → бүх org-ийн идэвхтэй ажилтан.
+ * evaluation:manage:unit → зөвхөн scope нэгжийн ажилтан.
+ */
 export async function getActiveEmployeesForEval(): Promise<ActionResult<EmployeeOption[]>> {
   try {
-    const orgId = await getSessionOrgId();
+    const { session, grantedKeys } = await requireAnyPermission([...EVAL_PERMS]);
+    const orgId  = await getSessionOrgId();
+    const scoped = isUnitScoped(grantedKeys);
+
+    let profileIds: string[] | null = null;
+    if (scoped) {
+      const unitIds = await getUnitScopeIds(session.user.id, orgId);
+      profileIds = await getScopedEmployeeProfileIds(unitIds, orgId);
+      if (profileIds.length === 0) return { ok: true, data: [] };
+    }
+
     const rows = await db
       .select({
         id:        employeeProfiles.id,
@@ -173,23 +231,37 @@ export async function getActiveEmployeesForEval(): Promise<ActionResult<Employee
         and(
           eq(employeeProfiles.organizationId, orgId),
           eq(employeeProfiles.profileStatus, "active"),
+          ...(profileIds ? [inArray(employeeProfiles.id, profileIds)] : []),
         ),
       )
       .orderBy(users.lastName, users.firstName);
+
     return { ok: true, data: rows };
   } catch {
     return { ok: false, error: "Ажилтны жагсаалт авахад алдаа гарлаа." };
   }
 }
 
-/** Үнэлгээ эхлүүлэх — evaluation:manage шаардлагатай. */
+/**
+ * Үнэлгээ эхлүүлэх.
+ * evaluation:manage:unit хэрэглэгч scope-ийнхоо гадуурх ажилтаныг үнэлж чадахгүй.
+ */
 export async function initiateEvaluation(
   raw: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requirePermission("evaluation:manage");
-    const session = await requireSession();
-    const orgId   = await getSessionOrgId();
+    const { session, grantedKeys } = await requireAnyPermission([...EVAL_PERMS]);
+    const orgId  = await getSessionOrgId();
+    const scoped = isUnitScoped(grantedKeys);
+
+    // Scope unit ID-г эрт тооцно (validation-д хэрэгтэй)
+    let scopeUnitIds: string[] = [];
+    if (scoped) {
+      scopeUnitIds = await getUnitScopeIds(session.user.id, orgId);
+      if (scopeUnitIds.length === 0) {
+        return { ok: false, error: "Таны нэгжид хамаарах ажилтан олдсонгүй." };
+      }
+    }
 
     const parsed = initiateEvaluationSchema.safeParse(raw);
     if (!parsed.success) {
@@ -212,8 +284,24 @@ export async function initiateEvaluation(
         ),
       )
       .limit(1);
-    if (!emp) {
-      return { ok: false, error: "Ажилтан олдсонгүй." };
+    if (!emp) return { ok: false, error: "Ажилтан олдсонгүй." };
+
+    // :unit scope-д ажилтан primary unit-аар шалгана — client bypass-аас хамгаална
+    if (scoped) {
+      const [inScope] = await db
+        .select({ orgUnitId: userOrgUnits.orgUnitId })
+        .from(userOrgUnits)
+        .where(
+          and(
+            eq(userOrgUnits.userId, emp.userId),
+            eq(userOrgUnits.isPrimary, true),
+            inArray(userOrgUnits.orgUnitId, scopeUnitIds),
+          ),
+        )
+        .limit(1);
+      if (!inScope) {
+        return { ok: false, error: "Энэ ажилтан таны нэгжид харьяалагдахгүй байна." };
+      }
     }
 
     const [row] = await db
@@ -227,8 +315,8 @@ export async function initiateEvaluation(
         status:      "initiated",
         initiatedBy: session.user.id,
       })
-      .returning({ id: performanceEvaluations.id })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: performanceEvaluations.id });
 
     if (!row) {
       return {
@@ -237,7 +325,6 @@ export async function initiateEvaluation(
       };
     }
 
-    // Ажилтанд мэдэгдэл (fire-and-forget)
     const periodLabel = getPeriodLabel(periodType, periodStart, periodEnd);
     void notify({
       organizationId: orgId,
@@ -260,33 +347,50 @@ export async function initiateEvaluation(
   }
 }
 
-/** Байгууллагын бүх үнэлгээний жагсаалт. */
+/**
+ * Үнэлгээний жагсаалт.
+ * evaluation:manage → бүх org-ийн үнэлгээ.
+ * evaluation:manage:unit → зөвхөн scope нэгжийн ажилтны үнэлгээ.
+ */
 export async function getEvaluations(): Promise<ActionResult<EvaluationListItem[]>> {
   try {
-    await requirePermission("evaluation:manage");
-    const orgId = await getSessionOrgId();
+    const { session, grantedKeys } = await requireAnyPermission([...EVAL_PERMS]);
+    const orgId  = await getSessionOrgId();
+    const scoped = isUnitScoped(grantedKeys);
+
+    let profileIds: string[] | null = null;
+    if (scoped) {
+      const unitIds = await getUnitScopeIds(session.user.id, orgId);
+      profileIds = await getScopedEmployeeProfileIds(unitIds, orgId);
+      if (profileIds.length === 0) return { ok: true, data: [] };
+    }
 
     const initiatedByUser = alias(users, "initiated_by_user");
 
     const rows = await db
       .select({
-        id:                    performanceEvaluations.id,
-        employeeId:            performanceEvaluations.employeeId,
-        employeeLastName:      users.lastName,
-        employeeFirstName:     users.firstName,
-        periodType:            performanceEvaluations.periodType,
-        periodStart:           performanceEvaluations.periodStart,
-        periodEnd:             performanceEvaluations.periodEnd,
-        status:                performanceEvaluations.status,
-        initiatedByLastName:   initiatedByUser.lastName,
-        initiatedByFirstName:  initiatedByUser.firstName,
-        createdAt:             performanceEvaluations.createdAt,
+        id:                   performanceEvaluations.id,
+        employeeId:           performanceEvaluations.employeeId,
+        employeeLastName:     users.lastName,
+        employeeFirstName:    users.firstName,
+        periodType:           performanceEvaluations.periodType,
+        periodStart:          performanceEvaluations.periodStart,
+        periodEnd:            performanceEvaluations.periodEnd,
+        status:               performanceEvaluations.status,
+        initiatedByLastName:  initiatedByUser.lastName,
+        initiatedByFirstName: initiatedByUser.firstName,
+        createdAt:            performanceEvaluations.createdAt,
       })
       .from(performanceEvaluations)
       .innerJoin(employeeProfiles, eq(performanceEvaluations.employeeId, employeeProfiles.id))
       .innerJoin(users, eq(employeeProfiles.userId, users.id))
       .innerJoin(initiatedByUser, eq(performanceEvaluations.initiatedBy, initiatedByUser.id))
-      .where(eq(performanceEvaluations.organizationId, orgId))
+      .where(
+        and(
+          eq(performanceEvaluations.organizationId, orgId),
+          ...(profileIds ? [inArray(performanceEvaluations.employeeId, profileIds)] : []),
+        ),
+      )
       .orderBy(desc(performanceEvaluations.createdAt));
 
     return {
@@ -296,18 +400,25 @@ export async function getEvaluations(): Promise<ActionResult<EvaluationListItem[
         periodLabel: getPeriodLabel(r.periodType, r.periodStart, r.periodEnd),
       })),
     };
-  } catch {
+  } catch (err) {
+    if (err instanceof AuthError && err.code === "FORBIDDEN") {
+      return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
+    }
     return { ok: false, error: "Үнэлгээний жагсаалт авахад алдаа гарлаа." };
   }
 }
 
-/** Үнэлгээний дэлгэрэнгүй + автомат лавлагаа. */
+/**
+ * Үнэлгээний дэлгэрэнгүй + автомат лавлагаа.
+ * evaluation:manage:unit хэрэглэгч scope-ийн гадуурх үнэлгээг харж чадахгүй.
+ */
 export async function getEvaluationById(
   id: string,
 ): Promise<ActionResult<EvaluationDetail>> {
   try {
-    await requirePermission("evaluation:manage");
-    const orgId = await getSessionOrgId();
+    const { session, grantedKeys } = await requireAnyPermission([...EVAL_PERMS]);
+    const orgId  = await getSessionOrgId();
+    const scoped = isUnitScoped(grantedKeys);
 
     const initiatedByUser = alias(users, "initiated_by_user");
     const evaluatedByUser = alias(users, "evaluated_by_user");
@@ -350,6 +461,15 @@ export async function getEvaluationById(
 
     if (!row) return { ok: false, error: "Үнэлгээ олдсонгүй." };
 
+    // :unit scope-д ажилтан хамрагдаж байгаа эсэхийг шалгана
+    if (scoped) {
+      const unitIds   = await getUnitScopeIds(session.user.id, orgId);
+      const profileIds = await getScopedEmployeeProfileIds(unitIds, orgId);
+      if (!profileIds.includes(row.employeeId)) {
+        return { ok: false, error: "Үнэлгээ олдсонгүй." };
+      }
+    }
+
     const references = await getEvaluationReferences(
       row.employeeId,
       row.employeeUserId,
@@ -384,7 +504,10 @@ export async function getEvaluationById(
         references,
       },
     };
-  } catch {
+  } catch (err) {
+    if (err instanceof AuthError && err.code === "FORBIDDEN") {
+      return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
+    }
     return { ok: false, error: "Үнэлгээний мэдээлэл авахад алдаа гарлаа." };
   }
 }
