@@ -17,3 +17,15 @@ export const initiateEvaluationSchema = z
   );
 
 export type InitiateEvaluationInput = z.output<typeof initiateEvaluationSchema>;
+
+export const selfEvaluationSchema = z.object({
+  score:   z.coerce.number().int().min(0, "0–100 байх ёстой.").max(100, "0–100 байх ёстой."),
+  comment: z.string().max(1000, "1000 тэмдэгтээс хэтрэхгүй.").optional(),
+});
+export type SelfEvaluationInput = z.output<typeof selfEvaluationSchema>;
+
+export const finalizeEvaluationSchema = z.object({
+  score:   z.coerce.number().int().min(0, "0–100 байх ёстой.").max(100, "0–100 байх ёстой."),
+  comment: z.string().max(1000, "1000 тэмдэгтээс хэтрэхгүй.").optional(),
+});
+export type FinalizeEvaluationInput = z.output<typeof finalizeEvaluationSchema>;
