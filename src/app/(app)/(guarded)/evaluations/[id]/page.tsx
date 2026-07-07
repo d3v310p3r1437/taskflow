@@ -127,8 +127,8 @@ export default async function EvaluationDetailPage({
         />
       )}
 
-      {/* Удирдлагын эцсийн үнэлгээний хэсэг */}
-      {canManage && (
+      {/* Удирдлагын эцсийн үнэлгээний хэсэг — өөрийн үнэлгээ дээр харагдахгүй */}
+      {canManage && !isEmployee && (
         <FinalEvaluationPanel
           evaluation={{
             id:                   ev.id,

@@ -559,7 +559,10 @@ export async function submitSelfEvaluation(
         status:          newStatus,
         updatedAt:       new Date(),
       })
-      .where(eq(performanceEvaluations.id, evaluationId));
+      .where(and(
+        eq(performanceEvaluations.id, evaluationId),
+        eq(performanceEvaluations.organizationId, orgId),
+      ));
 
     const periodLabel = getPeriodLabel(row.periodType, row.periodStart, row.periodEnd);
     void notify({
@@ -630,6 +633,11 @@ export async function finalizeEvaluation(
 
     if (!row) return { ok: false, error: "Үнэлгээ олдсонгүй." };
 
+    // Удирдлага өөрийн үнэлгээг эцэслэж болохгүй — объектив бус
+    if (row.employeeUserId === session.user.id) {
+      return { ok: false, error: "Өөрийн үнэлгээг эцэслэх боломжгүй." };
+    }
+
     if (scoped) {
       const unitIds    = await getUnitScopeIds(session.user.id, orgId);
       const profileIds = await getScopedEmployeeProfileIds(unitIds, orgId);
@@ -650,7 +658,10 @@ export async function finalizeEvaluation(
         status:       "completed",
         updatedAt:    new Date(),
       })
-      .where(eq(performanceEvaluations.id, evaluationId));
+      .where(and(
+        eq(performanceEvaluations.id, evaluationId),
+        eq(performanceEvaluations.organizationId, orgId),
+      ));
 
     const periodLabel = getPeriodLabel(row.periodType, row.periodStart, row.periodEnd);
     void notify({

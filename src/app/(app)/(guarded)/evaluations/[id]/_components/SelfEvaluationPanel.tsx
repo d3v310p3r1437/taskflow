@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { UserCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export function SelfEvaluationPanel({ evaluation }: Props) {
+  const router = useRouter();
   const [isPending, startTrans] = useTransition();
   // Re-edit үед урьдын утгаар pre-fill хийнэ
   const [score, setScore]     = useState(
@@ -41,6 +43,8 @@ export function SelfEvaluationPanel({ evaluation }: Props) {
       if (!result.ok) {
         setError(result.error);
         if (result.fieldErrors) setFieldErrors(result.fieldErrors);
+      } else {
+        router.refresh();
       }
     });
   }

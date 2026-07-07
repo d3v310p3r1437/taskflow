@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Award, Loader2, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,6 +30,7 @@ interface Props {
 export function FinalEvaluationPanel({ evaluation }: Props) {
   const isCompleted = evaluation.status === "completed";
 
+  const router = useRouter();
   const [isPending, startTrans] = useTransition();
   const [editing, setEditing]   = useState(!isCompleted);
   const [score, setScore]       = useState(
@@ -50,6 +52,7 @@ export function FinalEvaluationPanel({ evaluation }: Props) {
         setError(result.error);
         if (result.fieldErrors) setFieldErrors(result.fieldErrors);
       } else {
+        router.refresh();
         setEditing(false);
       }
     });
