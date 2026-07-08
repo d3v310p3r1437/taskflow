@@ -1,13 +1,92 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, count, max, isNull, sql } from "drizzle-orm";
+import { eq, and, count, isNull, sql, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { positions, orgUnits, userOrgUnits } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { positionFormSchema } from "@/lib/validators/positions";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+
+// ── Internal helpers ────────────────────────────────────────
+
+type TX = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Compact a group's sort_order to 0,1,2,... (excluding excludeId).
+ * Call before moving a position out of its current group.
+ */
+async function normalizeGroup(
+  tx: TX,
+  orgId: string,
+  orgUnitId: string | null,
+  excludeId?: string,
+) {
+  const siblings = await tx
+    .select({ id: positions.id })
+    .from(positions)
+    .where(
+      and(
+        eq(positions.organizationId, orgId),
+        orgUnitId ? eq(positions.orgUnitId, orgUnitId) : isNull(positions.orgUnitId),
+        excludeId ? ne(positions.id, excludeId) : undefined,
+      )
+    )
+    .orderBy(positions.sortOrder, positions.name);
+  for (let i = 0; i < siblings.length; i++) {
+    await tx
+      .update(positions)
+      .set({ sortOrder: i, updatedAt: new Date() })
+      .where(eq(positions.id, siblings[i].id));
+  }
+}
+
+/**
+ * Insert a slot into a group at the specified position.
+ * Shifts existing siblings to make room and returns the sortOrder for the new item.
+ * insertAfter: "first" | "last" | <sibling uuid>
+ */
+async function placeInGroup(
+  tx: TX,
+  orgId: string,
+  orgUnitId: string | null,
+  insertAfter: string,
+  excludeId?: string,
+): Promise<number> {
+  const siblings = await tx
+    .select({ id: positions.id })
+    .from(positions)
+    .where(
+      and(
+        eq(positions.organizationId, orgId),
+        orgUnitId ? eq(positions.orgUnitId, orgUnitId) : isNull(positions.orgUnitId),
+        excludeId ? ne(positions.id, excludeId) : undefined,
+      )
+    )
+    .orderBy(positions.sortOrder, positions.name);
+
+  let targetIdx: number;
+  if (insertAfter === "first") {
+    targetIdx = 0;
+  } else if (!insertAfter || insertAfter === "last") {
+    targetIdx = siblings.length;
+  } else {
+    const afterIdx = siblings.findIndex((s) => s.id === insertAfter);
+    targetIdx = afterIdx >= 0 ? afterIdx + 1 : siblings.length;
+  }
+
+  // Shift siblings: those before target keep index, those after get index+1
+  for (let i = 0; i < siblings.length; i++) {
+    const newOrder = i < targetIdx ? i : i + 1;
+    await tx
+      .update(positions)
+      .set({ sortOrder: newOrder, updatedAt: new Date() })
+      .where(eq(positions.id, siblings[i].id));
+  }
+
+  return targetIdx;
+}
 
 // ── Read ────────────────────────────────────────────────────
 
@@ -80,28 +159,22 @@ export async function createPosition(
     }
 
     const orgUnitIdVal = parsed.data.orgUnitId || null;
-    const [maxRow] = await db
-      .select({ maxSort: max(positions.sortOrder) })
-      .from(positions)
-      .where(
-        and(
-          eq(positions.organizationId, orgId),
-          orgUnitIdVal ? eq(positions.orgUnitId, orgUnitIdVal) : isNull(positions.orgUnitId),
-        )
-      );
-    const nextSort = (maxRow?.maxSort ?? -1) + 1;
+    const insertAfterVal = (formData.get("insertAfter") as string) || "last";
 
-    const [created] = await db
-      .insert(positions)
-      .values({
-        organizationId: orgId,
-        name:         parsed.data.name,
-        description:  parsed.data.description || null,
-        orgUnitId:    orgUnitIdVal,
-        positionType: parsed.data.positionType || null,
-        sortOrder:    nextSort,
-      })
-      .returning({ id: positions.id });
+    const [created] = await db.transaction(async (tx) => {
+      const sortOrder = await placeInGroup(tx, orgId, orgUnitIdVal, insertAfterVal);
+      return tx
+        .insert(positions)
+        .values({
+          organizationId: orgId,
+          name:         parsed.data.name,
+          description:  parsed.data.description || null,
+          orgUnitId:    orgUnitIdVal,
+          positionType: parsed.data.positionType || null,
+          sortOrder,
+        })
+        .returning({ id: positions.id });
+    });
 
     revalidatePath("/positions");
     return { ok: true, data: { id: created.id } };
@@ -121,7 +194,7 @@ export async function updatePosition(
     const superAdmin = await isSuperAdmin(session.user.id);
 
     const [current] = await db
-      .select({ organizationId: positions.organizationId })
+      .select({ organizationId: positions.organizationId, orgUnitId: positions.orgUnitId })
       .from(positions)
       .where(eq(positions.id, id))
       .limit(1);
@@ -150,16 +223,33 @@ export async function updatePosition(
       };
     }
 
-    await db
-      .update(positions)
-      .set({
-        name:         parsed.data.name,
-        description:  parsed.data.description || null,
-        orgUnitId:    parsed.data.orgUnitId || null,
-        positionType: parsed.data.positionType || null,
-        updatedAt:    new Date(),
-      })
-      .where(eq(positions.id, id));
+    const insertAfterVal = (formData.get("insertAfter") as string) || "";
+    const oldOrgUnitId = current.orgUnitId;
+    const newOrgUnitId = parsed.data.orgUnitId || null;
+
+    await db.transaction(async (tx) => {
+      let newSortOrder: number | undefined;
+
+      if (oldOrgUnitId !== newOrgUnitId) {
+        // Compact the old group regardless of whether insertAfter is set
+        await normalizeGroup(tx, current.organizationId, oldOrgUnitId, id);
+      }
+      if (insertAfterVal) {
+        newSortOrder = await placeInGroup(tx, current.organizationId, newOrgUnitId, insertAfterVal, id);
+      }
+
+      await tx
+        .update(positions)
+        .set({
+          name:         parsed.data.name,
+          description:  parsed.data.description || null,
+          orgUnitId:    newOrgUnitId,
+          positionType: parsed.data.positionType || null,
+          ...(newSortOrder !== undefined ? { sortOrder: newSortOrder } : {}),
+          updatedAt:    new Date(),
+        })
+        .where(eq(positions.id, id));
+    });
 
     revalidatePath("/positions");
     revalidatePath(`/positions/${id}/edit`);

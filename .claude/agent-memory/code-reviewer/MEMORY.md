@@ -60,3 +60,4 @@
 - [finalizeEvaluation skips self_evaluated state](pattern-finalize-skips-selfeval-state.md) — finalize sets completed from ANY status incl initiated; finalize-first permanently locks out self-eval (self-eval needs status===initiated)
 - [Dashboard scope mixed-filter style](pattern-dashboard-scope-mixed-filter.md) — getEvaluationDashboard: 2 sub-queries reuse baseWhere, 2 hand-rebuild and() with ...scopeFilter; all correct now but rebuilt ones can silently drop scope
 - [Self-vs-final gap non-comparable populations](pattern-selfeval-avg-non-comparable.md) — dashboard gap=avgSelf(all self-scored)-avgFinal(completed only) mixes 2 row sets; my-evaluations gap uses bothScored per-row (correct)
+- [positions insertAfter findIndex fail-safe](pattern-insertafter-findindex-failsafe.md) — placeInGroup siblings query org+unit scoped, rewrites all to compact 0..n; bad insertAfter → findIndex(-1) → append last (no leak, UX only); don't flag as security

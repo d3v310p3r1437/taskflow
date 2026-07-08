@@ -1,6 +1,7 @@
 import { PageHeader } from "@/components/shared";
 import { getSessionOrgId, getSessionPrimaryUnitId } from "@/lib/rbac";
 import { getOrgUnits } from "@/server/actions/org-units";
+import { getPositions } from "@/server/actions/positions";
 import { PositionForm } from "../_components/PositionForm";
 
 export default async function NewPositionPage() {
@@ -8,7 +9,10 @@ export default async function NewPositionPage() {
     getSessionOrgId(),
     getSessionPrimaryUnitId(),
   ]);
-  const units = await getOrgUnits(orgId);
+  const [units, allPositions] = await Promise.all([
+    getOrgUnits(orgId),
+    getPositions(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -22,6 +26,12 @@ export default async function NewPositionPage() {
       <PositionForm
         orgUnits={units.map((u) => ({ id: u.id, name: u.name }))}
         defaultOrgUnitId={primaryUnitId ?? undefined}
+        allPositions={allPositions.map((p) => ({
+          id: p.id,
+          name: p.name,
+          orgUnitId: p.orgUnitId,
+          sortOrder: p.sortOrder,
+        }))}
       />
     </div>
   );

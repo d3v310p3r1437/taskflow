@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useMemo, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,28 +10,77 @@ import { createPosition, updatePosition } from "@/server/actions/positions";
 import { POSITION_TYPES, POSITION_TYPE_LABELS } from "@/db/schema/employee-employment";
 
 interface OrgUnit { id: string; name: string }
-interface Position { id: string; name: string; description: string | null; orgUnitId: string | null; positionType: string | null }
+interface Position {
+  id: string;
+  name: string;
+  description: string | null;
+  orgUnitId: string | null;
+  positionType: string | null;
+}
+interface SiblingPosition {
+  id: string;
+  name: string;
+  orgUnitId: string | null;
+  sortOrder: number;
+}
 
 interface PositionFormProps {
   position?: Position;
   orgUnits: OrgUnit[];
   defaultOrgUnitId?: string;
+  allPositions: SiblingPosition[];
 }
 
-export function PositionForm({ position, orgUnits, defaultOrgUnitId }: PositionFormProps) {
+/** Compute the default insertAfter value for an existing position. */
+function defaultInsertAfter(position: Position | undefined, allPositions: SiblingPosition[]): string {
+  if (!position) return "last";
+  const group = allPositions
+    .filter((p) => (p.orgUnitId ?? "") === (position.orgUnitId ?? ""))
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "mn"));
+  const idx = group.findIndex((p) => p.id === position.id);
+  if (idx <= 0) return "first";
+  return group[idx - 1].id;
+}
+
+export function PositionForm({ position, orgUnits, defaultOrgUnitId, allPositions }: PositionFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
 
   const form = useForm<PositionFormValues>({
-    resolver: zodResolver(positionFormSchema),
+    resolver: zodResolver(positionFormSchema) as never,
     defaultValues: {
       name:         position?.name ?? "",
       description:  position?.description ?? "",
       orgUnitId:    position?.orgUnitId ?? defaultOrgUnitId ?? "",
       positionType: position?.positionType ?? "",
+      insertAfter:  defaultInsertAfter(position, allPositions),
     },
   });
+
+  const watchedOrgUnitId = form.watch("orgUnitId");
+
+  // Reset insertAfter to "last" when the user switches org unit
+  const prevOrgUnitId = useRef(watchedOrgUnitId);
+  useEffect(() => {
+    if (prevOrgUnitId.current !== watchedOrgUnitId) {
+      form.setValue("insertAfter", "last");
+      prevOrgUnitId.current = watchedOrgUnitId;
+    }
+  }, [watchedOrgUnitId, form]);
+
+  // Siblings in the currently selected group, excluding the position being edited
+  const groupSiblings = useMemo(
+    () =>
+      allPositions
+        .filter(
+          (p) =>
+            (p.orgUnitId ?? "") === (watchedOrgUnitId ?? "") &&
+            p.id !== position?.id,
+        )
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "mn")),
+    [allPositions, watchedOrgUnitId, position?.id],
+  );
 
   function onSubmit(values: PositionFormValues) {
     setServerError(null);
@@ -40,6 +89,7 @@ export function PositionForm({ position, orgUnits, defaultOrgUnitId }: PositionF
     if (values.description)  fd.append("description", values.description);
     if (values.orgUnitId)    fd.append("orgUnitId", values.orgUnitId);
     if (values.positionType) fd.append("positionType", values.positionType);
+    if (values.insertAfter)  fd.append("insertAfter", values.insertAfter);
 
     startTransition(async () => {
       const result = position
@@ -81,10 +131,30 @@ export function PositionForm({ position, orgUnits, defaultOrgUnitId }: PositionF
           </select>
         </FormField>
 
+        <FormField
+          name="insertAfter"
+          label="Байрлал"
+          hint={
+            groupSiblings.length === 0
+              ? "Энэ бүлэгт өөр албан тушаал байхгүй — эхний байрлалд нэмэгдэнэ"
+              : "Аль байрлалд оруулах"
+          }
+        >
+          <select id="insertAfter" {...form.register("insertAfter")} className={inputClass}>
+            <option value="first">— Эхэнд —</option>
+            {groupSiblings.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}-ын дараа
+              </option>
+            ))}
+            <option value="last">— Сүүлд —</option>
+          </select>
+        </FormField>
+
         <FormField name="positionType" label="Төрөл" hint="Албан тушаалын ангилал төрөл">
           <select id="positionType" {...form.register("positionType")} className={inputClass}>
             <option value="">— Тодорхойгүй —</option>
-            {POSITION_TYPES.map(t => (
+            {POSITION_TYPES.map((t) => (
               <option key={t} value={t}>{POSITION_TYPE_LABELS[t]}</option>
             ))}
           </select>
