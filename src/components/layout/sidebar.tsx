@@ -35,6 +35,7 @@ import {
   Clock,
   TrendingUp,
   ScrollText,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -57,6 +58,7 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/dashboard",       label: "Хяналтын самбар", icon: LayoutDashboard },
       { href: "/announcements",   label: "Зарлал",           icon: Megaphone },
+      { href: "/chat",            label: "Дотоод чат",       icon: MessageSquare },
     ],
   },
   {

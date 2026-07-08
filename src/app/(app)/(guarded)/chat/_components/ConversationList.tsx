@@ -1,0 +1,152 @@
+"use client";
+
+import { useState } from "react";
+import { cn } from "@/lib/utils";
+import { MessageSquarePlus, Search, MessageSquare } from "lucide-react";
+import { NewChatModal } from "./NewChatModal";
+import type { ConversationListItem, OrgUserForChat } from "@/server/actions/chat";
+
+interface Props {
+  conversations: ConversationListItem[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  currentUserId: string;
+  orgUsers: OrgUserForChat[];
+  onStartDirect: (otherUserId: string) => void;
+}
+
+function convDisplayName(c: ConversationListItem) {
+  if (c.type === "direct" && c.otherUser) {
+    return `${c.otherUser.lastName} ${c.otherUser.firstName}`;
+  }
+  return c.name ?? "Чат";
+}
+
+function shortTime(iso: string) {
+  const dt  = new Date(iso);
+  const now = new Date();
+  const sameDay = dt.toDateString() === now.toDateString();
+  const h  = String(dt.getHours()).padStart(2, "0");
+  const m  = String(dt.getMinutes()).padStart(2, "0");
+  if (sameDay) return `${h}:${m}`;
+  const mo = String(dt.getMonth() + 1).padStart(2, "0");
+  const d  = String(dt.getDate()).padStart(2, "0");
+  return `${mo}/${d}`;
+}
+
+export function ConversationList({
+  conversations, selectedId, onSelect, currentUserId, orgUsers, onStartDirect,
+}: Props) {
+  const [search,    setSearch]    = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const filtered = conversations.filter((c) => {
+    const name = convDisplayName(c).toLowerCase();
+    return name.includes(search.toLowerCase());
+  });
+
+  return (
+    <div className="flex w-72 shrink-0 flex-col border-r border-border bg-card">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <h2 className="text-sm font-semibold text-foreground">Чат</h2>
+        <button
+          onClick={() => setModalOpen(true)}
+          title="Шинэ чат эхлүүлэх"
+          className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+        >
+          <MessageSquarePlus className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Search */}
+      <div className="px-3 py-2 border-b border-border">
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Хайх..."
+            className="w-full rounded-md border border-input bg-background pl-8 pr-3 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/30"
+          />
+        </div>
+      </div>
+
+      {/* List */}
+      <div className="flex-1 overflow-y-auto">
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-full gap-2 px-4 py-8 text-center">
+            <MessageSquare className="h-7 w-7 text-muted-foreground/30" />
+            <p className="text-xs text-muted-foreground">
+              {conversations.length === 0
+                ? "Чат байхгүй. Шинэ чат эхлүүлнэ үү."
+                : "Хайлтын үр дүн байхгүй."}
+            </p>
+          </div>
+        ) : (
+          filtered.map((conv) => {
+            const name    = convDisplayName(conv);
+            const initial = name.charAt(0).toUpperCase();
+            const isActive = selectedId === conv.id;
+
+            return (
+              <button
+                key={conv.id}
+                onClick={() => onSelect(conv.id)}
+                className={cn(
+                  "w-full flex items-start gap-3 px-3 py-3 text-left transition-colors hover:bg-muted/50",
+                  isActive && "bg-primary/8 border-l-2 border-primary"
+                )}
+              >
+                {/* Avatar */}
+                <div className="h-9 w-9 shrink-0 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary mt-0.5">
+                  {initial}
+                </div>
+
+                {/* Info */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className={cn(
+                      "text-sm truncate",
+                      conv.unreadCount > 0 ? "font-semibold text-foreground" : "font-medium text-foreground"
+                    )}>
+                      {name}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {conv.lastMessage && (
+                        <span className="text-[10px] text-muted-foreground">
+                          {shortTime(conv.lastMessage.createdAt)}
+                        </span>
+                      )}
+                      {conv.unreadCount > 0 && (
+                        <span className="flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-semibold text-primary-foreground">
+                          {conv.unreadCount > 99 ? "99+" : conv.unreadCount}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {conv.lastMessage && (
+                    <p className="text-xs text-muted-foreground truncate mt-0.5 leading-snug">
+                      {conv.lastMessage.senderId === currentUserId ? "Та: " : ""}
+                      {conv.lastMessage.content}
+                    </p>
+                  )}
+                </div>
+              </button>
+            );
+          })
+        )}
+      </div>
+
+      <NewChatModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        users={orgUsers}
+        onSelect={(userId) => {
+          setModalOpen(false);
+          onStartDirect(userId);
+        }}
+      />
+    </div>
+  );
+}

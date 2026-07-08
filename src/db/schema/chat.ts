@@ -1,0 +1,59 @@
+import {
+  pgTable, uuid, varchar, text, timestamp, index, uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { organizations } from "./organizations";
+import { users } from "./users";
+
+export const conversations = pgTable("conversations", {
+  id:             uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  type:           varchar("type", { length: 10 }).notNull().default("direct"),
+  name:           varchar("name", { length: 255 }),
+  createdBy:      uuid("created_by").notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const conversationMembers = pgTable(
+  "conversation_members",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id").notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role:           varchar("role", { length: 10 }).notNull().default("member"),
+    joinedAt:       timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    lastReadAt:     timestamp("last_read_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("cm_conv_user_unique").on(t.conversationId, t.userId),
+    index("cm_user_idx").on(t.userId),
+  ]
+);
+
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id").notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    senderId:       uuid("sender_id").notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    content:        text("content").notNull(),
+    type:           varchar("type", { length: 20 }).notNull().default("text"),
+    deletedAt:      timestamp("deleted_at", { withTimezone: true }),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("chat_msg_conv_created_idx").on(t.conversationId, t.createdAt),
+  ]
+);
+
+export type Conversation       = typeof conversations.$inferSelect;
+export type ConversationMember = typeof conversationMembers.$inferSelect;
+export type ChatMessage        = typeof chatMessages.$inferSelect;
