@@ -12,7 +12,7 @@ interface Filters {
 }
 
 interface Props {
-  units:   { id: string; name: string }[];
+  units:   { id: string; name: string; count?: number }[];
   filters: Filters;
   scope:   "org" | "unit" | "self";
 }
@@ -163,12 +163,17 @@ export function BriefingFilters({ units, filters, scope }: Props) {
                       key={u.id}
                       onClick={() => handleUnitSelect(u.id)}
                       className={cn(
-                        "flex w-full items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted",
+                        "flex w-full items-center justify-between gap-2 px-3 py-1.5 text-sm hover:bg-muted",
                         filters.unitId === u.id && "text-primary font-medium"
                       )}
                     >
-                      <Check className={cn("h-3.5 w-3.5 shrink-0", filters.unitId === u.id ? "opacity-100" : "opacity-0")} />
-                      {u.name}
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Check className={cn("h-3.5 w-3.5 shrink-0", filters.unitId === u.id ? "opacity-100" : "opacity-0")} />
+                        <span className="truncate">{u.name}</span>
+                      </span>
+                      {u.count !== undefined && (
+                        <span className="shrink-0 text-xs text-muted-foreground">{u.count}</span>
+                      )}
                     </button>
                   ))}
                 </div>

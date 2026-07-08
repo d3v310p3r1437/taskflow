@@ -250,7 +250,7 @@ export async function getRotatingPositions(): Promise<ActionResult<PositionOptio
   const overrideShift = alias(shiftTypes, "override_shift");
 
   const rows = await db
-    .selectDistinct({ id: positions.id, name: positions.name })
+    .selectDistinct({ id: positions.id, name: positions.name, sortOrder: positions.sortOrder })
     .from(positions)
     .where(
       and(

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type Unit = { id: string; name: string };
+type Unit = { id: string; name: string; count?: number };
 
 interface Props {
   units:      Unit[];
@@ -88,12 +88,17 @@ export function ChildrenFilter({ units, orgUnitId }: Props) {
                   key={u.id}
                   onClick={() => select(u.id)}
                   className={cn(
-                    "flex w-full items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted",
+                    "flex w-full items-center justify-between gap-2 px-3 py-1.5 text-sm hover:bg-muted",
                     orgUnitId === u.id && "text-primary font-medium"
                   )}
                 >
-                  <Check className={cn("h-3.5 w-3.5 shrink-0", orgUnitId === u.id ? "opacity-100" : "opacity-0")} />
-                  {u.name}
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Check className={cn("h-3.5 w-3.5 shrink-0", orgUnitId === u.id ? "opacity-100" : "opacity-0")} />
+                    <span className="truncate">{u.name}</span>
+                  </span>
+                  {u.count !== undefined && (
+                    <span className="shrink-0 text-xs text-muted-foreground">{u.count}</span>
+                  )}
                 </button>
               ))}
             </div>

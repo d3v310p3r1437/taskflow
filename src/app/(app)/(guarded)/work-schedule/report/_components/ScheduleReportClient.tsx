@@ -87,6 +87,17 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
     return data.rows.filter((r) => r.positionId === positionId);
   }, [data, positionId]);
 
+  // Stat cards computed from filteredRows so position filter also affects cards
+  const filteredStats = useMemo(() => {
+    if (!filteredRows) return null;
+    return {
+      employeeCount: filteredRows.length,
+      totalShifts:   filteredRows.reduce((a, r) => a + r.totalShifts, 0),
+      totalHours:    Math.round(filteredRows.reduce((a, r) => a + r.totalHours, 0) * 100) / 100,
+      nightHours:    Math.round(filteredRows.reduce((a, r) => a + r.nightHours, 0) * 100) / 100,
+    };
+  }, [filteredRows]);
+
   function prevMonth() {
     if (month === 1) { setYear((y) => y - 1); setMonth(12); }
     else setMonth((m) => m - 1);
@@ -166,33 +177,33 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
             <div key={i} className="h-24 rounded-xl bg-muted animate-pulse" />
           ))}
         </div>
-      ) : data ? (
+      ) : filteredStats ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <StatCard
             icon={<Users className="h-5 w-5 text-blue-500" />}
             label="Ажилтан"
-            value={data.totalStats.employeeCount}
+            value={filteredStats.employeeCount}
             unit="хүн"
             bg="bg-blue-50 dark:bg-blue-950/30"
           />
           <StatCard
             icon={<Clock className="h-5 w-5 text-indigo-500" />}
             label="Нийт ээлж"
-            value={data.totalStats.totalShifts}
+            value={filteredStats.totalShifts}
             unit="ээлж"
             bg="bg-indigo-50 dark:bg-indigo-950/30"
           />
           <StatCard
             icon={<Clock className="h-5 w-5 text-violet-500" />}
             label="Нийт цаг"
-            value={data.totalStats.totalHours}
+            value={filteredStats.totalHours}
             unit="цаг"
             bg="bg-violet-50 dark:bg-violet-950/30"
           />
           <StatCard
             icon={<Moon className="h-5 w-5 text-amber-500" />}
             label="Шөнийн цаг"
-            value={data.totalStats.nightHours}
+            value={filteredStats.nightHours}
             unit="цаг"
             bg="bg-amber-50 dark:bg-amber-950/30"
           />

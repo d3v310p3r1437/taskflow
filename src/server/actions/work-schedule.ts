@@ -184,7 +184,7 @@ export async function listPositionShiftAssignments(): Promise<PositionShiftAssig
     .leftJoin(positionShiftTypes, eq(positionShiftTypes.positionId, positions.id))
     .leftJoin(shiftTypes, eq(shiftTypes.id, positionShiftTypes.shiftTypeId))
     .where(eq(positions.organizationId, orgId))
-    .orderBy(positions.name);
+    .orderBy(positions.sortOrder, positions.name);
 
   return rows.map((r) => ({
     positionId:     r.positionId,

@@ -1051,19 +1051,44 @@ export async function getHrOrgUnitsForFilter() {
   const orgId = await getSessionOrgId();
   const isScoped = !grantedKeys.includes("hr:read") && grantedKeys.includes("hr:read:unit");
 
+  let unitsData: { id: string; name: string }[];
   if (isScoped) {
     const scopeIds = await getUnitScopeIds(session.user.id, orgId);
     if (scopeIds.length === 0) return [];
-    return db
+    unitsData = await db
       .select({ id: orgUnits.id, name: orgUnits.name })
       .from(orgUnits)
       .where(and(eq(orgUnits.organizationId, orgId), inArray(orgUnits.id, scopeIds)))
       .orderBy(orgUnits.orderIndex, orgUnits.name);
+  } else {
+    unitsData = await db
+      .select({ id: orgUnits.id, name: orgUnits.name })
+      .from(orgUnits)
+      .where(eq(orgUnits.organizationId, orgId))
+      .orderBy(orgUnits.orderIndex, orgUnits.name);
   }
 
-  return db
-    .select({ id: orgUnits.id, name: orgUnits.name })
-    .from(orgUnits)
-    .where(eq(orgUnits.organizationId, orgId))
-    .orderBy(orgUnits.orderIndex, orgUnits.name);
+  if (unitsData.length === 0) return [];
+
+  const unitIds = unitsData.map((u) => u.id);
+  const countRows = await db
+    .select({
+      orgUnitId: userOrgUnits.orgUnitId,
+      cnt: sql<number>`COUNT(DISTINCT ${userOrgUnits.userId})::int`,
+    })
+    .from(userOrgUnits)
+    .innerJoin(
+      employeeProfiles,
+      and(
+        eq(employeeProfiles.userId, userOrgUnits.userId),
+        eq(employeeProfiles.organizationId, orgId),
+        eq(employeeProfiles.profileStatus, "active"),
+      ),
+    )
+    .innerJoin(users, and(eq(users.id, userOrgUnits.userId), eq(users.isActive, true)))
+    .where(inArray(userOrgUnits.orgUnitId, unitIds))
+    .groupBy(userOrgUnits.orgUnitId);
+
+  const countMap = new Map(countRows.map((r) => [r.orgUnitId, r.cnt]));
+  return unitsData.map((u) => ({ ...u, count: countMap.get(u.id) ?? 0 }));
 }

@@ -411,7 +411,7 @@ export type BriefingReportData = {
     todayAcked:     number;
     todayPct:       number | null;
   };
-  units: { id: string; name: string }[];
+  units: { id: string; name: string; count: number }[];
   scope: "org" | "unit" | "self";
 };
 
@@ -497,19 +497,46 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
   }
 
   // Units for dropdown — empty for self-scope
-  const unitList = isSelf ? [] : await db
-    .select({ id: orgUnits.id, name: orgUnits.name })
-    .from(orgUnits)
-    .where(
-      and(
-        eq(orgUnits.organizationId, orgId),
-        eq(orgUnits.isActive, true),
-        scopeUnitIds !== null && scopeUnitIds.length > 0
-          ? inArray(orgUnits.id, scopeUnitIds)
-          : undefined,
+  let unitList: { id: string; name: string; count: number }[] = [];
+  if (!isSelf) {
+    const rawUnits = await db
+      .select({ id: orgUnits.id, name: orgUnits.name })
+      .from(orgUnits)
+      .where(
+        and(
+          eq(orgUnits.organizationId, orgId),
+          eq(orgUnits.isActive, true),
+          scopeUnitIds !== null && scopeUnitIds.length > 0
+            ? inArray(orgUnits.id, scopeUnitIds)
+            : undefined,
+        )
       )
-    )
-    .orderBy(orgUnits.orderIndex, orgUnits.name);
+      .orderBy(orgUnits.orderIndex, orgUnits.name);
+
+    if (rawUnits.length > 0) {
+      const unitIds = rawUnits.map((u) => u.id);
+      const countRows = await db
+        .select({
+          orgUnitId: userOrgUnits.orgUnitId,
+          cnt: sql<number>`COUNT(DISTINCT ${userOrgUnits.userId})::int`,
+        })
+        .from(userOrgUnits)
+        .innerJoin(
+          employeeProfiles,
+          and(
+            eq(employeeProfiles.userId, userOrgUnits.userId),
+            eq(employeeProfiles.organizationId, orgId),
+            eq(employeeProfiles.profileStatus, "active"),
+          ),
+        )
+        .innerJoin(users, and(eq(users.id, userOrgUnits.userId), eq(users.isActive, true)))
+        .where(inArray(userOrgUnits.orgUnitId, unitIds))
+        .groupBy(userOrgUnits.orgUnitId);
+
+      const countMap = new Map(countRows.map((r) => [r.orgUnitId, r.cnt]));
+      unitList = rawUnits.map((u) => ({ ...u, count: countMap.get(u.id) ?? 0 }));
+    }
+  }
 
   // Active employees in scope
   const empRows = await db
