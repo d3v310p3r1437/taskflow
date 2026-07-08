@@ -99,7 +99,12 @@ export async function getEmployees() {
         ? inArray(userOrgUnits.orgUnitId, scopeUnitIds)
         : undefined,
     ))
-    .orderBy(users.lastName, users.firstName);
+    .orderBy(
+      sql`${orgUnits.orderIndex} NULLS LAST`,
+      sql`${positions.sortOrder} NULLS LAST`,
+      users.lastName,
+      users.firstName,
+    );
 
   return rows;
 }

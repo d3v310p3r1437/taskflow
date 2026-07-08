@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, count } from "drizzle-orm";
+import { eq, and, count, max, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { positions, orgUnits, userOrgUnits } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
@@ -23,6 +23,7 @@ export async function getPositions() {
       orgUnitId: positions.orgUnitId,
       name: positions.name,
       description: positions.description,
+      sortOrder: positions.sortOrder,
       createdAt: positions.createdAt,
       updatedAt: positions.updatedAt,
       unitName: orgUnits.name,
@@ -30,7 +31,7 @@ export async function getPositions() {
     .from(positions)
     .leftJoin(orgUnits, eq(positions.orgUnitId, orgUnits.id))
     .where(orgId ? eq(positions.organizationId, orgId) : undefined)
-    .orderBy(positions.name);
+    .orderBy(sql`${orgUnits.name} NULLS FIRST`, positions.sortOrder, positions.name);
 
   return rows;
 }
@@ -78,14 +79,27 @@ export async function createPosition(
       };
     }
 
+    const orgUnitIdVal = parsed.data.orgUnitId || null;
+    const [maxRow] = await db
+      .select({ maxSort: max(positions.sortOrder) })
+      .from(positions)
+      .where(
+        and(
+          eq(positions.organizationId, orgId),
+          orgUnitIdVal ? eq(positions.orgUnitId, orgUnitIdVal) : isNull(positions.orgUnitId),
+        )
+      );
+    const nextSort = (maxRow?.maxSort ?? -1) + 1;
+
     const [created] = await db
       .insert(positions)
       .values({
         organizationId: orgId,
         name:         parsed.data.name,
         description:  parsed.data.description || null,
-        orgUnitId:    parsed.data.orgUnitId || null,
+        orgUnitId:    orgUnitIdVal,
         positionType: parsed.data.positionType || null,
+        sortOrder:    nextSort,
       })
       .returning({ id: positions.id });
 
@@ -192,6 +206,70 @@ export async function deletePosition(id: string): Promise<ActionResult> {
     await db.delete(positions).where(
       and(eq(positions.id, id), eq(positions.organizationId, current.organizationId))
     );
+
+    revalidatePath("/positions");
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Move (swap sort_order with neighbour within same orgUnitId) ──
+
+export async function movePosition(
+  id: string,
+  direction: "up" | "down"
+): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("positions:update");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    const orgId = await getSessionOrgId();
+
+    const [pos] = await db
+      .select({
+        id: positions.id,
+        organizationId: positions.organizationId,
+        orgUnitId: positions.orgUnitId,
+        sortOrder: positions.sortOrder,
+      })
+      .from(positions)
+      .where(eq(positions.id, id))
+      .limit(1);
+    if (!pos) return { ok: false, error: "Албан тушаал олдсонгүй." };
+    if (!superAdmin && pos.organizationId !== orgId) {
+      return { ok: false, error: "Энэ албан тушаалыг зөөх эрх байхгүй." };
+    }
+
+    const siblings = await db
+      .select({ id: positions.id, sortOrder: positions.sortOrder })
+      .from(positions)
+      .where(
+        and(
+          eq(positions.organizationId, pos.organizationId),
+          pos.orgUnitId ? eq(positions.orgUnitId, pos.orgUnitId) : isNull(positions.orgUnitId),
+        )
+      )
+      .orderBy(positions.sortOrder, positions.name);
+
+    const idx = siblings.findIndex((s) => s.id === id);
+    const neighborIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (neighborIdx < 0 || neighborIdx >= siblings.length) {
+      return { ok: true, data: undefined };
+    }
+
+    // Swap in array, then normalize all siblings to compact 0,1,2,...
+    // This prevents duplicate sortOrder values that cause inconsistent ordering.
+    const arr = [...siblings];
+    [arr[idx], arr[neighborIdx]] = [arr[neighborIdx], arr[idx]];
+
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < arr.length; i++) {
+        await tx
+          .update(positions)
+          .set({ sortOrder: i, updatedAt: new Date() })
+          .where(eq(positions.id, arr[i].id));
+      }
+    });
 
     revalidatePath("/positions");
     return { ok: true, data: undefined };

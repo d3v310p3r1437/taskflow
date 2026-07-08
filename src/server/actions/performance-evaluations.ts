@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { performanceEvaluations } from "@/db/schema/performance-evaluations";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { userOrgUnits, users } from "@/db/schema/users";
+import { orgUnits, positions } from "@/db/schema/organizations";
 import { tasks } from "@/db/schema/tasks";
 import { meetingAssignmentTargets } from "@/db/schema/meetings";
 import { scheduleEntries, shiftTypes } from "@/db/schema/shift-types";
@@ -217,6 +218,9 @@ export async function getActiveEmployeesForEval(): Promise<ActionResult<Employee
       })
       .from(employeeProfiles)
       .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+      .leftJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
+      .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
       .where(
         and(
           eq(employeeProfiles.organizationId, orgId),
@@ -224,7 +228,12 @@ export async function getActiveEmployeesForEval(): Promise<ActionResult<Employee
           ...(profileIds ? [inArray(employeeProfiles.id, profileIds)] : []),
         ),
       )
-      .orderBy(users.lastName, users.firstName);
+      .orderBy(
+        sql`${orgUnits.orderIndex} NULLS LAST`,
+        sql`${positions.sortOrder} NULLS LAST`,
+        users.lastName,
+        users.firstName,
+      );
 
     return { ok: true, data: rows };
   } catch {

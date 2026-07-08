@@ -297,7 +297,7 @@ export async function getRotatingPositions(): Promise<ActionResult<PositionOptio
         ),
       ),
     )
-    .orderBy(positions.name);
+    .orderBy(positions.sortOrder, positions.name);
 
   return { ok: true, data: rows };
 }

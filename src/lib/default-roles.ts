@@ -7,7 +7,7 @@ const ORG_ADMIN_PERMISSION_KEYS = [
   "units:list", "units:create", "units:update", "units:toggle",
   "unit-types:list", "unit-types:create", "unit-types:update",
   "users:list", "users:create", "users:update", "users:toggle",
-  "positions:list", "positions:create", "positions:update",
+  "positions:list", "positions:create", "positions:update", "positions:delete",
   "roles:list", "roles:create", "roles:update",
   "hr:read", "hr:write", "hr:read-sensitive",
   "meetings:list", "meetings:create", "meetings:update",

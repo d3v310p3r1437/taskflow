@@ -132,14 +132,16 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
           activeProfile,
         );
 
-  const rows = await db
+  const rawRows = await db
     .selectDistinctOn([users.id], {
-      id:           users.id,
-      lastName:     users.lastName,
-      firstName:    users.firstName,
-      unitId:       orgUnits.id,
-      unitName:     orgUnits.name,
-      positionName: positions.name,
+      id:             users.id,
+      lastName:       users.lastName,
+      firstName:      users.firstName,
+      unitId:         orgUnits.id,
+      unitName:       orgUnits.name,
+      positionName:   positions.name,
+      unitOrderIndex: orgUnits.orderIndex,
+      posSortOrder:   positions.sortOrder,
     })
     .from(users)
     .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
@@ -147,9 +149,23 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
     .leftJoin(positions,    eq(userOrgUnits.positionId, positions.id))
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
     .where(baseCondition as ReturnType<typeof and>)
-    .orderBy(users.id, users.lastName, users.firstName);
+    .orderBy(users.id);
 
-  return { scope: scope.type, users: rows };
+  const sorted = rawRows
+    .sort((a, b) => {
+      const uA = a.unitOrderIndex ?? Infinity;
+      const uB = b.unitOrderIndex ?? Infinity;
+      if (uA !== uB) return uA - uB;
+      const pA = a.posSortOrder ?? Infinity;
+      const pB = b.posSortOrder ?? Infinity;
+      if (pA !== pB) return pA - pB;
+      return a.lastName.localeCompare(b.lastName, "mn") || a.firstName.localeCompare(b.firstName, "mn");
+    })
+    .map(({ id, lastName, firstName, unitId, unitName, positionName }) => ({
+      id, lastName, firstName, unitId, unitName, positionName,
+    }));
+
+  return { scope: scope.type, users: sorted };
 }
 
 export type MyTask = {

@@ -34,6 +34,25 @@ import {
 import { eq, and, inArray, desc, sql, gte, lte, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+// ── Shared sort helper for unit/position ordering ─────────────
+
+function sortByUnitPosition<T extends {
+  unitOrderIndex: number | null;
+  posSortOrder: number | null;
+  lastName: string;
+  firstName: string;
+}>(rows: T[]): T[] {
+  return rows.sort((a, b) => {
+    const uA = a.unitOrderIndex ?? Infinity;
+    const uB = b.unitOrderIndex ?? Infinity;
+    if (uA !== uB) return uA - uB;
+    const pA = a.posSortOrder ?? Infinity;
+    const pB = b.posSortOrder ?? Infinity;
+    if (pA !== pB) return pA - pB;
+    return a.lastName.localeCompare(b.lastName, "mn") || a.firstName.localeCompare(b.firstName, "mn");
+  });
+}
+
 // ── Public types for UI ────────────────────────────────────────
 
 export type MeetingListItem = {
@@ -899,7 +918,7 @@ export async function getOrgPositions(): Promise<OrgPositionOption[]> {
     .select({ id: positions.id, name: positions.name })
     .from(positions)
     .where(eq(positions.organizationId, orgId))
-    .orderBy(positions.name);
+    .orderBy(positions.sortOrder, positions.name);
 }
 
 // ── getOrgActiveUsers (for assignment form) ────────────────────
@@ -909,22 +928,33 @@ export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
   const perms = await getMyPermissions();
   if (!canManageMeetings(perms)) return [];
 
-  return db
+  const primaryUou = alias(userOrgUnits, "primary_uou");
+
+  const rows = await db
     .select({
-      id:        users.id,
-      lastName:  users.lastName,
-      firstName: users.firstName,
+      id:             users.id,
+      lastName:       users.lastName,
+      firstName:      users.firstName,
+      unitOrderIndex: orgUnits.orderIndex,
+      posSortOrder:   positions.sortOrder,
     })
     .from(users)
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+    .leftJoin(primaryUou, and(eq(primaryUou.userId, users.id), eq(primaryUou.isPrimary, true)))
+    .leftJoin(orgUnits, eq(primaryUou.orgUnitId, orgUnits.id))
+    .leftJoin(positions, eq(primaryUou.positionId, positions.id))
     .where(
       and(
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
         activeProfileFilter,
       )
-    )
-    .orderBy(users.lastName, users.firstName);
+    );
+
+  const seen = new Set<string>();
+  return sortByUnitPosition(rows)
+    .filter((r) => !seen.has(r.id) && seen.add(r.id) as unknown as boolean)
+    .map(({ id, lastName, firstName }) => ({ id, lastName, firstName }));
 }
 
 // ── getOrgUsersForDelegation ───────────────────────────────────
@@ -942,11 +972,22 @@ export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
   const myUnitIds = myUnitRows.map((r) => r.orgUnitId);
   if (myUnitIds.length === 0) return [];
 
-  return db
-    .selectDistinct({ id: users.id, lastName: users.lastName, firstName: users.firstName })
+  const primaryUou = alias(userOrgUnits, "primary_uou");
+
+  const rows = await db
+    .selectDistinctOn([users.id], {
+      id:             users.id,
+      lastName:       users.lastName,
+      firstName:      users.firstName,
+      unitOrderIndex: orgUnits.orderIndex,
+      posSortOrder:   positions.sortOrder,
+    })
     .from(userOrgUnits)
     .innerJoin(users, eq(userOrgUnits.userId, users.id))
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+    .leftJoin(primaryUou, and(eq(primaryUou.userId, users.id), eq(primaryUou.isPrimary, true)))
+    .leftJoin(orgUnits, eq(primaryUou.orgUnitId, orgUnits.id))
+    .leftJoin(positions, eq(primaryUou.positionId, positions.id))
     .where(
       and(
         inArray(userOrgUnits.orgUnitId, myUnitIds),
@@ -956,7 +997,10 @@ export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
         activeProfileFilter,
       ),
     )
-    .orderBy(users.lastName, users.firstName);
+    .orderBy(users.id);
+
+  return sortByUnitPosition(rows)
+    .map(({ id, lastName, firstName }) => ({ id, lastName, firstName }));
 }
 
 // ── writeFulfillment ───────────────────────────────────────────

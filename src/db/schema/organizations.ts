@@ -75,6 +75,7 @@ export const positions = pgTable("positions", {
   name: varchar("name", { length: 255 }).notNull(),
   description: text("description"),
   positionType: varchar("position_type", { length: 5 }),
+  sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
