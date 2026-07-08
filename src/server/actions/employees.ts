@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
+import { writeAuditLog } from "@/lib/audit";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { employeeCreateSchema, employeeUpdateSchema } from "@/lib/validators/employees";
 import { m } from "@/lib/validators/messages";
@@ -288,6 +289,17 @@ export async function createEmployee(
       throw err;
     }
 
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "employee.created",
+      targetType:     "user",
+      targetId:       created.id,
+      targetLabel:    `${d.lastName} ${d.firstName}`,
+      summary:        `${d.lastName} ${d.firstName} ажилтан бүртгэгдлээ`,
+    });
+
     revalidatePath("/hr");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
@@ -451,6 +463,17 @@ export async function updateEmployee(
       await db.insert(employeeProfiles).values(profilePayload);
     }
 
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "employee.updated",
+      targetType:     "user",
+      targetId:       id,
+      targetLabel:    `${d.lastName} ${d.firstName}`,
+      summary:        `${d.lastName} ${d.firstName}-н мэдээлэл шинэчлэгдлээ`,
+    });
+
     revalidatePath("/hr");
     revalidatePath(`/hr/${id}`);
     void notify({
@@ -489,10 +512,21 @@ export async function toggleEmployeeActive(id: string): Promise<ActionResult> {
       }
     }
 
+    const newIsActive = !current.isActive;
     await db
       .update(users)
-      .set({ isActive: !current.isActive, updatedAt: new Date() })
+      .set({ isActive: newIsActive, updatedAt: new Date() })
       .where(eq(users.id, id));
+
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         newIsActive ? "employee.activated" : "employee.deactivated",
+      targetType:     "user",
+      targetId:       id,
+      summary:        `Ажилтан ${newIsActive ? "идэвхжүүлэгдлээ" : "идэвхгүй болгогдлоо"}`,
+    });
 
     revalidatePath("/hr");
     return { ok: true, data: undefined };

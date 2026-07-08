@@ -26,6 +26,7 @@ import { storage } from "@/lib/storage";
 import { announcementSchema, updateAnnouncementSchema } from "@/lib/validators/announcements";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { writeAuditLog } from "@/lib/audit";
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -235,6 +236,17 @@ export async function createAnnouncement(
       return [row];
     });
 
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "announcement.created",
+      targetType: "announcement",
+      targetId: created.id,
+      targetLabel: title,
+      summary: `"${title}" зарлал нийтлэгдлээ`,
+      metadata: { audienceType },
+    });
     const recipientIds = await resolveRecipientIds(orgId, audienceType, validTargetIds);
     const notifyLink = `/announcements/${created.id}`;
     void Promise.all(
@@ -766,6 +778,16 @@ export async function updateAnnouncement(
       }
     });
 
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "announcement.updated",
+      targetType: "announcement",
+      targetId: id,
+      targetLabel: parsed.data.title,
+      summary: `"${parsed.data.title}" зарлал шинэчлэгдлээ`,
+    });
     revalidatePath("/announcements");
     revalidatePath(`/announcements/${id}`);
     revalidatePath("/announcements/manage");
@@ -822,6 +844,15 @@ export async function archiveAnnouncement(id: string): Promise<ActionResult<void
       .set({ isArchived: true, updatedAt: new Date() })
       .where(eq(announcements.id, id));
 
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "announcement.archived",
+      targetType: "announcement",
+      targetId: id,
+      summary: `Зарлал архивлагдлаа`,
+    });
     revalidatePath("/announcements");
     revalidatePath(`/announcements/${id}`);
     revalidatePath("/announcements/manage");

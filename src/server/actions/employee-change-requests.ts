@@ -20,6 +20,7 @@ import {
 } from "@/db/schema";
 import { revalidatePath } from "next/cache";
 import { requireSession, requirePermission, getSessionOrgId } from "@/lib/rbac";
+import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { contactAddressSchema, getEntityPayloadSchema } from "@/lib/validators/employee-change-requests";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
@@ -169,6 +170,16 @@ export async function requestProfileChange(
     });
   });
 
+  void writeAuditLog({
+    organizationId: profile.organizationId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "change_request.submitted",
+    targetType: "employee_profile",
+    targetId: profile.id,
+    summary: "Холбоо/хаягийн мэдээлэл өөрчлөх хүсэлт илгээгдлээ",
+    metadata: { entityType: "profile" },
+  });
   const hrUserIds = await getHrUserIds(profile.organizationId);
   for (const hrUserId of hrUserIds) {
     void notify({
@@ -343,6 +354,16 @@ export async function requestEntityChange(
   });
 
   const entityLabel = ENTITY_TYPE_LABELS[entityType] ?? entityType;
+  void writeAuditLog({
+    organizationId: profile.organizationId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "change_request.submitted",
+    targetType: "employee_profile",
+    targetId: profile.id,
+    summary: `"${entityLabel}" өөрчлөх хүсэлт илгээгдлээ`,
+    metadata: { entityType, action },
+  });
   const hrUserIds   = await getHrUserIds(profile.organizationId);
   for (const hrUserId of hrUserIds) {
     void notify({
@@ -736,6 +757,16 @@ export async function approveChangeRequest(
       link:           "/my-profile",
     });
   }
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "change_request.approved",
+    targetType: "change_request",
+    targetId: id,
+    summary: "Өөрчлөлтийн хүсэлт батлагдлаа",
+    metadata: { entityType: request.entityType, action: request.action },
+  });
 
   return { ok: true, data: undefined };
 }
@@ -792,6 +823,16 @@ export async function rejectChangeRequest(
       link:           "/my-profile",
     });
   }
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "change_request.rejected",
+    targetType: "change_request",
+    targetId: id,
+    summary: "Өөрчлөлтийн хүсэлт татгалзагдлаа",
+    metadata: { entityType: request.entityType, action: request.action },
+  });
 
   return { ok: true, data: undefined };
 }

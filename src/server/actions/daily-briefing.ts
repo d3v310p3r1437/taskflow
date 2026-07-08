@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq, and, sql, gte, lte, inArray, desc } from "drizzle-orm";
+import { writeAuditLog } from "@/lib/audit";
 import { db } from "@/db";
 import {
   orgVision,
@@ -231,6 +232,15 @@ export async function upsertVision(input: unknown): Promise<ActionResult> {
         },
       });
 
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "vision.updated",
+      targetType: "org_vision",
+      targetId: orgId,
+      summary: `Байгууллагын эрхэм зорилго шинэчлэгдлээ`,
+    });
     revalidatePath("/vision");
     return { ok: true, data: undefined };
   } catch (err) {
@@ -284,6 +294,16 @@ export async function upsertSafetyBriefing(input: unknown): Promise<ActionResult
         },
       });
 
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "safety_briefing.updated",
+      targetType: "safety_briefing",
+      targetId: orgUnitId,
+      summary: `Аюулгүй ажиллагааны мэдээлэл шинэчлэгдлээ`,
+      metadata: { orgUnitId },
+    });
     revalidatePath("/safety-briefings");
     return { ok: true, data: undefined };
   } catch (err) {

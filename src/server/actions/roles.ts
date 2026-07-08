@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { roles, permissions, rolePermissions, userRoles, users } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { roleFormSchema, setPermissionsSchema } from "@/lib/validators/roles";
+import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -154,6 +155,17 @@ export async function createRole(
       })
       .returning({ id: roles.id });
 
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "role.created",
+      targetType:     "role",
+      targetId:       created.id,
+      targetLabel:    parsed.data.name,
+      summary:        `"${parsed.data.name}" дүр үүслээ`,
+    });
+
     revalidatePath("/roles");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
@@ -227,6 +239,17 @@ export async function updateRole(
       })
       .where(eq(roles.id, id));
 
+    void writeAuditLog({
+      organizationId: current.organizationId!,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "role.updated",
+      targetType:     "role",
+      targetId:       id,
+      targetLabel:    parsed.data.name,
+      summary:        `"${parsed.data.name}" дүр засагдлаа`,
+    });
+
     revalidatePath("/roles");
     revalidatePath(`/roles/${id}/edit`);
     return { ok: true, data: undefined };
@@ -257,7 +280,20 @@ export async function deleteRole(id: string): Promise<ActionResult> {
       }
     }
 
+    const roleName = current.name;
+    const roleOrgId = current.organizationId!;
     await db.delete(roles).where(eq(roles.id, id));
+
+    void writeAuditLog({
+      organizationId: roleOrgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "role.deleted",
+      targetType:     "role",
+      targetId:       id,
+      targetLabel:    roleName,
+      summary:        `"${roleName}" дүр устгагдлаа`,
+    });
 
     revalidatePath("/roles");
     return { ok: true, data: undefined };
@@ -324,6 +360,18 @@ export async function setRolePermissions(
       }
     });
 
+    void writeAuditLog({
+      organizationId: role.organizationId ?? (await getSessionOrgId()),
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "permission.role_updated",
+      targetType:     "role",
+      targetId:       roleId,
+      targetLabel:    role.name,
+      summary:        `"${role.name}" дүрийн эрхүүд шинэчлэгдлээ`,
+      metadata:       { permissionCount: idsToInsert.length },
+    });
+
     revalidatePath(`/roles/${roleId}/edit`);
     return { ok: true, data: undefined };
   } catch (err: unknown) {
@@ -356,7 +404,7 @@ export async function assignRoleToUser(
     }
 
     const [role] = await db
-      .select({ organizationId: roles.organizationId, isSystem: roles.isSystem })
+      .select({ organizationId: roles.organizationId, isSystem: roles.isSystem, name: roles.name })
       .from(roles)
       .where(eq(roles.id, roleId))
       .limit(1);
@@ -375,6 +423,17 @@ export async function assignRoleToUser(
     if (existing) return { ok: false, error: "Энэ дүр аль хэдийн оноогдсон байна." };
 
     await db.insert(userRoles).values({ userId, roleId });
+
+    void writeAuditLog({
+      organizationId: user.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "permission.granted",
+      targetType:     "user",
+      targetId:       userId,
+      summary:        `Хэрэглэгчид "${role.name}" дүр олгогдлоо`,
+      metadata:       { roleId, roleName: role.name },
+    });
 
     revalidatePath(`/users/${userId}/edit`);
     return { ok: true, data: undefined };
@@ -398,19 +457,42 @@ export async function removeRoleFromUser(
       .limit(1);
     if (!row) return { ok: false, error: "Дүрийн бүртгэл олдсонгүй." };
 
+    // Fetch target user upfront — used for both org auth check and the audit log
+    const [targetUser] = await db
+      .select({ organizationId: users.organizationId })
+      .from(users)
+      .where(eq(users.id, row.userId))
+      .limit(1);
+
     if (!superAdmin) {
-      const [user] = await db
-        .select({ organizationId: users.organizationId })
-        .from(users)
-        .where(eq(users.id, row.userId))
-        .limit(1);
       const orgId = await getSessionOrgId();
-      if (!user || user.organizationId !== orgId) {
+      if (!targetUser || targetUser.organizationId !== orgId) {
         return { ok: false, error: "Энэ хэрэглэгчийн дүрийг өөрчлөх эрх байхгүй." };
       }
     }
 
+    // Fetch role name before deletion for the audit log
+    const [roleInfo] = await db
+      .select({ name: roles.name, organizationId: roles.organizationId })
+      .from(roles)
+      .where(eq(roles.id, row.roleId))
+      .limit(1);
+
     await db.delete(userRoles).where(eq(userRoles.id, userRoleId));
+
+    // Always audit — even when roleInfo is missing (concurrent delete)
+    void writeAuditLog({
+      organizationId: targetUser?.organizationId ?? roleInfo?.organizationId ?? (await getSessionOrgId()),
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "permission.revoked",
+      targetType:     "user",
+      targetId:       row.userId,
+      summary:        roleInfo
+        ? `Хэрэглэгчийн "${roleInfo.name}" дүр хасагдлаа`
+        : `Хэрэглэгчийн дүр хасагдлаа`,
+      metadata:       { roleId: row.roleId, roleName: roleInfo?.name ?? null },
+    });
 
     revalidatePath(`/users/${userId}/edit`);
     return { ok: true, data: undefined };

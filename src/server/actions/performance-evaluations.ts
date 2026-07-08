@@ -18,6 +18,7 @@ import {
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { zodFieldErrors, type ActionResult } from "./types";
+import { writeAuditLog } from "@/lib/audit";
 import {
   initiateEvaluationSchema,
   selfEvaluationSchema,
@@ -318,6 +319,16 @@ export async function initiateEvaluation(
         `${actor} таны ${periodLabel}-н гүйцэтгэлийн үнэлгээг эхлүүллээ.`,
       link: `/evaluations/${row.id}`,
     });
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "evaluation.initiated",
+      targetType: "performance_evaluation",
+      targetId: row.id,
+      summary: `${periodLabel} гүйцэтгэлийн үнэлгээ эхлүүллээ`,
+      metadata: { employeeId, periodType },
+    });
 
     revalidatePath("/evaluations");
     return { ok: true, data: { id: row.id } };
@@ -583,6 +594,16 @@ export async function submitSelfEvaluation(
         `${actor} ${periodLabel}-н өөрийн үнэлгээгээ илгээлээ.`,
       link: `/evaluations/${evaluationId}`,
     });
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "evaluation.self_evaluated",
+      targetType: "performance_evaluation",
+      targetId: evaluationId,
+      summary: `${periodLabel} өөрийн үнэлгээ илгээгдлээ`,
+      metadata: { score, newStatus },
+    });
 
     revalidatePath("/evaluations");
     revalidatePath(`/evaluations/${evaluationId}`);
@@ -683,6 +704,18 @@ export async function finalizeEvaluation(
           ? `${actor} таны ${periodLabel}-н гүйцэтгэлийн үнэлгээг шинэчиллээ.`
           : `${actor} таны ${periodLabel}-н гүйцэтгэлийн үнэлгээг дуусгалаа.`,
       link: `/evaluations/${evaluationId}`,
+    });
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "evaluation.finalized",
+      targetType: "performance_evaluation",
+      targetId: evaluationId,
+      summary: wasCompleted
+        ? `${periodLabel} үнэлгээ шинэчлэгдлээ`
+        : `${periodLabel} үнэлгээ эцэслэгдлээ`,
+      metadata: { score, wasCompleted },
     });
 
     revalidatePath("/evaluations");

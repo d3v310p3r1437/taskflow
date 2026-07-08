@@ -1,27 +1,35 @@
 import { db } from "@/db";
 import { auditLogs } from "@/db/schema";
 
-interface LogAuditParams {
-  organizationId: string | null;
-  userId: string;
+export interface WriteAuditLogParams {
+  organizationId: string;
+  actorUserId?: string | null;
+  actorName?: string | null;
   action: string;
-  entityType: string;
-  entityId: string;
+  targetType?: string;
+  targetId?: string | null;
+  targetLabel?: string | null;
+  summary?: string;
   metadata?: Record<string, unknown>;
+  result?: "success" | "failure";
 }
 
-/** Write a single audit log row. Fire-and-forget safe — errors are swallowed
- *  so audit failures never break the parent action. */
-export async function logAudit(params: LogAuditParams): Promise<void> {
+/** Raw DB insert — all params explicit. Fire-and-forget safe.
+ *  Use from auth hooks or any context without Next.js session. */
+export async function writeAuditLog(params: WriteAuditLogParams): Promise<void> {
   try {
     await db.insert(auditLogs).values({
-      organizationId: params.organizationId ?? null,
-      userId:         params.userId,
+      organizationId: params.organizationId,
+      actorUserId:    params.actorUserId ?? null,
+      actorName:      params.actorName ?? null,
       action:         params.action,
-      entityType:     params.entityType,
-      entityId:       params.entityId,
+      targetType:     params.targetType ?? null,
+      targetId:       params.targetId ?? null,
+      targetLabel:    params.targetLabel ?? null,
+      summary:        params.summary ?? null,
       metadata:       params.metadata ?? null,
-      ipAddress:      null, // populated later when IP extraction is wired up
+      result:         params.result ?? "success",
+      ipAddress:      null,
     });
   } catch {
     // Audit failures must not surface to the user

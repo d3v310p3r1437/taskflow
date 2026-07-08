@@ -20,6 +20,7 @@ import {
 import { notify } from "@/lib/notify";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { zodFieldErrors, type ActionResult } from "./types";
+import { writeAuditLog } from "@/lib/audit";
 import {
   createMeetingSchema,
   updateMeetingSchema,
@@ -131,6 +132,16 @@ export async function createMeeting(
     })
     .returning({ id: meetings.id });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "meeting.created",
+    targetType: "meeting",
+    targetId: meeting.id,
+    targetLabel: d.title,
+    summary: `"${d.title}" хурал үүсгэгдлээ`,
+  });
   revalidatePath("/meetings");
   return { ok: true, data: { id: meeting.id } };
 }
@@ -172,6 +183,16 @@ export async function updateMeeting(
     })
     .where(eq(meetings.id, id));
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "meeting.updated",
+    targetType: "meeting",
+    targetId: id,
+    targetLabel: d.title,
+    summary: `"${d.title}" хурлын мэдээлэл шинэчлэгдлээ`,
+  });
   // Notify all targets of this meeting's assignments
   const targetRows = await db
     .selectDistinct({ userId: meetingAssignmentTargets.assigneeUserId })
@@ -341,6 +362,16 @@ export async function addAssignment(
     return a;
   });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "meeting.assignment_added",
+    targetType: "meeting",
+    targetId: d.meetingId,
+    summary: `Хурлын үүрэг ${targetValues.length} хүнд хуваарилагдлаа`,
+    metadata: { assignmentId: assignment.id, recipientCount: targetValues.length },
+  });
   // Notify each target (fire-and-forget)
   for (const t of targetValues) {
     void notify({
@@ -640,6 +671,15 @@ export async function deleteMeeting(id: string): Promise<ActionResult<void>> {
   // Hard delete — cascade removes assignments and targets
   await db.delete(meetings).where(eq(meetings.id, id));
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "meeting.deleted",
+    targetType: "meeting",
+    targetId: id,
+    summary: `Хурал устгагдлаа`,
+  });
   for (const { userId } of targetRows) {
     void notify({
       organizationId: orgId,
@@ -677,6 +717,16 @@ export async function deleteAssignment(id: string): Promise<ActionResult<void>> 
   // Hard delete — cascade removes targets
   await db.delete(meetingAssignments).where(eq(meetingAssignments.id, id));
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "meeting.assignment_deleted",
+    targetType: "meeting",
+    targetId: existing.meetingId,
+    summary: `Хурлын үүрэг устгагдлаа`,
+    metadata: { assignmentId: id },
+  });
   for (const { userId } of targetRows) {
     void notify({
       organizationId: orgId,
@@ -1214,6 +1264,18 @@ export async function evaluateTarget(
     })
     .where(eq(meetingAssignmentTargets.id, targetId));
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "meeting.target_evaluated",
+    targetType: "meeting_target",
+    targetId: targetId,
+    summary: isReEval
+      ? `Хурлын үүргийн үнэлгээ шинэчлэгдлээ (оноо: ${parsed.data.score})`
+      : `Хурлын үүрэг үнэлэгдлээ (оноо: ${parsed.data.score})`,
+    metadata: { score: parsed.data.score, isReEval },
+  });
   const [assignment] = await db
     .select({ meetingId: meetingAssignments.meetingId })
     .from(meetingAssignments)

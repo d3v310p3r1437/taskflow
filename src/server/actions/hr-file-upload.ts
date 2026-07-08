@@ -7,6 +7,7 @@ import { employeeProfiles } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { storage } from "@/lib/storage";
 import type { ActionResult } from "./types";
+import { writeAuditLog } from "@/lib/audit";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
@@ -26,8 +27,20 @@ export async function uploadHrFile(
     if (file.size > MAX_BYTES) return { ok: false, error: "Файлын хэмжээ 5MB-аас хэтрэхгүй байх ёстой" };
     if (!DOC_TYPES.includes(file.type)) return { ok: false, error: "PDF болон зураг файл (JPG/PNG/WebP) зөвшөөрнө" };
 
-    const storageFolder = superAdmin ? folder : `${await getSessionOrgId()}/${folder}`;
+    const orgId = superAdmin ? null : await getSessionOrgId();
+    const storageFolder = superAdmin ? folder : `${orgId}/${folder}`;
     const { url } = await storage.uploadFile(file, storageFolder);
+    if (!superAdmin && orgId) {
+      void writeAuditLog({
+        organizationId: orgId,
+        actorUserId: session.user.id,
+        actorName: session.user.name ?? null,
+        action: "file.uploaded",
+        targetLabel: file.name,
+        summary: `Файл хуулагдлаа: ${file.name}`,
+        metadata: { fileName: file.name, fileType: file.type, folder },
+      });
+    }
     return { ok: true, data: { url } };
   } catch {
     return { ok: false, error: "Файл хуулахад алдаа гарлаа" };
@@ -69,6 +82,16 @@ export async function uploadEmployeePhoto(
       .set({ photoUrl: url, updatedAt: new Date() })
       .where(eq(employeeProfiles.id, profileId));
 
+    void writeAuditLog({
+      organizationId: profile.organizationId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "file.uploaded",
+      targetType: "employee_profile",
+      targetId: profileId,
+      summary: `Ажилтны зураг шинэчлэгдлээ`,
+      metadata: { fileName: file.name },
+    });
     revalidatePath("/hr");
     return { ok: true, data: { url } };
   } catch {
@@ -89,6 +112,7 @@ export async function deleteHrFile(url: string): Promise<ActionResult> {
       return { ok: false, error: "Файлын URL буруу" };
     }
 
+    let auditOrgId: string | null = null;
     if (!superAdmin) {
       const orgId = await getSessionOrgId();
       const firstSeg = key.split("/")[0] ?? "";
@@ -98,9 +122,21 @@ export async function deleteHrFile(url: string): Promise<ActionResult> {
       if (firstSeg !== orgId) {
         return { ok: false, error: "Хандах эрхгүй" };
       }
+      auditOrgId = orgId;
     }
 
     await storage.deleteFile(key);
+    if (auditOrgId) {
+      void writeAuditLog({
+        organizationId: auditOrgId,
+        actorUserId: session.user.id,
+        actorName: session.user.name ?? null,
+        action: "file.deleted",
+        targetLabel: key,
+        summary: `Файл устгагдлаа`,
+        metadata: { key },
+      });
+    }
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Файл устгахад алдаа гарлаа" };

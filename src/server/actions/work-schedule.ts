@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { requirePermission, requireAnyPermission, getSessionOrgId } from "@/lib/rbac";
 import { zodFieldErrors, type ActionResult } from "./types";
+import { writeAuditLog } from "@/lib/audit";
 import {
   createShiftTypeSchema,
   updateShiftTypeSchema,
@@ -85,7 +86,7 @@ export async function listActiveShiftTypes(): Promise<ActionResult<ShiftTypeItem
 }
 
 export async function createShiftType(input: CreateShiftTypeInput): Promise<ActionResult<string>> {
-  await requirePermission("schedule:manage");
+  const session = await requirePermission("schedule:manage");
   const orgId = await getSessionOrgId();
   const parsed = createShiftTypeSchema.safeParse(input);
   if (!parsed.success)
@@ -97,12 +98,22 @@ export async function createShiftType(input: CreateShiftTypeInput): Promise<Acti
     .values({ organizationId: orgId, name, startTime, endTime, breakMinutes, isRotating, workHours, color: color || null })
     .returning({ id: shiftTypes.id });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "schedule.shift_type_created",
+    targetType: "shift_type",
+    targetId: row.id,
+    targetLabel: name,
+    summary: `"${name}" цагийн ээлж үүсгэгдлээ`,
+  });
   revalidatePath("/work-schedule");
   return { ok: true, data: row.id };
 }
 
 export async function updateShiftType(id: string, input: UpdateShiftTypeInput): Promise<ActionResult> {
-  await requirePermission("schedule:manage");
+  const session = await requirePermission("schedule:manage");
   const orgId = await getSessionOrgId();
   const parsed = updateShiftTypeSchema.safeParse(input);
   if (!parsed.success)
@@ -114,12 +125,22 @@ export async function updateShiftType(id: string, input: UpdateShiftTypeInput): 
     .set({ name, startTime, endTime, breakMinutes, isRotating, workHours, color: color || null, updatedAt: new Date() })
     .where(and(eq(shiftTypes.id, id), eq(shiftTypes.organizationId, orgId)));
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "schedule.shift_type_updated",
+    targetType: "shift_type",
+    targetId: id,
+    targetLabel: name,
+    summary: `"${name}" цагийн ээлж шинэчлэгдлээ`,
+  });
   revalidatePath("/work-schedule");
   return { ok: true, data: undefined };
 }
 
 export async function toggleShiftType(id: string): Promise<ActionResult> {
-  await requirePermission("schedule:manage");
+  const session = await requirePermission("schedule:manage");
   const orgId = await getSessionOrgId();
   const [row] = await db
     .select({ isActive: shiftTypes.isActive })
@@ -132,6 +153,15 @@ export async function toggleShiftType(id: string): Promise<ActionResult> {
     .set({ isActive: !row.isActive, updatedAt: new Date() })
     .where(and(eq(shiftTypes.id, id), eq(shiftTypes.organizationId, orgId)));
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: !row.isActive ? "schedule.shift_type_activated" : "schedule.shift_type_deactivated",
+    targetType: "shift_type",
+    targetId: id,
+    summary: `Цагийн ээлж ${!row.isActive ? "идэвхжүүлэгдлээ" : "идэвхгүй болгогдлоо"}`,
+  });
   revalidatePath("/work-schedule");
   return { ok: true, data: undefined };
 }
@@ -166,7 +196,7 @@ export async function listPositionShiftAssignments(): Promise<PositionShiftAssig
 }
 
 export async function assignShiftToPosition(input: AssignPositionShiftInput): Promise<ActionResult> {
-  await requirePermission("schedule:manage");
+  const session = await requirePermission("schedule:manage");
   const orgId = await getSessionOrgId();
   const parsed = assignPositionShiftSchema.safeParse(input);
   if (!parsed.success)
@@ -197,6 +227,16 @@ export async function assignShiftToPosition(input: AssignPositionShiftInput): Pr
       .onConflictDoUpdate({ target: positionShiftTypes.positionId, set: { shiftTypeId } });
   }
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: shiftTypeId === null ? "schedule.position_shift_cleared" : "schedule.position_shift_assigned",
+    targetType: "position",
+    targetId: positionId,
+    summary: shiftTypeId === null ? "Албан тушаалын ээлж цэвэрлэгдлээ" : "Албан тушаалд ээлж оноогдлоо",
+    metadata: shiftTypeId ? { shiftTypeId } : undefined,
+  });
   revalidatePath("/work-schedule/positions");
   return { ok: true, data: undefined };
 }
@@ -204,7 +244,7 @@ export async function assignShiftToPosition(input: AssignPositionShiftInput): Pr
 // ── Employee shift override ───────────────────────────────────
 
 export async function setEmployeeShiftSetting(input: SetEmployeeShiftSettingInput): Promise<ActionResult> {
-  await requireAnyPermission(["hr:write", "schedule:manage"]);
+  const { session } = await requireAnyPermission(["hr:write", "schedule:manage"]);
   const orgId = await getSessionOrgId();
   const parsed = setEmployeeShiftSettingSchema.safeParse(input);
   if (!parsed.success)
@@ -250,6 +290,16 @@ export async function setEmployeeShiftSetting(input: SetEmployeeShiftSettingInpu
       },
     });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "schedule.employee_shift_set",
+    targetType: "employee_profile",
+    targetId: employeeId,
+    summary: `Ажилтны цагийн тохиргоо шинэчлэгдлээ`,
+    metadata: { shiftTypeId },
+  });
   revalidatePath("/hr");
   return { ok: true, data: undefined };
 }

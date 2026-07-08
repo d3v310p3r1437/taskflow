@@ -37,6 +37,7 @@ import {
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import type { TaskPriority, TaskStatus, ExtensionRequestStatus } from "@/db/schema/tasks";
+import { writeAuditLog } from "@/lib/audit";
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -580,6 +581,14 @@ export async function createTasks(
     });
   }
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "task.created",
+    summary: `"${title}" даалгавар ${validAssignees.length} хүнд хуваарилагдлаа`,
+    metadata: { batchId, count: validAssignees.length },
+  });
   revalidatePath("/tasks/assigned");
   return { ok: true, data: { batchId, count: validAssignees.length } };
 }
@@ -627,6 +636,16 @@ export async function startTask(taskId: string): Promise<ActionResult<void>> {
     await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "started" });
   });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "task.started",
+    targetType: "task",
+    targetId: taskId,
+    targetLabel: task.title,
+    summary: `"${task.title}" даалгавар эхэллээ`,
+  });
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks/my");
   revalidatePath("/tasks/unit");
@@ -667,6 +686,16 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
     });
   });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "task.submitted",
+    targetType: "task",
+    targetId: taskId,
+    targetLabel: task.title,
+    summary: `"${task.title}" даалгаварт биелэлт илгээгдлээ`,
+  });
   void notify({
     organizationId: orgId,
     userId:   task.assignedBy,
@@ -708,6 +737,16 @@ export async function returnTask(input: unknown): Promise<ActionResult<void>> {
     await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "returned", note });
   });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "task.returned",
+    targetType: "task",
+    targetId: taskId,
+    targetLabel: task.title,
+    summary: `"${task.title}" даалгавар буцаагдлаа`,
+  });
   void notify({
     organizationId: orgId,
     userId:   task.assignedTo,
@@ -760,6 +799,17 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
     });
   });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "task.closed",
+    targetType: "task",
+    targetId: taskId,
+    targetLabel: task.title,
+    summary: `"${task.title}" даалгавар ${starRating}★ оноогоор хаагдлаа`,
+    metadata: { starRating },
+  });
   void notify({
     organizationId: orgId,
     userId:   task.assignedTo,
@@ -803,6 +853,16 @@ export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
     await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "cancelled" });
   });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "task.cancelled",
+    targetType: "task",
+    targetId: taskId,
+    targetLabel: task.title,
+    summary: `"${task.title}" даалгавар цуцлагдлаа`,
+  });
   void notify({
     organizationId: orgId,
     userId:   task.assignedTo,
@@ -973,6 +1033,16 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
     status:         "pending",
   });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "task.extension_requested",
+    targetType: "task",
+    targetId: taskId,
+    targetLabel: task.title,
+    summary: `"${task.title}" даалгаварт хугацаа сунгах хүсэлт илгээгдлээ`,
+  });
   await notify({
     organizationId: orgId,
     userId:   task.assignedBy,
@@ -1040,6 +1110,16 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
         .set({ status: "approved", reviewedBy: session.user.id, reviewedAt: now, updatedAt: now })
         .where(eq(taskExtensionRequests.id, requestId));
     });
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "task.extension_approved",
+      targetType: "task",
+      targetId: req.taskId,
+      targetLabel: task.title,
+      summary: `"${task.title}" даалгаварын хугацаа сунгалт зөвшөөрөгдлөө`,
+    });
     void notify({
       organizationId: orgId,
       userId:   task.assignedTo,
@@ -1054,6 +1134,16 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
       await tx.update(taskExtensionRequests)
         .set({ status: "rejected", reviewedBy: session.user.id, reviewedAt: now, reviewNote: reviewNote || null, updatedAt: now })
         .where(eq(taskExtensionRequests.id, requestId));
+    });
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "task.extension_rejected",
+      targetType: "task",
+      targetId: req.taskId,
+      targetLabel: task.title,
+      summary: `"${task.title}" даалгаварын хугацаа сунгалт татгалзагдлаа`,
     });
     void notify({
       organizationId: orgId,

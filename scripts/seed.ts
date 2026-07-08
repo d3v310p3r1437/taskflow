@@ -129,6 +129,7 @@ async function seed() {
     { key: "safety:manage:unit",       description: "ХАБЭА заавар — зөвхөн өөрийн нэгж + дэд scope" },
     { key: "briefing:report:unit",     description: "Танилцсан тайлан — зөвхөн өөрийн нэгж + дэд scope" },
     { key: "schedule:manage",          description: "Цагийн хуваарийн тохиргоо (цагийн төрөл, тохируулга)" },
+    { key: "audit:read",               description: "Үйлдлийн лог (audit log) харах" },
   ];
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
   const allPerms = await db.select().from(schema.permissions);
@@ -217,6 +218,7 @@ async function seed() {
     "meeting:evaluate",
     "evaluation:manage",
     "schedule:manage",
+    "audit:read",
   ];
   const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
 

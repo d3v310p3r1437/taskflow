@@ -6,6 +6,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { requirePermission, requireSession, getSessionOrgId } from "@/lib/rbac";
 import { type ActionResult } from "./types";
+import { writeAuditLog } from "@/lib/audit";
 import {
   shiftTypes,
   positionShiftTypes,
@@ -572,7 +573,7 @@ export async function bulkSetEntries(
     note?: string;
   }>,
 ): Promise<ActionResult> {
-  await requirePermission("schedule:manage");
+  const session = await requirePermission("schedule:manage");
   const orgId = await getSessionOrgId();
 
   const [sched] = await db
@@ -649,5 +650,15 @@ export async function bulkSetEntries(
     }
   });
 
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "schedule.bulk_entries_set",
+    targetType: "monthly_schedule",
+    targetId: scheduleId,
+    summary: `Хуваарийн ${entries.length} бичлэг шинэчлэгдлээ`,
+    metadata: { entryCount: entries.length, scheduleId },
+  });
   return { ok: true, data: undefined };
 }

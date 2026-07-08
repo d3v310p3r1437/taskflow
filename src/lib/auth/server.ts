@@ -4,6 +4,7 @@ import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
+import { writeAuditLog } from "@/lib/audit";
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -39,16 +40,66 @@ export const auth = betterAuth({
           }
         }
       }
+
+      if (ctx.path === "/sign-out") {
+        try {
+          // auth.api.getSession is safe here — hooks run at request time, not definition time
+          const sessionData = await auth.api.getSession({ headers: ctx.headers });
+          if (sessionData?.user?.id) {
+            const [user] = await db
+              .select({
+                organizationId: schema.users.organizationId,
+                name:           schema.users.name,
+              })
+              .from(schema.users)
+              .where(eq(schema.users.id, sessionData.user.id))
+              .limit(1);
+            if (user) {
+              void writeAuditLog({
+                organizationId: user.organizationId,
+                actorUserId:    sessionData.user.id,
+                actorName:      user.name ?? null,
+                action:         "auth.logout",
+                targetType:     "session",
+                summary:        `${user.name ?? "Хэрэглэгч"} системээс гарлаа`,
+              });
+            }
+          }
+        } catch {
+          // Logout audit failures must not block sign-out
+        }
+      }
     },
   },
   databaseHooks: {
     session: {
       create: {
         after: async (session) => {
+          // Update lastLoginAt first so it always runs even if the user fetch below fails
           await db
             .update(schema.users)
             .set({ lastLoginAt: new Date() })
             .where(eq(schema.users.id, session.userId));
+
+          const [user] = await db
+            .select({
+              organizationId: schema.users.organizationId,
+              name:           schema.users.name,
+            })
+            .from(schema.users)
+            .where(eq(schema.users.id, session.userId))
+            .limit(1);
+
+          if (user) {
+            void writeAuditLog({
+              organizationId: user.organizationId,
+              actorUserId:    session.userId,
+              actorName:      user.name ?? null,
+              action:         "auth.login",
+              targetType:     "session",
+              summary:        `${user.name ?? "Хэрэглэгч"} системд нэвтэрлээ`,
+            });
+          }
         },
       },
     },

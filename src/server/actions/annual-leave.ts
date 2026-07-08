@@ -17,6 +17,7 @@ import {
 import { requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { collectDescendantUnitIds } from "./tasks";
 import { notify } from "@/lib/notify";
+import { writeAuditLog } from "@/lib/audit";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
 import { calcLeaveEntitlement, countWorkDays, addWorkDays, toLocalDateStr, type WorkCondition } from "@/lib/utils/leave-entitlement";
 import { requestLeaveSchema, rejectLeaveSchema, grantLeaveSchema, cancelLeaveByHrSchema } from "@/lib/validators/annual-leave";
@@ -441,6 +442,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   );
 
   // ── 4. Эрхийн хязгаар + давхцал шалгалт (transaction дотор lock) ─
+  let newLeaveId: string | undefined;
   try {
     await db.transaction(async (tx) => {
       // Нэг ажилтны concurrent хүсэлтийг serialization хийнэ
@@ -480,7 +482,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
         .limit(1);
       if (overlap) throw new Error("OVERLAP");
 
-      await tx.insert(annualLeaveRequests).values({
+      const [newLeave] = await tx.insert(annualLeaveRequests).values({
         organizationId: profile.organizationId,
         employeeId:     profile.id,
         requestedBy:    session.user.id,
@@ -489,7 +491,8 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
         workDays,
         reason: reason ?? null,
         status: "pending",
-      });
+      }).returning({ id: annualLeaveRequests.id });
+      newLeaveId = newLeave.id;
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
@@ -505,6 +508,17 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
     }
     throw err;
   }
+
+  void writeAuditLog({
+    organizationId: profile.organizationId,
+    actorUserId:    session.user.id,
+    actorName:      session.user.name ?? null,
+    action:         "leave.requested",
+    targetType:     "leave_request",
+    targetId:       newLeaveId,
+    summary:        `Ээлжийн амралтын хүсэлт гаргагдлаа (${startDate} — ${workDays} өдөр)`,
+    metadata:       { startDate, workDays, hasReason: !!reason },
+  });
 
   revalidatePath("/leave", "layout");
   return { ok: true, data: undefined };
@@ -611,6 +625,16 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
     .where(eq(employeeProfiles.id, req.employeeId))
     .limit(1);
 
+  void writeAuditLog({
+    organizationId: req.organizationId,
+    actorUserId:    session.user.id,
+    actorName:      session.user.name ?? null,
+    action:         "leave.approved",
+    targetType:     "leave_request",
+    targetId:       id,
+    summary:        `Ээлжийн амралтын хүсэлт зөвшөөрөгдлөө`,
+  });
+
   if (profile?.userId) {
     void notify({
       organizationId: req.organizationId,
@@ -663,6 +687,17 @@ export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> 
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, req.employeeId))
     .limit(1);
+
+  void writeAuditLog({
+    organizationId: req.organizationId,
+    actorUserId:    session.user.id,
+    actorName:      session.user.name ?? null,
+    action:         "leave.rejected",
+    targetType:     "leave_request",
+    targetId:       id,
+    summary:        `Ээлжийн амралтын хүсэлт татгалзагдлаа`,
+    metadata:       { hasNote: !!reviewNote },
+  });
 
   if (profile?.userId) {
     void notify({
@@ -1134,6 +1169,17 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     throw err;
   }
 
+  void writeAuditLog({
+    organizationId: profile.organizationId,
+    actorUserId:    session.user.id,
+    actorName:      session.user.name ?? null,
+    action:         "leave.granted",
+    targetType:     "leave_request",
+    targetId:       profile.id,
+    summary:        `HR ажилтанд ${year} оны ${workDays} өдрийн ээлжийн амралт шууд олгов`,
+    metadata:       { startDate, endDate: canonicalEnd, workDays, year },
+  });
+
   void notify({
     organizationId: profile.organizationId, userId: profile.userId, actorId: session.user.id,
     type: "leave_approved", title: "Ээлжийн амралт олгогдлоо",
@@ -1171,6 +1217,16 @@ export async function cancelLeaveRequest(id: string): Promise<ActionResult> {
   if (!cancelled) {
     return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
   }
+
+  void writeAuditLog({
+    organizationId: profile.organizationId,
+    actorUserId:    session.user.id,
+    actorName:      session.user.name ?? null,
+    action:         "leave.cancelled",
+    targetType:     "leave_request",
+    targetId:       id,
+    summary:        "Ээлжийн амралтын хүсэлт цуцлагдлаа",
+  });
 
   revalidatePath("/leave", "layout");
   return { ok: true, data: undefined };
@@ -1291,6 +1347,19 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, req.employeeId))
     .limit(1);
+
+  void writeAuditLog({
+    organizationId: req.organizationId,
+    actorUserId:    session.user.id,
+    actorName:      session.user.name ?? null,
+    action:         "leave.cancelled_by_hr",
+    targetType:     "leave_request",
+    targetId:       id,
+    summary:        isActualPartial
+      ? `HR ажилтны амралтыг ${cancelDate}-аас хэсэгчилэн цуцлалаа`
+      : "HR ажилтны амралтыг цуцлалаа",
+    metadata:       { isPartial: isActualPartial, cancelDate: cancelDate ?? null },
+  });
 
   if (profile?.userId) {
     void notify({

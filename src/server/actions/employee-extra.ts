@@ -16,6 +16,7 @@ import {
   users,
 } from "@/db/schema";
 import { requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
+import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import {
   familySchema,
@@ -53,7 +54,7 @@ async function getWriteScope() {
   const session = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
-  return { orgId, actorId: session.user.id };
+  return { orgId, actorId: session.user.id, actorName: session.user.name ?? null };
 }
 
 async function getSensitiveReadScope() {
@@ -435,7 +436,7 @@ export async function upsertChild(
   profileId: string,
   data: unknown,
 ): Promise<ActionResult> {
-  const { orgId, actorId } = await getWriteScope();
+  const { orgId, actorId, actorName } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -474,6 +475,16 @@ export async function upsertChild(
     });
   }
 
+  void writeAuditLog({
+    organizationId: profile.orgId,
+    actorUserId: actorId,
+    actorName,
+    action: id ? "child.updated" : "child.created",
+    targetType: "employee_child",
+    targetId: id ?? profileId,
+    summary: id ? "Ажилтны хүүхдийн мэдээлэл шинэчлэгдлээ" : "Ажилтны хүүхдийн мэдээлэл нэмэгдлээ",
+    metadata: { profileId },
+  });
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хүүхдийн мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
@@ -483,7 +494,7 @@ export async function deleteChild(
   profileId: string,
   id: string,
 ): Promise<ActionResult> {
-  const { orgId, actorId } = await getWriteScope();
+  const { orgId, actorId, actorName } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -491,6 +502,16 @@ export async function deleteChild(
   await db
     .delete(employeeChildren)
     .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId)));
+  void writeAuditLog({
+    organizationId: profile.orgId,
+    actorUserId: actorId,
+    actorName,
+    action: "child.deleted",
+    targetType: "employee_child",
+    targetId: id,
+    summary: "Ажилтны хүүхдийн мэдээлэл устгагдлаа",
+    metadata: { profileId },
+  });
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хүүхдийн мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
