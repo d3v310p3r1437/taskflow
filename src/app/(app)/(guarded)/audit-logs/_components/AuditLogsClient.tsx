@@ -1,0 +1,272 @@
+"use client";
+
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { useCallback, useTransition } from "react";
+import { Download, Search, ScrollText } from "lucide-react";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { AuditLogRow } from "@/server/actions/audit";
+import { getAuditLabel, getTargetTypeLabel } from "@/lib/audit-labels";
+import { formatDateTime } from "@/lib/utils/format";
+
+interface Props {
+  rows:    AuditLogRow[];
+  total:   number;
+  page:    number;
+  limit:   number;
+  actors:  { id: string; name: string }[];
+  actions: string[];
+  currentFilters: {
+    action?:  string;
+    actorId?: string;
+    result?:  string;
+    search?:  string;
+    from?:    string;
+    to?:      string;
+  };
+}
+
+export function AuditLogsClient({ rows, total, page, limit, actors, actions, currentFilters }: Props) {
+  const router     = useRouter();
+  const pathname   = usePathname();
+  const sp         = useSearchParams();
+  const [pending, startTransition] = useTransition();
+
+  const totalPages = Math.ceil(total / limit);
+
+  const buildUrl = useCallback(
+    (overrides: Record<string, string | undefined>) => {
+      const params = new URLSearchParams(sp.toString());
+      for (const [k, v] of Object.entries(overrides)) {
+        if (v) {
+          params.set(k, v);
+        } else {
+          params.delete(k);
+        }
+      }
+      params.delete("page");
+      return `${pathname}?${params.toString()}`;
+    },
+    [pathname, sp],
+  );
+
+  const navigate = (overrides: Record<string, string | undefined>) =>
+    startTransition(() => router.push(buildUrl(overrides)));
+
+  const setPage = (p: number) =>
+    startTransition(() => {
+      const params = new URLSearchParams(sp.toString());
+      params.set("page", String(p));
+      router.push(`${pathname}?${params.toString()}`);
+    });
+
+  const exportUrl = () => {
+    const params = new URLSearchParams();
+    if (currentFilters.action)  params.set("action", currentFilters.action);
+    if (currentFilters.actorId) params.set("actorId", currentFilters.actorId);
+    if (currentFilters.result)  params.set("result", currentFilters.result);
+    if (currentFilters.search)  params.set("search", currentFilters.search);
+    if (currentFilters.from)    params.set("from", currentFilters.from);
+    if (currentFilters.to)      params.set("to", currentFilters.to);
+    return `/api/audit-logs/export?${params.toString()}`;
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Filter bar */}
+      <div className="rounded-xl border border-border bg-card p-4">
+        <div className="flex flex-wrap items-end gap-3">
+          {/* Text search */}
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Нэр, дүгнэлт хайх..."
+              defaultValue={currentFilters.search ?? ""}
+              className="h-9 w-full rounded-md border border-border bg-background pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") navigate({ search: e.currentTarget.value || undefined });
+              }}
+            />
+          </div>
+
+          {/* Actor */}
+          <select
+            value={currentFilters.actorId ?? ""}
+            onChange={(e) => navigate({ actorId: e.target.value || undefined })}
+            className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            <option value="">Бүх хэрэглэгч</option>
+            {actors.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+          </select>
+
+          {/* Action */}
+          <select
+            value={currentFilters.action ?? ""}
+            onChange={(e) => navigate({ action: e.target.value || undefined })}
+            className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            <option value="">Бүх үйлдэл</option>
+            {actions.map((a) => (
+              <option key={a} value={a}>{getAuditLabel(a)}</option>
+            ))}
+          </select>
+
+          {/* Result */}
+          <select
+            value={currentFilters.result ?? ""}
+            onChange={(e) => navigate({ result: e.target.value || undefined })}
+            className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            <option value="">Бүх үр дүн</option>
+            <option value="success">Амжилттай</option>
+            <option value="failure">Амжилтгүй</option>
+          </select>
+
+          {/* Date from */}
+          <input
+            type="date"
+            value={currentFilters.from ?? ""}
+            onChange={(e) => navigate({ from: e.target.value || undefined })}
+            className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+
+          {/* Date to */}
+          <input
+            type="date"
+            value={currentFilters.to ?? ""}
+            onChange={(e) => navigate({ to: e.target.value || undefined })}
+            className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+
+          {/* Export */}
+          <a
+            href={exportUrl()}
+            download
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-background px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Excel
+          </a>
+        </div>
+      </div>
+
+      {/* Table */}
+      {rows.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-16 text-center">
+          <ScrollText className="mb-3 h-10 w-10 text-muted-foreground/40" />
+          <p className="text-sm font-medium text-muted-foreground">Үйлдлийн лог байхгүй байна</p>
+          <p className="mt-1 text-xs text-muted-foreground/60">Шүүлтүүрийн утгыг өөрчлөөд дахин харна уу</p>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-border bg-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/30">
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Огноо / Цаг</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Хэн</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Үйлдэл</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Объект</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Дүгнэлт</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Үр дүн</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">IP хаяг</th>
+                </tr>
+              </thead>
+              <tbody className={pending ? "opacity-60" : ""}>
+                {rows.map((row) => (
+                  <tr key={row.id} className="border-b border-border last:border-0 hover:bg-muted/20 transition-colors">
+                    <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                      {formatDateTime(row.createdAt)}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className="font-medium text-foreground">{row.actorName ?? "—"}</span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className="text-foreground">{getAuditLabel(row.action)}</span>
+                      <span className="ml-1.5 text-xs text-muted-foreground/60">{row.action}</span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="flex flex-col">
+                        <span className="text-xs text-muted-foreground">{getTargetTypeLabel(row.targetType)}</span>
+                        {row.targetLabel && (
+                          <span className="text-foreground text-xs font-medium">{row.targetLabel}</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 max-w-xs">
+                      <span className="text-xs text-muted-foreground line-clamp-2">{row.summary ?? "—"}</span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <StatusBadge
+                        variant={row.result === "success" ? "success" : "danger"}
+                        label={row.result === "success" ? "Амжилттай" : "Амжилтгүй"}
+                      />
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className="text-xs text-muted-foreground font-mono">{row.ipAddress ?? "—"}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between border-t border-border px-4 py-3">
+              <p className="text-xs text-muted-foreground">
+                Нийт <span className="font-semibold text-foreground">{total}</span> бүртгэл
+                {" · "}
+                <span className="font-semibold text-foreground">{page}</span> / {totalPages} хуудас
+              </p>
+              <div className="flex items-center gap-1">
+                <button
+                  disabled={page <= 1}
+                  onClick={() => setPage(page - 1)}
+                  className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40 transition-colors"
+                >
+                  Өмнөх
+                </button>
+                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                  const start = Math.max(1, Math.min(page - 2, totalPages - 4));
+                  const p = start + i;
+                  if (p > totalPages) return null;
+                  return (
+                    <button
+                      key={p}
+                      onClick={() => setPage(p)}
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-md border text-xs font-medium transition-colors ${
+                        p === page
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  );
+                })}
+                <button
+                  disabled={page >= totalPages}
+                  onClick={() => setPage(page + 1)}
+                  className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40 transition-colors"
+                >
+                  Дараах
+                </button>
+              </div>
+            </div>
+          )}
+
+          {totalPages <= 1 && total > 0 && (
+            <div className="border-t border-border px-4 py-3">
+              <p className="text-xs text-muted-foreground">
+                Нийт <span className="font-semibold text-foreground">{total}</span> бүртгэл
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

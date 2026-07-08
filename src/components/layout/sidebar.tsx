@@ -34,6 +34,7 @@ import {
   Presentation,
   Clock,
   TrendingUp,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -69,6 +70,7 @@ const navGroups: NavGroup[] = [
       { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,     permission: "positions:list" },
       { href: "/users",         label: "Хэрэглэгчид",    icon: Users,         permission: "users:list" },
       { href: "/roles",         label: "Дүрүүд",         icon: Shield,        permission: "roles:list" },
+      { href: "/audit-logs",    label: "Үйлдлийн лог",   icon: ScrollText,    permission: "audit:read" },
     ],
   },
   {
