@@ -20,6 +20,7 @@ export type AuditLogRow = {
   targetId:    string | null;
   targetLabel: string | null;
   summary:     string | null;
+  metadata:    Record<string, unknown> | null;
   result:      string;
   ipAddress:   string | null;
   createdAt:   Date;
@@ -65,7 +66,7 @@ export async function getAuditLogs(params?: {
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [rows, countResult] = await Promise.all([
+  const [rawRows, countResult] = await Promise.all([
     db
       .select({
         id:          auditLogs.id,
@@ -76,6 +77,7 @@ export async function getAuditLogs(params?: {
         targetId:    auditLogs.targetId,
         targetLabel: auditLogs.targetLabel,
         summary:     auditLogs.summary,
+        metadata:    auditLogs.metadata,
         result:      auditLogs.result,
         ipAddress:   auditLogs.ipAddress,
         createdAt:   auditLogs.createdAt,
@@ -91,6 +93,11 @@ export async function getAuditLogs(params?: {
       .from(auditLogs)
       .where(where),
   ]);
+
+  const rows: AuditLogRow[] = rawRows.map((r) => ({
+    ...r,
+    metadata: r.metadata as Record<string, unknown> | null,
+  }));
 
   return { rows, total: countResult[0]?.count ?? 0 };
 }
