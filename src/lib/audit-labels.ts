@@ -16,6 +16,8 @@ export const AUDIT_LABELS: Record<string, string> = {
   "change_request.rejected":       "Өөрчлөлтийн хүсэлт татгалзсан",
 
   // Children
+  "child.created":                 "Хүүхдийн бүртгэл нэмсэн",
+  "child.updated":                 "Хүүхдийн бүртгэл зассан",
   "child.deleted":                 "Хүүхдийн бүртгэл устгасан",
 
   // Leave / Annual leave
@@ -72,10 +74,14 @@ export const AUDIT_LABELS: Record<string, string> = {
   "safety_briefing.updated":       "ХАБЭА заавар шинэчилсэн",
 
   // Work schedule
-  "schedule.shift_type_created":   "Цагийн төрөл үүсгэсэн",
-  "schedule.shift_type_updated":   "Цагийн төрөл зассан",
-  "schedule.employee_shift_set":   "Ажилтны ээлж тохируулсан",
-  "schedule.bulk_entries_set":     "Сарын хуваарь нэгэн зэрэг бүртгэсэн",
+  "schedule.shift_type_created":      "Цагийн ээлжийн төрөл үүсгэсэн",
+  "schedule.shift_type_updated":      "Цагийн ээлжийн төрөл зассан",
+  "schedule.shift_type_activated":    "Цагийн ээлжийн төрөл идэвхжүүлсэн",
+  "schedule.shift_type_deactivated":  "Цагийн ээлжийн төрөл идэвхгүй болгосон",
+  "schedule.position_shift_assigned": "Албан тушаалд ээлж оноосон",
+  "schedule.position_shift_cleared":  "Албан тушаалын ээлж цэвэрлэсэн",
+  "schedule.employee_shift_set":      "Ажилтны ээлж тохируулсан",
+  "schedule.bulk_entries_set":        "Сарын хуваарь нэгэн зэрэг бүртгэсэн",
 };
 
 export function getAuditLabel(action: string): string {
@@ -84,6 +90,8 @@ export function getAuditLabel(action: string): string {
 
 export const TARGET_TYPE_LABELS: Record<string, string> = {
   employee:          "Ажилтан",
+  employee_profile:  "Ажилтан",
+  user:              "Хэрэглэгч",
   task:              "Даалгавар",
   meeting:           "Хурал",
   meeting_assignment:"Хурлын үүрэг",
@@ -95,8 +103,12 @@ export const TARGET_TYPE_LABELS: Record<string, string> = {
   file:              "Файл",
   vision:            "Алсын харааны тохиргоо",
   safety_briefing:   "ХАБЭА заавар",
+  shift_type:        "Цагийн ээлж",
+  position:          "Албан тушаал",
+  monthly_schedule:  "Сарын хуваарь",
   work_schedule:     "Цагийн хуваарь",
   change_request:    "Өөрчлөлтийн хүсэлт",
+  employee_child:    "Хүүхдийн бүртгэл",
   child:             "Хүүхдийн бүртгэл",
   auth:              "Нэвтрэлт",
 };

@@ -23,7 +23,7 @@ import {
   type ShiftType,
 } from "@/db/schema";
 import { positions } from "@/db/schema";
-import { employeeProfiles, userOrgUnits } from "@/db/schema";
+import { employeeProfiles, users, userOrgUnits } from "@/db/schema";
 
 // ── Shared output types ───────────────────────────────────────
 
@@ -205,7 +205,7 @@ export async function assignShiftToPosition(input: AssignPositionShiftInput): Pr
   const { positionId, shiftTypeId } = parsed.data;
 
   const [pos] = await db
-    .select({ id: positions.id })
+    .select({ id: positions.id, name: positions.name })
     .from(positions)
     .where(and(eq(positions.id, positionId), eq(positions.organizationId, orgId)));
   if (!pos) return { ok: false, error: "Албан тушаал олдсонгүй." };
@@ -234,7 +234,10 @@ export async function assignShiftToPosition(input: AssignPositionShiftInput): Pr
     action: shiftTypeId === null ? "schedule.position_shift_cleared" : "schedule.position_shift_assigned",
     targetType: "position",
     targetId: positionId,
-    summary: shiftTypeId === null ? "Албан тушаалын ээлж цэвэрлэгдлээ" : "Албан тушаалд ээлж оноогдлоо",
+    targetLabel: pos.name,
+    summary: shiftTypeId === null
+      ? `"${pos.name}" албан тушаалын ээлж цэвэрлэгдлээ`
+      : `"${pos.name}" албан тушаалд ээлж оноогдлоо`,
     metadata: shiftTypeId ? { shiftTypeId } : undefined,
   });
   revalidatePath("/work-schedule/positions");
@@ -255,8 +258,9 @@ export async function setEmployeeShiftSetting(input: SetEmployeeShiftSettingInpu
   const shiftTypeId = parsed.data.shiftTypeId || null;
 
   const [ep] = await db
-    .select({ id: employeeProfiles.id })
+    .select({ id: employeeProfiles.id, lastName: users.lastName, firstName: users.firstName })
     .from(employeeProfiles)
+    .innerJoin(users, eq(users.id, employeeProfiles.userId))
     .where(and(eq(employeeProfiles.id, employeeId), eq(employeeProfiles.organizationId, orgId)));
   if (!ep) return { ok: false, error: "Ажилтан олдсонгүй." };
 
@@ -297,7 +301,8 @@ export async function setEmployeeShiftSetting(input: SetEmployeeShiftSettingInpu
     action: "schedule.employee_shift_set",
     targetType: "employee_profile",
     targetId: employeeId,
-    summary: `Ажилтны цагийн тохиргоо шинэчлэгдлээ`,
+    targetLabel: `${ep.lastName} ${ep.firstName}`,
+    summary: `"${ep.lastName} ${ep.firstName}"-ийн цагийн тохиргоо шинэчлэгдлээ`,
     metadata: { shiftTypeId },
   });
   revalidatePath("/hr");

@@ -657,8 +657,8 @@ export async function bulkSetEntries(
     action: "schedule.bulk_entries_set",
     targetType: "monthly_schedule",
     targetId: scheduleId,
-    summary: `Хуваарийн ${entries.length} бичлэг шинэчлэгдлээ`,
-    metadata: { entryCount: entries.length, scheduleId },
+    summary: `${sched.year} оны ${sched.month}-р сарын хуваарийн ${entries.length} бичлэг шинэчлэгдлээ`,
+    metadata: { entryCount: entries.length, year: sched.year, month: sched.month, scheduleId },
   });
   return { ok: true, data: undefined };
 }
