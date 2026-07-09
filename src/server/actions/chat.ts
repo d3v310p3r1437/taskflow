@@ -64,6 +64,7 @@ export type MessageItem = {
   type: string;
   createdAt: string;
   editedAt: string | null;
+  deletedAt: string | null;
   replyTo: string | null;
   replyToMessage: ReplyPreview | null;
   attachments: AttachmentItem[];
@@ -314,20 +315,22 @@ export async function getMessages(
 
     const rows = await db
       .select({
-        id:               chatMessages.id,
-        senderId:         chatMessages.senderId,
-        firstName:        users.firstName,
-        lastName:         users.lastName,
-        avatarUrl:        users.avatarUrl,
-        content:          chatMessages.content,
-        type:             chatMessages.type,
-        createdAt:        chatMessages.createdAt,
-        editedAt:         chatMessages.editedAt,
-        replyTo:          chatMessages.replyTo,
-        replyToId:        replyMsgAlias.id,
-        replyToContent:   replyMsgAlias.content,
-        replyToFirstName: replyUserAlias.firstName,
-        replyToLastName:  replyUserAlias.lastName,
+        id:                chatMessages.id,
+        senderId:          chatMessages.senderId,
+        firstName:         users.firstName,
+        lastName:          users.lastName,
+        avatarUrl:         users.avatarUrl,
+        content:           chatMessages.content,
+        type:              chatMessages.type,
+        createdAt:         chatMessages.createdAt,
+        editedAt:          chatMessages.editedAt,
+        deletedAt:         chatMessages.deletedAt,
+        replyTo:           chatMessages.replyTo,
+        replyToId:         replyMsgAlias.id,
+        replyToContent:    replyMsgAlias.content,
+        replyToFirstName:  replyUserAlias.firstName,
+        replyToLastName:   replyUserAlias.lastName,
+        replyToDeletedAt:  replyMsgAlias.deletedAt,
       })
       .from(chatMessages)
       .innerJoin(users, eq(users.id, chatMessages.senderId))
@@ -335,7 +338,7 @@ export async function getMessages(
       .leftJoin(replyUserAlias, eq(replyUserAlias.id, replyMsgAlias.senderId))
       .where(and(
         eq(chatMessages.conversationId, conversationId),
-        isNull(chatMessages.deletedAt),
+        // Include deleted messages — rendered as placeholder in UI
         cursorDate ? lt(chatMessages.createdAt, cursorDate) : undefined,
       ))
       .orderBy(desc(chatMessages.createdAt))
@@ -348,28 +351,31 @@ export async function getMessages(
       return { ok: true, data: { messages: [], hasMore: false } };
     }
 
-    const msgIds = slice.map((r) => r.id);
+    // Only fetch attachments/reactions for non-deleted messages
+    const activeIds = slice.filter((r) => !r.deletedAt).map((r) => r.id);
 
-    const [allAttachments, allReactionRows] = await Promise.all([
-      db.select({
-        id:        messageAttachments.id,
-        messageId: messageAttachments.messageId,
-        fileUrl:   messageAttachments.fileUrl,
-        fileName:  messageAttachments.fileName,
-        fileType:  messageAttachments.fileType,
-        fileSize:  messageAttachments.fileSize,
-      })
-      .from(messageAttachments)
-      .where(inArray(messageAttachments.messageId, msgIds)),
+    const [allAttachments, allReactionRows] = activeIds.length > 0
+      ? await Promise.all([
+          db.select({
+            id:        messageAttachments.id,
+            messageId: messageAttachments.messageId,
+            fileUrl:   messageAttachments.fileUrl,
+            fileName:  messageAttachments.fileName,
+            fileType:  messageAttachments.fileType,
+            fileSize:  messageAttachments.fileSize,
+          })
+          .from(messageAttachments)
+          .where(inArray(messageAttachments.messageId, activeIds)),
 
-      db.select({
-        messageId: messageReactions.messageId,
-        emoji:     messageReactions.emoji,
-        userId:    messageReactions.userId,
-      })
-      .from(messageReactions)
-      .where(inArray(messageReactions.messageId, msgIds)),
-    ]);
+          db.select({
+            messageId: messageReactions.messageId,
+            emoji:     messageReactions.emoji,
+            userId:    messageReactions.userId,
+          })
+          .from(messageReactions)
+          .where(inArray(messageReactions.messageId, activeIds)),
+        ])
+      : [[], []] as const;
 
     const attachmentsByMsg = new Map<string, AttachmentItem[]>();
     for (const a of allAttachments) {
@@ -400,28 +406,33 @@ export async function getMessages(
     return {
       ok: true,
       data: {
-        messages: slice.reverse().map((r) => ({
-          id:              r.id,
-          senderId:        r.senderId,
-          senderFirstName: r.firstName,
-          senderLastName:  r.lastName,
-          senderAvatarUrl: r.avatarUrl,
-          content:         r.content,
-          type:            r.type,
-          createdAt:       r.createdAt.toISOString(),
-          editedAt:        r.editedAt?.toISOString() ?? null,
-          replyTo:         r.replyTo ?? null,
-          replyToMessage:  r.replyToId
-            ? {
-                id:              r.replyToId,
-                content:         r.replyToContent ?? "",
-                senderFirstName: r.replyToFirstName ?? "",
-                senderLastName:  r.replyToLastName ?? "",
-              }
-            : null,
-          attachments:     attachmentsByMsg.get(r.id) ?? [],
-          reactions:       buildReactions(r.id),
-        })),
+        messages: slice.reverse().map((r) => {
+          const isDeleted      = !!r.deletedAt;
+          const replyIsDeleted = !!r.replyToDeletedAt;
+          return {
+            id:              r.id,
+            senderId:        r.senderId,
+            senderFirstName: r.firstName,
+            senderLastName:  r.lastName,
+            senderAvatarUrl: r.avatarUrl,
+            content:         isDeleted ? "" : r.content,
+            type:            r.type,
+            createdAt:       r.createdAt.toISOString(),
+            editedAt:        isDeleted ? null : (r.editedAt?.toISOString() ?? null),
+            deletedAt:       r.deletedAt?.toISOString() ?? null,
+            replyTo:         r.replyTo ?? null,
+            replyToMessage:  r.replyToId
+              ? {
+                  id:              r.replyToId,
+                  content:         replyIsDeleted ? "" : (r.replyToContent ?? ""),
+                  senderFirstName: r.replyToFirstName ?? "",
+                  senderLastName:  r.replyToLastName ?? "",
+                }
+              : null,
+            attachments:     isDeleted ? [] : (attachmentsByMsg.get(r.id) ?? []),
+            reactions:       isDeleted ? [] : buildReactions(r.id),
+          };
+        }),
         hasMore,
       },
     };
@@ -566,6 +577,7 @@ export async function sendMessage(
       type:            msgType,
       createdAt:       msg.createdAt.toISOString(),
       editedAt:        null,
+      deletedAt:       null,
       replyTo:         replyTo ?? null,
       replyToMessage,
       attachments:     insertedAttachments,
@@ -612,6 +624,10 @@ export async function editMessage(
     const [msg] = await db
       .select({ conversationId: chatMessages.conversationId, senderId: chatMessages.senderId })
       .from(chatMessages)
+      .innerJoin(conversations, and(
+        eq(conversations.id, chatMessages.conversationId),
+        isNull(conversations.deletedAt),
+      ))
       .where(and(
         eq(chatMessages.id, messageId),
         eq(chatMessages.organizationId, orgId),
@@ -662,6 +678,10 @@ export async function deleteMessage(
     const [msg] = await db
       .select({ conversationId: chatMessages.conversationId, senderId: chatMessages.senderId })
       .from(chatMessages)
+      .innerJoin(conversations, and(
+        eq(conversations.id, chatMessages.conversationId),
+        isNull(conversations.deletedAt),
+      ))
       .where(and(
         eq(chatMessages.id, messageId),
         eq(chatMessages.organizationId, orgId),
@@ -817,6 +837,7 @@ export async function searchMessages(
         type:            r.type,
         createdAt:       r.createdAt.toISOString(),
         editedAt:        r.editedAt?.toISOString() ?? null,
+        deletedAt:       null,
         replyTo:         r.replyTo ?? null,
         replyToMessage:  null,
         attachments:     [],
@@ -852,7 +873,7 @@ export async function toggleReaction(
   emoji: string,
 ): Promise<ActionResult<{ reactions: ReactionSummary[]; conversationId: string }>> {
   try {
-    if (!emoji || emoji.length > 20) return { ok: false, error: "Буруу emoji." };
+    if (!emoji || emoji.length > 16) return { ok: false, error: "Буруу emoji." };
 
     const session = await requireSession();
     const userId  = session.user.id;
@@ -873,6 +894,10 @@ export async function toggleReaction(
     const [membership] = await db
       .select({ id: conversationMembers.id })
       .from(conversationMembers)
+      .innerJoin(conversations, and(
+        eq(conversations.id, conversationMembers.conversationId),
+        isNull(conversations.deletedAt),
+      ))
       .where(and(
         eq(conversationMembers.conversationId, msgRow.conversationId),
         eq(conversationMembers.userId, userId),

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
   Send, MessageSquare, Paperclip, X, FileText, Download, Info,
-  Pencil, Trash2, Reply, Search, Check,
+  Pencil, Trash2, Reply, Search, Check, Smile,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { ReactionBar } from "./ReactionBar";
 import { GroupInfoModal } from "./GroupInfoModal";
 import type { TypingUser } from "./ChatClient";
+import { EMOJI_CATEGORIES } from "./emoji-categories";
 
 interface PendingFile {
   file: File;
@@ -67,21 +68,119 @@ function highlightText(text: string, query: string): React.ReactNode {
   );
 }
 
+// ── Emoji insert picker ───────────────────────────────────────────────
+
+interface EmojiInsertPickerProps {
+  open: boolean;
+  onSelect: (emoji: string) => void;
+  onClose: () => void;
+}
+
+function EmojiInsertPicker({ open, onSelect, onClose }: EmojiInsertPickerProps) {
+  const [activeTab,   setActiveTab]   = useState("frequent");
+  const [searchQuery, setSearchQuery] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setSearchQuery("");
+    setActiveTab("frequent");
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const filteredEmojis = searchQuery.trim()
+    ? EMOJI_CATEGORIES.flatMap((c) => [...c.emojis]).filter((e) => e.includes(searchQuery))
+    : [...EMOJI_CATEGORIES.find((c) => c.id === activeTab)!.emojis];
+
+  return (
+    <div
+      ref={ref}
+      className="absolute bottom-full mb-2 left-0 z-50 w-72 rounded-xl border border-border bg-popover shadow-xl"
+    >
+      {/* Search */}
+      <div className="px-2 pt-2 pb-1">
+        <input
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Хайх..."
+          className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40"
+          onClick={(e) => e.stopPropagation()}
+          autoFocus
+        />
+      </div>
+
+      {/* Category tabs */}
+      {!searchQuery && (
+        <div className="flex border-b border-border px-1 gap-0.5">
+          {EMOJI_CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => setActiveTab(cat.id)}
+              title={cat.title}
+              className={cn(
+                "flex-1 flex items-center justify-center py-1.5 text-base rounded-t-md transition-colors",
+                activeTab === cat.id ? "bg-muted" : "hover:bg-muted/50"
+              )}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Emoji grid */}
+      <div className="h-44 overflow-y-auto p-1.5">
+        {filteredEmojis.length === 0 ? (
+          <p className="text-center text-xs text-muted-foreground py-6">Олдсонгүй</p>
+        ) : (
+          <div className="grid grid-cols-8 gap-0.5">
+            {filteredEmojis.map((em, i) => (
+              <button
+                key={`${em}-${i}`}
+                onClick={() => { onSelect(em); onClose(); }}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-lg hover:bg-muted transition-colors"
+              >
+                {em}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {!searchQuery && (
+        <div className="border-t border-border px-3 py-1">
+          <p className="text-[10px] text-muted-foreground">
+            {EMOJI_CATEGORIES.find((c) => c.id === activeTab)?.title}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main component ────────────────────────────────────────────────────
+
 export function MessageArea({
   conversationId, conversation, messages, loading, currentUserId,
   orgUsers, typingUsers, onMessageSent, onConversationLeft, onConversationDeleted, onGroupNameUpdated,
 }: Props) {
-  const [content,       setContent]       = useState("");
-  const [pendingFile,   setPendingFile]   = useState<PendingFile | null>(null);
-  const [uploading,     setUploading]     = useState(false);
-  const [groupInfoOpen, setGroupInfoOpen] = useState(false);
-  const [localMsgs,     setLocalMsgs]     = useState<MessageItem[]>(messages);
-  const [isPending,     startTransition]  = useTransition();
+  const [content,           setContent]         = useState("");
+  const [pendingFile,       setPendingFile]      = useState<PendingFile | null>(null);
+  const [uploading,         setUploading]        = useState(false);
+  const [groupInfoOpen,     setGroupInfoOpen]    = useState(false);
+  const [localMsgs,         setLocalMsgs]        = useState<MessageItem[]>(messages);
+  const [isPending,         startTransition]     = useTransition();
 
   // Edit state
-  const [editingId,    setEditingId]    = useState<string | null>(null);
-  const [editContent,  setEditContent]  = useState("");
-  const [editPending,  startEditTx]     = useTransition();
+  const [editingId,   setEditingId]   = useState<string | null>(null);
+  const [editContent, setEditContent] = useState("");
+  const [, startEditTx] = useTransition();
 
   // Reply state
   const [replyingTo, setReplyingTo] = useState<ReplyPreview | null>(null);
@@ -92,15 +191,19 @@ export function MessageArea({
   const [searchResults, setSearchResults] = useState<MessageItem[]>([]);
   const [searching,     setSearching]     = useState(false);
 
-  const bottomRef    = useRef<HTMLDivElement>(null);
-  const inputRef     = useRef<HTMLTextAreaElement>(null);
-  const editInputRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const prevConvId   = useRef<string | null>(null);
-  const lastTypingRef = useRef<number>(0);
+  // Emoji insert picker
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
 
-  // Sync local messages with prop
+  const bottomRef      = useRef<HTMLDivElement>(null);
+  const inputRef       = useRef<HTMLTextAreaElement>(null);
+  const editInputRef   = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef   = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const emojiBtnRef    = useRef<HTMLDivElement>(null);
+  const prevConvId     = useRef<string | null>(null);
+  const lastTypingRef  = useRef<number>(0);
+  const searchTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => { setLocalMsgs(messages); }, [messages]);
 
   useEffect(() => {
@@ -116,6 +219,7 @@ export function MessageArea({
       setSearchOpen(false);
       setSearchQuery("");
       setSearchResults([]);
+      setEmojiPickerOpen(false);
       prevConvId.current = conversationId;
     }
   }, [conversationId]);
@@ -131,20 +235,16 @@ export function MessageArea({
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
 
-  // ── File handling ──────────────────────────────────────────────────
+  // ── File ──────────────────────────────────────────────────────────
 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!fileInputRef.current) return;
     fileInputRef.current.value = "";
     if (!file) return;
-
     const MAX = 10 * 1024 * 1024;
     if (file.size > MAX) { toast.error("Файлын хэмжээ 10MB-аас хэтрэхгүй байх ёстой."); return; }
-
-    const previewUrl = file.type.startsWith("image/")
-      ? URL.createObjectURL(file)
-      : null;
+    const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
     setPendingFile({ file, previewUrl });
   }
 
@@ -153,7 +253,23 @@ export function MessageArea({
     setPendingFile(null);
   }
 
-  // ── Typing throttle ────────────────────────────────────────────────
+  // ── Emoji insert ──────────────────────────────────────────────────
+
+  function insertEmoji(emoji: string) {
+    const textarea = inputRef.current;
+    if (!textarea) { setContent((p) => p + emoji); return; }
+    const start = textarea.selectionStart ?? content.length;
+    const end   = textarea.selectionEnd   ?? content.length;
+    const next  = content.slice(0, start) + emoji + content.slice(end);
+    setContent(next);
+    requestAnimationFrame(() => {
+      textarea.focus();
+      const pos = start + emoji.length;
+      textarea.setSelectionRange(pos, pos);
+    });
+  }
+
+  // ── Typing throttle ───────────────────────────────────────────────
 
   function handleContentChange(value: string) {
     setContent(value);
@@ -165,18 +281,19 @@ export function MessageArea({
     }
   }
 
-  // ── Send ───────────────────────────────────────────────────────────
+  // ── Send ──────────────────────────────────────────────────────────
 
   async function handleSend() {
     if (!conversationId || isPending || uploading) return;
     if (!content.trim() && !pendingFile) return;
 
-    const text = content.trim();
+    const text    = content.trim();
+    const replyId = replyingTo?.id;
     setContent("");
     const fileToSend = pendingFile;
-    const replyId    = replyingTo?.id ?? undefined;
     setPendingFile(null);
     setReplyingTo(null);
+    setEmojiPickerOpen(false);
 
     let attachments: Array<{ fileUrl: string; fileName: string; fileType: string; fileSize: number }> | undefined;
 
@@ -215,7 +332,7 @@ export function MessageArea({
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
   }
 
-  // ── Edit ───────────────────────────────────────────────────────────
+  // ── Edit ──────────────────────────────────────────────────────────
 
   function startEdit(msg: MessageItem) {
     setEditingId(msg.id);
@@ -233,52 +350,53 @@ export function MessageArea({
   }
 
   function saveEdit() {
-    if (!editingId || editPending) return;
-    const trimmed = editContent.trim();
-    if (!trimmed) return;
-
+    if (!editingId) return;
+    const trimmed     = editContent.trim();
     const origContent = localMsgs.find((m) => m.id === editingId)?.content;
+    if (!trimmed) return;
     if (trimmed === origContent) { cancelEdit(); return; }
 
     const msgId = editingId;
     setEditingId(null);
 
-    // Optimistic update
     const now = new Date().toISOString();
-    setLocalMsgs((prev) =>
-      prev.map((m) => m.id === msgId ? { ...m, content: trimmed, editedAt: now } : m)
-    );
+    setLocalMsgs((prev) => prev.map((m) => m.id === msgId ? { ...m, content: trimmed, editedAt: now } : m));
 
     startEditTx(async () => {
       const result = await editMessage(msgId, trimmed);
       if (!result.ok) {
         toast.error(result.error);
-        // Revert
-        setLocalMsgs((prev) =>
-          prev.map((m) => m.id === msgId ? { ...m, content: origContent ?? m.content, editedAt: m.editedAt } : m)
-        );
+        setLocalMsgs((prev) => prev.map((m) => m.id === msgId ? { ...m, content: origContent ?? m.content, editedAt: m.editedAt } : m));
       }
     });
   }
 
-  // ── Delete ─────────────────────────────────────────────────────────
+  // ── Delete ────────────────────────────────────────────────────────
 
   function handleDelete(msgId: string) {
     if (!window.confirm("Энэ мессежийг устгах уу?")) return;
 
-    // Optimistic remove
-    setLocalMsgs((prev) => prev.filter((m) => m.id !== msgId));
+    const snapshot = localMsgs.find((m) => m.id === msgId);
+    if (!snapshot) return;
+
+    // Optimistic: mark as deleted
+    setLocalMsgs((prev) =>
+      prev.map((m) => m.id === msgId
+        ? { ...m, deletedAt: new Date().toISOString(), content: "", editedAt: null, attachments: [], reactions: [] }
+        : m
+      )
+    );
 
     startTransition(async () => {
       const result = await deleteMessage(msgId);
       if (!result.ok) {
         toast.error(result.error);
-        // Revert: refetch would be complex, just show error
+        setLocalMsgs((prev) => prev.map((m) => m.id === msgId ? snapshot : m));
       }
     });
   }
 
-  // ── Reply ──────────────────────────────────────────────────────────
+  // ── Reply ─────────────────────────────────────────────────────────
 
   function handleReply(msg: MessageItem) {
     setReplyingTo({
@@ -290,27 +408,22 @@ export function MessageArea({
     inputRef.current?.focus();
   }
 
-  // ── Reaction ───────────────────────────────────────────────────────
+  // ── Reaction ──────────────────────────────────────────────────────
 
   function handleReactionToggle(messageId: string, emoji: string) {
     startTransition(async () => {
       const result = await toggleReaction(messageId, emoji);
       if (!result.ok) { toast.error(result.error); return; }
-      setLocalMsgs((prev) =>
-        prev.map((m) => m.id === messageId ? { ...m, reactions: result.data.reactions } : m)
-      );
+      setLocalMsgs((prev) => prev.map((m) => m.id === messageId ? { ...m, reactions: result.data.reactions } : m));
     });
   }
 
-  // ── Search ─────────────────────────────────────────────────────────
-
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // ── Search ────────────────────────────────────────────────────────
 
   function handleSearchChange(q: string) {
     setSearchQuery(q);
     if (searchTimer.current) clearTimeout(searchTimer.current);
     if (!q.trim() || q.trim().length < 2) { setSearchResults([]); return; }
-
     searchTimer.current = setTimeout(async () => {
       if (!conversationId) return;
       setSearching(true);
@@ -326,9 +439,9 @@ export function MessageArea({
     setSearchResults([]);
   }
 
-  // ── Misc ───────────────────────────────────────────────────────────
+  // ── Derived ───────────────────────────────────────────────────────
 
-  const isGroup = conversation?.type === "group";
+  const isGroup     = conversation?.type === "group";
   const headerTitle = isGroup
     ? (conversation?.name ?? "Групп чат")
     : conversation
@@ -394,9 +507,8 @@ export function MessageArea({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-
           {searchResults.length > 0 && (
-            <div className="mt-2 max-h-48 overflow-y-auto space-y-1 rounded-lg border border-border bg-background">
+            <div className="mt-2 max-h-48 overflow-y-auto space-y-0.5 rounded-lg border border-border bg-background">
               {searchResults.map((msg) => (
                 <div key={msg.id} className="px-3 py-2 hover:bg-muted/50 cursor-pointer transition-colors">
                   <p className="text-[11px] font-semibold text-muted-foreground">
@@ -409,7 +521,6 @@ export function MessageArea({
               ))}
             </div>
           )}
-
           {searchQuery.trim().length >= 2 && !searching && searchResults.length === 0 && (
             <p className="mt-2 text-xs text-muted-foreground">Үр дүн олдсонгүй.</p>
           )}
@@ -435,6 +546,7 @@ export function MessageArea({
               const prevMsg    = localMsgs[idx - 1];
               const sameAuthor = prevMsg?.senderId === msg.senderId;
               const isEditing  = editingId === msg.id;
+              const isDeleted  = !!msg.deletedAt;
 
               return (
                 <div
@@ -467,8 +579,8 @@ export function MessageArea({
                       </p>
                     )}
 
-                    {/* Action buttons — hover */}
-                    {!isEditing && (
+                    {/* Action buttons — hover (hidden for deleted/editing) */}
+                    {!isEditing && !isDeleted && (
                       <div className={cn(
                         "absolute -top-6 flex items-center gap-0.5 opacity-0 group-hover/msg:opacity-100 transition-opacity",
                         isMine ? "right-0" : "left-0"
@@ -501,8 +613,18 @@ export function MessageArea({
                       </div>
                     )}
 
-                    {/* Message bubble or edit mode */}
-                    {isEditing ? (
+                    {/* Deleted placeholder */}
+                    {isDeleted ? (
+                      <div className={cn(
+                        "rounded-2xl px-3.5 py-2 text-sm italic border",
+                        isMine
+                          ? "bg-muted/30 text-muted-foreground border-border rounded-tr-sm"
+                          : "bg-muted/20 text-muted-foreground border-border/50 rounded-tl-sm"
+                      )}>
+                        🗑 Энэ мессежийг устгасан
+                      </div>
+                    ) : isEditing ? (
+                      /* Edit mode */
                       <div className="w-full flex flex-col gap-1">
                         <textarea
                           ref={editInputRef}
@@ -521,7 +643,7 @@ export function MessageArea({
                           </button>
                           <button
                             onClick={saveEdit}
-                            disabled={!editContent.trim() || editPending}
+                            disabled={!editContent.trim()}
                             className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-40"
                           >
                             <Check className="h-3 w-3" /> Хадгалах
@@ -529,14 +651,13 @@ export function MessageArea({
                         </div>
                       </div>
                     ) : (
-                      <div
-                        className={cn(
-                          "rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap",
-                          isMine
-                            ? "bg-primary text-primary-foreground rounded-tr-sm"
-                            : "bg-muted text-foreground rounded-tl-sm"
-                        )}
-                      >
+                      /* Normal message bubble */
+                      <div className={cn(
+                        "rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap",
+                        isMine
+                          ? "bg-primary text-primary-foreground rounded-tr-sm"
+                          : "bg-muted text-foreground rounded-tl-sm"
+                      )}>
                         {/* Reply quote */}
                         {msg.replyToMessage && (
                           <div className={cn(
@@ -548,7 +669,9 @@ export function MessageArea({
                             <p className="text-[10px] font-semibold truncate">
                               {msg.replyToMessage.senderLastName} {msg.replyToMessage.senderFirstName}
                             </p>
-                            <p className="text-[11px] opacity-80 line-clamp-1">{msg.replyToMessage.content}</p>
+                            <p className="text-[11px] opacity-80 line-clamp-1 italic">
+                              {msg.replyToMessage.content || "устгагдсан мессеж"}
+                            </p>
                           </div>
                         )}
 
@@ -589,23 +712,26 @@ export function MessageArea({
                       </div>
                     )}
 
-                    {/* Timestamp + edited badge */}
-                    {!isEditing && (
+                    {/* Timestamp + edited badge (hidden for deleted/editing) */}
+                    {!isEditing && !isDeleted && (
                       <div className={cn(
-                        "flex items-center gap-1 px-1 mt-0.5",
+                        "flex items-center gap-1.5 px-1 mt-0.5",
                         isMine ? "flex-row-reverse" : "flex-row"
                       )}>
                         <p className="text-[10px] text-muted-foreground/70">
                           {formatMsgTime(msg.createdAt)}
                         </p>
                         {msg.editedAt && (
-                          <span className="text-[9px] text-muted-foreground/50">(засварласан)</span>
+                          <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground/80 font-medium">
+                            <Pencil className="h-2.5 w-2.5" />
+                            засварласан
+                          </span>
                         )}
                       </div>
                     )}
 
-                    {/* Reactions */}
-                    {!isEditing && (
+                    {/* Reactions (hidden for deleted) */}
+                    {!isEditing && !isDeleted && (
                       <ReactionBar
                         messageId={msg.id}
                         reactions={msg.reactions}
@@ -644,10 +770,7 @@ export function MessageArea({
               {replyingTo.content || "(файл)"}
             </p>
           </div>
-          <button
-            onClick={() => setReplyingTo(null)}
-            className="text-muted-foreground hover:text-foreground shrink-0 mt-0.5"
-          >
+          <button onClick={() => setReplyingTo(null)} className="text-muted-foreground hover:text-foreground shrink-0 mt-0.5">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -674,7 +797,7 @@ export function MessageArea({
       {/* Input bar */}
       <div className="border-t border-border bg-card px-4 py-3 shrink-0">
         <div className="flex items-end gap-2">
-          {/* File attach button */}
+          {/* File attach */}
           <input
             ref={fileInputRef}
             type="file"
@@ -690,6 +813,28 @@ export function MessageArea({
           >
             <Paperclip className="h-4 w-4" />
           </button>
+
+          {/* Emoji insert button */}
+          <div ref={emojiBtnRef} className="relative shrink-0">
+            <button
+              onClick={() => setEmojiPickerOpen((p) => !p)}
+              disabled={isPending || uploading}
+              title="Эможи оруулах"
+              className={cn(
+                "flex h-10 w-10 items-center justify-center rounded-xl border border-border transition-colors disabled:opacity-40",
+                emojiPickerOpen
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+            >
+              <Smile className="h-4 w-4" />
+            </button>
+            <EmojiInsertPicker
+              open={emojiPickerOpen}
+              onSelect={insertEmoji}
+              onClose={() => setEmojiPickerOpen(false)}
+            />
+          </div>
 
           <textarea
             ref={inputRef}

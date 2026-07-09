@@ -112,7 +112,13 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
 
       case "message_deleted": {
         if (payload.conversationId === selectedIdRef.current) {
-          setMessages((prev) => prev.filter((m) => m.id !== payload.messageId));
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === payload.messageId
+                ? { ...m, deletedAt: new Date().toISOString(), content: "", editedAt: null, attachments: [], reactions: [] }
+                : m
+            )
+          );
         }
         break;
       }

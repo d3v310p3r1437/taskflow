@@ -3,83 +3,9 @@
 import { useState, useRef, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import type { ReactionSummary } from "@/server/actions/chat";
+import { EMOJI_CATEGORIES } from "./emoji-categories";
 
-const EMOJI_CATEGORIES = [
-  {
-    id: "frequent",
-    label: "🔥",
-    title: "Нийтлэг",
-    emojis: ["👍", "❤️", "😂", "😮", "😢", "🔥", "👏", "🎉", "😊", "🥰", "😎", "🤔", "🤣", "💯", "✅", "🙏", "😍", "🥳", "💪", "🫡"],
-  },
-  {
-    id: "smileys",
-    label: "😀",
-    title: "Смайл",
-    emojis: [
-      "😀", "😁", "😂", "🤣", "😃", "😄", "😅", "😆", "😉", "😊",
-      "😋", "😎", "😍", "😘", "🥰", "😗", "😙", "🤗", "🤔", "🤨",
-      "😐", "😑", "😶", "🙄", "😏", "😣", "😥", "😮", "🤐", "😯",
-      "😪", "😫", "🥱", "😴", "😌", "😛", "😜", "😝", "🤤", "😒",
-      "😓", "😔", "😕", "🙃", "🤑", "😲", "🙁", "😖", "😞", "😟",
-      "😤", "😢", "😭", "😦", "😧", "😨", "😩", "🤯", "😬", "😰",
-      "😱", "🥵", "🥶", "😳", "🤪", "😵", "😡", "😠", "🤬", "😷",
-      "🤒", "🤕", "🤢", "🤮", "🤧", "😇", "🥳", "🥺", "🤠", "🤡",
-      "🤥", "🤫", "🤭", "🧐", "🤓", "😈", "👿", "💀", "☠️", "🤖",
-    ],
-  },
-  {
-    id: "people",
-    label: "👋",
-    title: "Хүн",
-    emojis: [
-      "👋", "🤚", "🖐️", "✋", "🖖", "👌", "🤌", "🤏", "✌️", "🤞",
-      "🤟", "🤘", "👈", "👉", "👆", "👇", "☝️", "👍", "👎", "✊",
-      "👊", "🤛", "🤜", "👏", "🙌", "🤲", "🤝", "🙏", "✍️", "💪",
-      "🦾", "🦵", "🦶", "👂", "👃", "👀", "👅", "👄", "🫀", "🧠",
-      "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔",
-      "💕", "💞", "💓", "💗", "💖", "💘", "💝", "💟", "💯", "🫶",
-    ],
-  },
-  {
-    id: "nature",
-    label: "🐶",
-    title: "Байгаль",
-    emojis: [
-      "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯",
-      "🦁", "🐮", "🐷", "🐸", "🐵", "🙈", "🙉", "🙊", "🐔", "🐧",
-      "🐦", "🦆", "🦅", "🦉", "🦇", "🐺", "🦋", "🐛", "🐝", "🐞",
-      "🌸", "🌺", "🌻", "🌹", "🌷", "🌱", "🌲", "🌳", "🌴", "🌵",
-      "🍀", "🍁", "🍂", "🍃", "🌾", "🍄", "🌊", "🌈", "⭐", "🌟",
-      "💫", "✨", "⚡", "🔥", "🌙", "☀️", "⛄", "❄️", "🌊", "💧",
-    ],
-  },
-  {
-    id: "food",
-    label: "🍎",
-    title: "Хоол",
-    emojis: [
-      "🍎", "🍊", "🍋", "🍇", "🍓", "🍒", "🍑", "🥭", "🍍", "🥥",
-      "🥝", "🍅", "🍆", "🥑", "🥦", "🌽", "🥕", "🍔", "🍕", "🌮",
-      "🌯", "🥙", "🍜", "🍝", "🍣", "🍱", "🍛", "🍚", "🍙", "🍘",
-      "🧀", "🥚", "🍳", "🥞", "🧇", "🥓", "🍗", "🍖", "🌭", "🥪",
-      "🍦", "🍨", "🍧", "🎂", "🍰", "🧁", "🍩", "🍪", "🍫", "🍬",
-      "🍭", "🍿", "☕", "🍵", "🧋", "🍺", "🍸", "🍹", "🥂", "🍾",
-    ],
-  },
-  {
-    id: "symbols",
-    label: "💯",
-    title: "Тэмдэг",
-    emojis: [
-      "🎉", "🎊", "🎈", "🎁", "🏆", "🥇", "🥈", "🥉", "🏅", "🎖️",
-      "✅", "❌", "⚠️", "🆘", "💯", "🔔", "💡", "📢", "🎵", "🎶",
-      "🚀", "✈️", "🚗", "🏠", "🌍", "📱", "💻", "📷", "📚", "✏️",
-      "💰", "💵", "💳", "🔑", "🔒", "⚙️", "🔧", "📝", "🔍", "📊",
-      "📈", "📉", "📌", "📍", "🎯", "🎮", "🕹️", "🎲", "♟️", "🃏",
-      "🏋️", "⚽", "🏀", "🎾", "⚾", "🏈", "🏐", "🎱", "🏊", "🚴",
-    ],
-  },
-];
+const PICKER_HEIGHT = 300; // estimated picker height in px
 
 interface Props {
   messageId: string;
@@ -90,10 +16,12 @@ interface Props {
 }
 
 export function ReactionBar({ messageId, reactions, currentUserId, isMine, onToggle }: Props) {
-  const [pickerOpen,   setPickerOpen]   = useState(false);
-  const [activeTab,    setActiveTab]    = useState("frequent");
-  const [searchQuery,  setSearchQuery]  = useState("");
-  const pickerRef = useRef<HTMLDivElement>(null);
+  const [pickerOpen,  setPickerOpen]  = useState(false);
+  const [activeTab,   setActiveTab]   = useState("frequent");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [openUpward,  setOpenUpward]  = useState(true);
+  const pickerRef  = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -107,17 +35,19 @@ export function ReactionBar({ messageId, reactions, currentUserId, isMine, onTog
   }, [pickerOpen]);
 
   function handleOpen() {
+    // Determine direction before opening
+    if (!pickerOpen && triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      setOpenUpward(window.innerHeight - rect.bottom < PICKER_HEIGHT);
+    }
     setPickerOpen((p) => !p);
     setSearchQuery("");
     setActiveTab("frequent");
   }
 
   const filteredEmojis = searchQuery.trim()
-    ? EMOJI_CATEGORIES.flatMap((c) => c.emojis).filter((e) =>
-        // basic search: match by position in flat list (emoji search by text is complex without a library)
-        e.includes(searchQuery)
-      )
-    : (EMOJI_CATEGORIES.find((c) => c.id === activeTab)?.emojis ?? []);
+    ? EMOJI_CATEGORIES.flatMap((c) => [...c.emojis]).filter((e) => e.includes(searchQuery))
+    : ([...EMOJI_CATEGORIES.find((c) => c.id === activeTab)!.emojis]);
 
   return (
     <div className={cn("flex items-center gap-1 flex-wrap mt-0.5", isMine ? "justify-end" : "justify-start")}>
@@ -144,6 +74,7 @@ export function ReactionBar({ messageId, reactions, currentUserId, isMine, onTog
       {/* Add reaction button + picker */}
       <div className="relative" ref={pickerRef}>
         <button
+          ref={triggerRef}
           onClick={handleOpen}
           className="flex h-5 w-5 items-center justify-center rounded-full border border-border text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground transition-colors opacity-0 group-hover/msg:opacity-100"
           title="Emoji нэмэх"
@@ -153,7 +84,10 @@ export function ReactionBar({ messageId, reactions, currentUserId, isMine, onTog
 
         {pickerOpen && (
           <div className={cn(
-            "absolute z-40 bottom-7 w-72 rounded-xl border border-border bg-popover shadow-xl",
+            "absolute z-40 w-72 rounded-xl border border-border bg-popover shadow-xl",
+            // Smart vertical positioning
+            openUpward ? "bottom-7" : "top-7",
+            // Horizontal: align to message side
             isMine ? "right-0" : "left-0",
           )}>
             {/* Search */}
@@ -167,7 +101,7 @@ export function ReactionBar({ messageId, reactions, currentUserId, isMine, onTog
               />
             </div>
 
-            {/* Tabs */}
+            {/* Category tabs */}
             {!searchQuery && (
               <div className="flex border-b border-border px-1 gap-0.5">
                 {EMOJI_CATEGORIES.map((cat) => (
@@ -177,9 +111,7 @@ export function ReactionBar({ messageId, reactions, currentUserId, isMine, onTog
                     title={cat.title}
                     className={cn(
                       "flex-1 flex items-center justify-center py-1.5 text-base rounded-t-md transition-colors",
-                      activeTab === cat.id
-                        ? "bg-muted"
-                        : "hover:bg-muted/50"
+                      activeTab === cat.id ? "bg-muted" : "hover:bg-muted/50"
                     )}
                   >
                     {cat.label}
@@ -207,7 +139,7 @@ export function ReactionBar({ messageId, reactions, currentUserId, isMine, onTog
               )}
             </div>
 
-            {/* Active tab label */}
+            {/* Active category label */}
             {!searchQuery && (
               <div className="border-t border-border px-3 py-1">
                 <p className="text-[10px] text-muted-foreground">
