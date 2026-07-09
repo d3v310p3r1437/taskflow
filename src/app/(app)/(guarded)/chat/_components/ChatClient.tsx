@@ -13,6 +13,8 @@ import {
 } from "@/server/actions/chat";
 import type { ConversationListItem, MessageItem, OrgUserForChat } from "@/server/actions/chat";
 
+export type TypingUser = { userId: string; name: string };
+
 interface Props {
   initialConversations: ConversationListItem[];
   currentUserId: string;
@@ -24,12 +26,16 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
   const [selectedId,    setSelectedId]    = useState<string | null>(null);
   const [messages,      setMessages]      = useState<MessageItem[]>([]);
   const [loadingMsgs,   setLoadingMsgs]   = useState(false);
+  const [typingUsers,   setTypingUsers]   = useState<TypingUser[]>([]);
   const [,              startTransition]  = useTransition();
 
   const selectedIdRef    = useRef(selectedId);
   selectedIdRef.current  = selectedId;
   const conversationsRef = useRef(conversations);
   conversationsRef.current = conversations;
+
+  // Per-user typing timers: userId → clearTimeout handle
+  const typingTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   // ── SSE event handler ──────────────────────────────────────────────
   const handleSSEEvent = useCallback((payload: ChatSSEPayload) => {
@@ -68,6 +74,14 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
             if (prev.some((m) => m.id === payload.message.id)) return prev;
             return [...prev, payload.message];
           });
+          // Clear typing for the sender when their message arrives
+          const senderId = payload.message.senderId;
+          const timer = typingTimers.current.get(senderId);
+          if (timer) {
+            clearTimeout(timer);
+            typingTimers.current.delete(senderId);
+          }
+          setTypingUsers((prev) => prev.filter((u) => u.userId !== senderId));
         }
         break;
       }
@@ -83,8 +97,49 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
         break;
       }
 
+      case "message_edited": {
+        if (payload.conversationId === selectedIdRef.current) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === payload.messageId
+                ? { ...m, content: payload.content, editedAt: payload.editedAt }
+                : m
+            )
+          );
+        }
+        break;
+      }
+
+      case "message_deleted": {
+        if (payload.conversationId === selectedIdRef.current) {
+          setMessages((prev) => prev.filter((m) => m.id !== payload.messageId));
+        }
+        break;
+      }
+
+      case "typing": {
+        if (payload.conversationId !== selectedIdRef.current) break;
+        if (payload.userId === currentUserId) break;
+
+        const name = `${payload.lastName} ${payload.firstName}`;
+        const uid  = payload.userId;
+
+        setTypingUsers((prev) => {
+          if (prev.some((u) => u.userId === uid)) return prev;
+          return [...prev, { userId: uid, name }];
+        });
+
+        // Auto-clear after 4 seconds
+        const existing = typingTimers.current.get(uid);
+        if (existing) clearTimeout(existing);
+        typingTimers.current.set(uid, setTimeout(() => {
+          setTypingUsers((prev) => prev.filter((u) => u.userId !== uid));
+          typingTimers.current.delete(uid);
+        }, 4000));
+        break;
+      }
+
       case "conversation_created": {
-        // New conversation (group created or added to group) — refresh list
         startTransition(async () => {
           const result = await getMyConversations();
           if (result.ok) setConversations(result.data);
@@ -103,7 +158,6 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
 
       case "member_removed": {
         if (payload.userId === currentUserId) {
-          // Current user was removed / left — remove from list and deselect
           setConversations((prev) => prev.filter((c) => c.id !== payload.conversationId));
           if (selectedIdRef.current === payload.conversationId) {
             setSelectedId(null);
@@ -124,7 +178,6 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
       }
 
       case "member_added":
-        // No client action needed — group info modal reloads on open
         break;
     }
   }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -136,6 +189,11 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
     setSelectedId(convId);
     setLoadingMsgs(true);
     setMessages([]);
+    setTypingUsers([]);
+
+    // Clear all typing timers when switching conversation
+    for (const timer of typingTimers.current.values()) clearTimeout(timer);
+    typingTimers.current.clear();
 
     const result = await getMessages(convId);
     setLoadingMsgs(false);
@@ -241,6 +299,7 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
         loading={loadingMsgs}
         currentUserId={currentUserId}
         orgUsers={orgUsers}
+        typingUsers={typingUsers}
         onMessageSent={onMessageSent}
         onConversationLeft={onConversationRemoved}
         onConversationDeleted={onConversationRemoved}

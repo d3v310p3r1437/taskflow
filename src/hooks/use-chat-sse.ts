@@ -17,6 +17,25 @@ export type ChatSSEPayload =
       reactions: ReactionSummary[];
     }
   | {
+      type: "message_edited";
+      conversationId: string;
+      messageId: string;
+      content: string;
+      editedAt: string;
+    }
+  | {
+      type: "message_deleted";
+      conversationId: string;
+      messageId: string;
+    }
+  | {
+      type: "typing";
+      conversationId: string;
+      userId: string;
+      firstName: string;
+      lastName: string;
+    }
+  | {
       type: "conversation_created";
       conversationId: string;
     }

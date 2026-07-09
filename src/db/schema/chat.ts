@@ -47,6 +47,8 @@ export const chatMessages = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     content:        text("content").notNull(),
     type:           varchar("type", { length: 20 }).notNull().default("text"),
+    replyTo:        uuid("reply_to").references((): any => chatMessages.id, { onDelete: "set null" }),
+    editedAt:       timestamp("edited_at", { withTimezone: true }),
     deletedAt:      timestamp("deleted_at", { withTimezone: true }),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
