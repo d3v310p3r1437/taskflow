@@ -10,6 +10,7 @@ import { chatEmitter } from "@/lib/chat-emitter";
 import { and, desc, eq, inArray, isNull, ne, count, sql, lt, ilike } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ActionResult } from "./types";
+import { formatShortName } from "@/lib/utils/format-short-name";
 
 // ── Exported types ────────────────────────────────────────────────────
 
@@ -25,6 +26,7 @@ export type ReactionSummary = {
   emoji: string;
   count: number;
   userIds: string[];
+  userNames: string[]; // formatted short names (Д.Ганаа), parallel to userIds
 };
 
 export type ReplyPreview = {
@@ -371,8 +373,11 @@ export async function getMessages(
             messageId: messageReactions.messageId,
             emoji:     messageReactions.emoji,
             userId:    messageReactions.userId,
+            firstName: users.firstName,
+            lastName:  users.lastName,
           })
           .from(messageReactions)
+          .innerJoin(users, eq(users.id, messageReactions.userId))
           .where(inArray(messageReactions.messageId, activeIds)),
         ])
       : [[], []] as const;
@@ -389,18 +394,24 @@ export async function getMessages(
       });
     }
 
-    const reactionsByMsg = new Map<string, Map<string, string[]>>();
+    type ReactionEntry = { userId: string; firstName: string; lastName: string };
+    const reactionsByMsg = new Map<string, Map<string, ReactionEntry[]>>();
     for (const r of allReactionRows) {
       if (!reactionsByMsg.has(r.messageId)) reactionsByMsg.set(r.messageId, new Map());
       const em = reactionsByMsg.get(r.messageId)!;
       if (!em.has(r.emoji)) em.set(r.emoji, []);
-      em.get(r.emoji)!.push(r.userId);
+      em.get(r.emoji)!.push({ userId: r.userId, firstName: r.firstName, lastName: r.lastName });
     }
 
     function buildReactions(msgId: string): ReactionSummary[] {
       const em = reactionsByMsg.get(msgId);
       if (!em) return [];
-      return Array.from(em.entries()).map(([emoji, userIds]) => ({ emoji, count: userIds.length, userIds }));
+      return Array.from(em.entries()).map(([emoji, entries]) => ({
+        emoji,
+        count:     entries.length,
+        userIds:   entries.map((e) => e.userId),
+        userNames: entries.map((e) => formatShortName(e.lastName, e.firstName)),
+      }));
     }
 
     return {
@@ -923,17 +934,27 @@ export async function toggleReaction(
     }
 
     const reactionRows = await db
-      .select({ emoji: messageReactions.emoji, userId: messageReactions.userId })
+      .select({
+        emoji:     messageReactions.emoji,
+        userId:    messageReactions.userId,
+        firstName: users.firstName,
+        lastName:  users.lastName,
+      })
       .from(messageReactions)
+      .innerJoin(users, eq(users.id, messageReactions.userId))
       .where(eq(messageReactions.messageId, messageId));
 
-    const emojiMap = new Map<string, string[]>();
+    type ToggleEntry = { userId: string; firstName: string; lastName: string };
+    const emojiMap = new Map<string, ToggleEntry[]>();
     for (const r of reactionRows) {
       if (!emojiMap.has(r.emoji)) emojiMap.set(r.emoji, []);
-      emojiMap.get(r.emoji)!.push(r.userId);
+      emojiMap.get(r.emoji)!.push({ userId: r.userId, firstName: r.firstName, lastName: r.lastName });
     }
-    const reactions: ReactionSummary[] = Array.from(emojiMap.entries()).map(([em, ids]) => ({
-      emoji: em, count: ids.length, userIds: ids,
+    const reactions: ReactionSummary[] = Array.from(emojiMap.entries()).map(([em, entries]) => ({
+      emoji:     em,
+      count:     entries.length,
+      userIds:   entries.map((e) => e.userId),
+      userNames: entries.map((e) => formatShortName(e.lastName, e.firstName)),
     }));
 
     const members = await db

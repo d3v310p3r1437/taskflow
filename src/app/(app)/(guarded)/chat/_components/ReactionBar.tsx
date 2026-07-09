@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import type { ReactionSummary } from "@/server/actions/chat";
 import { EMOJI_CATEGORIES } from "./emoji-categories";
 
-const PICKER_HEIGHT = 300; // estimated picker height in px
+const PICKER_HEIGHT = 300;
 
 interface Props {
   messageId: string;
@@ -14,6 +14,79 @@ interface Props {
   isMine: boolean;
   onToggle: (messageId: string, emoji: string) => void;
 }
+
+// ── Reaction tooltip ──────────────────────────────────────────────────
+
+function buildTooltipText(r: ReactionSummary, currentUserId: string): string {
+  const names = r.userIds.map((uid, i) =>
+    uid === currentUserId ? "Та" : (r.userNames[i] ?? uid)
+  );
+  if (names.length <= 3) return names.join(", ");
+  const shown = names.slice(0, 3).join(", ");
+  return `${shown} болон бусад ${names.length - 3}`;
+}
+
+interface ReactionButtonProps {
+  r: ReactionSummary;
+  currentUserId: string;
+  messageId: string;
+  isMine: boolean;
+  onToggle: (messageId: string, emoji: string) => void;
+}
+
+function ReactionButton({ r, currentUserId, messageId, isMine, onToggle }: ReactionButtonProps) {
+  const [hovered,   setHovered]   = useState(false);
+  const [tipAbove,  setTipAbove]  = useState(true);
+  const btnRef = useRef<HTMLButtonElement>(null);
+
+  function handleMouseEnter() {
+    if (btnRef.current) {
+      const rect = btnRef.current.getBoundingClientRect();
+      // Open tooltip above when < 60px to bottom, below otherwise
+      setTipAbove(window.innerHeight - rect.bottom > 60 ? false : true);
+    }
+    setHovered(true);
+  }
+
+  const reacted      = r.userIds.includes(currentUserId);
+  const tooltipText  = buildTooltipText(r, currentUserId);
+
+  return (
+    <div className="relative" onMouseEnter={handleMouseEnter} onMouseLeave={() => setHovered(false)}>
+      <button
+        ref={btnRef}
+        onClick={() => onToggle(messageId, r.emoji)}
+        className={cn(
+          "flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs transition-colors border",
+          reacted
+            ? "bg-primary/15 border-primary/40 text-primary"
+            : "bg-muted border-border text-foreground hover:bg-muted/70"
+        )}
+      >
+        <span>{r.emoji}</span>
+        <span className="font-medium">{r.count}</span>
+      </button>
+
+      {/* Tooltip */}
+      {hovered && (
+        <div
+          className={cn(
+            "pointer-events-none absolute z-50 whitespace-nowrap rounded-lg bg-popover border border-border px-2.5 py-1.5 text-[11px] text-foreground shadow-lg",
+            // Vertical: prefer above (reactions are near bottom of chat), flip if near top
+            tipAbove ? "bottom-full mb-1" : "top-full mt-1",
+            // Horizontal align to message side
+            isMine ? "right-0" : "left-0",
+          )}
+        >
+          <p className="font-medium leading-snug">{r.emoji} дарсан:</p>
+          <p className="text-muted-foreground leading-snug mt-0.5">{tooltipText}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main component ────────────────────────────────────────────────────
 
 export function ReactionBar({ messageId, reactions, currentUserId, isMine, onToggle }: Props) {
   const [pickerOpen,  setPickerOpen]  = useState(false);
@@ -35,7 +108,6 @@ export function ReactionBar({ messageId, reactions, currentUserId, isMine, onTog
   }, [pickerOpen]);
 
   function handleOpen() {
-    // Determine direction before opening
     if (!pickerOpen && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
       setOpenUpward(window.innerHeight - rect.bottom < PICKER_HEIGHT);
@@ -51,25 +123,17 @@ export function ReactionBar({ messageId, reactions, currentUserId, isMine, onTog
 
   return (
     <div className={cn("flex items-center gap-1 flex-wrap mt-0.5", isMine ? "justify-end" : "justify-start")}>
-      {/* Existing reactions */}
-      {reactions.map((r) => {
-        const reacted = r.userIds.includes(currentUserId);
-        return (
-          <button
-            key={r.emoji}
-            onClick={() => onToggle(messageId, r.emoji)}
-            className={cn(
-              "flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs transition-colors border",
-              reacted
-                ? "bg-primary/15 border-primary/40 text-primary"
-                : "bg-muted border-border text-foreground hover:bg-muted/70"
-            )}
-          >
-            <span>{r.emoji}</span>
-            <span className="font-medium">{r.count}</span>
-          </button>
-        );
-      })}
+      {/* Existing reactions with tooltips */}
+      {reactions.map((r) => (
+        <ReactionButton
+          key={r.emoji}
+          r={r}
+          currentUserId={currentUserId}
+          messageId={messageId}
+          isMine={isMine}
+          onToggle={onToggle}
+        />
+      ))}
 
       {/* Add reaction button + picker */}
       <div className="relative" ref={pickerRef}>
@@ -85,9 +149,7 @@ export function ReactionBar({ messageId, reactions, currentUserId, isMine, onTog
         {pickerOpen && (
           <div className={cn(
             "absolute z-40 w-72 rounded-xl border border-border bg-popover shadow-xl",
-            // Smart vertical positioning
             openUpward ? "bottom-7" : "top-7",
-            // Horizontal: align to message side
             isMine ? "right-0" : "left-0",
           )}>
             {/* Search */}
