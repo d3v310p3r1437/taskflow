@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { MessageSquarePlus, Search, MessageSquare } from "lucide-react";
+import { MessageSquarePlus, Search, MessageSquare, Users } from "lucide-react";
 import { NewChatModal } from "./NewChatModal";
+import { GroupChatModal } from "./GroupChatModal";
 import type { ConversationListItem, OrgUserForChat } from "@/server/actions/chat";
 
 interface Props {
@@ -13,13 +14,22 @@ interface Props {
   currentUserId: string;
   orgUsers: OrgUserForChat[];
   onStartDirect: (otherUserId: string) => void;
+  onGroupCreated: (conversationId: string) => void;
 }
 
 function convDisplayName(c: ConversationListItem) {
   if (c.type === "direct" && c.otherUser) {
     return `${c.otherUser.lastName} ${c.otherUser.firstName}`;
   }
-  return c.name ?? "Чат";
+  return c.name ?? "Групп чат";
+}
+
+function lastMsgPreview(c: ConversationListItem, currentUserId: string): string {
+  if (!c.lastMessage) return "";
+  const prefix = c.lastMessage.senderId === currentUserId ? "Та: " : "";
+  if (c.lastMessage.type === "image") return `${prefix}🖼️ Зураг`;
+  if (c.lastMessage.type === "file")  return `${prefix}📎 Файл`;
+  return `${prefix}${c.lastMessage.content}`;
 }
 
 function shortTime(iso: string) {
@@ -35,10 +45,11 @@ function shortTime(iso: string) {
 }
 
 export function ConversationList({
-  conversations, selectedId, onSelect, currentUserId, orgUsers, onStartDirect,
+  conversations, selectedId, onSelect, currentUserId, orgUsers, onStartDirect, onGroupCreated,
 }: Props) {
-  const [search,    setSearch]    = useState("");
-  const [modalOpen, setModalOpen] = useState(false);
+  const [search,       setSearch]       = useState("");
+  const [directOpen,   setDirectOpen]   = useState(false);
+  const [groupOpen,    setGroupOpen]    = useState(false);
 
   const filtered = conversations.filter((c) => {
     const name = convDisplayName(c).toLowerCase();
@@ -50,13 +61,22 @@ export function ConversationList({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-foreground">Чат</h2>
-        <button
-          onClick={() => setModalOpen(true)}
-          title="Шинэ чат эхлүүлэх"
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-        >
-          <MessageSquarePlus className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setGroupOpen(true)}
+            title="Групп чат үүсгэх"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <Users className="h-4 w-4" />
+          </button>
+          <button
+            onClick={() => setDirectOpen(true)}
+            title="Шинэ чат эхлүүлэх"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <MessageSquarePlus className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {/* Search */}
@@ -88,6 +108,7 @@ export function ConversationList({
             const name    = convDisplayName(conv);
             const initial = name.charAt(0).toUpperCase();
             const isActive = selectedId === conv.id;
+            const preview  = lastMsgPreview(conv, currentUserId);
 
             return (
               <button
@@ -98,9 +119,17 @@ export function ConversationList({
                   isActive && "bg-primary/8 border-l-2 border-primary"
                 )}
               >
-                {/* Avatar */}
-                <div className="h-9 w-9 shrink-0 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary mt-0.5">
-                  {initial}
+                {/* Avatar / Icon */}
+                <div className={cn(
+                  "h-9 w-9 shrink-0 rounded-full flex items-center justify-center mt-0.5",
+                  conv.type === "group"
+                    ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+                    : "bg-primary/15 text-primary"
+                )}>
+                  {conv.type === "group"
+                    ? <Users className="h-4 w-4" />
+                    : <span className="text-sm font-semibold">{initial}</span>
+                  }
                 </div>
 
                 {/* Info */}
@@ -125,10 +154,9 @@ export function ConversationList({
                       )}
                     </div>
                   </div>
-                  {conv.lastMessage && (
+                  {preview && (
                     <p className="text-xs text-muted-foreground truncate mt-0.5 leading-snug">
-                      {conv.lastMessage.senderId === currentUserId ? "Та: " : ""}
-                      {conv.lastMessage.content}
+                      {preview}
                     </p>
                   )}
                 </div>
@@ -139,13 +167,16 @@ export function ConversationList({
       </div>
 
       <NewChatModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        open={directOpen}
+        onClose={() => setDirectOpen(false)}
         users={orgUsers}
-        onSelect={(userId) => {
-          setModalOpen(false);
-          onStartDirect(userId);
-        }}
+        onSelect={(userId) => { setDirectOpen(false); onStartDirect(userId); }}
+      />
+      <GroupChatModal
+        open={groupOpen}
+        onClose={() => setGroupOpen(false)}
+        users={orgUsers}
+        onCreated={(convId) => { setGroupOpen(false); onGroupCreated(convId); }}
       />
     </div>
   );

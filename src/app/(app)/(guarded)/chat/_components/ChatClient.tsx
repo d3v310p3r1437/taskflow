@@ -26,7 +26,6 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
   const [loadingMsgs,   setLoadingMsgs]   = useState(false);
   const [,              startTransition]  = useTransition();
 
-  // Refs for non-stale access inside SSE callback
   const selectedIdRef    = useRef(selectedId);
   selectedIdRef.current  = selectedId;
   const conversationsRef = useRef(conversations);
@@ -34,47 +33,101 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
 
   // ── SSE event handler ──────────────────────────────────────────────
   const handleSSEEvent = useCallback((payload: ChatSSEPayload) => {
-    if (payload.type !== "new_message") return;
+    switch (payload.type) {
+      case "new_message": {
+        const currentSelected = selectedIdRef.current;
+        const known = conversationsRef.current.some((c) => c.id === payload.conversationId);
 
-    const currentSelected = selectedIdRef.current;
-    const known = conversationsRef.current.some((c) => c.id === payload.conversationId);
+        if (!known) {
+          startTransition(async () => {
+            const result = await getMyConversations();
+            if (result.ok) setConversations(result.data);
+          });
+          return;
+        }
 
-    if (!known) {
-      // New conversation started by another user — refresh list
-      startTransition(async () => {
-        const result = await getMyConversations();
-        if (result.ok) setConversations(result.data);
-      });
-      return;
+        setConversations((prev) => {
+          const idx = prev.findIndex((c) => c.id === payload.conversationId);
+          if (idx === -1) return prev;
+          const updated = [...prev];
+          const conv    = {
+            ...updated[idx],
+            lastMessage: payload.lastMessage,
+            updatedAt:   new Date().toISOString(),
+            unreadCount:
+              payload.conversationId === currentSelected
+                ? 0
+                : (updated[idx].unreadCount ?? 0) + 1,
+          };
+          updated.splice(idx, 1);
+          return [conv, ...updated];
+        });
+
+        if (payload.conversationId === currentSelected) {
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === payload.message.id)) return prev;
+            return [...prev, payload.message];
+          });
+        }
+        break;
+      }
+
+      case "reaction_update": {
+        if (payload.conversationId === selectedIdRef.current) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === payload.messageId ? { ...m, reactions: payload.reactions } : m
+            )
+          );
+        }
+        break;
+      }
+
+      case "conversation_created": {
+        // New conversation (group created or added to group) — refresh list
+        startTransition(async () => {
+          const result = await getMyConversations();
+          if (result.ok) setConversations(result.data);
+        });
+        break;
+      }
+
+      case "group_updated": {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === payload.conversationId ? { ...c, name: payload.name } : c
+          )
+        );
+        break;
+      }
+
+      case "member_removed": {
+        if (payload.userId === currentUserId) {
+          // Current user was removed / left — remove from list and deselect
+          setConversations((prev) => prev.filter((c) => c.id !== payload.conversationId));
+          if (selectedIdRef.current === payload.conversationId) {
+            setSelectedId(null);
+            setMessages([]);
+          }
+        }
+        break;
+      }
+
+      case "conversation_deleted": {
+        setConversations((prev) => prev.filter((c) => c.id !== payload.conversationId));
+        if (selectedIdRef.current === payload.conversationId) {
+          setSelectedId(null);
+          setMessages([]);
+          toast.info("Групп устгагдлаа.");
+        }
+        break;
+      }
+
+      case "member_added":
+        // No client action needed — group info modal reloads on open
+        break;
     }
-
-    // Update conversation list (move to top, update last message, maybe increment unread)
-    setConversations((prev) => {
-      const idx = prev.findIndex((c) => c.id === payload.conversationId);
-      if (idx === -1) return prev;
-      const updated = [...prev];
-      const conv    = {
-        ...updated[idx],
-        lastMessage: payload.lastMessage,
-        updatedAt:   new Date().toISOString(),
-        unreadCount:
-          payload.conversationId === currentSelected
-            ? 0
-            : (updated[idx].unreadCount ?? 0) + 1,
-      };
-      updated.splice(idx, 1);
-      return [conv, ...updated];
-    });
-
-    // Append to messages if this is the active conversation
-    if (payload.conversationId === currentSelected) {
-      setMessages((prev) => {
-        // Deduplicate — optimistic insert may have already added it
-        if (prev.some((m) => m.id === payload.message.id)) return prev;
-        return [...prev, payload.message];
-      });
-    }
-  }, []); // no deps — uses refs
+  }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useChatSSE(handleSSEEvent);
 
@@ -126,6 +179,13 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
     await selectConversation(conversationId);
   }, [orgUsers, selectConversation]);
 
+  // ── Group created ─────────────────────────────────────────────────
+  const onGroupCreated = useCallback(async (conversationId: string) => {
+    const result = await getMyConversations();
+    if (result.ok) setConversations(result.data);
+    await selectConversation(conversationId);
+  }, [selectConversation]);
+
   // ── Optimistic message send ───────────────────────────────────────
   const onMessageSent = useCallback((msg: MessageItem) => {
     setMessages((prev) => {
@@ -135,11 +195,33 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
     setConversations((prev) =>
       prev.map((c) =>
         c.id === selectedIdRef.current
-          ? { ...c, lastMessage: { content: msg.content, createdAt: msg.createdAt, senderId: msg.senderId }, updatedAt: msg.createdAt }
+          ? {
+              ...c,
+              lastMessage: { content: msg.content, type: msg.type, createdAt: msg.createdAt, senderId: msg.senderId },
+              updatedAt: msg.createdAt,
+            }
           : c
       )
     );
   }, []);
+
+  // ── Conversation removed (leave/delete) ──────────────────────────
+  const onConversationRemoved = useCallback(() => {
+    if (selectedIdRef.current) {
+      setConversations((prev) => prev.filter((c) => c.id !== selectedIdRef.current));
+      setSelectedId(null);
+      setMessages([]);
+    }
+  }, []);
+
+  // ── Group name updated ────────────────────────────────────────────
+  const onGroupNameUpdated = useCallback((convId: string, name: string) => {
+    setConversations((prev) =>
+      prev.map((c) => c.id === convId ? { ...c, name } : c)
+    );
+  }, []);
+
+  const selectedConversation = conversations.find((c) => c.id === selectedId) ?? null;
 
   return (
     <div className="flex h-full overflow-hidden">
@@ -150,13 +232,19 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
         currentUserId={currentUserId}
         orgUsers={orgUsers}
         onStartDirect={openDirect}
+        onGroupCreated={onGroupCreated}
       />
       <MessageArea
         conversationId={selectedId}
+        conversation={selectedConversation}
         messages={messages}
         loading={loadingMsgs}
         currentUserId={currentUserId}
+        orgUsers={orgUsers}
         onMessageSent={onMessageSent}
+        onConversationLeft={onConversationRemoved}
+        onConversationDeleted={onConversationRemoved}
+        onGroupNameUpdated={onGroupNameUpdated}
       />
     </div>
   );

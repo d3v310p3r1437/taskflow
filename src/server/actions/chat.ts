@@ -2,7 +2,8 @@
 
 import { db } from "@/db";
 import {
-  conversations, conversationMembers, chatMessages, users,
+  conversations, conversationMembers, chatMessages,
+  messageAttachments, messageReactions, users,
 } from "@/db/schema";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { chatEmitter } from "@/lib/chat-emitter";
@@ -11,6 +12,20 @@ import { alias } from "drizzle-orm/pg-core";
 import type { ActionResult } from "./types";
 
 // ── Exported types ────────────────────────────────────────────────────
+
+export type AttachmentItem = {
+  id: string;
+  fileUrl: string;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+};
+
+export type ReactionSummary = {
+  emoji: string;
+  count: number;
+  userIds: string[];
+};
 
 export type ConversationListItem = {
   id: string;
@@ -24,6 +39,7 @@ export type ConversationListItem = {
   } | null;
   lastMessage: {
     content: string;
+    type: string;
     createdAt: string;
     senderId: string;
   } | null;
@@ -38,7 +54,10 @@ export type MessageItem = {
   senderLastName: string;
   senderAvatarUrl: string | null;
   content: string;
+  type: string;
   createdAt: string;
+  attachments: AttachmentItem[];
+  reactions: ReactionSummary[];
 };
 
 export type OrgUserForChat = {
@@ -62,7 +81,6 @@ export async function getOrCreateDirectConversation(
       return { ok: false, error: "Өөртэйгөө чатлах боломжгүй." };
     }
 
-    // Verify other user is in same org and active
     const [otherUser] = await db
       .select({ id: users.id })
       .from(users)
@@ -75,7 +93,6 @@ export async function getOrCreateDirectConversation(
 
     if (!otherUser) return { ok: false, error: "Хэрэглэгч олдсонгүй." };
 
-    // Find or create direct conversation — re-check inside transaction to close race window
     function findDirect(tx: any) {
       const a1 = alias(conversationMembers, "cm1");
       const a2 = alias(conversationMembers, "cm2");
@@ -84,17 +101,19 @@ export async function getOrCreateDirectConversation(
         .from(conversations)
         .innerJoin(a1, and(eq(a1.conversationId, conversations.id), eq(a1.userId, userId)))
         .innerJoin(a2, and(eq(a2.conversationId, conversations.id), eq(a2.userId, otherUserId)))
-        .where(and(eq(conversations.organizationId, orgId), eq(conversations.type, "direct")))
+        .where(and(
+          eq(conversations.organizationId, orgId),
+          eq(conversations.type, "direct"),
+          isNull(conversations.deletedAt),
+        ))
         .limit(1);
     }
 
-    // Fast path outside transaction
     const existing = await findDirect(db);
     if (existing.length > 0) {
       return { ok: true, data: { conversationId: existing[0].id, isNew: false } };
     }
 
-    // Create inside transaction; re-check first to handle concurrent requests
     const { convId, isNew } = await db.transaction(async (tx) => {
       const recheck = await findDirect(tx);
       if (recheck.length > 0) return { convId: recheck[0].id, isNew: false };
@@ -138,6 +157,7 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
       .innerJoin(conversations, and(
         eq(conversations.id, conversationMembers.conversationId),
         eq(conversations.organizationId, orgId),
+        isNull(conversations.deletedAt),
       ))
       .where(eq(conversationMembers.userId, userId))
       .orderBy(desc(conversations.updatedAt))
@@ -147,7 +167,6 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
 
     const convIds = myConvs.map((c) => c.id);
 
-    // Members of those conversations (for "other user" lookup)
     const allMembers = await db
       .select({
         conversationId: conversationMembers.conversationId,
@@ -160,11 +179,11 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
       .innerJoin(users, eq(users.id, conversationMembers.userId))
       .where(inArray(conversationMembers.conversationId, convIds));
 
-    // Last message per conversation (all messages ordered desc; we take first per conv)
     const allMsgs = await db
       .select({
         conversationId: chatMessages.conversationId,
         content:        chatMessages.content,
+        type:           chatMessages.type,
         createdAt:      chatMessages.createdAt,
         senderId:       chatMessages.senderId,
       })
@@ -175,7 +194,6 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
       ))
       .orderBy(desc(chatMessages.createdAt));
 
-    // Unread count per conversation
     const unreadRows = await db
       .select({
         conversationId: chatMessages.conversationId,
@@ -197,7 +215,6 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
       ))
       .groupBy(chatMessages.conversationId);
 
-    // Build lookup maps
     const membersByConv = new Map<string, typeof allMembers>();
     for (const m of allMembers) {
       if (!membersByConv.has(m.conversationId)) membersByConv.set(m.conversationId, []);
@@ -214,9 +231,9 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
     return {
       ok: true,
       data: myConvs.map((conv) => {
-        const members    = membersByConv.get(conv.id) ?? [];
+        const members     = membersByConv.get(conv.id) ?? [];
         const otherMember = members.find((m) => m.userId !== userId) ?? null;
-        const lastMsg    = lastMsgByConv.get(conv.id) ?? null;
+        const lastMsg     = lastMsgByConv.get(conv.id) ?? null;
 
         return {
           id:   conv.id,
@@ -233,6 +250,7 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
           lastMessage: lastMsg
             ? {
                 content:   lastMsg.content,
+                type:      lastMsg.type,
                 createdAt: lastMsg.createdAt.toISOString(),
                 senderId:  lastMsg.senderId,
               }
@@ -258,13 +276,13 @@ export async function getMessages(
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
 
-    // Must be a member of this conversation
     const [membership] = await db
       .select({ id: conversationMembers.id })
       .from(conversationMembers)
       .innerJoin(conversations, and(
         eq(conversations.id, conversationMembers.conversationId),
         eq(conversations.organizationId, orgId),
+        isNull(conversations.deletedAt),
       ))
       .where(and(
         eq(conversationMembers.conversationId, conversationId),
@@ -274,7 +292,6 @@ export async function getMessages(
 
     if (!membership) return { ok: false, error: "Энэ чатад хандах эрхгүй." };
 
-    // Validate cursor before using it — new Date("garbage") is NaN
     const cursorDate = cursor ? new Date(cursor) : null;
     if (cursorDate && isNaN(cursorDate.getTime())) {
       return { ok: false, error: "Буруу cursor утга." };
@@ -290,6 +307,7 @@ export async function getMessages(
         lastName:  users.lastName,
         avatarUrl: users.avatarUrl,
         content:   chatMessages.content,
+        type:      chatMessages.type,
         createdAt: chatMessages.createdAt,
       })
       .from(chatMessages)
@@ -305,6 +323,60 @@ export async function getMessages(
     const hasMore = rows.length > PAGE;
     const slice   = hasMore ? rows.slice(0, PAGE) : rows;
 
+    if (slice.length === 0) {
+      return { ok: true, data: { messages: [], hasMore: false } };
+    }
+
+    const msgIds = slice.map((r) => r.id);
+
+    const [allAttachments, allReactionRows] = await Promise.all([
+      db.select({
+        id:       messageAttachments.id,
+        messageId: messageAttachments.messageId,
+        fileUrl:  messageAttachments.fileUrl,
+        fileName: messageAttachments.fileName,
+        fileType: messageAttachments.fileType,
+        fileSize: messageAttachments.fileSize,
+      })
+      .from(messageAttachments)
+      .where(inArray(messageAttachments.messageId, msgIds)),
+
+      db.select({
+        messageId: messageReactions.messageId,
+        emoji:     messageReactions.emoji,
+        userId:    messageReactions.userId,
+      })
+      .from(messageReactions)
+      .where(inArray(messageReactions.messageId, msgIds)),
+    ]);
+
+    const attachmentsByMsg = new Map<string, AttachmentItem[]>();
+    for (const a of allAttachments) {
+      if (!attachmentsByMsg.has(a.messageId)) attachmentsByMsg.set(a.messageId, []);
+      attachmentsByMsg.get(a.messageId)!.push({
+        id:       a.id,
+        fileUrl:  a.fileUrl,
+        fileName: a.fileName,
+        fileType: a.fileType,
+        fileSize: a.fileSize,
+      });
+    }
+
+    // Group reactions: messageId → emoji → userId[]
+    const reactionsByMsg = new Map<string, Map<string, string[]>>();
+    for (const r of allReactionRows) {
+      if (!reactionsByMsg.has(r.messageId)) reactionsByMsg.set(r.messageId, new Map());
+      const em = reactionsByMsg.get(r.messageId)!;
+      if (!em.has(r.emoji)) em.set(r.emoji, []);
+      em.get(r.emoji)!.push(r.userId);
+    }
+
+    function buildReactions(msgId: string): ReactionSummary[] {
+      const em = reactionsByMsg.get(msgId);
+      if (!em) return [];
+      return Array.from(em.entries()).map(([emoji, userIds]) => ({ emoji, count: userIds.length, userIds }));
+    }
+
     return {
       ok: true,
       data: {
@@ -315,7 +387,10 @@ export async function getMessages(
           senderLastName:  r.lastName,
           senderAvatarUrl: r.avatarUrl,
           content:         r.content,
+          type:            r.type,
           createdAt:       r.createdAt.toISOString(),
+          attachments:     attachmentsByMsg.get(r.id) ?? [],
+          reactions:       buildReactions(r.id),
         })),
         hasMore,
       },
@@ -330,22 +405,26 @@ export async function getMessages(
 export async function sendMessage(
   conversationId: string,
   content: string,
+  attachments?: Array<{ fileUrl: string; fileName: string; fileType: string; fileSize: number }>,
 ): Promise<ActionResult<MessageItem>> {
   try {
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
 
-    const trimmed = content.trim();
-    if (!trimmed) return { ok: false, error: "Мессеж хоосон байж болохгүй." };
+    const trimmed     = content.trim();
+    const hasAttach   = (attachments?.length ?? 0) > 0;
+    if (!trimmed && !hasAttach) {
+      return { ok: false, error: "Мессеж хоосон байж болохгүй." };
+    }
 
-    // Must be a member
     const [membership] = await db
       .select({ id: conversationMembers.id })
       .from(conversationMembers)
       .innerJoin(conversations, and(
         eq(conversations.id, conversationMembers.conversationId),
         eq(conversations.organizationId, orgId),
+        isNull(conversations.deletedAt),
       ))
       .where(and(
         eq(conversationMembers.conversationId, conversationId),
@@ -355,16 +434,20 @@ export async function sendMessage(
 
     if (!membership) return { ok: false, error: "Энэ чатад хандах эрхгүй." };
 
-    // Sender info
     const [sender] = await db
       .select({ firstName: users.firstName, lastName: users.lastName, avatarUrl: users.avatarUrl })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
 
-    // Insert message + bump conversation.updated_at atomically
+    const msgType = !hasAttach
+      ? "text"
+      : attachments![0].fileType.startsWith("image/")
+        ? "image"
+        : "file";
+
     const now = new Date();
-    const [msg] = await db.transaction(async (tx) => {
+    const [msg, insertedAttachments] = await db.transaction(async (tx) => {
       const [newMsg] = await tx
         .insert(chatMessages)
         .values({
@@ -372,20 +455,41 @@ export async function sendMessage(
           organizationId: orgId,
           senderId:       userId,
           content:        trimmed,
-          type:           "text",
+          type:           msgType,
           createdAt:      now,
         })
         .returning();
+
+      let savedAttachments: AttachmentItem[] = [];
+      if (hasAttach) {
+        const rows = await tx
+          .insert(messageAttachments)
+          .values(attachments!.map((a) => ({
+            messageId:      newMsg.id,
+            organizationId: orgId,
+            fileUrl:        a.fileUrl,
+            fileName:       a.fileName,
+            fileType:       a.fileType,
+            fileSize:       a.fileSize,
+          })))
+          .returning();
+        savedAttachments = rows.map((r) => ({
+          id:       r.id,
+          fileUrl:  r.fileUrl,
+          fileName: r.fileName,
+          fileType: r.fileType,
+          fileSize: r.fileSize,
+        }));
+      }
 
       await tx
         .update(conversations)
         .set({ updatedAt: now })
         .where(eq(conversations.id, conversationId));
 
-      return [newMsg];
+      return [newMsg, savedAttachments] as const;
     });
 
-    // All members to broadcast
     const members = await db
       .select({ userId: conversationMembers.userId })
       .from(conversationMembers)
@@ -398,7 +502,10 @@ export async function sendMessage(
       senderLastName:  sender.lastName,
       senderAvatarUrl: sender.avatarUrl,
       content:         msg.content,
+      type:            msgType,
       createdAt:       msg.createdAt.toISOString(),
+      attachments:     insertedAttachments,
+      reactions:       [],
     };
 
     const payload = {
@@ -407,6 +514,7 @@ export async function sendMessage(
       message:        messageItem,
       lastMessage: {
         content:   msg.content,
+        type:      msgType,
         createdAt: msg.createdAt.toISOString(),
         senderId:  userId,
       },
@@ -436,6 +544,98 @@ export async function markAsRead(conversationId: string): Promise<void> {
       ));
   } catch {
     // Best-effort — swallow errors
+  }
+}
+
+const ALLOWED_EMOJIS = new Set(["👍", "❤️", "😂", "😮", "😢", "🔥", "👏", "🎉"]);
+
+// ── toggleReaction ────────────────────────────────────────────────────
+
+export async function toggleReaction(
+  messageId: string,
+  emoji: string,
+): Promise<ActionResult<{ reactions: ReactionSummary[]; conversationId: string }>> {
+  try {
+    if (!ALLOWED_EMOJIS.has(emoji)) return { ok: false, error: "Зөвшөөрөгдөөгүй emoji." };
+
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    // Verify message exists and user is a member of that conversation
+    const [msgRow] = await db
+      .select({ conversationId: chatMessages.conversationId, orgId: chatMessages.organizationId })
+      .from(chatMessages)
+      .where(and(
+        eq(chatMessages.id, messageId),
+        eq(chatMessages.organizationId, orgId),
+        isNull(chatMessages.deletedAt),
+      ))
+      .limit(1);
+
+    if (!msgRow) return { ok: false, error: "Мессеж олдсонгүй." };
+
+    const [membership] = await db
+      .select({ id: conversationMembers.id })
+      .from(conversationMembers)
+      .where(and(
+        eq(conversationMembers.conversationId, msgRow.conversationId),
+        eq(conversationMembers.userId, userId),
+      ))
+      .limit(1);
+
+    if (!membership) return { ok: false, error: "Энэ чатад хандах эрхгүй." };
+
+    // Toggle: delete if exists, insert if not
+    const deleted = await db
+      .delete(messageReactions)
+      .where(and(
+        eq(messageReactions.messageId, messageId),
+        eq(messageReactions.userId, userId),
+        eq(messageReactions.emoji, emoji),
+      ))
+      .returning({ id: messageReactions.id });
+
+    if (deleted.length === 0) {
+      await db
+        .insert(messageReactions)
+        .values({ messageId, organizationId: orgId, userId, emoji })
+        .onConflictDoNothing();
+    }
+
+    // Rebuild current reaction state for this message
+    const reactionRows = await db
+      .select({ emoji: messageReactions.emoji, userId: messageReactions.userId })
+      .from(messageReactions)
+      .where(eq(messageReactions.messageId, messageId));
+
+    const emojiMap = new Map<string, string[]>();
+    for (const r of reactionRows) {
+      if (!emojiMap.has(r.emoji)) emojiMap.set(r.emoji, []);
+      emojiMap.get(r.emoji)!.push(r.userId);
+    }
+    const reactions: ReactionSummary[] = Array.from(emojiMap.entries()).map(([em, ids]) => ({
+      emoji: em, count: ids.length, userIds: ids,
+    }));
+
+    // Broadcast to all conversation members
+    const members = await db
+      .select({ userId: conversationMembers.userId })
+      .from(conversationMembers)
+      .where(eq(conversationMembers.conversationId, msgRow.conversationId));
+
+    for (const { userId: memberId } of members) {
+      chatEmitter.emit(memberId, {
+        type:           "reaction_update",
+        conversationId: msgRow.conversationId,
+        messageId,
+        reactions,
+      });
+    }
+
+    return { ok: true, data: { reactions, conversationId: msgRow.conversationId } };
+  } catch {
+    return { ok: false, error: "Reaction-д алдаа гарлаа." };
   }
 }
 

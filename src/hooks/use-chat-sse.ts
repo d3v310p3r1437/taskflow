@@ -1,25 +1,46 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { MessageItem, ReactionSummary } from "@/server/actions/chat";
 
-export type ChatSSEPayload = {
-  type: "new_message";
-  conversationId: string;
-  message: {
-    id: string;
-    senderId: string;
-    senderFirstName: string;
-    senderLastName: string;
-    senderAvatarUrl: string | null;
-    content: string;
-    createdAt: string;
-  };
-  lastMessage: {
-    content: string;
-    createdAt: string;
-    senderId: string;
-  };
-};
+export type ChatSSEPayload =
+  | {
+      type: "new_message";
+      conversationId: string;
+      message: MessageItem;
+      lastMessage: { content: string; type: string; createdAt: string; senderId: string };
+    }
+  | {
+      type: "reaction_update";
+      conversationId: string;
+      messageId: string;
+      reactions: ReactionSummary[];
+    }
+  | {
+      type: "conversation_created";
+      conversationId: string;
+    }
+  | {
+      type: "member_added";
+      conversationId: string;
+      userId: string;
+      firstName: string;
+      lastName: string;
+    }
+  | {
+      type: "member_removed";
+      conversationId: string;
+      userId: string;
+    }
+  | {
+      type: "group_updated";
+      conversationId: string;
+      name: string;
+    }
+  | {
+      type: "conversation_deleted";
+      conversationId: string;
+    };
 
 export function useChatSSE(onEvent: (payload: ChatSSEPayload) => void) {
   const onEventRef = useRef(onEvent);

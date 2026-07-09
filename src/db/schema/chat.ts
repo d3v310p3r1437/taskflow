@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, timestamp, index, uniqueIndex,
+  pgTable, uuid, varchar, text, timestamp, index, uniqueIndex, integer,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -14,6 +14,7 @@ export const conversations = pgTable("conversations", {
     .references(() => users.id, { onDelete: "restrict" }),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  deletedAt:      timestamp("deleted_at", { withTimezone: true }),
 });
 
 export const conversationMembers = pgTable(
@@ -54,6 +55,46 @@ export const chatMessages = pgTable(
   ]
 );
 
+export const messageAttachments = pgTable(
+  "message_attachments",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    messageId:      uuid("message_id").notNull()
+      .references(() => chatMessages.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    fileUrl:        varchar("file_url", { length: 1000 }).notNull(),
+    fileName:       varchar("file_name", { length: 255 }).notNull(),
+    fileType:       varchar("file_type", { length: 100 }).notNull(),
+    fileSize:       integer("file_size").notNull(),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("ma_message_idx").on(t.messageId),
+  ]
+);
+
+export const messageReactions = pgTable(
+  "message_reactions",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    messageId:      uuid("message_id").notNull()
+      .references(() => chatMessages.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    emoji:          varchar("emoji", { length: 16 }).notNull(),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("mr_msg_user_emoji_unique").on(t.messageId, t.userId, t.emoji),
+    index("mr_message_idx").on(t.messageId),
+  ]
+);
+
 export type Conversation       = typeof conversations.$inferSelect;
 export type ConversationMember = typeof conversationMembers.$inferSelect;
 export type ChatMessage        = typeof chatMessages.$inferSelect;
+export type MessageAttachment  = typeof messageAttachments.$inferSelect;
+export type MessageReaction    = typeof messageReactions.$inferSelect;
