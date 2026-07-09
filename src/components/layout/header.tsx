@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { signOut, useSession } from "@/lib/auth/client";
-import { LogOut } from "lucide-react";
+import { LogOut, MessageSquare } from "lucide-react";
 import { getUserColor } from "@/lib/utils/unit-colors";
+import { useTotalUnread } from "@/components/chat/ChatProvider";
 
 interface HeaderProps {
   photoUrl?: string | null;
@@ -37,11 +38,26 @@ export function Header({ photoUrl }: HeaderProps) {
         .toUpperCase()
     : "?";
   const color = user ? getUserColor(user.id) : null;
+  const totalUnread = useTotalUnread();
+  const chatBadge = totalUnread > 99 ? "99+" : totalUnread > 0 ? String(totalUnread) : null;
 
   return (
     <header className="flex h-16 items-center justify-between border-b border-border bg-card px-6">
       <div />
       <div className="flex items-center gap-2">
+        <Link
+          href="/chat"
+          className="relative flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          aria-label="Чат"
+          title="Чат"
+        >
+          <MessageSquare className="h-4 w-4" />
+          {chatBadge && (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground px-0.5">
+              {chatBadge}
+            </span>
+          )}
+        </Link>
         <NotificationBell />
         <ThemeToggle />
 

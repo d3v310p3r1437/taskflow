@@ -15,6 +15,8 @@ import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { getMyBriefing } from "@/server/actions/daily-briefing";
 import { OverdueModal } from "@/components/shared/OverdueModal";
 import { DailyBriefingModal } from "@/components/shared/DailyBriefingModal";
+import { ChatProvider } from "@/components/chat/ChatProvider";
+import { FloatingChatIcon } from "@/components/chat/FloatingChatIcon";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const hdrs = await headers();
@@ -71,37 +73,40 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
     return (
       <PermissionsProvider permissions={permissions}>
-        <div
-          className="flex h-screen overflow-hidden bg-background"
-          style={
-            branding?.brandAccentHsl
-              ? ({
-                  "--primary": branding.brandAccentHsl,
-                  "--brand-accent": branding.brandAccentHsl,
-                } as React.CSSProperties)
-              : undefined
-          }
-        >
-          <Sidebar
-            orgName={branding?.name ?? null}
-            orgLogoUrl={branding?.logoUrl ?? null}
-            hrPendingCount={hrPendingCount}
-            unreadAnnouncementCount={unreadAnnouncementCount ?? 0}
-            restrictedMode={restrictedMode}
-          />
-          <div className="flex flex-1 flex-col overflow-hidden">
-            <Header photoUrl={userRow?.avatarUrl ?? null} />
-            <main className="flex-1 overflow-auto p-6">{children}</main>
+        <ChatProvider currentUserId={session.user.id}>
+          <div
+            className="flex h-screen overflow-hidden bg-background"
+            style={
+              branding?.brandAccentHsl
+                ? ({
+                    "--primary": branding.brandAccentHsl,
+                    "--brand-accent": branding.brandAccentHsl,
+                  } as React.CSSProperties)
+                : undefined
+            }
+          >
+            <Sidebar
+              orgName={branding?.name ?? null}
+              orgLogoUrl={branding?.logoUrl ?? null}
+              hrPendingCount={hrPendingCount}
+              unreadAnnouncementCount={unreadAnnouncementCount ?? 0}
+              restrictedMode={restrictedMode}
+            />
+            <div className="flex flex-1 flex-col overflow-hidden">
+              <Header photoUrl={userRow?.avatarUrl ?? null} />
+              <main className="flex-1 overflow-auto p-6">{children}</main>
+            </div>
           </div>
-        </div>
-        <OverdueModal overdueTasks={overdueTasks} />
-        {briefingData && (
-          <DailyBriefingModal
-            data={briefingData}
-            orgName={branding?.name ?? null}
-            orgLogoUrl={branding?.logoUrl ?? null}
-          />
-        )}
+          <FloatingChatIcon />
+          <OverdueModal overdueTasks={overdueTasks} />
+          {briefingData && (
+            <DailyBriefingModal
+              data={briefingData}
+              orgName={branding?.name ?? null}
+              orgLogoUrl={branding?.logoUrl ?? null}
+            />
+          )}
+        </ChatProvider>
       </PermissionsProvider>
     );
   }
