@@ -12,11 +12,22 @@ import { useChatSSE, type ChatSSEPayload } from "@/hooks/use-chat-sse";
 import { getMyConversations } from "@/server/actions/chat";
 import type { ConversationListItem } from "@/server/actions/chat";
 
+const MAX_WINDOWS = 3;
+
 interface ChatContextValue {
   conversations: ConversationListItem[];
   totalUnread: number;
+  currentUserId: string;
   setConversations: React.Dispatch<React.SetStateAction<ConversationListItem[]>>;
   subscribeSSE: (handler: (payload: ChatSSEPayload) => void) => () => void;
+  // Mini window management
+  openWindows: string[];
+  minimizedWindows: Set<string>;
+  panelOpen: boolean;
+  openChatWindow: (conversationId: string) => void;
+  closeChatWindow: (conversationId: string) => void;
+  toggleMinimizeWindow: (conversationId: string) => void;
+  setPanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
@@ -28,18 +39,16 @@ export function ChatProvider({
   children: React.ReactNode;
   currentUserId: string;
 }) {
-  const [conversations, setConversations] = useState<ConversationListItem[]>([]);
+  const [conversations,    setConversations]    = useState<ConversationListItem[]>([]);
+  const [openWindows,      setOpenWindows]      = useState<string[]>([]);
+  const [minimizedWindows, setMinimizedWindows] = useState<Set<string>>(new Set());
+  const [panelOpen,        setPanelOpen]        = useState(false);
 
-  // Ref for stale-closure-free reads inside the SSE callback
   const conversationsRef = useRef(conversations);
   conversationsRef.current = conversations;
 
-  // Registered per-component SSE subscribers (e.g. ChatClient)
   const sseHandlers = useRef<Set<(payload: ChatSSEPayload) => void>>(new Set());
 
-  // Initial load for the unread badge.
-  // Guard: if ChatClient already seeded from SSR data (length > 0), don't overwrite
-  // with the async result — it may arrive after SSE updates are already applied.
   useEffect(() => {
     let cancelled = false;
     getMyConversations().then((r) => {
@@ -50,9 +59,56 @@ export function ChatProvider({
     return () => { cancelled = true; };
   }, []);
 
+  // Sync: remove orphaned minimized entries when a window is evicted by MAX_WINDOWS
+  useEffect(() => {
+    setMinimizedWindows((prev) => {
+      const orphans = [...prev].filter((id) => !openWindows.includes(id));
+      if (orphans.length === 0) return prev;
+      const next = new Set(prev);
+      orphans.forEach((id) => next.delete(id));
+      return next;
+    });
+  }, [openWindows]);
+
+  const openChatWindow = useCallback((convId: string) => {
+    setOpenWindows((prev) => {
+      if (prev.includes(convId)) {
+        // Already open — bring to front (rightmost = end of array)
+        return [...prev.filter((id) => id !== convId), convId];
+      }
+      const next = [...prev, convId];
+      return next.length > MAX_WINDOWS ? next.slice(next.length - MAX_WINDOWS) : next;
+    });
+    // Unminimize if it was minimized
+    setMinimizedWindows((prev) => {
+      if (!prev.has(convId)) return prev;
+      const next = new Set(prev);
+      next.delete(convId);
+      return next;
+    });
+  }, []);
+
+  const closeChatWindow = useCallback((convId: string) => {
+    setOpenWindows((prev) => prev.filter((id) => id !== convId));
+    setMinimizedWindows((prev) => {
+      if (!prev.has(convId)) return prev;
+      const next = new Set(prev);
+      next.delete(convId);
+      return next;
+    });
+  }, []);
+
+  const toggleMinimizeWindow = useCallback((convId: string) => {
+    setMinimizedWindows((prev) => {
+      const next = new Set(prev);
+      if (next.has(convId)) next.delete(convId);
+      else next.add(convId);
+      return next;
+    });
+  }, []);
+
   const handleSSE = useCallback(
     (payload: ChatSSEPayload) => {
-      // --- Conversation-list / unread updates ---
       switch (payload.type) {
         case "new_message": {
           const known = conversationsRef.current.some(
@@ -67,7 +123,6 @@ export function ChatProvider({
                 ...updated[idx],
                 lastMessage: payload.lastMessage,
                 updatedAt: new Date().toISOString(),
-                // Don't increment for own messages; ChatClient zeros it when viewing
                 unreadCount:
                   payload.message.senderId === currentUserId
                     ? updated[idx].unreadCount
@@ -77,7 +132,6 @@ export function ChatProvider({
               return [conv, ...updated];
             });
           } else {
-            // Unknown conversation — refresh the full list
             getMyConversations().then((r) => {
               if (r.ok) setConversations(r.data);
             });
@@ -95,12 +149,14 @@ export function ChatProvider({
             setConversations((prev) =>
               prev.filter((c) => c.id !== payload.conversationId)
             );
+            closeChatWindow(payload.conversationId);
           }
           break;
         case "conversation_deleted":
           setConversations((prev) =>
             prev.filter((c) => c.id !== payload.conversationId)
           );
+          closeChatWindow(payload.conversationId);
           break;
         case "group_updated":
           setConversations((prev) =>
@@ -111,15 +167,13 @@ export function ChatProvider({
           break;
       }
 
-      // Fan-out to per-component subscribers
       for (const handler of sseHandlers.current) {
         handler(payload);
       }
     },
-    [currentUserId]
+    [currentUserId, closeChatWindow]
   );
 
-  // Single global SSE connection owned by this provider
   useChatSSE(handleSSE);
 
   const subscribeSSE = useCallback(
@@ -136,7 +190,20 @@ export function ChatProvider({
 
   return (
     <ChatContext.Provider
-      value={{ conversations, totalUnread, setConversations, subscribeSSE }}
+      value={{
+        conversations,
+        totalUnread,
+        currentUserId,
+        setConversations,
+        subscribeSSE,
+        openWindows,
+        minimizedWindows,
+        panelOpen,
+        openChatWindow,
+        closeChatWindow,
+        toggleMinimizeWindow,
+        setPanelOpen,
+      }}
     >
       {children}
     </ChatContext.Provider>

@@ -7,12 +7,11 @@ import { useChatContext } from "@/components/chat/ChatProvider";
 
 export function FloatingChatIcon() {
   const pathname = usePathname();
-  const router = useRouter();
-  const { totalUnread } = useChatContext();
+  const router   = useRouter();
+  const { totalUnread, panelOpen, setPanelOpen } = useChatContext();
 
-  const [pos, setPos] = useState({ right: 24, bottom: 24 });
+  const [pos, setPos] = useState({ right: 24, bottom: 90 });
 
-  // Re-clamp position when the window is resized
   useEffect(() => {
     function onResize() {
       setPos((prev) => ({
@@ -23,9 +22,9 @@ export function FloatingChatIcon() {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-  // Whether the last mousedown turned into a drag (suppress click navigation)
+
   const isDragging = useRef(false);
-  const dragStart = useRef({ mouseX: 0, mouseY: 0, right: 24, bottom: 24 });
+  const dragStart  = useRef({ mouseX: 0, mouseY: 0, right: 24, bottom: 90 });
 
   // Hide on the chat page — the full page IS the chat
   if (pathname?.startsWith("/chat")) return null;
@@ -33,10 +32,10 @@ export function FloatingChatIcon() {
   function onMouseDown(e: React.MouseEvent) {
     e.preventDefault();
     isDragging.current = false;
-    dragStart.current = {
+    dragStart.current  = {
       mouseX: e.clientX,
       mouseY: e.clientY,
-      right: pos.right,
+      right:  pos.right,
       bottom: pos.bottom,
     };
 
@@ -52,19 +51,23 @@ export function FloatingChatIcon() {
 
     function onMouseUp() {
       document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-      // If mouseup happened outside the button, click won't fire —
-      // reset the drag flag via rAF so it doesn't suppress the next real click.
+      document.removeEventListener("mouseup",   onMouseUp);
       requestAnimationFrame(() => { isDragging.current = false; });
     }
 
     document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
+    document.addEventListener("mouseup",   onMouseUp);
   }
 
   function handleClick() {
-    if (!isDragging.current) router.push("/chat");
+    if (isDragging.current) { isDragging.current = false; return; }
     isDragging.current = false;
+    // Mobile → navigate to full /chat page
+    if (window.innerWidth < 768) {
+      router.push("/chat");
+    } else {
+      setPanelOpen((prev) => !prev);
+    }
   }
 
   const displayCount =
@@ -73,8 +76,8 @@ export function FloatingChatIcon() {
   return (
     <button
       aria-label="Чат нээх"
-      title="Чат"
-      style={{ position: "fixed", right: pos.right, bottom: pos.bottom, zIndex: 50 }}
+      title={panelOpen ? "Чат хаах" : "Чат нээх"}
+      style={{ position: "fixed", right: pos.right, bottom: pos.bottom, zIndex: 45 }}
       className="relative flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-shadow hover:shadow-xl active:scale-95 select-none cursor-grab active:cursor-grabbing"
       onMouseDown={onMouseDown}
       onClick={handleClick}

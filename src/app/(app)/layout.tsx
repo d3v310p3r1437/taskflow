@@ -16,7 +16,7 @@ import { getMyBriefing } from "@/server/actions/daily-briefing";
 import { OverdueModal } from "@/components/shared/OverdueModal";
 import { DailyBriefingModal } from "@/components/shared/DailyBriefingModal";
 import { ChatProvider } from "@/components/chat/ChatProvider";
-import { FloatingChatIcon } from "@/components/chat/FloatingChatIcon";
+import { GlobalChatUI } from "@/components/chat/GlobalChatUI";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const hdrs = await headers();
@@ -97,7 +97,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <main className="flex-1 overflow-auto p-6">{children}</main>
             </div>
           </div>
-          <FloatingChatIcon />
+          <GlobalChatUI />
           <OverdueModal overdueTasks={overdueTasks} />
           {briefingData && (
             <DailyBriefingModal

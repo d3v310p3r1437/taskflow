@@ -72,3 +72,4 @@
 - [ChatProvider missing on no-session shell](pattern-chat-provider-missing-nosession-shell.md) — (app)/layout no-session branch renders Header w/o ChatProvider; Header's unconditional useChatContext() throws → shell crash
 - [chat unread no visibilitychange clear](pattern-chat-unread-no-visibilitychange.md) — new_message tab-hidden skip is correct but no refocus handler; markAsRead only in selectConversation → stale unread on already-open conv
 - [chat actions no on_leave gate](pattern-chat-actions-no-onleave-gate.md) — chat.ts gates session+org+membership only, never profileStatus; on_leave block is guarded/chat layout-only, bypassable via direct action; icon shows regardless of restrictedMode
+- [MiniChatWindow unminimize no mark-read + typing-timer leak](pattern-minichat-unminimize-no-markread.md) — mount markAsRead keyed on convId only; unminimize never re-fires so unread persists; typingTimers Map never cleared on unmount
