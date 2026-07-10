@@ -20,7 +20,6 @@ export function GlobalChatUI() {
     conversations,
     iconEffectiveBottom,
     openChatWindow,
-    toggleMinimizeWindow,
   } = useChatContext();
 
   const isOnChat = pathname?.startsWith("/chat");
@@ -33,7 +32,7 @@ export function GlobalChatUI() {
     <>
       <FloatingChatIcon />
 
-      {/* Minimized window avatars — stacked below the floating icon */}
+      {/* Minimized window avatars — stacked above the floating icon */}
       {!isOnChat && minimizedList.map((convId, idx) => {
         const conv    = conversations.find((c) => c.id === convId);
         const name    = conv
@@ -42,7 +41,10 @@ export function GlobalChatUI() {
             : (conv.name ?? "Групп")
           : "Чат";
         const initial = name.charAt(0).toUpperCase();
-        const bottom  = iconEffectiveBottom - (idx + 1) * (ICON_SIZE + ICON_GAP);
+        // Stack avatars above the floating icon: base = icon bottom + icon height + gap
+        const avatarBase  = iconEffectiveBottom + ICON_SIZE + ICON_GAP;
+        const screenH     = typeof window !== "undefined" ? window.innerHeight : 900;
+        const bottom      = Math.min(screenH - ICON_SIZE - 8, avatarBase + idx * (ICON_SIZE + ICON_GAP));
         const unread  = conv?.unreadCount ?? 0;
         const isGroup = conv?.type === "group";
 
@@ -50,10 +52,7 @@ export function GlobalChatUI() {
           <button
             key={convId}
             title={`${name} — Нээх`}
-            onClick={() => {
-              toggleMinimizeWindow(convId);
-              openChatWindow(convId);
-            }}
+            onClick={() => openChatWindow(convId)}
             style={{
               position: "fixed",
               right:    ICON_RIGHT,

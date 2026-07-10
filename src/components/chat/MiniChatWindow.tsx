@@ -76,12 +76,26 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
   // Read receipts: tracks other members' lastReadAt timestamps
   const [otherMemberReads,   setOtherMemberReads]   = useState<Record<string, string | null>>({});
 
-  const scrollRef        = useRef<HTMLDivElement>(null);
-  const inputRef         = useRef<HTMLTextAreaElement>(null);
-  const typingTimers     = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const lastTypingSent   = useRef(0);
+  const scrollRef         = useRef<HTMLDivElement>(null);
+  const inputRef          = useRef<HTMLTextAreaElement>(null);
+  const typingTimers      = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const lastTypingSent    = useRef(0);
+  const lastMarkReadAt    = useRef(0);        // throttle markAsRead to once / 3s
+  const hasLoadedRef      = useRef(false);    // true after initial getMessages completes
+  const newMsgIdsRef      = useRef<Set<string>>(new Set()); // SSE-received msg IDs → animate
   const conversationIdRef = useRef(conversationId);
   conversationIdRef.current = conversationId;
+
+  // Throttled markAsRead — avoids 2 DB queries + N SSE emits on every incoming message
+  function markRead(convId = conversationIdRef.current) {
+    const now = Date.now();
+    if (now - lastMarkReadAt.current < 3000) return;
+    lastMarkReadAt.current = now;
+    void markAsRead(convId);
+    setConversations((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
+    );
+  }
 
   // rightmost window = index 0 of fullWindows → rightmost position
   const rightOffset = 16 + (total - 1 - index) * (WINDOW_WIDTH + WINDOW_GAP);
@@ -90,20 +104,23 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    hasLoadedRef.current = false;
+    newMsgIdsRef.current = new Set();
     getMessages(conversationId).then((r) => {
       if (cancelled) return;
       setLoading(false);
       if (r.ok) {
         setMessages(r.data.messages);
         setOtherMemberReads(r.data.memberLastReadAt);
+        hasLoadedRef.current = true;
       }
     });
-    void markAsRead(conversationId);
-    setConversations((prev) =>
-      prev.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c))
-    );
+    // Immediate mark-as-read on open — bypass throttle for initial mount
+    lastMarkReadAt.current = 0;
+    markRead(conversationId);
     return () => { cancelled = true; };
-  }, [conversationId, setConversations]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId]);
 
   // ── Cleanup typing timers on unmount ────────────────────────────────
   useEffect(() => {
@@ -130,18 +147,15 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
           if (payload.conversationId !== cid) break;
           setMessages((prev) => {
             if (prev.some((m) => m.id === payload.message.id)) return prev;
+            // Mark as animatable only after initial load
+            if (hasLoadedRef.current) newMsgIdsRef.current.add(payload.message.id);
             return [...prev, payload.message];
           });
           const sid = payload.message.senderId;
           const t   = typingTimers.current.get(sid);
           if (t) { clearTimeout(t); typingTimers.current.delete(sid); }
           setTypingUsers((prev) => prev.filter((u) => u.userId !== sid));
-          if (!document.hidden) {
-            void markAsRead(cid);
-            setConversations((prev) =>
-              prev.map((c) => (c.id === cid ? { ...c, unreadCount: 0 } : c))
-            );
-          }
+          if (!document.hidden) markRead(cid);
           break;
         }
         case "message_edited": {
@@ -209,18 +223,12 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
   // ── Mark as read on tab visibility change ──────────────────────────
   useEffect(() => {
     function onVisibility() {
-      if (!document.hidden) {
-        void markAsRead(conversationIdRef.current);
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === conversationIdRef.current ? { ...c, unreadCount: 0 } : c
-          )
-        );
-      }
+      if (!document.hidden) markRead();
     }
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [setConversations]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Compute last read message ID (for read receipt indicator) ───────
   const lastReadMsgId = useMemo(() => {
@@ -407,7 +415,11 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
             return (
               <div
                 key={msg.id}
-                className={cn("flex flex-col group/msg msg-enter", isMine ? "items-end" : "items-start")}
+                className={cn(
+                  "flex flex-col group/msg",
+                  isMine ? "items-end" : "items-start",
+                  newMsgIdsRef.current.has(msg.id) && "msg-enter"
+                )}
                 onMouseEnter={() => setHoverMsgId(msg.id)}
                 onMouseLeave={() => {
                   setHoverMsgId(null);

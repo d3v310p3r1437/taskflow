@@ -30,11 +30,16 @@ export const chatEmitter = {
     }
   },
 
-  unsubscribe(userId: string, ctrl: ReadableStreamDefaultController<Uint8Array>) {
+  // Returns true only when the user's LAST connection is removed (all tabs closed)
+  unsubscribe(userId: string, ctrl: ReadableStreamDefaultController<Uint8Array>): boolean {
     const entry = store.get(userId);
-    if (!entry) return;
+    if (!entry) return false;
     entry.ctrls.delete(ctrl);
-    if (entry.ctrls.size === 0) store.delete(userId);
+    if (entry.ctrls.size === 0) {
+      store.delete(userId);
+      return true;
+    }
+    return false;
   },
 
   emit(userId: string, payload: object) {

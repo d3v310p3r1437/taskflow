@@ -14,13 +14,26 @@ import type { ConversationListItem } from "@/server/actions/chat";
 
 const MAX_WINDOWS = 3;
 
-// Window body height (messages 300 + header 48 + input ~50 + padding ~10)
-const WINDOW_FULL_HEIGHT = 415;
+// Full mini-window height: header 48 + messages 300 + input+bars ~70
+const WINDOW_FULL_HEIGHT  = 420;
 const ICON_DEFAULT_BOTTOM = 90;
+
+
+// Single shared AudioContext — avoids the browser's per-page context limit (~6)
+let _sharedAudioCtx: AudioContext | null = null;
+function getAudioCtx(): AudioContext | null {
+  try {
+    if (!_sharedAudioCtx || _sharedAudioCtx.state === "closed") {
+      _sharedAudioCtx = new AudioContext();
+    }
+    return _sharedAudioCtx;
+  } catch { return null; }
+}
 
 function playNotificationSound() {
   try {
-    const ctx  = new AudioContext();
+    const ctx = getAudioCtx();
+    if (!ctx) return;
     const osc  = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
@@ -32,7 +45,6 @@ function playNotificationSound() {
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
     osc.start(ctx.currentTime);
     osc.stop(ctx.currentTime + 0.3);
-    ctx.close();
   } catch { /* AudioContext not available */ }
 }
 
@@ -248,8 +260,9 @@ export function ChatProvider({
 
   const totalUnread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
 
-  // Effective icon bottom: lift above open (non-minimized) windows
-  const hasFullWindows = openWindows.some((id) => !minimizedWindows.has(id));
+  // Effective icon bottom: lift icon above open full windows.
+  // Minimized avatars stack upward from there, so no extra space needed here.
+  const hasFullWindows      = openWindows.some((id) => !minimizedWindows.has(id));
   const iconEffectiveBottom = hasFullWindows
     ? Math.max(ICON_DEFAULT_BOTTOM, WINDOW_FULL_HEIGHT + 16)
     : ICON_DEFAULT_BOTTOM;

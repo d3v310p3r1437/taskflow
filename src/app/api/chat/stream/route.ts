@@ -49,10 +49,12 @@ export async function GET() {
       }, 25_000);
     },
     cancel() {
-      chatEmitter.unsubscribe(userId, ctrl);
+      // Only emit offline when ALL tabs/connections for this user are gone
+      const fullyGone = chatEmitter.unsubscribe(userId, ctrl);
       if (heartbeatTimer) clearInterval(heartbeatTimer);
-      // Notify other org members that this user went offline
-      chatEmitter.emitToOrg(orgId, { type: "presence_changed", userId, status: "offline" }, userId);
+      if (fullyGone) {
+        chatEmitter.emitToOrg(orgId, { type: "presence_changed", userId, status: "offline" }, userId);
+      }
     },
   });
 
