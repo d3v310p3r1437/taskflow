@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { X, MessageSquarePlus, Users, Search, MessageSquare } from "lucide-react";
+import { X, MessageSquarePlus, Users, Search, MessageSquare, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useChatContext } from "@/components/chat/ChatProvider";
 import {
@@ -45,6 +45,9 @@ export function ChatListPanel() {
   const {
     conversations,
     currentUserId,
+    onlineUsers,
+    soundEnabled,
+    setSoundEnabled,
     panelOpen,
     setPanelOpen,
     openChatWindow,
@@ -57,7 +60,6 @@ export function ChatListPanel() {
   const [groupOpen,  setGroupOpen]  = useState(false);
   const usersLoadedRef = useRef(false);
 
-  // Lazy-load org users the first time the panel opens
   useEffect(() => {
     if (panelOpen && !usersLoadedRef.current) {
       usersLoadedRef.current = true;
@@ -118,10 +120,7 @@ export function ChatListPanel() {
     <>
       {/* Backdrop */}
       {panelOpen && (
-        <div
-          className="fixed inset-0 z-50"
-          onClick={() => setPanelOpen(false)}
-        />
+        <div className="fixed inset-0 z-50" onClick={() => setPanelOpen(false)} />
       )}
 
       {/* Panel */}
@@ -136,6 +135,17 @@ export function ChatListPanel() {
         <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
           <h2 className="text-sm font-semibold text-foreground">Чат</h2>
           <div className="flex items-center gap-1">
+            {/* Sound toggle */}
+            <button
+              onClick={() => setSoundEnabled(!soundEnabled)}
+              title={soundEnabled ? "Дуу унтраах" : "Дуу асаах"}
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            >
+              {soundEnabled
+                ? <Volume2 className="h-4 w-4" />
+                : <VolumeX  className="h-4 w-4 text-muted-foreground/50" />
+              }
+            </button>
             <button
               onClick={() => setGroupOpen(true)}
               title="Групп чат үүсгэх"
@@ -186,9 +196,12 @@ export function ChatListPanel() {
             </div>
           ) : (
             filtered.map((conv) => {
-              const name    = convDisplayName(conv);
-              const initial = name.charAt(0).toUpperCase();
-              const preview = lastMsgPreview(conv, currentUserId);
+              const name      = convDisplayName(conv);
+              const initial   = name.charAt(0).toUpperCase();
+              const preview   = lastMsgPreview(conv, currentUserId);
+              const isOnline  = conv.type === "direct" && conv.otherUser
+                ? onlineUsers.has(conv.otherUser.id)
+                : false;
 
               return (
                 <button
@@ -196,19 +209,24 @@ export function ChatListPanel() {
                   onClick={() => { openChatWindow(conv.id); setPanelOpen(false); }}
                   className="w-full flex items-start gap-3 px-3 py-3 text-left transition-colors hover:bg-muted/50"
                 >
-                  {/* Avatar */}
-                  <div
-                    className={cn(
-                      "h-9 w-9 shrink-0 rounded-full flex items-center justify-center mt-0.5",
-                      conv.type === "group"
-                        ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
-                        : "bg-primary/15 text-primary"
+                  {/* Avatar with online dot */}
+                  <div className="relative mt-0.5 shrink-0">
+                    <div
+                      className={cn(
+                        "h-9 w-9 rounded-full flex items-center justify-center",
+                        conv.type === "group"
+                          ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+                          : "bg-primary/15 text-primary"
+                      )}
+                    >
+                      {conv.type === "group"
+                        ? <Users className="h-4 w-4" />
+                        : <span className="text-sm font-semibold">{initial}</span>
+                      }
+                    </div>
+                    {isOnline && (
+                      <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-green-500 border-2 border-card" />
                     )}
-                  >
-                    {conv.type === "group"
-                      ? <Users className="h-4 w-4" />
-                      : <span className="text-sm font-semibold">{initial}</span>
-                    }
                   </div>
 
                   {/* Info */}

@@ -1,31 +1,65 @@
 // In-memory SSE emitter for chat. Single-instance deployment only.
 // For multi-instance: replace with Redis pub/sub.
 
+type Entry = {
+  ctrls: Set<ReadableStreamDefaultController<Uint8Array>>;
+  orgId: string;
+};
+
 const g = global as typeof global & {
-  _chatControllers?: Map<string, Set<ReadableStreamDefaultController<Uint8Array>>>;
+  _chatControllers?: Map<string, Entry>;
 };
 if (!g._chatControllers) g._chatControllers = new Map();
 const store = g._chatControllers;
 
 const enc = new TextEncoder();
 
+function send(ctrls: Set<ReadableStreamDefaultController<Uint8Array>>, data: Uint8Array) {
+  for (const ctrl of ctrls) {
+    try { ctrl.enqueue(data); } catch { /* stream already closed */ }
+  }
+}
+
 export const chatEmitter = {
-  subscribe(userId: string, ctrl: ReadableStreamDefaultController<Uint8Array>) {
-    if (!store.has(userId)) store.set(userId, new Set());
-    store.get(userId)!.add(ctrl);
+  subscribe(userId: string, orgId: string, ctrl: ReadableStreamDefaultController<Uint8Array>) {
+    const entry = store.get(userId);
+    if (entry) {
+      entry.ctrls.add(ctrl);
+    } else {
+      store.set(userId, { ctrls: new Set([ctrl]), orgId });
+    }
   },
 
   unsubscribe(userId: string, ctrl: ReadableStreamDefaultController<Uint8Array>) {
-    store.get(userId)?.delete(ctrl);
-    if (store.get(userId)?.size === 0) store.delete(userId);
+    const entry = store.get(userId);
+    if (!entry) return;
+    entry.ctrls.delete(ctrl);
+    if (entry.ctrls.size === 0) store.delete(userId);
   },
 
   emit(userId: string, payload: object) {
-    const set = store.get(userId);
-    if (!set) return;
+    const entry = store.get(userId);
+    if (!entry) return;
     const data = enc.encode(`data: ${JSON.stringify(payload)}\n\n`);
-    for (const ctrl of set) {
-      try { ctrl.enqueue(data); } catch { /* stream already closed */ }
+    send(entry.ctrls, data);
+  },
+
+  // Broadcast to all connected users in an org, optionally excluding one user
+  emitToOrg(orgId: string, payload: object, excludeUserId?: string) {
+    const data = enc.encode(`data: ${JSON.stringify(payload)}\n\n`);
+    for (const [uid, entry] of store) {
+      if (entry.orgId !== orgId) continue;
+      if (uid === excludeUserId) continue;
+      send(entry.ctrls, data);
     }
+  },
+
+  // Returns user IDs that are currently connected in an org
+  getOnlineUserIds(orgId: string): string[] {
+    const ids: string[] = [];
+    for (const [uid, entry] of store) {
+      if (entry.orgId === orgId) ids.push(uid);
+    }
+    return ids;
   },
 };

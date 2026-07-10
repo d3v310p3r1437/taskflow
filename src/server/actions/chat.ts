@@ -106,10 +106,37 @@ export async function getOrCreateDirectConversation(
 
     if (!otherUser) return { ok: false, error: "Хэрэглэгч олдсонгүй." };
 
-    function findDirect(tx: any) {
+    // Stable key: always sorted so (A,B) and (B,A) produce the same key
+    const directKey = [userId, otherUserId].sort().join("_");
+
+    // Fast path: look up by directKey first
+    const [byKey] = await db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(and(
+        eq(conversations.directKey, directKey),
+        isNull(conversations.deletedAt),
+      ))
+      .limit(1);
+
+    if (byKey) {
+      return { ok: true, data: { conversationId: byKey.id, isNew: false } };
+    }
+
+    // Legacy path (pre-directKey rows) + creation — all inside a transaction
+    const { convId, isNew } = await db.transaction(async (tx) => {
+      // Re-check by key inside transaction to avoid TOCTOU
+      const [keyCheck] = await tx
+        .select({ id: conversations.id })
+        .from(conversations)
+        .where(and(eq(conversations.directKey, directKey), isNull(conversations.deletedAt)))
+        .limit(1);
+      if (keyCheck) return { convId: keyCheck.id, isNew: false };
+
+      // Also check legacy rows without directKey (double-join)
       const a1 = alias(conversationMembers, "cm1");
       const a2 = alias(conversationMembers, "cm2");
-      return tx
+      const [legacy] = await tx
         .select({ id: conversations.id })
         .from(conversations)
         .innerJoin(a1, and(eq(a1.conversationId, conversations.id), eq(a1.userId, userId)))
@@ -117,31 +144,35 @@ export async function getOrCreateDirectConversation(
         .where(and(
           eq(conversations.organizationId, orgId),
           eq(conversations.type, "direct"),
+          isNull(conversations.directKey),
           isNull(conversations.deletedAt),
         ))
         .limit(1);
-    }
+      if (legacy) return { convId: legacy.id, isNew: false };
 
-    const existing = await findDirect(db);
-    if (existing.length > 0) {
-      return { ok: true, data: { conversationId: existing[0].id, isNew: false } };
-    }
-
-    const { convId, isNew } = await db.transaction(async (tx) => {
-      const recheck = await findDirect(tx);
-      if (recheck.length > 0) return { convId: recheck[0].id, isNew: false };
-
-      const [conv] = await tx
+      // Insert with onConflictDoNothing guards against any remaining race
+      const [newConv] = await tx
         .insert(conversations)
-        .values({ organizationId: orgId, type: "direct", createdBy: userId })
+        .values({ organizationId: orgId, type: "direct", createdBy: userId, directKey })
+        .onConflictDoNothing()
         .returning({ id: conversations.id });
 
+      if (!newConv) {
+        // Conflict from another concurrent insert — find it
+        const [conflict] = await tx
+          .select({ id: conversations.id })
+          .from(conversations)
+          .where(and(eq(conversations.directKey, directKey), isNull(conversations.deletedAt)))
+          .limit(1);
+        return { convId: conflict!.id, isNew: false };
+      }
+
       await tx.insert(conversationMembers).values([
-        { conversationId: conv.id, userId, role: "member" },
-        { conversationId: conv.id, userId: otherUserId, role: "member" },
+        { conversationId: newConv.id, userId, role: "member" },
+        { conversationId: newConv.id, userId: otherUserId, role: "member" },
       ]);
 
-      return { convId: conv.id, isNew: true };
+      return { convId: newConv.id, isNew: true };
     });
 
     return { ok: true, data: { conversationId: convId, isNew } };
@@ -283,7 +314,7 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
 export async function getMessages(
   conversationId: string,
   cursor?: string,
-): Promise<ActionResult<{ messages: MessageItem[]; hasMore: boolean }>> {
+): Promise<ActionResult<{ messages: MessageItem[]; hasMore: boolean; memberLastReadAt: Record<string, string | null> }>> {
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -349,8 +380,25 @@ export async function getMessages(
     const hasMore = rows.length > PAGE;
     const slice   = hasMore ? rows.slice(0, PAGE) : rows;
 
+    // Fetch other members' lastReadAt for read receipt display
+    const memberReads = await db
+      .select({
+        userId:     conversationMembers.userId,
+        lastReadAt: conversationMembers.lastReadAt,
+      })
+      .from(conversationMembers)
+      .where(and(
+        eq(conversationMembers.conversationId, conversationId),
+        ne(conversationMembers.userId, userId),
+      ));
+
+    const memberLastReadAt: Record<string, string | null> = {};
+    for (const m of memberReads) {
+      memberLastReadAt[m.userId] = m.lastReadAt?.toISOString() ?? null;
+    }
+
     if (slice.length === 0) {
-      return { ok: true, data: { messages: [], hasMore: false } };
+      return { ok: true, data: { messages: [], hasMore: false, memberLastReadAt } };
     }
 
     // Only fetch attachments/reactions for non-deleted messages
@@ -417,6 +465,7 @@ export async function getMessages(
     return {
       ok: true,
       data: {
+        memberLastReadAt,
         messages: slice.reverse().map((r) => {
           const isDeleted      = !!r.deletedAt;
           const replyIsDeleted = !!r.replyToDeletedAt;
@@ -865,13 +914,32 @@ export async function searchMessages(
 export async function markAsRead(conversationId: string): Promise<void> {
   try {
     const session = await requireSession();
+    const userId  = session.user.id;
+    const now     = new Date();
+
     await db
       .update(conversationMembers)
-      .set({ lastReadAt: new Date() })
+      .set({ lastReadAt: now })
       .where(and(
         eq(conversationMembers.conversationId, conversationId),
-        eq(conversationMembers.userId, session.user.id),
+        eq(conversationMembers.userId, userId),
       ));
+
+    // Notify other members so they can update read-receipt indicators
+    const members = await db
+      .select({ userId: conversationMembers.userId })
+      .from(conversationMembers)
+      .where(eq(conversationMembers.conversationId, conversationId));
+
+    for (const { userId: memberId } of members) {
+      if (memberId === userId) continue;
+      chatEmitter.emit(memberId, {
+        type:           "read_receipt",
+        conversationId,
+        userId,
+        lastReadAt:     now.toISOString(),
+      });
+    }
   } catch {
     // best-effort
   }

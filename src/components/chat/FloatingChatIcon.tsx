@@ -8,7 +8,7 @@ import { useChatContext } from "@/components/chat/ChatProvider";
 export function FloatingChatIcon() {
   const pathname = usePathname();
   const router   = useRouter();
-  const { totalUnread, panelOpen, setPanelOpen } = useChatContext();
+  const { totalUnread, panelOpen, setPanelOpen, iconEffectiveBottom } = useChatContext();
 
   const [pos, setPos] = useState({ right: 24, bottom: 90 });
 
@@ -26,7 +26,6 @@ export function FloatingChatIcon() {
   const isDragging = useRef(false);
   const dragStart  = useRef({ mouseX: 0, mouseY: 0, right: 24, bottom: 90 });
 
-  // Hide on the chat page — the full page IS the chat
   if (pathname?.startsWith("/chat")) return null;
 
   function onMouseDown(e: React.MouseEvent) {
@@ -62,7 +61,6 @@ export function FloatingChatIcon() {
   function handleClick() {
     if (isDragging.current) { isDragging.current = false; return; }
     isDragging.current = false;
-    // Mobile → navigate to full /chat page
     if (window.innerWidth < 768) {
       router.push("/chat");
     } else {
@@ -73,12 +71,21 @@ export function FloatingChatIcon() {
   const displayCount =
     totalUnread > 99 ? "99+" : totalUnread > 0 ? String(totalUnread) : null;
 
+  // When full (non-minimized) windows are open, lift the icon above them
+  const effectiveBottom = Math.max(pos.bottom, iconEffectiveBottom);
+
   return (
     <button
       aria-label="Чат нээх"
       title={panelOpen ? "Чат хаах" : "Чат нээх"}
-      style={{ position: "fixed", right: pos.right, bottom: pos.bottom, zIndex: 45 }}
-      className="relative flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-shadow hover:shadow-xl active:scale-95 select-none cursor-grab active:cursor-grabbing"
+      style={{
+        position: "fixed",
+        right:    pos.right,
+        bottom:   effectiveBottom,
+        zIndex:   45,
+        transition: "bottom 0.25s ease",
+      }}
+      className="relative flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:shadow-xl active:scale-95 select-none cursor-grab active:cursor-grabbing"
       onMouseDown={onMouseDown}
       onClick={handleClick}
     >

@@ -14,16 +14,43 @@ import type { ConversationListItem } from "@/server/actions/chat";
 
 const MAX_WINDOWS = 3;
 
+// Window body height (messages 300 + header 48 + input ~50 + padding ~10)
+const WINDOW_FULL_HEIGHT = 415;
+const ICON_DEFAULT_BOTTOM = 90;
+
+function playNotificationSound() {
+  try {
+    const ctx  = new AudioContext();
+    const osc  = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1100, ctx.currentTime + 0.08);
+    gain.gain.setValueAtTime(0.25, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.3);
+    ctx.close();
+  } catch { /* AudioContext not available */ }
+}
+
 interface ChatContextValue {
   conversations: ConversationListItem[];
   totalUnread: number;
   currentUserId: string;
+  onlineUsers: Set<string>;
+  soundEnabled: boolean;
+  setSoundEnabled: (v: boolean) => void;
   setConversations: React.Dispatch<React.SetStateAction<ConversationListItem[]>>;
   subscribeSSE: (handler: (payload: ChatSSEPayload) => void) => () => void;
   // Mini window management
   openWindows: string[];
   minimizedWindows: Set<string>;
   panelOpen: boolean;
+  // Computed effective icon bottom (auto-lifts above open full windows)
+  iconEffectiveBottom: number;
   openChatWindow: (conversationId: string) => void;
   closeChatWindow: (conversationId: string) => void;
   toggleMinimizeWindow: (conversationId: string) => void;
@@ -43,11 +70,25 @@ export function ChatProvider({
   const [openWindows,      setOpenWindows]      = useState<string[]>([]);
   const [minimizedWindows, setMinimizedWindows] = useState<Set<string>>(new Set());
   const [panelOpen,        setPanelOpen]        = useState(false);
+  const [onlineUsers,      setOnlineUsers]      = useState<Set<string>>(new Set());
+  const [soundEnabled,     setSoundEnabledState] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("chat_sound") !== "false";
+  });
 
-  const conversationsRef = useRef(conversations);
-  conversationsRef.current = conversations;
+  const conversationsRef    = useRef(conversations);
+  const openWindowsRef      = useRef(openWindows);
+  const minimizedWindowsRef = useRef(minimizedWindows);
+  conversationsRef.current    = conversations;
+  openWindowsRef.current      = openWindows;
+  minimizedWindowsRef.current = minimizedWindows;
 
   const sseHandlers = useRef<Set<(payload: ChatSSEPayload) => void>>(new Set());
+
+  function setSoundEnabled(v: boolean) {
+    setSoundEnabledState(v);
+    localStorage.setItem("chat_sound", v ? "true" : "false");
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -73,13 +114,11 @@ export function ChatProvider({
   const openChatWindow = useCallback((convId: string) => {
     setOpenWindows((prev) => {
       if (prev.includes(convId)) {
-        // Already open — bring to front (rightmost = end of array)
         return [...prev.filter((id) => id !== convId), convId];
       }
       const next = [...prev, convId];
       return next.length > MAX_WINDOWS ? next.slice(next.length - MAX_WINDOWS) : next;
     });
-    // Unminimize if it was minimized
     setMinimizedWindows((prev) => {
       if (!prev.has(convId)) return prev;
       const next = new Set(prev);
@@ -136,6 +175,16 @@ export function ChatProvider({
               if (r.ok) setConversations(r.data);
             });
           }
+          // Play sound if: sender is not me, window is hidden/minimized/not open
+          if (payload.message.senderId !== currentUserId) {
+            const wins = openWindowsRef.current;
+            const mins = minimizedWindowsRef.current;
+            const convId = payload.conversationId;
+            const isVisible = wins.includes(convId) && !mins.has(convId) && !document.hidden;
+            if (!isVisible && soundEnabled) {
+              playNotificationSound();
+            }
+          }
           break;
         }
         case "conversation_created":
@@ -165,13 +214,24 @@ export function ChatProvider({
             )
           );
           break;
+        case "presence_update":
+          setOnlineUsers(new Set(payload.onlineUserIds));
+          break;
+        case "presence_changed":
+          setOnlineUsers((prev) => {
+            const next = new Set(prev);
+            if (payload.status === "online") next.add(payload.userId);
+            else next.delete(payload.userId);
+            return next;
+          });
+          break;
       }
 
       for (const handler of sseHandlers.current) {
         handler(payload);
       }
     },
-    [currentUserId, closeChatWindow]
+    [currentUserId, closeChatWindow, soundEnabled]
   );
 
   useChatSSE(handleSSE);
@@ -188,17 +248,27 @@ export function ChatProvider({
 
   const totalUnread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
 
+  // Effective icon bottom: lift above open (non-minimized) windows
+  const hasFullWindows = openWindows.some((id) => !minimizedWindows.has(id));
+  const iconEffectiveBottom = hasFullWindows
+    ? Math.max(ICON_DEFAULT_BOTTOM, WINDOW_FULL_HEIGHT + 16)
+    : ICON_DEFAULT_BOTTOM;
+
   return (
     <ChatContext.Provider
       value={{
         conversations,
         totalUnread,
         currentUserId,
+        onlineUsers,
+        soundEnabled,
+        setSoundEnabled,
         setConversations,
         subscribeSSE,
         openWindows,
         minimizedWindows,
         panelOpen,
+        iconEffectiveBottom,
         openChatWindow,
         closeChatWindow,
         toggleMinimizeWindow,

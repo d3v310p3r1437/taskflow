@@ -4,18 +4,26 @@ import {
 import { organizations } from "./organizations";
 import { users } from "./users";
 
-export const conversations = pgTable("conversations", {
-  id:             uuid("id").primaryKey().defaultRandom(),
-  organizationId: uuid("organization_id").notNull()
-    .references(() => organizations.id, { onDelete: "cascade" }),
-  type:           varchar("type", { length: 10 }).notNull().default("direct"),
-  name:           varchar("name", { length: 255 }),
-  createdBy:      uuid("created_by").notNull()
-    .references(() => users.id, { onDelete: "restrict" }),
-  createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  deletedAt:      timestamp("deleted_at", { withTimezone: true }),
-});
+export const conversations = pgTable(
+  "conversations",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    type:           varchar("type", { length: 10 }).notNull().default("direct"),
+    name:           varchar("name", { length: 255 }),
+    createdBy:      uuid("created_by").notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    // Sorted "userId1_userId2" for 1:1 chats — prevents duplicates via unique index
+    directKey:      varchar("direct_key", { length: 73 }),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt:      timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("conversations_direct_key_unique").on(t.directKey),
+  ]
+);
 
 export const conversationMembers = pgTable(
   "conversation_members",

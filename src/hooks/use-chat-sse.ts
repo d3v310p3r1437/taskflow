@@ -59,6 +59,24 @@ export type ChatSSEPayload =
   | {
       type: "conversation_deleted";
       conversationId: string;
+    }
+  | {
+      // Initial snapshot of all online user IDs in the org, sent on SSE connect
+      type: "presence_update";
+      onlineUserIds: string[];
+    }
+  | {
+      // Fired when a user connects or disconnects
+      type: "presence_changed";
+      userId: string;
+      status: "online" | "offline";
+    }
+  | {
+      // Fired when a conversation member reads messages
+      type: "read_receipt";
+      conversationId: string;
+      userId: string;
+      lastReadAt: string;
     };
 
 export function useChatSSE(onEvent: (payload: ChatSSEPayload) => void) {
