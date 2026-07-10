@@ -5,6 +5,7 @@ import {
   Minus, X, Send, Smile, Reply, Pencil, Trash2, Users, Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isEmojiOnly, countEmoji } from "@/lib/utils/emoji";
 import { useChatContext } from "@/components/chat/ChatProvider";
 import {
   getMessages,
@@ -525,21 +526,32 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
                   )}
 
                   {/* Message bubble */}
-                  <div
-                    className={cn(
-                      "max-w-[200px] rounded-xl px-2.5 py-1.5 text-xs leading-relaxed break-words",
-                      isDeleted
-                        ? "bg-muted text-muted-foreground italic"
-                        : isMine
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-foreground"
-                    )}
-                  >
-                    {isDeleted ? "🗑 Устгагдсан мессеж" : msg.content}
-                    {msg.editedAt && !isDeleted && (
-                      <span className="ml-1 text-[9px] opacity-60">(засагдсан)</span>
-                    )}
-                  </div>
+                  {(() => {
+                    const eo = !isDeleted && isEmojiOnly(msg.content ?? "");
+                    const ec = eo ? countEmoji(msg.content!) : 0;
+                    return (
+                      <div
+                        className={cn(
+                          "break-words",
+                          eo
+                            ? cn("px-0.5 py-0 leading-none", ec === 1 ? "text-4xl" : "text-3xl")
+                            : cn(
+                                "max-w-[200px] rounded-xl px-2.5 py-1.5 text-xs leading-relaxed",
+                                isDeleted
+                                  ? "bg-muted text-muted-foreground italic"
+                                  : isMine
+                                  ? "bg-primary text-primary-foreground"
+                                  : "bg-muted text-foreground"
+                              )
+                        )}
+                      >
+                        {isDeleted ? "🗑 Устгагдсан мессеж" : msg.content}
+                        {msg.editedAt && !isDeleted && !eo && (
+                          <span className="ml-1 text-[9px] opacity-60">(засагдсан)</span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Reactions */}

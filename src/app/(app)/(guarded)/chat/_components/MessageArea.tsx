@@ -6,6 +6,7 @@ import {
   Pencil, Trash2, Reply, Search, Check, Smile,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isEmojiOnly, countEmoji } from "@/lib/utils/emoji";
 import {
   sendMessage, toggleReaction, editMessage, deleteMessage,
   sendTyping, searchMessages,
@@ -547,6 +548,8 @@ export function MessageArea({
               const sameAuthor = prevMsg?.senderId === msg.senderId;
               const isEditing  = editingId === msg.id;
               const isDeleted  = !!msg.deletedAt;
+              const emojiOnly  = !isDeleted && !isEditing && !msg.replyToMessage && msg.attachments.length === 0 && isEmojiOnly(msg.content ?? "");
+              const emojiCount = emojiOnly ? countEmoji(msg.content!) : 0;
 
               return (
                 <div
@@ -653,10 +656,15 @@ export function MessageArea({
                     ) : (
                       /* Normal message bubble */
                       <div className={cn(
-                        "rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap",
-                        isMine
-                          ? "bg-primary text-primary-foreground rounded-tr-sm"
-                          : "bg-muted text-foreground rounded-tl-sm"
+                        "break-words whitespace-pre-wrap",
+                        emojiOnly
+                          ? cn("px-1 py-0.5 leading-none", emojiCount === 1 ? "text-5xl" : "text-4xl")
+                          : cn(
+                              "rounded-2xl px-3.5 py-2 text-sm leading-relaxed",
+                              isMine
+                                ? "bg-primary text-primary-foreground rounded-tr-sm"
+                                : "bg-muted text-foreground rounded-tl-sm"
+                            )
                       )}>
                         {/* Reply quote */}
                         {msg.replyToMessage && (
