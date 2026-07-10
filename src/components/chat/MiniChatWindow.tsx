@@ -81,6 +81,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
 
   const scrollRef         = useRef<HTMLDivElement>(null);
   const inputRef          = useRef<HTMLTextAreaElement>(null);
+  const isMountedRef      = useRef(true);
   const typingTimers      = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const lastTypingSent    = useRef(0);
   const lastMarkReadAt    = useRef(0);        // throttle markAsRead to once / 3s
@@ -134,10 +135,12 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
-  // ── Cleanup typing timers on unmount ────────────────────────────────
+  // ── Cleanup on unmount ──────────────────────────────────────────────
   useEffect(() => {
+    isMountedRef.current = true;
     const timers = typingTimers.current;
     return () => {
+      isMountedRef.current = false;
       for (const t of timers.values()) clearTimeout(t);
       timers.clear();
     };
@@ -162,13 +165,17 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
     if (el) anchorScrollHeight.current = el.scrollHeight;
     setLoadingMore(true);
     const result = await getMessages(conversationId, cursorRef.current);
+    if (!isMountedRef.current) return;
     setLoadingMore(false);
     if (result.ok) {
+      if (result.data.messages.length === 0) {
+        anchorScrollHeight.current = null;
+        setHasMore(false);
+        return;
+      }
       setMessages((prev) => [...result.data.messages, ...prev]);
       setHasMore(result.data.hasMore);
-      if (result.data.messages.length > 0) {
-        cursorRef.current = result.data.messages[0].createdAt;
-      }
+      cursorRef.current = result.data.messages[0].createdAt;
     } else {
       anchorScrollHeight.current = null;
       toast.error(result.error);

@@ -231,6 +231,8 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
     const convId = selectedIdRef.current;
     const cursor = cursorRef.current;
     const result = await getMessages(convId, cursor);
+    // Bail if user switched conversations while request was in-flight
+    if (selectedIdRef.current !== convId) return;
     setLoadingMore(false);
     if (result.ok) {
       setMessages((prev) => [...result.data.messages, ...prev]);
