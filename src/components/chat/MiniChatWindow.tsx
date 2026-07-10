@@ -65,6 +65,8 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
 
   const [messages,           setMessages]           = useState<MessageItem[]>([]);
   const [loading,            setLoading]            = useState(true);
+  const [hasMore,            setHasMore]            = useState(false);
+  const [loadingMore,        setLoadingMore]        = useState(false);
   const [content,            setContent]            = useState("");
   const [isSending,          setIsSending]          = useState(false);
   const [typingUsers,        setTypingUsers]        = useState<TypingUser[]>([]);
@@ -86,6 +88,9 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
   const newMsgIdsRef      = useRef<Set<string>>(new Set()); // SSE-received msg IDs → animate
   const conversationIdRef = useRef(conversationId);
   conversationIdRef.current = conversationId;
+  const cursorRef          = useRef<string | null>(null);
+  // Set before loadMore prepend so scroll anchor can restore position after re-render
+  const anchorScrollHeight = useRef<number | null>(null);
 
   // Throttled markAsRead — avoids 2 DB queries + N SSE emits on every incoming message
   function markRead(convId = conversationIdRef.current) {
@@ -105,14 +110,20 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setHasMore(false);
+    setLoadingMore(false);
     hasLoadedRef.current = false;
     newMsgIdsRef.current = new Set();
+    cursorRef.current = null;
+    anchorScrollHeight.current = null;
     getMessages(conversationId).then((r) => {
       if (cancelled) return;
       setLoading(false);
       if (r.ok) {
         setMessages(r.data.messages);
         setOtherMemberReads(r.data.memberLastReadAt);
+        setHasMore(r.data.hasMore);
+        cursorRef.current = r.data.messages[0]?.createdAt ?? null;
         hasLoadedRef.current = true;
       }
     });
@@ -132,12 +143,44 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
     };
   }, []);
 
-  // ── Auto-scroll to bottom ───────────────────────────────────────────
+  // ── Auto-scroll: restore anchor after prepend, else scroll to bottom ─
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    const el = scrollRef.current;
+    if (!el) return;
+    if (anchorScrollHeight.current !== null) {
+      el.scrollTop += el.scrollHeight - anchorScrollHeight.current;
+      anchorScrollHeight.current = null;
+      return;
     }
+    el.scrollTop = el.scrollHeight;
   }, [messages]);
+
+  // ── Load more (older messages) ─────────────────────────────────────
+  async function doLoadMore() {
+    if (!cursorRef.current || loadingMore || !hasMore) return;
+    const el = scrollRef.current;
+    if (el) anchorScrollHeight.current = el.scrollHeight;
+    setLoadingMore(true);
+    const result = await getMessages(conversationId, cursorRef.current);
+    setLoadingMore(false);
+    if (result.ok) {
+      setMessages((prev) => [...result.data.messages, ...prev]);
+      setHasMore(result.data.hasMore);
+      if (result.data.messages.length > 0) {
+        cursorRef.current = result.data.messages[0].createdAt;
+      }
+    } else {
+      anchorScrollHeight.current = null;
+      toast.error(result.error);
+    }
+  }
+
+  function handleScrollArea(e: React.UIEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    if (el.scrollTop < 60 && hasMore && !loadingMore && anchorScrollHeight.current === null) {
+      void doLoadMore();
+    }
+  }
 
   // ── SSE subscription ────────────────────────────────────────────────
   const handleSSE = useCallback(
@@ -404,6 +447,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
         ref={scrollRef}
         className="overflow-y-auto px-2 py-2 space-y-2"
         style={{ height: 300 }}
+        onScroll={handleScrollArea}
       >
         {loading ? (
           <div className="flex items-center justify-center h-full">
@@ -416,7 +460,17 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
             </p>
           </div>
         ) : (
-          messages.map((msg) => {
+          <>
+            {loadingMore ? (
+              <div className="flex justify-center py-2">
+                <div className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              </div>
+            ) : !hasMore ? (
+              <div className="flex justify-center py-1">
+                <span className="text-[10px] text-muted-foreground/50">— Эхлэл —</span>
+              </div>
+            ) : null}
+          {messages.map((msg) => {
             const isMine   = msg.senderId === currentUserId;
             const isDeleted = !!msg.deletedAt;
 
@@ -588,7 +642,8 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
                 </div>
               </div>
             );
-          })
+          })}
+          </>
         )}
       </div>
 

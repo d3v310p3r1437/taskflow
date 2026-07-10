@@ -29,6 +29,9 @@ interface Props {
   conversation: ConversationListItem | null;
   messages: MessageItem[];
   loading: boolean;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
   currentUserId: string;
   orgUsers: OrgUserForChat[];
   typingUsers: TypingUser[];
@@ -169,8 +172,9 @@ function EmojiInsertPicker({ open, onSelect, onClose }: EmojiInsertPickerProps) 
 // ── Main component ────────────────────────────────────────────────────
 
 export function MessageArea({
-  conversationId, conversation, messages, loading, currentUserId,
-  orgUsers, typingUsers, otherMemberReads, onMessageSent, onConversationLeft, onConversationDeleted, onGroupNameUpdated,
+  conversationId, conversation, messages, loading, hasMore, loadingMore, onLoadMore,
+  currentUserId, orgUsers, typingUsers, otherMemberReads, onMessageSent, onConversationLeft,
+  onConversationDeleted, onGroupNameUpdated,
 }: Props) {
   const [content,           setContent]         = useState("");
   const [pendingFile,       setPendingFile]      = useState<PendingFile | null>(null);
@@ -196,24 +200,45 @@ export function MessageArea({
   // Emoji insert picker
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
 
-  const bottomRef      = useRef<HTMLDivElement>(null);
-  const inputRef       = useRef<HTMLTextAreaElement>(null);
-  const editInputRef   = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef   = useRef<HTMLInputElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const emojiBtnRef    = useRef<HTMLDivElement>(null);
-  const prevConvId     = useRef<string | null>(null);
-  const lastTypingRef  = useRef<number>(0);
-  const searchTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollAreaRef    = useRef<HTMLDivElement>(null);
+  const bottomRef        = useRef<HTMLDivElement>(null);
+  const inputRef         = useRef<HTMLTextAreaElement>(null);
+  const editInputRef     = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef     = useRef<HTMLInputElement>(null);
+  const searchInputRef   = useRef<HTMLInputElement>(null);
+  const emojiBtnRef      = useRef<HTMLDivElement>(null);
+  const prevConvId       = useRef<string | null>(null);
+  const lastTypingRef    = useRef<number>(0);
+  const searchTimer      = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Scroll anchor: set before loadMore prepend, cleared after DOM update
+  const anchorScrollHeight = useRef<number | null>(null);
+  const shouldScrollBottom = useRef(true);
 
-  useEffect(() => { setLocalMsgs(messages); }, [messages]);
-
+  // Sync messages from parent; schedule scroll-to-bottom only when NOT a loadMore prepend
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (anchorScrollHeight.current === null) shouldScrollBottom.current = true;
+    setLocalMsgs(messages);
+  }, [messages]);
+
+  // After localMsgs updates: restore anchor OR scroll to bottom
+  useEffect(() => {
+    const area = scrollAreaRef.current;
+    if (!area) return;
+    if (anchorScrollHeight.current !== null) {
+      area.scrollTop += area.scrollHeight - anchorScrollHeight.current;
+      anchorScrollHeight.current = null;
+      return;
+    }
+    if (shouldScrollBottom.current) {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+      shouldScrollBottom.current = false;
+    }
   }, [localMsgs]);
 
   useEffect(() => {
     if (conversationId !== prevConvId.current) {
+      anchorScrollHeight.current = null;
+      shouldScrollBottom.current = true;
       setContent("");
       setPendingFile(null);
       setEditingId(null);
@@ -269,6 +294,16 @@ export function MessageArea({
       const pos = start + emoji.length;
       textarea.setSelectionRange(pos, pos);
     });
+  }
+
+  // ── Infinity scroll (дээш татах) ─────────────────────────────────
+
+  function handleScrollArea(e: React.UIEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    if (el.scrollTop < 80 && hasMore && !loadingMore && anchorScrollHeight.current === null) {
+      anchorScrollHeight.current = el.scrollHeight;
+      onLoadMore();
+    }
   }
 
   // ── Typing throttle ───────────────────────────────────────────────
@@ -556,7 +591,7 @@ export function MessageArea({
       )}
 
       {/* Messages scroll area */}
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      <div ref={scrollAreaRef} className="flex-1 overflow-y-auto px-4 py-4" onScroll={handleScrollArea}>
         {loading ? (
           <div className="flex h-full items-center justify-center">
             <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -568,6 +603,17 @@ export function MessageArea({
             <p className="text-xs text-muted-foreground/60">Эхлэгч болоорой!</p>
           </div>
         ) : (
+          <>
+            {/* Top: loading spinner or start-of-history marker */}
+            {loadingMore ? (
+              <div className="flex justify-center py-3">
+                <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              </div>
+            ) : !hasMore ? (
+              <div className="flex justify-center py-3">
+                <span className="text-xs text-muted-foreground/50">— Эхлэл —</span>
+              </div>
+            ) : null}
           <div className="space-y-1">
             {localMsgs.map((msg, idx) => {
               const isMine     = msg.senderId === currentUserId;
@@ -790,6 +836,7 @@ export function MessageArea({
               );
             })}
           </div>
+          </>
         )}
         <div ref={bottomRef} />
       </div>

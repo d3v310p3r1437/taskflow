@@ -28,11 +28,14 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
   const [selectedId,        setSelectedId]        = useState<string | null>(null);
   const [messages,          setMessages]          = useState<MessageItem[]>([]);
   const [loadingMsgs,       setLoadingMsgs]       = useState(false);
+  const [hasMore,           setHasMore]           = useState(false);
+  const [loadingMore,       setLoadingMore]       = useState(false);
   const [typingUsers,       setTypingUsers]       = useState<TypingUser[]>([]);
   const [otherMemberReads,  setOtherMemberReads]  = useState<Record<string, string | null>>({});
 
-  const selectedIdRef = useRef(selectedId);
+  const selectedIdRef  = useRef(selectedId);
   selectedIdRef.current = selectedId;
+  const cursorRef      = useRef<string | null>(null);
 
   // Per-user typing timers: userId → clearTimeout handle
   const typingTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -196,7 +199,10 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
     setSelectedId(convId);
     setLoadingMsgs(true);
     setMessages([]);
+    setHasMore(false);
+    setLoadingMore(false);
     setTypingUsers([]);
+    cursorRef.current = null;
 
     for (const timer of typingTimers.current.values()) clearTimeout(timer);
     typingTimers.current.clear();
@@ -206,7 +212,9 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
 
     if (result.ok) {
       setMessages(result.data.messages);
+      setHasMore(result.data.hasMore);
       setOtherMemberReads(result.data.memberLastReadAt);
+      cursorRef.current = result.data.messages[0]?.createdAt ?? null;
     } else {
       toast.error(result.error);
     }
@@ -216,6 +224,24 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
       prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
     );
   }, [setConversations]);
+
+  const loadMore = useCallback(async () => {
+    if (!selectedIdRef.current || !cursorRef.current || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    const convId = selectedIdRef.current;
+    const cursor = cursorRef.current;
+    const result = await getMessages(convId, cursor);
+    setLoadingMore(false);
+    if (result.ok) {
+      setMessages((prev) => [...result.data.messages, ...prev]);
+      setHasMore(result.data.hasMore);
+      if (result.data.messages.length > 0) {
+        cursorRef.current = result.data.messages[0].createdAt;
+      }
+    } else {
+      toast.error(result.error);
+    }
+  }, [loadingMore, hasMore]);
 
   // ── Open / create direct conversation ─────────────────────────────
   const openDirect = useCallback(async (otherUserId: string) => {
@@ -303,6 +329,9 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
         conversation={selectedConversation}
         messages={messages}
         loading={loadingMsgs}
+        hasMore={hasMore}
+        loadingMore={loadingMore}
+        onLoadMore={loadMore}
         currentUserId={currentUserId}
         orgUsers={orgUsers}
         typingUsers={typingUsers}
