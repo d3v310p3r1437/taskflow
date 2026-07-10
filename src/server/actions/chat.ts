@@ -907,6 +907,7 @@ export async function toggleReaction(
       .from(conversationMembers)
       .innerJoin(conversations, and(
         eq(conversations.id, conversationMembers.conversationId),
+        eq(conversations.organizationId, orgId),
         isNull(conversations.deletedAt),
       ))
       .where(and(
