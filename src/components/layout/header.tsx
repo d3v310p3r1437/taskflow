@@ -47,7 +47,7 @@ export function Header({ photoUrl }: HeaderProps) {
       <div className="flex items-center gap-2">
         <Link
           href="/chat"
-          className="relative flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="relative flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           aria-label="Чат"
           title="Чат"
         >

@@ -7,6 +7,22 @@ export interface OrgBranding {
   logoUrl: string | null;
   /** HSL components string e.g. "217 91% 60%" — ready for --brand-accent CSS var */
   brandAccentHsl: string | null;
+  /** Auto-computed foreground for contrast on brandAccentHsl (white or near-black) */
+  brandForegroundHsl: string | null;
+}
+
+/** WCAG relative luminance (0=black, 1=white) for a hex color. */
+function hexLuminance(hex: string): number {
+  const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const r = toLinear(parseInt(hex.slice(1, 3), 16) / 255);
+  const g = toLinear(parseInt(hex.slice(3, 5), 16) / 255);
+  const b = toLinear(parseInt(hex.slice(5, 7), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Returns HSL foreground string that passes WCAG AA on the given brand color. */
+function computeForeground(hex: string): string {
+  return hexLuminance(hex) > 0.4 ? "224 20% 10%" : "0 0% 100%";
 }
 
 /** Converts a 6-digit hex color (#rrggbb) to CSS HSL component string "H S% L%". */
@@ -63,6 +79,7 @@ export async function getOrgBranding(
       name: row.name,
       logoUrl: row.logoUrl ?? null,
       brandAccentHsl: row.brandColor ? hexToHslComponents(row.brandColor) : null,
+      brandForegroundHsl: row.brandColor ? computeForeground(row.brandColor) : null,
     };
   } catch {
     return null;
@@ -94,6 +111,7 @@ export async function getOrgBrandingByUserId(
       name: row.name,
       logoUrl: row.logoUrl ?? null,
       brandAccentHsl: row.brandColor ? hexToHslComponents(row.brandColor) : null,
+      brandForegroundHsl: row.brandColor ? computeForeground(row.brandColor) : null,
     };
   } catch {
     return null;

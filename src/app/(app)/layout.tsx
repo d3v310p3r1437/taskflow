@@ -74,38 +74,41 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return (
       <PermissionsProvider permissions={permissions}>
         <ChatProvider currentUserId={session.user.id}>
+          {/* Outer wrapper carries brand CSS vars so ALL children (incl. fixed-position chat widgets) inherit them */}
           <div
-            className="flex h-screen overflow-hidden bg-background"
             style={
               branding?.brandAccentHsl
                 ? ({
                     "--primary": branding.brandAccentHsl,
                     "--brand-accent": branding.brandAccentHsl,
+                    "--primary-foreground": branding.brandForegroundHsl ?? "0 0% 100%",
                   } as React.CSSProperties)
                 : undefined
             }
           >
-            <Sidebar
-              orgName={branding?.name ?? null}
-              orgLogoUrl={branding?.logoUrl ?? null}
-              hrPendingCount={hrPendingCount}
-              unreadAnnouncementCount={unreadAnnouncementCount ?? 0}
-              restrictedMode={restrictedMode}
-            />
-            <div className="flex flex-1 flex-col overflow-hidden">
-              <Header photoUrl={userRow?.avatarUrl ?? null} />
-              <main className="flex-1 overflow-auto p-6">{children}</main>
+            <div className="flex h-screen overflow-hidden bg-background">
+              <Sidebar
+                orgName={branding?.name ?? null}
+                orgLogoUrl={branding?.logoUrl ?? null}
+                hrPendingCount={hrPendingCount}
+                unreadAnnouncementCount={unreadAnnouncementCount ?? 0}
+                restrictedMode={restrictedMode}
+              />
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <Header photoUrl={userRow?.avatarUrl ?? null} />
+                <main className="flex-1 overflow-auto p-6">{children}</main>
+              </div>
             </div>
+            <GlobalChatUI />
+            <OverdueModal overdueTasks={overdueTasks} />
+            {briefingData && (
+              <DailyBriefingModal
+                data={briefingData}
+                orgName={branding?.name ?? null}
+                orgLogoUrl={branding?.logoUrl ?? null}
+              />
+            )}
           </div>
-          <GlobalChatUI />
-          <OverdueModal overdueTasks={overdueTasks} />
-          {briefingData && (
-            <DailyBriefingModal
-              data={briefingData}
-              orgName={branding?.name ?? null}
-              orgLogoUrl={branding?.logoUrl ?? null}
-            />
-          )}
         </ChatProvider>
       </PermissionsProvider>
     );
