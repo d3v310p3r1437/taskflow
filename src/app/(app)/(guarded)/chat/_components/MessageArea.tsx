@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   Send, MessageSquare, Paperclip, X, FileText, Download, Info,
   Pencil, Trash2, Reply, Search, Check, Smile,
@@ -32,6 +32,7 @@ interface Props {
   currentUserId: string;
   orgUsers: OrgUserForChat[];
   typingUsers: TypingUser[];
+  otherMemberReads: Record<string, string | null>;
   onMessageSent: (msg: MessageItem) => void;
   onConversationLeft: () => void;
   onConversationDeleted: () => void;
@@ -169,7 +170,7 @@ function EmojiInsertPicker({ open, onSelect, onClose }: EmojiInsertPickerProps) 
 
 export function MessageArea({
   conversationId, conversation, messages, loading, currentUserId,
-  orgUsers, typingUsers, onMessageSent, onConversationLeft, onConversationDeleted, onGroupNameUpdated,
+  orgUsers, typingUsers, otherMemberReads, onMessageSent, onConversationLeft, onConversationDeleted, onGroupNameUpdated,
 }: Props) {
   const [content,           setContent]         = useState("");
   const [pendingFile,       setPendingFile]      = useState<PendingFile | null>(null);
@@ -443,6 +444,21 @@ export function MessageArea({
   // ── Derived ───────────────────────────────────────────────────────
 
   const isGroup     = conversation?.type === "group";
+
+  const lastReadMsgId = useMemo(() => {
+    if (!conversation || conversation.type !== "direct" || !conversation.otherUser) return null;
+    const lastReadStr = otherMemberReads[conversation.otherUser.id];
+    if (!lastReadStr) return null;
+    const lastReadDate = new Date(lastReadStr);
+    let result: string | null = null;
+    for (const msg of localMsgs) {
+      if (msg.senderId === currentUserId && !msg.deletedAt && new Date(msg.createdAt) <= lastReadDate) {
+        result = msg.id;
+      }
+    }
+    return result;
+  }, [localMsgs, otherMemberReads, conversation, currentUserId]);
+
   const headerTitle = isGroup
     ? (conversation?.name ?? "Групп чат")
     : conversation
@@ -464,8 +480,19 @@ export function MessageArea({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-2.5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="h-8 w-8 shrink-0 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary">
-            {headerTitle.charAt(0).toUpperCase()}
+          <div className={cn(
+            "h-8 w-8 shrink-0 rounded-full overflow-hidden",
+            (!isGroup && conversation?.otherUser?.avatarUrl)
+              ? ""
+              : "bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary"
+          )}>
+            {!isGroup && conversation?.otherUser?.avatarUrl
+              ? <img src={conversation.otherUser.avatarUrl} alt="" className="h-full w-full object-cover" />
+              : (isGroup
+                  ? headerTitle.charAt(0).toUpperCase()
+                  : (conversation?.otherUser?.firstName ?? headerTitle).charAt(0).toUpperCase()
+                )
+            }
           </div>
           <span className="text-sm font-semibold text-foreground truncate">{headerTitle}</span>
         </div>
@@ -563,10 +590,14 @@ export function MessageArea({
                   {/* Avatar */}
                   {!isMine ? (
                     <div className={cn(
-                      "h-7 w-7 shrink-0 rounded-full flex items-center justify-center text-[11px] font-semibold",
-                      sameAuthor ? "invisible" : "bg-primary/15 text-primary mt-1"
+                      "h-7 w-7 shrink-0 rounded-full overflow-hidden",
+                      sameAuthor ? "invisible" : "mt-1",
+                      !msg.senderAvatarUrl && "flex items-center justify-center text-[11px] font-semibold bg-primary/15 text-primary"
                     )}>
-                      {msg.senderLastName.charAt(0)}
+                      {msg.senderAvatarUrl
+                        ? <img src={msg.senderAvatarUrl} alt="" className="h-full w-full object-cover" />
+                        : msg.senderFirstName.charAt(0)
+                      }
                     </div>
                   ) : (
                     <div className="w-7 shrink-0" />
@@ -720,7 +751,7 @@ export function MessageArea({
                       </div>
                     )}
 
-                    {/* Timestamp + edited badge (hidden for deleted/editing) */}
+                    {/* Timestamp + edited badge + read receipt (hidden for deleted/editing) */}
                     {!isEditing && !isDeleted && (
                       <div className={cn(
                         "flex items-center gap-1.5 px-1 mt-0.5",
@@ -733,6 +764,12 @@ export function MessageArea({
                           <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground/80 font-medium">
                             <Pencil className="h-2.5 w-2.5" />
                             засварласан
+                          </span>
+                        )}
+                        {isMine && msg.id === lastReadMsgId && (
+                          <span className="text-[10px] text-primary/70 flex items-center gap-0.5">
+                            <Check className="h-2.5 w-2.5" />
+                            <Check className="-ml-1.5 h-2.5 w-2.5" />
                           </span>
                         )}
                       </div>

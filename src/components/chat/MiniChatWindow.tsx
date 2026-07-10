@@ -363,10 +363,17 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
       >
         {/* Avatar with online dot */}
         <div className="relative h-7 w-7 shrink-0">
-          <div className="h-7 w-7 rounded-full bg-white/20 flex items-center justify-center">
+          <div className={cn(
+            "h-7 w-7 rounded-full overflow-hidden",
+            (conv.type !== "group" && conv.otherUser?.avatarUrl)
+              ? ""
+              : "bg-white/20 flex items-center justify-center"
+          )}>
             {conv.type === "group"
               ? <Users className="h-3.5 w-3.5" />
-              : <span className="text-xs font-semibold">{initial}</span>
+              : conv.otherUser?.avatarUrl
+                ? <img src={conv.otherUser.avatarUrl} alt="" className="h-full w-full object-cover" />
+                : <span className="text-xs font-semibold">{conv.otherUser?.firstName.charAt(0).toUpperCase() ?? initial}</span>
             }
           </div>
           {isDirectOnline && (

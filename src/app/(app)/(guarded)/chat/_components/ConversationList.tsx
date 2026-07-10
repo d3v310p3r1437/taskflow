@@ -121,14 +121,18 @@ export function ConversationList({
               >
                 {/* Avatar / Icon */}
                 <div className={cn(
-                  "h-9 w-9 shrink-0 rounded-full flex items-center justify-center mt-0.5",
+                  "h-9 w-9 shrink-0 rounded-full overflow-hidden mt-0.5",
                   conv.type === "group"
-                    ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
-                    : "bg-primary/15 text-primary"
+                    ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 flex items-center justify-center"
+                    : conv.otherUser?.avatarUrl
+                      ? ""
+                      : "bg-primary/15 text-primary flex items-center justify-center"
                 )}>
                   {conv.type === "group"
                     ? <Users className="h-4 w-4" />
-                    : <span className="text-sm font-semibold">{initial}</span>
+                    : conv.otherUser?.avatarUrl
+                      ? <img src={conv.otherUser.avatarUrl} alt="" className="h-full w-full object-cover" />
+                      : <span className="text-sm font-semibold">{(conv.otherUser?.firstName ?? name).charAt(0).toUpperCase()}</span>
                   }
                 </div>
 

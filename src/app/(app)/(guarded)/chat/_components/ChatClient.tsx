@@ -25,10 +25,11 @@ interface Props {
 export function ChatClient({ initialConversations, currentUserId, orgUsers }: Props) {
   const { conversations, setConversations, subscribeSSE } = useChatContext();
 
-  const [selectedId,  setSelectedId]  = useState<string | null>(null);
-  const [messages,    setMessages]    = useState<MessageItem[]>([]);
-  const [loadingMsgs, setLoadingMsgs] = useState(false);
-  const [typingUsers, setTypingUsers] = useState<TypingUser[]>([]);
+  const [selectedId,        setSelectedId]        = useState<string | null>(null);
+  const [messages,          setMessages]          = useState<MessageItem[]>([]);
+  const [loadingMsgs,       setLoadingMsgs]       = useState(false);
+  const [typingUsers,       setTypingUsers]       = useState<TypingUser[]>([]);
+  const [otherMemberReads,  setOtherMemberReads]  = useState<Record<string, string | null>>({});
 
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
@@ -159,6 +160,13 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
         break;
       }
 
+      case "read_receipt": {
+        if (payload.conversationId === selectedIdRef.current) {
+          setOtherMemberReads((prev) => ({ ...prev, [payload.userId]: payload.lastReadAt }));
+        }
+        break;
+      }
+
       // conversation_created, group_updated, member_added — handled by ChatProvider
     }
   }, [currentUserId, setConversations]);
@@ -198,6 +206,7 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
 
     if (result.ok) {
       setMessages(result.data.messages);
+      setOtherMemberReads(result.data.memberLastReadAt);
     } else {
       toast.error(result.error);
     }
@@ -297,6 +306,7 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
         currentUserId={currentUserId}
         orgUsers={orgUsers}
         typingUsers={typingUsers}
+        otherMemberReads={otherMemberReads}
         onMessageSent={onMessageSent}
         onConversationLeft={onConversationRemoved}
         onConversationDeleted={onConversationRemoved}
