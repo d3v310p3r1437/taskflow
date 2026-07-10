@@ -196,8 +196,10 @@ export function ChatListPanel() {
             </div>
           ) : (
             filtered.map((conv) => {
-              const name      = convDisplayName(conv);
-              const initial   = name.charAt(0).toUpperCase();
+              const name         = convDisplayName(conv);
+              const avatarInitial = conv.type === "direct" && conv.otherUser
+                ? conv.otherUser.firstName.charAt(0).toUpperCase()
+                : (conv.name ?? "Г").charAt(0).toUpperCase();
               const preview   = lastMsgPreview(conv, currentUserId);
               const isOnline  = conv.type === "direct" && conv.otherUser
                 ? onlineUsers.has(conv.otherUser.id)
@@ -213,15 +215,19 @@ export function ChatListPanel() {
                   <div className="relative mt-0.5 shrink-0">
                     <div
                       className={cn(
-                        "h-9 w-9 rounded-full flex items-center justify-center",
+                        "h-9 w-9 rounded-full overflow-hidden",
                         conv.type === "group"
-                          ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
-                          : "bg-primary/15 text-primary"
+                          ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 flex items-center justify-center"
+                          : conv.otherUser?.avatarUrl
+                            ? ""
+                            : "bg-primary/15 text-primary flex items-center justify-center"
                       )}
                     >
                       {conv.type === "group"
                         ? <Users className="h-4 w-4" />
-                        : <span className="text-sm font-semibold">{initial}</span>
+                        : conv.otherUser?.avatarUrl
+                          ? <img src={conv.otherUser.avatarUrl} alt="" className="h-full w-full object-cover" />
+                          : <span className="text-sm font-semibold">{avatarInitial}</span>
                       }
                     </div>
                     {isOnline && (

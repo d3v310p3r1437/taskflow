@@ -34,19 +34,22 @@ export function GlobalChatUI() {
 
       {/* Minimized window avatars — stacked above the floating icon */}
       {!isOnChat && minimizedList.map((convId, idx) => {
-        const conv    = conversations.find((c) => c.id === convId);
-        const name    = conv
+        const conv         = conversations.find((c) => c.id === convId);
+        const name         = conv
           ? conv.type === "direct" && conv.otherUser
             ? `${conv.otherUser.lastName} ${conv.otherUser.firstName}`
             : (conv.name ?? "Групп")
           : "Чат";
-        const initial = name.charAt(0).toUpperCase();
+        const isGroup      = conv?.type === "group";
+        const avatarUrl    = !isGroup ? (conv?.otherUser?.avatarUrl ?? null) : null;
+        const avatarInitial = conv?.type === "direct" && conv.otherUser
+          ? conv.otherUser.firstName.charAt(0).toUpperCase()
+          : (conv?.name ?? "Г").charAt(0).toUpperCase();
         // Stack avatars above the floating icon: base = icon bottom + icon height + gap
         const avatarBase  = iconEffectiveBottom + ICON_SIZE + ICON_GAP;
         const screenH     = typeof window !== "undefined" ? window.innerHeight : 900;
         const bottom      = Math.min(screenH - ICON_SIZE - 8, avatarBase + idx * (ICON_SIZE + ICON_GAP));
         const unread  = conv?.unreadCount ?? 0;
-        const isGroup = conv?.type === "group";
 
         return (
           <button
@@ -63,12 +66,17 @@ export function GlobalChatUI() {
             }}
             className="relative flex items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 transition-all duration-150 select-none animate-chat-avatar-in"
           >
-            {isGroup
-              ? <Users className="h-5 w-5" />
-              : <span className="text-sm font-semibold">{initial}</span>
-            }
+            {isGroup ? (
+              <Users className="h-5 w-5" />
+            ) : avatarUrl ? (
+              <div className="absolute inset-0 rounded-full overflow-hidden">
+                <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+              </div>
+            ) : (
+              <span className="text-sm font-semibold">{avatarInitial}</span>
+            )}
             {unread > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground px-1 leading-none">
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground px-1 leading-none z-10">
                 {unread > 99 ? "99+" : unread}
               </span>
             )}

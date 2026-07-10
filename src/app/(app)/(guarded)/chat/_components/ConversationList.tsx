@@ -6,6 +6,7 @@ import { MessageSquarePlus, Search, MessageSquare, Users } from "lucide-react";
 import { NewChatModal } from "./NewChatModal";
 import { GroupChatModal } from "./GroupChatModal";
 import type { ConversationListItem, OrgUserForChat } from "@/server/actions/chat";
+import { useChatContext } from "@/components/chat/ChatProvider";
 
 interface Props {
   conversations: ConversationListItem[];
@@ -47,6 +48,7 @@ function shortTime(iso: string) {
 export function ConversationList({
   conversations, selectedId, onSelect, currentUserId, orgUsers, onStartDirect, onGroupCreated,
 }: Props) {
+  const { onlineUsers } = useChatContext();
   const [search,       setSearch]       = useState("");
   const [directOpen,   setDirectOpen]   = useState(false);
   const [groupOpen,    setGroupOpen]    = useState(false);
@@ -105,10 +107,12 @@ export function ConversationList({
           </div>
         ) : (
           filtered.map((conv) => {
-            const name    = convDisplayName(conv);
-            const initial = name.charAt(0).toUpperCase();
+            const name     = convDisplayName(conv);
             const isActive = selectedId === conv.id;
             const preview  = lastMsgPreview(conv, currentUserId);
+            const isOnline = conv.type === "direct" && conv.otherUser
+              ? onlineUsers.has(conv.otherUser.id)
+              : false;
 
             return (
               <button
@@ -119,21 +123,26 @@ export function ConversationList({
                   isActive && "bg-primary/8 border-l-2 border-primary"
                 )}
               >
-                {/* Avatar / Icon */}
-                <div className={cn(
-                  "h-9 w-9 shrink-0 rounded-full overflow-hidden mt-0.5",
-                  conv.type === "group"
-                    ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 flex items-center justify-center"
-                    : conv.otherUser?.avatarUrl
-                      ? ""
-                      : "bg-primary/15 text-primary flex items-center justify-center"
-                )}>
-                  {conv.type === "group"
-                    ? <Users className="h-4 w-4" />
-                    : conv.otherUser?.avatarUrl
-                      ? <img src={conv.otherUser.avatarUrl} alt="" className="h-full w-full object-cover" />
-                      : <span className="text-sm font-semibold">{(conv.otherUser?.firstName ?? name).charAt(0).toUpperCase()}</span>
-                  }
+                {/* Avatar / Icon with online dot */}
+                <div className="relative shrink-0 mt-0.5">
+                  <div className={cn(
+                    "h-9 w-9 rounded-full overflow-hidden",
+                    conv.type === "group"
+                      ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 flex items-center justify-center"
+                      : conv.otherUser?.avatarUrl
+                        ? ""
+                        : "bg-primary/15 text-primary flex items-center justify-center"
+                  )}>
+                    {conv.type === "group"
+                      ? <Users className="h-4 w-4" />
+                      : conv.otherUser?.avatarUrl
+                        ? <img src={conv.otherUser.avatarUrl} alt="" className="h-full w-full object-cover" />
+                        : <span className="text-sm font-semibold">{(conv.otherUser?.firstName ?? name).charAt(0).toUpperCase()}</span>
+                    }
+                  </div>
+                  {isOnline && (
+                    <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-green-500 border-2 border-card" />
+                  )}
                 </div>
 
                 {/* Info */}

@@ -389,8 +389,11 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
 
   if (!conv) return null;
 
-  const displayName  = convDisplayName(conv);
-  const initial      = displayName.charAt(0).toUpperCase();
+  const displayName    = convDisplayName(conv);
+  // firstName initial for direct, group name initial for group
+  const avatarInitial  = conv.type === "direct" && conv.otherUser
+    ? conv.otherUser.firstName.charAt(0).toUpperCase()
+    : displayName.charAt(0).toUpperCase();
   const isDirectOnline = conv.type === "direct" && conv.otherUser
     ? onlineUsers.has(conv.otherUser.id)
     : false;
@@ -423,7 +426,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
               ? <Users className="h-3.5 w-3.5" />
               : conv.otherUser?.avatarUrl
                 ? <img src={conv.otherUser.avatarUrl} alt="" className="h-full w-full object-cover" />
-                : <span className="text-xs font-semibold">{conv.otherUser?.firstName.charAt(0).toUpperCase() ?? initial}</span>
+                : <span className="text-xs font-semibold">{avatarInitial}</span>
             }
           </div>
           {isDirectOnline && (

@@ -18,6 +18,7 @@ import { ReactionBar } from "./ReactionBar";
 import { GroupInfoModal } from "./GroupInfoModal";
 import type { TypingUser } from "./ChatClient";
 import { EMOJI_CATEGORIES } from "./emoji-categories";
+import { useChatContext } from "@/components/chat/ChatProvider";
 
 interface PendingFile {
   file: File;
@@ -478,7 +479,9 @@ export function MessageArea({
 
   // ── Derived ───────────────────────────────────────────────────────
 
-  const isGroup     = conversation?.type === "group";
+  const { onlineUsers } = useChatContext();
+  const isGroup         = conversation?.type === "group";
+  const isOtherOnline   = !isGroup && !!conversation?.otherUser?.id && onlineUsers.has(conversation.otherUser.id);
 
   const lastReadMsgId = useMemo(() => {
     if (!conversation || conversation.type !== "direct" || !conversation.otherUser) return null;
@@ -515,21 +518,38 @@ export function MessageArea({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-2.5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className={cn(
-            "h-8 w-8 shrink-0 rounded-full overflow-hidden",
-            (!isGroup && conversation?.otherUser?.avatarUrl)
-              ? ""
-              : "bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary"
-          )}>
-            {!isGroup && conversation?.otherUser?.avatarUrl
-              ? <img src={conversation.otherUser.avatarUrl} alt="" className="h-full w-full object-cover" />
-              : (isGroup
-                  ? headerTitle.charAt(0).toUpperCase()
-                  : (conversation?.otherUser?.firstName ?? headerTitle).charAt(0).toUpperCase()
-                )
-            }
+          {/* Avatar with online dot */}
+          <div className="relative h-8 w-8 shrink-0">
+            <div className={cn(
+              "h-8 w-8 rounded-full overflow-hidden",
+              (!isGroup && conversation?.otherUser?.avatarUrl)
+                ? ""
+                : "bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary"
+            )}>
+              {!isGroup && conversation?.otherUser?.avatarUrl
+                ? <img src={conversation.otherUser.avatarUrl} alt="" className="h-full w-full object-cover" />
+                : (isGroup
+                    ? headerTitle.charAt(0).toUpperCase()
+                    : (conversation?.otherUser?.firstName ?? headerTitle).charAt(0).toUpperCase()
+                  )
+              }
+            </div>
+            {isOtherOnline && (
+              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-green-400 border-2 border-card" />
+            )}
           </div>
-          <span className="text-sm font-semibold text-foreground truncate">{headerTitle}</span>
+          {/* Name + online status */}
+          <div className="flex flex-col min-w-0">
+            <span className="text-sm font-semibold text-foreground truncate leading-tight">{headerTitle}</span>
+            {!isGroup && (
+              <span className={cn(
+                "text-[11px] leading-tight",
+                isOtherOnline ? "text-green-500" : "text-muted-foreground/50"
+              )}>
+                {isOtherOnline ? "Онлайн" : "Офлайн"}
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <button
