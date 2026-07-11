@@ -43,3 +43,13 @@ export const letterAttachments = pgTable("letter_attachments", {
   fileSize:       varchar("file_size", { length: 20 }).notNull().default("0"),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const letterReplies = pgTable("letter_replies", {
+  id:                uuid("id").primaryKey().defaultRandom(),
+  letterId:          uuid("letter_id").notNull().references(() => letters.id, { onDelete: "cascade" }),
+  organizationId:    uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  threadRecipientId: uuid("thread_recipient_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  senderId:          uuid("sender_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body:              text("body").notNull(),
+  createdAt:         timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

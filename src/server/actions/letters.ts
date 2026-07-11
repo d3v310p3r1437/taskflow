@@ -1,12 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, desc, eq, isNull, sql, count } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql, count } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   letters,
   letterRecipients,
   letterAttachments,
+  letterReplies,
   users,
   userOrgUnits,
   orgUnits,
@@ -23,13 +25,13 @@ import type { LetterTargetType } from "@/db/schema/letters";
 // ── Types ─────────────────────────────────────────────────────
 
 export type LetterListItem = {
-  id:           string;
-  subject:      string;
-  sentAt:       Date;
-  senderName:   string;
-  senderId:     string;
+  id:             string;
+  subject:        string;
+  sentAt:         Date;
+  senderName:     string;
+  senderId:       string;
   recipientCount: number;
-  isRead?:      boolean; // only set in received list
+  isRead?:        boolean; // only set in received list
 };
 
 export type LetterRecipientRow = {
@@ -39,15 +41,27 @@ export type LetterRecipientRow = {
   targetType: string;
 };
 
+export type LetterReplyRow = {
+  id:                   string;
+  threadRecipientId:    string;
+  threadRecipientName:  string;
+  senderId:             string;
+  senderName:           string;
+  body:                 string;
+  createdAt:            Date;
+};
+
 export type LetterDetail = {
-  id:           string;
-  subject:      string;
-  body:         string;
-  sentAt:       Date;
-  senderId:     string;
-  senderName:   string;
-  recipients:   LetterRecipientRow[];
-  attachments:  { id: string; fileUrl: string; fileName: string; fileType: string; fileSize: string }[];
+  id:          string;
+  subject:     string;
+  body:        string;
+  sentAt:      Date;
+  senderId:    string;
+  senderName:  string;
+  isSender:    boolean;
+  recipients:  LetterRecipientRow[]; // only populated when isSender=true
+  attachments: { id: string; fileUrl: string; fileName: string; fileType: string; fileSize: string }[];
+  replies:     LetterReplyRow[];
 };
 
 export type OrgUserOption  = { id: string; label: string };
@@ -114,10 +128,10 @@ async function resolveRecipients(
 // ── Send Letter ───────────────────────────────────────────────
 
 export async function sendLetter(data: {
-  subject:     string;
-  body:        string;
-  targetType:  string;
-  targetIds:   string[];
+  subject:      string;
+  body:         string;
+  targetType:   string;
+  targetIds:    string[];
   attachments?: { fileUrl: string; fileName: string; fileType: string; fileSize: string }[];
 }): Promise<ActionResult<{ id: string }>> {
   try {
@@ -140,8 +154,7 @@ export async function sendLetter(data: {
       return { ok: false, error: "Хүлээн авагч олдсонгүй. Сонгосон хүн/нэгж/албан тушаал идэвхтэй байгаа эсэхийг шалгана уу." };
     }
 
-    // Deduplicate by userId, first occurrence wins
-    const seen  = new Set<string>();
+    const seen   = new Set<string>();
     const deduped = recipients.filter(({ userId }) => {
       if (seen.has(userId)) return false;
       seen.add(userId);
@@ -221,6 +234,113 @@ export async function sendLetter(data: {
   }
 }
 
+// ── Send Reply ────────────────────────────────────────────────
+
+export async function sendLetterReply(
+  letterId: string,
+  body: string,
+  threadRecipientId?: string,
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+
+    const trimmedBody = body.trim();
+    if (!trimmedBody) {
+      return { ok: false, error: "Хариуны агуулга хоосон байна." };
+    }
+    if (trimmedBody.length > 5000) {
+      return { ok: false, error: "Хариу 5000 тэмдэгтээс хэтрэхгүй байна." };
+    }
+
+    const [letter] = await db
+      .select({ id: letters.id, senderId: letters.senderId, subject: letters.subject })
+      .from(letters)
+      .where(and(eq(letters.id, letterId), eq(letters.organizationId, orgId)))
+      .limit(1);
+
+    if (!letter) return { ok: false, error: "Захидал олдсонгүй." };
+
+    const isSender = letter.senderId === session.user.id;
+    let resolvedThreadRecipientId: string;
+
+    if (isSender) {
+      if (!threadRecipientId) return { ok: false, error: "Хариулах хүлээн авагчийг заана уу." };
+      const [recipRow] = await db
+        .select({ id: letterRecipients.id })
+        .from(letterRecipients)
+        .where(
+          and(
+            eq(letterRecipients.letterId, letterId),
+            eq(letterRecipients.userId, threadRecipientId),
+            eq(letterRecipients.organizationId, orgId),
+          ),
+        )
+        .limit(1);
+      if (!recipRow) return { ok: false, error: "Тухайн хүлээн авагч энэ захидалд байхгүй." };
+      resolvedThreadRecipientId = threadRecipientId;
+    } else {
+      const [recipRow] = await db
+        .select({ id: letterRecipients.id })
+        .from(letterRecipients)
+        .where(
+          and(
+            eq(letterRecipients.letterId, letterId),
+            eq(letterRecipients.userId, session.user.id),
+            eq(letterRecipients.organizationId, orgId),
+          ),
+        )
+        .limit(1);
+      if (!recipRow) return { ok: false, error: "Энэ захидалд хариу бичих эрхгүй." };
+      resolvedThreadRecipientId = session.user.id;
+    }
+
+    const [created] = await db
+      .insert(letterReplies)
+      .values({
+        letterId,
+        organizationId:    orgId,
+        threadRecipientId: resolvedThreadRecipientId,
+        senderId:          session.user.id,
+        body:              trimmedBody,
+      })
+      .returning({ id: letterReplies.id });
+
+    const actorName = session.user.name ?? "Нэргүй";
+
+    if (isSender) {
+      // Sender replied → notify the thread recipient
+      void notify({
+        organizationId: orgId,
+        userId:         resolvedThreadRecipientId,
+        actorId:        session.user.id,
+        type:           "letter",
+        title:          "Захидалд хариу ирлээ",
+        body:           (_) => `${actorName}: ${letter.subject}`,
+        link:           `/letters/${letterId}`,
+      });
+    } else {
+      // Recipient replied → notify original sender
+      if (letter.senderId !== session.user.id) {
+        void notify({
+          organizationId: orgId,
+          userId:         letter.senderId,
+          actorId:        session.user.id,
+          type:           "letter",
+          title:          "Захидалд хариу ирлээ",
+          body:           (_) => `${actorName}: ${letter.subject}`,
+          link:           `/letters/${letterId}`,
+        });
+      }
+    }
+
+    revalidatePath(`/letters/${letterId}`);
+    return { ok: true, data: { id: created.id } };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
 // ── Get Received Letters ───────────────────────────────────────
 
 export async function getReceivedLetters(): Promise<LetterListItem[]> {
@@ -229,13 +349,13 @@ export async function getReceivedLetters(): Promise<LetterListItem[]> {
 
   const rows = await db
     .select({
-      id:             letters.id,
-      subject:        letters.subject,
-      sentAt:         letters.sentAt,
-      senderId:       letters.senderId,
-      senderLastName: users.lastName,
+      id:              letters.id,
+      subject:         letters.subject,
+      sentAt:          letters.sentAt,
+      senderId:        letters.senderId,
+      senderLastName:  users.lastName,
       senderFirstName: users.firstName,
-      readAt:         letterRecipients.readAt,
+      readAt:          letterRecipients.readAt,
     })
     .from(letterRecipients)
     .innerJoin(letters, eq(letters.id, letterRecipients.letterId))
@@ -280,10 +400,10 @@ export async function getSentLetters(): Promise<LetterListItem[]> {
 
   const rows = await db
     .select({
-      id:      letters.id,
-      subject: letters.subject,
-      sentAt:  letters.sentAt,
-      senderId: letters.senderId,
+      id:              letters.id,
+      subject:         letters.subject,
+      sentAt:          letters.sentAt,
+      senderId:        letters.senderId,
       senderLastName:  users.lastName,
       senderFirstName: users.firstName,
     })
@@ -351,8 +471,8 @@ export async function getLetterById(
 
     if (!row) return { ok: false, error: "Захидал олдсонгүй." };
 
-    // Check access: must be sender or recipient
     const isSender = row.senderId === session.user.id;
+
     if (!isSender) {
       const [recipientRow] = await db
         .select({ id: letterRecipients.id })
@@ -367,7 +487,7 @@ export async function getLetterById(
         .limit(1);
       if (!recipientRow) return { ok: false, error: "Энэ захидлыг харах эрхгүй." };
 
-      // Auto mark as read
+      // Auto mark as read (only for recipients, not sender)
       await db
         .update(letterRecipients)
         .set({ readAt: new Date() })
@@ -380,19 +500,25 @@ export async function getLetterById(
         );
     }
 
-    const [recipientsRows, attachmentsRows] = await Promise.all([
-      db
-        .select({
-          userId:     letterRecipients.userId,
-          lastName:   users.lastName,
-          firstName:  users.firstName,
-          readAt:     letterRecipients.readAt,
-          targetType: letterRecipients.targetType,
-        })
-        .from(letterRecipients)
-        .innerJoin(users, eq(users.id, letterRecipients.userId))
-        .where(eq(letterRecipients.letterId, letterId))
-        .orderBy(users.lastName, users.firstName),
+    // Aliases for double join on users in replies
+    const threadUser  = alias(users, "thread_user");
+    const replyUser   = alias(users, "reply_user");
+
+    const [recipientsRows, attachmentsRows, repliesRows] = await Promise.all([
+      isSender
+        ? db
+            .select({
+              userId:     letterRecipients.userId,
+              lastName:   users.lastName,
+              firstName:  users.firstName,
+              readAt:     letterRecipients.readAt,
+              targetType: letterRecipients.targetType,
+            })
+            .from(letterRecipients)
+            .innerJoin(users, eq(users.id, letterRecipients.userId))
+            .where(and(eq(letterRecipients.letterId, letterId), eq(letterRecipients.organizationId, orgId)))
+            .orderBy(users.lastName, users.firstName)
+        : Promise.resolve([]),
       db
         .select({
           id:       letterAttachments.id,
@@ -402,25 +528,60 @@ export async function getLetterById(
           fileSize: letterAttachments.fileSize,
         })
         .from(letterAttachments)
-        .where(eq(letterAttachments.letterId, letterId)),
+        .where(and(eq(letterAttachments.letterId, letterId), eq(letterAttachments.organizationId, orgId))),
+      db
+        .select({
+          id:                        letterReplies.id,
+          threadRecipientId:         letterReplies.threadRecipientId,
+          senderId:                  letterReplies.senderId,
+          body:                      letterReplies.body,
+          createdAt:                 letterReplies.createdAt,
+          threadRecipientLastName:   threadUser.lastName,
+          threadRecipientFirstName:  threadUser.firstName,
+          senderLastName:            replyUser.lastName,
+          senderFirstName:           replyUser.firstName,
+        })
+        .from(letterReplies)
+        .innerJoin(threadUser, eq(threadUser.id, letterReplies.threadRecipientId))
+        .innerJoin(replyUser,  eq(replyUser.id,  letterReplies.senderId))
+        .where(
+          isSender
+            ? and(eq(letterReplies.letterId, letterId), eq(letterReplies.organizationId, orgId))
+            : and(
+                eq(letterReplies.letterId, letterId),
+                eq(letterReplies.organizationId, orgId),
+                eq(letterReplies.threadRecipientId, session.user.id),
+              ),
+        )
+        .orderBy(asc(letterReplies.createdAt)),
     ]);
 
     return {
       ok: true,
       data: {
-        id:          row.id,
-        subject:     row.subject,
-        body:        row.body,
-        sentAt:      row.sentAt,
-        senderId:    row.senderId,
-        senderName:  `${row.senderLastName.charAt(0)}.${row.senderFirstName}`,
-        recipients:  recipientsRows.map((r) => ({
+        id:         row.id,
+        subject:    row.subject,
+        body:       row.body,
+        sentAt:     row.sentAt,
+        senderId:   row.senderId,
+        senderName: `${row.senderLastName.charAt(0)}.${row.senderFirstName}`,
+        isSender,
+        recipients: recipientsRows.map((r) => ({
           userId:     r.userId,
           name:       `${r.lastName.charAt(0)}.${r.firstName}`,
           readAt:     r.readAt,
           targetType: r.targetType,
         })),
         attachments: attachmentsRows,
+        replies:     repliesRows.map((r) => ({
+          id:                  r.id,
+          threadRecipientId:   r.threadRecipientId,
+          threadRecipientName: `${r.threadRecipientLastName.charAt(0)}.${r.threadRecipientFirstName}`,
+          senderId:            r.senderId,
+          senderName:          `${r.senderLastName.charAt(0)}.${r.senderFirstName}`,
+          body:                r.body,
+          createdAt:           r.createdAt,
+        })),
       },
     };
   } catch (err: unknown) {
@@ -465,17 +626,17 @@ export async function getLetterFormData(): Promise<{
       .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
       .from(users)
       .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
-      .orderBy(users.lastName, users.firstName),
+      .orderBy(users.firstName, users.lastName),
     db
       .select({ id: positions.id, name: positions.name })
       .from(positions)
       .where(eq(positions.organizationId, orgId))
-      .orderBy(positions.name),
+      .orderBy(positions.sortOrder, positions.name),
     db
       .select({ id: orgUnits.id, name: orgUnits.name })
       .from(orgUnits)
       .where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true)))
-      .orderBy(orgUnits.name),
+      .orderBy(orgUnits.orderIndex, orgUnits.name),
   ]);
 
   return {

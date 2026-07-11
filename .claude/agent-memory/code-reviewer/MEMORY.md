@@ -83,3 +83,4 @@
 - [Letter body rendered w/o sanitize](pattern-letter-body-render-no-sanitize.md) — letters/[id] raw dangerouslySetInnerHTML on TipTap body, skips RichTextContent/sanitizeHtml on write AND render → stored XSS. 🔴
 - [Image upload no magic-bytes](pattern-image-upload-no-magic-bytes.md) — letter-image/announcement-file uploads trust file.type only; chat-upload has magic-bytes+ext-match; check SVG-in-allowlist for real XSS
 - [getLetterById recipient check no org filter](pattern-recipient-check-missing-org-filter.md) — recipient-access + list subqueries omit organizationId; parent letter org-checked so no leak, defense-in-depth gap 🟡
+- [Letters Phase 2 reply thread model (secure baseline)](convention-letter-reply-thread-model.md) — per-recipient 1:1 threads; sender-sees-all vs recipient-sees-own WHERE; forced thread_recipient_id; notify both dirs; reply body has no Zod/length guard
