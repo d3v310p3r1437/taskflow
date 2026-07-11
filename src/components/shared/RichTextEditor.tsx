@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useEditor, EditorContent, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { Extension } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -146,10 +146,9 @@ function ResizableImageView({ node, updateAttributes, deleteNode, selected }: No
             {/* Floating control bar */}
             <div className="absolute top-1.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-lg bg-background/95 backdrop-blur shadow-md border border-border px-1.5 py-1 z-10 whitespace-nowrap">
               {ALIGN_BUTTONS.map(({ a, icon, title: t }, i) => (
-                <>
-                  {i === 3 && <div key="div" className="w-px h-4 bg-border mx-0.5" />}
+                <Fragment key={a}>
+                  {i === 3 && <div className="w-px h-4 bg-border mx-0.5" />}
                   <button
-                    key={a}
                     type="button"
                     onMouseDown={(e) => { e.preventDefault(); updateAttributes({ align: a }); }}
                     className={cn(
@@ -162,7 +161,7 @@ function ResizableImageView({ node, updateAttributes, deleteNode, selected }: No
                   >
                     {icon}
                   </button>
-                </>
+                </Fragment>
               ))}
               <div className="w-px h-4 bg-border mx-0.5" />
               <button
