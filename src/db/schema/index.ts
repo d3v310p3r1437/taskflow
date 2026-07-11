@@ -17,3 +17,4 @@ export * from "./shift-types";
 export * from "./performance-evaluations";
 export * from "./chat";
 export * from "./letters";
+export * from "./files";

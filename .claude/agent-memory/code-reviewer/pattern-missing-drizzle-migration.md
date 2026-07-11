@@ -27,3 +27,7 @@ table/column list against the SQL.
 CREATE TABLE in any migration as of 0014. Phase 2 fulfillment/evaluate flow reads/writes columns
 (fulfillment_text, status, score, eval_note, evaluated_by, submitted_at, delegated_to_user_id) that the
 migration set never created — entire flow is db:push-only, will break on a migrate-based deploy.
+
+**Confirmed again — File Repository Phase 1 (2026-07-11):** `src/db/schema/files.ts` adds `folders` +
+`repository_files`, wired into barrel `index.ts` (line 20). ZERO migration: grep for `repository_files` /
+`"folders"` in `src/db/migrations/` = no hits (latest still 0014). Whole /files module is db:push-only.

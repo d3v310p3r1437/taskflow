@@ -37,6 +37,7 @@ import {
   ScrollText,
   MessageSquare,
   Mail,
+  FolderOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -92,6 +93,12 @@ const navGroups: NavGroup[] = [
       { href: "/leave/holidays",    label: "Баярын өдрүүд",        icon: PartyPopper,    permission: "hr:write" },
       { href: "/my-schedule",        label: "Миний хуваарь",         icon: CalendarDays },
       { href: "/my-profile",        label: "Миний профайл",         icon: CircleUser },
+    ],
+  },
+  {
+    label: "ФАЙЛЫН САН",
+    items: [
+      { href: "/files", label: "Файлын сан", icon: FolderOpen, permission: "files:manage" },
     ],
   },
   {
