@@ -36,6 +36,7 @@ import {
   TrendingUp,
   ScrollText,
   MessageSquare,
+  Mail,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -59,6 +60,7 @@ const navGroups: NavGroup[] = [
       { href: "/dashboard",       label: "Хяналтын самбар", icon: LayoutDashboard },
       { href: "/announcements",   label: "Зарлал",           icon: Megaphone },
       { href: "/chat",            label: "Дотоод чат",       icon: MessageSquare },
+      { href: "/letters",         label: "Албан захидал",    icon: Mail },
     ],
   },
   {
@@ -137,10 +139,11 @@ interface SidebarProps {
   orgLogoUrl: string | null;
   hrPendingCount?: number;
   unreadAnnouncementCount?: number;
+  unreadLetterCount?: number;
   restrictedMode?: boolean;
 }
 
-export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnouncementCount = 0, restrictedMode = false }: SidebarProps) {
+export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnouncementCount = 0, unreadLetterCount = 0, restrictedMode = false }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const perms = usePermissions();
@@ -169,6 +172,8 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
         ? hrPendingCount
         : (item.href === "/announcements" && unreadAnnouncementCount > 0)
         ? unreadAnnouncementCount
+        : (item.href === "/letters" && unreadLetterCount > 0)
+        ? unreadLetterCount
         : 0;
 
     return (

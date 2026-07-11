@@ -80,3 +80,6 @@
 - [Chat infinite-scroll anchor timing](pattern-chat-infinite-scroll-anchor.md) — loadMore scroll-anchor: MessageArea sets anchor in onScroll+localMsgs hop, MiniChatWindow in doLoadMore; SSE append vs prepend fight differently
 - [Chat loadMore no cancel-flag](pattern-chat-loadmore-no-cancel-flag.md) — ChatClient.loadMore has no conv-switch guard → cross-conversation prepend contamination; MiniChatWindow.doLoadMore no unmount guard (initial load has one)
 - [Chat cursor pagination secure + empty-batch](pattern-chat-loadmore-cursor-empty-batch.md) — getMessages org/membership/NaN-cursor validated baseline; cursor advances only when len>0; MiniChatWindow empty-batch can leave stuck anchor
+- [Letter body rendered w/o sanitize](pattern-letter-body-render-no-sanitize.md) — letters/[id] raw dangerouslySetInnerHTML on TipTap body, skips RichTextContent/sanitizeHtml on write AND render → stored XSS. 🔴
+- [Image upload no magic-bytes](pattern-image-upload-no-magic-bytes.md) — letter-image/announcement-file uploads trust file.type only; chat-upload has magic-bytes+ext-match; check SVG-in-allowlist for real XSS
+- [getLetterById recipient check no org filter](pattern-recipient-check-missing-org-filter.md) — recipient-access + list subqueries omit organizationId; parent letter org-checked so no leak, defense-in-depth gap 🟡

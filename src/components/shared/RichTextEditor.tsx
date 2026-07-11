@@ -264,15 +264,16 @@ const Divider = () => <div className="mx-1 w-px self-stretch bg-border" />;
 
 // ── Props ─────────────────────────────────────────────────────────
 interface Props {
-  value:      string;
-  onChange:   (html: string) => void;
-  disabled?:  boolean;
-  minHeight?: number;
-  placeholder?: string;
+  value:            string;
+  onChange:         (html: string) => void;
+  disabled?:        boolean;
+  minHeight?:       number;
+  placeholder?:     string;
+  uploadImageFn?:   (fd: FormData) => Promise<{ ok: true; data: { url: string } } | { ok: false; error: string }>;
 }
 
 // ── Component ─────────────────────────────────────────────────────
-export function RichTextEditor({ value, onChange, disabled, minHeight = 200, placeholder }: Props) {
+export function RichTextEditor({ value, onChange, disabled, minHeight = 200, placeholder, uploadImageFn }: Props) {
   const [uploading,      setUploading]     = useState(false);
   const [showColors,     setShowColors]    = useState(false);
   const [showHighlight,  setShowHighlight] = useState(false);
@@ -323,7 +324,7 @@ export function RichTextEditor({ value, onChange, disabled, minHeight = 200, pla
       try {
         const fd = new FormData();
         fd.append("file", file);
-        const result = await uploadBriefingImage(fd);
+        const result = await (uploadImageFn ?? uploadBriefingImage)(fd);
         if (result.ok) {
           editor.chain().focus().setImage({ src: result.data.url } as any).run();
         }
@@ -331,7 +332,7 @@ export function RichTextEditor({ value, onChange, disabled, minHeight = 200, pla
         setUploading(false);
       }
     },
-    [editor],
+    [editor, uploadImageFn],
   );
 
   if (!editor) return null;
