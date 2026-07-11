@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import { MessageSquare, Send } from "lucide-react";
 import { formatDateTime } from "@/lib/utils/format";
 import { sendLetterReply } from "@/server/actions/letters";
+
+function nameInitial(name: string): string {
+  const after = name.includes(".") ? name.slice(name.indexOf(".") + 1) : name;
+  return after.replace(/[^а-яёөүА-ЯЁӨҮA-Za-z]/g, "").charAt(0).toUpperCase() || "?";
+}
 import { RichTextEditor } from "@/components/shared/RichTextEditor";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 import { uploadLetterImage } from "@/server/actions/letter-image-upload";
@@ -64,7 +69,7 @@ function RecipientView({
                         : "bg-muted text-muted-foreground"
                     }`}
                   >
-                    {isOriginalSender ? senderName.charAt(0) : r.senderName.charAt(0)}
+                    {isOriginalSender ? nameInitial(senderName) : nameInitial(r.senderName)}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex items-baseline gap-2">
@@ -188,7 +193,7 @@ function SenderView({
                     <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
                       isSenderMsg ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
                     }`}>
-                      {r.senderName.charAt(0)}
+                      {nameInitial(r.senderName)}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="mb-1 flex items-baseline gap-2">

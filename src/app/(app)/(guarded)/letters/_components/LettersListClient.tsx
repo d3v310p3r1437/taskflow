@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Mail, Send, MailOpen, Search, Plus, X, CornerDownLeft, Users } from "lucide-react";
+import { Mail, Send, MailOpen, Search, Plus, X, Users } from "lucide-react";
 import { formatDateTime } from "@/lib/utils/format";
 import { getReceivedLetters, getSentLetters } from "@/server/actions/letters";
 import type { LetterListItem, LetterListResult } from "@/server/actions/letters";
@@ -17,14 +17,36 @@ interface Props {
 }
 
 // ── Small avatar circle ───────────────────────────────────────
-function LetterAvatar({ name, avatarUrl }: { name: string; avatarUrl?: string | null }) {
-  const initial = name.replace(/[^а-яёөүА-ЯЁӨҮA-Za-z]/g, "").charAt(0).toUpperCase() || "?";
+function LetterAvatar({
+  name,
+  avatarUrl,
+  highlight,
+}: {
+  name:       string;
+  avatarUrl?: string | null;
+  highlight?: boolean;
+}) {
+  const dotIdx  = name.indexOf(".");
+  const firstName = dotIdx >= 0 ? name.slice(dotIdx + 1) : name;
+  const initial = firstName.replace(/[^а-яёөүА-ЯЁӨҮA-Za-z]/g, "").charAt(0).toUpperCase() || "?";
   return (
-    <div className="mt-0.5 h-8 w-8 shrink-0 overflow-hidden rounded-full bg-primary/10 flex items-center justify-center">
+    <div
+      className={`mt-0.5 h-9 w-9 shrink-0 rounded-full overflow-hidden flex items-center justify-center ${
+        highlight
+          ? "bg-amber-100 dark:bg-amber-900/30"
+          : "bg-primary/10"
+      }`}
+    >
       {avatarUrl ? (
-        <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
+        <img src={avatarUrl} alt={name} className="h-full w-full object-cover rounded-full" />
       ) : (
-        <span className="text-xs font-semibold text-primary">{initial}</span>
+        <span
+          className={`text-xs font-semibold ${
+            highlight ? "text-amber-700 dark:text-amber-300" : "text-primary"
+          }`}
+        >
+          {initial}
+        </span>
       )}
     </div>
   );
@@ -75,7 +97,7 @@ function RecipientsModal({
           {names.map((name, i) => (
             <div key={i} className="flex items-center gap-2.5 text-sm text-foreground">
               <div className="h-6 w-6 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-semibold text-primary">
-                {name.replace(/[^а-яёөүА-ЯЁӨҮA-Za-z]/g, "").charAt(0).toUpperCase() || "?"}
+                {(name.includes(".") ? name.slice(name.indexOf(".") + 1) : name).replace(/[^а-яёөүА-ЯЁӨҮA-Za-z]/g, "").charAt(0).toUpperCase() || "?"}
               </div>
               {name}
             </div>
@@ -238,14 +260,12 @@ export function LettersListClient({ received, sent, initialTab, unreadCount: ini
                   href={`/letters/${letter.id}`}
                   className="flex items-start gap-4 px-5 py-4 transition-colors hover:bg-muted/40"
                 >
-                  {/* Avatar / icon */}
-                  {isReplyThread ? (
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/30">
-                      <CornerDownLeft className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                    </div>
-                  ) : (
-                    <LetterAvatar name={avatarName} avatarUrl={avatarUrl} />
-                  )}
+                  {/* Avatar */}
+                  <LetterAvatar
+                    name={avatarName}
+                    avatarUrl={avatarUrl}
+                    highlight={isReplyThread}
+                  />
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, asc, desc, eq, isNull, sql, count } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, sql, count } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -417,6 +417,40 @@ export async function getReceivedLetters(
     .groupBy(letterRecipients.letterId);
   const countMap = new Map(countRows.map((r) => [r.letterId, Number(r.cnt)]));
 
+  // Latest non-self replier per reply-thread letter (for avatar display)
+  const replierMap = new Map<string, { name: string; avatar: string | null }>();
+  if (replyThreadRows.length > 0) {
+    const rtIdSql    = sql.join(replyThreadRows.map((r) => sql`${r.id}::uuid`), sql`, `);
+    const replierUser = alias(users, "replier_u");
+    const replierRows = await db
+      .select({
+        letterId:  letterReplies.letterId,
+        lastName:  replierUser.lastName,
+        firstName: replierUser.firstName,
+        avatarUrl: replierUser.avatarUrl,
+        createdAt: letterReplies.createdAt,
+      })
+      .from(letterReplies)
+      .innerJoin(replierUser, eq(replierUser.id, letterReplies.senderId))
+      .where(
+        and(
+          sql`${letterReplies.letterId} = ANY(ARRAY[${rtIdSql}])`,
+          eq(letterReplies.organizationId, orgId),
+          ne(letterReplies.senderId, session.user.id),
+        ),
+      )
+      .orderBy(desc(letterReplies.createdAt));
+
+    for (const r of replierRows) {
+      if (!replierMap.has(r.letterId)) {
+        replierMap.set(r.letterId, {
+          name:   `${r.lastName.charAt(0)}.${r.firstName}`,
+          avatar: r.avatarUrl ?? null,
+        });
+      }
+    }
+  }
+
   const regularItems: LetterListItem[] = regularRows.map((r) => ({
     id:                   r.id,
     subject:              r.subject,
@@ -431,19 +465,22 @@ export async function getReceivedLetters(
     isReplyThread:        false,
   }));
 
-  const replyItems: LetterListItem[] = replyThreadRows.map((r) => ({
-    id:                   r.id,
-    subject:              r.subject,
-    sentAt:               r.sentAt,
-    senderId:             r.senderId,
-    senderName:           `${r.senderLastName.charAt(0)}.${r.senderFirstName}`,
-    senderAvatar:         r.senderAvatar ?? null,
-    recipientCount:       countMap.get(r.id) ?? 0,
-    recipientNames:       [],
-    recipientFirstAvatar: null,
-    isRead:               true,
-    isReplyThread:        true,
-  }));
+  const replyItems: LetterListItem[] = replyThreadRows.map((r) => {
+    const replier = replierMap.get(r.id);
+    return {
+      id:                   r.id,
+      subject:              r.subject,
+      sentAt:               r.sentAt,
+      senderId:             r.senderId,
+      senderName:           replier?.name ?? `${r.senderLastName.charAt(0)}.${r.senderFirstName}`,
+      senderAvatar:         replier?.avatar ?? null,
+      recipientCount:       countMap.get(r.id) ?? 0,
+      recipientNames:       [],
+      recipientFirstAvatar: null,
+      isRead:               true,
+      isReplyThread:        true,
+    };
+  });
 
   // Merge, deduplicate (same letter can't be in both sets), sort by sentAt DESC then id DESC
   const seen   = new Set<string>();

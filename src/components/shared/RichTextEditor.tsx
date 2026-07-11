@@ -315,6 +315,13 @@ export function RichTextEditor({ value, onChange, disabled, minHeight = 200, pla
     },
   });
 
+  // Clear editor when parent resets value to empty string
+  useEffect(() => {
+    if (!value && editor && !editor.isEmpty) {
+      editor.commands.clearContent(true);
+    }
+  }, [value, editor]);
+
   const handleImageFile = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
