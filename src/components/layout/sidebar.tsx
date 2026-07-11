@@ -98,7 +98,7 @@ const navGroups: NavGroup[] = [
   {
     label: "ФАЙЛЫН САН",
     items: [
-      { href: "/files", label: "Файлын сан", icon: FolderOpen, permission: "files:manage" },
+      { href: "/files", label: "Файлын сан", icon: FolderOpen },
     ],
   },
   {

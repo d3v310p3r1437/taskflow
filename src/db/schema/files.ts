@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, integer, unique } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
 
@@ -13,6 +13,25 @@ export const folders = pgTable("folders", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// target_type: "user" | "position" | "unit"
+// 0 rows = no explicit targeting → inherit from parent folder (fail-closed at root)
+export const folderShares = pgTable(
+  "folder_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    folderId: uuid("folder_id")
+      .notNull()
+      .references(() => folders.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    targetType: varchar("target_type", { length: 20 }).notNull(),
+    targetId: uuid("target_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique().on(t.folderId, t.targetType, t.targetId)]
+);
 
 export const repositoryFiles = pgTable("repository_files", {
   id: uuid("id").primaryKey().defaultRandom(),

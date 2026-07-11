@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getFolderContents, getFolderPath } from "@/server/actions/file-repository";
-import { guard, getMyPermissions } from "@/lib/rbac";
+import { guard, getMyPermissions, AuthError } from "@/lib/rbac";
 import { FilesExplorer } from "../_components/files-explorer";
 
 interface Props {
@@ -16,6 +16,7 @@ export default async function FolderPage({ params }: Props) {
       getFolderContents(folderId).then((r) => {
         if (!r.ok) {
           if (r.error === "Хавтас олдсонгүй.") return null;
+          if (r.error === "Хандах эрхгүй.") throw new AuthError("FORBIDDEN", "");
           throw new Error(r.error);
         }
         return r.data;

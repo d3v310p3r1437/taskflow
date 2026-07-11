@@ -13,6 +13,8 @@ import {
   Pencil,
   Download,
   FolderOpen,
+  Users,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -21,6 +23,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { CreateFolderDialog } from "./create-folder-dialog";
 import { UploadFileDialog } from "./upload-file-dialog";
 import { RenameDialog } from "./rename-dialog";
+import { FolderSharesDialog } from "./folder-shares-dialog";
 import { deleteFolder, deleteRepositoryFile } from "@/server/actions/file-repository";
 import { formatDate } from "@/lib/utils/format";
 import type { FolderItem, FileItem, BreadcrumbItem } from "@/server/actions/file-repository";
@@ -35,6 +38,7 @@ interface FilesExplorerProps {
 
 type RenameTarget = { type: "folder" | "file"; id: string; name: string } | null;
 type DeleteTarget = { type: "folder" | "file"; id: string; name: string } | null;
+type ShareTarget = { id: string; name: string } | null;
 
 export function FilesExplorer({
   currentFolderId,
@@ -49,6 +53,7 @@ export function FilesExplorer({
   const [uploadOpen, setUploadOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<RenameTarget>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
+  const [shareTarget, setShareTarget] = useState<ShareTarget>(null);
 
   async function handleDelete() {
     if (!deleteTarget) return;
@@ -151,10 +156,24 @@ export function FilesExplorer({
                       className="flex flex-1 items-center gap-3 min-w-0"
                       onClick={() => router.push(`/files/${folder.id}`)}
                     >
-                      <Folder className="h-5 w-5 shrink-0 text-amber-500" />
+                      <div className="relative shrink-0">
+                        <Folder className="h-5 w-5 text-amber-500" />
+                        {folder.hasShares && (
+                          <Lock className="absolute -bottom-1 -right-1 h-2.5 w-2.5 text-primary bg-card rounded-full" />
+                        )}
+                      </div>
                       <span className="flex-1 truncate text-sm font-medium text-foreground text-left">
                         {folder.name}
                       </span>
+                      {folder.hasShares && (
+                        <span
+                          className="hidden sm:flex items-center gap-1 text-xs text-primary shrink-0"
+                          title="Тусгай хандалт тохируулагдсан"
+                        >
+                          <Users className="h-3 w-3" />
+                          <span>Targeting</span>
+                        </span>
+                      )}
                       <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
                         {formatDate(folder.createdAt)}
                       </span>
@@ -162,8 +181,13 @@ export function FilesExplorer({
 
                     {canManage && (
                       <ItemMenu
-                        onRename={() => setRenameTarget({ type: "folder", id: folder.id, name: folder.name })}
-                        onDelete={() => setDeleteTarget({ type: "folder", id: folder.id, name: folder.name })}
+                        onRename={() =>
+                          setRenameTarget({ type: "folder", id: folder.id, name: folder.name })
+                        }
+                        onDelete={() =>
+                          setDeleteTarget({ type: "folder", id: folder.id, name: folder.name })
+                        }
+                        onShare={() => setShareTarget({ id: folder.id, name: folder.name })}
                       />
                     )}
                   </div>
@@ -209,8 +233,12 @@ export function FilesExplorer({
                         </a>
                         {canManage && (
                           <ItemMenu
-                            onRename={() => setRenameTarget({ type: "file", id: file.id, name: file.name })}
-                            onDelete={() => setDeleteTarget({ type: "file", id: file.id, name: file.name })}
+                            onRename={() =>
+                              setRenameTarget({ type: "file", id: file.id, name: file.name })
+                            }
+                            onDelete={() =>
+                              setDeleteTarget({ type: "file", id: file.id, name: file.name })
+                            }
                           />
                         )}
                       </div>
@@ -241,7 +269,9 @@ export function FilesExplorer({
       {renameTarget && (
         <RenameDialog
           open={!!renameTarget}
-          onOpenChange={(v) => { if (!v) setRenameTarget(null); }}
+          onOpenChange={(v) => {
+            if (!v) setRenameTarget(null);
+          }}
           type={renameTarget.type}
           id={renameTarget.id}
           currentName={renameTarget.name}
@@ -250,7 +280,9 @@ export function FilesExplorer({
 
       <ConfirmDialog
         open={!!deleteTarget}
-        onOpenChange={(v) => { if (!v) setDeleteTarget(null); }}
+        onOpenChange={(v) => {
+          if (!v) setDeleteTarget(null);
+        }}
         title={deleteTarget?.type === "folder" ? "Хавтас устгах уу?" : "Файл устгах уу?"}
         description={
           deleteTarget?.type === "folder"
@@ -260,17 +292,54 @@ export function FilesExplorer({
         onConfirm={handleDelete}
         variant="destructive"
       />
+
+      {shareTarget && (
+        <FolderSharesDialog
+          open={!!shareTarget}
+          onOpenChange={(v) => {
+            if (!v) setShareTarget(null);
+          }}
+          folderId={shareTarget.id}
+          folderName={shareTarget.name}
+        />
+      )}
     </div>
   );
 }
 
 // ── Item action buttons ────────────────────────────────────────────
 
-function ItemMenu({ onRename, onDelete }: { onRename: () => void; onDelete: () => void }) {
+function ItemMenu({
+  onRename,
+  onDelete,
+  onShare,
+}: {
+  onRename: () => void;
+  onDelete: () => void;
+  onShare?: () => void;
+}) {
   return (
     <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+      {onShare && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onShare();
+          }}
+          title="Хандалт тохируулах"
+          className={cn(
+            "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
+            "text-muted-foreground hover:text-primary hover:bg-primary/10"
+          )}
+        >
+          <Users className="h-3.5 w-3.5" />
+        </button>
+      )}
       <button
-        onClick={(e) => { e.stopPropagation(); onRename(); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRename();
+        }}
         title="Нэр солих"
         className={cn(
           "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
@@ -280,7 +349,10 @@ function ItemMenu({ onRename, onDelete }: { onRename: () => void; onDelete: () =
         <Pencil className="h-3.5 w-3.5" />
       </button>
       <button
-        onClick={(e) => { e.stopPropagation(); onDelete(); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete();
+        }}
         title="Устгах"
         className={cn(
           "flex h-7 w-7 items-center justify-center rounded-md transition-colors",

@@ -5,10 +5,12 @@ import { FilesExplorer } from "./_components/files-explorer";
 
 export default async function FilesPage() {
   const [contents, perms] = await Promise.all([
-    guard(getFolderContents(undefined).then((r) => {
-      if (!r.ok) throw new Error(r.error);
-      return r.data;
-    })),
+    guard(
+      getFolderContents(undefined).then((r) => {
+        if (!r.ok) throw new Error(r.error);
+        return r.data;
+      })
+    ),
     getMyPermissions(),
   ]);
 
