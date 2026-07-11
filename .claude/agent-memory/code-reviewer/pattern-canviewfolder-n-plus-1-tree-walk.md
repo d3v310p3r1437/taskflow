@@ -1,12 +1,12 @@
 ---
 name: pattern-canviewfolder-n-plus-1-tree-walk
-description: file-repository canViewFolder walks folder tree with 1 shares-query + 1 parent-query PER ancestor PER folder in a listing loop → O(folders × depth) queries
+description: RESOLVED in file-repo Phase 2 — canViewFolder is now pure in-memory (buildViewContext batch-loads all folders+folderShares+units); zero per-folder DB queries
 metadata:
   type: project
 ---
 
-`getFolderContents` (src/server/actions/file-repository.ts) calls `canViewFolder` in a per-folder loop for non-managers. `canViewFolder` itself loops up the folder tree issuing one `folderShares` SELECT + one `folders` parent SELECT per ancestor level.
+**RESOLVED** (file-repository.ts Phase 2). The earlier N+1 was fixed exactly as suggested: `buildViewContext` now batch-loads ALL folders (id,parentId) + ALL folderShares + all orgUnits + user's units/positions in ONE Promise.all into `sharesMap`/`folderParentMap`. `canViewFolder` then walks the tree purely in-memory with **zero additional DB queries**. Manager path uses one `selectDistinct(folderId)` for the hasShares indicator, then zero per-folder queries.
 
-**Why:** fail-closed inheritance model — each folder must find its nearest ancestor with explicit shares. buildViewContext already batch-loads all orgUnits + user's units/positions in one Promise.all (good), but the share/parent walk is NOT batched.
+**Why kept:** documents that the fail-closed inheritance walk is now O(1) DB-wise; if a future edit reintroduces a per-ancestor SELECT inside canViewFolder, that's a regression.
 
-**How to apply:** At MAX_DEPTH=3 and ~200 users / 10 orgs the absolute query count is bounded (≤ folders×4), so flag as 🟡/🔵 not 🔴 — acceptable at current scale but will not survive depth or folder-count growth. Suggested fix: batch-load all folders (id,parentId) + all folderShares for the org once into maps (like buildViewContext does for units), then resolve canViewFolder purely in-memory. Note the hasShares indicator path (`getFolderShareCount`) is ALSO a per-folder query for managers — same batching fix applies.
+**How to apply:** Do NOT re-flag canViewFolder as N+1 — it is in-memory now. See [[pattern-folder-shares-inheritance-fail-closed]] for the security model (org-filtered sharesMap makes cross-org targetId inert; walk is fail-closed at root; cycle-guarded via visited Set).
