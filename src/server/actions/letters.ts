@@ -25,13 +25,22 @@ import type { LetterTargetType } from "@/db/schema/letters";
 // ── Types ─────────────────────────────────────────────────────
 
 export type LetterListItem = {
-  id:             string;
-  subject:        string;
-  sentAt:         Date;
-  senderName:     string;
-  senderId:       string;
-  recipientCount: number;
-  isRead?:        boolean; // only set in received list
+  id:                   string;
+  subject:              string;
+  sentAt:               Date;
+  senderName:           string;
+  senderAvatar:         string | null;
+  senderId:             string;
+  recipientCount:       number;
+  recipientNames:       string[];      // for sent letters: all recipient names
+  recipientFirstAvatar: string | null; // for sent letters: first recipient avatar
+  isRead?:              boolean;
+  isReplyThread?:       boolean;       // true = reply notification in received tab
+};
+
+export type LetterListResult = {
+  items:   LetterListItem[];
+  hasMore: boolean;
 };
 
 export type LetterRecipientRow = {
@@ -249,8 +258,8 @@ export async function sendLetterReply(
     if (!trimmedBody) {
       return { ok: false, error: "Хариуны агуулга хоосон байна." };
     }
-    if (trimmedBody.length > 5000) {
-      return { ok: false, error: "Хариу 5000 тэмдэгтээс хэтрэхгүй байна." };
+    if (trimmedBody.length > 50000) {
+      return { ok: false, error: "Хариу хэт урт байна." };
     }
 
     const [letter] = await db
@@ -343,60 +352,121 @@ export async function sendLetterReply(
 
 // ── Get Received Letters ───────────────────────────────────────
 
-export async function getReceivedLetters(): Promise<LetterListItem[]> {
+export async function getReceivedLetters(
+  opts?: { offset?: number; limit?: number },
+): Promise<LetterListResult> {
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
+  const LIMIT   = opts?.limit ?? 20;
+  const OFFSET  = opts?.offset ?? 0;
 
-  const rows = await db
+  const senderAlias = alias(users, "sender_u");
+
+  // Letters sent to me
+  const regularRows = await db
     .select({
       id:              letters.id,
       subject:         letters.subject,
       sentAt:          letters.sentAt,
       senderId:        letters.senderId,
-      senderLastName:  users.lastName,
-      senderFirstName: users.firstName,
+      senderLastName:  senderAlias.lastName,
+      senderFirstName: senderAlias.firstName,
+      senderAvatar:    senderAlias.avatarUrl,
       readAt:          letterRecipients.readAt,
     })
     .from(letterRecipients)
-    .innerJoin(letters, eq(letters.id, letterRecipients.letterId))
-    .innerJoin(users,   eq(users.id,   letters.senderId))
+    .innerJoin(letters,     eq(letters.id,     letterRecipients.letterId))
+    .innerJoin(senderAlias, eq(senderAlias.id, letters.senderId))
     .where(
       and(
         eq(letterRecipients.userId,         session.user.id),
         eq(letterRecipients.organizationId, orgId),
       ),
     )
-    .orderBy(desc(letters.sentAt));
+    .orderBy(desc(letters.sentAt), desc(letters.id));
 
-  const ids = rows.map((r) => r.id);
-  if (ids.length === 0) return [];
+  // Letters I sent that received at least one reply
+  const meSenderAlias = alias(users, "me_sender");
+  const replyThreadRows = await db
+    .selectDistinct({
+      id:              letters.id,
+      subject:         letters.subject,
+      sentAt:          letters.sentAt,
+      senderId:        letters.senderId,
+      senderLastName:  meSenderAlias.lastName,
+      senderFirstName: meSenderAlias.firstName,
+      senderAvatar:    meSenderAlias.avatarUrl,
+    })
+    .from(letters)
+    .innerJoin(meSenderAlias, eq(meSenderAlias.id, letters.senderId))
+    .innerJoin(
+      letterReplies,
+      and(eq(letterReplies.letterId, letters.id), eq(letterReplies.organizationId, orgId)),
+    )
+    .where(and(eq(letters.senderId, session.user.id), eq(letters.organizationId, orgId)));
 
+  // Recipient counts for all collected letter IDs
+  const allIds = [...new Set([...regularRows.map((r) => r.id), ...replyThreadRows.map((r) => r.id)])];
+  if (allIds.length === 0) return { items: [], hasMore: false };
+
+  const idSql   = sql.join(allIds.map((id) => sql`${id}::uuid`), sql`, `);
   const countRows = await db
     .select({ letterId: letterRecipients.letterId, cnt: count() })
     .from(letterRecipients)
-    .where(
-      sql`${letterRecipients.letterId} = ANY(ARRAY[${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}])`,
-    )
+    .where(sql`${letterRecipients.letterId} = ANY(ARRAY[${idSql}])`)
     .groupBy(letterRecipients.letterId);
-
   const countMap = new Map(countRows.map((r) => [r.letterId, Number(r.cnt)]));
 
-  return rows.map((r) => ({
-    id:             r.id,
-    subject:        r.subject,
-    sentAt:         r.sentAt,
-    senderId:       r.senderId,
-    senderName:     `${r.senderLastName.charAt(0)}.${r.senderFirstName}`,
-    recipientCount: countMap.get(r.id) ?? 1,
-    isRead:         r.readAt !== null,
+  const regularItems: LetterListItem[] = regularRows.map((r) => ({
+    id:                   r.id,
+    subject:              r.subject,
+    sentAt:               r.sentAt,
+    senderId:             r.senderId,
+    senderName:           `${r.senderLastName.charAt(0)}.${r.senderFirstName}`,
+    senderAvatar:         r.senderAvatar ?? null,
+    recipientCount:       countMap.get(r.id) ?? 1,
+    recipientNames:       [],
+    recipientFirstAvatar: null,
+    isRead:               r.readAt !== null,
+    isReplyThread:        false,
   }));
+
+  const replyItems: LetterListItem[] = replyThreadRows.map((r) => ({
+    id:                   r.id,
+    subject:              r.subject,
+    sentAt:               r.sentAt,
+    senderId:             r.senderId,
+    senderName:           `${r.senderLastName.charAt(0)}.${r.senderFirstName}`,
+    senderAvatar:         r.senderAvatar ?? null,
+    recipientCount:       countMap.get(r.id) ?? 0,
+    recipientNames:       [],
+    recipientFirstAvatar: null,
+    isRead:               true,
+    isReplyThread:        true,
+  }));
+
+  // Merge, deduplicate (same letter can't be in both sets), sort by sentAt DESC then id DESC
+  const seen   = new Set<string>();
+  const merged: LetterListItem[] = [];
+  for (const item of [...regularItems, ...replyItems].sort(
+    (a, b) => b.sentAt.getTime() - a.sentAt.getTime() || b.id.localeCompare(a.id),
+  )) {
+    if (!seen.has(item.id)) { seen.add(item.id); merged.push(item); }
+  }
+
+  const hasMore = merged.length > OFFSET + LIMIT;
+  return { items: merged.slice(OFFSET, OFFSET + LIMIT), hasMore };
 }
 
 // ── Get Sent Letters ───────────────────────────────────────────
 
-export async function getSentLetters(): Promise<LetterListItem[]> {
+export async function getSentLetters(
+  opts?: { offset?: number; limit?: number },
+): Promise<LetterListResult> {
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
+  const LIMIT   = opts?.limit ?? 20;
+  const OFFSET  = opts?.offset ?? 0;
 
   const rows = await db
     .select({
@@ -406,38 +476,62 @@ export async function getSentLetters(): Promise<LetterListItem[]> {
       senderId:        letters.senderId,
       senderLastName:  users.lastName,
       senderFirstName: users.firstName,
+      senderAvatar:    users.avatarUrl,
     })
     .from(letters)
     .innerJoin(users, eq(users.id, letters.senderId))
-    .where(
-      and(
-        eq(letters.senderId,       session.user.id),
-        eq(letters.organizationId, orgId),
-      ),
-    )
-    .orderBy(desc(letters.sentAt));
+    .where(and(eq(letters.senderId, session.user.id), eq(letters.organizationId, orgId)))
+    .orderBy(desc(letters.sentAt), desc(letters.id));
 
   const ids = rows.map((r) => r.id);
-  if (ids.length === 0) return [];
+  if (ids.length === 0) return { items: [], hasMore: false };
 
-  const countRows = await db
-    .select({ letterId: letterRecipients.letterId, cnt: count() })
+  const idSql = sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
+
+  // Fetch recipients with names + avatars
+  const recipientAlias = alias(users, "recip_u");
+  const recipientRows  = await db
+    .select({
+      letterId:  letterRecipients.letterId,
+      lastName:  recipientAlias.lastName,
+      firstName: recipientAlias.firstName,
+      avatarUrl: recipientAlias.avatarUrl,
+    })
     .from(letterRecipients)
-    .where(
-      sql`${letterRecipients.letterId} = ANY(ARRAY[${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}])`,
-    )
-    .groupBy(letterRecipients.letterId);
+    .innerJoin(recipientAlias, eq(recipientAlias.id, letterRecipients.userId))
+    .where(sql`${letterRecipients.letterId} = ANY(ARRAY[${idSql}])`)
+    .orderBy(recipientAlias.lastName, recipientAlias.firstName);
 
-  const countMap = new Map(countRows.map((r) => [r.letterId, Number(r.cnt)]));
+  // Group by letterId
+  const recipMap = new Map<string, { names: string[]; firstAvatar: string | null; count: number }>();
+  for (const r of recipientRows) {
+    if (!recipMap.has(r.letterId)) {
+      recipMap.set(r.letterId, { names: [], firstAvatar: null, count: 0 });
+    }
+    const entry = recipMap.get(r.letterId)!;
+    entry.names.push(`${r.lastName.charAt(0)}.${r.firstName}`);
+    if (entry.firstAvatar === null) entry.firstAvatar = r.avatarUrl ?? null;
+    entry.count++;
+  }
 
-  return rows.map((r) => ({
-    id:             r.id,
-    subject:        r.subject,
-    sentAt:         r.sentAt,
-    senderId:       r.senderId,
-    senderName:     `${r.senderLastName.charAt(0)}.${r.senderFirstName}`,
-    recipientCount: countMap.get(r.id) ?? 0,
-  }));
+  const allItems: LetterListItem[] = rows.map((r) => {
+    const recips = recipMap.get(r.id);
+    return {
+      id:                   r.id,
+      subject:              r.subject,
+      sentAt:               r.sentAt,
+      senderId:             r.senderId,
+      senderName:           `${r.senderLastName.charAt(0)}.${r.senderFirstName}`,
+      senderAvatar:         r.senderAvatar ?? null,
+      recipientCount:       recips?.count ?? 0,
+      recipientNames:       recips?.names ?? [],
+      recipientFirstAvatar: recips?.firstAvatar ?? null,
+      isReplyThread:        false,
+    };
+  });
+
+  const hasMore = allItems.length > OFFSET + LIMIT;
+  return { items: allItems.slice(OFFSET, OFFSET + LIMIT), hasMore };
 }
 
 // ── Get Letter By Id ──────────────────────────────────────────
