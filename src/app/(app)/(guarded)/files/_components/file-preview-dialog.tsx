@@ -104,18 +104,18 @@ export function FilePreviewDialog({ open, onOpenChange, file }: FilePreviewDialo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl w-full">
+      <DialogContent className="max-w-4xl w-full overflow-hidden">
         <DialogHeader>
           <DialogTitle className="truncate pr-8">{file.name}</DialogTitle>
         </DialogHeader>
 
         <div className="mt-2">
           {mode === "image" && (
-            <div className="flex justify-center rounded-lg overflow-hidden bg-muted/40 max-h-[60vh]">
+            <div className="rounded-lg overflow-y-auto overflow-x-hidden bg-muted/40 max-h-[60vh]">
               <img
                 src={previewUrl}
                 alt={file.name}
-                className="max-h-[60vh] max-w-full object-contain"
+                className="w-full h-auto"
               />
             </div>
           )}
@@ -157,7 +157,7 @@ export function FilePreviewDialog({ open, onOpenChange, file }: FilePreviewDialo
                 </div>
               ) : (
                 <div
-                  className="prose prose-sm dark:prose-invert max-w-none text-foreground"
+                  className="prose prose-sm dark:prose-invert max-w-none text-foreground p-4 [&_img]:max-w-full [&_table]:block [&_table]:overflow-x-auto [&_table]:max-w-full [&_pre]:overflow-x-auto [&_*]:max-w-full"
                   dangerouslySetInnerHTML={{ __html: docxHtml }}
                 />
               )}
@@ -177,7 +177,7 @@ export function FilePreviewDialog({ open, onOpenChange, file }: FilePreviewDialo
                   <p className="text-sm text-muted-foreground">Excel файл уншихад алдаа гарлаа.</p>
                 </div>
               ) : (
-                <table className="min-w-full text-xs">
+                <table className="text-xs border-collapse">
                   <tbody>
                     {xlsxData.map((row, ri) => (
                       <tr key={ri} className={ri === 0 ? "bg-muted/60 font-medium sticky top-0" : "hover:bg-muted/30"}>

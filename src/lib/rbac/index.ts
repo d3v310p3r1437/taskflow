@@ -59,7 +59,7 @@ export async function isSuperAdmin(userId: string): Promise<boolean> {
  * Returns the organization_id of the authenticated user.
  * Throws UNAUTHENTICATED if no session.
  */
-export async function getSessionOrgId(): Promise<string> {
+export const getSessionOrgId = cache(async (): Promise<string> => {
   const session = await requireSession();
   const [row] = await db
     .select({ organizationId: users.organizationId })
@@ -67,7 +67,7 @@ export async function getSessionOrgId(): Promise<string> {
     .where(eq(users.id, session.user.id))
     .limit(1);
   return row.organizationId;
-}
+});
 
 /**
  * Returns the current user's effective permission keys.
