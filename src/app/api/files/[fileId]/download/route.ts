@@ -158,7 +158,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   }
 
   const relativePath = file.fileUrl.replace("/uploads/", "");
-  const filePath = path.join(process.cwd(), "public", "uploads", relativePath);
+  const filePath = path.join(process.cwd(), "private", "uploads", relativePath);
 
   const inline = req.nextUrl.searchParams.get("inline") === "1";
   const mimeType = file.fileType ?? "application/octet-stream";

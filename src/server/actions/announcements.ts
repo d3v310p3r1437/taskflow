@@ -22,7 +22,7 @@ import {
   AuthError,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
-import { storage } from "@/lib/storage";
+import { privateStorage } from "@/lib/storage";
 import { announcementSchema, updateAnnouncementSchema } from "@/lib/validators/announcements";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -149,7 +149,7 @@ export async function createAnnouncement(
       if (file.size > 10 * 1024 * 1024) {
         return { ok: false, error: "Файлын хэмжээ 10MB-аас хэтрэхгүй байх ёстой." };
       }
-      const { url } = await storage.uploadFile(file, "announcements");
+      const { url } = await privateStorage.uploadFile(file, `announcements/${orgId}`);
       attachmentUrl = url;
     }
 

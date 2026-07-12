@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { employeeProfiles } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
-import { storage } from "@/lib/storage";
+import { privateStorage } from "@/lib/storage";
 import type { ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 
@@ -29,7 +29,7 @@ export async function uploadHrFile(
 
     const orgId = superAdmin ? null : await getSessionOrgId();
     const storageFolder = superAdmin ? folder : `${orgId}/${folder}`;
-    const { url } = await storage.uploadFile(file, storageFolder);
+    const { url } = await privateStorage.uploadFile(file, storageFolder);
     if (!superAdmin && orgId) {
       void writeAuditLog({
         organizationId: orgId,
@@ -75,7 +75,7 @@ export async function uploadEmployeePhoto(
     if (file.size > MAX_BYTES) return { ok: false, error: "Зургийн хэмжээ 5MB-аас хэтрэхгүй байх ёстой" };
     if (!IMG_TYPES.includes(file.type)) return { ok: false, error: "Зөвхөн зураг файл (JPG/PNG/WebP) зөвшөөрнө" };
 
-    const { url } = await storage.uploadFile(file, `${profile.organizationId}/employee-photos`);
+    const { url } = await privateStorage.uploadFile(file, `${profile.organizationId}/employee-photos`);
 
     await db
       .update(employeeProfiles)
@@ -125,7 +125,7 @@ export async function deleteHrFile(url: string): Promise<ActionResult> {
       auditOrgId = orgId;
     }
 
-    await storage.deleteFile(key);
+    await privateStorage.deleteFile(key);
     if (auditOrgId) {
       void writeAuditLog({
         organizationId: auditOrgId,

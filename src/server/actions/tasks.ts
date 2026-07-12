@@ -24,7 +24,7 @@ import {
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { activeProfileFilter } from "@/lib/leave-guard";
-import { storage } from "@/lib/storage";
+import { privateStorage } from "@/lib/storage";
 import {
   createTasksSchema,
   submitTaskSchema,
@@ -470,6 +470,7 @@ export async function uploadTaskFile(
 ): Promise<ActionResult<{ url: string }>> {
   try {
     await requirePermission("tasks:assign");
+    const orgId = await getSessionOrgId();
 
     const file = formData.get("file") as File | null;
     if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна" };
@@ -478,7 +479,7 @@ export async function uploadTaskFile(
       return { ok: false, error: "PDF, зураг (JPG/PNG/WebP), Word болон Excel файл зөвшөөрнө" };
     }
 
-    const { url } = await storage.uploadFile(file, "tasks");
+    const { url } = await privateStorage.uploadFile(file, `tasks/${orgId}`);
     return { ok: true, data: { url } };
   } catch {
     return { ok: false, error: "Файл хуулахад алдаа гарлаа" };
@@ -616,6 +617,7 @@ export async function uploadSubmissionFile(
 ): Promise<ActionResult<{ url: string }>> {
   try {
     await requireSession();
+    const orgId = await getSessionOrgId();
 
     const file = formData.get("file") as File | null;
     if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна" };
@@ -624,7 +626,7 @@ export async function uploadSubmissionFile(
       return { ok: false, error: "PDF, зураг (JPG/PNG/WebP), Word болон Excel файл зөвшөөрнө" };
     }
 
-    const { url } = await storage.uploadFile(file, "tasks");
+    const { url } = await privateStorage.uploadFile(file, `tasks/${orgId}`);
     return { ok: true, data: { url } };
   } catch {
     return { ok: false, error: "Файл хуулахад алдаа гарлаа" };

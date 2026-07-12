@@ -1,7 +1,7 @@
 "use server";
 
 import { requireSession, getMyPermissions, getSessionOrgId } from "@/lib/rbac";
-import { storage } from "@/lib/storage";
+import { privateStorage } from "@/lib/storage";
 import type { ActionResult } from "./types";
 
 const MAX_BYTES   = 5 * 1024 * 1024; // 5 MB
@@ -23,7 +23,7 @@ export async function uploadBriefingImage(
     if (!file || file.size === 0)       return { ok: false, error: "Зураг сонгоогүй байна." };
     if (file.size > MAX_BYTES)          return { ok: false, error: "Зургийн хэмжээ 5MB-аас хэтрэхгүй байх ёстой." };
     if (!ALLOWED.includes(file.type))   return { ok: false, error: "JPG, PNG, WebP эсвэл GIF зургийн файл зөвшөөрнө." };
-    const { url } = await storage.uploadFile(file, `briefings/${orgId}`);
+    const { url } = await privateStorage.uploadFile(file, `briefings/${orgId}`);
     return { ok: true, data: { url } };
   } catch {
     return { ok: false, error: "Зураг хуулахад алдаа гарлаа." };

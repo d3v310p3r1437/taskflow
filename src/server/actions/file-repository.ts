@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { folders, repositoryFiles, folderShares, orgUnits, userOrgUnits, users, positions } from "@/db/schema";
 import { requirePermission, requireSession, getMyPermissions, getSessionOrgId, AuthError } from "@/lib/rbac";
-import { storage } from "@/lib/storage";
+import { privateStorage } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
@@ -718,13 +718,13 @@ export async function uploadRepositoryFile(formData: FormData): Promise<ActionRe
       )
       .limit(1);
 
-    const { url } = await storage.uploadFile(file, `repository/${orgId}`);
+    const { url } = await privateStorage.uploadFile(file, `repository/${orgId}`);
     let resultId: string;
 
     if (existing) {
       const oldKey = existing.fileUrl.replace("/uploads/", "");
       if (oldKey.startsWith(`repository/${orgId}/`)) {
-        void storage.deleteFile(oldKey);
+        void privateStorage.deleteFile(oldKey);
       }
 
       await db
@@ -871,7 +871,7 @@ export async function deleteRepositoryFile(id: string): Promise<ActionResult> {
       .delete(repositoryFiles)
       .where(and(eq(repositoryFiles.id, id), eq(repositoryFiles.organizationId, orgId)));
 
-    void storage.deleteFile(file.fileUrl.replace("/uploads/", ""));
+    void privateStorage.deleteFile(file.fileUrl.replace("/uploads/", ""));
 
     void writeAuditLog({
       organizationId: orgId,
@@ -954,7 +954,7 @@ export async function deleteFolderCascade(id: string): Promise<ActionResult> {
     for (const url of fileUrls) {
       const key = url.replace("/uploads/", "");
       if (key.startsWith(expectedPrefix)) {
-        void storage.deleteFile(key);
+        void privateStorage.deleteFile(key);
       }
     }
 

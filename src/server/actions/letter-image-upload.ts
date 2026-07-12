@@ -1,7 +1,7 @@
 "use server";
 
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
-import { storage } from "@/lib/storage";
+import { privateStorage } from "@/lib/storage";
 import type { ActionResult } from "./types";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -41,7 +41,7 @@ export async function uploadLetterImage(
     }
     const valid = await checkMagicBytes(file, file.type as AllowedMime);
     if (!valid) return { ok: false, error: "Файлын агуулга зургийн формат биш байна." };
-    const { url } = await storage.uploadFile(file, `letters/${orgId}`);
+    const { url } = await privateStorage.uploadFile(file, `letters/${orgId}`);
     return { ok: true, data: { url } };
   } catch {
     return { ok: false, error: "Зураг хуулахад алдаа гарлаа." };

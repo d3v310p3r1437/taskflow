@@ -1,7 +1,7 @@
 "use server";
 
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
-import { storage } from "@/lib/storage";
+import { privateStorage } from "@/lib/storage";
 import type { ActionResult } from "./types";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -84,7 +84,7 @@ export async function uploadChatFile(
     if (!magicOk) return { ok: false, error: "Файлын агуулга зарласан төрөлтэй таарахгүй байна." };
 
     const safeFileName = sanitizeFileName(file.name);
-    const { url } = await storage.uploadFile(file, `chat/${orgId}`);
+    const { url } = await privateStorage.uploadFile(file, `chat/${orgId}`);
 
     return { ok: true, data: { fileUrl: url, fileName: safeFileName, fileType: file.type, fileSize: file.size } };
   } catch {
@@ -112,7 +112,7 @@ export async function deleteChatFile(url: string): Promise<ActionResult> {
     if (!UUID_RE.test(fileOrgId)) return { ok: false, error: "Хандах эрхгүй." };
     if (fileOrgId !== orgId) return { ok: false, error: "Хандах эрхгүй." };
 
-    await storage.deleteFile(key);
+    await privateStorage.deleteFile(key);
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Файл устгахад алдаа гарлаа." };

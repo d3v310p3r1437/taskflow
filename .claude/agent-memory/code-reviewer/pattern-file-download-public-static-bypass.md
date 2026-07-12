@@ -1,17 +1,21 @@
 ---
 name: pattern-file-download-public-static-bypass
-description: file-repo stores under public/uploads/repository/{orgId}/ so Next serves files statically WITHOUT auth; the guarded /api/files/[id]/download route is bypassable by using fileUrl directly (img src, PDF anchor, or guessed URL)
+description: PARTIALLY RESOLVED — private/uploads/ + auth-gated /uploads/[...path] serve route added; but 3 legacy upload actions (announcements.ts:152, my-profile.ts:234, users/orgs avatars+logos) still write to public/uploads/ so those files remain world-readable-by-URL
 metadata:
   type: project
 ---
 
-File repository (src/lib/storage/local.ts → public/uploads/repository/{orgId}/{uuid}.ext, baseUrl "/uploads"). Next.js serves everything under `public/` as static assets with NO session/org/canViewFolder check.
+File repository CRITICAL (public/ static bypass) is now mostly fixed via a 2-layer change:
+- `privateStorage` (src/lib/storage/index.ts) writes to `{cwd}/private/uploads/`, returns same `/uploads/...` URL.
+- `src/app/uploads/[...path]/route.ts` (NEW) auth-gates serving: traversal guard → session → org-from-DB → org-isolation (fileOrgId===sessionOrgId, super-admin bypass) → HR-subfolder (`hr-docs`,`employee-photos`) needs `hr:read` → serve from private/uploads/. Repository files rejected (403), forced through `/api/files/{id}/download`.
+- `proxy.ts` PUBLIC_PATHS adds `/uploads/avatars/` + `/uploads/logos/` (login-page logos need no auth).
+- Repo download route reads from private/uploads now.
 
-The download route `src/app/api/files/[fileId]/download/route.ts` does the full guard chain (session → org match → files:manage OR canViewFolder → path-prefix), but it is **bypassable**:
-- `file-preview-dialog.tsx` uses `<img src={file.fileUrl}>` and PDF `<a href={file.fileUrl}>` — hits `/uploads/...` static path, zero auth.
-- `getFolderContents` and `searchFiles` return `fileUrl` to the client, so any authenticated user (even one who fails canViewFolder) receives the raw static URL for files they cannot see.
-- URLs are random UUIDs so not trivially guessable, but they leak via the two paths above and via revalidation/caches; security must not rely on URL secrecy.
+**STILL PUBLIC (not switched to privateStorage — grep `from "@/lib/storage"` shows `storage` import):**
+- `announcements.ts:152` — legacy create path uses `storage.uploadFile(file,"announcements")` (no orgId). The NEW `announcement-file-upload.ts` is correct (privateStorage + orgId). Two code paths diverge; legacy one leaks + writes no-orgId path.
+- `my-profile.ts:234` — employee self-photo uses `storage` + `{orgId}/employee-photos` → lands in PUBLIC dir. `hr-file-upload.ts:78` (uploadEmployeePhoto) correctly uses privateStorage for same folder. Two writers, one public one private.
+- `users.ts` / `organizations.ts` avatars+logos still `storage` (public) — intentional (proxy whitelists them).
 
-**Why kept:** the entire per-folder fail-closed access model + download-route guard is defeated by the storage location. This is the load-bearing finding for file-repo security. Same class as [[pattern-storage-ext-from-client-name]] (storage layer undermines action-layer guarantees).
+**Serve-route employee-photos over-gate:** photoUrl is written as users.image/avatarUrl and rendered as the avatar in header/chat/users-table for EVERYONE. Route requires `hr:read` on `employee-photos/`, so once photos move to private, non-HR users get 403 on every avatar. Functional break. Avatars belong on the public/whitelisted path (like `avatars/`), not an hr-gated one — OR the route must not gate employee-photos.
 
-**How to apply:** Real fix = move repository files OUT of public/ (e.g. a non-served dir) and force ALL access through the guarded route; stop returning fileUrl to the client, return only the fileId and build `/api/files/{id}/download` (+ an inline `?disposition=inline` variant for preview). Until then, treat any file-repo access-control review as moot — the data is world-readable to any logged-in user with the URL. NOTE: same public/ exposure likely affects hr-docs, briefings, avatars, logos, tasks dirs — but those may be intentionally less sensitive.
+**How to apply:** finish the migration — switch announcements.ts:152 and my-profile.ts:234 to privateStorage; decide avatar/employee-photo policy (public vs hr-gated) since it's currently contradictory. Old no-orgId files (announcements/tasks pre-fix) fall into serve-route "allow any authenticated session" branch — cross-tenant read of legacy files by any logged-in user. Same class as [[pattern-storage-ext-from-client-name]].
