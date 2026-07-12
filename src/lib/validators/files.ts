@@ -29,8 +29,20 @@ export const setFolderSharesSchema = z.object({
   targets: z.array(folderShareTargetSchema),
 });
 
+export const moveFolderSchema = z.object({
+  folderId: z.string().uuid(m.uuid),
+  newParentId: z.string().uuid(m.uuid).nullable(),
+});
+
+export const moveFileSchema = z.object({
+  fileId: z.string().uuid(m.uuid),
+  newFolderId: z.string().uuid(m.uuid),
+});
+
 export type CreateFolderInput = z.output<typeof createFolderSchema>;
 export type RenameFolderInput = z.output<typeof renameFolderSchema>;
 export type RenameFileInput = z.output<typeof renameFileSchema>;
 export type FolderShareTarget = z.output<typeof folderShareTargetSchema>;
 export type SetFolderSharesInput = z.output<typeof setFolderSharesSchema>;
+export type MoveFolderInput = z.output<typeof moveFolderSchema>;
+export type MoveFileInput = z.output<typeof moveFileSchema>;

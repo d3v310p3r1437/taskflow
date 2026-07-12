@@ -12,9 +12,11 @@ import {
   renameFolderSchema,
   renameFileSchema,
   setFolderSharesSchema,
+  moveFolderSchema,
+  moveFileSchema,
   type FolderShareTarget,
 } from "@/lib/validators/files";
-import { and, eq, isNull, isNotNull, count, sql } from "drizzle-orm";
+import { and, eq, isNull, isNotNull, count, sql, ilike, or, inArray } from "drizzle-orm";
 
 const MAX_DEPTH = 3;
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -39,7 +41,6 @@ export type FolderItem = {
 export type FileItem = {
   id: string;
   name: string;
-  fileUrl: string;
   fileType: string | null;
   fileSize: number | null;
   createdAt: Date;
@@ -65,6 +66,28 @@ export type FolderFormData = {
   units: { id: string; name: string }[];
   positions: { id: string; name: string }[];
   users: { id: string; label: string }[];
+};
+
+export type SearchResult = {
+  type: "folder" | "file";
+  id: string;
+  name: string;
+  parentFolderId: string | null;
+  locationLabel: string;
+  createdAt: Date;
+  fileType?: string | null;
+  fileSize?: number | null;
+};
+
+export type FolderTreeNode = {
+  id: string;
+  name: string;
+  parentId: string | null;
+};
+
+export type FolderContentsCount = {
+  fileCount: number;
+  folderCount: number;
 };
 
 // ── Internal: view-permission context ────────────────────────────
@@ -259,7 +282,6 @@ export async function getFolderContents(folderId?: string): Promise<ActionResult
           .select({
             id: repositoryFiles.id,
             name: repositoryFiles.name,
-            fileUrl: repositoryFiles.fileUrl,
             fileType: repositoryFiles.fileType,
             fileSize: repositoryFiles.fileSize,
             createdAt: repositoryFiles.createdAt,
@@ -540,6 +562,23 @@ export async function setFolderShares(raw: unknown): Promise<ActionResult> {
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
 
+    // Validate that each targetId belongs to this org
+    for (const target of targets) {
+      if (target.targetType === "user") {
+        const [row] = await db.select({ id: users.id }).from(users)
+          .where(and(eq(users.id, target.targetId), eq(users.organizationId, orgId))).limit(1);
+        if (!row) return { ok: false, error: "Хандалтын хүлээн авагч энэ байгууллагад харьяалагдахгүй байна." };
+      } else if (target.targetType === "unit") {
+        const [row] = await db.select({ id: orgUnits.id }).from(orgUnits)
+          .where(and(eq(orgUnits.id, target.targetId), eq(orgUnits.organizationId, orgId))).limit(1);
+        if (!row) return { ok: false, error: "Хандалтын нэгж энэ байгууллагад харьяалагдахгүй байна." };
+      } else if (target.targetType === "position") {
+        const [row] = await db.select({ id: positions.id }).from(positions)
+          .where(and(eq(positions.id, target.targetId), eq(positions.organizationId, orgId))).limit(1);
+        if (!row) return { ok: false, error: "Хандалтын албан тушаал энэ байгууллагад харьяалагдахгүй байна." };
+      }
+    }
+
     await db.transaction(async (tx) => {
       await tx
         .delete(folderShares)
@@ -715,6 +754,44 @@ export async function renameFile(raw: unknown): Promise<ActionResult> {
   }
 }
 
+// ── Internal: recursive folder contents collector ──────────────────
+
+async function collectFolderContentsRecursively(
+  rootId: string,
+  orgId: string
+): Promise<{ folderIds: string[]; fileUrls: string[]; fileCount: number }> {
+  const [allFolders, allFiles] = await Promise.all([
+    db.select({ id: folders.id, parentId: folders.parentId }).from(folders).where(eq(folders.organizationId, orgId)),
+    db.select({ folderId: repositoryFiles.folderId, fileUrl: repositoryFiles.fileUrl }).from(repositoryFiles).where(eq(repositoryFiles.organizationId, orgId)),
+  ]);
+
+  const childMap = new Map<string, string[]>();
+  for (const f of allFolders) {
+    if (f.parentId) {
+      if (!childMap.has(f.parentId)) childMap.set(f.parentId, []);
+      childMap.get(f.parentId)!.push(f.id);
+    }
+  }
+
+  const filesByFolder = new Map<string, string[]>();
+  for (const f of allFiles) {
+    if (!filesByFolder.has(f.folderId)) filesByFolder.set(f.folderId, []);
+    filesByFolder.get(f.folderId)!.push(f.fileUrl);
+  }
+
+  const folderIds: string[] = [];
+  const fileUrls: string[] = [];
+  const queue = [rootId];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    folderIds.push(id);
+    for (const child of childMap.get(id) ?? []) queue.push(child);
+    for (const url of filesByFolder.get(id) ?? []) fileUrls.push(url);
+  }
+
+  return { folderIds, fileUrls, fileCount: fileUrls.length };
+}
+
 export async function deleteRepositoryFile(id: string): Promise<ActionResult> {
   try {
     const session = await requirePermission("files:manage");
@@ -753,5 +830,386 @@ export async function deleteRepositoryFile(id: string): Promise<ActionResult> {
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Файл устгахад алдаа гарлаа." };
+  }
+}
+
+// ── New Phase 3 actions ────────────────────────────────────────────
+
+/** Returns file + folder count inside folderId (recursively), for cascade-delete confirm. */
+export async function countFolderContentsRecursive(
+  id: string
+): Promise<ActionResult<FolderContentsCount>> {
+  try {
+    await requirePermission("files:manage");
+    const orgId = await getSessionOrgId();
+
+    const [folder] = await db
+      .select({ id: folders.id })
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
+      .limit(1);
+    if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
+
+    const { folderIds, fileCount } = await collectFolderContentsRecursively(id, orgId);
+    return {
+      ok: true,
+      data: {
+        // folderIds includes the root; folderCount = descendants only
+        folderCount: folderIds.length - 1,
+        fileCount,
+      },
+    };
+  } catch {
+    return { ok: false, error: "Тоо гаргахад алдаа гарлаа." };
+  }
+}
+
+/** Cascade-deletes folderId + all descendants + all their files from DB and storage. */
+export async function deleteFolderCascade(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("files:manage");
+    const orgId = await getSessionOrgId();
+
+    const [folder] = await db
+      .select({ id: folders.id, name: folders.name })
+      .from(folders)
+      .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
+      .limit(1);
+    if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
+
+    const { folderIds, fileUrls, fileCount } = await collectFolderContentsRecursively(id, orgId);
+
+    await db.transaction(async (tx) => {
+      // Delete all files in the subtree (collect URLs was done above)
+      if (folderIds.length > 0) {
+        await tx
+          .delete(repositoryFiles)
+          .where(and(inArray(repositoryFiles.folderId, folderIds), eq(repositoryFiles.organizationId, orgId)));
+        await tx
+          .delete(folders)
+          .where(and(inArray(folders.id, folderIds), eq(folders.organizationId, orgId)));
+      }
+    });
+
+    // Fire-and-forget: clean up storage
+    const expectedPrefix = `repository/${orgId}/`;
+    for (const url of fileUrls) {
+      const key = url.replace("/uploads/", "");
+      if (key.startsWith(expectedPrefix)) {
+        void storage.deleteFile(key);
+      }
+    }
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "folder.cascade_deleted",
+      targetType: "folder",
+      targetId: id,
+      targetLabel: folder.name,
+      summary: `"${folder.name}" хавтас + ${folderIds.length - 1} дэд хавтас + ${fileCount} файл устлаа.`,
+    });
+
+    revalidatePath("/files");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Хавтас устгахад алдаа гарлаа." };
+  }
+}
+
+/** Returns all folders in the org (flat list) for the move dialog. files:manage required. */
+export async function getFolderTree(): Promise<ActionResult<FolderTreeNode[]>> {
+  try {
+    await requirePermission("files:manage");
+    const orgId = await getSessionOrgId();
+
+    const rows = await db
+      .select({ id: folders.id, name: folders.name, parentId: folders.parentId })
+      .from(folders)
+      .where(eq(folders.organizationId, orgId))
+      .orderBy(folders.name);
+
+    return { ok: true, data: rows.map((r) => ({ ...r, parentId: r.parentId ?? null })) };
+  } catch {
+    return { ok: false, error: "Хавтасны мод ачаалахад алдаа гарлаа." };
+  }
+}
+
+/** Moves a folder to a new parent (or root). Checks cycle and 3-level depth limit. */
+export async function moveFolder(raw: unknown): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("files:manage");
+    const orgId = await getSessionOrgId();
+
+    const parsed = moveFolderSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const { folderId, newParentId } = parsed.data;
+
+    if (folderId === newParentId) {
+      return { ok: false, error: "Хавтасыг өөр рүүгээ зөөх боломжгүй." };
+    }
+
+    const [folder] = await db
+      .select({ id: folders.id, name: folders.name, parentId: folders.parentId })
+      .from(folders)
+      .where(and(eq(folders.id, folderId), eq(folders.organizationId, orgId)))
+      .limit(1);
+    if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
+
+    if (newParentId === folder.parentId) {
+      return { ok: false, error: "Хавтас аль хэдийн энэ байршилд байна." };
+    }
+
+    // Load all folders for in-memory cycle + depth checks
+    const allFolders = await db
+      .select({ id: folders.id, parentId: folders.parentId })
+      .from(folders)
+      .where(eq(folders.organizationId, orgId));
+
+    const childMap = new Map<string, string[]>();
+    const parentMap = new Map<string, string | null>();
+    for (const f of allFolders) {
+      parentMap.set(f.id, f.parentId ?? null);
+      if (f.parentId) {
+        if (!childMap.has(f.parentId)) childMap.set(f.parentId, []);
+        childMap.get(f.parentId)!.push(f.id);
+      }
+    }
+
+    // Cycle guard: newParentId must not be folderId or any of its descendants
+    if (newParentId) {
+      const subtree = new Set<string>();
+      const q = [folderId];
+      while (q.length > 0) {
+        const id = q.shift()!;
+        subtree.add(id);
+        for (const child of childMap.get(id) ?? []) q.push(child);
+      }
+      if (subtree.has(newParentId)) {
+        return { ok: false, error: "Хавтасыг өөрийн дэд хавтас руу зөөх боломжгүй." };
+      }
+    }
+
+    // Depth check: max depth of folderId's subtree
+    function maxSubtreeDepth(id: string): number {
+      let max = 0;
+      function dfs(cur: string, d: number) {
+        if (d > max) max = d;
+        for (const child of childMap.get(cur) ?? []) dfs(child, d + 1);
+      }
+      dfs(id, 0);
+      return max;
+    }
+
+    function depthFromRoot(id: string | null): number {
+      let depth = 0;
+      let cur: string | null = id;
+      const visited = new Set<string>();
+      while (cur) {
+        if (visited.has(cur)) break;
+        visited.add(cur);
+        depth++;
+        cur = parentMap.get(cur) ?? null;
+      }
+      return depth;
+    }
+
+    const newDepthOfFolder = newParentId ? depthFromRoot(newParentId) + 1 : 1;
+    const maxFinalDepth = newDepthOfFolder + maxSubtreeDepth(folderId);
+
+    if (maxFinalDepth > MAX_DEPTH) {
+      return {
+        ok: false,
+        error: `Зөөсний дараа хавтасын гүн ${MAX_DEPTH} түвшнээс хэтэрнэ. Өөр байршил сонгоно уу.`,
+      };
+    }
+
+    if (newParentId) {
+      const [targetFolder] = await db
+        .select({ id: folders.id })
+        .from(folders)
+        .where(and(eq(folders.id, newParentId), eq(folders.organizationId, orgId)))
+        .limit(1);
+      if (!targetFolder) return { ok: false, error: "Зорилтот хавтас олдсонгүй." };
+    }
+
+    await db
+      .update(folders)
+      .set({ parentId: newParentId, updatedAt: new Date() })
+      .where(and(eq(folders.id, folderId), eq(folders.organizationId, orgId)));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "folder.moved",
+      targetType: "folder",
+      targetId: folderId,
+      targetLabel: folder.name,
+      summary: `"${folder.name}" хавтас зөөгдлөө.`,
+    });
+
+    revalidatePath("/files");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Хавтас зөөхөд алдаа гарлаа." };
+  }
+}
+
+/** Moves a file to a different folder. */
+export async function moveFile(raw: unknown): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("files:manage");
+    const orgId = await getSessionOrgId();
+
+    const parsed = moveFileSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const { fileId, newFolderId } = parsed.data;
+
+    const [file] = await db
+      .select({ id: repositoryFiles.id, name: repositoryFiles.name, folderId: repositoryFiles.folderId })
+      .from(repositoryFiles)
+      .where(and(eq(repositoryFiles.id, fileId), eq(repositoryFiles.organizationId, orgId)))
+      .limit(1);
+    if (!file) return { ok: false, error: "Файл олдсонгүй." };
+
+    if (file.folderId === newFolderId) {
+      return { ok: false, error: "Файл аль хэдийн энэ хавтаст байна." };
+    }
+
+    const [targetFolder] = await db
+      .select({ id: folders.id })
+      .from(folders)
+      .where(and(eq(folders.id, newFolderId), eq(folders.organizationId, orgId)))
+      .limit(1);
+    if (!targetFolder) return { ok: false, error: "Зорилтот хавтас олдсонгүй." };
+
+    await db
+      .update(repositoryFiles)
+      .set({ folderId: newFolderId, updatedAt: new Date() })
+      .where(and(eq(repositoryFiles.id, fileId), eq(repositoryFiles.organizationId, orgId)));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "file.moved",
+      targetType: "repository_file",
+      targetId: fileId,
+      targetLabel: file.name,
+      summary: `"${file.name}" файл зөөгдлөө.`,
+    });
+
+    revalidatePath("/files");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Файл зөөхөд алдаа гарлаа." };
+  }
+}
+
+/** Searches files and folders by name within the current org (permission-filtered for non-managers). */
+export async function searchFiles(query: string): Promise<ActionResult<SearchResult[]>> {
+  try {
+    const session = await requireSession();
+    const orgId = await getSessionOrgId();
+
+    const q = query.trim();
+    if (!q || q.length < 1) return { ok: true, data: [] };
+
+    const perms = await getMyPermissions();
+    const canManage = perms.includes("*") || perms.includes("files:manage");
+
+    const likePattern = `%${q}%`;
+
+    const [matchedFolders, matchedFiles, allFolders] = await Promise.all([
+      db.select({ id: folders.id, name: folders.name, parentId: folders.parentId, createdAt: folders.createdAt })
+        .from(folders)
+        .where(and(eq(folders.organizationId, orgId), ilike(folders.name, likePattern))),
+      db.select({
+          id: repositoryFiles.id,
+          name: repositoryFiles.name,
+          folderId: repositoryFiles.folderId,
+          fileType: repositoryFiles.fileType,
+          fileSize: repositoryFiles.fileSize,
+          createdAt: repositoryFiles.createdAt,
+        })
+        .from(repositoryFiles)
+        .where(and(eq(repositoryFiles.organizationId, orgId), ilike(repositoryFiles.name, likePattern))),
+      db.select({ id: folders.id, name: folders.name, parentId: folders.parentId })
+        .from(folders)
+        .where(eq(folders.organizationId, orgId)),
+    ]);
+
+    // Build parent map + name map for breadcrumb construction
+    const folderNameMap = new Map<string, string>();
+    const folderParentMap = new Map<string, string | null>();
+    for (const f of allFolders) {
+      folderNameMap.set(f.id, f.name);
+      folderParentMap.set(f.id, f.parentId ?? null);
+    }
+
+    function buildLocationLabel(folderId: string | null): string {
+      if (!folderId) return "Нүүр";
+      const parts: string[] = [];
+      let cur: string | null = folderId;
+      const visited = new Set<string>();
+      while (cur) {
+        if (visited.has(cur)) break;
+        visited.add(cur);
+        parts.unshift(folderNameMap.get(cur) ?? "");
+        cur = folderParentMap.get(cur) ?? null;
+      }
+      return parts.length > 0 ? parts.join(" / ") : "Нүүр";
+    }
+
+    let viewCtx: ViewContext | null = null;
+    if (!canManage) {
+      viewCtx = await buildViewContext(session.user.id, orgId);
+    }
+
+    const results: SearchResult[] = [];
+
+    for (const f of matchedFolders) {
+      if (viewCtx && !canViewFolder(f.id, viewCtx)) continue;
+      results.push({
+        type: "folder",
+        id: f.id,
+        name: f.name,
+        parentFolderId: f.parentId ?? null,
+        locationLabel: buildLocationLabel(f.parentId ?? null),
+        createdAt: f.createdAt,
+      });
+    }
+
+    for (const f of matchedFiles) {
+      if (viewCtx && !canViewFolder(f.folderId, viewCtx)) continue;
+      results.push({
+        type: "file",
+        id: f.id,
+        name: f.name,
+        parentFolderId: f.folderId,
+        locationLabel: buildLocationLabel(f.folderId),
+        createdAt: f.createdAt,
+        fileType: f.fileType,
+        fileSize: f.fileSize,
+      });
+    }
+
+    // Sort: folders first, then files; alphabetically within each group
+    results.sort((a, b) => {
+      if (a.type !== b.type) return a.type === "folder" ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    return { ok: true, data: results };
+  } catch {
+    return { ok: false, error: "Хайлт хийхэд алдаа гарлаа." };
   }
 }

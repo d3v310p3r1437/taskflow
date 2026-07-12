@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Folder,
@@ -15,6 +15,12 @@ import {
   FolderOpen,
   Users,
   Lock,
+  Search,
+  Eye,
+  MoveRight,
+  Loader2,
+  X,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -24,9 +30,22 @@ import { CreateFolderDialog } from "./create-folder-dialog";
 import { UploadFileDialog } from "./upload-file-dialog";
 import { RenameDialog } from "./rename-dialog";
 import { FolderSharesDialog } from "./folder-shares-dialog";
-import { deleteFolder, deleteRepositoryFile } from "@/server/actions/file-repository";
+import { FilePreviewDialog } from "./file-preview-dialog";
+import { MoveDialog } from "./move-dialog";
+import {
+  deleteFolder,
+  deleteRepositoryFile,
+  deleteFolderCascade,
+  countFolderContentsRecursive,
+  searchFiles,
+} from "@/server/actions/file-repository";
 import { formatDate } from "@/lib/utils/format";
-import type { FolderItem, FileItem, BreadcrumbItem } from "@/server/actions/file-repository";
+import type {
+  FolderItem,
+  FileItem,
+  BreadcrumbItem,
+  SearchResult,
+} from "@/server/actions/file-repository";
 
 interface FilesExplorerProps {
   currentFolderId?: string;
@@ -37,8 +56,22 @@ interface FilesExplorerProps {
 }
 
 type RenameTarget = { type: "folder" | "file"; id: string; name: string } | null;
-type DeleteTarget = { type: "folder" | "file"; id: string; name: string } | null;
+type DeleteTarget = {
+  type: "folder" | "file";
+  id: string;
+  name: string;
+  cascade?: boolean;
+  cascadeFileCount?: number;
+  cascadeFolderCount?: number;
+} | null;
 type ShareTarget = { id: string; name: string } | null;
+type PreviewTarget = { id: string; name: string; fileType: string | null } | null;
+type MoveTarget = {
+  type: "folder" | "file";
+  id: string;
+  name: string;
+  currentParentId: string | null;
+} | null;
 
 export function FilesExplorer({
   currentFolderId,
@@ -54,15 +87,85 @@ export function FilesExplorer({
   const [renameTarget, setRenameTarget] = useState<RenameTarget>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
   const [shareTarget, setShareTarget] = useState<ShareTarget>(null);
+  const [previewTarget, setPreviewTarget] = useState<PreviewTarget>(null);
+  const [moveTarget, setMoveTarget] = useState<MoveTarget>(null);
+
+  // Search state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResult[] | null>(null);
+  const [searchPending, startSearchTransition] = useTransition();
+  const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Cascade delete loading state
+  const [cascadeLoading, setCascadeLoading] = useState(false);
+
+  function handleSearchChange(value: string) {
+    setSearchQuery(value);
+    if (searchTimeout.current) clearTimeout(searchTimeout.current);
+    if (!value.trim()) {
+      setSearchResults(null);
+      return;
+    }
+    searchTimeout.current = setTimeout(() => {
+      startSearchTransition(async () => {
+        const res = await searchFiles(value.trim());
+        if (res.ok) setSearchResults(res.data);
+        else toast.error(res.error);
+      });
+    }, 300);
+  }
+
+  function clearSearch() {
+    setSearchQuery("");
+    setSearchResults(null);
+  }
+
+  async function handleFolderDeleteClick(folder: FolderItem) {
+    setCascadeLoading(true);
+    const countRes = await countFolderContentsRecursive(folder.id);
+    setCascadeLoading(false);
+
+    if (!countRes.ok) {
+      toast.error(countRes.error);
+      return;
+    }
+
+    const { fileCount, folderCount } = countRes.data;
+    if (fileCount === 0 && folderCount === 0) {
+      // Empty folder — simple delete
+      setDeleteTarget({ type: "folder", id: folder.id, name: folder.name, cascade: false });
+    } else {
+      // Non-empty — cascade confirm
+      setDeleteTarget({
+        type: "folder",
+        id: folder.id,
+        name: folder.name,
+        cascade: true,
+        cascadeFileCount: fileCount,
+        cascadeFolderCount: folderCount,
+      });
+    }
+  }
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    const action = deleteTarget.type === "folder" ? deleteFolder : deleteRepositoryFile;
-    const result = await action(deleteTarget.id);
-    if (result.ok) {
-      toast.success(deleteTarget.type === "folder" ? "Хавтас устлаа." : "Файл устлаа.");
+
+    if (deleteTarget.type === "file") {
+      const result = await deleteRepositoryFile(deleteTarget.id);
+      if (result.ok) toast.success("Файл устлаа.");
+      else toast.error(result.error);
+      return;
+    }
+
+    // Folder
+    if (deleteTarget.cascade) {
+      const result = await deleteFolderCascade(deleteTarget.id);
+      if (result.ok) toast.success("Хавтас болон доторх бүх агуулга устлаа.");
+      else toast.error(result.error);
     } else {
-      toast.error(result.error);
+      const result = await deleteFolder(deleteTarget.id);
+      if (result.ok) toast.success("Хавтас устлаа.");
+      else toast.error(result.error);
     }
   }
 
@@ -74,6 +177,7 @@ export function FilesExplorer({
   }
 
   const isEmpty = folders.length === 0 && files.length === 0;
+  const isSearching = searchQuery.trim().length > 0;
 
   return (
     <div className="space-y-4">
@@ -97,158 +201,195 @@ export function FilesExplorer({
         ))}
       </nav>
 
-      {/* Action buttons */}
-      {canManage && (
-        <div className="flex items-center gap-2">
+      {/* Search bar */}
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => handleSearchChange(e.target.value)}
+          placeholder="Файл, хавтас хайх..."
+          className="w-full rounded-lg border border-border bg-background pl-9 pr-8 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors"
+        />
+        {isSearching && (
           <button
-            onClick={() => setCreateFolderOpen(true)}
-            className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+            onClick={clearSearch}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors"
           >
-            <FolderPlus className="h-4 w-4" />
-            Хавтас үүсгэх
+            <X className="h-4 w-4" />
           </button>
-          {currentFolderId && (
-            <button
-              onClick={() => setUploadOpen(true)}
-              className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              <Upload className="h-4 w-4" />
-              Файл хуулах
-            </button>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
-      {isEmpty ? (
-        <EmptyState
-          icon={FolderOpen}
-          title="Хавтас хоосон байна"
-          description={
-            canManage
-              ? currentFolderId
-                ? "Хавтас үүсгэх эсвэл файл хуулахын тулд дээрх товчийг дарна уу."
-                : "Эхний хавтасаа үүсгэнэ үү."
-              : "Энэ хавтаст одоогоор файл байхгүй байна."
-          }
-          action={
-            canManage
-              ? { label: "Хавтас үүсгэх", onClick: () => setCreateFolderOpen(true) }
-              : undefined
-          }
+      {/* Search results */}
+      {isSearching ? (
+        <SearchResultsPanel
+          query={searchQuery}
+          results={searchResults}
+          pending={searchPending}
+          canManage={canManage}
+          onFolderOpen={(id) => router.push(`/files/${id}`)}
+          onPreview={(f) => setPreviewTarget(f)}
+          onMove={(item) => setMoveTarget(item)}
+          formatSize={formatSize}
         />
       ) : (
-        <div className="rounded-xl border border-border bg-card overflow-hidden">
-          {/* Folders */}
-          {folders.length > 0 && (
-            <div>
-              {folders.length > 0 && files.length > 0 && (
-                <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground bg-muted/40 border-b border-border">
-                  Хавтас ({folders.length})
-                </div>
+        <>
+          {/* Action buttons */}
+          {canManage && (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setCreateFolderOpen(true)}
+                className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+              >
+                <FolderPlus className="h-4 w-4" />
+                Хавтас үүсгэх
+              </button>
+              {currentFolderId && (
+                <button
+                  onClick={() => setUploadOpen(true)}
+                  className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  <Upload className="h-4 w-4" />
+                  Файл хуулах
+                </button>
               )}
-              <div className="divide-y divide-border">
-                {folders.map((folder) => (
-                  <div
-                    key={folder.id}
-                    className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors"
-                  >
-                    <button
-                      className="flex flex-1 items-center gap-3 min-w-0"
-                      onClick={() => router.push(`/files/${folder.id}`)}
-                    >
-                      <div className="relative shrink-0">
-                        <Folder className="h-5 w-5 text-amber-500" />
-                        {folder.hasShares && (
-                          <Lock className="absolute -bottom-1 -right-1 h-2.5 w-2.5 text-primary bg-card rounded-full" />
+            </div>
+          )}
+
+          {isEmpty ? (
+            <EmptyState
+              icon={FolderOpen}
+              title="Хавтас хоосон байна"
+              description={
+                canManage
+                  ? currentFolderId
+                    ? "Хавтас үүсгэх эсвэл файл хуулахын тулд дээрх товчийг дарна уу."
+                    : "Эхний хавтасаа үүсгэнэ үү."
+                  : "Энэ хавтаст одоогоор файл байхгүй байна."
+              }
+              action={
+                canManage
+                  ? { label: "Хавтас үүсгэх", onClick: () => setCreateFolderOpen(true) }
+                  : undefined
+              }
+            />
+          ) : (
+            <div className="rounded-xl border border-border bg-card overflow-hidden">
+              {/* Folders */}
+              {folders.length > 0 && (
+                <div>
+                  {folders.length > 0 && files.length > 0 && (
+                    <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground bg-muted/40 border-b border-border">
+                      Хавтас ({folders.length})
+                    </div>
+                  )}
+                  <div className="divide-y divide-border">
+                    {folders.map((folder) => (
+                      <div
+                        key={folder.id}
+                        className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors"
+                      >
+                        <button
+                          className="flex flex-1 items-center gap-3 min-w-0"
+                          onClick={() => router.push(`/files/${folder.id}`)}
+                        >
+                          <div className="relative shrink-0">
+                            <Folder className="h-5 w-5 text-amber-500" />
+                            {folder.hasShares && (
+                              <Lock className="absolute -bottom-1 -right-1 h-2.5 w-2.5 text-primary bg-card rounded-full" />
+                            )}
+                          </div>
+                          <span className="flex-1 truncate text-sm font-medium text-foreground text-left">
+                            {folder.name}
+                          </span>
+                          {folder.hasShares && (
+                            <span
+                              className="hidden sm:flex items-center gap-1 text-xs text-primary shrink-0"
+                              title="Тусгай хандалт тохируулагдсан"
+                            >
+                              <Users className="h-3 w-3" />
+                              <span>Targeting</span>
+                            </span>
+                          )}
+                          <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
+                            {formatDate(folder.createdAt)}
+                          </span>
+                        </button>
+
+                        {canManage && (
+                          <div className="flex items-center gap-0.5">
+                            {cascadeLoading ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                            ) : (
+                              <ItemMenu
+                                onRename={() =>
+                                  setRenameTarget({ type: "folder", id: folder.id, name: folder.name })
+                                }
+                                onDelete={() => handleFolderDeleteClick(folder)}
+                                onShare={() => setShareTarget({ id: folder.id, name: folder.name })}
+                                onMove={() =>
+                                  setMoveTarget({
+                                    type: "folder",
+                                    id: folder.id,
+                                    name: folder.name,
+                                    currentParentId: currentFolderId ?? null,
+                                  })
+                                }
+                              />
+                            )}
+                          </div>
                         )}
                       </div>
-                      <span className="flex-1 truncate text-sm font-medium text-foreground text-left">
-                        {folder.name}
-                      </span>
-                      {folder.hasShares && (
-                        <span
-                          className="hidden sm:flex items-center gap-1 text-xs text-primary shrink-0"
-                          title="Тусгай хандалт тохируулагдсан"
-                        >
-                          <Users className="h-3 w-3" />
-                          <span>Targeting</span>
-                        </span>
-                      )}
-                      <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
-                        {formatDate(folder.createdAt)}
-                      </span>
-                    </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-                    {canManage && (
-                      <ItemMenu
+              {/* Files */}
+              {files.length > 0 && (
+                <div>
+                  {folders.length > 0 && files.length > 0 && (
+                    <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground bg-muted/40 border-t border-b border-border">
+                      Файл ({files.length})
+                    </div>
+                  )}
+                  <div className="divide-y divide-border">
+                    {files.map((file) => (
+                      <FileRow
+                        key={file.id}
+                        file={file}
+                        canManage={canManage}
+                        formatSize={formatSize}
+                        onPreview={() =>
+                          setPreviewTarget({
+                            id: file.id,
+                            name: file.name,
+                            fileType: file.fileType,
+                          })
+                        }
                         onRename={() =>
-                          setRenameTarget({ type: "folder", id: folder.id, name: folder.name })
+                          setRenameTarget({ type: "file", id: file.id, name: file.name })
                         }
                         onDelete={() =>
-                          setDeleteTarget({ type: "folder", id: folder.id, name: folder.name })
+                          setDeleteTarget({ type: "file", id: file.id, name: file.name })
                         }
-                        onShare={() => setShareTarget({ id: folder.id, name: folder.name })}
+                        onMove={() =>
+                          setMoveTarget({
+                            type: "file",
+                            id: file.id,
+                            name: file.name,
+                            currentParentId: currentFolderId ?? null,
+                          })
+                        }
                       />
-                    )}
+                    ))}
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Files */}
-          {files.length > 0 && (
-            <div>
-              {folders.length > 0 && files.length > 0 && (
-                <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground bg-muted/40 border-t border-b border-border">
-                  Файл ({files.length})
                 </div>
               )}
-              <div className="divide-y divide-border">
-                {files.map((file) => {
-                  return (
-                    <div
-                      key={file.id}
-                      className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors"
-                    >
-                      <FileText className="h-5 w-5 shrink-0 text-blue-500" />
-                      <span className="flex-1 truncate text-sm text-foreground">{file.name}</span>
-                      <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
-                        {formatSize(file.fileSize)}
-                      </span>
-                      <span className="text-xs text-muted-foreground shrink-0 hidden md:block">
-                        {formatDate(file.createdAt)}
-                      </span>
-
-                      <div className="flex items-center gap-1">
-                        <a
-                          href={file.fileUrl}
-                          download={file.name}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors opacity-0 group-hover:opacity-100"
-                          title="Татах"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                        </a>
-                        {canManage && (
-                          <ItemMenu
-                            onRename={() =>
-                              setRenameTarget({ type: "file", id: file.id, name: file.name })
-                            }
-                            onDelete={() =>
-                              setDeleteTarget({ type: "file", id: file.id, name: file.name })
-                            }
-                          />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           )}
-        </div>
+        </>
       )}
 
       {/* Dialogs */}
@@ -269,9 +410,7 @@ export function FilesExplorer({
       {renameTarget && (
         <RenameDialog
           open={!!renameTarget}
-          onOpenChange={(v) => {
-            if (!v) setRenameTarget(null);
-          }}
+          onOpenChange={(v) => { if (!v) setRenameTarget(null); }}
           type={renameTarget.type}
           id={renameTarget.id}
           currentName={renameTarget.name}
@@ -280,52 +419,128 @@ export function FilesExplorer({
 
       <ConfirmDialog
         open={!!deleteTarget}
-        onOpenChange={(v) => {
-          if (!v) setDeleteTarget(null);
-        }}
-        title={deleteTarget?.type === "folder" ? "Хавтас устгах уу?" : "Файл устгах уу?"}
+        onOpenChange={(v) => { if (!v) setDeleteTarget(null); }}
+        title={
+          deleteTarget?.type === "folder"
+            ? deleteTarget.cascade
+              ? "Хавтасыг бүгдийг устгах уу?"
+              : "Хавтас устгах уу?"
+            : "Файл устгах уу?"
+        }
         description={
           deleteTarget?.type === "folder"
-            ? `"${deleteTarget?.name}" хавтасыг устгах уу? Хавтасыг устгахын тулд эхлээд доторх файл болон дэд хавтасуудыг устгасан байх шаардлагатай.`
+            ? deleteTarget.cascade
+              ? `"${deleteTarget.name}" хавтас доторх ${deleteTarget.cascadeFolderCount} дэд хавтас, ${deleteTarget.cascadeFileCount} файл бүгд устана. Энэ үйлдлийг буцааж болохгүй.`
+              : `"${deleteTarget.name}" хавтасыг устгах уу?`
             : `"${deleteTarget?.name}" файлыг бүрмөсөн устгах уу? Энэ үйлдлийг буцааж болохгүй.`
         }
         onConfirm={handleDelete}
         variant="destructive"
+        confirmLabel={deleteTarget?.cascade ? "Бүгдийг устгах" : "Устгах"}
       />
 
       {shareTarget && (
         <FolderSharesDialog
           open={!!shareTarget}
-          onOpenChange={(v) => {
-            if (!v) setShareTarget(null);
-          }}
+          onOpenChange={(v) => { if (!v) setShareTarget(null); }}
           folderId={shareTarget.id}
           folderName={shareTarget.name}
         />
       )}
+
+      <FilePreviewDialog
+        open={!!previewTarget}
+        onOpenChange={(v) => { if (!v) setPreviewTarget(null); }}
+        file={previewTarget}
+      />
+
+      <MoveDialog
+        open={!!moveTarget}
+        onOpenChange={(v) => { if (!v) setMoveTarget(null); }}
+        item={moveTarget}
+      />
     </div>
   );
 }
 
-// ── Item action buttons ────────────────────────────────────────────
+// ── File row ────────────────────────────────────────────────────────
+
+function FileRow({
+  file,
+  canManage,
+  formatSize,
+  onPreview,
+  onRename,
+  onDelete,
+  onMove,
+}: {
+  file: FileItem;
+  canManage: boolean;
+  formatSize: (b: number | null) => string;
+  onPreview: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+  onMove: () => void;
+}) {
+  return (
+    <div className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors">
+      <button onClick={onPreview} className="shrink-0 text-blue-500 hover:text-blue-600 transition-colors" title="Харах">
+        <FileText className="h-5 w-5" />
+      </button>
+      <button
+        onClick={onPreview}
+        className="flex-1 truncate text-sm text-foreground text-left hover:text-primary transition-colors"
+      >
+        {file.name}
+      </button>
+      <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
+        {formatSize(file.fileSize)}
+      </span>
+      <span className="text-xs text-muted-foreground shrink-0 hidden md:block">
+        {formatDate(file.createdAt)}
+      </span>
+
+      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <a
+          href={`/api/files/${file.id}/download`}
+          className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          title="Татах"
+        >
+          <Download className="h-3.5 w-3.5" />
+        </a>
+        <button
+          onClick={onPreview}
+          className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          title="Урьдчилан харах"
+        >
+          <Eye className="h-3.5 w-3.5" />
+        </button>
+        {canManage && (
+          <ItemMenu onRename={onRename} onDelete={onDelete} onMove={onMove} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Item action menu ────────────────────────────────────────────────
 
 function ItemMenu({
   onRename,
   onDelete,
   onShare,
+  onMove,
 }: {
   onRename: () => void;
   onDelete: () => void;
   onShare?: () => void;
+  onMove?: () => void;
 }) {
   return (
-    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+    <div className="flex items-center gap-0.5">
       {onShare && (
         <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onShare();
-          }}
+          onClick={(e) => { e.stopPropagation(); onShare(); }}
           title="Хандалт тохируулах"
           className={cn(
             "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
@@ -335,11 +550,20 @@ function ItemMenu({
           <Users className="h-3.5 w-3.5" />
         </button>
       )}
+      {onMove && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onMove(); }}
+          title="Зөөх"
+          className={cn(
+            "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
+            "text-muted-foreground hover:text-foreground hover:bg-muted"
+          )}
+        >
+          <MoveRight className="h-3.5 w-3.5" />
+        </button>
+      )}
       <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onRename();
-        }}
+        onClick={(e) => { e.stopPropagation(); onRename(); }}
         title="Нэр солих"
         className={cn(
           "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
@@ -349,10 +573,7 @@ function ItemMenu({
         <Pencil className="h-3.5 w-3.5" />
       </button>
       <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onDelete();
-        }}
+        onClick={(e) => { e.stopPropagation(); onDelete(); }}
         title="Устгах"
         className={cn(
           "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
@@ -361,6 +582,123 @@ function ItemMenu({
       >
         <Trash2 className="h-3.5 w-3.5" />
       </button>
+    </div>
+  );
+}
+
+// ── Search results panel ────────────────────────────────────────────
+
+function SearchResultsPanel({
+  query,
+  results,
+  pending,
+  canManage,
+  onFolderOpen,
+  onPreview,
+  onMove,
+  formatSize,
+}: {
+  query: string;
+  results: SearchResult[] | null;
+  pending: boolean;
+  canManage: boolean;
+  onFolderOpen: (id: string) => void;
+  onPreview: (f: PreviewTarget) => void;
+  onMove: (item: MoveTarget) => void;
+  formatSize: (b: number | null) => string;
+}) {
+  if (pending || results === null) {
+    return (
+      <div className="flex items-center gap-2 py-8 justify-center text-muted-foreground text-sm">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        Хайж байна...
+      </div>
+    );
+  }
+
+  if (results.length === 0) {
+    return (
+      <div className="py-8 text-center text-sm text-muted-foreground">
+        «{query}»-д тохирох үр дүн олдсонгүй.
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl border border-border bg-card overflow-hidden">
+      <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground bg-muted/40 border-b border-border">
+        Хайлтын үр дүн ({results.length})
+      </div>
+      <div className="divide-y divide-border">
+        {results.map((r) => (
+          <div
+            key={r.id}
+            className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors"
+          >
+            {r.type === "folder" ? (
+              <button
+                onClick={() => onFolderOpen(r.id)}
+                className="flex flex-1 items-center gap-3 min-w-0"
+              >
+                <Folder className="h-5 w-5 shrink-0 text-amber-500" />
+                <div className="flex-1 min-w-0 text-left">
+                  <p className="text-sm font-medium truncate">{r.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">{r.locationLabel}</p>
+                </div>
+              </button>
+            ) : (
+              <button
+                onClick={() =>
+                  onPreview({
+                    id: r.id,
+                    name: r.name,
+                    fileType: r.fileType ?? null,
+                  })
+                }
+                className="flex flex-1 items-center gap-3 min-w-0"
+              >
+                <FileText className="h-5 w-5 shrink-0 text-blue-500" />
+                <div className="flex-1 min-w-0 text-left">
+                  <p className="text-sm truncate">{r.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">{r.locationLabel}</p>
+                </div>
+                <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
+                  {formatSize(r.fileSize ?? null)}
+                </span>
+              </button>
+            )}
+
+            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              {r.type === "file" && (
+                <a
+                  href={`/api/files/${r.id}/download`}
+                  download={r.name}
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                  title="Татах"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                </a>
+              )}
+              {canManage && (
+                <button
+                  onClick={() =>
+                    onMove({
+                      type: r.type,
+                      id: r.id,
+                      name: r.name,
+                      currentParentId: r.parentFolderId,
+                    })
+                  }
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                  title="Зөөх"
+                >
+                  <MoveRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
