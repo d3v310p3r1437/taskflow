@@ -36,6 +36,8 @@ export type FolderItem = {
   createdAt: Date;
   createdBy: string | null;
   hasShares: boolean;
+  shareLabel?: string;
+  shareTooltip?: string;
 };
 
 export type FileItem = {
@@ -274,6 +276,62 @@ export async function getFolderContents(folderId?: string): Promise<ActionResult
         visibleFolders.push({ ...f, hasShares: false });
       } else {
         visibleFolders.push({ ...f, hasShares: sharesSet?.has(f.id) ?? false });
+      }
+    }
+
+    // Enrich folders with share target names for manager view
+    if (canManage) {
+      const folderIdsWithShares = visibleFolders.filter((f) => f.hasShares).map((f) => f.id);
+      if (folderIdsWithShares.length > 0) {
+        const shareDetailRows = await db
+          .select({
+            folderId: folderShares.folderId,
+            targetType: folderShares.targetType,
+            targetId: folderShares.targetId,
+          })
+          .from(folderShares)
+          .where(and(eq(folderShares.organizationId, orgId), inArray(folderShares.folderId, folderIdsWithShares)));
+
+        const unitTargetIds = [...new Set(shareDetailRows.filter((s) => s.targetType === "unit").map((s) => s.targetId))];
+        const positionTargetIds = [...new Set(shareDetailRows.filter((s) => s.targetType === "position").map((s) => s.targetId))];
+        const userTargetIds = [...new Set(shareDetailRows.filter((s) => s.targetType === "user").map((s) => s.targetId))];
+
+        const [unitNameRows, positionNameRows, userNameRows] = await Promise.all([
+          unitTargetIds.length > 0 ? db.select({ id: orgUnits.id, name: orgUnits.name }).from(orgUnits).where(inArray(orgUnits.id, unitTargetIds)) : Promise.resolve([]),
+          positionTargetIds.length > 0 ? db.select({ id: positions.id, name: positions.name }).from(positions).where(inArray(positions.id, positionTargetIds)) : Promise.resolve([]),
+          userTargetIds.length > 0 ? db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName }).from(users).where(inArray(users.id, userTargetIds)) : Promise.resolve([]),
+        ]);
+
+        const unitNameMap = new Map(unitNameRows.map((r) => [r.id, r.name]));
+        const positionNameMap = new Map(positionNameRows.map((r) => [r.id, r.name]));
+        const userNameMap = new Map(userNameRows.map((r) => [r.id, `${r.lastName} ${r.firstName}`.trim()]));
+
+        const sharesByFolder = new Map<string, Array<{ targetType: string; targetId: string }>>();
+        for (const s of shareDetailRows) {
+          if (!sharesByFolder.has(s.folderId)) sharesByFolder.set(s.folderId, []);
+          sharesByFolder.get(s.folderId)!.push(s);
+        }
+
+        for (const folder of visibleFolders) {
+          if (!folder.hasShares) continue;
+          const shares = sharesByFolder.get(folder.id) ?? [];
+
+          const unitLabels = shares.filter((s) => s.targetType === "unit").map((s) => unitNameMap.get(s.targetId) ?? "Нэгж");
+          const positionLabels = shares.filter((s) => s.targetType === "position").map((s) => positionNameMap.get(s.targetId) ?? "Тушаал");
+          const userShares = shares.filter((s) => s.targetType === "user");
+          const userLabels = userShares.map((s) => userNameMap.get(s.targetId) ?? "Хэрэглэгч");
+
+          const compactParts: string[] = [...unitLabels, ...positionLabels];
+          if (userShares.length === 1) compactParts.push(userLabels[0]);
+          else if (userShares.length > 1) compactParts.push(`${userShares.length} хүн`);
+
+          folder.shareLabel =
+            compactParts.length <= 2
+              ? compactParts.join(", ")
+              : `${compactParts.slice(0, 2).join(", ")}, +${compactParts.length - 2}`;
+
+          folder.shareTooltip = [...unitLabels, ...positionLabels, ...userLabels].join(", ");
+        }
       }
     }
 

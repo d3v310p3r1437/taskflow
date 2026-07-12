@@ -39,7 +39,7 @@ import {
   countFolderContentsRecursive,
   searchFiles,
 } from "@/server/actions/file-repository";
-import { formatDate } from "@/lib/utils/format";
+import { formatDateTime } from "@/lib/utils/format";
 import type {
   FolderItem,
   FileItem,
@@ -306,14 +306,14 @@ export function FilesExplorer({
                           {folder.hasShares && (
                             <span
                               className="hidden sm:flex items-center gap-1 text-xs text-primary shrink-0"
-                              title="Тусгай хандалт тохируулагдсан"
+                              title={folder.shareTooltip ?? "Тусгай хандалт тохируулагдсан"}
                             >
                               <Users className="h-3 w-3" />
-                              <span>Targeting</span>
+                              <span>{folder.shareLabel ?? "Targeting"}</span>
                             </span>
                           )}
                           <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
-                            {formatDate(folder.createdAt)}
+                            {formatDateTime(folder.createdAt)}
                           </span>
                         </button>
 
@@ -497,7 +497,7 @@ function FileRow({
         {formatSize(file.fileSize)}
       </span>
       <span className="text-xs text-muted-foreground shrink-0 hidden md:block">
-        {formatDate(file.createdAt)}
+        {formatDateTime(file.createdAt)}
       </span>
 
       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">

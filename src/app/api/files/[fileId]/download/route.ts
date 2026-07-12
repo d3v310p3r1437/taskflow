@@ -111,6 +111,7 @@ async function canUserViewFolder(
 const INLINE_TYPES = new Set([
   "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp",
   "application/pdf",
+  "video/mp4", "video/webm", "video/quicktime",
 ]);
 
 export async function GET(req: NextRequest, { params }: Params) {
