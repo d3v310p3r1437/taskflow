@@ -59,7 +59,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 
   // Path traversal protection
   const joined = segments.join("/");
-  if (!joined || joined.includes("..") || joined.includes("\0") || joined.includes("//")) {
+  if (!joined || joined.includes("..") || joined.includes("\0") || joined.includes("//") || joined.includes("\\")) {
     return new NextResponse("Хандах боломжгүй.", { status: 400 });
   }
 

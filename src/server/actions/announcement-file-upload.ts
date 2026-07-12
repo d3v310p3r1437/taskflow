@@ -34,12 +34,22 @@ export async function uploadAnnouncementFile(
 export async function deleteAnnouncementFile(url: string): Promise<ActionResult> {
   try {
     await requirePermission("announcement:manage");
+    const orgId = await getSessionOrgId();
+
     const PREFIX = "/uploads/announcements/";
     if (!url.startsWith(PREFIX)) return { ok: false, error: "Файлын URL буруу." };
     const key = url.slice("/uploads/".length);
-    if (key.includes("..") || key.includes("\0") || key.startsWith("/")) {
+
+    if (key.includes("..") || key.includes("\0") || key.includes("\\") || key.startsWith("/")) {
       return { ok: false, error: "Файлын URL буруу." };
     }
+
+    // Verify file belongs to the session's org (announcements/{orgId}/...)
+    const seg = key.split("/");
+    if (seg[0] !== "announcements" || seg[1] !== orgId) {
+      return { ok: false, error: "Хандах эрхгүй." };
+    }
+
     await privateStorage.deleteFile(key);
     return { ok: true, data: undefined };
   } catch {
