@@ -302,9 +302,12 @@ export function FilesExplorer({
                               <Lock className="absolute -bottom-1 -right-1 h-2.5 w-2.5 text-primary bg-card rounded-full" />
                             )}
                           </div>
-                          <span className="flex-1 truncate text-sm font-medium text-foreground text-left">
-                            {folder.name}
-                          </span>
+                          <div className="flex flex-1 items-center gap-2 min-w-0">
+                            <span className="truncate text-sm font-medium text-foreground">
+                              {folder.name}
+                            </span>
+                            <OwnerBadge name={folder.ownerName} avatarUrl={folder.ownerAvatarUrl} initial={folder.ownerInitial} />
+                          </div>
                           {folder.hasShares && (
                             <span
                               className="hidden sm:flex items-center gap-1 text-xs text-primary shrink-0"
@@ -314,7 +317,6 @@ export function FilesExplorer({
                               <span>{folder.shareLabel ?? "Targeting"}</span>
                             </span>
                           )}
-                          <OwnerBadge name={folder.ownerName} avatarUrl={folder.ownerAvatarUrl} initial={folder.ownerInitial} />
                           <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
                             {formatDateTime(folder.createdAt)}
                           </span>
@@ -521,16 +523,18 @@ function FileRow({
       <button onClick={onPreview} className="shrink-0 text-blue-500 hover:text-blue-600 transition-colors" title="Харах">
         <FileText className="h-5 w-5" />
       </button>
-      <button
-        onClick={onPreview}
-        className="flex-1 truncate text-sm text-foreground text-left hover:text-primary transition-colors"
-      >
-        {file.name}
-      </button>
+      <div className="flex flex-1 items-center gap-2 min-w-0">
+        <button
+          onClick={onPreview}
+          className="truncate text-sm text-foreground text-left hover:text-primary transition-colors"
+        >
+          {file.name}
+        </button>
+        <OwnerBadge name={file.ownerName} avatarUrl={file.ownerAvatarUrl} initial={file.ownerInitial} />
+      </div>
       <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
         {formatSize(file.fileSize)}
       </span>
-      <OwnerBadge name={file.ownerName} avatarUrl={file.ownerAvatarUrl} initial={file.ownerInitial} />
       <span className="text-xs text-muted-foreground shrink-0 hidden md:block">
         {formatDateTime(file.createdAt)}
       </span>
