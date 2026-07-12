@@ -5,6 +5,12 @@ import { useRouter } from "next/navigation";
 import {
   Folder,
   FileText,
+  FileImage,
+  FileVideo,
+  FileAudio,
+  FileSpreadsheet,
+  Archive,
+  Presentation,
   FolderPlus,
   Upload,
   ChevronRight,
@@ -21,6 +27,7 @@ import {
   Loader2,
   X,
   AlertTriangle,
+  type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -469,6 +476,47 @@ export function FilesExplorer({
   );
 }
 
+// ── File type icon ──────────────────────────────────────────────────
+
+function getFileIcon(name: string, fileType: string | null): { Icon: LucideIcon; className: string } {
+  const ext = name.includes(".") ? name.split(".").pop()?.toLowerCase() ?? "" : "";
+  const mime = fileType?.toLowerCase() ?? "";
+
+  if (mime.startsWith("image/") || ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "ico"].includes(ext))
+    return { Icon: FileImage, className: "text-green-500" };
+
+  if (mime.startsWith("video/") || ["mp4", "avi", "mov", "mkv", "webm", "flv", "wmv", "m4v"].includes(ext))
+    return { Icon: FileVideo, className: "text-purple-500" };
+
+  if (mime.startsWith("audio/") || ["mp3", "wav", "ogg", "aac", "flac", "m4a", "wma"].includes(ext))
+    return { Icon: FileAudio, className: "text-pink-500" };
+
+  if (
+    ["xlsx", "xls", "csv", "ods"].includes(ext) ||
+    mime.includes("spreadsheet") || mime.includes("excel")
+  ) return { Icon: FileSpreadsheet, className: "text-emerald-600" };
+
+  if (
+    ["pptx", "ppt", "odp"].includes(ext) ||
+    mime.includes("presentationml") || mime.includes("powerpoint")
+  ) return { Icon: Presentation, className: "text-orange-500" };
+
+  if (
+    ["zip", "rar", "7z", "tar", "gz", "bz2"].includes(ext) ||
+    mime.includes("zip") || mime.includes("compressed") || mime.includes("archive")
+  ) return { Icon: Archive, className: "text-yellow-600" };
+
+  if (mime === "application/pdf" || ext === "pdf")
+    return { Icon: FileText, className: "text-red-500" };
+
+  if (
+    ["docx", "doc", "odt", "rtf", "txt", "md"].includes(ext) ||
+    mime.includes("wordprocessingml") || mime.includes("msword") || mime.startsWith("text/")
+  ) return { Icon: FileText, className: "text-blue-600" };
+
+  return { Icon: FileText, className: "text-blue-400" };
+}
+
 // ── Owner badge ────────────────────────────────────────────────────
 
 function OwnerBadge({
@@ -518,10 +566,11 @@ function FileRow({
   onDelete: () => void;
   onMove: () => void;
 }) {
+  const { Icon: FileIcon, className: fileIconClass } = getFileIcon(file.name, file.fileType);
   return (
     <div className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors">
-      <button onClick={onPreview} className="shrink-0 text-blue-500 hover:text-blue-600 transition-colors" title="Харах">
-        <FileText className="h-5 w-5" />
+      <button onClick={onPreview} className={cn("shrink-0 transition-colors hover:opacity-80", fileIconClass)} title="Харах">
+        <FileIcon className="h-5 w-5" />
       </button>
       <div className="flex flex-1 items-center gap-2 min-w-0">
         <button
@@ -704,7 +753,10 @@ function SearchResultsPanel({
                 }
                 className="flex flex-1 items-center gap-3 min-w-0"
               >
-                <FileText className="h-5 w-5 shrink-0 text-blue-500" />
+                {(() => {
+                  const { Icon: SI, className: sc } = getFileIcon(r.name, r.fileType ?? null);
+                  return <SI className={cn("h-5 w-5 shrink-0", sc)} />;
+                })()}
                 <div className="flex-1 min-w-0 text-left">
                   <p className="text-sm truncate">{r.name}</p>
                   <p className="text-xs text-muted-foreground truncate">{r.locationLabel}</p>
