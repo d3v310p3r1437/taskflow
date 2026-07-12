@@ -53,6 +53,7 @@ interface FilesExplorerProps {
   folders: FolderItem[];
   files: FileItem[];
   canManage: boolean;
+  currentUserId: string;
 }
 
 type RenameTarget = { type: "folder" | "file"; id: string; name: string } | null;
@@ -79,6 +80,7 @@ export function FilesExplorer({
   folders,
   files,
   canManage,
+  currentUserId,
 }: FilesExplorerProps) {
   const router = useRouter();
 
@@ -312,30 +314,31 @@ export function FilesExplorer({
                               <span>{folder.shareLabel ?? "Targeting"}</span>
                             </span>
                           )}
+                          <OwnerBadge name={folder.ownerName} avatarUrl={folder.ownerAvatarUrl} initial={folder.ownerInitial} />
                           <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
                             {formatDateTime(folder.createdAt)}
                           </span>
                         </button>
 
-                        {canManage && (
+                        {folder.createdBy === currentUserId && (
                           <div className="flex items-center gap-0.5">
                             {cascadeLoading ? (
                               <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                             ) : (
                               <ItemMenu
-                                onRename={() =>
+                                onRename={folder.createdBy === currentUserId ? () =>
                                   setRenameTarget({ type: "folder", id: folder.id, name: folder.name })
-                                }
-                                onDelete={() => handleFolderDeleteClick(folder)}
-                                onShare={() => setShareTarget({ id: folder.id, name: folder.name })}
-                                onMove={() =>
+                                : undefined}
+                                onDelete={folder.createdBy === currentUserId ? () => handleFolderDeleteClick(folder) : undefined}
+                                onShare={folder.createdBy === currentUserId ? () => setShareTarget({ id: folder.id, name: folder.name }) : undefined}
+                                onMove={folder.createdBy === currentUserId ? () =>
                                   setMoveTarget({
                                     type: "folder",
                                     id: folder.id,
                                     name: folder.name,
                                     currentParentId: currentFolderId ?? null,
                                   })
-                                }
+                                : undefined}
                               />
                             )}
                           </div>
@@ -359,6 +362,7 @@ export function FilesExplorer({
                       <FileRow
                         key={file.id}
                         file={file}
+                        isOwner={file.uploadedBy === currentUserId}
                         canManage={canManage}
                         formatSize={formatSize}
                         onPreview={() =>
@@ -463,10 +467,39 @@ export function FilesExplorer({
   );
 }
 
+// ── Owner badge ────────────────────────────────────────────────────
+
+function OwnerBadge({
+  name,
+  avatarUrl,
+  initial,
+}: {
+  name: string | null;
+  avatarUrl: string | null;
+  initial: string | null;
+}) {
+  if (!name) return null;
+  const avatarInitial = initial ?? name.trim()[0]?.toUpperCase() ?? "?";
+  return (
+    <span className="hidden lg:flex items-center gap-1 shrink-0" title={name}>
+      {avatarUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={avatarUrl} alt={name} className="h-5 w-5 rounded-full object-cover" />
+      ) : (
+        <span className="h-5 w-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-semibold">
+          {avatarInitial}
+        </span>
+      )}
+      <span className="text-xs text-muted-foreground max-w-[80px] truncate">{name}</span>
+    </span>
+  );
+}
+
 // ── File row ────────────────────────────────────────────────────────
 
 function FileRow({
   file,
+  isOwner,
   canManage,
   formatSize,
   onPreview,
@@ -475,6 +508,7 @@ function FileRow({
   onMove,
 }: {
   file: FileItem;
+  isOwner: boolean;
   canManage: boolean;
   formatSize: (b: number | null) => string;
   onPreview: () => void;
@@ -496,6 +530,7 @@ function FileRow({
       <span className="text-xs text-muted-foreground shrink-0 hidden sm:block">
         {formatSize(file.fileSize)}
       </span>
+      <OwnerBadge name={file.ownerName} avatarUrl={file.ownerAvatarUrl} initial={file.ownerInitial} />
       <span className="text-xs text-muted-foreground shrink-0 hidden md:block">
         {formatDateTime(file.createdAt)}
       </span>
@@ -515,8 +550,12 @@ function FileRow({
         >
           <Eye className="h-3.5 w-3.5" />
         </button>
-        {canManage && (
-          <ItemMenu onRename={onRename} onDelete={onDelete} onMove={onMove} />
+        {isOwner && (
+          <ItemMenu
+            onRename={onRename}
+            onDelete={onDelete}
+            onMove={onMove}
+          />
         )}
       </div>
     </div>
@@ -531,8 +570,8 @@ function ItemMenu({
   onShare,
   onMove,
 }: {
-  onRename: () => void;
-  onDelete: () => void;
+  onRename?: () => void;
+  onDelete?: () => void;
   onShare?: () => void;
   onMove?: () => void;
 }) {
@@ -562,26 +601,30 @@ function ItemMenu({
           <MoveRight className="h-3.5 w-3.5" />
         </button>
       )}
-      <button
-        onClick={(e) => { e.stopPropagation(); onRename(); }}
-        title="Нэр солих"
-        className={cn(
-          "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
-          "text-muted-foreground hover:text-foreground hover:bg-muted"
-        )}
-      >
-        <Pencil className="h-3.5 w-3.5" />
-      </button>
-      <button
-        onClick={(e) => { e.stopPropagation(); onDelete(); }}
-        title="Устгах"
-        className={cn(
-          "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
-          "text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-        )}
-      >
-        <Trash2 className="h-3.5 w-3.5" />
-      </button>
+      {onRename && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onRename(); }}
+          title="Нэр солих"
+          className={cn(
+            "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
+            "text-muted-foreground hover:text-foreground hover:bg-muted"
+          )}
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+      )}
+      {onDelete && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onDelete(); }}
+          title="Устгах"
+          className={cn(
+            "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
+            "text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+          )}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      )}
     </div>
   );
 }

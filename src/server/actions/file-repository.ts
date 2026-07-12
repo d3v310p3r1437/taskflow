@@ -17,6 +17,7 @@ import {
   type FolderShareTarget,
 } from "@/lib/validators/files";
 import { and, eq, isNull, isNotNull, count, sql, ilike, or, inArray } from "drizzle-orm";
+import { formatShortName } from "@/lib/utils/format-short-name";
 
 const MAX_DEPTH = 3;
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -35,6 +36,9 @@ export type FolderItem = {
   name: string;
   createdAt: Date;
   createdBy: string | null;
+  ownerName: string | null;
+  ownerAvatarUrl: string | null;
+  ownerInitial: string | null;
   hasShares: boolean;
   shareLabel?: string;
   shareTooltip?: string;
@@ -47,6 +51,9 @@ export type FileItem = {
   fileSize: number | null;
   createdAt: Date;
   uploadedBy: string | null;
+  ownerName: string | null;
+  ownerAvatarUrl: string | null;
+  ownerInitial: string | null;
 };
 
 export type FolderContents = {
@@ -273,9 +280,9 @@ export async function getFolderContents(folderId?: string): Promise<ActionResult
     for (const f of rawFolders) {
       if (viewCtx) {
         if (!canViewFolder(f.id, viewCtx)) continue;
-        visibleFolders.push({ ...f, hasShares: false });
+        visibleFolders.push({ ...f, hasShares: false, ownerName: null, ownerAvatarUrl: null, ownerInitial: null });
       } else {
-        visibleFolders.push({ ...f, hasShares: sharesSet?.has(f.id) ?? false });
+        visibleFolders.push({ ...f, hasShares: sharesSet?.has(f.id) ?? false, ownerName: null, ownerAvatarUrl: null, ownerInitial: null });
       }
     }
 
@@ -335,7 +342,7 @@ export async function getFolderContents(folderId?: string): Promise<ActionResult
       }
     }
 
-    const files = folderId
+    const rawFiles = folderId
       ? await db
           .select({
             id: repositoryFiles.id,
@@ -354,6 +361,45 @@ export async function getFolderContents(folderId?: string): Promise<ActionResult
           )
           .orderBy(repositoryFiles.name)
       : [];
+
+    // Batch-fetch owner info for all folders + files (no N+1)
+    const ownerIds = new Set<string>();
+    for (const f of visibleFolders) { if (f.createdBy) ownerIds.add(f.createdBy); }
+    for (const f of rawFiles) { if (f.uploadedBy) ownerIds.add(f.uploadedBy); }
+
+    const ownerMap = new Map<string, { name: string | null; avatarUrl: string | null; initial: string }>();
+    if (ownerIds.size > 0) {
+      const ownerRows = await db
+        .select({ id: users.id, firstName: users.firstName, lastName: users.lastName, avatarUrl: users.avatarUrl })
+        .from(users)
+        .where(inArray(users.id, [...ownerIds]));
+      for (const r of ownerRows) {
+        const firstName = r.firstName?.trim() ?? "";
+        const lastName = r.lastName?.trim() ?? "";
+        ownerMap.set(r.id, {
+          name: firstName ? formatShortName(lastName, firstName) : (lastName || null),
+          avatarUrl: r.avatarUrl ?? null,
+          initial: (firstName.charAt(0) || lastName.charAt(0) || "?").toUpperCase(),
+        });
+      }
+    }
+
+    const files: FileItem[] = rawFiles.map((f) => {
+      const owner = f.uploadedBy ? ownerMap.get(f.uploadedBy) : undefined;
+      return {
+        ...f,
+        ownerName: owner?.name ?? null,
+        ownerAvatarUrl: owner?.avatarUrl ?? null,
+        ownerInitial: owner?.initial ?? null,
+      };
+    });
+
+    for (const f of visibleFolders) {
+      const owner = f.createdBy ? ownerMap.get(f.createdBy) : undefined;
+      f.ownerName = owner?.name ?? null;
+      f.ownerAvatarUrl = owner?.avatarUrl ?? null;
+      f.ownerInitial = owner?.initial ?? null;
+    }
 
     return { ok: true, data: { folders: visibleFolders, files } };
   } catch (err) {
@@ -514,7 +560,7 @@ export async function createFolder(raw: unknown): Promise<ActionResult<{ id: str
 
 export async function renameFolder(raw: unknown): Promise<ActionResult> {
   try {
-    await requirePermission("files:manage");
+    const session = await requirePermission("files:manage");
     const orgId = await getSessionOrgId();
 
     const parsed = renameFolderSchema.safeParse(raw);
@@ -529,11 +575,12 @@ export async function renameFolder(raw: unknown): Promise<ActionResult> {
     const { id, name } = parsed.data;
 
     const [folder] = await db
-      .select({ id: folders.id })
+      .select({ id: folders.id, createdBy: folders.createdBy })
       .from(folders)
       .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
+    if (folder.createdBy !== session.user.id) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн нэр солих боломжтой." };
 
     await db
       .update(folders)
@@ -553,11 +600,12 @@ export async function deleteFolder(id: string): Promise<ActionResult> {
     const orgId = await getSessionOrgId();
 
     const [folder] = await db
-      .select({ id: folders.id, name: folders.name })
+      .select({ id: folders.id, name: folders.name, createdBy: folders.createdBy })
       .from(folders)
       .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
+    if (folder.createdBy !== session.user.id) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн устгах боломжтой." };
 
     const [{ subfCount }] = await db
       .select({ subfCount: count() })
@@ -614,11 +662,12 @@ export async function setFolderShares(raw: unknown): Promise<ActionResult> {
     const { folderId, targets } = parsed.data;
 
     const [folder] = await db
-      .select({ id: folders.id, name: folders.name })
+      .select({ id: folders.id, name: folders.name, createdBy: folders.createdBy })
       .from(folders)
       .where(and(eq(folders.id, folderId), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
+    if (folder.createdBy !== session.user.id) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн хандалт тохируулах боломжтой." };
 
     // Validate that each targetId belongs to this org
     for (const target of targets) {
@@ -779,7 +828,7 @@ export async function uploadRepositoryFile(formData: FormData): Promise<ActionRe
 
 export async function renameFile(raw: unknown): Promise<ActionResult> {
   try {
-    await requirePermission("files:manage");
+    const session = await requirePermission("files:manage");
     const orgId = await getSessionOrgId();
 
     const parsed = renameFileSchema.safeParse(raw);
@@ -794,11 +843,12 @@ export async function renameFile(raw: unknown): Promise<ActionResult> {
     const { id, name } = parsed.data;
 
     const [file] = await db
-      .select({ id: repositoryFiles.id })
+      .select({ id: repositoryFiles.id, uploadedBy: repositoryFiles.uploadedBy })
       .from(repositoryFiles)
       .where(and(eq(repositoryFiles.id, id), eq(repositoryFiles.organizationId, orgId)))
       .limit(1);
     if (!file) return { ok: false, error: "Файл олдсонгүй." };
+    if (file.uploadedBy !== session.user.id) return { ok: false, error: "Зөвхөн файл хуулсан хүн нэр солих боломжтой." };
 
     await db
       .update(repositoryFiles)
@@ -856,11 +906,12 @@ export async function deleteRepositoryFile(id: string): Promise<ActionResult> {
     const orgId = await getSessionOrgId();
 
     const [file] = await db
-      .select({ fileUrl: repositoryFiles.fileUrl, name: repositoryFiles.name })
+      .select({ fileUrl: repositoryFiles.fileUrl, name: repositoryFiles.name, uploadedBy: repositoryFiles.uploadedBy })
       .from(repositoryFiles)
       .where(and(eq(repositoryFiles.id, id), eq(repositoryFiles.organizationId, orgId)))
       .limit(1);
     if (!file) return { ok: false, error: "Файл олдсонгүй." };
+    if (file.uploadedBy !== session.user.id) return { ok: false, error: "Зөвхөн файл хуулсан хүн устгах боломжтой." };
 
     const expectedPrefix = `/uploads/repository/${orgId}/`;
     if (!file.fileUrl.startsWith(expectedPrefix)) {
@@ -929,11 +980,12 @@ export async function deleteFolderCascade(id: string): Promise<ActionResult> {
     const orgId = await getSessionOrgId();
 
     const [folder] = await db
-      .select({ id: folders.id, name: folders.name })
+      .select({ id: folders.id, name: folders.name, createdBy: folders.createdBy })
       .from(folders)
       .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
+    if (folder.createdBy !== session.user.id) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн устгах боломжтой." };
 
     const { folderIds, fileUrls, fileCount } = await collectFolderContentsRecursively(id, orgId);
 
@@ -1012,11 +1064,12 @@ export async function moveFolder(raw: unknown): Promise<ActionResult> {
     }
 
     const [folder] = await db
-      .select({ id: folders.id, name: folders.name, parentId: folders.parentId })
+      .select({ id: folders.id, name: folders.name, parentId: folders.parentId, createdBy: folders.createdBy })
       .from(folders)
       .where(and(eq(folders.id, folderId), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
+    if (folder.createdBy !== session.user.id) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн зөөх боломжтой." };
 
     if (newParentId === folder.parentId) {
       return { ok: false, error: "Хавтас аль хэдийн энэ байршилд байна." };
@@ -1132,11 +1185,12 @@ export async function moveFile(raw: unknown): Promise<ActionResult> {
     const { fileId, newFolderId } = parsed.data;
 
     const [file] = await db
-      .select({ id: repositoryFiles.id, name: repositoryFiles.name, folderId: repositoryFiles.folderId })
+      .select({ id: repositoryFiles.id, name: repositoryFiles.name, folderId: repositoryFiles.folderId, uploadedBy: repositoryFiles.uploadedBy })
       .from(repositoryFiles)
       .where(and(eq(repositoryFiles.id, fileId), eq(repositoryFiles.organizationId, orgId)))
       .limit(1);
     if (!file) return { ok: false, error: "Файл олдсонгүй." };
+    if (file.uploadedBy !== session.user.id) return { ok: false, error: "Зөвхөн файл хуулсан хүн зөөх боломжтой." };
 
     if (file.folderId === newFolderId) {
       return { ok: false, error: "Файл аль хэдийн энэ хавтаст байна." };

@@ -1,10 +1,10 @@
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getFolderContents } from "@/server/actions/file-repository";
-import { guard, getMyPermissions } from "@/lib/rbac";
+import { guard, getMyPermissions, requireSession } from "@/lib/rbac";
 import { FilesExplorer } from "./_components/files-explorer";
 
 export default async function FilesPage() {
-  const [contents, perms] = await Promise.all([
+  const [contents, perms, session] = await Promise.all([
     guard(
       getFolderContents(undefined).then((r) => {
         if (!r.ok) throw new Error(r.error);
@@ -12,6 +12,7 @@ export default async function FilesPage() {
       })
     ),
     getMyPermissions(),
+    requireSession(),
   ]);
 
   const canManage = perms.includes("*") || perms.includes("files:manage");
@@ -28,6 +29,7 @@ export default async function FilesPage() {
         folders={contents.folders}
         files={contents.files}
         canManage={canManage}
+        currentUserId={session.user.id}
       />
     </div>
   );

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getFolderContents, getFolderPath } from "@/server/actions/file-repository";
-import { guard, getMyPermissions, AuthError } from "@/lib/rbac";
+import { guard, getMyPermissions, requireSession, AuthError } from "@/lib/rbac";
 import { FilesExplorer } from "../_components/files-explorer";
 
 interface Props {
@@ -11,7 +11,7 @@ interface Props {
 export default async function FolderPage({ params }: Props) {
   const { folderId } = await params;
 
-  const [contentsResult, breadcrumb, perms] = await Promise.all([
+  const [contentsResult, breadcrumb, perms, session] = await Promise.all([
     guard(
       getFolderContents(folderId).then((r) => {
         if (!r.ok) {
@@ -24,6 +24,7 @@ export default async function FolderPage({ params }: Props) {
     ),
     getFolderPath(folderId),
     getMyPermissions(),
+    requireSession(),
   ]);
 
   if (!contentsResult) notFound();
@@ -42,6 +43,7 @@ export default async function FolderPage({ params }: Props) {
         folders={contentsResult.folders}
         files={contentsResult.files}
         canManage={canManage}
+        currentUserId={session.user.id}
       />
     </div>
   );
