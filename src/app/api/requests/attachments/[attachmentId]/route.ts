@@ -55,7 +55,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     return new NextResponse("Файлын зам буруу байна.", { status: 400 });
   }
   const relativePath = row.fileUrl.slice(PREFIX.length);
-  if (relativePath.includes("..") || relativePath.includes("\0")) {
+  if (relativePath.includes("..") || relativePath.includes("\0") || relativePath.includes("//") || relativePath.includes("\\")) {
     return new NextResponse("Файлын зам буруу байна.", { status: 400 });
   }
 

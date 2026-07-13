@@ -141,16 +141,20 @@ export async function createRequest(
       requestId = inserted.id;
 
       if (attachments.length > 0) {
-        await tx.insert(serviceRequestAttachments).values(
-          attachments.map((a) => ({
-            requestId:      inserted.id,
-            organizationId: orgId,
-            fileUrl:        a.fileUrl,
-            fileName:       a.fileName,
-            fileType:       a.fileType,
-            fileSize:       a.fileSize,
-          })),
-        );
+        const expectedPrefix = `/uploads/service-requests/${orgId}/attachments/`;
+        const validAttachments = attachments.filter((a) => a.fileUrl.startsWith(expectedPrefix));
+        if (validAttachments.length > 0) {
+          await tx.insert(serviceRequestAttachments).values(
+            validAttachments.map((a) => ({
+              requestId:      inserted.id,
+              organizationId: orgId,
+              fileUrl:        a.fileUrl,
+              fileName:       a.fileName,
+              fileType:       a.fileType,
+              fileSize:       a.fileSize,
+            })),
+          );
+        }
       }
     });
 
@@ -374,7 +378,10 @@ export async function getRequestById(
         fileSize: serviceRequestAttachments.fileSize,
       })
       .from(serviceRequestAttachments)
-      .where(eq(serviceRequestAttachments.requestId, id));
+      .where(and(
+        eq(serviceRequestAttachments.requestId,      id),
+        eq(serviceRequestAttachments.organizationId, orgId),
+      ));
 
     return {
       ok:   true,
@@ -415,7 +422,9 @@ export async function completeRequest(
 
     if (!row) return { ok: false, error: "Хүсэлт олдсонгүй." };
     if (row.assigneeId !== session.user.id) return { ok: false, error: "Зөвхөн хүлээн авагч гүйцэтгэж болно." };
-    if (row.status !== "in_progress") return { ok: false, error: "Гүйцэтгэж буй төлөвтэй хүсэлтийг л дуусгаж болно." };
+    if (row.status === "completed" || row.status === "rejected") {
+      return { ok: false, error: "Дууссан буюу татгалзсан хүсэлтэд үйлдэл хийх боломжгүй." };
+    }
 
     const now = new Date();
     await db
