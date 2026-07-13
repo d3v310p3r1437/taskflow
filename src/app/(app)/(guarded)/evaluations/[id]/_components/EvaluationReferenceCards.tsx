@@ -1,4 +1,4 @@
-import { CheckSquare, Presentation, Clock } from "lucide-react";
+import { CheckSquare, Presentation, Clock, ClipboardList } from "lucide-react";
 import type { EvaluationReferences } from "@/server/actions/performance-evaluations";
 
 function Star({ filled }: { filled: boolean }) {
@@ -22,7 +22,7 @@ interface Props {
 }
 
 export function EvaluationReferenceCards({ refs }: Props) {
-  const { tasks, meetingTargets, schedule } = refs;
+  const { tasks, meetingTargets, schedule, serviceRequests } = refs;
 
   return (
     <section className="space-y-3">
@@ -33,7 +33,7 @@ export function EvaluationReferenceCards({ refs }: Props) {
         Эдгээр тоо нь зөвхөн лавлагаа бөгөөд эцсийн үнэлгээний оноонд автоматаар нөлөөлөхгүй.
       </p>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* 1. Даалгавар */}
         <div className="rounded-xl border border-border bg-card p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -125,6 +125,73 @@ export function EvaluationReferenceCards({ refs }: Props) {
               <span className="text-sm font-semibold text-foreground">
                 {schedule.totalWorkHours.toFixed(1)} ц
               </span>
+            </div>
+          </div>
+        </div>
+
+        {/* 4. Үйлчилгээний хүсэлт */}
+        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <ClipboardList className="h-4 w-4 text-orange-500" />
+            Үйлчилгээний хүсэлт
+          </div>
+          <div className="space-y-2">
+            {/* Timestamp-based: бодит ажлын хэмжээ */}
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground" title="Тухайн хугацаанд дуусгасан (дуусгасан огноогоор)">
+                Гүйцэтгэсэн ↗
+              </span>
+              <span className="text-sm font-semibold text-foreground">
+                {serviceRequests.completedCount} ш
+              </span>
+            </div>
+            {serviceRequests.rejectedCount > 0 && (
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground" title="Тухайн хугацаанд татгалзсан (татгалзсан огноогоор)">
+                  Татгалзсан ↗
+                </span>
+                <span className="text-sm font-semibold text-red-600 dark:text-red-400">
+                  {serviceRequests.rejectedCount} ш
+                </span>
+              </div>
+            )}
+            {/* Cohort: тухайн хугацаанд ирсэн хүсэлтүүд */}
+            <div className="border-t border-border pt-2 space-y-1.5">
+              <p className="text-[10px] text-muted-foreground leading-tight">
+                Тухайн хугацаанд ирсэн хүсэлт:
+              </p>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">Ирсэн</span>
+                <span className="text-sm font-semibold text-foreground">
+                  {serviceRequests.receivedCount} ш
+                </span>
+              </div>
+              {serviceRequests.inProgressCount > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-muted-foreground">Дуусаагүй</span>
+                  <span className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                    {serviceRequests.inProgressCount} ш
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground">Шийдвэрлэлт%</span>
+                {serviceRequests.completionRate === null ? (
+                  <span className="text-xs text-muted-foreground">—</span>
+                ) : (
+                  <span
+                    className={`text-sm font-bold ${
+                      serviceRequests.completionRate >= 90
+                        ? "text-green-600 dark:text-green-400"
+                        : serviceRequests.completionRate >= 70
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-red-600 dark:text-red-400"
+                    }`}
+                  >
+                    {serviceRequests.completionRate.toFixed(1)}%
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>

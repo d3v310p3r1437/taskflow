@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
-import { Plus, Inbox, Send } from "lucide-react";
+import { Inbox, Send, Search, X, BarChart2 } from "lucide-react";
 import { StatusBadge } from "@/components/shared";
 import { formatDateTime } from "@/lib/utils/format";
 import type { RequestListItem } from "@/server/actions/service-requests";
 import {
   SERVICE_REQUEST_STATUS_LABELS,
   SERVICE_REQUEST_PRIORITY_LABELS,
+  SERVICE_REQUEST_STATUSES,
+  SERVICE_REQUEST_PRIORITIES,
   type ServiceRequestStatus,
   type ServiceRequestPriority,
 } from "@/db/schema/service-requests";
@@ -132,50 +134,145 @@ function RequestTable({ items, showRequester }: { items: RequestListItem[]; show
   );
 }
 
-export function RequestListClient({ assignedItems, sentItems, unreadCount, defaultTab = "assigned" }: Props) {
-  const [tab, setTab] = useState<Tab>(defaultTab);
+export function RequestListClient({
+  assignedItems,
+  sentItems,
+  unreadCount,
+  defaultTab = "assigned",
+}: Props) {
+  const [tab,            setTab]            = useState<Tab>(defaultTab);
+  const [search,         setSearch]         = useState("");
+  const [statusFilter,   setStatusFilter]   = useState<ServiceRequestStatus | "">("");
+  const [priorityFilter, setPriorityFilter] = useState<ServiceRequestPriority | "">("");
+
+  const activeItems = tab === "assigned" ? assignedItems : sentItems;
+  const showRequester = tab === "assigned";
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return activeItems.filter((item) => {
+      if (statusFilter   && item.status   !== statusFilter)   return false;
+      if (priorityFilter && item.priority !== priorityFilter) return false;
+      if (q) {
+        const person = showRequester
+          ? `${item.requesterLastName} ${item.requesterFirstName}`
+          : `${item.assigneeLastName} ${item.assigneeFirstName}`;
+        if (
+          !item.title.toLowerCase().includes(q) &&
+          !person.toLowerCase().includes(q)
+        ) return false;
+      }
+      return true;
+    });
+  }, [activeItems, search, statusFilter, priorityFilter, showRequester]);
+
+  const hasFilter = search !== "" || statusFilter !== "" || priorityFilter !== "";
+
+  function clearFilters() {
+    setSearch("");
+    setStatusFilter("");
+    setPriorityFilter("");
+  }
 
   return (
     <div className="space-y-4">
-      {/* Tab bar */}
-      <div className="flex gap-1 rounded-lg border border-border bg-muted/40 p-1 w-fit">
-        <button
-          onClick={() => setTab("assigned")}
-          className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-            tab === "assigned"
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
+      {/* Tab bar + report link */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1 rounded-lg border border-border bg-muted/40 p-1 w-fit">
+          <button
+            onClick={() => setTab("assigned")}
+            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+              tab === "assigned"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Inbox className="h-4 w-4" />
+            Ирсэн
+            {unreadCount > 0 && (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setTab("sent")}
+            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+              tab === "sent"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Send className="h-4 w-4" />
+            Илгээсэн
+            <span className="text-muted-foreground text-xs">({sentItems.length})</span>
+          </button>
+        </div>
+
+        <Link
+          href="/requests/report"
+          className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors"
         >
-          <Inbox className="h-4 w-4" />
-          Ирсэн
-          {unreadCount > 0 && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-              {unreadCount > 99 ? "99+" : unreadCount}
-            </span>
-          )}
-        </button>
-        <button
-          onClick={() => setTab("sent")}
-          className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-            tab === "sent"
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
+          <BarChart2 className="h-4 w-4" />
+          Тайлан
+        </Link>
+      </div>
+
+      {/* Search + filters */}
+      <div className="flex flex-wrap gap-2 items-center">
+        <div className="relative flex-1 min-w-48">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Хайлт (гарчиг, нэр)..."
+            className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as ServiceRequestStatus | "")}
+          className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
         >
-          <Send className="h-4 w-4" />
-          Илгээсэн
-          <span className="text-muted-foreground text-xs">({sentItems.length})</span>
-        </button>
+          <option value="">Бүх төлөв</option>
+          {SERVICE_REQUEST_STATUSES.map((s) => (
+            <option key={s} value={s}>{SERVICE_REQUEST_STATUS_LABELS[s]}</option>
+          ))}
+        </select>
+
+        <select
+          value={priorityFilter}
+          onChange={(e) => setPriorityFilter(e.target.value as ServiceRequestPriority | "")}
+          className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          <option value="">Бүх ач холбогдол</option>
+          {SERVICE_REQUEST_PRIORITIES.map((p) => (
+            <option key={p} value={p}>{SERVICE_REQUEST_PRIORITY_LABELS[p]}</option>
+          ))}
+        </select>
+
+        {hasFilter && (
+          <button
+            onClick={clearFilters}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors"
+          >
+            <X className="h-3.5 w-3.5" />
+            Цэвэрлэх
+          </button>
+        )}
+
+        {hasFilter && (
+          <span className="text-xs text-muted-foreground">
+            {filtered.length} үр дүн
+          </span>
+        )}
       </div>
 
       {/* Table */}
       <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
-        {tab === "assigned" ? (
-          <RequestTable items={assignedItems} showRequester={true} />
-        ) : (
-          <RequestTable items={sentItems} showRequester={false} />
-        )}
+        <RequestTable items={filtered} showRequester={showRequester} />
       </div>
     </div>
   );

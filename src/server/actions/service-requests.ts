@@ -8,7 +8,13 @@ import {
 } from "@/db/schema/service-requests";
 import { users, userOrgUnits } from "@/db/schema/users";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import {
+  requireSession,
+  getSessionOrgId,
+  getMyPermissions,
+  getUnitScopeIds,
+  AuthError,
+} from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { activeProfileFilter } from "@/lib/leave-guard";
@@ -18,7 +24,7 @@ import {
   completeRequestSchema,
   rejectRequestSchema,
 } from "@/lib/validators/service-requests";
-import { eq, and, desc, count, sql } from "drizzle-orm";
+import { eq, and, desc, count, sql, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 // ── Public types ──────────────────────────────────────────────
@@ -541,6 +547,292 @@ export async function rejectRequest(
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Хүсэлт татгалзахад алдаа гарлаа." };
+  }
+}
+
+// ── getRequestReport ──────────────────────────────────────────
+// 3-level scoped report:
+//   hr:read / * → org-wide
+//   hr:read:unit → own unit + descendants (PRIMARY unit only)
+//   any session  → self (own assignee stats)
+
+export type RequestReportMetrics = {
+  totalReceivedCount: number;  // created_at in range
+  completedCount:     number;  // completed_at in range (action-based, ГОЛ)
+  inProgressCount:    number;  // cohort pending (created_at in range, still active)
+  rejectedCount:      number;  // rejected_at in range (action-based)
+  avgCompletionMs:    number | null;
+};
+
+export type RequestReportAssigneeRow = {
+  assigneeId:      string;
+  lastName:        string;
+  firstName:       string;
+  receivedCount:   number;   // created_at cohort
+  completedCount:  number;   // completed_at action-based (ГОЛ)
+  rejectedCount:   number;   // rejected_at action-based
+  inProgressCount: number;   // cohort pending
+  completionRate:  number | null; // cohort: completed_cohort / (received - rejected_cohort)
+  avgCompletionMs: number | null;
+};
+
+export type RequestReportMonthRow = {
+  month:           string;
+  receivedCount:   number;  // created_at month
+  completedCount:  number;  // completed_at month (action-based)
+  rejectedCount:   number;  // rejected_at month (action-based)
+};
+
+export type RequestReportPriorityRow = {
+  priority:  string;
+  count:     number;
+};
+
+export type RequestReportData = {
+  scope:      "org" | "unit" | "self";
+  metrics:    RequestReportMetrics;
+  byAssignee: RequestReportAssigneeRow[];
+  byMonth:    RequestReportMonthRow[];
+  byPriority: RequestReportPriorityRow[];
+};
+
+function emptyReport(scope: "org" | "unit" | "self"): RequestReportData {
+  return {
+    scope,
+    metrics:    { totalReceivedCount: 0, completedCount: 0, inProgressCount: 0, rejectedCount: 0, avgCompletionMs: null },
+    byAssignee: [],
+    byMonth:    [],
+    byPriority: [],
+  };
+}
+
+export async function getRequestReport(filters?: {
+  startDate?: string;
+  endDate?:   string;
+}): Promise<ActionResult<RequestReportData>> {
+  try {
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    // ── 3-level permission resolution ─────────────────────────
+    const perms      = await getMyPermissions();
+    const hasOrgRead  = perms.includes("*") || perms.includes("hr:read");
+    const hasUnitRead = !hasOrgRead && perms.includes("hr:read:unit");
+
+    let scope: "org" | "unit" | "self" = "self";
+    let assigneeCond: ReturnType<typeof eq> | ReturnType<typeof inArray> | undefined;
+
+    if (hasOrgRead) {
+      scope = "org";
+      // assigneeCond = undefined → no filter on assignee
+    } else if (hasUnitRead) {
+      scope = "unit";
+      const scopeUnitIds = await getUnitScopeIds(userId, orgId);
+      if (scopeUnitIds.length === 0) return { ok: true, data: emptyReport("unit") };
+
+      const unitUserRows = await db
+        .select({ uid: userOrgUnits.userId })
+        .from(userOrgUnits)
+        .innerJoin(
+          users,
+          and(
+            eq(users.id, userOrgUnits.userId),
+            eq(users.organizationId, orgId),
+            eq(users.isActive, true),
+          ),
+        )
+        .where(
+          and(
+            inArray(userOrgUnits.orgUnitId, scopeUnitIds),
+            eq(userOrgUnits.isPrimary, true),
+          ),
+        );
+      const unitUserIds = unitUserRows.map((r) => r.uid);
+      if (unitUserIds.length === 0) return { ok: true, data: emptyReport("unit") };
+      assigneeCond = inArray(serviceRequests.assigneeId, unitUserIds);
+    } else {
+      scope = "self";
+      assigneeCond = eq(serviceRequests.assigneeId, userId);
+    }
+
+    // ── Base filter: org + optional assignee scope ─────────────
+    const baseNoDate = and(eq(serviceRequests.organizationId, orgId), assigneeCond);
+
+    const sd = filters?.startDate;
+    const ed = filters?.endDate;
+    // Sentinel defaults so FILTER clauses always have a valid date (NULL::date <= date is NULL → excluded)
+    const SD = sd ?? "0001-01-01";
+    const ED = ed ?? "9999-12-31";
+
+    // date conditions per timestamp column
+    const crtConds = [
+      sd ? sql`${serviceRequests.createdAt}::date  >= ${sd}::date` : undefined,
+      ed ? sql`${serviceRequests.createdAt}::date  <= ${ed}::date` : undefined,
+    ].filter(Boolean);
+
+    const cmpConds = [
+      sd ? sql`${serviceRequests.completedAt}::date >= ${sd}::date` : undefined,
+      ed ? sql`${serviceRequests.completedAt}::date <= ${ed}::date` : undefined,
+    ].filter(Boolean);
+
+    const rjConds = [
+      sd ? sql`${serviceRequests.rejectedAt}::date >= ${sd}::date` : undefined,
+      ed ? sql`${serviceRequests.rejectedAt}::date <= ${ed}::date` : undefined,
+    ].filter(Boolean);
+
+    const baseCreated   = and(baseNoDate, ...crtConds);
+    const baseCompleted = and(baseNoDate, eq(serviceRequests.status, "completed"), ...cmpConds);
+    const baseRejected  = and(baseNoDate, eq(serviceRequests.status, "rejected"),  ...rjConds);
+
+    const assigneeAlias = alias(users, "assignee");
+
+    // ── Parallel queries ───────────────────────────────────────
+    const [
+      metricsRow,
+      assigneeRows,
+      receivedByMonth,
+      completedByMonth,
+      rejectedByMonth,
+      priorityRows,
+    ] = await Promise.all([
+      // 1. Metrics (mixed timestamp FILTER)
+      db
+        .select({
+          totalReceived:   sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.createdAt}::date  >= ${SD}::date AND ${serviceRequests.createdAt}::date  <= ${ED}::date)::int`,
+          completedAction: sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'completed' AND ${serviceRequests.completedAt}::date >= ${SD}::date AND ${serviceRequests.completedAt}::date <= ${ED}::date)::int`,
+          rejectedAction:  sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'rejected'  AND ${serviceRequests.rejectedAt}::date  >= ${SD}::date AND ${serviceRequests.rejectedAt}::date  <= ${ED}::date)::int`,
+          pendingCohort:   sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} IN ('new', 'in_progress') AND ${serviceRequests.createdAt}::date >= ${SD}::date AND ${serviceRequests.createdAt}::date <= ${ED}::date)::int`,
+          avgMs:           sql<number | null>`AVG(EXTRACT(EPOCH FROM (${serviceRequests.completedAt} - ${serviceRequests.createdAt})) * 1000) FILTER (WHERE ${serviceRequests.status} = 'completed' AND ${serviceRequests.completedAt}::date >= ${SD}::date AND ${serviceRequests.completedAt}::date <= ${ED}::date)`,
+        })
+        .from(serviceRequests)
+        .where(baseNoDate)
+        .then((r) => r[0]),
+
+      // 2. Per-assignee breakdown
+      db
+        .select({
+          assigneeId:      serviceRequests.assigneeId,
+          lastName:        assigneeAlias.lastName,
+          firstName:       assigneeAlias.firstName,
+          // cohort (created_at)
+          receivedCohort:  sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.createdAt}::date  >= ${SD}::date AND ${serviceRequests.createdAt}::date  <= ${ED}::date)::int`,
+          completedCohort: sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'completed' AND ${serviceRequests.createdAt}::date  >= ${SD}::date AND ${serviceRequests.createdAt}::date  <= ${ED}::date)::int`,
+          rejectedCohort:  sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'rejected'  AND ${serviceRequests.createdAt}::date  >= ${SD}::date AND ${serviceRequests.createdAt}::date  <= ${ED}::date)::int`,
+          pendingCohort:   sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} IN ('new', 'in_progress') AND ${serviceRequests.createdAt}::date >= ${SD}::date AND ${serviceRequests.createdAt}::date <= ${ED}::date)::int`,
+          // action-based (actual work done)
+          completedAction: sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'completed' AND ${serviceRequests.completedAt}::date >= ${SD}::date AND ${serviceRequests.completedAt}::date <= ${ED}::date)::int`,
+          rejectedAction:  sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'rejected'  AND ${serviceRequests.rejectedAt}::date  >= ${SD}::date AND ${serviceRequests.rejectedAt}::date  <= ${ED}::date)::int`,
+          avgMs:           sql<number | null>`AVG(EXTRACT(EPOCH FROM (${serviceRequests.completedAt} - ${serviceRequests.createdAt})) * 1000) FILTER (WHERE ${serviceRequests.status} = 'completed' AND ${serviceRequests.completedAt}::date >= ${SD}::date AND ${serviceRequests.completedAt}::date <= ${ED}::date)`,
+        })
+        .from(serviceRequests)
+        .innerJoin(assigneeAlias, eq(assigneeAlias.id, serviceRequests.assigneeId))
+        .where(baseNoDate)
+        .groupBy(serviceRequests.assigneeId, assigneeAlias.lastName, assigneeAlias.firstName)
+        .orderBy(sql`COUNT(*) FILTER (WHERE ${serviceRequests.completedAt}::date >= ${SD}::date AND ${serviceRequests.completedAt}::date <= ${ED}::date) DESC NULLS LAST`),
+
+      // 3. Received by created_at month (action-based monthly trend)
+      db
+        .select({
+          month: sql<string>`TO_CHAR(${serviceRequests.createdAt}, 'YYYY-MM')`,
+          cnt:   sql<number>`COUNT(*)::int`,
+        })
+        .from(serviceRequests)
+        .where(baseCreated)
+        .groupBy(sql`TO_CHAR(${serviceRequests.createdAt}, 'YYYY-MM')`)
+        .orderBy(sql`TO_CHAR(${serviceRequests.createdAt}, 'YYYY-MM')`),
+
+      // 4. Completed by completed_at month
+      db
+        .select({
+          month: sql<string>`TO_CHAR(${serviceRequests.completedAt}, 'YYYY-MM')`,
+          cnt:   sql<number>`COUNT(*)::int`,
+        })
+        .from(serviceRequests)
+        .where(baseCompleted)
+        .groupBy(sql`TO_CHAR(${serviceRequests.completedAt}, 'YYYY-MM')`)
+        .orderBy(sql`TO_CHAR(${serviceRequests.completedAt}, 'YYYY-MM')`),
+
+      // 5. Rejected by rejected_at month
+      db
+        .select({
+          month: sql<string>`TO_CHAR(${serviceRequests.rejectedAt}, 'YYYY-MM')`,
+          cnt:   sql<number>`COUNT(*)::int`,
+        })
+        .from(serviceRequests)
+        .where(baseRejected)
+        .groupBy(sql`TO_CHAR(${serviceRequests.rejectedAt}, 'YYYY-MM')`)
+        .orderBy(sql`TO_CHAR(${serviceRequests.rejectedAt}, 'YYYY-MM')`),
+
+      // 6. Priority distribution (by received cohort)
+      db
+        .select({
+          priority: serviceRequests.priority,
+          count:    sql<number>`COUNT(*)::int`,
+        })
+        .from(serviceRequests)
+        .where(baseCreated)
+        .groupBy(serviceRequests.priority)
+        .orderBy(sql`COUNT(*) DESC`),
+    ]);
+
+    // Merge 3 monthly series into one sorted array
+    const monthMap = new Map<string, { receivedCount: number; completedCount: number; rejectedCount: number }>();
+    for (const r of receivedByMonth) {
+      monthMap.set(r.month, { receivedCount: r.cnt, completedCount: 0, rejectedCount: 0 });
+    }
+    for (const r of completedByMonth) {
+      const e = monthMap.get(r.month) ?? { receivedCount: 0, completedCount: 0, rejectedCount: 0 };
+      e.completedCount = r.cnt;
+      monthMap.set(r.month, e);
+    }
+    for (const r of rejectedByMonth) {
+      const e = monthMap.get(r.month) ?? { receivedCount: 0, completedCount: 0, rejectedCount: 0 };
+      e.rejectedCount = r.cnt;
+      monthMap.set(r.month, e);
+    }
+    const byMonth = Array.from(monthMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([month, c]) => ({ month, ...c }));
+
+    return {
+      ok: true,
+      data: {
+        scope,
+        metrics: {
+          totalReceivedCount: metricsRow?.totalReceived   ?? 0,
+          completedCount:     metricsRow?.completedAction ?? 0,
+          inProgressCount:    metricsRow?.pendingCohort   ?? 0,
+          rejectedCount:      metricsRow?.rejectedAction  ?? 0,
+          avgCompletionMs:    metricsRow?.avgMs != null ? Math.round(Number(metricsRow.avgMs)) : null,
+        },
+        byAssignee: assigneeRows
+          .filter((r) => r.receivedCohort > 0 || r.completedAction > 0 || r.rejectedAction > 0)
+          .map((r) => {
+            const cohortDivisor = r.receivedCohort - r.rejectedCohort;
+            return {
+              assigneeId:      r.assigneeId,
+              lastName:        r.lastName,
+              firstName:       r.firstName,
+              receivedCount:   r.receivedCohort,
+              completedCount:  r.completedAction,
+              rejectedCount:   r.rejectedAction,
+              inProgressCount: r.pendingCohort,
+              completionRate:  cohortDivisor > 0
+                ? Math.round((r.completedCohort / cohortDivisor) * 1000) / 10
+                : null,
+              avgCompletionMs: r.avgMs != null ? Math.round(Number(r.avgMs)) : null,
+            };
+          }),
+        byMonth,
+        byPriority: priorityRows.map((r) => ({ priority: r.priority, count: r.count })),
+      },
+    };
+  } catch (err) {
+    if (err instanceof AuthError && err.code === "UNAUTHENTICATED") {
+      return { ok: false, error: "Нэвтрэх шаардлагатай." };
+    }
+    return { ok: false, error: "Тайлан авахад алдаа гарлаа." };
   }
 }
 

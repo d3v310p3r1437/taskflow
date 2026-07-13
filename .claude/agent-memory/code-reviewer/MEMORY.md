@@ -92,3 +92,4 @@
 - [File download public/ static bypass (CRITICAL)](pattern-file-download-public-static-bypass.md) — repo files under public/uploads/ served statically w/o auth; guarded route defeated by img src/anchor using fileUrl
 - [Inline image org-level vs body per-party](pattern-inline-image-org-level-vs-body-perparty.md) — RichText inline imgs served by generic uploads route (org-only) while parent body is per-party; same-org obscurity gap
 - [Client fileUrl attachment injection](pattern-client-fileurl-attachment-injection.md) — create action inserts client attachments[].fileUrl verbatim, stamps session org; no prefix check → fileUrl injection
+- [Report action hr:read secure baseline](pattern-report-action-hr-read-baseline.md) — getRequestReport org+perm airtight; FILTER-clause counts; completionRate divisor=received-rejected null-safe; recharts inline-hex is the chart convention

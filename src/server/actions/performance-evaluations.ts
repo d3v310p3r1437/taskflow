@@ -8,6 +8,7 @@ import { userOrgUnits, users } from "@/db/schema/users";
 import { orgUnits, positions } from "@/db/schema/organizations";
 import { tasks } from "@/db/schema/tasks";
 import { meetingAssignmentTargets } from "@/db/schema/meetings";
+import { serviceRequests } from "@/db/schema/service-requests";
 import { scheduleEntries, shiftTypes } from "@/db/schema/shift-types";
 import {
   requireSession,
@@ -76,6 +77,15 @@ export type EvaluationReferences = {
     workDayCount: number;
     totalWorkHours: number;
   };
+  serviceRequests: {
+    // Timestamp-based (actual work done in period)
+    completedCount:  number;   // completed_at IN period
+    rejectedCount:   number;   // rejected_at IN period
+    // Cohort-based (requests received in period)
+    receivedCount:   number;   // created_at IN period
+    inProgressCount: number;   // created_at IN period, still pending
+    completionRate:  number | null; // cohort: completed_cohort / (received - rejected_cohort)
+  };
 };
 
 export type EvaluationDetail = EvaluationListItem & {
@@ -127,7 +137,7 @@ async function getEvaluationReferences(
   periodEnd: string,
   orgId: string,
 ): Promise<EvaluationReferences> {
-  const [taskRef, meetingRef, scheduleRef] = await Promise.all([
+  const [taskRef, meetingRef, scheduleRef, srRef] = await Promise.all([
     db
       .select({
         closedCount: sql<number>`COUNT(*)::int`,
@@ -176,7 +186,36 @@ async function getEvaluationReferences(
         ),
       )
       .then((r) => r[0]),
+
+    db
+      .select({
+        // Timestamp-based: бодит ажлын хэмжээ
+        completedByTs:  sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'completed' AND ${serviceRequests.completedAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
+        rejectedByTs:   sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'rejected'  AND ${serviceRequests.rejectedAt}::date  BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
+        // Cohort: тухайн хугацаанд ирсэн хүсэлтүүд
+        receivedCohort:  sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.createdAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
+        completedCohort: sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'completed' AND ${serviceRequests.createdAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
+        rejectedCohort:  sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'rejected'  AND ${serviceRequests.createdAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
+        pendingCohort:   sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} IN ('new', 'in_progress') AND ${serviceRequests.createdAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
+      })
+      .from(serviceRequests)
+      .where(
+        and(
+          eq(serviceRequests.organizationId, orgId),
+          eq(serviceRequests.assigneeId, userId),
+        ),
+      )
+      .then((r) => r[0]),
   ]);
+
+  const srCompleted = srRef?.completedByTs   ?? 0;
+  const srRejected  = srRef?.rejectedByTs    ?? 0;
+  const srReceived  = srRef?.receivedCohort  ?? 0;
+  const srActive    = srRef?.pendingCohort   ?? 0;
+  const cohortDivisor = srReceived - (srRef?.rejectedCohort ?? 0);
+  const completionRate = cohortDivisor > 0
+    ? Math.round(((srRef?.completedCohort ?? 0) / cohortDivisor) * 1000) / 10
+    : null;
 
   return {
     tasks: {
@@ -190,6 +229,13 @@ async function getEvaluationReferences(
     schedule: {
       workDayCount:   scheduleRef?.workDayCount ?? 0,
       totalWorkHours: scheduleRef?.totalWorkHours ?? 0,
+    },
+    serviceRequests: {
+      receivedCount:   srReceived,
+      completedCount:  srCompleted,
+      rejectedCount:   srRejected,
+      inProgressCount: srActive,
+      completionRate,
     },
   };
 }
