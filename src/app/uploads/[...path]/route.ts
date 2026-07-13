@@ -10,7 +10,7 @@ import { eq, inArray } from "drizzle-orm";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Prefixes where path[0] is a folder name and path[1] is the orgId
-const PREFIX_FIRST = new Set(["chat", "letters", "briefings", "announcements", "tasks"]);
+const PREFIX_FIRST = new Set(["chat", "letters", "briefings", "announcements", "tasks", "service-requests"]);
 
 // Sub-folders under {orgId}/ that require hr:read permission.
 // employee-photos is excluded — photos are shown as avatars to all org members.

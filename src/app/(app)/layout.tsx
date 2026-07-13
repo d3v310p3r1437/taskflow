@@ -13,6 +13,7 @@ import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
 import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { getUnreadLetterCount } from "@/server/actions/letters";
+import { getUnreadRequestCount } from "@/server/actions/service-requests";
 import { getMyBriefing } from "@/server/actions/daily-briefing";
 import { OverdueModal } from "@/components/shared/OverdueModal";
 import { DailyBriefingModal } from "@/components/shared/DailyBriefingModal";
@@ -44,7 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
     // Fetch permissions, branding, overdue tasks, and send due-soon notifications in parallel
     const orgId = userRow?.organizationId ?? "";
-    const [permissions, branding, overdueTasks, , unreadAnnouncementCount, briefingData, unreadLetterCount] = await Promise.all([
+    const [permissions, branding, overdueTasks, , unreadAnnouncementCount, briefingData, unreadLetterCount, unreadRequestCount] = await Promise.all([
       getMyPermissions(),
       getOrgBrandingByUserId(session.user.id),
       orgId ? getOverdueTasks(session.user.id, orgId) : Promise.resolve([]),
@@ -52,6 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       getUnreadAnnouncementCount(),
       getMyBriefing().catch(() => null),
       getUnreadLetterCount(),
+      getUnreadRequestCount(),
     ]);
 
     const restrictedMode =
@@ -95,6 +97,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 hrPendingCount={hrPendingCount}
                 unreadAnnouncementCount={unreadAnnouncementCount ?? 0}
                 unreadLetterCount={unreadLetterCount}
+                unreadRequestCount={unreadRequestCount}
                 restrictedMode={restrictedMode}
               />
               <div className="flex flex-1 flex-col overflow-hidden">

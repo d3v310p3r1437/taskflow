@@ -38,6 +38,7 @@ import {
   MessageSquare,
   Mail,
   FolderOpen,
+  Wrench,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -58,10 +59,11 @@ type NavGroup = {
 const navGroups: NavGroup[] = [
   {
     items: [
-      { href: "/dashboard",       label: "Хяналтын самбар", icon: LayoutDashboard },
-      { href: "/announcements",   label: "Зарлал",           icon: Megaphone },
-      { href: "/chat",            label: "Дотоод чат",       icon: MessageSquare },
-      { href: "/letters",         label: "Албан захидал",    icon: Mail },
+      { href: "/dashboard",       label: "Хяналтын самбар",       icon: LayoutDashboard },
+      { href: "/announcements",   label: "Зарлал",                icon: Megaphone },
+      { href: "/chat",            label: "Дотоод чат",            icon: MessageSquare },
+      { href: "/letters",         label: "Албан захидал",         icon: Mail },
+      { href: "/requests",        label: "Үйлчилгээний хүсэлт",  icon: Wrench },
     ],
   },
   {
@@ -147,10 +149,11 @@ interface SidebarProps {
   hrPendingCount?: number;
   unreadAnnouncementCount?: number;
   unreadLetterCount?: number;
+  unreadRequestCount?: number;
   restrictedMode?: boolean;
 }
 
-export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnouncementCount = 0, unreadLetterCount = 0, restrictedMode = false }: SidebarProps) {
+export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnouncementCount = 0, unreadLetterCount = 0, unreadRequestCount = 0, restrictedMode = false }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const perms = usePermissions();
@@ -181,6 +184,8 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
         ? unreadAnnouncementCount
         : (item.href === "/letters" && unreadLetterCount > 0)
         ? unreadLetterCount
+        : (item.href === "/requests" && unreadRequestCount > 0)
+        ? unreadRequestCount
         : 0;
 
     return (
