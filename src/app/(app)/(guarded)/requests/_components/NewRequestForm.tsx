@@ -8,6 +8,7 @@ import { RichTextEditor } from "@/components/shared/RichTextEditor";
 import { createRequest } from "@/server/actions/service-requests";
 import { uploadServiceRequestImage, uploadServiceRequestAttachment } from "@/server/actions/service-request-file-upload";
 import type { OrgUserOption } from "@/server/actions/service-requests";
+import { AssigneeSelector } from "./AssigneeSelector";
 
 interface Attachment {
   fileUrl:  string;
@@ -113,19 +114,12 @@ export function NewRequestForm({ orgUsers }: Props) {
         <label className="text-sm font-medium text-foreground">
           Хүлээн авагч <span className="text-destructive">*</span>
         </label>
-        <select
+        <AssigneeSelector
+          users={orgUsers}
           value={assigneeId}
-          onChange={(e) => setAssigneeId(e.target.value)}
-          className={inputClass}
+          onChange={setAssigneeId}
           disabled={pending}
-        >
-          <option value="">— Ажилтан сонгоно уу —</option>
-          {orgUsers.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.lastName}.{u.firstName.charAt(0)} ({u.firstName})
-            </option>
-          ))}
-        </select>
+        />
         {fieldErrors.assigneeId && <p className="text-xs text-destructive">{fieldErrors.assigneeId}</p>}
       </div>
 

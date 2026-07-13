@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useMemo } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Loader2 } from "lucide-react";
 import {
@@ -22,6 +22,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { initiateEvaluation, type EmployeeOption } from "@/server/actions/performance-evaluations";
 import { computePeriodDates, type PeriodType } from "@/lib/utils/period";
+import { EmployeeCombobox } from "./EmployeeCombobox";
 
 const PERIOD_TYPE_OPTIONS: { value: PeriodType; label: string }[] = [
   { value: "month",     label: "Сар" },
@@ -80,20 +81,6 @@ export function InitiateEvaluationDialog({ employees }: Props) {
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd]     = useState("");
 
-  // Ажилтны жагсаалт — хэрэглэгч бичиж хайж болно
-  const [search, setSearch]     = useState("");
-  const filteredEmployees = useMemo(
-    () =>
-      employees.filter((e) => {
-        const q = search.toLowerCase();
-        return (
-          e.lastName.toLowerCase().includes(q) ||
-          e.firstName.toLowerCase().includes(q)
-        );
-      }),
-    [employees, search],
-  );
-
   function resetForm() {
     setEmployeeId("");
     setPeriodType("month");
@@ -101,7 +88,6 @@ export function InitiateEvaluationDialog({ employees }: Props) {
     setSubPeriod(1);
     setCustomStart("");
     setCustomEnd("");
-    setSearch("");
     setError(null);
     setFieldErrors({});
   }
@@ -161,32 +147,12 @@ export function InitiateEvaluationDialog({ employees }: Props) {
             {/* Ажилтан сонгох */}
             <div className="space-y-1.5">
               <Label>Ажилтан</Label>
-              <Input
-                placeholder="Нэрээр хайх..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="mb-1"
+              <EmployeeCombobox
+                employees={employees}
+                value={employeeId}
+                onChange={setEmployeeId}
+                disabled={isPending}
               />
-              <div className="max-h-40 overflow-y-auto rounded-md border border-border">
-                {filteredEmployees.length === 0 ? (
-                  <p className="px-3 py-2 text-sm text-muted-foreground">Ажилтан олдсонгүй.</p>
-                ) : (
-                  filteredEmployees.map((e) => (
-                    <button
-                      key={e.id}
-                      type="button"
-                      onClick={() => setEmployeeId(e.id)}
-                      className={`w-full px-3 py-2 text-left text-sm transition-colors hover:bg-muted ${
-                        employeeId === e.id
-                          ? "bg-primary/10 text-primary font-medium"
-                          : "text-foreground"
-                      }`}
-                    >
-                      {e.lastName} {e.firstName}
-                    </button>
-                  ))
-                )}
-              </div>
               {fieldErrors.employeeId && (
                 <p className="text-xs text-destructive">{fieldErrors.employeeId}</p>
               )}

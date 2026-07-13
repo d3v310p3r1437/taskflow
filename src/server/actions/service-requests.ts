@@ -7,6 +7,7 @@ import {
   serviceRequestAttachments,
 } from "@/db/schema/service-requests";
 import { users, userOrgUnits } from "@/db/schema/users";
+import { orgUnits, positions } from "@/db/schema/organizations";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import {
   requireSession,
@@ -81,10 +82,13 @@ export type RequestDetail = {
 };
 
 export type OrgUserOption = {
-  id:        string;
-  lastName:  string;
-  firstName: string;
-  avatarUrl: string | null;
+  id:             string;
+  lastName:       string;
+  firstName:      string;
+  avatarUrl:      string | null;
+  unitId:         string | null;
+  unitName:       string | null;
+  unitOrderIndex: number | null;
 };
 
 // ── createRequest ─────────────────────────────────────────────
@@ -841,26 +845,40 @@ export async function getRequestReport(filters?: {
 
 export async function getOrgUsersForRequest(): Promise<ActionResult<OrgUserOption[]>> {
   try {
-    const session = await requireSession();
-    const orgId   = await getSessionOrgId();
+    const session  = await requireSession();
+    const orgId    = await getSessionOrgId();
+    const primaryU = alias(userOrgUnits, "primary_unit");
 
     const rows = await db
-      .selectDistinct({
-        id:        users.id,
-        lastName:  users.lastName,
-        firstName: users.firstName,
-        avatarUrl: users.avatarUrl,
+      .select({
+        id:             users.id,
+        lastName:       users.lastName,
+        firstName:      users.firstName,
+        avatarUrl:      users.avatarUrl,
+        unitId:         orgUnits.id,
+        unitName:       orgUnits.name,
+        unitOrderIndex: orgUnits.orderIndex,
       })
       .from(users)
       .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
-      .innerJoin(userOrgUnits, eq(userOrgUnits.userId, users.id))
+      .leftJoin(primaryU, and(
+        eq(primaryU.userId, users.id),
+        eq(primaryU.isPrimary, true),
+      ))
+      .leftJoin(orgUnits, eq(orgUnits.id, primaryU.orgUnitId))
+      .leftJoin(positions, eq(positions.id, primaryU.positionId))
       .where(and(
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
         activeProfileFilter,
         sql`${users.id} != ${session.user.id}`,
       ))
-      .orderBy(users.lastName, users.firstName);
+      .orderBy(
+        sql`${orgUnits.orderIndex} NULLS LAST`,
+        sql`${positions.sortOrder} NULLS LAST`,
+        users.lastName,
+        users.firstName,
+      );
 
     return { ok: true, data: rows };
   } catch {
