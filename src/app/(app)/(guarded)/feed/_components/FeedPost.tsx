@@ -11,6 +11,7 @@ import { formatDateTime } from "@/lib/utils/format";
 import { MediaGrid } from "./MediaGrid";
 import { FeedReactionBar } from "./FeedReactionBar";
 import { CommentSection } from "./CommentSection";
+import { KudosCard } from "./KudosCard";
 
 interface Props {
   post:             FeedPostRow;
@@ -27,6 +28,18 @@ export function FeedPost({
   onReactionsUpdated,
   onCommentCountChanged,
 }: Props) {
+  if (post.type === "kudos") {
+    return (
+      <KudosCard
+        post={post}
+        currentUserId={currentUserId}
+        onDeleted={onDeleted}
+        onReactionsUpdated={onReactionsUpdated}
+        onCommentCountChanged={onCommentCountChanged}
+      />
+    );
+  }
+
   const [showComments, setShowComments] = useState(false);
   const [deleteOpen,   setDeleteOpen]   = useState(false);
 

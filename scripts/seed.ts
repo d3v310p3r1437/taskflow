@@ -132,6 +132,7 @@ async function seed() {
     { key: "audit:read",               description: "Үйлдлийн лог (audit log) харах" },
     { key: "files:manage",             description: "Файлын санд хавтас үүсгэх, файл хуулах, устгах" },
     { key: "feed:moderate",            description: "Мэдээллийн урсгалаас дурын пост/сэтгэгдэл устгах" },
+    { key: "values:manage",            description: "Байгууллагын үнэт зүйлс удирдах" },
   ];
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
   const allPerms = await db.select().from(schema.permissions);
@@ -223,6 +224,7 @@ async function seed() {
     "audit:read",
     "files:manage",
     "feed:moderate",
+    "values:manage",
   ];
   const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
 

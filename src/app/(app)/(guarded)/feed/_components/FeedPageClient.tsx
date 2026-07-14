@@ -52,6 +52,7 @@ export function FeedPageClient({ initialPosts, initialCursor, currentUserId }: P
   return (
     <div className="space-y-4">
       <PostComposer
+        currentUserId={currentUserId}
         currentUserAvatarUrl={currentUserAvatarUrl}
         onPostCreated={handlePostCreated}
       />

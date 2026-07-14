@@ -1,11 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   feedPosts, feedPostMedia, feedReactions, feedComments,
-  users,
+  kudosRecipients, orgValues, users,
 } from "@/db/schema";
 import {
   requireSession,
@@ -37,8 +37,21 @@ export type MediaItem = {
 export type FeedReactionSummary = {
   emoji:        string;
   count:        number;
-  userIds:      string[];   // to check if current user reacted
-  reactorNames: string[];   // for tooltip (up to 10 names)
+  userIds:      string[];
+  reactorNames: string[];
+};
+
+export type KudosRecipient = {
+  userId:      string;
+  displayName: string;
+  avatarUrl:   string | null;
+};
+
+export type OrgValueRow = {
+  id:    string;
+  name:  string;
+  icon:  string | null;
+  color: string | null;
 };
 
 export type FeedPostRow = {
@@ -55,6 +68,10 @@ export type FeedPostRow = {
   reactions:    FeedReactionSummary[];
   commentCount: number;
   canDelete:    boolean;
+  kudos?: {
+    recipients: KudosRecipient[];
+    value:      OrgValueRow | null;
+  };
 };
 
 export type FeedPage = {
@@ -231,12 +248,174 @@ export async function createPost(
   }
 }
 
+// ── createKudos ───────────────────────────────────────────────
+
+const createKudosSchema = z.object({
+  content:      z.string().max(5000, "Мессеж хамгийн ихдээ 5000 тэмдэгт байна."),
+  recipientIds: z
+    .array(z.string().uuid())
+    .min(1, "Хамгийн багадаа 1 хүн сонгоно уу.")
+    .max(20, "Хамгийн ихдээ 20 хүнд магтаал илгээх боломжтой."),
+  valueId:      z.string().uuid("Үнэт зүйл сонгоно уу."),
+});
+
+export async function createKudos(params: {
+  content:      string;
+  recipientIds: string[];
+  valueId:      string;
+  media?:       CreatePostMedia[];
+}): Promise<ActionResult<FeedPostRow>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+
+    // Filter self out of recipients
+    const cleanRecipientIds = [...new Set(params.recipientIds.filter((id) => id !== session.user.id))];
+
+    const parsed = createKudosSchema.safeParse({
+      content:      params.content,
+      recipientIds: cleanRecipientIds,
+      valueId:      params.valueId,
+    });
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const media = params.media ?? [];
+    if (media.length > 10) {
+      return { ok: false, error: "Хамгийн ихдээ 10 медиа хавсаргах боломжтой." };
+    }
+
+    // Validate value belongs to org
+    const [valueRow] = await db
+      .select({ id: orgValues.id, name: orgValues.name, icon: orgValues.icon, color: orgValues.color })
+      .from(orgValues)
+      .where(and(eq(orgValues.id, parsed.data.valueId), eq(orgValues.organizationId, orgId), eq(orgValues.isActive, true)))
+      .limit(1);
+
+    if (!valueRow) return { ok: false, error: "Үнэт зүйл олдсонгүй." };
+
+    // Validate all recipients belong to org and are active
+    const validUsers = await db
+      .select({ id: users.id, lastName: users.lastName, firstName: users.firstName, avatarUrl: users.avatarUrl })
+      .from(users)
+      .where(
+        and(
+          inArray(users.id, parsed.data.recipientIds),
+          eq(users.organizationId, orgId),
+          eq(users.isActive, true),
+          ne(users.id, session.user.id),
+        )
+      );
+
+    if (validUsers.length === 0) {
+      return { ok: false, error: "Хүлээн авагч олдсонгүй." };
+    }
+
+    const [authorRow] = await db
+      .select({ lastName: users.lastName, firstName: users.firstName, avatarUrl: users.avatarUrl })
+      .from(users)
+      .where(eq(users.id, session.user.id))
+      .limit(1);
+
+    const post = await db.transaction(async (tx) => {
+      const [p] = await tx
+        .insert(feedPosts)
+        .values({
+          organizationId: orgId,
+          authorId:       session.user.id,
+          content:        parsed.data.content,
+          type:           "kudos",
+          valueId:        valueRow.id,
+        })
+        .returning({ id: feedPosts.id, createdAt: feedPosts.createdAt });
+
+      await tx.insert(kudosRecipients).values(
+        validUsers.map((u) => ({
+          postId:         p.id,
+          organizationId: orgId,
+          userId:         u.id,
+        }))
+      ).onConflictDoNothing();
+
+      if (media.length > 0) {
+        await tx.insert(feedPostMedia).values(
+          media.map((m, i) => ({
+            postId:         p.id,
+            organizationId: orgId,
+            fileUrl:        m.fileUrl,
+            fileType:       m.fileType,
+            fileName:       m.fileName,
+            fileSize:       m.fileSize,
+            sortOrder:      i,
+          })),
+        );
+      }
+      return p;
+    });
+
+    // Notify each recipient
+    for (const recipient of validUsers) {
+      void notify({
+        organizationId: orgId,
+        userId:         recipient.id,
+        actorId:        session.user.id,
+        type:           "kudos_received",
+        title:          "Та магтаал хүлээн авлаа",
+        body:           (actorLabel) => `${actorLabel} таныг магтлаа.`,
+        link:           "/feed",
+      });
+    }
+
+    revalidatePath("/feed");
+
+    const recipients: KudosRecipient[] = validUsers.map((u) => ({
+      userId:      u.id,
+      displayName: formatShortName(u.lastName, u.firstName),
+      avatarUrl:   u.avatarUrl,
+    }));
+
+    const mediaItems: MediaItem[] = media.map((m, i) => ({
+      id:        `new-${i}`,
+      fileUrl:   m.fileUrl,
+      fileType:  m.fileType,
+      fileName:  m.fileName,
+      sortOrder: i,
+    }));
+
+    return {
+      ok: true,
+      data: {
+        id:           post.id,
+        content:      parsed.data.content,
+        type:         "kudos",
+        createdAt:    post.createdAt,
+        author: {
+          id:          session.user.id,
+          displayName: authorRow ? formatShortName(authorRow.lastName, authorRow.firstName) : "?",
+          avatarUrl:   authorRow?.avatarUrl ?? null,
+        },
+        media:        mediaItems,
+        reactions:    [],
+        commentCount: 0,
+        canDelete:    true,
+        kudos: {
+          recipients,
+          value: { id: valueRow.id, name: valueRow.name, icon: valueRow.icon, color: valueRow.color },
+        },
+      },
+    };
+  } catch {
+    return { ok: false, error: "Магтаал илгээхэд алдаа гарлаа." };
+  }
+}
+
 // ── getFeed ───────────────────────────────────────────────────
 
 export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> {
   try {
-    const session = await requireSession();
-    const orgId   = await getSessionOrgId();
+    const session  = await requireSession();
+    const orgId    = await getSessionOrgId();
     const moderate = await hasFeedModerate();
 
     const conditions = [
@@ -262,6 +441,7 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
         id:              feedPosts.id,
         content:         feedPosts.content,
         type:            feedPosts.type,
+        valueId:         feedPosts.valueId,
         createdAt:       feedPosts.createdAt,
         authorId:        feedPosts.authorId,
         authorLastName:  users.lastName,
@@ -282,7 +462,11 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
       return { ok: true, data: { posts: [], nextCursor: null } };
     }
 
-    const [mediaRows, reactionMap, commentCountRows] = await Promise.all([
+    // Kudos posts need extra data
+    const kudosPostIds  = pagePosts.filter((p) => p.type === "kudos").map((p) => p.id);
+    const distinctValueIds = [...new Set(pagePosts.map((p) => p.valueId).filter(Boolean) as string[])];
+
+    const [mediaRows, reactionMap, commentCountRows, kudosRecipientRows, valueRows] = await Promise.all([
       db
         .select({
           id:        feedPostMedia.id,
@@ -317,6 +501,33 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
           )
         )
         .groupBy(feedComments.postId),
+
+      kudosPostIds.length > 0
+        ? db
+          .select({
+            postId:    kudosRecipients.postId,
+            userId:    kudosRecipients.userId,
+            lastName:  users.lastName,
+            firstName: users.firstName,
+            avatarUrl: users.avatarUrl,
+          })
+          .from(kudosRecipients)
+          .innerJoin(users, eq(kudosRecipients.userId, users.id))
+          .where(inArray(kudosRecipients.postId, kudosPostIds))
+          .orderBy(asc(users.lastName))
+        : Promise.resolve([]),
+
+      distinctValueIds.length > 0
+        ? db
+          .select({
+            id:    orgValues.id,
+            name:  orgValues.name,
+            icon:  orgValues.icon,
+            color: orgValues.color,
+          })
+          .from(orgValues)
+          .where(inArray(orgValues.id, distinctValueIds))
+        : Promise.resolve([]),
     ]);
 
     const mediaByPost = new Map<string, MediaItem[]>();
@@ -328,6 +539,18 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
     }
 
     const commentCountMap = new Map(commentCountRows.map((c) => [c.postId, c.cnt]));
+
+    const kudosRecipientsByPost = new Map<string, KudosRecipient[]>();
+    for (const r of kudosRecipientRows) {
+      if (!kudosRecipientsByPost.has(r.postId)) kudosRecipientsByPost.set(r.postId, []);
+      kudosRecipientsByPost.get(r.postId)!.push({
+        userId:      r.userId,
+        displayName: formatShortName(r.lastName, r.firstName),
+        avatarUrl:   r.avatarUrl,
+      });
+    }
+
+    const valueMap = new Map<string, OrgValueRow>(valueRows.map((v) => [v.id, v]));
 
     const posts: FeedPostRow[] = pagePosts.map((p) => ({
       id:           p.id,
@@ -343,6 +566,12 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
       reactions:    reactionMap.get(p.id) ?? [],
       commentCount: commentCountMap.get(p.id) ?? 0,
       canDelete:    p.authorId === session.user.id || moderate,
+      ...(p.type === "kudos" && {
+        kudos: {
+          recipients: kudosRecipientsByPost.get(p.id) ?? [],
+          value:      p.valueId ? (valueMap.get(p.valueId) ?? null) : null,
+        },
+      }),
     }));
 
     const lastPost   = pagePosts[pagePosts.length - 1];
@@ -500,7 +729,6 @@ export async function addComment(
       })
       .returning({ id: feedComments.id, createdAt: feedComments.createdAt });
 
-    // Notify post author (self-notify is handled by notify() itself)
     void notify({
       organizationId: orgId,
       userId:         post.authorId,

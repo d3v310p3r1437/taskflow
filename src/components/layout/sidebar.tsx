@@ -40,6 +40,7 @@ import {
   FolderOpen,
   Wrench,
   Rss,
+  Heart,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -80,6 +81,7 @@ const navGroups: NavGroup[] = [
       { href: "/users",         label: "Хэрэглэгчид",    icon: Users,         permission: "users:list" },
       { href: "/roles",         label: "Дүрүүд",         icon: Shield,        permission: "roles:list" },
       { href: "/audit-logs",    label: "Үйлдлийн лог",   icon: ScrollText,    permission: "audit:read" },
+      { href: "/settings/values", label: "Үнэт зүйлс",   icon: Heart,         permission: "values:manage" },
     ],
   },
   {
