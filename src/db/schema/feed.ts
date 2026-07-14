@@ -4,9 +4,6 @@ import {
 import { organizations } from "./organizations";
 import { users } from "./users";
 
-export const FEED_REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "😡", "🔥", "🎉"] as const;
-export type FeedReactionEmoji = (typeof FEED_REACTION_EMOJIS)[number];
-
 export const feedPosts = pgTable(
   "feed_posts",
   {

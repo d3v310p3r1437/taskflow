@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ImagePlus, Loader2, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { uploadFeedMedia } from "@/server/actions/feed-upload";
+import { uploadFeedMedia, deleteFeedMedia } from "@/server/actions/feed-upload";
 import { createPost } from "@/server/actions/feed";
 import type { FeedPostRow, CreatePostMedia } from "@/server/actions/feed";
 import { cn } from "@/lib/utils";
@@ -73,6 +73,7 @@ export function PostComposer({ currentUserAvatarUrl, onPostCreated }: Props) {
           fd.append("file", pf.file);
           const res = await uploadFeedMedia(fd);
           if (!res.ok) {
+            uploaded.forEach((m) => void deleteFeedMedia(m.fileUrl));
             toast.error(`Файл хуулж чадсангүй: ${res.error}`);
             return;
           }
@@ -86,6 +87,7 @@ export function PostComposer({ currentUserAvatarUrl, onPostCreated }: Props) {
 
         const result = await createPost(content.trim(), uploaded);
         if (!result.ok) {
+          uploaded.forEach((m) => void deleteFeedMedia(m.fileUrl));
           toast.error(result.error);
           return;
         }

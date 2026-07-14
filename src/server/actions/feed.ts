@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   feedPosts, feedPostMedia, feedReactions, feedComments,
@@ -15,6 +15,7 @@ import {
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { formatShortName } from "@/lib/utils/format-short-name";
+import { ALLOWED_EMOJIS } from "@/app/(app)/(guarded)/chat/_components/emoji-categories";
 import { z } from "zod";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -22,7 +23,6 @@ import type { ActionResult } from "./types";
 // ── Constants ──────────────────────────────────────────────────
 
 const FEED_PAGE_SIZE = 10;
-const MAX_EMOJI_LEN  = 16; // matches chat messageReactions varchar(16)
 
 // ── Types (exported for client components) ─────────────────────
 
@@ -90,6 +90,7 @@ async function hasFeedModerate(): Promise<boolean> {
 
 async function assembleReactions(
   postIds: string[],
+  orgId:   string,
 ): Promise<Map<string, FeedReactionSummary[]>> {
   if (postIds.length === 0) return new Map();
 
@@ -103,7 +104,12 @@ async function assembleReactions(
     })
     .from(feedReactions)
     .innerJoin(users, eq(feedReactions.userId, users.id))
-    .where(inArray(feedReactions.postId, postIds));
+    .where(
+      and(
+        inArray(feedReactions.postId, postIds),
+        eq(feedReactions.organizationId, orgId),
+      )
+    );
 
   const byPost = new Map<string, Map<string, { userIds: string[]; names: string[] }>>();
 
@@ -237,7 +243,19 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
       eq(feedPosts.organizationId, orgId),
       isNull(feedPosts.deletedAt),
     ];
-    if (cursor) conditions.push(lt(feedPosts.createdAt, new Date(cursor)));
+    if (cursor) {
+      const sep = cursor.indexOf("|");
+      if (sep > 0) {
+        const cursorDate = new Date(cursor.slice(0, sep));
+        const cursorId   = cursor.slice(sep + 1);
+        conditions.push(
+          or(
+            lt(feedPosts.createdAt, cursorDate),
+            and(eq(feedPosts.createdAt, cursorDate), lt(feedPosts.id, cursorId))!,
+          )!,
+        );
+      }
+    }
 
     const rows = await db
       .select({
@@ -253,7 +271,7 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
       .from(feedPosts)
       .innerJoin(users, eq(feedPosts.authorId, users.id))
       .where(and(...conditions))
-      .orderBy(desc(feedPosts.createdAt))
+      .orderBy(desc(feedPosts.createdAt), desc(feedPosts.id))
       .limit(FEED_PAGE_SIZE + 1);
 
     const hasMore   = rows.length > FEED_PAGE_SIZE;
@@ -275,10 +293,15 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
           sortOrder: feedPostMedia.sortOrder,
         })
         .from(feedPostMedia)
-        .where(inArray(feedPostMedia.postId, postIds))
+        .where(
+          and(
+            inArray(feedPostMedia.postId, postIds),
+            eq(feedPostMedia.organizationId, orgId),
+          )
+        )
         .orderBy(feedPostMedia.sortOrder),
 
-      assembleReactions(postIds),
+      assembleReactions(postIds, orgId),
 
       db
         .select({
@@ -289,6 +312,7 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
         .where(
           and(
             inArray(feedComments.postId, postIds),
+            eq(feedComments.organizationId, orgId),
             isNull(feedComments.deletedAt),
           )
         )
@@ -321,8 +345,9 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
       canDelete:    p.authorId === session.user.id || moderate,
     }));
 
+    const lastPost   = pagePosts[pagePosts.length - 1];
     const nextCursor = hasMore
-      ? pagePosts[pagePosts.length - 1].createdAt.toISOString()
+      ? `${lastPost.createdAt.toISOString()}|${lastPost.id}`
       : null;
 
     return { ok: true, data: { posts, nextCursor } };
@@ -385,7 +410,7 @@ export async function toggleReaction(
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
-    if (!emoji || emoji.length > MAX_EMOJI_LEN) {
+    if (!emoji || !ALLOWED_EMOJIS.has(emoji)) {
       return { ok: false, error: "Буруу emoji." };
     }
 
@@ -420,7 +445,7 @@ export async function toggleReaction(
         .onConflictDoNothing();
     }
 
-    const reactionMap = await assembleReactions([postId]);
+    const reactionMap = await assembleReactions([postId], orgId);
     return { ok: true, data: { reactions: reactionMap.get(postId) ?? [] } };
   } catch {
     return { ok: false, error: "Reaction-д алдаа гарлаа." };

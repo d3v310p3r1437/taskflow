@@ -76,3 +76,5 @@ export const EMOJI_CATEGORIES = [
 ] as const;
 
 export type EmojiCategory = (typeof EMOJI_CATEGORIES)[number];
+
+export const ALLOWED_EMOJIS: Set<string> = new Set(EMOJI_CATEGORIES.flatMap((c) => [...c.emojis]));

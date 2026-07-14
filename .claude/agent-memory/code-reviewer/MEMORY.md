@@ -93,3 +93,6 @@
 - [Inline image org-level vs body per-party](pattern-inline-image-org-level-vs-body-perparty.md) — RichText inline imgs served by generic uploads route (org-only) while parent body is per-party; same-org obscurity gap
 - [Client fileUrl attachment injection](pattern-client-fileurl-attachment-injection.md) — create action inserts client attachments[].fileUrl verbatim, stamps session org; no prefix check → fileUrl injection
 - [Report action hr:read secure baseline](pattern-report-action-hr-read-baseline.md) — getRequestReport org+perm airtight; FILTER-clause counts; completionRate divisor=received-rejected null-safe; recharts inline-hex is the chart convention
+- [Feed reaction allow-list exported but unused](pattern-reaction-allowlist-exported-unused.md) — schema exports FEED_REACTION_EMOJIS(8) but toggleReaction only length<=16; arbitrary string insertable
+- [Feed orphan media on createPost fail](pattern-feed-orphan-media-no-cleanup.md) — PostComposer uploads before createPost; failure path never calls deleteFeedMedia; orphan storage
+- [Feed child-table queries no own org filter](pattern-feed-media-no-org-guard-on-read.md) — media/reaction/comment sub-queries filter postId only; rely on parent post org-filter; DiD gap, no leak
