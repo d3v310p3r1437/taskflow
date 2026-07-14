@@ -39,6 +39,7 @@ import {
   Mail,
   FolderOpen,
   Wrench,
+  Rss,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -60,6 +61,7 @@ const navGroups: NavGroup[] = [
   {
     items: [
       { href: "/dashboard",       label: "Хяналтын самбар",       icon: LayoutDashboard },
+      { href: "/feed",            label: "Мэдээллийн урсгал",     icon: Rss },
       { href: "/announcements",   label: "Зарлал",                icon: Megaphone },
       { href: "/chat",            label: "Дотоод чат",            icon: MessageSquare },
       { href: "/letters",         label: "Албан захидал",         icon: Mail },

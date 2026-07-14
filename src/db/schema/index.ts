@@ -19,3 +19,4 @@ export * from "./chat";
 export * from "./letters";
 export * from "./files";
 export * from "./service-requests";
+export * from "./feed";

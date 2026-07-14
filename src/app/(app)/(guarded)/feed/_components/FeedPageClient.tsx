@@ -1,0 +1,69 @@
+"use client";
+
+import { useState } from "react";
+import type { FeedPostRow } from "@/server/actions/feed";
+import { PostComposer } from "./PostComposer";
+import { FeedList } from "./FeedList";
+
+interface Props {
+  initialPosts:  FeedPostRow[];
+  initialCursor: string | null;
+  currentUserId: string;
+}
+
+export function FeedPageClient({ initialPosts, initialCursor, currentUserId }: Props) {
+  const [posts,  setPosts]  = useState<FeedPostRow[]>(initialPosts);
+  const [cursor, setCursor] = useState<string | null>(initialCursor);
+
+  function handlePostCreated(newPost: FeedPostRow) {
+    setPosts((prev) => [newPost, ...prev]);
+  }
+
+  function handlePostDeleted(postId: string) {
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
+  }
+
+  function handleReactionsUpdated(
+    postId:    string,
+    reactions: FeedPostRow["reactions"],
+  ) {
+    setPosts((prev) =>
+      prev.map((p) => (p.id === postId ? { ...p, reactions } : p))
+    );
+  }
+
+  function handleCommentCountChanged(postId: string, delta: number) {
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === postId ? { ...p, commentCount: Math.max(0, p.commentCount + delta) } : p
+      )
+    );
+  }
+
+  function handleMoreLoaded(newPosts: FeedPostRow[], nextCursor: string | null) {
+    setPosts((prev) => [...prev, ...newPosts]);
+    setCursor(nextCursor);
+  }
+
+  // Find current user's avatar from any post (for composer)
+  const currentUserPost = posts.find((p) => p.author.id === currentUserId);
+  const currentUserAvatarUrl = currentUserPost?.author.avatarUrl ?? null;
+
+  return (
+    <div className="space-y-4">
+      <PostComposer
+        currentUserAvatarUrl={currentUserAvatarUrl}
+        onPostCreated={handlePostCreated}
+      />
+      <FeedList
+        posts={posts}
+        cursor={cursor}
+        currentUserId={currentUserId}
+        onMoreLoaded={handleMoreLoaded}
+        onPostDeleted={handlePostDeleted}
+        onReactionsUpdated={handleReactionsUpdated}
+        onCommentCountChanged={handleCommentCountChanged}
+      />
+    </div>
+  );
+}
