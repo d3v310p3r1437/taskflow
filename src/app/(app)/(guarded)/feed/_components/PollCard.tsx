@@ -27,34 +27,38 @@ function PollOptionRow({
   total,
   isSelected,
   isClosed,
+  isPending,
   hasVoted,
   isAnonymous,
   multipleChoice,
   onClick,
 }: {
-  option:        PollOption;
-  total:         number;
-  isSelected:    boolean;
-  isClosed:      boolean;
-  hasVoted:      boolean;
-  isAnonymous:   boolean;
+  option:         PollOption;
+  total:          number;
+  isSelected:     boolean;
+  isClosed:       boolean;
+  isPending:      boolean;
+  hasVoted:       boolean;
+  isAnonymous:    boolean;
   multipleChoice: boolean;
-  onClick:       () => void;
+  onClick:        () => void;
 }) {
   const pct      = total > 0 ? Math.round((option.voteCount / total) * 100) : 0;
   const showBar  = hasVoted || isClosed;
+  const disabled = isClosed || isPending;
 
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={isClosed}
+      disabled={disabled}
       className={cn(
         "relative w-full text-left rounded-lg border px-4 py-2.5 text-sm transition-colors overflow-hidden",
         isSelected
           ? "border-primary bg-primary/10 font-medium"
           : "border-border hover:bg-muted/50",
-        isClosed && "cursor-default",
+        isClosed  && "cursor-default",
+        isPending && !isClosed && "cursor-wait opacity-70",
       )}
     >
       {/* Progress fill */}
@@ -235,6 +239,7 @@ export function PollCard({
             total={poll.totalVotes}
             isSelected={selectedIds.has(opt.id)}
             isClosed={isClosed}
+            isPending={submitting}
             hasVoted={showResult}
             isAnonymous={poll.isAnonymous}
             multipleChoice={poll.multipleChoice}

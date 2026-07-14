@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { orgValues, users } from "@/db/schema";
+import { orgValues, users, employeeProfiles } from "@/db/schema";
 import { requireSession, getSessionOrgId, requirePermission } from "@/lib/rbac";
+import { activeProfileFilter } from "@/lib/leave-guard";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -98,11 +99,19 @@ export async function getOrgActiveUsersForKudos(): Promise<ActionResult<OrgUserO
         avatarUrl: users.avatarUrl,
       })
       .from(users)
+      .leftJoin(
+        employeeProfiles,
+        and(
+          eq(employeeProfiles.userId, users.id),
+          eq(employeeProfiles.organizationId, users.organizationId),
+        ),
+      )
       .where(
         and(
           eq(users.organizationId, orgId),
           eq(users.isActive, true),
           ne(users.id, session.user.id),
+          activeProfileFilter,
         )
       )
       .orderBy(asc(users.lastName), asc(users.firstName));

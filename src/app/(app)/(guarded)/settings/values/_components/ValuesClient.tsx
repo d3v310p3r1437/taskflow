@@ -2,11 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Check, X, ChevronUp, ChevronDown, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Plus, Pencil, Check, X, ChevronUp, ChevronDown, Eye, EyeOff, Loader2, Smile } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { EmojiPicker } from "@/components/shared/EmojiPicker";
 import {
   createOrgValue,
   updateOrgValue,
@@ -30,28 +31,32 @@ interface FormState {
 const EMPTY_FORM: FormState = { name: "", description: "", icon: "", color: "#6366f1" };
 
 export function ValuesClient({ initialValues }: Props) {
-  const [values,   setValues]   = useState<OrgValueItem[]>(initialValues);
-  const [showForm, setShowForm] = useState(false);
-  const [editId,   setEditId]   = useState<string | null>(null);
-  const [form,     setForm]     = useState<FormState>(EMPTY_FORM);
-  const [toggleId, setToggleId] = useState<string | null>(null);
+  const [values,          setValues]          = useState<OrgValueItem[]>(initialValues);
+  const [showForm,        setShowForm]        = useState(false);
+  const [editId,          setEditId]          = useState<string | null>(null);
+  const [form,            setForm]            = useState<FormState>(EMPTY_FORM);
+  const [toggleId,        setToggleId]        = useState<string | null>(null);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function openCreate() {
     setEditId(null);
     setForm(EMPTY_FORM);
+    setEmojiPickerOpen(false);
     setShowForm(true);
   }
 
   function openEdit(v: OrgValueItem) {
     setEditId(v.id);
     setForm({ name: v.name, description: v.description ?? "", icon: v.icon ?? "", color: v.color ?? "#6366f1" });
+    setEmojiPickerOpen(false);
     setShowForm(true);
   }
 
   function cancelForm() {
     setShowForm(false);
     setEditId(null);
+    setEmojiPickerOpen(false);
     setForm(EMPTY_FORM);
   }
 
@@ -132,14 +137,40 @@ export function ValuesClient({ initialValues }: Props) {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="val-icon" className="text-xs">Эможи</Label>
-              <Input
-                id="val-icon"
-                value={form.icon}
-                onChange={(e) => setForm((f) => ({ ...f, icon: e.target.value }))}
-                placeholder="🤝"
-                maxLength={10}
-              />
+              <Label className="text-xs">Эможи</Label>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setEmojiPickerOpen((v) => !v)}
+                  className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-sm hover:bg-muted/50 transition-colors"
+                >
+                  {form.icon ? (
+                    <span className="text-lg leading-none">{form.icon}</span>
+                  ) : (
+                    <Smile className="h-4 w-4 text-muted-foreground" />
+                  )}
+                  <span className="flex-1 text-left text-muted-foreground truncate">
+                    {form.icon ? form.icon : "Эможи сонгох..."}
+                  </span>
+                  {form.icon && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => { e.stopPropagation(); setForm((f) => ({ ...f, icon: "" })); }}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setForm((f) => ({ ...f, icon: "" })); } }}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </span>
+                  )}
+                </button>
+                <EmojiPicker
+                  open={emojiPickerOpen}
+                  onSelect={(e) => setForm((f) => ({ ...f, icon: e }))}
+                  onClose={() => setEmojiPickerOpen(false)}
+                  className="top-full mt-1 left-0"
+                />
+              </div>
             </div>
             <div className="space-y-1">
               <Label htmlFor="val-desc" className="text-xs">Тайлбар</Label>

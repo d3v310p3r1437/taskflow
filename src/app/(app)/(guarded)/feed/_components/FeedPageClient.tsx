@@ -44,7 +44,23 @@ export function FeedPageClient({ initialPosts, initialCursor, currentUserId }: P
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id !== postId || !p.poll) return p;
-        return { ...p, poll: { ...p.poll, myVoteOptionIds } };
+        const oldIds = new Set(p.poll.myVoteOptionIds);
+        const newIds = new Set(myVoteOptionIds);
+        const totalDelta = myVoteOptionIds.length - p.poll.myVoteOptionIds.length;
+        return {
+          ...p,
+          poll: {
+            ...p.poll,
+            myVoteOptionIds,
+            totalVotes: p.poll.totalVotes + totalDelta,
+            options: p.poll.options.map((opt) => {
+              const was = oldIds.has(opt.id);
+              const now = newIds.has(opt.id);
+              if (was === now) return opt;
+              return { ...opt, voteCount: opt.voteCount + (now ? 1 : -1) };
+            }),
+          },
+        };
       })
     );
   }

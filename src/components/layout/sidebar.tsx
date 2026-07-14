@@ -28,8 +28,6 @@ import {
   PartyPopper,
   Baby,
   Megaphone,
-  Target,
-  ShieldCheck,
   Activity,
   Presentation,
   Clock,
@@ -40,7 +38,6 @@ import {
   FolderOpen,
   Wrench,
   Rss,
-  Heart,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -72,16 +69,13 @@ const navGroups: NavGroup[] = [
   {
     label: "УДИРДЛАГА",
     items: [
-      { href: "/vision",         label: "Алсын харааны тохиргоо", icon: Target, permission: "organizations:update" },
-      { href: "/safety-briefings",  label: "ХАБЭА заавар",      icon: ShieldCheck, anyPermission: ["safety:manage", "safety:manage:unit"] },
-      { href: "/briefings/report",  label: "Танилцсан тайлан", icon: Activity,     anyPermission: ["hr:read", "safety:manage", "briefing:report:unit"] },
-      { href: "/organizations", label: "Байгууллагууд",   icon: Building2,     permission: "organizations:list" },
-      { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid,    permission: "units:list" },
-      { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,     permission: "positions:list" },
-      { href: "/users",         label: "Хэрэглэгчид",    icon: Users,         permission: "users:list" },
-      { href: "/roles",         label: "Дүрүүд",         icon: Shield,        permission: "roles:list" },
-      { href: "/audit-logs",    label: "Үйлдлийн лог",   icon: ScrollText,    permission: "audit:read" },
-      { href: "/settings/values", label: "Үнэт зүйлс",   icon: Heart,         permission: "values:manage" },
+      { href: "/briefings/report",  label: "Танилцсан тайлан", icon: Activity,  anyPermission: ["hr:read", "safety:manage", "briefing:report:unit"] },
+      { href: "/organizations", label: "Байгууллагууд",   icon: Building2,  permission: "organizations:list" },
+      { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid, permission: "units:list" },
+      { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,  permission: "positions:list" },
+      { href: "/users",         label: "Хэрэглэгчид",    icon: Users,      permission: "users:list" },
+      { href: "/roles",         label: "Дүрүүд",         icon: Shield,     permission: "roles:list" },
+      { href: "/audit-logs",    label: "Үйлдлийн лог",   icon: ScrollText, permission: "audit:read" },
     ],
   },
   {
