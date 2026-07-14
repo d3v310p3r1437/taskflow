@@ -12,6 +12,8 @@ import { MediaGrid } from "./MediaGrid";
 import { FeedReactionBar } from "./FeedReactionBar";
 import { CommentSection } from "./CommentSection";
 import { KudosCard } from "./KudosCard";
+import { AutoCelebrationCard } from "./AutoCelebrationCard";
+import { PollCard } from "./PollCard";
 
 interface Props {
   post:             FeedPostRow;
@@ -19,6 +21,7 @@ interface Props {
   onDeleted:        () => void;
   onReactionsUpdated: (reactions: FeedPostRow["reactions"]) => void;
   onCommentCountChanged: (delta: number) => void;
+  onPollVoted: (postId: string, myVoteOptionIds: string[]) => void;
 }
 
 export function FeedPost({
@@ -27,6 +30,7 @@ export function FeedPost({
   onDeleted,
   onReactionsUpdated,
   onCommentCountChanged,
+  onPollVoted,
 }: Props) {
   if (post.type === "kudos") {
     return (
@@ -36,6 +40,31 @@ export function FeedPost({
         onDeleted={onDeleted}
         onReactionsUpdated={onReactionsUpdated}
         onCommentCountChanged={onCommentCountChanged}
+      />
+    );
+  }
+
+  if (post.type === "auto") {
+    return (
+      <AutoCelebrationCard
+        post={post}
+        currentUserId={currentUserId}
+        onDeleted={onDeleted}
+        onReactionsUpdated={onReactionsUpdated}
+        onCommentCountChanged={onCommentCountChanged}
+      />
+    );
+  }
+
+  if (post.type === "poll") {
+    return (
+      <PollCard
+        post={post}
+        currentUserId={currentUserId}
+        onDeleted={onDeleted}
+        onReactionsUpdated={onReactionsUpdated}
+        onCommentCountChanged={onCommentCountChanged}
+        onPollVoted={onPollVoted}
       />
     );
   }
@@ -59,7 +88,7 @@ export function FeedPost({
       {/* Header */}
       <div className="flex items-start justify-between gap-3 p-4 pb-3">
         <div className="flex items-center gap-3 min-w-0">
-          {post.author.avatarUrl ? (
+          {post.author?.avatarUrl ? (
             <img
               src={post.author.avatarUrl}
               alt={post.author.displayName}
@@ -67,11 +96,11 @@ export function FeedPost({
             />
           ) : (
             <div className="h-10 w-10 flex-shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-sm font-semibold border border-border">
-              {post.author.displayName.charAt(0).toUpperCase()}
+              {post.author?.displayName.charAt(0).toUpperCase() ?? "?"}
             </div>
           )}
           <div className="min-w-0">
-            <p className="font-semibold text-sm leading-tight truncate">{post.author.displayName}</p>
+            <p className="font-semibold text-sm leading-tight truncate">{post.author?.displayName ?? "Систем"}</p>
             <p className="text-xs text-muted-foreground">{formatDateTime(post.createdAt)}</p>
           </div>
         </div>

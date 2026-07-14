@@ -8,6 +8,7 @@ import { EmployeeDetailTabs } from "@/app/(app)/(guarded)/hr/[id]/_components/Em
 import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
 import type { LeaveType } from "@/db/schema/employee-employment";
 import { MyPhotoUploadButton } from "./_components/MyPhotoUploadButton";
+import { BirthdayPrivacyToggle } from "./_components/BirthdayPrivacyToggle";
 
 export default async function MyProfilePage() {
   const [data, pendingRequests] = await Promise.all([
@@ -134,6 +135,14 @@ export default async function MyProfilePage() {
           </div>
         </div>
       </div>
+
+      {/* Privacy / feed settings */}
+      {data.employee.hideBirthday !== undefined && (
+        <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+          <h2 className="text-sm font-semibold text-foreground mb-3">Нийтлэлийн тохиргоо</h2>
+          <BirthdayPrivacyToggle initialHide={data.employee.hideBirthday ?? false} />
+        </div>
+      )}
 
       {/* Tabs — read-only except own contact/address */}
       <EmployeeDetailTabs

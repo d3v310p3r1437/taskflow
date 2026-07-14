@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   feedPosts, feedPostMedia, feedReactions, feedComments,
   kudosRecipients, orgValues, users,
+  feedPolls, feedPollOptions, feedPollVotes,
 } from "@/db/schema";
 import {
   requireSession,
@@ -54,16 +56,47 @@ export type OrgValueRow = {
   color: string | null;
 };
 
+export type AutoPostInfo = {
+  autoType:    "birthday" | "anniversary" | "new_employee" | "promotion";
+  subjectUser: {
+    id:          string;
+    displayName: string;
+    avatarUrl:   string | null;
+  };
+};
+
+export type PollOption = {
+  id:        string;
+  text:      string;
+  sortOrder: number;
+  voteCount: number;
+  voters:    { userId: string; displayName: string }[];
+};
+
+export type PollData = {
+  id:             string;
+  question:       string;
+  isAnonymous:    boolean;
+  multipleChoice: boolean;
+  closesAt:       Date | null;
+  isClosed:       boolean;
+  options:        PollOption[];
+  myVoteOptionIds: string[];
+  totalVotes:     number;
+};
+
+export type FeedAuthor = {
+  id:          string;
+  displayName: string;
+  avatarUrl:   string | null;
+};
+
 export type FeedPostRow = {
   id:           string;
   content:      string;
   type:         string;
   createdAt:    Date;
-  author: {
-    id:          string;
-    displayName: string;
-    avatarUrl:   string | null;
-  };
+  author:       FeedAuthor | null; // null for auto posts
   media:        MediaItem[];
   reactions:    FeedReactionSummary[];
   commentCount: number;
@@ -72,6 +105,8 @@ export type FeedPostRow = {
     recipients: KudosRecipient[];
     value:      OrgValueRow | null;
   };
+  auto?: AutoPostInfo;
+  poll?: PollData;
 };
 
 export type FeedPage = {
@@ -269,7 +304,6 @@ export async function createKudos(params: {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
-    // Filter self out of recipients
     const cleanRecipientIds = [...new Set(params.recipientIds.filter((id) => id !== session.user.id))];
 
     const parsed = createKudosSchema.safeParse({
@@ -286,7 +320,6 @@ export async function createKudos(params: {
       return { ok: false, error: "Хамгийн ихдээ 10 медиа хавсаргах боломжтой." };
     }
 
-    // Validate value belongs to org
     const [valueRow] = await db
       .select({ id: orgValues.id, name: orgValues.name, icon: orgValues.icon, color: orgValues.color })
       .from(orgValues)
@@ -295,7 +328,6 @@ export async function createKudos(params: {
 
     if (!valueRow) return { ok: false, error: "Үнэт зүйл олдсонгүй." };
 
-    // Validate all recipients belong to org and are active
     const validUsers = await db
       .select({ id: users.id, lastName: users.lastName, firstName: users.firstName, avatarUrl: users.avatarUrl })
       .from(users)
@@ -354,7 +386,6 @@ export async function createKudos(params: {
       return p;
     });
 
-    // Notify each recipient
     for (const recipient of validUsers) {
       void notify({
         organizationId: orgId,
@@ -436,20 +467,29 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
       }
     }
 
+    // Alias for subject user (auto posts) — separate from author join
+    const subjectUsers = alias(users, "subject_users");
+
     const rows = await db
       .select({
-        id:              feedPosts.id,
-        content:         feedPosts.content,
-        type:            feedPosts.type,
-        valueId:         feedPosts.valueId,
-        createdAt:       feedPosts.createdAt,
-        authorId:        feedPosts.authorId,
-        authorLastName:  users.lastName,
-        authorFirstName: users.firstName,
-        authorAvatarUrl: users.avatarUrl,
+        id:                   feedPosts.id,
+        content:              feedPosts.content,
+        type:                 feedPosts.type,
+        valueId:              feedPosts.valueId,
+        autoType:             feedPosts.autoType,
+        subjectUserId:        feedPosts.subjectUserId,
+        createdAt:            feedPosts.createdAt,
+        authorId:             feedPosts.authorId,
+        authorLastName:       users.lastName,
+        authorFirstName:      users.firstName,
+        authorAvatarUrl:      users.avatarUrl,
+        subjectLastName:      subjectUsers.lastName,
+        subjectFirstName:     subjectUsers.firstName,
+        subjectAvatarUrl:     subjectUsers.avatarUrl,
       })
       .from(feedPosts)
-      .innerJoin(users, eq(feedPosts.authorId, users.id))
+      .leftJoin(users, eq(feedPosts.authorId, users.id))
+      .leftJoin(subjectUsers, eq(feedPosts.subjectUserId, subjectUsers.id))
       .where(and(...conditions))
       .orderBy(desc(feedPosts.createdAt), desc(feedPosts.id))
       .limit(FEED_PAGE_SIZE + 1);
@@ -462,11 +502,11 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
       return { ok: true, data: { posts: [], nextCursor: null } };
     }
 
-    // Kudos posts need extra data
-    const kudosPostIds  = pagePosts.filter((p) => p.type === "kudos").map((p) => p.id);
-    const distinctValueIds = [...new Set(pagePosts.map((p) => p.valueId).filter(Boolean) as string[])];
+    const kudosPostIds      = pagePosts.filter((p) => p.type === "kudos").map((p) => p.id);
+    const pollPostIds       = pagePosts.filter((p) => p.type === "poll").map((p) => p.id);
+    const distinctValueIds  = [...new Set(pagePosts.map((p) => p.valueId).filter(Boolean) as string[])];
 
-    const [mediaRows, reactionMap, commentCountRows, kudosRecipientRows, valueRows] = await Promise.all([
+    const [mediaRows, reactionMap, commentCountRows, kudosRecipientRows, valueRows, pollRows] = await Promise.all([
       db
         .select({
           id:        feedPostMedia.id,
@@ -528,8 +568,14 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
           .from(orgValues)
           .where(and(inArray(orgValues.id, distinctValueIds), eq(orgValues.organizationId, orgId)))
         : Promise.resolve([]),
+
+      // Poll data: options + votes
+      pollPostIds.length > 0
+        ? assemblePollData(pollPostIds, orgId, session.user.id)
+        : Promise.resolve(new Map<string, PollData>()),
     ]);
 
+    // --- assemble maps ---
     const mediaByPost = new Map<string, MediaItem[]>();
     for (const m of mediaRows) {
       if (!mediaByPost.has(m.postId)) mediaByPost.set(m.postId, []);
@@ -552,27 +598,59 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
 
     const valueMap = new Map<string, OrgValueRow>(valueRows.map((v) => [v.id, v]));
 
-    const posts: FeedPostRow[] = pagePosts.map((p) => ({
-      id:           p.id,
-      content:      p.content,
-      type:         p.type,
-      createdAt:    p.createdAt,
-      author: {
-        id:          p.authorId,
-        displayName: formatShortName(p.authorLastName, p.authorFirstName),
-        avatarUrl:   p.authorAvatarUrl,
-      },
-      media:        mediaByPost.get(p.id) ?? [],
-      reactions:    reactionMap.get(p.id) ?? [],
-      commentCount: commentCountMap.get(p.id) ?? 0,
-      canDelete:    p.authorId === session.user.id || moderate,
-      ...(p.type === "kudos" && {
-        kudos: {
+    const posts: FeedPostRow[] = pagePosts.map((p) => {
+      const isAutoPost = p.type === "auto";
+
+      const author: FeedAuthor | null = p.authorId && p.authorLastName !== null
+        ? {
+            id:          p.authorId,
+            displayName: formatShortName(p.authorLastName, p.authorFirstName),
+            avatarUrl:   p.authorAvatarUrl,
+          }
+        : null;
+
+      // canDelete: regular author OR moderator; for auto posts (no author) — only moderator
+      const isAuthor = author !== null && p.authorId === session.user.id;
+      const canDelete = isAuthor || moderate;
+
+      const row: FeedPostRow = {
+        id:           p.id,
+        content:      p.content,
+        type:         p.type,
+        createdAt:    p.createdAt,
+        author,
+        media:        mediaByPost.get(p.id) ?? [],
+        reactions:    reactionMap.get(p.id) ?? [],
+        commentCount: commentCountMap.get(p.id) ?? 0,
+        canDelete,
+      };
+
+      if (p.type === "kudos") {
+        row.kudos = {
           recipients: kudosRecipientsByPost.get(p.id) ?? [],
           value:      p.valueId ? (valueMap.get(p.valueId) ?? null) : null,
-        },
-      }),
-    }));
+        };
+      }
+
+      if (isAutoPost && p.autoType && p.subjectUserId) {
+        row.auto = {
+          autoType: p.autoType as AutoPostInfo["autoType"],
+          subjectUser: {
+            id:          p.subjectUserId,
+            displayName: p.subjectLastName
+              ? formatShortName(p.subjectLastName, p.subjectFirstName)
+              : "?",
+            avatarUrl:   p.subjectAvatarUrl ?? null,
+          },
+        };
+      }
+
+      if (p.type === "poll") {
+        row.poll = pollRows.get(p.id);
+      }
+
+      return row;
+    });
 
     const lastPost   = pagePosts[pagePosts.length - 1];
     const nextCursor = hasMore
@@ -583,6 +661,121 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
   } catch {
     return { ok: false, error: "Мэдээллийн урсгал ачаалахад алдаа гарлаа." };
   }
+}
+
+// ── assemblePollData ──────────────────────────────────────────
+
+async function assemblePollData(
+  postIds:  string[],
+  orgId:    string,
+  myUserId: string,
+): Promise<Map<string, PollData>> {
+  const pollMeta = await db
+    .select({
+      id:             feedPolls.id,
+      postId:         feedPolls.postId,
+      question:       feedPolls.question,
+      isAnonymous:    feedPolls.isAnonymous,
+      multipleChoice: feedPolls.multipleChoice,
+      closesAt:       feedPolls.closesAt,
+    })
+    .from(feedPolls)
+    .where(and(inArray(feedPolls.postId, postIds), eq(feedPolls.organizationId, orgId)));
+
+  if (pollMeta.length === 0) return new Map();
+
+  const pollIds = pollMeta.map((p) => p.id);
+
+  const voterNames = alias(users, "voter_names");
+
+  const [optionRows, voteRows] = await Promise.all([
+    db
+      .select({
+        id:        feedPollOptions.id,
+        pollId:    feedPollOptions.pollId,
+        text:      feedPollOptions.text,
+        sortOrder: feedPollOptions.sortOrder,
+      })
+      .from(feedPollOptions)
+      .where(inArray(feedPollOptions.pollId, pollIds))
+      .orderBy(feedPollOptions.sortOrder),
+
+    db
+      .select({
+        pollId:    feedPollVotes.pollId,
+        optionId:  feedPollVotes.optionId,
+        userId:    feedPollVotes.userId,
+        lastName:  voterNames.lastName,
+        firstName: voterNames.firstName,
+      })
+      .from(feedPollVotes)
+      .leftJoin(voterNames, eq(feedPollVotes.userId, voterNames.id))
+      .where(inArray(feedPollVotes.pollId, pollIds)),
+  ]);
+
+  // Build vote maps
+  const votesByOption = new Map<string, { userId: string; lastName: string | null; firstName: string | null }[]>();
+  for (const v of voteRows) {
+    if (!votesByOption.has(v.optionId)) votesByOption.set(v.optionId, []);
+    votesByOption.get(v.optionId)!.push({ userId: v.userId, lastName: v.lastName, firstName: v.firstName });
+  }
+
+  // My votes: set of optionIds per poll
+  const myVotesByPoll = new Map<string, Set<string>>();
+  for (const v of voteRows) {
+    if (v.userId === myUserId) {
+      if (!myVotesByPoll.has(v.pollId)) myVotesByPoll.set(v.pollId, new Set());
+      myVotesByPoll.get(v.pollId)!.add(v.optionId);
+    }
+  }
+
+  // Options by poll
+  const optionsByPoll = new Map<string, typeof optionRows>();
+  for (const o of optionRows) {
+    if (!optionsByPoll.has(o.pollId)) optionsByPoll.set(o.pollId, []);
+    optionsByPoll.get(o.pollId)!.push(o);
+  }
+
+  const now = new Date();
+  const result = new Map<string, PollData>();
+
+  for (const poll of pollMeta) {
+    const isClosed = poll.closesAt !== null && poll.closesAt <= now;
+    const opts     = optionsByPoll.get(poll.id) ?? [];
+    const myVotes  = myVotesByPoll.get(poll.id) ?? new Set<string>();
+
+    let totalVotes = 0;
+    const options: PollOption[] = opts.map((o) => {
+      const voters = votesByOption.get(o.id) ?? [];
+      totalVotes += voters.length;
+      return {
+        id:        o.id,
+        text:      o.text,
+        sortOrder: o.sortOrder,
+        voteCount: voters.length,
+        voters:    poll.isAnonymous
+          ? []
+          : voters.slice(0, 20).map((v) => ({
+              userId:      v.userId,
+              displayName: formatShortName(v.lastName, v.firstName),
+            })),
+      };
+    });
+
+    result.set(poll.postId, {
+      id:              poll.id,
+      question:        poll.question,
+      isAnonymous:     poll.isAnonymous,
+      multipleChoice:  poll.multipleChoice,
+      closesAt:        poll.closesAt,
+      isClosed,
+      options,
+      myVoteOptionIds: [...myVotes],
+      totalVotes,
+    });
+  }
+
+  return result;
 }
 
 // ── deletePost ────────────────────────────────────────────────
@@ -602,7 +795,8 @@ export async function deletePost(id: string): Promise<ActionResult> {
     if (!post) return { ok: false, error: "Пост олдсонгүй." };
     if (post.organizationId !== orgId) return { ok: false, error: "Хандах эрхгүй." };
 
-    const isAuthor = post.authorId === session.user.id;
+    // Auto posts (authorId=null) — moderator only
+    const isAuthor = post.authorId !== null && post.authorId === session.user.id;
     if (!isAuthor && !moderate) return { ok: false, error: "Хандах эрхгүй." };
 
     await db
@@ -729,15 +923,18 @@ export async function addComment(
       })
       .returning({ id: feedComments.id, createdAt: feedComments.createdAt });
 
-    void notify({
-      organizationId: orgId,
-      userId:         post.authorId,
-      actorId:        session.user.id,
-      type:           "feed_comment",
-      title:          "Таны постонд сэтгэгдэл ирлээ",
-      body:           (actorLabel) => `${actorLabel} сэтгэгдэл бичлээ.`,
-      link:           "/feed",
-    });
+    // Notify post author only if there is one (not auto posts)
+    if (post.authorId && post.authorId !== session.user.id) {
+      void notify({
+        organizationId: orgId,
+        userId:         post.authorId,
+        actorId:        session.user.id,
+        type:           "feed_comment",
+        title:          "Таны постонд сэтгэгдэл ирлээ",
+        body:           (actorLabel) => `${actorLabel} сэтгэгдэл бичлээ.`,
+        link:           "/feed",
+      });
+    }
 
     revalidatePath("/feed");
 

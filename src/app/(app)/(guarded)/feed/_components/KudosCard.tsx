@@ -82,7 +82,7 @@ export function KudosCard({
       <div className="px-4 py-3 flex items-center gap-2 flex-wrap">
         {/* Author */}
         <div className="flex items-center gap-2">
-          {post.author.avatarUrl ? (
+          {post.author?.avatarUrl ? (
             <img
               src={post.author.avatarUrl}
               alt={post.author.displayName}
@@ -90,11 +90,11 @@ export function KudosCard({
             />
           ) : (
             <div className="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold border border-border">
-              {post.author.displayName.charAt(0).toUpperCase()}
+              {post.author?.displayName.charAt(0).toUpperCase() ?? "?"}
             </div>
           )}
           <div>
-            <p className="text-sm font-semibold leading-tight">{post.author.displayName}</p>
+            <p className="text-sm font-semibold leading-tight">{post.author?.displayName ?? "Систем"}</p>
             <p className="text-[10px] text-muted-foreground">{formatDateTime(post.createdAt)}</p>
           </div>
         </div>

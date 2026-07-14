@@ -11,6 +11,7 @@ import { users, employeeChangeRequests } from "@/db/schema";
 import { isManagementUser, getProfileStatus } from "@/lib/leave-guard";
 import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
+import { checkAutoFeedPosts } from "@/server/actions/feed-auto";
 import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { getUnreadLetterCount } from "@/server/actions/letters";
 import { getUnreadRequestCount } from "@/server/actions/service-requests";
@@ -45,11 +46,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
     // Fetch permissions, branding, overdue tasks, and send due-soon notifications in parallel
     const orgId = userRow?.organizationId ?? "";
-    const [permissions, branding, overdueTasks, , unreadAnnouncementCount, briefingData, unreadLetterCount, unreadRequestCount] = await Promise.all([
+    const [permissions, branding, overdueTasks, , , unreadAnnouncementCount, briefingData, unreadLetterCount, unreadRequestCount] = await Promise.all([
       getMyPermissions(),
       getOrgBrandingByUserId(session.user.id),
       orgId ? getOverdueTasks(session.user.id, orgId) : Promise.resolve([]),
       orgId ? checkDueSoonNotifications(session.user.id, orgId) : Promise.resolve(),
+      orgId ? checkAutoFeedPosts(session.user.id, orgId) : Promise.resolve(),
       getUnreadAnnouncementCount(),
       getMyBriefing().catch(() => null),
       getUnreadLetterCount(),

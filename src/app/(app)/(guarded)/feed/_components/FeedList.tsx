@@ -10,10 +10,11 @@ interface Props {
   posts:         FeedPostRow[];
   cursor:        string | null;
   currentUserId: string;
-  onMoreLoaded:       (newPosts: FeedPostRow[], nextCursor: string | null) => void;
-  onPostDeleted:      (postId: string) => void;
-  onReactionsUpdated: (postId: string, reactions: FeedPostRow["reactions"]) => void;
+  onMoreLoaded:          (newPosts: FeedPostRow[], nextCursor: string | null) => void;
+  onPostDeleted:         (postId: string) => void;
+  onReactionsUpdated:    (postId: string, reactions: FeedPostRow["reactions"]) => void;
   onCommentCountChanged: (postId: string, delta: number) => void;
+  onPollVoted:           (postId: string, myVoteOptionIds: string[]) => void;
 }
 
 export function FeedList({
@@ -24,6 +25,7 @@ export function FeedList({
   onPostDeleted,
   onReactionsUpdated,
   onCommentCountChanged,
+  onPollVoted,
 }: Props) {
   const [isLoading, setIsLoading] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -80,6 +82,7 @@ export function FeedList({
           onDeleted={() => onPostDeleted(post.id)}
           onReactionsUpdated={(reactions) => onReactionsUpdated(post.id, reactions)}
           onCommentCountChanged={(delta) => onCommentCountChanged(post.id, delta)}
+          onPollVoted={onPollVoted}
         />
       ))}
 

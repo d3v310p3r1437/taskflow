@@ -12,7 +12,11 @@
       "Read(//c/Program Files/**)",
       "Skill(claude-api)",
       "Skill(claude-api:*)",
-      "Bash(rm -f \"d:/taskflow/.claude/agent-memory/code-reviewer/pattern-missing-drizzle-migration.md.dup\" 2>/dev/null; echo \"check\"; ls \"d:/taskflow/.claude/agent-memory/code-reviewer/\" | grep -i \"storage-ext\\\\|migration\")"
+      "Bash(rm -f \"d:/taskflow/.claude/agent-memory/code-reviewer/pattern-missing-drizzle-migration.md.dup\" 2>/dev/null; echo \"check\"; ls \"d:/taskflow/.claude/agent-memory/code-reviewer/\" | grep -i \"storage-ext\\\\|migration\")",
+      "Bash(npx tsc *)",
+      "Bash(npx shadcn@latest add switch --yes)",
+      "Bash(npx shadcn@4.12.0 add switch --yes)",
+      "Bash(npm ls *)"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer"

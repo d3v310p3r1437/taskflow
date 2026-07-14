@@ -85,6 +85,7 @@ export async function getMyFullEmployeeData() {
       socialInsuranceNo:           employeeProfiles.socialInsuranceNo,
       profileStatus:               employeeProfiles.profileStatus,
       profilePhotoUrl:             employeeProfiles.photoUrl,
+      hideBirthday:                employeeProfiles.hideBirthday,
     })
     .from(users)
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
@@ -249,5 +250,24 @@ export async function uploadMyPhoto(
     return { ok: true, data: { url } };
   } catch {
     return { ok: false, error: "Зураг хуулахад алдаа гарлаа" };
+  }
+}
+
+// ── updateHideBirthday ────────────────────────────────────────
+
+export async function updateHideBirthday(hide: boolean): Promise<ActionResult> {
+  try {
+    const own = await getOwnProfileId();
+    if (!own) return { ok: false, error: "Таны хувийн хэрэг олдсонгүй." };
+
+    await db
+      .update(employeeProfiles)
+      .set({ hideBirthday: hide, updatedAt: new Date() })
+      .where(eq(employeeProfiles.id, own.profileId));
+
+    revalidatePath("/my-profile");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Тохиргоо хадгалахад алдаа гарлаа." };
   }
 }

@@ -1,0 +1,200 @@
+"use server";
+
+import { and, eq, gte, sql } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  feedPosts,
+  employeeProfiles,
+  employmentHistory,
+  employeeAppointments,
+  users,
+} from "@/db/schema";
+import { formatShortName } from "@/lib/utils/format-short-name";
+import { revalidatePath } from "next/cache";
+
+// ── In-memory daily guard ─────────────────────────────────────
+// Per org, per process: prevents re-scanning all employees on every page load.
+// First visitor of the day triggers the check; subsequent visitors skip it.
+// Cache resets on server restart — onConflictDoNothing handles any re-runs.
+const orgDailyCache = new Map<string, string>(); // orgId → "YYYY-MM-DD"
+
+// ── checkAutoFeedPosts ────────────────────────────────────────
+
+export async function checkAutoFeedPosts(
+  _userId: string,
+  orgId:   string,
+): Promise<void> {
+  try {
+    // Get today's date from PostgreSQL so detection, eventDate, and cache key
+    // all use the same timezone — prevents duplicate auto-posts near midnight.
+    const pgResult = await db.execute(sql`SELECT CURRENT_DATE::text AS today`);
+    const today: string = (pgResult[0] as { today: string }).today;
+
+    if (orgDailyCache.get(orgId) === today) return;
+    orgDailyCache.set(orgId, today);
+
+    // ── 1. Birthdays ──────────────────────────────────────────
+    const birthdayUsers = await db
+      .select({
+        userId:    employeeProfiles.userId,
+        lastName:  users.lastName,
+        firstName: users.firstName,
+      })
+      .from(employeeProfiles)
+      .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .where(
+        and(
+          eq(employeeProfiles.organizationId, orgId),
+          eq(users.isActive, true),
+          eq(employeeProfiles.hideBirthday, false),
+          sql`${employeeProfiles.birthDate} IS NOT NULL`,
+          sql`EXTRACT(MONTH FROM ${employeeProfiles.birthDate}::date) = EXTRACT(MONTH FROM CURRENT_DATE)`,
+          sql`EXTRACT(DAY   FROM ${employeeProfiles.birthDate}::date) = EXTRACT(DAY   FROM CURRENT_DATE)`,
+        )
+      );
+
+    for (const u of birthdayUsers) {
+      const name = formatShortName(u.lastName, u.firstName);
+      await db
+        .insert(feedPosts)
+        .values({
+          organizationId: orgId,
+          authorId:       null,
+          content:        `🎂 ${name}-ийн төрсөн өдрийг тэмдэглэж байна! Баяр хүргэе 🎉`,
+          type:           "auto",
+          autoType:       "birthday",
+          subjectUserId:  u.userId,
+          eventDate:      today,
+        })
+        .onConflictDoNothing();
+    }
+
+    // ── 2. Work anniversaries (≥1 year, based on earliest internal start_date) ──
+    const anniversaryRows = await db
+      .select({
+        userId:    employeeProfiles.userId,
+        lastName:  users.lastName,
+        firstName: users.firstName,
+        years: sql<number>`DATE_PART('year', AGE(CURRENT_DATE, MIN(${employmentHistory.startDate})::date))::int`.as("years"),
+      })
+      .from(employeeProfiles)
+      .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .innerJoin(
+        employmentHistory,
+        and(
+          eq(employmentHistory.employeeId, employeeProfiles.id),
+          eq(employmentHistory.isInternal, true),
+        )
+      )
+      .where(
+        and(
+          eq(employeeProfiles.organizationId, orgId),
+          eq(users.isActive, true),
+        )
+      )
+      .groupBy(employeeProfiles.userId, users.lastName, users.firstName)
+      .having(
+        and(
+          sql`EXTRACT(MONTH FROM MIN(${employmentHistory.startDate})::date) = EXTRACT(MONTH FROM CURRENT_DATE)`,
+          sql`EXTRACT(DAY   FROM MIN(${employmentHistory.startDate})::date) = EXTRACT(DAY   FROM CURRENT_DATE)`,
+          // At least 1 full year
+          sql`DATE_PART('year', AGE(CURRENT_DATE, MIN(${employmentHistory.startDate})::date)) >= 1`,
+        )
+      );
+
+    for (const u of anniversaryRows) {
+      const name = formatShortName(u.lastName, u.firstName);
+      await db
+        .insert(feedPosts)
+        .values({
+          organizationId: orgId,
+          authorId:       null,
+          content:        `🎉 ${name} манай байгуулагад ${u.years} жил ажиллаж байна. Талархал илэрхийлье!`,
+          type:           "auto",
+          autoType:       "anniversary",
+          subjectUserId:  u.userId,
+          eventDate:      today,
+        })
+        .onConflictDoNothing();
+    }
+
+    // ── 3. New employees (profile created within last 7 days, active) ──
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+    const newEmployeeRows = await db
+      .select({
+        userId:           employeeProfiles.userId,
+        lastName:         users.lastName,
+        firstName:        users.firstName,
+        profileCreatedAt: employeeProfiles.createdAt,
+      })
+      .from(employeeProfiles)
+      .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .where(
+        and(
+          eq(employeeProfiles.organizationId, orgId),
+          eq(users.isActive, true),
+          eq(employeeProfiles.profileStatus, "active"),
+          gte(employeeProfiles.createdAt, sevenDaysAgo),
+        )
+      );
+
+    for (const u of newEmployeeRows) {
+      const eventDate = u.profileCreatedAt.toISOString().slice(0, 10);
+      const name      = formatShortName(u.lastName, u.firstName);
+      await db
+        .insert(feedPosts)
+        .values({
+          organizationId: orgId,
+          authorId:       null,
+          content:        `👋 ${name} хамт олондоо нэгдлээ! Тавтай морил 🌟`,
+          type:           "auto",
+          autoType:       "new_employee",
+          subjectUserId:  u.userId,
+          eventDate,
+        })
+        .onConflictDoNothing();
+    }
+
+    // ── 4. Promotions (current appointment created within last 7 days) ──
+    const promotionRows = await db
+      .select({
+        userId:          employeeProfiles.userId,
+        lastName:        users.lastName,
+        firstName:       users.firstName,
+        appointedAt:     employeeAppointments.createdAt,
+      })
+      .from(employeeAppointments)
+      .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
+      .innerJoin(users, eq(employeeProfiles.userId, users.id))
+      .where(
+        and(
+          eq(employeeAppointments.organizationId, orgId),
+          eq(users.isActive, true),
+          eq(employeeAppointments.isCurrent, true),
+          gte(employeeAppointments.createdAt, sevenDaysAgo),
+        )
+      );
+
+    for (const u of promotionRows) {
+      const eventDate = u.appointedAt.toISOString().slice(0, 10);
+      const name      = formatShortName(u.lastName, u.firstName);
+      await db
+        .insert(feedPosts)
+        .values({
+          organizationId: orgId,
+          authorId:       null,
+          content:        `⬆️ ${name}-г шинэ албан тушаалд томилогдсонд баяр хүргэе!`,
+          type:           "auto",
+          autoType:       "promotion",
+          subjectUserId:  u.userId,
+          eventDate,
+        })
+        .onConflictDoNothing();
+    }
+
+    revalidatePath("/feed");
+  } catch {
+    // Never surface errors to the layout
+  }
+}

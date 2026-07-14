@@ -37,6 +37,9 @@ export const employeeProfiles = pgTable("employee_profiles", {
   leaveExtraDays:     integer("leave_extra_days").notNull().default(0),
   isDisabledOrMinor:  boolean("is_disabled_or_minor").notNull().default(false),
 
+  // Нийгмийн фийдийн тохиргоо
+  hideBirthday: boolean("hide_birthday").notNull().default(false),
+
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

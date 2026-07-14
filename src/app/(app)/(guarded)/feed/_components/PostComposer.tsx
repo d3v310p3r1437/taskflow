@@ -2,13 +2,16 @@
 
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ImagePlus, Loader2, Send, X, Check, Search } from "lucide-react";
+import { ImagePlus, Loader2, Send, X, Check, Search, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { uploadFeedMedia, deleteFeedMedia } from "@/server/actions/feed-upload";
 import { createPost, createKudos } from "@/server/actions/feed";
+import { createPoll } from "@/server/actions/feed-poll";
 import { getActiveOrgValues, getOrgActiveUsersForKudos } from "@/server/actions/org-values";
 import type { FeedPostRow, CreatePostMedia } from "@/server/actions/feed";
 import type { OrgValueItem, OrgUserOption } from "@/server/actions/org-values";
@@ -26,11 +29,10 @@ interface PreviewFile {
   type:      "image" | "video";
 }
 
-type Tab = "post" | "kudos";
+type Tab = "post" | "kudos" | "poll";
 
 export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreated }: Props) {
-  // Shared state
-  const [activeTab, setActiveTab]   = useState<Tab>("post");
+  const [activeTab, setActiveTab]    = useState<Tab>("post");
   const [isPending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -39,19 +41,27 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
   const [previews, setPreviews] = useState<PreviewFile[]>([]);
 
   // Kudos tab state
-  const [kudosContent,     setKudosContent]     = useState("");
-  const [orgValues,        setOrgValues]         = useState<OrgValueItem[]>([]);
-  const [orgUsers,         setOrgUsers]          = useState<OrgUserOption[]>([]);
-  const [kudosLoaded,      setKudosLoaded]       = useState(false);
-  const [kudosLoading,     setKudosLoading]      = useState(false);
-  const [selectedValueId,  setSelectedValueId]   = useState("");
-  const [recipients,       setRecipients]        = useState<OrgUserOption[]>([]);
-  const [userSearch,       setUserSearch]        = useState("");
+  const [kudosContent,    setKudosContent]    = useState("");
+  const [orgValues,       setOrgValues]       = useState<OrgValueItem[]>([]);
+  const [orgUsers,        setOrgUsers]        = useState<OrgUserOption[]>([]);
+  const [kudosLoaded,     setKudosLoaded]     = useState(false);
+  const [kudosLoading,    setKudosLoading]    = useState(false);
+  const [selectedValueId, setSelectedValueId] = useState("");
+  const [recipients,      setRecipients]      = useState<OrgUserOption[]>([]);
+  const [userSearch,      setUserSearch]      = useState("");
+
+  // Poll tab state
+  const [pollQuestion,  setPollQuestion]  = useState("");
+  const [pollOptions,   setPollOptions]   = useState(["", ""]);
+  const [isAnonymous,   setIsAnonymous]   = useState(false);
+  const [multiChoice,   setMultiChoice]   = useState(false);
+  const [closesAt,      setClosesAt]      = useState("");
 
   const canSubmitPost  = (content.trim().length > 0 || previews.length > 0) && !isPending;
   const canSubmitKudos = recipients.length > 0 && selectedValueId !== "" && !isPending;
+  const canSubmitPoll  = pollQuestion.trim().length > 0 && pollOptions.filter((o) => o.trim()).length >= 2 && !isPending;
 
-  // ── Kudos tab data loading ────────────────────────────────────
+  // ── Kudos data loading ────────────────────────────────────────
   async function handleSwitchToKudos() {
     setActiveTab("kudos");
     if (!kudosLoaded) {
@@ -67,7 +77,7 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
     }
   }
 
-  // ── File handling (shared) ────────────────────────────────────
+  // ── File handling ────────────────────────────────────────────
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
@@ -162,6 +172,49 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
     });
   }
 
+  // ── Poll submit ───────────────────────────────────────────────
+  function handleSubmitPoll() {
+    if (!canSubmitPoll) return;
+    startTransition(async () => {
+      try {
+        const cleanOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
+        const result = await createPoll({
+          question:       pollQuestion.trim(),
+          options:        cleanOptions,
+          isAnonymous,
+          multipleChoice: multiChoice,
+          closesAt:       closesAt ? new Date(closesAt).toISOString() : null,
+        });
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
+        setPollQuestion("");
+        setPollOptions(["", ""]);
+        setIsAnonymous(false);
+        setMultiChoice(false);
+        setClosesAt("");
+        onPostCreated(result.data);
+        toast.success("Санал асуулга нийтлэгдлээ.");
+      } catch {
+        toast.error("Санал асуулга үүсгэхэд алдаа гарлаа.");
+      }
+    });
+  }
+
+  // ── Poll option helpers ───────────────────────────────────────
+  function updateOption(idx: number, val: string) {
+    setPollOptions((prev) => prev.map((o, i) => (i === idx ? val : o)));
+  }
+
+  function addOption() {
+    if (pollOptions.length < 10) setPollOptions((prev) => [...prev, ""]);
+  }
+
+  function removeOption(idx: number) {
+    if (pollOptions.length > 2) setPollOptions((prev) => prev.filter((_, i) => i !== idx));
+  }
+
   // ── Recipient helpers ─────────────────────────────────────────
   function toggleRecipient(user: OrgUserOption) {
     setRecipients((prev) => {
@@ -178,34 +231,29 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
     <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
       {/* Tab bar */}
       <div className="flex border-b border-border">
-        <button
-          type="button"
-          onClick={() => setActiveTab("post")}
-          className={cn(
-            "flex-1 py-2.5 text-sm font-medium transition-colors",
-            activeTab === "post"
-              ? "text-foreground border-b-2 border-accent bg-muted/30"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          Пост
-        </button>
-        <button
-          type="button"
-          onClick={handleSwitchToKudos}
-          className={cn(
-            "flex-1 py-2.5 text-sm font-medium transition-colors",
-            activeTab === "kudos"
-              ? "text-foreground border-b-2 border-accent bg-muted/30"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          🏆 Магтаал
-        </button>
+        {(["post", "kudos", "poll"] as Tab[]).map((tab) => {
+          const labels: Record<Tab, string> = { post: "Пост", kudos: "🏆 Магтаал", poll: "📊 Санал" };
+          const active = activeTab === tab;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => tab === "kudos" ? handleSwitchToKudos() : setActiveTab(tab)}
+              className={cn(
+                "flex-1 py-2.5 text-sm font-medium transition-colors",
+                active
+                  ? "text-foreground border-b-2 border-accent bg-muted/30"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {labels[tab]}
+            </button>
+          );
+        })}
       </div>
 
       <div className="p-4 space-y-3">
-        {/* Avatar row */}
+        {/* Avatar + text area row */}
         <div className="flex gap-3">
           <div className="flex-shrink-0">
             {currentUserAvatarUrl ? (
@@ -215,7 +263,6 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
             )}
           </div>
 
-          {/* ── POST TAB ──────────────────────────────────────── */}
           {activeTab === "post" && (
             <Textarea
               value={content}
@@ -228,11 +275,21 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
             />
           )}
 
-          {/* ── KUDOS TAB header area ─────────────────────────── */}
           {activeTab === "kudos" && (
             <div className="flex-1 flex items-center">
               <p className="text-sm text-muted-foreground">Ажилтныг магтаж урамшуул</p>
             </div>
+          )}
+
+          {activeTab === "poll" && (
+            <Textarea
+              value={pollQuestion}
+              onChange={(e) => setPollQuestion(e.target.value)}
+              placeholder="Асуулт бичнэ үү..."
+              className="flex-1 resize-none min-h-[60px] text-sm bg-muted/40 border-border focus-visible:ring-1 focus-visible:ring-primary/40"
+              maxLength={500}
+              disabled={isPending}
+            />
           )}
         </div>
 
@@ -245,11 +302,8 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
               </div>
             ) : (
               <>
-                {/* Recipient selection */}
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-muted-foreground">Хүлээн авагч *</p>
-
-                  {/* Selected chips */}
                   {recipients.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {recipients.map((r) => (
@@ -262,19 +316,13 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
                             </span>
                           )}
                           <span className="text-xs">{r.displayName}</span>
-                          <button
-                            type="button"
-                            onClick={() => toggleRecipient(r)}
-                            className="ml-0.5 text-muted-foreground hover:text-foreground"
-                          >
+                          <button type="button" onClick={() => toggleRecipient(r)} className="ml-0.5 text-muted-foreground hover:text-foreground">
                             <X className="h-3 w-3" />
                           </button>
                         </Badge>
                       ))}
                     </div>
                   )}
-
-                  {/* Search */}
                   <div className="relative">
                     <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
                     <Input
@@ -284,8 +332,6 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
                       className="pl-8 h-8 text-xs"
                     />
                   </div>
-
-                  {/* User list */}
                   {orgUsers.length === 0 ? (
                     <p className="text-xs text-muted-foreground py-2">Хэрэглэгч олдсонгүй.</p>
                   ) : (
@@ -321,7 +367,6 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
                   )}
                 </div>
 
-                {/* Value selection */}
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-muted-foreground">Үнэт зүйл *</p>
                   {orgValues.length === 0 ? (
@@ -349,16 +394,13 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
                               <p className="text-[10px] text-muted-foreground leading-tight truncate">{v.description}</p>
                             )}
                           </div>
-                          {selectedValueId === v.id && (
-                            <Check className="h-3.5 w-3.5 text-primary ml-auto flex-shrink-0" />
-                          )}
+                          {selectedValueId === v.id && <Check className="h-3.5 w-3.5 text-primary ml-auto flex-shrink-0" />}
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
 
-                {/* Optional message */}
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-muted-foreground">Мессеж (заавал биш)</p>
                   <Textarea
@@ -372,6 +414,86 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
                 </div>
               </>
             )}
+          </div>
+        )}
+
+        {/* ── POLL TAB body ────────────────────────────────────── */}
+        {activeTab === "poll" && (
+          <div className="space-y-3">
+            {/* Options */}
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">Сонголтууд *</p>
+              {pollOptions.map((opt, i) => (
+                <div key={i} className="flex gap-2">
+                  <Input
+                    value={opt}
+                    onChange={(e) => updateOption(i, e.target.value)}
+                    placeholder={`Сонголт ${i + 1}`}
+                    className="flex-1 h-8 text-sm"
+                    maxLength={200}
+                    disabled={isPending}
+                  />
+                  {pollOptions.length > 2 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 flex-shrink-0 text-muted-foreground hover:text-destructive"
+                      onClick={() => removeOption(i)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {pollOptions.length < 10 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full h-8 text-xs gap-1"
+                  onClick={addOption}
+                  disabled={isPending}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Сонголт нэмэх
+                </Button>
+              )}
+            </div>
+
+            {/* Settings row */}
+            <div className="flex flex-wrap gap-4 pt-1">
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="poll-anonymous"
+                  checked={isAnonymous}
+                  onCheckedChange={setIsAnonymous}
+                  disabled={isPending}
+                />
+                <Label htmlFor="poll-anonymous" className="text-xs cursor-pointer">Нэргүй санал</Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="poll-multi"
+                  checked={multiChoice}
+                  onCheckedChange={setMultiChoice}
+                  disabled={isPending}
+                />
+                <Label htmlFor="poll-multi" className="text-xs cursor-pointer">Олон сонголт</Label>
+              </div>
+            </div>
+
+            {/* Closing time */}
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">Дуусах огноо (заавал биш)</p>
+              <Input
+                type="datetime-local"
+                value={closesAt}
+                onChange={(e) => setClosesAt(e.target.value)}
+                className="h-8 text-sm"
+                disabled={isPending}
+              />
+            </div>
           </div>
         )}
 
@@ -434,15 +556,22 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
             )}
           </div>
 
-          {activeTab === "post" ? (
+          {activeTab === "post" && (
             <Button type="button" size="sm" onClick={handleSubmitPost} disabled={!canSubmitPost} className="gap-1.5">
               {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
               {isPending ? "Нийтлэж байна..." : "Нийтлэх"}
             </Button>
-          ) : (
+          )}
+          {activeTab === "kudos" && (
             <Button type="button" size="sm" onClick={handleSubmitKudos} disabled={!canSubmitKudos} className="gap-1.5">
               {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <span>🏆</span>}
               {isPending ? "Илгээж байна..." : "Магтаал илгээх"}
+            </Button>
+          )}
+          {activeTab === "poll" && (
+            <Button type="button" size="sm" onClick={handleSubmitPoll} disabled={!canSubmitPoll} className="gap-1.5">
+              {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <span>📊</span>}
+              {isPending ? "Үүсгэж байна..." : "Санал асуулга нийтлэх"}
             </Button>
           )}
         </div>

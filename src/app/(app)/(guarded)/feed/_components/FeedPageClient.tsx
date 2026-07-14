@@ -23,13 +23,8 @@ export function FeedPageClient({ initialPosts, initialCursor, currentUserId }: P
     setPosts((prev) => prev.filter((p) => p.id !== postId));
   }
 
-  function handleReactionsUpdated(
-    postId:    string,
-    reactions: FeedPostRow["reactions"],
-  ) {
-    setPosts((prev) =>
-      prev.map((p) => (p.id === postId ? { ...p, reactions } : p))
-    );
+  function handleReactionsUpdated(postId: string, reactions: FeedPostRow["reactions"]) {
+    setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, reactions } : p)));
   }
 
   function handleCommentCountChanged(postId: string, delta: number) {
@@ -45,9 +40,18 @@ export function FeedPageClient({ initialPosts, initialCursor, currentUserId }: P
     setCursor(nextCursor);
   }
 
-  // Find current user's avatar from any post (for composer)
-  const currentUserPost = posts.find((p) => p.author.id === currentUserId);
-  const currentUserAvatarUrl = currentUserPost?.author.avatarUrl ?? null;
+  function handlePollVoted(postId: string, myVoteOptionIds: string[]) {
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id !== postId || !p.poll) return p;
+        return { ...p, poll: { ...p.poll, myVoteOptionIds } };
+      })
+    );
+  }
+
+  // Find current user's avatar from posts where they are the author
+  const currentUserPost = posts.find((p) => p.author?.id === currentUserId);
+  const currentUserAvatarUrl = currentUserPost?.author?.avatarUrl ?? null;
 
   return (
     <div className="space-y-4">
@@ -64,6 +68,7 @@ export function FeedPageClient({ initialPosts, initialCursor, currentUserId }: P
         onPostDeleted={handlePostDeleted}
         onReactionsUpdated={handleReactionsUpdated}
         onCommentCountChanged={handleCommentCountChanged}
+        onPollVoted={handlePollVoted}
       />
     </div>
   );
