@@ -513,8 +513,8 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
           })
           .from(kudosRecipients)
           .innerJoin(users, eq(kudosRecipients.userId, users.id))
-          .where(inArray(kudosRecipients.postId, kudosPostIds))
-          .orderBy(asc(users.lastName))
+          .where(and(inArray(kudosRecipients.postId, kudosPostIds), eq(kudosRecipients.organizationId, orgId)))
+          .orderBy(asc(users.lastName), asc(users.firstName))
         : Promise.resolve([]),
 
       distinctValueIds.length > 0
@@ -526,7 +526,7 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
             color: orgValues.color,
           })
           .from(orgValues)
-          .where(inArray(orgValues.id, distinctValueIds))
+          .where(and(inArray(orgValues.id, distinctValueIds), eq(orgValues.organizationId, orgId)))
         : Promise.resolve([]),
     ]);
 

@@ -51,10 +51,7 @@ export function KudosCard({
       style={{ borderTopColor: accentColor, borderTopWidth: "3px" }}
     >
       {/* Kudos banner */}
-      <div
-        className="px-4 pt-3 pb-2 flex items-center gap-2"
-        style={{ backgroundColor: `color-mix(in srgb, ${accentColor} 8%, transparent)` }}
-      >
+      <div className="px-4 pt-3 pb-2 flex items-center gap-2 bg-muted/30">
         <span className="text-lg">🏆</span>
         <div className="flex-1 min-w-0">
           {value && (

@@ -96,3 +96,6 @@
 - [Feed reaction allow-list exported but unused](pattern-reaction-allowlist-exported-unused.md) — schema exports FEED_REACTION_EMOJIS(8) but toggleReaction only length<=16; arbitrary string insertable
 - [Feed orphan media on createPost fail](pattern-feed-orphan-media-no-cleanup.md) — PostComposer uploads before createPost; failure path never calls deleteFeedMedia; orphan storage
 - [Feed child-table queries no own org filter](pattern-feed-media-no-org-guard-on-read.md) — media/reaction/comment sub-queries filter postId only; rely on parent post org-filter; DiD gap, no leak
+- [org_values CRUD + kudos org-scope (secure baseline)](convention-org-values-crud-scope.md) — Феед Үе2: update/reorder AND(id,orgId) fail-closed; kudos value+recipient org/self dual-guard; do NOT flag
+- [getFeed kudos sub-queries no org filter](pattern-getfeed-child-query-no-org-filter.md) — kudosRecipients+orgValues batch queries omit own orgId; id-set from org-filtered posts; 🟡 DiD only
+- [Reaction allowlist shared ALLOWED_EMOJIS](pattern-feed-reaction-allowed-emojis-shared.md) — feed toggleReaction now imports ALLOWED_EMOJIS.has() from chat emoji-categories; earlier length-only gap RESOLVED
