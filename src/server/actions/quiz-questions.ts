@@ -1,0 +1,647 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq, and, desc, asc, ilike, sql, count } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  quizCategories, quizQuestions, quizAnswers,
+  QUIZ_DIFFICULTY_POINTS,
+  type QuizDifficulty,
+} from "@/db/schema/quiz";
+import { requirePermission, getSessionOrgId } from "@/lib/rbac";
+import { writeAuditLog } from "@/lib/audit";
+import { zodFieldErrors, type ActionResult } from "./types";
+import {
+  categoryFormSchema,
+  questionFormSchema,
+  type CategoryFormInput,
+  type QuestionFormInput,
+} from "@/lib/validators/quiz";
+
+// ── Public types for UI ────────────────────────────────────────
+
+export type CategoryListItem = {
+  id: string;
+  name: string;
+  description: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  questionCount: number;
+};
+
+export type QuestionListItem = {
+  id: string;
+  categoryId: string;
+  categoryName: string;
+  text: string;
+  imageUrl: string | null;
+  difficulty: string;
+  points: number;
+  explanation: string | null;
+  isActive: boolean;
+  answerCount: number;
+  createdAt: Date;
+};
+
+export type QuestionDetail = QuestionListItem & {
+  answers: {
+    id: string;
+    text: string;
+    imageUrl: string | null;
+    isCorrect: boolean;
+    sortOrder: number;
+  }[];
+};
+
+export type QuestionStatsItem = {
+  categoryId: string;
+  categoryName: string;
+  easy: number;
+  medium: number;
+  hard: number;
+  total: number;
+};
+
+// ── Filters ────────────────────────────────────────────────────
+
+export type QuestionFilters = {
+  categoryId?: string;
+  difficulty?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+// ── Category actions ───────────────────────────────────────────
+
+export async function getCategories(): Promise<ActionResult<CategoryListItem[]>> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+    void session;
+
+    const cats = await db
+      .select({
+        id:          quizCategories.id,
+        name:        quizCategories.name,
+        description: quizCategories.description,
+        sortOrder:   quizCategories.sortOrder,
+        isActive:    quizCategories.isActive,
+      })
+      .from(quizCategories)
+      .where(eq(quizCategories.organizationId, orgId))
+      .orderBy(asc(quizCategories.sortOrder), asc(quizCategories.name));
+
+    if (cats.length === 0) return { ok: true, data: [] };
+
+    const catIds = cats.map((c) => c.id);
+    const qCounts = await db
+      .select({
+        categoryId: quizQuestions.categoryId,
+        cnt: sql<number>`cast(count(*) as integer)`.as("cnt"),
+      })
+      .from(quizQuestions)
+      .where(and(
+        eq(quizQuestions.organizationId, orgId),
+        sql`${quizQuestions.categoryId} = any(${catIds})`,
+      ))
+      .groupBy(quizQuestions.categoryId);
+
+    const countMap = new Map(qCounts.map((r) => [r.categoryId, Number(r.cnt)]));
+
+    return {
+      ok: true,
+      data: cats.map((c) => ({ ...c, questionCount: countMap.get(c.id) ?? 0 })),
+    };
+  } catch {
+    return { ok: false, error: "Ангилал татахад алдаа гарлаа." };
+  }
+}
+
+export async function createCategory(input: CategoryFormInput): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+    const parsed = categoryFormSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+
+    const [maxRow] = await db
+      .select({ maxSort: sql<number>`coalesce(max(sort_order), -1)`.as("maxSort") })
+      .from(quizCategories)
+      .where(eq(quizCategories.organizationId, orgId));
+
+    const [cat] = await db
+      .insert(quizCategories)
+      .values({
+        organizationId: orgId,
+        name:           parsed.data.name,
+        description:    parsed.data.description || null,
+        sortOrder:      (maxRow?.maxSort ?? -1) + 1,
+      })
+      .returning({ id: quizCategories.id });
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "quiz_category.created",
+      targetType:     "quiz_category",
+      targetId:       cat.id,
+      targetLabel:    parsed.data.name,
+      summary:        `"${parsed.data.name}" ангилал үүслээ.`,
+    });
+
+    revalidatePath("/quiz/bank");
+    return { ok: true, data: { id: cat.id } };
+  } catch {
+    return { ok: false, error: "Ангилал үүсгэхэд алдаа гарлаа." };
+  }
+}
+
+export async function updateCategory(id: string, input: CategoryFormInput): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+    const parsed = categoryFormSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+
+    const [existing] = await db
+      .select({ id: quizCategories.id, name: quizCategories.name })
+      .from(quizCategories)
+      .where(and(eq(quizCategories.id, id), eq(quizCategories.organizationId, orgId)))
+      .limit(1);
+    if (!existing) return { ok: false, error: "Ангилал олдсонгүй." };
+
+    await db
+      .update(quizCategories)
+      .set({
+        name:        parsed.data.name,
+        description: parsed.data.description || null,
+        updatedAt:   new Date(),
+      })
+      .where(and(eq(quizCategories.id, id), eq(quizCategories.organizationId, orgId)));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "quiz_category.updated",
+      targetType:     "quiz_category",
+      targetId:       id,
+      targetLabel:    parsed.data.name,
+      summary:        `"${existing.name}" → "${parsed.data.name}" ангилал засагдлаа.`,
+    });
+
+    revalidatePath("/quiz/bank");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Ангилал засахад алдаа гарлаа." };
+  }
+}
+
+export async function toggleCategoryActive(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const [cat] = await db
+      .select({ isActive: quizCategories.isActive, name: quizCategories.name })
+      .from(quizCategories)
+      .where(and(eq(quizCategories.id, id), eq(quizCategories.organizationId, orgId)))
+      .limit(1);
+    if (!cat) return { ok: false, error: "Ангилал олдсонгүй." };
+
+    await db
+      .update(quizCategories)
+      .set({ isActive: !cat.isActive, updatedAt: new Date() })
+      .where(and(eq(quizCategories.id, id), eq(quizCategories.organizationId, orgId)));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "quiz_category.toggled",
+      targetType:     "quiz_category",
+      targetId:       id,
+      targetLabel:    cat.name,
+      summary:        `"${cat.name}" ангилал ${cat.isActive ? "идэвхгүй" : "идэвхтэй"} болгогдлоо.`,
+    });
+
+    revalidatePath("/quiz/bank");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Ангилалын төлөв өөрчлөхөд алдаа гарлаа." };
+  }
+}
+
+export async function reorderCategory(id: string, direction: "up" | "down"): Promise<ActionResult> {
+  try {
+    await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const cats = await db
+      .select({ id: quizCategories.id, sortOrder: quizCategories.sortOrder })
+      .from(quizCategories)
+      .where(eq(quizCategories.organizationId, orgId))
+      .orderBy(asc(quizCategories.sortOrder));
+
+    const idx = cats.findIndex((c) => c.id === id);
+    if (idx === -1) return { ok: false, error: "Ангилал олдсонгүй." };
+
+    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= cats.length) return { ok: true, data: undefined };
+
+    const current = cats[idx];
+    const swap    = cats[swapIdx];
+
+    await db.transaction(async (tx) => {
+      await tx.update(quizCategories)
+        .set({ sortOrder: swap.sortOrder, updatedAt: new Date() })
+        .where(and(eq(quizCategories.id, current.id), eq(quizCategories.organizationId, orgId)));
+      await tx.update(quizCategories)
+        .set({ sortOrder: current.sortOrder, updatedAt: new Date() })
+        .where(and(eq(quizCategories.id, swap.id), eq(quizCategories.organizationId, orgId)));
+    });
+
+    revalidatePath("/quiz/bank");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Эрэмбэ өөрчлөхөд алдаа гарлаа." };
+  }
+}
+
+// ── Question actions ───────────────────────────────────────────
+
+export async function getQuestions(filters: QuestionFilters = {}): Promise<ActionResult<{
+  questions: QuestionListItem[];
+  total: number;
+}>> {
+  try {
+    await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const { categoryId, difficulty, search, page = 1, pageSize = 20 } = filters;
+    const offset = (page - 1) * pageSize;
+
+    const conditions = [eq(quizQuestions.organizationId, orgId)];
+    if (categoryId) conditions.push(eq(quizQuestions.categoryId, categoryId));
+    if (difficulty) conditions.push(eq(quizQuestions.difficulty, difficulty));
+    if (search)     conditions.push(ilike(quizQuestions.text, `%${search}%`));
+
+    const where = and(...conditions);
+
+    const [totalRow] = await db
+      .select({ cnt: count() })
+      .from(quizQuestions)
+      .where(where);
+
+    const rows = await db
+      .select({
+        id:           quizQuestions.id,
+        categoryId:   quizQuestions.categoryId,
+        categoryName: quizCategories.name,
+        text:         quizQuestions.text,
+        imageUrl:     quizQuestions.imageUrl,
+        difficulty:   quizQuestions.difficulty,
+        points:       quizQuestions.points,
+        explanation:  quizQuestions.explanation,
+        isActive:     quizQuestions.isActive,
+        createdAt:    quizQuestions.createdAt,
+      })
+      .from(quizQuestions)
+      .innerJoin(quizCategories, eq(quizQuestions.categoryId, quizCategories.id))
+      .where(where)
+      .orderBy(desc(quizQuestions.createdAt))
+      .limit(pageSize)
+      .offset(offset);
+
+    if (rows.length === 0) return { ok: true, data: { questions: [], total: Number(totalRow?.cnt ?? 0) } };
+
+    const qIds = rows.map((r) => r.id);
+    const aCounts = await db
+      .select({
+        questionId: quizAnswers.questionId,
+        cnt: sql<number>`cast(count(*) as integer)`.as("cnt"),
+      })
+      .from(quizAnswers)
+      .where(sql`${quizAnswers.questionId} = any(${qIds})`)
+      .groupBy(quizAnswers.questionId);
+
+    const aCountMap = new Map(aCounts.map((r) => [r.questionId, Number(r.cnt)]));
+
+    return {
+      ok: true,
+      data: {
+        questions: rows.map((r) => ({ ...r, answerCount: aCountMap.get(r.id) ?? 0 })),
+        total: Number(totalRow?.cnt ?? 0),
+      },
+    };
+  } catch {
+    return { ok: false, error: "Асуулт татахад алдаа гарлаа." };
+  }
+}
+
+export async function getQuestionDetail(id: string): Promise<ActionResult<QuestionDetail>> {
+  try {
+    await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const [q] = await db
+      .select({
+        id:           quizQuestions.id,
+        categoryId:   quizQuestions.categoryId,
+        categoryName: quizCategories.name,
+        text:         quizQuestions.text,
+        imageUrl:     quizQuestions.imageUrl,
+        difficulty:   quizQuestions.difficulty,
+        points:       quizQuestions.points,
+        explanation:  quizQuestions.explanation,
+        isActive:     quizQuestions.isActive,
+        createdAt:    quizQuestions.createdAt,
+      })
+      .from(quizQuestions)
+      .innerJoin(quizCategories, eq(quizQuestions.categoryId, quizCategories.id))
+      .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)))
+      .limit(1);
+
+    if (!q) return { ok: false, error: "Асуулт олдсонгүй." };
+
+    const answers = await db
+      .select({
+        id:        quizAnswers.id,
+        text:      quizAnswers.text,
+        imageUrl:  quizAnswers.imageUrl,
+        isCorrect: quizAnswers.isCorrect,
+        sortOrder: quizAnswers.sortOrder,
+      })
+      .from(quizAnswers)
+      .where(eq(quizAnswers.questionId, id))
+      .orderBy(asc(quizAnswers.sortOrder));
+
+    return { ok: true, data: { ...q, answerCount: answers.length, answers } };
+  } catch {
+    return { ok: false, error: "Асуулт татахад алдаа гарлаа." };
+  }
+}
+
+export async function createQuestion(input: QuestionFormInput): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+    const parsed = questionFormSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+
+    const { categoryId, text, imageUrl, difficulty, explanation, answers } = parsed.data;
+
+    // Category belongs to org check
+    const [cat] = await db
+      .select({ id: quizCategories.id })
+      .from(quizCategories)
+      .where(and(eq(quizCategories.id, categoryId), eq(quizCategories.organizationId, orgId)))
+      .limit(1);
+    if (!cat) return { ok: false, error: "Ангилал олдсонгүй." };
+
+    const correctCount = answers.filter((a) => a.isCorrect).length;
+    if (answers.length < 2 || answers.length > 6) return { ok: false, error: "Хариултын тоо 2–6 байх ёстой." };
+    if (correctCount !== 1) return { ok: false, error: "Яг нэг зөв хариулт сонгоно уу." };
+
+    const points = QUIZ_DIFFICULTY_POINTS[difficulty as QuizDifficulty];
+
+    const questionId = await db.transaction(async (tx) => {
+      const [q] = await tx
+        .insert(quizQuestions)
+        .values({
+          organizationId: orgId,
+          categoryId,
+          text,
+          imageUrl:    imageUrl || null,
+          difficulty,
+          points,
+          explanation: explanation || null,
+          createdBy:   session.user.id,
+        })
+        .returning({ id: quizQuestions.id });
+
+      await tx.insert(quizAnswers).values(
+        answers.map((a, idx) => ({
+          questionId:     q.id,
+          organizationId: orgId,
+          text:           a.text,
+          imageUrl:       a.imageUrl || null,
+          isCorrect:      a.isCorrect,
+          sortOrder:      idx,
+        })),
+      );
+
+      return q.id;
+    });
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "quiz_question.created",
+      targetType:     "quiz_question",
+      targetId:       questionId,
+      targetLabel:    text.slice(0, 60),
+      summary:        `Асуулт үүслээ: "${text.slice(0, 60)}"`,
+    });
+
+    revalidatePath("/quiz/bank");
+    return { ok: true, data: { id: questionId } };
+  } catch {
+    return { ok: false, error: "Асуулт үүсгэхэд алдаа гарлаа." };
+  }
+}
+
+export async function updateQuestion(id: string, input: QuestionFormInput): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+    const parsed = questionFormSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+
+    const { categoryId, text, imageUrl, difficulty, explanation, answers } = parsed.data;
+
+    const [existing] = await db
+      .select({ id: quizQuestions.id })
+      .from(quizQuestions)
+      .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)))
+      .limit(1);
+    if (!existing) return { ok: false, error: "Асуулт олдсонгүй." };
+
+    const [cat] = await db
+      .select({ id: quizCategories.id })
+      .from(quizCategories)
+      .where(and(eq(quizCategories.id, categoryId), eq(quizCategories.organizationId, orgId)))
+      .limit(1);
+    if (!cat) return { ok: false, error: "Ангилал олдсонгүй." };
+
+    const correctCount = answers.filter((a) => a.isCorrect).length;
+    if (answers.length < 2 || answers.length > 6) return { ok: false, error: "Хариултын тоо 2–6 байх ёстой." };
+    if (correctCount !== 1) return { ok: false, error: "Яг нэг зөв хариулт сонгоно уу." };
+
+    const points = QUIZ_DIFFICULTY_POINTS[difficulty as QuizDifficulty];
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(quizQuestions)
+        .set({
+          categoryId,
+          text,
+          imageUrl:    imageUrl || null,
+          difficulty,
+          points,
+          explanation: explanation || null,
+          updatedAt:   new Date(),
+        })
+        .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)));
+
+      // Replace answers: delete + re-insert
+      await tx.delete(quizAnswers).where(eq(quizAnswers.questionId, id));
+      await tx.insert(quizAnswers).values(
+        answers.map((a, idx) => ({
+          questionId:     id,
+          organizationId: orgId,
+          text:           a.text,
+          imageUrl:       a.imageUrl || null,
+          isCorrect:      a.isCorrect,
+          sortOrder:      idx,
+        })),
+      );
+    });
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "quiz_question.updated",
+      targetType:     "quiz_question",
+      targetId:       id,
+      targetLabel:    text.slice(0, 60),
+      summary:        `Асуулт засагдлаа: "${text.slice(0, 60)}"`,
+    });
+
+    revalidatePath("/quiz/bank");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Асуулт засахад алдаа гарлаа." };
+  }
+}
+
+export async function toggleQuestionActive(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const [q] = await db
+      .select({ isActive: quizQuestions.isActive, text: quizQuestions.text })
+      .from(quizQuestions)
+      .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)))
+      .limit(1);
+    if (!q) return { ok: false, error: "Асуулт олдсонгүй." };
+
+    await db
+      .update(quizQuestions)
+      .set({ isActive: !q.isActive, updatedAt: new Date() })
+      .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "quiz_question.toggled",
+      targetType:     "quiz_question",
+      targetId:       id,
+      targetLabel:    q.text.slice(0, 60),
+      summary:        `Асуулт ${q.isActive ? "идэвхгүй" : "идэвхтэй"} болгогдлоо.`,
+    });
+
+    revalidatePath("/quiz/bank");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Асуултын төлөв өөрчлөхөд алдаа гарлаа." };
+  }
+}
+
+export async function deleteQuestion(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const [q] = await db
+      .select({ id: quizQuestions.id, text: quizQuestions.text })
+      .from(quizQuestions)
+      .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)))
+      .limit(1);
+    if (!q) return { ok: false, error: "Асуулт олдсонгүй." };
+
+    await db.transaction(async (tx) => {
+      await tx.delete(quizAnswers).where(eq(quizAnswers.questionId, id));
+      await tx.delete(quizQuestions).where(and(
+        eq(quizQuestions.id, id),
+        eq(quizQuestions.organizationId, orgId),
+      ));
+    });
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "quiz_question.deleted",
+      targetType:     "quiz_question",
+      targetId:       id,
+      targetLabel:    q.text.slice(0, 60),
+      summary:        `Асуулт устгагдлаа: "${q.text.slice(0, 60)}"`,
+    });
+
+    revalidatePath("/quiz/bank");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Асуулт устгахад алдаа гарлаа." };
+  }
+}
+
+export async function getQuestionStats(): Promise<ActionResult<QuestionStatsItem[]>> {
+  try {
+    await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const cats = await db
+      .select({ id: quizCategories.id, name: quizCategories.name })
+      .from(quizCategories)
+      .where(and(eq(quizCategories.organizationId, orgId), eq(quizCategories.isActive, true)))
+      .orderBy(asc(quizCategories.sortOrder));
+
+    if (cats.length === 0) return { ok: true, data: [] };
+
+    const rows = await db
+      .select({
+        categoryId: quizQuestions.categoryId,
+        difficulty: quizQuestions.difficulty,
+        cnt: sql<number>`cast(count(*) as integer)`.as("cnt"),
+      })
+      .from(quizQuestions)
+      .where(and(eq(quizQuestions.organizationId, orgId), eq(quizQuestions.isActive, true)))
+      .groupBy(quizQuestions.categoryId, quizQuestions.difficulty);
+
+    const statMap = new Map<string, { easy: number; medium: number; hard: number }>();
+    for (const r of rows) {
+      if (!statMap.has(r.categoryId)) statMap.set(r.categoryId, { easy: 0, medium: 0, hard: 0 });
+      const s = statMap.get(r.categoryId)!;
+      if (r.difficulty === "easy")   s.easy   += Number(r.cnt);
+      if (r.difficulty === "medium") s.medium += Number(r.cnt);
+      if (r.difficulty === "hard")   s.hard   += Number(r.cnt);
+    }
+
+    return {
+      ok: true,
+      data: cats.map((c) => {
+        const s = statMap.get(c.id) ?? { easy: 0, medium: 0, hard: 0 };
+        return { categoryId: c.id, categoryName: c.name, ...s, total: s.easy + s.medium + s.hard };
+      }),
+    };
+  } catch {
+    return { ok: false, error: "Статистик татахад алдаа гарлаа." };
+  }
+}

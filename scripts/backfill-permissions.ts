@@ -66,6 +66,7 @@ const PERM_DEFS = [
   { key: "briefing:report:unit",      description: "Танилцсан тайлан — зөвхөн өөрийн нэгж + дэд scope" },
   { key: "schedule:manage",           description: "Цагийн хуваарийн тохиргоо (цагийн төрөл, тохируулга)" },
   { key: "audit:read",                description: "Үйлдлийн лог (audit log) харах" },
+  { key: "quiz:manage",              description: "Асуултын сан, ангилал, тест удирдах" },
 ];
 
 const ORG_ADMIN_KEYS = [
@@ -80,7 +81,7 @@ const ORG_ADMIN_KEYS = [
   "evaluation-config:read", "evaluation-config:update",
   "tasks:assign", "leave:manage", "announcement:manage", "safety:manage",
   "meeting:manage", "meeting:evaluate", "evaluation:manage", "schedule:manage",
-  "audit:read",
+  "audit:read", "quiz:manage",
 ];
 
 async function ensureRolePerms(roleId: string, permIds: string[]) {

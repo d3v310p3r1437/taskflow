@@ -38,6 +38,7 @@ import {
   FolderOpen,
   Wrench,
   Rss,
+  BookOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -122,6 +123,12 @@ const navGroups: NavGroup[] = [
       { href: "/evaluations",           label: "Гүйцэтгэлийн үнэлгээ", icon: TrendingUp, anyPermission: ["evaluation:manage", "evaluation:manage:unit"] },
       { href: "/evaluations/dashboard", label: "Үнэлгээний тайлан",     icon: BarChart3,  anyPermission: ["evaluation:manage", "evaluation:manage:unit"] },
       { href: "/my-evaluations",        label: "Миний үнэлгээ",          icon: BarChart2 },
+    ],
+  },
+  {
+    label: "ТЕСТ/ШАЛГАЛТ",
+    items: [
+      { href: "/quiz/bank", label: "Асуултын сан", icon: BookOpen, permission: "quiz:manage" },
     ],
   },
   {
