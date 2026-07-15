@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 interface Props {
   categories: CategoryListItem[];
+  onMutated?: () => Promise<void>;
 }
 
 function CategoryForm({
@@ -67,7 +68,7 @@ function CategoryForm({
   );
 }
 
-export function CategoryManager({ categories }: Props) {
+export function CategoryManager({ categories, onMutated }: Props) {
   const [isPending, startTransition] = useTransition();
   const [showAdd, setShowAdd]        = useState(false);
   const [editingId, setEditingId]    = useState<string | null>(null);
@@ -79,6 +80,7 @@ export function CategoryManager({ categories }: Props) {
       if (!res.ok) { toast.error(res.error); return; }
       toast.success("Ангилал нэмэгдлээ.");
       setShowAdd(false);
+      await onMutated?.();
     });
   }
 
@@ -88,13 +90,15 @@ export function CategoryManager({ categories }: Props) {
       if (!res.ok) { toast.error(res.error); return; }
       toast.success("Хадгаллаа.");
       setEditingId(null);
+      await onMutated?.();
     });
   }
 
   function handleReorder(id: string, dir: "up" | "down") {
     startTransition(async () => {
       const res = await reorderCategory(id, dir);
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) { toast.error(res.error); return; }
+      await onMutated?.();
     });
   }
 
@@ -104,6 +108,7 @@ export function CategoryManager({ categories }: Props) {
       if (!res.ok) { toast.error(res.error); return; }
       toast.success(cat.isActive ? "Идэвхгүй болгогдлоо." : "Идэвхтэй болгогдлоо.");
       setToggleTarget(null);
+      await onMutated?.();
     });
   }
 

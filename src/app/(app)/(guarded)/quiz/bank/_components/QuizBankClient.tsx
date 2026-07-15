@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
   toggleQuestionActive,
   getQuestionDetail,
+  getCategories,
   type CategoryListItem,
   type QuestionListItem,
 } from "@/server/actions/quiz-questions";
@@ -38,6 +39,14 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
 
   // Panel
   const [showCategories, setShowCategories] = useState(false);
+
+  // Categories — local state so CategoryManager mutations refresh immediately
+  const [localCategories, setLocalCategories] = useState(categories);
+
+  async function refreshCategories() {
+    const res = await getCategories();
+    if (res.ok) setLocalCategories(res.data);
+  }
 
   // Filters
   const [categoryId,  setCategoryId]  = useState("");
@@ -148,7 +157,7 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
             className="rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           >
             <option value="">Бүх ангилал</option>
-            {categories.map((c) => (
+            {localCategories.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </select>
@@ -196,7 +205,7 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
           {/* Category panel */}
           {showCategories && (
             <div className="w-64 shrink-0 rounded-xl border border-border bg-card p-4 self-start">
-              <CategoryManager categories={categories} />
+              <CategoryManager categories={localCategories} onMutated={refreshCategories} />
             </div>
           )}
 
@@ -335,7 +344,7 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
             applyFilters(categoryId, difficulty, search, page);
           }
         }}
-        categories={categories}
+        categories={localCategories}
         initial={editing}
       />
     </>

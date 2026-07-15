@@ -16,7 +16,9 @@
       "Bash(npx tsc *)",
       "Bash(npx shadcn@latest add switch --yes)",
       "Bash(npx shadcn@4.12.0 add switch --yes)",
-      "Bash(npm ls *)"
+      "Bash(npm ls *)",
+      "Skill(code-review)",
+      "Skill(code-review:*)"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer"

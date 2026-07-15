@@ -9,6 +9,7 @@ import {
   type QuizDifficulty,
 } from "@/db/schema/quiz";
 import { requirePermission, getSessionOrgId } from "@/lib/rbac";
+import { privateStorage } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
@@ -17,6 +18,18 @@ import {
   type CategoryFormInput,
   type QuestionFormInput,
 } from "@/lib/validators/quiz";
+
+const STORAGE_PREFIX = "/uploads/";
+
+function escapeLike(s: string): string {
+  return s.replace(/[\\%_]/g, "\\$&");
+}
+
+function deleteStorageFile(url: string): void {
+  if (!url.startsWith(STORAGE_PREFIX)) return;
+  const key = url.slice(STORAGE_PREFIX.length);
+  void privateStorage.deleteFile(key);
+}
 
 // ── Public types for UI ────────────────────────────────────────
 
@@ -125,20 +138,22 @@ export async function createCategory(input: CategoryFormInput): Promise<ActionRe
     const parsed = categoryFormSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
 
-    const [maxRow] = await db
-      .select({ maxSort: sql<number>`coalesce(max(sort_order), -1)`.as("maxSort") })
-      .from(quizCategories)
-      .where(eq(quizCategories.organizationId, orgId));
+    const [cat] = await db.transaction(async (tx) => {
+      const [maxRow] = await tx
+        .select({ maxSort: sql<number>`coalesce(max(sort_order), -1)`.as("maxSort") })
+        .from(quizCategories)
+        .where(eq(quizCategories.organizationId, orgId));
 
-    const [cat] = await db
-      .insert(quizCategories)
-      .values({
-        organizationId: orgId,
-        name:           parsed.data.name,
-        description:    parsed.data.description || null,
-        sortOrder:      (maxRow?.maxSort ?? -1) + 1,
-      })
-      .returning({ id: quizCategories.id });
+      return tx
+        .insert(quizCategories)
+        .values({
+          organizationId: orgId,
+          name:           parsed.data.name,
+          description:    parsed.data.description || null,
+          sortOrder:      (maxRow?.maxSort ?? -1) + 1,
+        })
+        .returning({ id: quizCategories.id });
+    });
 
     void writeAuditLog({
       organizationId: orgId,
@@ -239,22 +254,22 @@ export async function reorderCategory(id: string, direction: "up" | "down"): Pro
     await requirePermission("quiz:manage");
     const orgId = await getSessionOrgId();
 
-    const cats = await db
-      .select({ id: quizCategories.id, sortOrder: quizCategories.sortOrder })
-      .from(quizCategories)
-      .where(eq(quizCategories.organizationId, orgId))
-      .orderBy(asc(quizCategories.sortOrder));
-
-    const idx = cats.findIndex((c) => c.id === id);
-    if (idx === -1) return { ok: false, error: "Ангилал олдсонгүй." };
-
-    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
-    if (swapIdx < 0 || swapIdx >= cats.length) return { ok: true, data: undefined };
-
-    const current = cats[idx];
-    const swap    = cats[swapIdx];
-
     await db.transaction(async (tx) => {
+      const cats = await tx
+        .select({ id: quizCategories.id, sortOrder: quizCategories.sortOrder })
+        .from(quizCategories)
+        .where(eq(quizCategories.organizationId, orgId))
+        .orderBy(asc(quizCategories.sortOrder));
+
+      const idx = cats.findIndex((c) => c.id === id);
+      if (idx === -1) return;
+
+      const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= cats.length) return;
+
+      const current = cats[idx];
+      const swap    = cats[swapIdx];
+
       await tx.update(quizCategories)
         .set({ sortOrder: swap.sortOrder, updatedAt: new Date() })
         .where(and(eq(quizCategories.id, current.id), eq(quizCategories.organizationId, orgId)));
@@ -286,7 +301,7 @@ export async function getQuestions(filters: QuestionFilters = {}): Promise<Actio
     const conditions = [eq(quizQuestions.organizationId, orgId)];
     if (categoryId) conditions.push(eq(quizQuestions.categoryId, categoryId));
     if (difficulty) conditions.push(eq(quizQuestions.difficulty, difficulty));
-    if (search)     conditions.push(ilike(quizQuestions.text, `%${search}%`));
+    if (search)     conditions.push(ilike(quizQuestions.text, `%${escapeLike(search)}%`));
 
     const where = and(...conditions);
 
@@ -375,7 +390,7 @@ export async function getQuestionDetail(id: string): Promise<ActionResult<Questi
         sortOrder: quizAnswers.sortOrder,
       })
       .from(quizAnswers)
-      .where(eq(quizAnswers.questionId, id))
+      .where(and(eq(quizAnswers.questionId, id), eq(quizAnswers.organizationId, orgId)))
       .orderBy(asc(quizAnswers.sortOrder));
 
     return { ok: true, data: { ...q, answerCount: answers.length, answers } };
@@ -464,11 +479,16 @@ export async function updateQuestion(id: string, input: QuestionFormInput): Prom
     const { categoryId, text, imageUrl, difficulty, explanation, answers } = parsed.data;
 
     const [existing] = await db
-      .select({ id: quizQuestions.id })
+      .select({ id: quizQuestions.id, imageUrl: quizQuestions.imageUrl })
       .from(quizQuestions)
       .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)))
       .limit(1);
     if (!existing) return { ok: false, error: "Асуулт олдсонгүй." };
+
+    const oldAnswerRows = await db
+      .select({ imageUrl: quizAnswers.imageUrl })
+      .from(quizAnswers)
+      .where(and(eq(quizAnswers.questionId, id), eq(quizAnswers.organizationId, orgId)));
 
     const [cat] = await db
       .select({ id: quizCategories.id })
@@ -510,6 +530,13 @@ export async function updateQuestion(id: string, input: QuestionFormInput): Prom
         })),
       );
     });
+
+    // Fire-and-forget cleanup of orphaned images
+    const newUrlSet = new Set([imageUrl || null, ...answers.map((a) => a.imageUrl || null)]);
+    const oldUrls = [existing.imageUrl, ...oldAnswerRows.map((a) => a.imageUrl)];
+    for (const url of oldUrls) {
+      if (url && !newUrlSet.has(url)) deleteStorageFile(url);
+    }
 
     void writeAuditLog({
       organizationId: orgId,
@@ -570,11 +597,16 @@ export async function deleteQuestion(id: string): Promise<ActionResult> {
     const orgId = await getSessionOrgId();
 
     const [q] = await db
-      .select({ id: quizQuestions.id, text: quizQuestions.text })
+      .select({ id: quizQuestions.id, text: quizQuestions.text, imageUrl: quizQuestions.imageUrl })
       .from(quizQuestions)
       .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)))
       .limit(1);
     if (!q) return { ok: false, error: "Асуулт олдсонгүй." };
+
+    const answerRows = await db
+      .select({ imageUrl: quizAnswers.imageUrl })
+      .from(quizAnswers)
+      .where(and(eq(quizAnswers.questionId, id), eq(quizAnswers.organizationId, orgId)));
 
     await db.transaction(async (tx) => {
       await tx.delete(quizAnswers).where(eq(quizAnswers.questionId, id));
@@ -583,6 +615,11 @@ export async function deleteQuestion(id: string): Promise<ActionResult> {
         eq(quizQuestions.organizationId, orgId),
       ));
     });
+
+    // Fire-and-forget cleanup of all associated images
+    for (const url of [q.imageUrl, ...answerRows.map((a) => a.imageUrl)]) {
+      if (url) deleteStorageFile(url);
+    }
 
     void writeAuditLog({
       organizationId: orgId,
