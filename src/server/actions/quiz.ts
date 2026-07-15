@@ -118,10 +118,11 @@ async function resolveTargetUserIds(
 // ── Check composition feasibility ─────────────────────────────
 
 export async function checkCompositionFeasibility(
-  orgId: string,
   compositions: QuizCompositionRowInput[],
 ): Promise<ActionResult<CompositionFeasibility[]>> {
   try {
+    await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
     if (compositions.length === 0) return { ok: true, data: [] };
 
     const catIds = [...new Set(compositions.map((c) => c.categoryId))];

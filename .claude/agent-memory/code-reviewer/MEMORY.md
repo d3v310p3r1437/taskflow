@@ -101,3 +101,5 @@
 - [Reaction allowlist shared ALLOWED_EMOJIS](pattern-feed-reaction-allowed-emojis-shared.md) — feed toggleReaction imports ALLOWED_EMOJIS.has() from chat; earlier length-only gap RESOLVED
 - [feed-auto TZ-mix duplicate](pattern-feed-auto-tz-mix-duplicate.md) — local getMonth/getDate detection vs UTC toISOString eventDate/cache key; double auto-posts on UTC+8 near midnight
 - [Feed Phase 3 poll secure baseline](convention-feed-poll-secure-baseline.md) — org-scoped, anon voters stripped server-side, multi-choice UNIQUE(poll,user,option), expiry+null-author-delete correct
+- [Quiz take-flow secure baseline](convention-quiz-take-secure-baseline.md) — isCorrect never sent in-attempt, server scoring/timer/random, ownership+targeting+maxAttempts; open: startAttempt no lock
+- [Quiz feasibility client-orgid hole](pattern-quiz-feasibility-client-orgid.md) — checkCompositionFeasibility trusts client orgId param + no requirePermission/Zod; client passes ""; 🔴

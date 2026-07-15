@@ -295,49 +295,7 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
       .limit(1);
     if (!target) return { ok: false, error: "Энэ тест танд оногдоогүй байна." };
 
-    // Check for in_progress attempt (resume)
-    const [existing] = await db
-      .select({ id: quizAttempts.id, startedAt: quizAttempts.startedAt })
-      .from(quizAttempts)
-      .where(and(
-        eq(quizAttempts.quizId, quizId),
-        eq(quizAttempts.userId, userId),
-        eq(quizAttempts.organizationId, orgId),
-        eq(quizAttempts.status, "in_progress"),
-      ))
-      .limit(1);
-
-    if (existing) {
-      // Auto-expire if duration passed
-      if (isExpired(existing.startedAt, quiz.durationMinutes)) {
-        await db.transaction(async (tx) => {
-          await finalizeAttempt(tx, existing.id, orgId, "expired");
-        });
-        // Fall through to create new attempt
-      } else {
-        // Resume existing attempt
-        const questions = await loadAttemptQuestions(existing.id, orgId, false);
-        return { ok: true, data: { attemptId: existing.id, startedAt: existing.startedAt, durationMinutes: quiz.durationMinutes, questions } };
-      }
-    }
-
-    // Count completed (submitted + expired) attempts
-    const [countRow] = await db
-      .select({ cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
-      .from(quizAttempts)
-      .where(and(
-        eq(quizAttempts.quizId, quizId),
-        eq(quizAttempts.userId, userId),
-        eq(quizAttempts.organizationId, orgId),
-        inArray(quizAttempts.status, ["submitted", "expired"]),
-      ));
-
-    const completedCount = Number(countRow?.cnt ?? 0);
-    if (completedCount >= quiz.maxAttempts) {
-      return { ok: false, error: `Оролдлогын тоо хэтэрсэн байна. Хамгийн ихдээ ${quiz.maxAttempts} оролдлого зөвшөөрнө.` };
-    }
-
-    // Get composition rows
+    // Composition rows — published тест дээр өөрчлөгдөхгүй, lock-оос өмнө авна
     const compRows = await db
       .select()
       .from(quizComposition)
@@ -345,36 +303,80 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
 
     if (compRows.length === 0) return { ok: false, error: "Тестийн найрлага хоосон байна." };
 
-    // Select random questions per composition row (fail-open)
-    const selectedQuestions: { questionId: string; sortOrder: number }[] = [];
-    let globalOrder = 0;
+    // Locked transaction: in_progress + count re-check → create (хоёр зэрэг дуудалтыг serialize хийнэ)
+    type TxResult =
+      | { kind: "resume"; attemptId: string; startedAt: Date }
+      | { kind: "new";    attemptId: string; startedAt: Date }
+      | { kind: "maxed" }
+      | { kind: "noqs" };
 
-    for (const comp of compRows) {
-      const available = await db
-        .select({ id: quizQuestions.id })
-        .from(quizQuestions)
+    const txResult: TxResult = await db.transaction(async (tx) => {
+      // Нэг (quizId, userId) хосын зэрэг дуудалтыг serialized болгоно
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${quizId + ":" + userId})::bigint)`,
+      );
+
+      // in_progress re-check (lock дотор — хоёр дахь дуудалт энд зогсоно)
+      const [existing] = await tx
+        .select({ id: quizAttempts.id, startedAt: quizAttempts.startedAt })
+        .from(quizAttempts)
         .where(and(
-          eq(quizQuestions.organizationId, orgId),
-          eq(quizQuestions.categoryId, comp.categoryId),
-          eq(quizQuestions.difficulty, comp.difficulty),
-          eq(quizQuestions.isActive, true),
+          eq(quizAttempts.quizId, quizId),
+          eq(quizAttempts.userId, userId),
+          eq(quizAttempts.organizationId, orgId),
+          eq(quizAttempts.status, "in_progress"),
         ))
-        .orderBy(sql`random()`)
-        .limit(comp.questionCount);
+        .limit(1);
 
-      if (available.length === 0) continue; // skip empty (0 available = skip composition)
-
-      for (const q of available) {
-        selectedQuestions.push({ questionId: q.id, sortOrder: globalOrder++ });
+      if (existing) {
+        if (isExpired(existing.startedAt, quiz.durationMinutes)) {
+          await finalizeAttempt(tx, existing.id, orgId, "expired");
+          // expired болгоод доош үргэлжлэн шинэ attempt үүсгэнэ
+        } else {
+          return { kind: "resume" as const, attemptId: existing.id, startedAt: existing.startedAt };
+        }
       }
-    }
 
-    if (selectedQuestions.length === 0) {
-      return { ok: false, error: "Тестийн асуулт хүрэлцэхгүй байна. Удирдлагатай холбоо барина уу." };
-    }
+      // max_attempts re-check (lock дотор — race-free)
+      const [countRow] = await tx
+        .select({ cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+        .from(quizAttempts)
+        .where(and(
+          eq(quizAttempts.quizId, quizId),
+          eq(quizAttempts.userId, userId),
+          eq(quizAttempts.organizationId, orgId),
+          inArray(quizAttempts.status, ["submitted", "expired"]),
+        ));
 
-    // Create attempt + snapshot questions
-    const attemptId = await db.transaction(async (tx) => {
+      const completedCount = Number(countRow?.cnt ?? 0);
+      if (completedCount >= quiz.maxAttempts) {
+        return { kind: "maxed" as const };
+      }
+
+      // Random question selection — tx дотор consistent snapshot авна
+      const selectedQuestions: { questionId: string; sortOrder: number }[] = [];
+      let globalOrder = 0;
+
+      for (const comp of compRows) {
+        const available: { id: string }[] = await tx
+          .select({ id: quizQuestions.id })
+          .from(quizQuestions)
+          .where(and(
+            eq(quizQuestions.organizationId, orgId),
+            eq(quizQuestions.categoryId, comp.categoryId),
+            eq(quizQuestions.difficulty, comp.difficulty),
+            eq(quizQuestions.isActive, true),
+          ))
+          .orderBy(sql`random()`)
+          .limit(comp.questionCount);
+
+        for (const q of available) {
+          selectedQuestions.push({ questionId: q.id, sortOrder: globalOrder++ });
+        }
+      }
+
+      if (selectedQuestions.length === 0) return { kind: "noqs" as const };
+
       const [newAttempt] = await tx
         .insert(quizAttempts)
         .values({
@@ -396,11 +398,19 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
         })),
       );
 
-      return newAttempt.id;
+      return { kind: "new" as const, attemptId: newAttempt.id, startedAt: now };
     });
 
+    if (txResult.kind === "maxed") {
+      return { ok: false, error: `Оролдлогын тоо хэтэрсэн байна. Хамгийн ихдээ ${quiz.maxAttempts} оролдлого зөвшөөрнө.` };
+    }
+    if (txResult.kind === "noqs") {
+      return { ok: false, error: "Тестийн асуулт хүрэлцэхгүй байна. Удирдлагатай холбоо барина уу." };
+    }
+
+    const { attemptId, startedAt } = txResult;
     const questions = await loadAttemptQuestions(attemptId, orgId, false);
-    return { ok: true, data: { attemptId, startedAt: now, durationMinutes: quiz.durationMinutes, questions } };
+    return { ok: true, data: { attemptId, startedAt, durationMinutes: quiz.durationMinutes, questions } };
   } catch {
     return { ok: false, error: "Тест эхлүүлэхэд алдаа гарлаа." };
   }

@@ -24,7 +24,11 @@
       "Bash(node -e \"require\\('jspdf'\\)\")",
       "Bash(mkdir -p \"d:/taskflow/src/app/api/quiz/[attemptId]/certificate\")",
       "Bash(mkdir -p \"d:/taskflow/src/app/\\(app\\)/\\(guarded\\)/quiz/[id]/take/_components\")",
-      "Bash(mkdir -p \"d:/taskflow/src/app/\\(app\\)/\\(guarded\\)/quiz/attempts/[id]/_components\")"
+      "Bash(mkdir -p \"d:/taskflow/src/app/\\(app\\)/\\(guarded\\)/quiz/attempts/[id]/_components\")",
+      "Bash(npx next *)",
+      "Bash(npm run *)",
+      "Bash(git stash *)",
+      "Bash(echo \"EXIT CODE: $?\")"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

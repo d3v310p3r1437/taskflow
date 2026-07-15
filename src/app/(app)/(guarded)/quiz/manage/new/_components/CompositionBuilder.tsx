@@ -60,7 +60,6 @@ export function CompositionBuilder({ categories, value, onChange, error }: Props
       const filtered = rows.filter((r) => r.categoryId);
       if (filtered.length === 0) { setFeasibility([]); return; }
       const res = await checkCompositionFeasibility(
-        "",  // orgId resolved server-side in action
         filtered.map((r) => ({ categoryId: r.categoryId, difficulty: r.difficulty, questionCount: r.questionCount })),
       );
       if (res.ok) setFeasibility(res.data);
