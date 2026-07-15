@@ -70,11 +70,9 @@ export function ConfirmDialog({
 
           <Dialog.Title className="text-base font-semibold text-foreground">{title}</Dialog.Title>
 
-          {description && (
-            <Dialog.Description className="mt-2 text-sm text-muted-foreground">
-              {description}
-            </Dialog.Description>
-          )}
+          <Dialog.Description className={description ? "mt-2 text-sm text-muted-foreground" : "sr-only"}>
+            {description ?? title}
+          </Dialog.Description>
 
           <div className="mt-6 flex justify-end gap-3">
             <Dialog.Close asChild>

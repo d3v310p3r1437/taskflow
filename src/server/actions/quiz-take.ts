@@ -1,0 +1,697 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq, and, inArray, asc, sql, desc } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  quizzes, quizComposition, quizTargets, quizAttempts, quizAttemptQuestions,
+  quizQuestions, quizAnswers, quizCategories,
+  type QuizAudienceType,
+  QUIZ_DIFFICULTY_POINTS,
+  type QuizDifficulty,
+} from "@/db/schema/quiz";
+import { users } from "@/db/schema/users";
+import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { type ActionResult } from "./types";
+
+// ── Public types ───────────────────────────────────────────────
+
+export type MyQuizItem = {
+  id: string;
+  title: string;
+  description: string | null;
+  availableFrom: Date;
+  availableTo: Date;
+  durationMinutes: number;
+  passThreshold: number;
+  maxAttempts: number;
+  certificateEnabled: boolean;
+  status: string;
+  // Per-user state
+  attemptCount: number;         // submitted + expired count
+  bestPercentage: number | null;
+  passed: boolean;
+  inProgressAttemptId: string | null;
+  windowOpen: boolean;          // now is within available_from/to
+};
+
+export type AttemptQuestion = {
+  attemptQuestionId: string;
+  questionId:        string;
+  questionText:      string;
+  questionImageUrl:  string | null;
+  explanation:       string | null;  // always null during attempt, filled in result
+  sortOrder:         number;
+  selectedAnswerId:  string | null;
+  answers: {
+    id:   string;
+    text: string;
+    imageUrl: string | null;
+    sortOrder: number;
+    // isCorrect: NEVER included during active attempt
+  }[];
+};
+
+export type AttemptResultQuestion = AttemptQuestion & {
+  isCorrect:     boolean | null;
+  pointsEarned:  number;
+  correctAnswerId: string | null;
+};
+
+export type AttemptResult = {
+  attemptId:          string;
+  quizId:             string;
+  quizTitle:          string;
+  attemptNumber:      number;
+  startedAt:          Date;
+  submittedAt:        Date | null;
+  score:              number;
+  maxScore:           number;
+  percentage:         number;
+  passed:             boolean;
+  status:             string;
+  passThreshold:      number;
+  resultVisibility:   string;
+  certificateEnabled: boolean;
+  // Only populated when resultVisibility="answers"
+  questions:          AttemptResultQuestion[];
+};
+
+// ── Internal: check if attempt is expired ─────────────────────
+
+function isExpired(startedAt: Date, durationMinutes: number): boolean {
+  const expiresAt = new Date(startedAt.getTime() + durationMinutes * 60 * 1000);
+  return new Date() > expiresAt;
+}
+
+// ── Internal: score and finalize an attempt ───────────────────
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function finalizeAttempt(
+  tx: any,
+  attemptId: string,
+  orgId: string,
+  status: "submitted" | "expired",
+): Promise<{ score: number; maxScore: number; percentage: number; passed: boolean }> {
+  const [attempt] = await tx
+    .select({ quizId: quizAttempts.quizId, passThreshold: sql<number>`0`.as("ph") })
+    .from(quizAttempts)
+    .where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.organizationId, orgId)))
+    .limit(1);
+
+  const [quizRow] = await tx
+    .select({ passThreshold: quizzes.passThreshold })
+    .from(quizzes)
+    .where(eq(quizzes.id, attempt.quizId))
+    .limit(1);
+
+  const passThreshold = quizRow?.passThreshold ?? 80;
+
+  // Get all snapshot questions + selected answers
+  const aqRows: { id: string; questionId: string; selectedAnswerId: string | null; points: number }[] =
+    await tx
+      .select({
+        id:               quizAttemptQuestions.id,
+        questionId:       quizAttemptQuestions.questionId,
+        selectedAnswerId: quizAttemptQuestions.selectedAnswerId,
+        points:           quizQuestions.points,
+      })
+      .from(quizAttemptQuestions)
+      .innerJoin(quizQuestions, eq(quizAttemptQuestions.questionId, quizQuestions.id))
+      .where(eq(quizAttemptQuestions.attemptId, attemptId));
+
+  if (aqRows.length === 0) {
+    await tx
+      .update(quizAttempts)
+      .set({ status, submittedAt: new Date(), score: 0, maxScore: 0, percentage: 0, passed: false })
+      .where(eq(quizAttempts.id, attemptId));
+    return { score: 0, maxScore: 0, percentage: 0, passed: false };
+  }
+
+  // Fetch correct answer IDs for all questions in one query
+  const qIds = aqRows.map((r) => r.questionId);
+  const correctAnswers: { questionId: string; id: string }[] =
+    await tx
+      .select({ questionId: quizAnswers.questionId, id: quizAnswers.id })
+      .from(quizAnswers)
+      .where(and(
+        inArray(quizAnswers.questionId, qIds),
+        eq(quizAnswers.isCorrect, true),
+        eq(quizAnswers.organizationId, orgId),
+      ));
+
+  const correctMap = new Map(correctAnswers.map((a) => [a.questionId, a.id]));
+
+  let score = 0;
+  let maxScore = 0;
+
+  const updates: { id: string; isCorrect: boolean; pointsEarned: number }[] = [];
+  for (const aq of aqRows) {
+    const correctAnswerId = correctMap.get(aq.questionId);
+    const isCorrect = !!aq.selectedAnswerId && !!correctAnswerId && aq.selectedAnswerId === correctAnswerId;
+    const pts = aq.points ?? 1;
+    const pointsEarned = isCorrect ? pts : 0;
+    score    += pointsEarned;
+    maxScore += pts;
+    updates.push({ id: aq.id, isCorrect, pointsEarned });
+  }
+
+  const percentage = maxScore === 0 ? 0 : Math.round((score / maxScore) * 100);
+  const passed = percentage >= passThreshold;
+
+  await Promise.all([
+    ...updates.map((u) =>
+      tx.update(quizAttemptQuestions)
+        .set({ isCorrect: u.isCorrect, pointsEarned: u.pointsEarned })
+        .where(eq(quizAttemptQuestions.id, u.id))
+    ),
+    tx.update(quizAttempts)
+      .set({ status, submittedAt: new Date(), score, maxScore, percentage, passed })
+      .where(eq(quizAttempts.id, attemptId)),
+  ]);
+
+  return { score, maxScore, percentage, passed };
+}
+
+// ── getMyQuizzes ───────────────────────────────────────────────
+
+export async function getMyQuizzes(): Promise<ActionResult<MyQuizItem[]>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+    const now     = new Date();
+
+    // Quizzes where the user is in quiz_targets
+    const targeted = await db
+      .select({ quizId: quizTargets.quizId })
+      .from(quizTargets)
+      .where(and(
+        eq(quizTargets.userId, userId),
+        eq(quizTargets.organizationId, orgId),
+      ));
+
+    if (targeted.length === 0) return { ok: true, data: [] };
+    const quizIds = targeted.map((r) => r.quizId);
+
+    const rows = await db
+      .select()
+      .from(quizzes)
+      .where(and(
+        inArray(quizzes.id, quizIds),
+        eq(quizzes.organizationId, orgId),
+        eq(quizzes.status, "published"),
+      ))
+      .orderBy(desc(quizzes.availableFrom));
+
+    if (rows.length === 0) return { ok: true, data: [] };
+
+    // Get all attempts for this user across these quizzes
+    const attempts = await db
+      .select({
+        quizId:        quizAttempts.quizId,
+        id:            quizAttempts.id,
+        status:        quizAttempts.status,
+        percentage:    quizAttempts.percentage,
+        passed:        quizAttempts.passed,
+      })
+      .from(quizAttempts)
+      .where(and(
+        inArray(quizAttempts.quizId, quizIds),
+        eq(quizAttempts.userId, userId),
+        eq(quizAttempts.organizationId, orgId),
+      ));
+
+    const attemptsByQuiz = new Map<string, typeof attempts>();
+    for (const a of attempts) {
+      if (!attemptsByQuiz.has(a.quizId)) attemptsByQuiz.set(a.quizId, []);
+      attemptsByQuiz.get(a.quizId)!.push(a);
+    }
+
+    return {
+      ok: true,
+      data: rows.map((q) => {
+        const userAttempts  = attemptsByQuiz.get(q.id) ?? [];
+        const done          = userAttempts.filter((a) => a.status !== "in_progress");
+        const inProgress    = userAttempts.find((a) => a.status === "in_progress");
+        const bestPct       = done.length > 0 ? Math.max(...done.map((a) => a.percentage)) : null;
+        const anyPassed     = done.some((a) => a.passed);
+        const windowOpen    = now >= q.availableFrom && now <= q.availableTo;
+
+        return {
+          id:                  q.id,
+          title:               q.title,
+          description:         q.description,
+          availableFrom:       q.availableFrom,
+          availableTo:         q.availableTo,
+          durationMinutes:     q.durationMinutes,
+          passThreshold:       q.passThreshold,
+          maxAttempts:         q.maxAttempts,
+          certificateEnabled:  q.certificateEnabled,
+          status:              q.status,
+          attemptCount:        done.length,
+          bestPercentage:      bestPct,
+          passed:              anyPassed,
+          inProgressAttemptId: inProgress?.id ?? null,
+          windowOpen,
+        };
+      }),
+    };
+  } catch {
+    return { ok: false, error: "Тестүүд татахад алдаа гарлаа." };
+  }
+}
+
+// ── startAttempt ───────────────────────────────────────────────
+
+export async function startAttempt(quizId: string): Promise<ActionResult<{
+  attemptId: string;
+  startedAt: Date;
+  durationMinutes: number;
+  questions: AttemptQuestion[];
+}>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+    const now     = new Date();
+
+    const [quiz] = await db
+      .select()
+      .from(quizzes)
+      .where(and(eq(quizzes.id, quizId), eq(quizzes.organizationId, orgId)))
+      .limit(1);
+
+    if (!quiz)                         return { ok: false, error: "Тест олдсонгүй." };
+    if (quiz.status !== "published")   return { ok: false, error: "Тест нийтлэгдсэн байх ёстой." };
+    if (now < quiz.availableFrom)      return { ok: false, error: "Тест эхэлх хугацаа болоогүй байна." };
+    if (now > quiz.availableTo)        return { ok: false, error: "Тестийн хугацаа дууссан байна." };
+
+    // Check user is in targets
+    const [target] = await db
+      .select({ id: quizTargets.id })
+      .from(quizTargets)
+      .where(and(eq(quizTargets.quizId, quizId), eq(quizTargets.userId, userId)))
+      .limit(1);
+    if (!target) return { ok: false, error: "Энэ тест танд оногдоогүй байна." };
+
+    // Check for in_progress attempt (resume)
+    const [existing] = await db
+      .select({ id: quizAttempts.id, startedAt: quizAttempts.startedAt })
+      .from(quizAttempts)
+      .where(and(
+        eq(quizAttempts.quizId, quizId),
+        eq(quizAttempts.userId, userId),
+        eq(quizAttempts.organizationId, orgId),
+        eq(quizAttempts.status, "in_progress"),
+      ))
+      .limit(1);
+
+    if (existing) {
+      // Auto-expire if duration passed
+      if (isExpired(existing.startedAt, quiz.durationMinutes)) {
+        await db.transaction(async (tx) => {
+          await finalizeAttempt(tx, existing.id, orgId, "expired");
+        });
+        // Fall through to create new attempt
+      } else {
+        // Resume existing attempt
+        const questions = await loadAttemptQuestions(existing.id, orgId, false);
+        return { ok: true, data: { attemptId: existing.id, startedAt: existing.startedAt, durationMinutes: quiz.durationMinutes, questions } };
+      }
+    }
+
+    // Count completed (submitted + expired) attempts
+    const [countRow] = await db
+      .select({ cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+      .from(quizAttempts)
+      .where(and(
+        eq(quizAttempts.quizId, quizId),
+        eq(quizAttempts.userId, userId),
+        eq(quizAttempts.organizationId, orgId),
+        inArray(quizAttempts.status, ["submitted", "expired"]),
+      ));
+
+    const completedCount = Number(countRow?.cnt ?? 0);
+    if (completedCount >= quiz.maxAttempts) {
+      return { ok: false, error: `Оролдлогын тоо хэтэрсэн байна. Хамгийн ихдээ ${quiz.maxAttempts} оролдлого зөвшөөрнө.` };
+    }
+
+    // Get composition rows
+    const compRows = await db
+      .select()
+      .from(quizComposition)
+      .where(eq(quizComposition.quizId, quizId));
+
+    if (compRows.length === 0) return { ok: false, error: "Тестийн найрлага хоосон байна." };
+
+    // Select random questions per composition row (fail-open)
+    const selectedQuestions: { questionId: string; sortOrder: number }[] = [];
+    let globalOrder = 0;
+
+    for (const comp of compRows) {
+      const available = await db
+        .select({ id: quizQuestions.id })
+        .from(quizQuestions)
+        .where(and(
+          eq(quizQuestions.organizationId, orgId),
+          eq(quizQuestions.categoryId, comp.categoryId),
+          eq(quizQuestions.difficulty, comp.difficulty),
+          eq(quizQuestions.isActive, true),
+        ))
+        .orderBy(sql`random()`)
+        .limit(comp.questionCount);
+
+      if (available.length === 0) continue; // skip empty (0 available = skip composition)
+
+      for (const q of available) {
+        selectedQuestions.push({ questionId: q.id, sortOrder: globalOrder++ });
+      }
+    }
+
+    if (selectedQuestions.length === 0) {
+      return { ok: false, error: "Тестийн асуулт хүрэлцэхгүй байна. Удирдлагатай холбоо барина уу." };
+    }
+
+    // Create attempt + snapshot questions
+    const attemptId = await db.transaction(async (tx) => {
+      const [newAttempt] = await tx
+        .insert(quizAttempts)
+        .values({
+          quizId,
+          organizationId: orgId,
+          userId,
+          attemptNumber:  completedCount + 1,
+          startedAt:      now,
+          status:         "in_progress",
+        })
+        .returning({ id: quizAttempts.id });
+
+      await tx.insert(quizAttemptQuestions).values(
+        selectedQuestions.map((q) => ({
+          attemptId:      newAttempt.id,
+          organizationId: orgId,
+          questionId:     q.questionId,
+          sortOrder:      q.sortOrder,
+        })),
+      );
+
+      return newAttempt.id;
+    });
+
+    const questions = await loadAttemptQuestions(attemptId, orgId, false);
+    return { ok: true, data: { attemptId, startedAt: now, durationMinutes: quiz.durationMinutes, questions } };
+  } catch {
+    return { ok: false, error: "Тест эхлүүлэхэд алдаа гарлаа." };
+  }
+}
+
+// ── submitAnswer ───────────────────────────────────────────────
+
+export async function submitAnswer(
+  attemptId: string,
+  attemptQuestionId: string,
+  answerId: string | null,
+): Promise<ActionResult> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [attempt] = await db
+      .select({
+        id:             quizAttempts.id,
+        status:         quizAttempts.status,
+        startedAt:      quizAttempts.startedAt,
+        quizId:         quizAttempts.quizId,
+        userId:         quizAttempts.userId,
+      })
+      .from(quizAttempts)
+      .where(and(
+        eq(quizAttempts.id, attemptId),
+        eq(quizAttempts.organizationId, orgId),
+      ))
+      .limit(1);
+
+    if (!attempt)             return { ok: false, error: "Оролдлого олдсонгүй." };
+    if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
+    if (attempt.status !== "in_progress") return { ok: false, error: "Оролдлого дууссан байна." };
+
+    // Server-side expiry check
+    const [quiz] = await db
+      .select({ durationMinutes: quizzes.durationMinutes })
+      .from(quizzes)
+      .where(eq(quizzes.id, attempt.quizId))
+      .limit(1);
+
+    if (quiz && isExpired(attempt.startedAt, quiz.durationMinutes)) {
+      await db.transaction(async (tx) => {
+        await finalizeAttempt(tx, attemptId, orgId, "expired");
+      });
+      return { ok: false, error: "Тестийн хугацаа дууссан байна. Автомат хаагдлаа." };
+    }
+
+    // Validate question belongs to this attempt
+    const [aq] = await db
+      .select({ id: quizAttemptQuestions.id })
+      .from(quizAttemptQuestions)
+      .where(and(
+        eq(quizAttemptQuestions.id, attemptQuestionId),
+        eq(quizAttemptQuestions.attemptId, attemptId),
+      ))
+      .limit(1);
+    if (!aq) return { ok: false, error: "Асуулт олдсонгүй." };
+
+    await db
+      .update(quizAttemptQuestions)
+      .set({ selectedAnswerId: answerId })
+      .where(eq(quizAttemptQuestions.id, attemptQuestionId));
+
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Хариулт хадгалахад алдаа гарлаа." };
+  }
+}
+
+// ── submitAttempt ──────────────────────────────────────────────
+
+export async function submitAttempt(attemptId: string): Promise<ActionResult<{
+  score: number;
+  maxScore: number;
+  percentage: number;
+  passed: boolean;
+}>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [attempt] = await db
+      .select({
+        id:        quizAttempts.id,
+        status:    quizAttempts.status,
+        startedAt: quizAttempts.startedAt,
+        quizId:    quizAttempts.quizId,
+        userId:    quizAttempts.userId,
+      })
+      .from(quizAttempts)
+      .where(and(
+        eq(quizAttempts.id, attemptId),
+        eq(quizAttempts.organizationId, orgId),
+      ))
+      .limit(1);
+
+    if (!attempt)                  return { ok: false, error: "Оролдлого олдсонгүй." };
+    if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
+    if (attempt.status !== "in_progress") {
+      // Already submitted — return existing result
+      const [existing] = await db
+        .select({ score: quizAttempts.score, maxScore: quizAttempts.maxScore, percentage: quizAttempts.percentage, passed: quizAttempts.passed })
+        .from(quizAttempts)
+        .where(eq(quizAttempts.id, attemptId))
+        .limit(1);
+      return { ok: true, data: { score: existing?.score ?? 0, maxScore: existing?.maxScore ?? 0, percentage: existing?.percentage ?? 0, passed: existing?.passed ?? false } };
+    }
+
+    // Check expiry to determine final status
+    const [quiz] = await db
+      .select({ durationMinutes: quizzes.durationMinutes })
+      .from(quizzes)
+      .where(eq(quizzes.id, attempt.quizId))
+      .limit(1);
+
+    const finalStatus = quiz && isExpired(attempt.startedAt, quiz.durationMinutes) ? "expired" : "submitted";
+
+    const result = await db.transaction(async (tx) => {
+      return finalizeAttempt(tx, attemptId, orgId, finalStatus);
+    });
+
+    revalidatePath("/quiz");
+    return { ok: true, data: result };
+  } catch {
+    return { ok: false, error: "Тест дуусгахад алдаа гарлаа." };
+  }
+}
+
+// ── getAttemptResult ───────────────────────────────────────────
+
+export async function getAttemptResult(attemptId: string): Promise<ActionResult<AttemptResult>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [attempt] = await db
+      .select({
+        id:            quizAttempts.id,
+        quizId:        quizAttempts.quizId,
+        attemptNumber: quizAttempts.attemptNumber,
+        startedAt:     quizAttempts.startedAt,
+        submittedAt:   quizAttempts.submittedAt,
+        score:         quizAttempts.score,
+        maxScore:      quizAttempts.maxScore,
+        percentage:    quizAttempts.percentage,
+        passed:        quizAttempts.passed,
+        status:        quizAttempts.status,
+        userId:        quizAttempts.userId,
+      })
+      .from(quizAttempts)
+      .where(and(
+        eq(quizAttempts.id, attemptId),
+        eq(quizAttempts.organizationId, orgId),
+      ))
+      .limit(1);
+
+    if (!attempt)                  return { ok: false, error: "Оролдлого олдсонгүй." };
+    if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
+
+    // Must be submitted/expired to view result
+    if (attempt.status === "in_progress") {
+      return { ok: false, error: "Тест дуусгаагүй байна." };
+    }
+
+    const [quiz] = await db
+      .select({
+        title:              quizzes.title,
+        passThreshold:      quizzes.passThreshold,
+        resultVisibility:   quizzes.resultVisibility,
+        certificateEnabled: quizzes.certificateEnabled,
+      })
+      .from(quizzes)
+      .where(eq(quizzes.id, attempt.quizId))
+      .limit(1);
+    if (!quiz) return { ok: false, error: "Тест олдсонгүй." };
+
+    const includeAnswers = quiz.resultVisibility === "answers";
+    const questions = await loadAttemptQuestions(attemptId, orgId, includeAnswers);
+
+    return {
+      ok: true,
+      data: {
+        attemptId:          attempt.id,
+        quizId:             attempt.quizId,
+        quizTitle:          quiz.title,
+        attemptNumber:      attempt.attemptNumber,
+        startedAt:          attempt.startedAt,
+        submittedAt:        attempt.submittedAt,
+        score:              attempt.score,
+        maxScore:           attempt.maxScore,
+        percentage:         attempt.percentage,
+        passed:             attempt.passed,
+        status:             attempt.status,
+        passThreshold:      quiz.passThreshold,
+        resultVisibility:   quiz.resultVisibility,
+        certificateEnabled: quiz.certificateEnabled,
+        questions:          questions as AttemptResultQuestion[],
+      },
+    };
+  } catch {
+    return { ok: false, error: "Үр дүн татахад алдаа гарлаа." };
+  }
+}
+
+// ── loadAttemptQuestions — shared helper ───────────────────────
+
+async function loadAttemptQuestions(
+  attemptId: string,
+  orgId: string,
+  includeCorrect: boolean,
+): Promise<AttemptQuestion[] | AttemptResultQuestion[]> {
+  const rows = await db
+    .select({
+      attemptQuestionId: quizAttemptQuestions.id,
+      questionId:        quizAttemptQuestions.questionId,
+      selectedAnswerId:  quizAttemptQuestions.selectedAnswerId,
+      isCorrect:         quizAttemptQuestions.isCorrect,
+      pointsEarned:      quizAttemptQuestions.pointsEarned,
+      sortOrder:         quizAttemptQuestions.sortOrder,
+      questionText:      quizQuestions.text,
+      questionImageUrl:  quizQuestions.imageUrl,
+      explanation:       quizQuestions.explanation,
+    })
+    .from(quizAttemptQuestions)
+    .innerJoin(quizQuestions, eq(quizAttemptQuestions.questionId, quizQuestions.id))
+    .where(eq(quizAttemptQuestions.attemptId, attemptId))
+    .orderBy(asc(quizAttemptQuestions.sortOrder));
+
+  if (rows.length === 0) return [];
+
+  const qIds = rows.map((r) => r.questionId);
+  const answers = await db
+    .select({
+      id:         quizAnswers.id,
+      questionId: quizAnswers.questionId,
+      text:       quizAnswers.text,
+      imageUrl:   quizAnswers.imageUrl,
+      isCorrect:  quizAnswers.isCorrect,
+      sortOrder:  quizAnswers.sortOrder,
+    })
+    .from(quizAnswers)
+    .where(and(
+      inArray(quizAnswers.questionId, qIds),
+      eq(quizAnswers.organizationId, orgId),
+    ))
+    .orderBy(asc(quizAnswers.sortOrder));
+
+  const answersByQ = new Map<string, typeof answers>();
+  for (const a of answers) {
+    if (!answersByQ.has(a.questionId)) answersByQ.set(a.questionId, []);
+    answersByQ.get(a.questionId)!.push(a);
+  }
+
+  return rows.map((r) => {
+    const qAnswers = answersByQ.get(r.questionId) ?? [];
+    const correctAnswerId = includeCorrect
+      ? (qAnswers.find((a) => a.isCorrect)?.id ?? null)
+      : null;
+
+    const base: AttemptQuestion = {
+      attemptQuestionId: r.attemptQuestionId,
+      questionId:        r.questionId,
+      questionText:      r.questionText,
+      questionImageUrl:  r.questionImageUrl,
+      // explanation only on result with answers enabled
+      explanation:       includeCorrect ? r.explanation : null,
+      sortOrder:         r.sortOrder,
+      selectedAnswerId:  r.selectedAnswerId,
+      answers:           qAnswers.map((a) => ({
+        id:       a.id,
+        text:     a.text,
+        imageUrl: a.imageUrl,
+        sortOrder: a.sortOrder,
+        // isCorrect: intentionally omitted always (never sent to client during active attempt)
+      })),
+    };
+
+    if (includeCorrect) {
+      return {
+        ...base,
+        isCorrect:       r.isCorrect,
+        pointsEarned:    r.pointsEarned,
+        correctAnswerId,
+      } as AttemptResultQuestion;
+    }
+
+    return base;
+  });
+}

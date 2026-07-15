@@ -18,10 +18,17 @@
       "Bash(npx shadcn@4.12.0 add switch --yes)",
       "Bash(npm ls *)",
       "Skill(code-review)",
-      "Skill(code-review:*)"
+      "Skill(code-review:*)",
+      "Bash(docker exec *)",
+      "Bash(npm install *)",
+      "Bash(node -e \"require\\('jspdf'\\)\")",
+      "Bash(mkdir -p \"d:/taskflow/src/app/api/quiz/[attemptId]/certificate\")",
+      "Bash(mkdir -p \"d:/taskflow/src/app/\\(app\\)/\\(guarded\\)/quiz/[id]/take/_components\")",
+      "Bash(mkdir -p \"d:/taskflow/src/app/\\(app\\)/\\(guarded\\)/quiz/attempts/[id]/_components\")"
     ],
     "additionalDirectories": [
-      "d:\\taskflow\\.claude\\agent-memory\\code-reviewer"
+      "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",
+      "d:\\taskflow\\src\\app\\api\\quiz\\[attemptId]"
     ]
   }
 }

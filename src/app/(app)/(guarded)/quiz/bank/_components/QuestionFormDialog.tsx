@@ -138,6 +138,9 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
           <Dialog.Title className="text-base font-semibold text-foreground mb-5">
             {initial ? "Асуулт засах" : "Шинэ асуулт"}
           </Dialog.Title>
+          <Dialog.Description className="sr-only">
+            {initial ? "Асуултын мэдээллийг засах маягт" : "Шинэ асуулт болон хариултуудыг бүртгэх маягт"}
+          </Dialog.Description>
 
           <div className="space-y-5">
             {/* Category + Difficulty row */}

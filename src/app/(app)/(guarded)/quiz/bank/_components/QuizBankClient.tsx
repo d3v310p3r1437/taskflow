@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useEffect } from "react";
 import { toast } from "sonner";
 import { Plus, Pencil, Power, Search, Filter, X, BarChart3 } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -40,8 +40,10 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
   // Panel
   const [showCategories, setShowCategories] = useState(false);
 
-  // Categories — local state so CategoryManager mutations refresh immediately
+  // Categories — local state so CategoryManager mutations refresh immediately.
+  // useEffect syncs RSC prop changes (after revalidatePath) as a reliable fallback.
   const [localCategories, setLocalCategories] = useState(categories);
+  useEffect(() => { setLocalCategories(categories); }, [categories]);
 
   async function refreshCategories() {
     const res = await getCategories();

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, desc, asc, ilike, sql, count } from "drizzle-orm";
+import { eq, and, desc, asc, ilike, sql, count, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import {
   quizCategories, quizQuestions, quizAnswers,
@@ -116,7 +116,7 @@ export async function getCategories(): Promise<ActionResult<CategoryListItem[]>>
       .from(quizQuestions)
       .where(and(
         eq(quizQuestions.organizationId, orgId),
-        sql`${quizQuestions.categoryId} = any(${catIds})`,
+        inArray(quizQuestions.categoryId, catIds),
       ))
       .groupBy(quizQuestions.categoryId);
 
@@ -339,7 +339,7 @@ export async function getQuestions(filters: QuestionFilters = {}): Promise<Actio
         cnt: sql<number>`cast(count(*) as integer)`.as("cnt"),
       })
       .from(quizAnswers)
-      .where(sql`${quizAnswers.questionId} = any(${qIds})`)
+      .where(inArray(quizAnswers.questionId, qIds))
       .groupBy(quizAnswers.questionId);
 
     const aCountMap = new Map(aCounts.map((r) => [r.questionId, Number(r.cnt)]));

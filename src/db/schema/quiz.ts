@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, integer, boolean, timestamp, index,
+  pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -81,6 +81,153 @@ export const quizAnswers = pgTable("quiz_answers", {
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// ── Quiz (test) constants ──────────────────────────────────────
+
+export const QUIZ_STATUS = ["draft", "published", "closed"] as const;
+export type QuizStatus = (typeof QUIZ_STATUS)[number];
+export const QUIZ_STATUS_LABELS: Record<QuizStatus, string> = {
+  draft:     "Ноорог",
+  published: "Нийтлэгдсэн",
+  closed:    "Хаагдсан",
+};
+
+export const QUIZ_AUDIENCE_TYPE = ["all", "units", "positions", "users"] as const;
+export type QuizAudienceType = (typeof QUIZ_AUDIENCE_TYPE)[number];
+export const QUIZ_AUDIENCE_LABELS: Record<QuizAudienceType, string> = {
+  all:       "Бүх ажилтан",
+  units:     "Нэгжүүд",
+  positions: "Албан тушаал",
+  users:     "Тодорхой ажилтнууд",
+};
+
+export const QUIZ_RESULT_VISIBILITY = ["answers", "score_only"] as const;
+export type QuizResultVisibility = (typeof QUIZ_RESULT_VISIBILITY)[number];
+export const QUIZ_RESULT_VISIBILITY_LABELS: Record<QuizResultVisibility, string> = {
+  answers:    "Зөв хариулт харуулах",
+  score_only: "Зөвхөн оноо харуулах",
+};
+
+export const QUIZ_ATTEMPT_STATUS = ["in_progress", "submitted", "expired"] as const;
+export type QuizAttemptStatus = (typeof QUIZ_ATTEMPT_STATUS)[number];
+
+// ── quizzes ────────────────────────────────────────────────────
+
+export const quizzes = pgTable(
+  "quizzes",
+  {
+    id:                 uuid("id").primaryKey().defaultRandom(),
+    organizationId:     uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    title:              varchar("title", { length: 500 }).notNull(),
+    description:        text("description"),
+    audienceType:       varchar("audience_type", { length: 20 }).notNull().default("all"),
+    availableFrom:      timestamp("available_from", { withTimezone: true }).notNull(),
+    availableTo:        timestamp("available_to", { withTimezone: true }).notNull(),
+    durationMinutes:    integer("duration_minutes").notNull(),
+    passThreshold:      integer("pass_threshold").notNull().default(80),
+    maxAttempts:        integer("max_attempts").notNull().default(2),
+    resultVisibility:   varchar("result_visibility", { length: 20 }).notNull().default("score_only"),
+    certificateEnabled: boolean("certificate_enabled").notNull().default(false),
+    status:             varchar("status", { length: 20 }).notNull().default("draft"),
+    createdBy:          uuid("created_by").notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt:          timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:          timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("quizzes_org_status_idx").on(t.organizationId, t.status),
+  ],
+);
+
+// ── quiz_composition ───────────────────────────────────────────
+
+export const quizComposition = pgTable(
+  "quiz_composition",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    quizId:         uuid("quiz_id").notNull()
+      .references(() => quizzes.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    categoryId:     uuid("category_id").notNull()
+      .references(() => quizCategories.id, { onDelete: "restrict" }),
+    difficulty:     varchar("difficulty", { length: 10 }).notNull(),
+    questionCount:  integer("question_count").notNull(),
+  },
+  (t) => [
+    index("quiz_composition_quiz_idx").on(t.quizId),
+  ],
+);
+
+// ── quiz_targets — pre-expanded user snapshot ──────────────────
+// Resolved at create/publish time: unit/position → individual user IDs.
+
+export const quizTargets = pgTable(
+  "quiz_targets",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    quizId:         uuid("quiz_id").notNull()
+      .references(() => quizzes.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    index("quiz_targets_quiz_user_idx").on(t.quizId, t.userId),
+    unique("quiz_targets_quiz_user_uniq").on(t.quizId, t.userId),
+  ],
+);
+
+// ── quiz_attempts ──────────────────────────────────────────────
+
+export const quizAttempts = pgTable(
+  "quiz_attempts",
+  {
+    id:            uuid("id").primaryKey().defaultRandom(),
+    quizId:        uuid("quiz_id").notNull()
+      .references(() => quizzes.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:        uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    attemptNumber: integer("attempt_number").notNull().default(1),
+    startedAt:     timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    submittedAt:   timestamp("submitted_at", { withTimezone: true }),
+    score:         integer("score").notNull().default(0),
+    maxScore:      integer("max_score").notNull().default(0),
+    percentage:    integer("percentage").notNull().default(0),
+    passed:        boolean("passed").notNull().default(false),
+    status:        varchar("status", { length: 20 }).notNull().default("in_progress"),
+  },
+  (t) => [
+    index("quiz_attempts_quiz_user_idx").on(t.quizId, t.userId),
+  ],
+);
+
+// ── quiz_attempt_questions ─────────────────────────────────────
+// Snapshot of questions selected for an attempt + user's answer.
+
+export const quizAttemptQuestions = pgTable(
+  "quiz_attempt_questions",
+  {
+    id:               uuid("id").primaryKey().defaultRandom(),
+    attemptId:        uuid("attempt_id").notNull()
+      .references(() => quizAttempts.id, { onDelete: "cascade" }),
+    organizationId:   uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    questionId:       uuid("question_id").notNull()
+      .references(() => quizQuestions.id, { onDelete: "restrict" }),
+    selectedAnswerId: uuid("selected_answer_id"),
+    isCorrect:        boolean("is_correct"),
+    pointsEarned:     integer("points_earned").notNull().default(0),
+    sortOrder:        integer("sort_order").notNull().default(0),
+  },
+  (t) => [
+    index("quiz_attempt_questions_attempt_idx").on(t.attemptId),
+  ],
+);
+
 // ── Inferred types ─────────────────────────────────────────────
 
 export type QuizCategory    = typeof quizCategories.$inferSelect;
@@ -89,3 +236,8 @@ export type QuizQuestion    = typeof quizQuestions.$inferSelect;
 export type NewQuizQuestion = typeof quizQuestions.$inferInsert;
 export type QuizAnswer      = typeof quizAnswers.$inferSelect;
 export type NewQuizAnswer   = typeof quizAnswers.$inferInsert;
+
+export type Quiz             = typeof quizzes.$inferSelect;
+export type NewQuiz          = typeof quizzes.$inferInsert;
+export type QuizAttempt      = typeof quizAttempts.$inferSelect;
+export type QuizAttemptQuestion = typeof quizAttemptQuestions.$inferSelect;

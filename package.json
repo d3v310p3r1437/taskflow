@@ -42,6 +42,7 @@
     "exceljs": "^4.4.0",
     "html2canvas": "^1.4.1",
     "isomorphic-dompurify": "^3.17.0",
+    "jspdf": "^4.2.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.17.0",
     "mammoth": "^1.12.0",

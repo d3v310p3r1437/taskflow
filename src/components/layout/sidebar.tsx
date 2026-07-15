@@ -39,6 +39,8 @@ import {
   Wrench,
   Rss,
   BookOpen,
+  GraduationCap,
+  Settings2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -128,7 +130,9 @@ const navGroups: NavGroup[] = [
   {
     label: "ТЕСТ/ШАЛГАЛТ",
     items: [
-      { href: "/quiz/bank", label: "Асуултын сан", icon: BookOpen, permission: "quiz:manage" },
+      { href: "/quiz",        label: "Миний тест",    icon: GraduationCap },
+      { href: "/quiz/manage", label: "Тест удирдах",  icon: Settings2,  permission: "quiz:manage" },
+      { href: "/quiz/bank",   label: "Асуултын сан",  icon: BookOpen,   permission: "quiz:manage" },
     ],
   },
   {
@@ -180,7 +184,8 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
       (item.href !== "/leave" || pathname === "/leave" || (!pathname.startsWith("/leave/requests") && !pathname.startsWith("/leave/calendar") && !pathname.startsWith("/leave/balances") && !pathname.startsWith("/leave/holidays") && !pathname.startsWith("/leave/rules"))) &&
       (item.href !== "/meetings" || !pathname.startsWith("/meetings/dashboard")) &&
       (item.href !== "/evaluations" || !pathname.startsWith("/evaluations/dashboard")) &&
-      (item.href !== "/work-schedule" || pathname === "/work-schedule" || (!pathname.startsWith("/work-schedule/positions") && !pathname.startsWith("/work-schedule/monthly") && !pathname.startsWith("/work-schedule/report")));
+      (item.href !== "/work-schedule" || pathname === "/work-schedule" || (!pathname.startsWith("/work-schedule/positions") && !pathname.startsWith("/work-schedule/monthly") && !pathname.startsWith("/work-schedule/report"))) &&
+      (item.href !== "/quiz" || pathname === "/quiz" || pathname.startsWith("/quiz/") && !pathname.startsWith("/quiz/bank") && !pathname.startsWith("/quiz/manage"));
     const Icon = item.icon;
     const badge =
       (item.href === "/hr/change-requests" && hrPendingCount > 0)

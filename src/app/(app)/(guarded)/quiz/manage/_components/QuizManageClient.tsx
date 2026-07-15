@@ -1,0 +1,205 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import {
+  Globe, Lock, Trash2, Eye, CalendarDays, Users, TrendingUp,
+} from "lucide-react";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { publishQuiz, closeQuiz, deleteQuizDraft } from "@/server/actions/quiz";
+import {
+  QUIZ_STATUS_LABELS, QUIZ_AUDIENCE_LABELS,
+  type QuizStatus, type QuizAudienceType,
+} from "@/db/schema/quiz";
+import { formatDate } from "@/lib/utils/format";
+import type { QuizListItem } from "@/server/actions/quiz";
+
+const STATUS_VARIANT: Record<QuizStatus, "neutral" | "success" | "info"> = {
+  draft:     "neutral",
+  published: "success",
+  closed:    "info",
+};
+
+interface Props {
+  quizzes: QuizListItem[];
+}
+
+export function QuizManageClient({ quizzes: initial }: Props) {
+  const router = useRouter();
+  const [quizzes, setQuizzes] = useState(initial);
+  const [isPending, start] = useTransition();
+  const [confirmPublish, setConfirmPublish] = useState<string | null>(null);
+  const [confirmClose, setConfirmClose]     = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete]   = useState<string | null>(null);
+
+  function refresh() { router.refresh(); }
+
+  function handlePublish(id: string) {
+    start(async () => {
+      const res = await publishQuiz(id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Тест нийтлэгдлээ.");
+      setConfirmPublish(null);
+      refresh();
+    });
+  }
+
+  function handleClose(id: string) {
+    start(async () => {
+      const res = await closeQuiz(id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Тест хаагдлаа.");
+      setConfirmClose(null);
+      refresh();
+    });
+  }
+
+  function handleDelete(id: string) {
+    start(async () => {
+      const res = await deleteQuizDraft(id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Ноорог устгагдлаа.");
+      setConfirmDelete(null);
+      refresh();
+    });
+  }
+
+  if (quizzes.length === 0) {
+    return (
+      <EmptyState
+        title="Тест байхгүй байна"
+        description="Шинэ тест үүсгэж эхэлнэ үү."
+      />
+    );
+  }
+
+  return (
+    <>
+      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border bg-muted/30">
+              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Тест</th>
+              <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground hidden md:table-cell">Хүрээ</th>
+              <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground hidden lg:table-cell">Хугацаа</th>
+              <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Оролдлого</th>
+              <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Төлөв</th>
+              <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">Үйлдэл</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {quizzes.map((q) => (
+              <tr key={q.id} className="hover:bg-muted/20 transition-colors">
+                <td className="px-4 py-3 max-w-xs">
+                  <p className="font-medium text-foreground line-clamp-2 leading-snug">{q.title}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {q.durationMinutes} мин · {q.passThreshold}% босго · {q.maxAttempts} оролдлого
+                  </p>
+                </td>
+                <td className="px-4 py-3 text-center hidden md:table-cell">
+                  <span className="text-xs text-muted-foreground">
+                    {QUIZ_AUDIENCE_LABELS[q.audienceType as QuizAudienceType]}
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-center hidden lg:table-cell">
+                  <span className="text-xs text-muted-foreground">
+                    {formatDate(q.availableFrom)} –<br />{formatDate(q.availableTo)}
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-center">
+                  <div className="flex flex-col items-center gap-0.5">
+                    <span className="flex items-center gap-1 text-xs text-foreground font-medium">
+                      <Users className="h-3 w-3 text-muted-foreground" />
+                      {q.participantCount} ажилтан
+                    </span>
+                    <span className="text-xs text-muted-foreground">{q.attemptCount} оролдлого</span>
+                  </div>
+                </td>
+                <td className="px-4 py-3 text-center">
+                  <StatusBadge
+                    variant={STATUS_VARIANT[q.status as QuizStatus]}
+                    label={QUIZ_STATUS_LABELS[q.status as QuizStatus]}
+                    dot
+                  />
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      onClick={() => router.push(`/quiz/manage/${q.id}`)}
+                      title="Дэлгэрэнгүй"
+                      className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                    </button>
+                    {q.status === "draft" && (
+                      <>
+                        <button
+                          onClick={() => setConfirmPublish(q.id)}
+                          disabled={isPending}
+                          title="Нийтлэх"
+                          className="rounded p-1.5 text-muted-foreground hover:text-green-600 hover:bg-muted transition-colors disabled:opacity-50"
+                        >
+                          <Globe className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setConfirmDelete(q.id)}
+                          disabled={isPending}
+                          title="Устгах"
+                          className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-muted transition-colors disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
+                    {q.status === "published" && (
+                      <button
+                        onClick={() => setConfirmClose(q.id)}
+                        disabled={isPending}
+                        title="Хаах"
+                        className="rounded p-1.5 text-muted-foreground hover:text-amber-600 hover:bg-muted transition-colors disabled:opacity-50"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <ConfirmDialog
+        open={!!confirmPublish}
+        onOpenChange={(v) => !v && setConfirmPublish(null)}
+        title="Тест нийтлэх үү?"
+        description="Нийтэлсний дараа ажилтнууд тест өгч эхэлж болно. Нийтэлсний дараа найрлага өөрчлөх боломжгүй."
+        confirmLabel="Нийтлэх"
+        onConfirm={async () => { if (confirmPublish) await handlePublish(confirmPublish); }}
+      />
+
+      <ConfirmDialog
+        open={!!confirmClose}
+        onOpenChange={(v) => !v && setConfirmClose(null)}
+        title="Тест хаах уу?"
+        description="Хаасны дараа ажилтнууд дахин өгч чадахгүй болно. Аль хэдийн эхэлсэн оролдлого дуусгах боломжтой хэвээр байна."
+        confirmLabel="Хаах"
+        variant="destructive"
+        onConfirm={async () => { if (confirmClose) await handleClose(confirmClose); }}
+      />
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onOpenChange={(v) => !v && setConfirmDelete(null)}
+        title="Ноорог устгах уу?"
+        description="Энэ үйлдлийг буцаах боломжгүй. Зөвхөн ноорог төлөвтэй тестийг устгах боломжтой."
+        confirmLabel="Устгах"
+        variant="destructive"
+        onConfirm={async () => { if (confirmDelete) await handleDelete(confirmDelete); }}
+      />
+    </>
+  );
+}

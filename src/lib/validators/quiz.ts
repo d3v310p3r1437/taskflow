@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { m } from "./messages";
-import { QUIZ_DIFFICULTY } from "@/db/schema/quiz";
+import {
+  QUIZ_DIFFICULTY,
+  QUIZ_AUDIENCE_TYPE,
+  QUIZ_RESULT_VISIBILITY,
+} from "@/db/schema/quiz";
 
 // ── Category ───────────────────────────────────────────────────
 
@@ -41,3 +45,36 @@ export const questionFormSchema = z.object({
 });
 
 export type QuestionFormInput = z.output<typeof questionFormSchema>;
+
+// ── Quiz composition row ───────────────────────────────────────
+
+export const quizCompositionRowSchema = z.object({
+  categoryId:    z.string().uuid(m.uuid),
+  difficulty:    z.enum(QUIZ_DIFFICULTY, { message: m.enum }),
+  questionCount: z.coerce.number().int(m.integer).min(1, m.minNumber(1)),
+});
+export type QuizCompositionRowInput = z.output<typeof quizCompositionRowSchema>;
+
+// ── Quiz form ──────────────────────────────────────────────────
+
+export const quizFormSchema = z.object({
+  title:              z.string().min(1, m.required).max(500, m.max(500)),
+  description:        z.string().max(2000, m.max(2000)).optional().or(z.literal("")),
+  audienceType:       z.enum(QUIZ_AUDIENCE_TYPE, { message: m.enum }),
+  targetIds:          z.array(z.string().uuid(m.uuid)).default([]),
+  availableFrom:      z.string().min(1, m.required),
+  availableTo:        z.string().min(1, m.required),
+  durationMinutes:    z.coerce.number().int(m.integer).min(5, m.minNumber(5)).max(480, m.maxNumber(480)),
+  passThreshold:      z.coerce.number().int(m.integer).min(1, m.minNumber(1)).max(100, m.maxNumber(100)).default(80),
+  maxAttempts:        z.coerce.number().int(m.integer).min(1, m.minNumber(1)).max(5, m.maxNumber(5)).default(2),
+  resultVisibility:   z.enum(QUIZ_RESULT_VISIBILITY, { message: m.enum }),
+  certificateEnabled: z.boolean().default(false),
+  compositions:       z.array(quizCompositionRowSchema).min(1, "Хамгийн багадаа 1 найрлага оруулна уу."),
+}).refine(
+  (d) => new Date(d.availableTo) > new Date(d.availableFrom),
+  { message: "Дуусах хугацаа эхлэх хугацаанаас хойш байх ёстой.", path: ["availableTo"] },
+).refine(
+  (d) => d.audienceType === "all" || d.targetIds.length > 0,
+  { message: "Зорилтот хүрээ сонгоно уу.", path: ["targetIds"] },
+);
+export type QuizFormInput = z.output<typeof quizFormSchema>;
