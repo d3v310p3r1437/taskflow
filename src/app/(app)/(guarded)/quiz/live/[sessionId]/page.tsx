@@ -1,0 +1,51 @@
+import { redirect } from "next/navigation";
+import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { joinLiveSession, getLiveSessionState } from "@/server/actions/quiz-live";
+import { LiveQuizClient } from "./_components/LiveQuizClient";
+import { db } from "@/db";
+import { eq, and } from "drizzle-orm";
+import { liveSessions } from "@/db/schema/quiz";
+
+interface Props {
+  params: Promise<{ sessionId: string }>;
+}
+
+export default async function LiveQuizPage({ params }: Props) {
+  const { sessionId } = await params;
+
+  let session;
+  try {
+    session = await requireSession();
+  } catch {
+    redirect("/login");
+  }
+
+  // Auto-join (idempotent)
+  const joinResult = await joinLiveSession(sessionId);
+  if (!joinResult.ok) {
+    redirect(`/quiz?error=${encodeURIComponent(joinResult.error)}`);
+  }
+
+  const stateResult = await getLiveSessionState(sessionId);
+  if (!stateResult.ok) {
+    redirect("/quiz");
+  }
+
+  // Determine if this user is the host
+  const orgId = await getSessionOrgId();
+  const [liveSession] = await db
+    .select({ createdBy: liveSessions.createdBy })
+    .from(liveSessions)
+    .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+    .limit(1);
+  const isHost = liveSession?.createdBy === session.user.id;
+
+  return (
+    <LiveQuizClient
+      sessionId={sessionId}
+      userId={session.user.id}
+      isHost={isHost}
+      initialState={stateResult.data}
+    />
+  );
+}

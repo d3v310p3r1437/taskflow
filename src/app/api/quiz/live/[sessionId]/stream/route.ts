@@ -1,0 +1,86 @@
+import { NextRequest } from "next/server";
+import { auth } from "@/lib/auth/server";
+import { db } from "@/db";
+import { eq, and } from "drizzle-orm";
+import { liveParticipants, liveSessions } from "@/db/schema/quiz";
+import { users } from "@/db/schema/users";
+import { liveQuizEmitter } from "@/lib/live-quiz-emitter";
+import { getLiveSessionStatePayload } from "@/lib/live-quiz-queries";
+
+interface Params {
+  params: Promise<{ sessionId: string }>;
+}
+
+export async function GET(req: NextRequest, { params }: Params) {
+  const { sessionId } = await params;
+
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session?.user) {
+    return new Response("Нэвтрэх шаардлагатай.", { status: 401 });
+  }
+
+  const userId = session.user.id;
+
+  const [userRow] = await db
+    .select({ organizationId: users.organizationId })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!userRow) return new Response("Хэрэглэгч олдсонгүй.", { status: 404 });
+  const orgId = userRow.organizationId;
+
+  // Verify session belongs to org
+  const [liveSession] = await db
+    .select({ id: liveSessions.id, createdBy: liveSessions.createdBy })
+    .from(liveSessions)
+    .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+    .limit(1);
+  if (!liveSession) return new Response("Сесс олдсонгүй.", { status: 404 });
+
+  // Verify user is a participant
+  const [participant] = await db
+    .select({ id: liveParticipants.id })
+    .from(liveParticipants)
+    .where(and(
+      eq(liveParticipants.sessionId, sessionId),
+      eq(liveParticipants.userId, userId),
+    ))
+    .limit(1);
+
+  if (!participant) {
+    return new Response("Та уралдаанд нэгдээгүй байна.", { status: 403 });
+  }
+
+  // Build initial state for reconnect
+  const initialState = await getLiveSessionStatePayload(
+    sessionId,
+    userId,
+    userId,
+  );
+
+  const enc = new TextEncoder();
+  // `ctrl` is always assigned in `start` before `cancel` can fire
+  let ctrl!: ReadableStreamDefaultController<Uint8Array>;
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      ctrl = c;
+      if (initialState) {
+        c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "session_state", ...initialState })}\n\n`));
+      }
+      liveQuizEmitter.subscribe(sessionId, userId, c);
+    },
+    cancel() {
+      liveQuizEmitter.unsubscribe(sessionId, userId, ctrl);
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type":  "text/event-stream",
+      "Cache-Control": "no-cache",
+      "Connection":    "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

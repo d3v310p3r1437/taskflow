@@ -10,6 +10,7 @@ import { QUIZ_RESULT_VISIBILITY_LABELS, type QuizAudienceType } from "@/db/schem
 import type { CategoryListItem } from "@/server/actions/quiz-questions";
 import type { QuizTargetOption } from "@/server/actions/quiz";
 import type { QuizCompositionRowInput } from "@/lib/validators/quiz";
+import { Zap, BookOpen } from "lucide-react";
 
 interface Props {
   categories: CategoryListItem[];
@@ -36,19 +37,26 @@ export function QuizForm({ categories, units, positions, users }: Props) {
   const [certificateEnabled, setCertificateEnabled] = useState(false);
   const [compositions,       setCompositions]       = useState<QuizCompositionRowInput[]>([]);
 
+  const [mode,               setMode]               = useState<"standard" | "live">("standard");
+  const [liveStartType,      setLiveStartType]      = useState<"manual" | "scheduled">("manual");
+  const [liveScheduledAt,    setLiveScheduledAt]    = useState("");
+
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
+  const isLive = mode === "live";
 
   function validate(): boolean {
     const errs: Record<string, string> = {};
     if (!title.trim()) errs.title = "Гарчиг бөглөнө үү.";
-    if (!availableFrom) errs.availableFrom = "Эхлэх хугацаа бөглөнө үү.";
-    if (!availableTo) errs.availableTo = "Дуусах хугацаа бөглөнө үү.";
-    if (availableFrom && availableTo && new Date(availableTo) <= new Date(availableFrom)) {
-      errs.availableTo = "Дуусах хугацаа эхлэх хугацаанаас хойш байх ёстой.";
+    if (!isLive) {
+      if (!availableFrom) errs.availableFrom = "Эхлэх хугацаа бөглөнө үү.";
+      if (!availableTo) errs.availableTo = "Дуусах хугацаа бөглөнө үү.";
+      if (availableFrom && availableTo && new Date(availableTo) <= new Date(availableFrom)) {
+        errs.availableTo = "Дуусах хугацаа эхлэх хугацаанаас хойш байх ёстой.";
+      }
+      if (durationMinutes < 5) errs.durationMinutes = "Үргэлжлэх хугацаа хамгийн багадаа 5 минут байна.";
+      if (compositions.length === 0) errs.compositions = "Хамгийн багадаа 1 найрлага оруулна уу.";
     }
-    if (durationMinutes < 5) errs.durationMinutes = "Үргэлжлэх хугацаа хамгийн багадаа 5 минут байна.";
-    if (compositions.length === 0) errs.compositions = "Хамгийн багадаа 1 найрлага оруулна уу.";
     if (audienceType !== "all" && targetIds.length === 0) errs.targetIds = "Зорилтот хүрээ сонгоно уу.";
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -65,14 +73,17 @@ export function QuizForm({ categories, units, positions, users }: Props) {
         description:        description.trim() || undefined,
         audienceType,
         targetIds,
-        availableFrom,
-        availableTo,
-        durationMinutes,
+        availableFrom:      isLive ? new Date().toISOString() : availableFrom,
+        availableTo:        isLive ? new Date("2099-12-31").toISOString() : availableTo,
+        durationMinutes:    isLive ? 5 : durationMinutes,
         passThreshold,
         maxAttempts,
         resultVisibility,
-        certificateEnabled,
-        compositions,
+        certificateEnabled: isLive ? false : certificateEnabled,
+        mode,
+        liveStartType,
+        liveScheduledAt:    isLive && liveStartType === "scheduled" ? liveScheduledAt : undefined,
+        compositions:       isLive ? [] : compositions,
       });
 
       if (!res.ok) {
@@ -97,6 +108,40 @@ export function QuizForm({ categories, units, positions, users }: Props) {
           {serverError}
         </div>
       )}
+
+      {/* 0. Горим сонгох */}
+      <section className="rounded-xl border border-border bg-card p-4">
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => setMode("standard")}
+            className={[
+              "flex-1 flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition-all text-sm font-medium",
+              mode === "standard"
+                ? "border-primary bg-primary/5 text-primary"
+                : "border-border bg-transparent text-muted-foreground hover:border-border/80",
+            ].join(" ")}
+          >
+            <BookOpen className="h-5 w-5" />
+            Энгийн тест
+            <span className="text-xs font-normal opacity-70">Асуулт санамсаргүй · хувийн горим</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("live")}
+            className={[
+              "flex-1 flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition-all text-sm font-medium",
+              mode === "live"
+                ? "border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-400"
+                : "border-border bg-transparent text-muted-foreground hover:border-border/80",
+            ].join(" ")}
+          >
+            <Zap className="h-5 w-5" />
+            Уралдааны горим
+            <span className="text-xs font-normal opacity-70">Синхрон · хурдны оноо · leaderboard</span>
+          </button>
+        </div>
+      </section>
 
       {/* 1. Үндсэн мэдээлэл */}
       <section className="rounded-xl border border-border bg-card p-6 space-y-5">
@@ -125,8 +170,45 @@ export function QuizForm({ categories, units, positions, users }: Props) {
         </div>
       </section>
 
+      {/* Live: эхлэх төрөл */}
+      {isLive && (
+        <section className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/20 p-6 space-y-4">
+          <h2 className="text-sm font-semibold text-foreground">Уралдааны эхлэл</h2>
+          <div className="flex gap-4">
+            {(["manual", "scheduled"] as const).map((v) => (
+              <label key={v} className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  value={v}
+                  checked={liveStartType === v}
+                  onChange={() => setLiveStartType(v)}
+                  className="accent-violet-600"
+                />
+                <span className="text-sm text-foreground">
+                  {v === "manual" ? "Гар (зохион байгуулагч эхлүүлэх)" : "Автомат (тогтоосон цагт)"}
+                </span>
+              </label>
+            ))}
+          </div>
+          {liveStartType === "scheduled" && (
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-foreground">Автомат эхлэх цаг</label>
+              <input
+                type="datetime-local"
+                value={liveScheduledAt}
+                onChange={(e) => setLiveScheduledAt(e.target.value)}
+                className="rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Нийтлэсний дараа "Уралдаан үүсгэх" дарж асуулт сонгон сесс үүсгэнэ.
+          </p>
+        </section>
+      )}
+
       {/* 2. Хугацаа */}
-      <section className="rounded-xl border border-border bg-card p-6 space-y-5">
+      {!isLive && <section className="rounded-xl border border-border bg-card p-6 space-y-5">
         <h2 className="text-sm font-semibold text-foreground">Хугацааны тохиргоо</h2>
 
         <div className="grid grid-cols-2 gap-4">
@@ -165,10 +247,10 @@ export function QuizForm({ categories, units, positions, users }: Props) {
           <p className="text-xs text-muted-foreground">Тест эхэлснээс хойш тоолно.</p>
           {errors.durationMinutes && <p className="text-xs text-destructive">{errors.durationMinutes}</p>}
         </div>
-      </section>
+      </section>}
 
       {/* 3. Тохиргоо */}
-      <section className="rounded-xl border border-border bg-card p-6 space-y-5">
+      {!isLive && <section className="rounded-xl border border-border bg-card p-6 space-y-5">
         <h2 className="text-sm font-semibold text-foreground">Тестийн тохиргоо</h2>
 
         <div className="grid grid-cols-2 gap-4">
@@ -226,7 +308,7 @@ export function QuizForm({ categories, units, positions, users }: Props) {
             <p className="text-xs text-muted-foreground">Тэнцсэн ажилтанд PDF гэрчилгээ татах боломж олгоно.</p>
           </div>
         </label>
-      </section>
+      </section>}
 
       {/* 4. Хамрагдах хүрээ */}
       <section className="rounded-xl border border-border bg-card p-6 space-y-4">
@@ -247,21 +329,23 @@ export function QuizForm({ categories, units, positions, users }: Props) {
         </p>
       </section>
 
-      {/* 5. Найрлага */}
-      <section className="rounded-xl border border-border bg-card p-6 space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">Асуултын найрлага</h2>
-          <p className="text-xs text-muted-foreground mt-1">
-            Ангилал / хүндрэл / тоо гэсэн комбинацийг нэмнэ. Тест эхлүүлэхэд санамсаргүй сонгоно.
-          </p>
-        </div>
-        <CompositionBuilder
-          categories={categories}
-          value={compositions}
-          onChange={setCompositions}
-          error={errors.compositions}
-        />
-      </section>
+      {/* 5. Найрлага — стандарт горимд л */}
+      {!isLive && (
+        <section className="rounded-xl border border-border bg-card p-6 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Асуултын найрлага</h2>
+            <p className="text-xs text-muted-foreground mt-1">
+              Ангилал / хүндрэл / тоо гэсэн комбинацийг нэмнэ. Тест эхлүүлэхэд санамсаргүй сонгоно.
+            </p>
+          </div>
+          <CompositionBuilder
+            categories={categories}
+            value={compositions}
+            onChange={setCompositions}
+            error={errors.compositions}
+          />
+        </section>
+      )}
 
       {/* Actions */}
       <div className="flex gap-3">

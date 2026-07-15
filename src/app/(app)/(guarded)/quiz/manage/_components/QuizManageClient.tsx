@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Globe, Lock, Trash2, Eye, CalendarDays, Users, TrendingUp,
+  Globe, Lock, Trash2, Eye, CalendarDays, Users, TrendingUp, Zap, Radio,
 } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { publishQuiz, closeQuiz, deleteQuizDraft } from "@/server/actions/quiz";
 import {
   QUIZ_STATUS_LABELS, QUIZ_AUDIENCE_LABELS,
+  LIVE_SESSION_STATUS_LABELS,
   type QuizStatus, type QuizAudienceType,
 } from "@/db/schema/quiz";
 import { formatDate } from "@/lib/utils/format";
@@ -94,9 +95,25 @@ export function QuizManageClient({ quizzes: initial }: Props) {
             {quizzes.map((q) => (
               <tr key={q.id} className="hover:bg-muted/20 transition-colors">
                 <td className="px-4 py-3 max-w-xs">
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    {q.mode === "live" && (
+                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400">
+                        <Zap className="h-2.5 w-2.5" />
+                        Уралдаан
+                      </span>
+                    )}
+                    {q.activeSessionId && (
+                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                        <Radio className="h-2.5 w-2.5" />
+                        Идэвхтэй
+                      </span>
+                    )}
+                  </div>
                   <p className="font-medium text-foreground line-clamp-2 leading-snug">{q.title}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    {q.durationMinutes} мин · {q.passThreshold}% босго · {q.maxAttempts} оролдлого
+                    {q.mode === "live"
+                      ? "Уралдааны горим"
+                      : `${q.durationMinutes} мин · ${q.passThreshold}% босго · ${q.maxAttempts} оролдлого`}
                   </p>
                 </td>
                 <td className="px-4 py-3 text-center hidden md:table-cell">
@@ -153,6 +170,24 @@ export function QuizManageClient({ quizzes: initial }: Props) {
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </>
+                    )}
+                    {q.status === "published" && q.mode === "live" && !q.activeSessionId && (
+                      <button
+                        onClick={() => router.push(`/quiz/manage/live/new?quizId=${q.id}`)}
+                        title="Уралдаан үүсгэх"
+                        className="rounded p-1.5 text-muted-foreground hover:text-violet-600 hover:bg-muted transition-colors"
+                      >
+                        <Zap className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    {q.status === "published" && q.mode === "live" && q.activeSessionId && (
+                      <button
+                        onClick={() => router.push(`/quiz/live/${q.activeSessionId}`)}
+                        title="Уралдаан харах"
+                        className="rounded p-1.5 text-muted-foreground hover:text-green-600 hover:bg-muted transition-colors"
+                      >
+                        <Radio className="h-3.5 w-3.5" />
+                      </button>
                     )}
                     {q.status === "published" && (
                       <button

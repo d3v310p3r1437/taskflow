@@ -103,3 +103,4 @@
 - [Feed Phase 3 poll secure baseline](convention-feed-poll-secure-baseline.md) — org-scoped, anon voters stripped server-side, multi-choice UNIQUE(poll,user,option), expiry+null-author-delete correct
 - [Quiz take-flow secure baseline](convention-quiz-take-secure-baseline.md) — isCorrect never sent in-attempt, server scoring/timer/random, ownership+targeting+maxAttempts; open: startAttempt no lock
 - [Quiz feasibility client-orgid hole](pattern-quiz-feasibility-client-orgid.md) — checkCompositionFeasibility trusts client orgId param + no requirePermission/Zod; client passes ""; 🔴
+- [Live-quiz shared helper no org filter](pattern-live-quiz-shared-helper-no-org-filter.md) — getLiveSessionState/getLiveLeaderboard call org-less helpers w/ only requireSession → cross-tenant leak; SSE route guarded but siblings not; isHost route param bug

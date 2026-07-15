@@ -1,0 +1,270 @@
+// Shared DB query helpers for live quiz — used by both server actions and SSE route.
+// No "use server" — just pure DB reads.
+
+import { db } from "@/db";
+import { eq, and, asc, desc, inArray } from "drizzle-orm";
+import {
+  liveSessions, liveSessionQuestions, liveParticipants, liveAnswers,
+  quizQuestions, quizAnswers, quizzes,
+} from "@/db/schema/quiz";
+import { users } from "@/db/schema/users";
+
+export type LeaderboardEntry = {
+  rank: number;
+  userId: string;
+  name: string;
+  totalScore: number;
+};
+
+export type QuestionForClient = {
+  questionId: string;
+  text: string;
+  imageUrl: string | null;
+  answers: { id: string; text: string; imageUrl: string | null; sortOrder: number }[];
+};
+
+export type LiveStatePayload = {
+  sessionId: string;
+  quizTitle: string;
+  status: string;
+  currentQuestionIndex: number;
+  totalQuestions: number;
+  isHost: boolean;
+  participants: { userId: string; name: string; totalScore: number }[];
+  // status === "active"
+  activeQuestion?: {
+    questionId: string;
+    text: string;
+    imageUrl: string | null;
+    answers: { id: string; text: string; imageUrl: string | null; sortOrder: number }[];
+    durationSeconds: number;
+    remainingMs: number;
+    myAnswerId: string | null;
+  };
+  // status === "question_result"
+  questionResult?: {
+    correctAnswerId: string | null;
+    leaderboard: LeaderboardEntry[];
+    myAnswerId: string | null;
+    myScore: number;
+    remainingMs: number;
+  };
+  // status === "finished"
+  finalLeaderboard?: LeaderboardEntry[];
+};
+
+export async function getLeaderboard(sessionId: string, limit: number): Promise<LeaderboardEntry[]> {
+  const rows = await db
+    .select({
+      userId:     liveParticipants.userId,
+      totalScore: liveParticipants.totalScore,
+      firstName:  users.firstName,
+      lastName:   users.lastName,
+    })
+    .from(liveParticipants)
+    .innerJoin(users, eq(liveParticipants.userId, users.id))
+    .where(eq(liveParticipants.sessionId, sessionId))
+    .orderBy(desc(liveParticipants.totalScore))
+    .limit(limit);
+
+  return rows.map((r, i) => ({
+    rank:       i + 1,
+    userId:     r.userId,
+    name:       `${r.lastName ?? ""} ${r.firstName ?? ""}`.trim() || "Нэргүй",
+    totalScore: r.totalScore,
+  }));
+}
+
+export async function getQuestionForClient(questionId: string): Promise<QuestionForClient | null> {
+  const [q] = await db
+    .select({ id: quizQuestions.id, text: quizQuestions.text, imageUrl: quizQuestions.imageUrl })
+    .from(quizQuestions)
+    .where(eq(quizQuestions.id, questionId))
+    .limit(1);
+  if (!q) return null;
+
+  const answers = await db
+    .select({ id: quizAnswers.id, text: quizAnswers.text, imageUrl: quizAnswers.imageUrl, sortOrder: quizAnswers.sortOrder })
+    .from(quizAnswers)
+    .where(eq(quizAnswers.questionId, questionId))
+    .orderBy(asc(quizAnswers.sortOrder));
+
+  return { questionId: q.id, text: q.text, imageUrl: q.imageUrl, answers };
+}
+
+export async function getLiveSessionStatePayload(
+  sessionId: string,
+  userId: string,
+  hostUserId: string,
+): Promise<LiveStatePayload | null> {
+  const RESULT_PAUSE_SECONDS = 5;
+
+  const [session] = await db
+    .select({
+      id:                   liveSessions.id,
+      quizId:               liveSessions.quizId,
+      status:               liveSessions.status,
+      currentQuestionIndex: liveSessions.currentQuestionIndex,
+      questionStartedAt:    liveSessions.questionStartedAt,
+      createdBy:            liveSessions.createdBy,
+    })
+    .from(liveSessions)
+    .where(eq(liveSessions.id, sessionId))
+    .limit(1);
+
+  if (!session) return null;
+
+  const [quiz] = await db
+    .select({ title: quizzes.title })
+    .from(quizzes)
+    .where(eq(quizzes.id, session.quizId))
+    .limit(1);
+
+  const sqRows = await db
+    .select({ id: liveSessionQuestions.id })
+    .from(liveSessionQuestions)
+    .where(eq(liveSessionQuestions.sessionId, sessionId));
+  const total = sqRows.length;
+
+  const participants = await getLeaderboard(sessionId, 100);
+  const now = new Date();
+  const isHost = session.createdBy === hostUserId;
+
+  const base: LiveStatePayload = {
+    sessionId,
+    quizTitle:            quiz?.title ?? "",
+    status:               session.status,
+    currentQuestionIndex: session.currentQuestionIndex,
+    totalQuestions:       total,
+    isHost,
+    participants,
+  };
+
+  if (session.status === "active" && session.questionStartedAt) {
+    const [sessionQ] = await db
+      .select({
+        questionId:      liveSessionQuestions.questionId,
+        durationSeconds: liveSessionQuestions.durationSeconds,
+      })
+      .from(liveSessionQuestions)
+      .where(eq(liveSessionQuestions.sessionId, sessionId))
+      .orderBy(asc(liveSessionQuestions.sortOrder))
+      .offset(session.currentQuestionIndex)
+      .limit(1);
+
+    if (sessionQ) {
+      const question = await getQuestionForClient(sessionQ.questionId);
+      const elapsed = now.getTime() - session.questionStartedAt.getTime();
+      const remainingMs = Math.max(0, sessionQ.durationSeconds * 1000 - elapsed);
+
+      // Check if user already answered
+      const [participant] = await db
+        .select({ id: liveParticipants.id })
+        .from(liveParticipants)
+        .where(and(eq(liveParticipants.sessionId, sessionId), eq(liveParticipants.userId, userId)))
+        .limit(1);
+
+      let myAnswerId: string | null = null;
+      if (participant) {
+        const [myAnswer] = await db
+          .select({ selectedAnswerId: liveAnswers.selectedAnswerId })
+          .from(liveAnswers)
+          .where(and(
+            eq(liveAnswers.sessionId, sessionId),
+            eq(liveAnswers.participantId, participant.id),
+            eq(liveAnswers.questionId, sessionQ.questionId),
+          ))
+          .limit(1);
+        myAnswerId = myAnswer?.selectedAnswerId ?? null;
+      }
+
+      base.activeQuestion = question ? {
+        ...question,
+        durationSeconds: sessionQ.durationSeconds,
+        remainingMs,
+        myAnswerId,
+      } : undefined;
+    }
+  }
+
+  if (session.status === "question_result" && session.questionStartedAt) {
+    const [sessionQ] = await db
+      .select({ questionId: liveSessionQuestions.questionId })
+      .from(liveSessionQuestions)
+      .where(eq(liveSessionQuestions.sessionId, sessionId))
+      .orderBy(asc(liveSessionQuestions.sortOrder))
+      .offset(session.currentQuestionIndex)
+      .limit(1);
+
+    const [correctAnswer] = sessionQ
+      ? await db
+          .select({ id: quizAnswers.id })
+          .from(quizAnswers)
+          .where(and(eq(quizAnswers.questionId, sessionQ.questionId), eq(quizAnswers.isCorrect, true)))
+          .limit(1)
+      : [];
+
+    const leaderboard = await getLeaderboard(sessionId, 10);
+    const elapsed = now.getTime() - session.questionStartedAt.getTime();
+    const remainingMs = Math.max(0, RESULT_PAUSE_SECONDS * 1000 - elapsed);
+
+    const [participant] = await db
+      .select({ id: liveParticipants.id })
+      .from(liveParticipants)
+      .where(and(eq(liveParticipants.sessionId, sessionId), eq(liveParticipants.userId, userId)))
+      .limit(1);
+
+    let myAnswerId: string | null = null;
+    let myScore = 0;
+    if (participant && sessionQ) {
+      const [myAnswer] = await db
+        .select({ selectedAnswerId: liveAnswers.selectedAnswerId, score: liveAnswers.score })
+        .from(liveAnswers)
+        .where(and(
+          eq(liveAnswers.sessionId, sessionId),
+          eq(liveAnswers.participantId, participant.id),
+          eq(liveAnswers.questionId, sessionQ.questionId),
+        ))
+        .limit(1);
+      myAnswerId = myAnswer?.selectedAnswerId ?? null;
+      myScore = myAnswer?.score ?? 0;
+    }
+
+    base.questionResult = {
+      correctAnswerId: correctAnswer?.id ?? null,
+      leaderboard,
+      myAnswerId,
+      myScore,
+      remainingMs,
+    };
+  }
+
+  if (session.status === "finished") {
+    base.finalLeaderboard = await getLeaderboard(sessionId, 50);
+  }
+
+  return base;
+}
+
+// Used by tick to resolve questions with offset
+export async function getSessionQuestion(sessionId: string, index: number) {
+  const [row] = await db
+    .select({
+      questionId:      liveSessionQuestions.questionId,
+      durationSeconds: liveSessionQuestions.durationSeconds,
+    })
+    .from(liveSessionQuestions)
+    .where(eq(liveSessionQuestions.sessionId, sessionId))
+    .orderBy(asc(liveSessionQuestions.sortOrder))
+    .offset(index)
+    .limit(1);
+  return row ?? null;
+}
+
+export async function countSessionQuestions(sessionId: string): Promise<number> {
+  const rows = await db
+    .select({ id: liveSessionQuestions.id })
+    .from(liveSessionQuestions)
+    .where(eq(liveSessionQuestions.sessionId, sessionId));
+  return rows.length;
+}

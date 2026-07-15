@@ -5,7 +5,7 @@ import { eq, and, desc, asc, sql, inArray, count } from "drizzle-orm";
 import { db } from "@/db";
 import {
   quizzes, quizComposition, quizTargets, quizAttempts,
-  quizCategories, quizQuestions,
+  quizCategories, quizQuestions, liveSessions,
   QUIZ_AUDIENCE_TYPE,
   type QuizAudienceType,
 } from "@/db/schema/quiz";
@@ -33,10 +33,12 @@ export type QuizListItem = {
   maxAttempts: number;
   resultVisibility: string;
   certificateEnabled: boolean;
+  mode: string;
   status: string;
   createdAt: Date;
   attemptCount: number;
   participantCount: number;
+  activeSessionId: string | null;
 };
 
 export type QuizDetail = QuizListItem & {
@@ -194,6 +196,8 @@ export async function createQuiz(input: QuizFormInput): Promise<ActionResult<{ i
     const userIds = await resolveTargetUserIds(orgId, d.audienceType, d.targetIds);
 
     const quizId = await db.transaction(async (tx) => {
+      const isLive = d.mode === "live";
+
       const [q] = await tx
         .insert(quizzes)
         .values({
@@ -201,27 +205,32 @@ export async function createQuiz(input: QuizFormInput): Promise<ActionResult<{ i
           title:              d.title,
           description:        d.description || null,
           audienceType:       d.audienceType,
-          availableFrom:      new Date(d.availableFrom),
-          availableTo:        new Date(d.availableTo),
-          durationMinutes:    d.durationMinutes,
+          availableFrom:      isLive ? new Date() : new Date(d.availableFrom),
+          availableTo:        isLive ? new Date("2099-12-31") : new Date(d.availableTo),
+          durationMinutes:    isLive ? 0 : d.durationMinutes,
           passThreshold:      d.passThreshold,
           maxAttempts:        d.maxAttempts,
           resultVisibility:   d.resultVisibility,
           certificateEnabled: d.certificateEnabled,
+          mode:               d.mode,
+          liveStartType:      d.liveStartType,
+          liveScheduledAt:    d.liveScheduledAt ? new Date(d.liveScheduledAt) : null,
           status:             "draft",
           createdBy:          session.user.id,
         })
         .returning({ id: quizzes.id });
 
-      await tx.insert(quizComposition).values(
-        d.compositions.map((c) => ({
-          quizId:         q.id,
-          organizationId: orgId,
-          categoryId:     c.categoryId,
-          difficulty:     c.difficulty,
-          questionCount:  c.questionCount,
-        })),
-      );
+      if (!isLive && d.compositions.length > 0) {
+        await tx.insert(quizComposition).values(
+          d.compositions.map((c) => ({
+            quizId:         q.id,
+            organizationId: orgId,
+            categoryId:     c.categoryId,
+            difficulty:     c.difficulty,
+            questionCount:  c.questionCount,
+          })),
+        );
+      }
 
       if (userIds.length > 0) {
         await tx.insert(quizTargets).values(
@@ -387,6 +396,7 @@ export async function getQuizzes(): Promise<ActionResult<QuizListItem[]>> {
         maxAttempts:        quizzes.maxAttempts,
         resultVisibility:   quizzes.resultVisibility,
         certificateEnabled: quizzes.certificateEnabled,
+        mode:               quizzes.mode,
         status:             quizzes.status,
         createdAt:          quizzes.createdAt,
       })
@@ -397,20 +407,27 @@ export async function getQuizzes(): Promise<ActionResult<QuizListItem[]>> {
     if (rows.length === 0) return { ok: true, data: [] };
 
     const quizIds = rows.map((r) => r.id);
-    const stats = await db
-      .select({
-        quizId:           quizAttempts.quizId,
-        attemptCount:     sql<number>`cast(count(*) as integer)`.as("attempt_count"),
-        participantCount: sql<number>`cast(count(distinct ${quizAttempts.userId}) as integer)`.as("participant_count"),
-      })
-      .from(quizAttempts)
-      .where(and(
-        inArray(quizAttempts.quizId, quizIds),
-        eq(quizAttempts.organizationId, orgId),
-      ))
-      .groupBy(quizAttempts.quizId);
+    const [stats, activeSessions] = await Promise.all([
+      db
+        .select({
+          quizId:           quizAttempts.quizId,
+          attemptCount:     sql<number>`cast(count(*) as integer)`.as("attempt_count"),
+          participantCount: sql<number>`cast(count(distinct ${quizAttempts.userId}) as integer)`.as("participant_count"),
+        })
+        .from(quizAttempts)
+        .where(and(inArray(quizAttempts.quizId, quizIds), eq(quizAttempts.organizationId, orgId)))
+        .groupBy(quizAttempts.quizId),
+      db
+        .select({ id: liveSessions.id, quizId: liveSessions.quizId })
+        .from(liveSessions)
+        .where(and(
+          inArray(liveSessions.quizId, quizIds),
+          inArray(liveSessions.status, ["lobby", "active", "question_result"]),
+        )),
+    ]);
 
-    const statMap = new Map(stats.map((s) => [s.quizId, s]));
+    const statMap    = new Map(stats.map((s) => [s.quizId, s]));
+    const sessionMap = new Map(activeSessions.map((s) => [s.quizId, s.id]));
 
     return {
       ok: true,
@@ -419,6 +436,7 @@ export async function getQuizzes(): Promise<ActionResult<QuizListItem[]>> {
         audienceType:     r.audienceType as QuizAudienceType,
         attemptCount:     statMap.get(r.id)?.attemptCount ?? 0,
         participantCount: statMap.get(r.id)?.participantCount ?? 0,
+        activeSessionId:  sessionMap.get(r.id) ?? null,
       })),
     };
   } catch {
@@ -440,7 +458,7 @@ export async function getQuizDetail(id: string): Promise<ActionResult<QuizDetail
       .limit(1);
     if (!quiz) return { ok: false, error: "Тест олдсонгүй." };
 
-    const [compRows, [targetRow], [statRow]] = await Promise.all([
+    const [compRows, [targetRow], [statRow], [activeSession]] = await Promise.all([
       db
         .select({
           id:           quizComposition.id,
@@ -464,6 +482,14 @@ export async function getQuizDetail(id: string): Promise<ActionResult<QuizDetail
         })
         .from(quizAttempts)
         .where(and(eq(quizAttempts.quizId, id), eq(quizAttempts.organizationId, orgId))),
+      db
+        .select({ id: liveSessions.id })
+        .from(liveSessions)
+        .where(and(
+          eq(liveSessions.quizId, id),
+          inArray(liveSessions.status, ["lobby", "active", "question_result"]),
+        ))
+        .limit(1),
     ]);
 
     return {
@@ -480,16 +506,56 @@ export async function getQuizDetail(id: string): Promise<ActionResult<QuizDetail
         maxAttempts:        quiz.maxAttempts,
         resultVisibility:   quiz.resultVisibility,
         certificateEnabled: quiz.certificateEnabled,
+        mode:               quiz.mode,
         status:             quiz.status,
         createdAt:          quiz.createdAt,
         attemptCount:       statRow?.attemptCount ?? 0,
         participantCount:   statRow?.participantCount ?? 0,
+        activeSessionId:    activeSession?.id ?? null,
         targetCount:        targetRow?.cnt ?? 0,
         compositions:       compRows,
       },
     };
   } catch {
     return { ok: false, error: "Тест татахад алдаа гарлаа." };
+  }
+}
+
+// ── getQuestionsForLivePicker ──────────────────────────────────
+
+export type LivePickerQuestion = {
+  id: string;
+  text: string;
+  categoryId: string;
+  categoryName: string;
+  difficulty: string;
+  answerCount: number;
+};
+
+export async function getQuestionsForLivePicker(): Promise<ActionResult<LivePickerQuestion[]>> {
+  try {
+    await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const rows = await db
+      .select({
+        id:           quizQuestions.id,
+        text:         quizQuestions.text,
+        categoryId:   quizQuestions.categoryId,
+        categoryName: quizCategories.name,
+        difficulty:   quizQuestions.difficulty,
+      })
+      .from(quizQuestions)
+      .innerJoin(quizCategories, eq(quizQuestions.categoryId, quizCategories.id))
+      .where(and(eq(quizQuestions.organizationId, orgId), eq(quizQuestions.isActive, true)))
+      .orderBy(asc(quizCategories.name), asc(quizQuestions.difficulty), asc(quizQuestions.text));
+
+    return {
+      ok: true,
+      data: rows.map((r) => ({ ...r, answerCount: 0 })),
+    };
+  } catch {
+    return { ok: false, error: "Асуулт татахад алдаа гарлаа." };
   }
 }
 

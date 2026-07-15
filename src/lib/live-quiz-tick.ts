@@ -1,0 +1,220 @@
+// Global singleton tick for live quiz session progression (1 sec interval).
+// Lazy: starts when first active session is created, stops when none remain.
+// Safe: each session processed in try/catch so one failure won't affect others.
+
+import { db } from "@/db";
+import { eq, and, lte, inArray, asc, desc } from "drizzle-orm";
+import {
+  liveSessions, liveSessionQuestions, liveParticipants, liveAnswers,
+  quizQuestions, quizAnswers, quizzes,
+} from "@/db/schema/quiz";
+import { users } from "@/db/schema/users";
+import { liveQuizEmitter } from "./live-quiz-emitter";
+import {
+  getLeaderboard, getQuestionForClient, getSessionQuestion, countSessionQuestions,
+} from "./live-quiz-queries";
+
+const RESULT_PAUSE_MS = 5_000;
+
+const g = global as typeof global & {
+  _liveQuizTick?: ReturnType<typeof setInterval> | null;
+};
+
+// ── Entry point ────────────────────────────────────────────────
+
+export function ensureLiveQuizTickRunning() {
+  if (g._liveQuizTick) return;
+  console.log("[live-quiz-tick] starting");
+  g._liveQuizTick = setInterval(() => {
+    void runTick().catch((err) => console.error("[live-quiz-tick] fatal:", err));
+  }, 1_000);
+}
+
+function stopTick() {
+  if (g._liveQuizTick) {
+    clearInterval(g._liveQuizTick);
+    g._liveQuizTick = null;
+    console.log("[live-quiz-tick] stopped — no active sessions");
+  }
+}
+
+// ── Main tick ──────────────────────────────────────────────────
+
+async function runTick() {
+  const now = new Date();
+
+  // Auto-start scheduled sessions
+  await checkScheduledStarts(now);
+
+  // Process active/question_result sessions
+  const sessions = await db
+    .select({
+      id:                   liveSessions.id,
+      organizationId:       liveSessions.organizationId,
+      status:               liveSessions.status,
+      currentQuestionIndex: liveSessions.currentQuestionIndex,
+      questionStartedAt:    liveSessions.questionStartedAt,
+    })
+    .from(liveSessions)
+    .where(inArray(liveSessions.status, ["active", "question_result"]));
+
+  for (const session of sessions) {
+    try {
+      if (session.status === "active") {
+        await processActive(session, now);
+      } else {
+        await processQuestionResult(session, now);
+      }
+    } catch (err) {
+      console.error(`[live-quiz-tick] session ${session.id}:`, err);
+    }
+  }
+
+  // Auto-stop when nothing left to watch
+  const watchable = await db
+    .select({ id: liveSessions.id })
+    .from(liveSessions)
+    .where(inArray(liveSessions.status, ["lobby", "active", "question_result"]))
+    .limit(1);
+
+  if (watchable.length === 0) stopTick();
+}
+
+// ── Scheduled auto-start ───────────────────────────────────────
+
+async function checkScheduledStarts(now: Date) {
+  const scheduled = await db
+    .select({ id: liveSessions.id })
+    .from(liveSessions)
+    .innerJoin(quizzes, eq(liveSessions.quizId, quizzes.id))
+    .where(and(
+      eq(liveSessions.status, "lobby"),
+      eq(quizzes.liveStartType, "scheduled"),
+      lte(quizzes.liveScheduledAt, now),
+    ));
+
+  for (const s of scheduled) {
+    try {
+      await doStartSession(s.id, now);
+    } catch (err) {
+      console.error(`[live-quiz-tick] auto-start ${s.id}:`, err);
+    }
+  }
+}
+
+// ── Process active session ─────────────────────────────────────
+
+async function processActive(
+  session: { id: string; currentQuestionIndex: number; questionStartedAt: Date | null },
+  now: Date,
+) {
+  if (!session.questionStartedAt) return;
+
+  const currentQ = await getSessionQuestion(session.id, session.currentQuestionIndex);
+  if (!currentQ) return;
+
+  const elapsed = now.getTime() - session.questionStartedAt.getTime();
+  if (elapsed < currentQ.durationSeconds * 1000) return;
+
+  // Time's up — move to question_result
+  const [correctAnswer] = await db
+    .select({ id: quizAnswers.id })
+    .from(quizAnswers)
+    .where(and(
+      eq(quizAnswers.questionId, currentQ.questionId),
+      eq(quizAnswers.isCorrect, true),
+    ))
+    .limit(1);
+
+  const leaderboard = await getLeaderboard(session.id, 10);
+
+  await db
+    .update(liveSessions)
+    .set({ status: "question_result", questionStartedAt: now, updatedAt: now })
+    .where(and(eq(liveSessions.id, session.id), eq(liveSessions.status, "active")));
+
+  liveQuizEmitter.emitToSession(session.id, {
+    type:            "question_result",
+    questionIndex:   session.currentQuestionIndex,
+    correctAnswerId: correctAnswer?.id ?? null,
+    leaderboard,
+  });
+}
+
+// ── Process question_result pause ──────────────────────────────
+
+async function processQuestionResult(
+  session: { id: string; currentQuestionIndex: number; questionStartedAt: Date | null },
+  now: Date,
+) {
+  if (!session.questionStartedAt) return;
+
+  const elapsed = now.getTime() - session.questionStartedAt.getTime();
+  if (elapsed < RESULT_PAUSE_MS) return;
+
+  const total = await countSessionQuestions(session.id);
+  const nextIndex = session.currentQuestionIndex + 1;
+
+  if (nextIndex >= total) {
+    // Session finished
+    await db
+      .update(liveSessions)
+      .set({ status: "finished", finishedAt: now, updatedAt: now })
+      .where(and(eq(liveSessions.id, session.id), eq(liveSessions.status, "question_result")));
+
+    const finalLeaderboard = await getLeaderboard(session.id, 50);
+    liveQuizEmitter.emitToSession(session.id, {
+      type:             "session_finished",
+      finalLeaderboard,
+    });
+  } else {
+    // Advance to next question
+    const nextQ = await getSessionQuestion(session.id, nextIndex);
+    if (!nextQ) return;
+
+    const question = await getQuestionForClient(nextQ.questionId);
+
+    await db
+      .update(liveSessions)
+      .set({
+        status:               "active",
+        currentQuestionIndex: nextIndex,
+        questionStartedAt:    now,
+        updatedAt:            now,
+      })
+      .where(and(eq(liveSessions.id, session.id), eq(liveSessions.status, "question_result")));
+
+    liveQuizEmitter.emitToSession(session.id, {
+      type:            "question_started",
+      questionIndex:   nextIndex,
+      question,
+      durationSeconds: nextQ.durationSeconds,
+    });
+  }
+}
+
+// ── Start session (used by manual start + auto-start) ──────────
+
+export async function doStartSession(sessionId: string, now: Date) {
+  const firstQ = await getSessionQuestion(sessionId, 0);
+  if (!firstQ) throw new Error("No questions in session");
+
+  const question = await getQuestionForClient(firstQ.questionId);
+
+  await db
+    .update(liveSessions)
+    .set({
+      status:            "active",
+      startedAt:         now,
+      questionStartedAt: now,
+      updatedAt:         now,
+    })
+    .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.status, "lobby")));
+
+  liveQuizEmitter.emitToSession(sessionId, {
+    type:            "question_started",
+    questionIndex:   0,
+    question,
+    durationSeconds: firstQ.durationSeconds,
+  });
+}

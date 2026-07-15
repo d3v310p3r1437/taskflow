@@ -128,6 +128,9 @@ export const quizzes = pgTable(
     maxAttempts:        integer("max_attempts").notNull().default(2),
     resultVisibility:   varchar("result_visibility", { length: 20 }).notNull().default("score_only"),
     certificateEnabled: boolean("certificate_enabled").notNull().default(false),
+    mode:               varchar("mode", { length: 20 }).notNull().default("standard"),
+    liveStartType:      varchar("live_start_type", { length: 20 }).notNull().default("manual"),
+    liveScheduledAt:    timestamp("live_scheduled_at", { withTimezone: true }),
     status:             varchar("status", { length: 20 }).notNull().default("draft"),
     createdBy:          uuid("created_by").notNull()
       .references(() => users.id, { onDelete: "restrict" }),
@@ -241,3 +244,114 @@ export type Quiz             = typeof quizzes.$inferSelect;
 export type NewQuiz          = typeof quizzes.$inferInsert;
 export type QuizAttempt      = typeof quizAttempts.$inferSelect;
 export type QuizAttemptQuestion = typeof quizAttemptQuestions.$inferSelect;
+
+// ── Live quiz constants ────────────────────────────────────────
+
+export const LIVE_SESSION_STATUS = ["lobby", "active", "question_result", "finished"] as const;
+export type LiveSessionStatus = (typeof LIVE_SESSION_STATUS)[number];
+export const LIVE_SESSION_STATUS_LABELS: Record<LiveSessionStatus, string> = {
+  lobby:           "Хүлээж байна",
+  active:          "Явагдаж байна",
+  question_result: "Дүн харуулж байна",
+  finished:        "Дууссан",
+};
+
+// ── live_sessions ──────────────────────────────────────────────
+
+export const liveSessions = pgTable(
+  "live_sessions",
+  {
+    id:                   uuid("id").primaryKey().defaultRandom(),
+    quizId:               uuid("quiz_id").notNull()
+      .references(() => quizzes.id, { onDelete: "cascade" }),
+    organizationId:       uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    status:               varchar("status", { length: 30 }).notNull().default("lobby"),
+    currentQuestionIndex: integer("current_question_index").notNull().default(0),
+    questionStartedAt:    timestamp("question_started_at", { withTimezone: true }),
+    startedAt:            timestamp("started_at", { withTimezone: true }),
+    finishedAt:           timestamp("finished_at", { withTimezone: true }),
+    createdBy:            uuid("created_by").notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt:            timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:            timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("live_sessions_org_status_idx").on(t.organizationId, t.status),
+    index("live_sessions_quiz_idx").on(t.quizId),
+  ],
+);
+
+// ── live_session_questions ─────────────────────────────────────
+// Snapshot of the question order + per-question duration for a session.
+
+export const liveSessionQuestions = pgTable(
+  "live_session_questions",
+  {
+    id:              uuid("id").primaryKey().defaultRandom(),
+    sessionId:       uuid("session_id").notNull()
+      .references(() => liveSessions.id, { onDelete: "cascade" }),
+    organizationId:  uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    questionId:      uuid("question_id").notNull()
+      .references(() => quizQuestions.id, { onDelete: "restrict" }),
+    sortOrder:       integer("sort_order").notNull().default(0),
+    durationSeconds: integer("duration_seconds").notNull().default(30),
+  },
+  (t) => [
+    index("live_session_questions_session_sort_idx").on(t.sessionId, t.sortOrder),
+  ],
+);
+
+// ── live_participants ──────────────────────────────────────────
+
+export const liveParticipants = pgTable(
+  "live_participants",
+  {
+    id:                    uuid("id").primaryKey().defaultRandom(),
+    sessionId:             uuid("session_id").notNull()
+      .references(() => liveSessions.id, { onDelete: "cascade" }),
+    organizationId:        uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:                uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    joinedAt:              timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    totalScore:            integer("total_score").notNull().default(0),
+    joinedAtQuestionIndex: integer("joined_at_question_index").notNull().default(0),
+  },
+  (t) => [
+    unique("live_participants_session_user_uniq").on(t.sessionId, t.userId),
+    index("live_participants_session_score_idx").on(t.sessionId, t.totalScore),
+  ],
+);
+
+// ── live_answers ───────────────────────────────────────────────
+
+export const liveAnswers = pgTable(
+  "live_answers",
+  {
+    id:               uuid("id").primaryKey().defaultRandom(),
+    sessionId:        uuid("session_id").notNull()
+      .references(() => liveSessions.id, { onDelete: "cascade" }),
+    organizationId:   uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    participantId:    uuid("participant_id").notNull()
+      .references(() => liveParticipants.id, { onDelete: "cascade" }),
+    questionId:       uuid("question_id").notNull()
+      .references(() => quizQuestions.id, { onDelete: "restrict" }),
+    selectedAnswerId: uuid("selected_answer_id"),
+    isCorrect:        boolean("is_correct").notNull().default(false),
+    answerTimeMs:     integer("answer_time_ms").notNull().default(0),
+    score:            integer("score").notNull().default(0),
+    answeredAt:       timestamp("answered_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("live_answers_session_participant_question_uniq").on(t.sessionId, t.participantId, t.questionId),
+    index("live_answers_session_question_idx").on(t.sessionId, t.questionId),
+  ],
+);
+
+export type LiveSession          = typeof liveSessions.$inferSelect;
+export type LiveSessionQuestion  = typeof liveSessionQuestions.$inferSelect;
+export type LiveParticipant      = typeof liveParticipants.$inferSelect;
+export type LiveAnswer           = typeof liveAnswers.$inferSelect;

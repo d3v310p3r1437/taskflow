@@ -1,0 +1,538 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq, and, asc, inArray, sql } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  quizzes, quizTargets, liveSessions, liveSessionQuestions,
+  liveParticipants, liveAnswers, quizAnswers, quizQuestions,
+} from "@/db/schema/quiz";
+import { users } from "@/db/schema/users";
+import { requireSession, getSessionOrgId, requirePermission } from "@/lib/rbac";
+import { zodFieldErrors, type ActionResult } from "./types";
+import { createLiveSessionSchema, type CreateLiveSessionInput, type LiveSessionQuestionRowInput } from "@/lib/validators/quiz";
+import { ensureLiveQuizTickRunning, doStartSession } from "@/lib/live-quiz-tick";
+import { liveQuizEmitter } from "@/lib/live-quiz-emitter";
+import { getLeaderboard, getLiveSessionStatePayload, type LiveStatePayload } from "@/lib/live-quiz-queries";
+
+// ── Public types ───────────────────────────────────────────────
+
+export type MyLiveSessionItem = {
+  sessionId:        string;
+  quizId:           string;
+  quizTitle:        string;
+  quizDescription:  string | null;
+  status:           "lobby" | "active" | "question_result";
+  joined:           boolean;
+  totalScore:       number;
+  createdAt:        Date;
+};
+
+export type LiveQuizListItem = {
+  sessionId:     string;
+  status:        string;
+  participantCount: number;
+  totalQuestions: number;
+  createdAt:     Date;
+};
+
+// ── createLiveSession ──────────────────────────────────────────
+
+export async function createLiveSession(
+  input: CreateLiveSessionInput,
+): Promise<ActionResult<{ sessionId: string }>> {
+  try {
+    await requirePermission("quiz:manage");
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+
+    const parsed = createLiveSessionSchema.safeParse(input);
+    if (!parsed.success) {
+      return { ok: false, error: "Мэдээлэл буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const { quizId, questions } = parsed.data;
+
+    // Verify quiz belongs to org + is live + published
+    const [quiz] = await db
+      .select({ id: quizzes.id, mode: quizzes.mode, status: quizzes.status })
+      .from(quizzes)
+      .where(and(eq(quizzes.id, quizId), eq(quizzes.organizationId, orgId)))
+      .limit(1);
+
+    if (!quiz)                       return { ok: false, error: "Тест олдсонгүй." };
+    if (quiz.mode !== "live")        return { ok: false, error: "Зөвхөн уралдааны горимтой тестэд сесс үүсгэнэ." };
+    if (quiz.status !== "published") return { ok: false, error: "Тест нийтлэгдсэн байх ёстой." };
+
+    // Check for already active/lobby session
+    const [existingSession] = await db
+      .select({ id: liveSessions.id, status: liveSessions.status })
+      .from(liveSessions)
+      .where(and(
+        eq(liveSessions.quizId, quizId),
+        inArray(liveSessions.status, ["lobby", "active", "question_result"]),
+      ))
+      .limit(1);
+    if (existingSession) return { ok: false, error: "Энэ тестийн идэвхтэй сесс аль хэдийн байна." };
+
+    // Validate all question IDs belong to this org (defense-in-depth)
+    const questionIds = questions.map((q) => q.questionId);
+    const validQs = await db
+      .select({ id: quizQuestions.id })
+      .from(quizQuestions)
+      .where(and(inArray(quizQuestions.id, questionIds), eq(quizQuestions.organizationId, orgId)));
+    if (validQs.length !== new Set(questionIds).size) {
+      return { ok: false, error: "Зарим асуулт энэ байгууллагад хамаарахгүй байна." };
+    }
+
+    const sessionId = await db.transaction(async (tx) => {
+      const [newSession] = await tx
+        .insert(liveSessions)
+        .values({
+          quizId,
+          organizationId: orgId,
+          status:         "lobby",
+          createdBy:      session.user.id,
+        })
+        .returning({ id: liveSessions.id });
+
+      await tx.insert(liveSessionQuestions).values(
+        questions.map((q, i) => ({
+          sessionId:       newSession.id,
+          organizationId:  orgId,
+          questionId:      q.questionId,
+          sortOrder:       i,
+          durationSeconds: q.durationSeconds,
+        })),
+      );
+
+      return newSession.id;
+    });
+
+    ensureLiveQuizTickRunning();
+    revalidatePath("/quiz/manage");
+    return { ok: true, data: { sessionId } };
+  } catch {
+    return { ok: false, error: "Сесс үүсгэхэд алдаа гарлаа." };
+  }
+}
+
+// ── joinLiveSession ────────────────────────────────────────────
+
+export async function joinLiveSession(
+  sessionId: string,
+): Promise<ActionResult<{ participantId: string; alreadyJoined: boolean }>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [liveSession] = await db
+      .select({
+        id:                   liveSessions.id,
+        quizId:               liveSessions.quizId,
+        status:               liveSessions.status,
+        currentQuestionIndex: liveSessions.currentQuestionIndex,
+        organizationId:       liveSessions.organizationId,
+      })
+      .from(liveSessions)
+      .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+      .limit(1);
+
+    if (!liveSession) return { ok: false, error: "Сесс олдсонгүй." };
+    if (liveSession.status === "finished") return { ok: false, error: "Уралдаан дууссан байна." };
+
+    // Check targeting
+    const [target] = await db
+      .select({ id: quizTargets.id })
+      .from(quizTargets)
+      .where(and(
+        eq(quizTargets.quizId, liveSession.quizId),
+        eq(quizTargets.userId, userId),
+        eq(quizTargets.organizationId, orgId),
+      ))
+      .limit(1);
+    if (!target) return { ok: false, error: "Энэ уралдаан танд оногдоогүй байна." };
+
+    // Upsert participant (idempotent)
+    const [existing] = await db
+      .select({ id: liveParticipants.id })
+      .from(liveParticipants)
+      .where(and(
+        eq(liveParticipants.sessionId, sessionId),
+        eq(liveParticipants.userId, userId),
+      ))
+      .limit(1);
+
+    if (existing) {
+      return { ok: true, data: { participantId: existing.id, alreadyJoined: true } };
+    }
+
+    const [participant] = await db
+      .insert(liveParticipants)
+      .values({
+        sessionId,
+        organizationId:        orgId,
+        userId,
+        joinedAtQuestionIndex: liveSession.currentQuestionIndex,
+      })
+      .onConflictDoNothing()
+      .returning({ id: liveParticipants.id });
+
+    if (!participant) {
+      // Conflict — already joined
+      const [p] = await db
+        .select({ id: liveParticipants.id })
+        .from(liveParticipants)
+        .where(and(eq(liveParticipants.sessionId, sessionId), eq(liveParticipants.userId, userId)))
+        .limit(1);
+      return { ok: true, data: { participantId: p!.id, alreadyJoined: true } };
+    }
+
+    // Notify session participants
+    const [userRow] = await db
+      .select({ firstName: users.firstName, lastName: users.lastName })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    liveQuizEmitter.emitToSession(sessionId, {
+      type: "participant_joined",
+      userId,
+      name: `${userRow?.lastName ?? ""} ${userRow?.firstName ?? ""}`.trim() || "Нэргүй",
+    });
+
+    return { ok: true, data: { participantId: participant.id, alreadyJoined: false } };
+  } catch {
+    return { ok: false, error: "Уралдаанд нэгдэхэд алдаа гарлаа." };
+  }
+}
+
+// ── startLiveSession ───────────────────────────────────────────
+
+export async function startLiveSession(
+  sessionId: string,
+): Promise<ActionResult> {
+  try {
+    await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const [liveSession] = await db
+      .select({ id: liveSessions.id, status: liveSessions.status })
+      .from(liveSessions)
+      .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+      .limit(1);
+
+    if (!liveSession)                  return { ok: false, error: "Сесс олдсонгүй." };
+    if (liveSession.status !== "lobby") return { ok: false, error: "Сесс lobby төлөвт байх ёстой." };
+
+    await doStartSession(sessionId, new Date());
+    ensureLiveQuizTickRunning();
+
+    return { ok: true, data: undefined };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    return { ok: false, error: msg || "Уралдаан эхлүүлэхэд алдаа гарлаа." };
+  }
+}
+
+// ── submitLiveAnswer ───────────────────────────────────────────
+
+export async function submitLiveAnswer(
+  sessionId: string,
+  questionId: string,
+  answerId: string,
+): Promise<ActionResult<{ confirmed: true }>> {
+  try {
+    const authSession = await requireSession();
+    const orgId       = await getSessionOrgId();
+    const userId      = authSession.user.id;
+    const now         = new Date();
+
+    // Get participant
+    const [participant] = await db
+      .select({ id: liveParticipants.id, totalScore: liveParticipants.totalScore })
+      .from(liveParticipants)
+      .where(and(eq(liveParticipants.sessionId, sessionId), eq(liveParticipants.userId, userId)))
+      .limit(1);
+    if (!participant) return { ok: false, error: "Та уралдаанд нэгдээгүй байна." };
+
+    // Get session state
+    const [liveSession] = await db
+      .select({
+        status:               liveSessions.status,
+        currentQuestionIndex: liveSessions.currentQuestionIndex,
+        questionStartedAt:    liveSessions.questionStartedAt,
+        organizationId:       liveSessions.organizationId,
+      })
+      .from(liveSessions)
+      .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+      .limit(1);
+
+    if (!liveSession)                        return { ok: false, error: "Сесс олдсонгүй." };
+    if (liveSession.status !== "active")     return { ok: false, error: "Одоогоор асуулт явагдахгүй байна." };
+    if (!liveSession.questionStartedAt)      return { ok: false, error: "Асуулт эхлээгүй байна." };
+
+    // Get current question (server-authoritative)
+    const [sessionQ] = await db
+      .select({ questionId: liveSessionQuestions.questionId, durationSeconds: liveSessionQuestions.durationSeconds })
+      .from(liveSessionQuestions)
+      .where(eq(liveSessionQuestions.sessionId, sessionId))
+      .orderBy(asc(liveSessionQuestions.sortOrder))
+      .offset(liveSession.currentQuestionIndex)
+      .limit(1);
+
+    if (!sessionQ)                           return { ok: false, error: "Асуулт олдсонгүй." };
+    if (sessionQ.questionId !== questionId)  return { ok: false, error: "Буруу асуулт." };
+
+    // Server-side time check — no client time trusted
+    const elapsedMs = now.getTime() - liveSession.questionStartedAt.getTime();
+    if (elapsedMs >= sessionQ.durationSeconds * 1000) {
+      return { ok: false, error: "Хугацаа дууссан байна." };
+    }
+
+    // Duplicate check (UNIQUE constraint is the real guard)
+    const [existingAnswer] = await db
+      .select({ id: liveAnswers.id })
+      .from(liveAnswers)
+      .where(and(
+        eq(liveAnswers.sessionId, sessionId),
+        eq(liveAnswers.participantId, participant.id),
+        eq(liveAnswers.questionId, questionId),
+      ))
+      .limit(1);
+    if (existingAnswer) return { ok: false, error: "Та аль хэдийн хариулсан байна." };
+
+    // Get correct answer (server-side only)
+    const [correctAnswer] = await db
+      .select({ id: quizAnswers.id })
+      .from(quizAnswers)
+      .where(and(eq(quizAnswers.questionId, questionId), eq(quizAnswers.isCorrect, true)))
+      .limit(1);
+
+    const isCorrect = correctAnswer?.id === answerId;
+    const answerTimeMs = elapsedMs;
+    // Speed score: 1000 points for instant correct, 500 for slowest correct, 0 for wrong
+    const score = isCorrect
+      ? Math.round(1000 * (1 - (answerTimeMs / (sessionQ.durationSeconds * 1000)) * 0.5))
+      : 0;
+
+    await db.transaction(async (tx) => {
+      await tx.insert(liveAnswers).values({
+        sessionId,
+        organizationId:   orgId,
+        participantId:    participant.id,
+        questionId,
+        selectedAnswerId: answerId,
+        isCorrect,
+        answerTimeMs,
+        score,
+        answeredAt:       now,
+      });
+
+      if (score > 0) {
+        await tx
+          .update(liveParticipants)
+          .set({ totalScore: sql`${liveParticipants.totalScore} + ${score}` })
+          .where(eq(liveParticipants.id, participant.id));
+      }
+    });
+
+    // Confirm to user (do NOT reveal isCorrect here — only in question_result)
+    liveQuizEmitter.emitToUser(sessionId, userId, {
+      type:       "answer_confirmed",
+      questionId,
+      answerId,
+    });
+
+    return { ok: true, data: { confirmed: true } };
+  } catch {
+    return { ok: false, error: "Хариулт илгээхэд алдаа гарлаа." };
+  }
+}
+
+// ── getLiveSessionState ────────────────────────────────────────
+
+export async function getLiveSessionState(
+  sessionId: string,
+): Promise<ActionResult<LiveStatePayload>> {
+  try {
+    const authSession = await requireSession();
+    const userId      = authSession.user.id;
+    const orgId       = await getSessionOrgId();
+
+    // Verify session belongs to org before loading state (cross-tenant guard)
+    const [belongs] = await db
+      .select({ id: liveSessions.id })
+      .from(liveSessions)
+      .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+      .limit(1);
+    if (!belongs) return { ok: false, error: "Сесс олдсонгүй." };
+
+    const state = await getLiveSessionStatePayload(sessionId, userId, userId);
+    if (!state) return { ok: false, error: "Сесс олдсонгүй." };
+    return { ok: true, data: state };
+  } catch {
+    return { ok: false, error: "Сессийн мэдээлэл татахад алдаа гарлаа." };
+  }
+}
+
+// ── getLiveLeaderboard ─────────────────────────────────────────
+
+export async function getLiveLeaderboard(
+  sessionId: string,
+): Promise<ActionResult<{ leaderboard: ReturnType<typeof getLeaderboard> extends Promise<infer T> ? T : never; myRank: number | null }>> {
+  try {
+    const authSession = await requireSession();
+    const userId      = authSession.user.id;
+    const orgId       = await getSessionOrgId();
+
+    // Verify session belongs to org (cross-tenant guard)
+    const [belongs] = await db
+      .select({ id: liveSessions.id })
+      .from(liveSessions)
+      .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+      .limit(1);
+    if (!belongs) return { ok: false, error: "Сесс олдсонгүй." };
+
+    const leaderboard = await getLeaderboard(sessionId, 50);
+    const myEntry     = leaderboard.find((e) => e.userId === userId);
+    const myRank      = myEntry?.rank ?? null;
+
+    // Trim to top 10 for broadcast, but include user if outside top 10
+    const top10 = leaderboard.slice(0, 10);
+    const result = myEntry && myEntry.rank > 10 ? [...top10, myEntry] : top10;
+
+    return { ok: true, data: { leaderboard: result, myRank } };
+  } catch {
+    return { ok: false, error: "Лидерборд татахад алдаа гарлаа." };
+  }
+}
+
+// ── getMyLiveSessions ──────────────────────────────────────────
+
+export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionItem[]>> {
+  try {
+    const authSession = await requireSession();
+    const orgId       = await getSessionOrgId();
+    const userId      = authSession.user.id;
+
+    const targeted = await db
+      .select({ quizId: quizTargets.quizId })
+      .from(quizTargets)
+      .where(and(eq(quizTargets.userId, userId), eq(quizTargets.organizationId, orgId)));
+
+    if (targeted.length === 0) return { ok: true, data: [] };
+    const quizIds = targeted.map((r) => r.quizId);
+
+    const liveQuizRows = await db
+      .select({ id: quizzes.id, title: quizzes.title, description: quizzes.description })
+      .from(quizzes)
+      .where(and(
+        inArray(quizzes.id, quizIds),
+        eq(quizzes.organizationId, orgId),
+        eq(quizzes.mode, "live"),
+        eq(quizzes.status, "published"),
+      ));
+
+    if (liveQuizRows.length === 0) return { ok: true, data: [] };
+    const liveQuizIds = liveQuizRows.map((q) => q.id);
+
+    const sessions = await db
+      .select({
+        id:        liveSessions.id,
+        quizId:    liveSessions.quizId,
+        status:    liveSessions.status,
+        createdAt: liveSessions.createdAt,
+      })
+      .from(liveSessions)
+      .where(and(
+        inArray(liveSessions.quizId, liveQuizIds),
+        inArray(liveSessions.status, ["lobby", "active", "question_result"]),
+      ));
+
+    if (sessions.length === 0) return { ok: true, data: [] };
+    const sessionIds = sessions.map((s) => s.id);
+
+    const participations = await db
+      .select({ sessionId: liveParticipants.sessionId, totalScore: liveParticipants.totalScore })
+      .from(liveParticipants)
+      .where(and(
+        inArray(liveParticipants.sessionId, sessionIds),
+        eq(liveParticipants.userId, userId),
+      ));
+
+    const participationMap = new Map(participations.map((p) => [p.sessionId, p]));
+    const quizMap          = new Map(liveQuizRows.map((q) => [q.id, q]));
+
+    return {
+      ok: true,
+      data: sessions.map((s) => {
+        const quiz    = quizMap.get(s.quizId);
+        const joined  = participationMap.get(s.id);
+        return {
+          sessionId:       s.id,
+          quizId:          s.quizId,
+          quizTitle:       quiz?.title ?? "",
+          quizDescription: quiz?.description ?? null,
+          status:          s.status as "lobby" | "active" | "question_result",
+          joined:          !!joined,
+          totalScore:      joined?.totalScore ?? 0,
+          createdAt:       s.createdAt,
+        };
+      }),
+    };
+  } catch {
+    return { ok: false, error: "Уралдааны жагсаалт татахад алдаа гарлаа." };
+  }
+}
+
+// ── getActiveLiveSessionsForQuiz ───────────────────────────────
+
+export async function getActiveLiveSessionsForQuiz(
+  quizId: string,
+): Promise<ActionResult<LiveQuizListItem[]>> {
+  try {
+    await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const sessions = await db
+      .select({
+        id:        liveSessions.id,
+        status:    liveSessions.status,
+        createdAt: liveSessions.createdAt,
+      })
+      .from(liveSessions)
+      .where(and(
+        eq(liveSessions.quizId, quizId),
+        eq(liveSessions.organizationId, orgId),
+        inArray(liveSessions.status, ["lobby", "active", "question_result", "finished"]),
+      ));
+
+    if (sessions.length === 0) return { ok: true, data: [] };
+
+    const result: LiveQuizListItem[] = await Promise.all(
+      sessions.map(async (s) => {
+        const [pCount] = await db
+          .select({ cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+          .from(liveParticipants)
+          .where(eq(liveParticipants.sessionId, s.id));
+        const [qCount] = await db
+          .select({ cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+          .from(liveSessionQuestions)
+          .where(eq(liveSessionQuestions.sessionId, s.id));
+        return {
+          sessionId:        s.id,
+          status:           s.status,
+          participantCount: pCount?.cnt ?? 0,
+          totalQuestions:   qCount?.cnt ?? 0,
+          createdAt:        s.createdAt,
+        };
+      }),
+    );
+
+    return { ok: true, data: result };
+  } catch {
+    return { ok: false, error: "Сессийн жагсаалт татахад алдаа гарлаа." };
+  }
+}

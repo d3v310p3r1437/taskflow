@@ -6,6 +6,9 @@ import {
   QUIZ_RESULT_VISIBILITY,
 } from "@/db/schema/quiz";
 
+export const QUIZ_MODE = ["standard", "live"] as const;
+export const LIVE_START_TYPE = ["manual", "scheduled"] as const;
+
 // ── Category ───────────────────────────────────────────────────
 
 export const categoryFormSchema = z.object({
@@ -69,12 +72,37 @@ export const quizFormSchema = z.object({
   maxAttempts:        z.coerce.number().int(m.integer).min(1, m.minNumber(1)).max(5, m.maxNumber(5)).default(2),
   resultVisibility:   z.enum(QUIZ_RESULT_VISIBILITY, { message: m.enum }),
   certificateEnabled: z.boolean().default(false),
-  compositions:       z.array(quizCompositionRowSchema).min(1, "Хамгийн багадаа 1 найрлага оруулна уу."),
+  mode:               z.enum(QUIZ_MODE).default("standard"),
+  liveStartType:      z.enum(LIVE_START_TYPE).default("manual"),
+  liveScheduledAt:    z.string().optional().or(z.literal("")),
+  compositions:       z.array(quizCompositionRowSchema).default([]),
 }).refine(
-  (d) => new Date(d.availableTo) > new Date(d.availableFrom),
+  (d) => d.mode === "live" || new Date(d.availableTo) > new Date(d.availableFrom),
   { message: "Дуусах хугацаа эхлэх хугацаанаас хойш байх ёстой.", path: ["availableTo"] },
 ).refine(
   (d) => d.audienceType === "all" || d.targetIds.length > 0,
   { message: "Зорилтот хүрээ сонгоно уу.", path: ["targetIds"] },
+).refine(
+  (d) => d.mode === "live" || d.compositions.length > 0,
+  { message: "Хамгийн багадаа 1 найрлага оруулна уу.", path: ["compositions"] },
 );
 export type QuizFormInput = z.output<typeof quizFormSchema>;
+
+// ── Live session question row ───────────────────────────────────
+
+export const liveSessionQuestionRowSchema = z.object({
+  questionId:      z.string().uuid(m.uuid),
+  sortOrder:       z.coerce.number().int().min(0),
+  durationSeconds: z.coerce.number().int(m.integer).min(5, m.minNumber(5)).max(120, m.maxNumber(120)),
+});
+export type LiveSessionQuestionRowInput = z.output<typeof liveSessionQuestionRowSchema>;
+
+// ── Create live session ────────────────────────────────────────
+
+export const createLiveSessionSchema = z.object({
+  quizId:    z.string().uuid(m.uuid),
+  questions: z.array(liveSessionQuestionRowSchema)
+    .min(1, "Хамгийн багадаа 1 асуулт сонгоно уу.")
+    .max(50, "Хамгийн ихдээ 50 асуулт оруулж болно."),
+});
+export type CreateLiveSessionInput = z.output<typeof createLiveSessionSchema>;
