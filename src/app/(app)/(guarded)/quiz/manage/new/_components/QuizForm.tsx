@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { Search, Plus, X, ChevronUp, ChevronDown, Shuffle, Zap, BookOpen } from "lucide-react";
 import { CompositionBuilder } from "./CompositionBuilder";
 import { QuizAudienceSelector } from "./QuizAudienceSelector";
-import { createQuiz } from "@/server/actions/quiz";
+import { createQuiz, publishQuiz, updateQuiz } from "@/server/actions/quiz";
 import { createLiveSession } from "@/server/actions/quiz-live";
+import type { QuizEditData } from "@/server/actions/quiz";
 import {
   QUIZ_RESULT_VISIBILITY_LABELS,
   QUIZ_DIFFICULTY_LABELS,
@@ -32,6 +33,8 @@ interface Props {
   positions:  QuizTargetOption[];
   users:      QuizTargetOption[];
   questions:  LivePickerQuestion[];
+  /** When set, the form edits an existing draft instead of creating a new quiz. */
+  initial?:   QuizEditData;
 }
 
 const DIFF_COLORS: Record<string, string> = {
@@ -42,27 +45,28 @@ const DIFF_COLORS: Record<string, string> = {
 
 const DURATION_OPTIONS = [10, 15, 20, 30, 45, 60, 90, 120];
 
-export function QuizForm({ categories, units, positions, users, questions }: Props) {
+export function QuizForm({ categories, units, positions, users, questions, initial }: Props) {
   const router = useRouter();
   const [isPending, start] = useTransition();
+  const isEdit = !!initial;
 
   // ── Quiz metadata state ────────────────────────────────────────
-  const [title,              setTitle]              = useState("");
-  const [description,        setDescription]        = useState("");
-  const [audienceType,       setAudienceType]       = useState<QuizAudienceType>("all");
-  const [targetIds,          setTargetIds]          = useState<string[]>([]);
-  const [availableFrom,      setAvailableFrom]      = useState("");
-  const [availableTo,        setAvailableTo]        = useState("");
-  const [durationMinutes,    setDurationMinutes]    = useState(30);
-  const [passThreshold,      setPassThreshold]      = useState(80);
-  const [maxAttempts,        setMaxAttempts]        = useState(2);
-  const [resultVisibility,   setResultVisibility]   = useState<"answers" | "score_only">("score_only");
-  const [certificateEnabled, setCertificateEnabled] = useState(false);
-  const [compositions,       setCompositions]       = useState<QuizCompositionRowInput[]>([]);
+  const [title,              setTitle]              = useState(initial?.title ?? "");
+  const [description,        setDescription]        = useState(initial?.description ?? "");
+  const [audienceType,       setAudienceType]       = useState<QuizAudienceType>(initial?.audienceType ?? "all");
+  const [targetIds,          setTargetIds]          = useState<string[]>(initial?.targetIds ?? []);
+  const [availableFrom,      setAvailableFrom]      = useState(initial?.availableFrom ?? "");
+  const [availableTo,        setAvailableTo]        = useState(initial?.availableTo ?? "");
+  const [durationMinutes,    setDurationMinutes]    = useState(initial?.durationMinutes ?? 30);
+  const [passThreshold,      setPassThreshold]      = useState(initial?.passThreshold ?? 80);
+  const [maxAttempts,        setMaxAttempts]        = useState(initial?.maxAttempts ?? 2);
+  const [resultVisibility,   setResultVisibility]   = useState<"answers" | "score_only">(initial?.resultVisibility ?? "score_only");
+  const [certificateEnabled, setCertificateEnabled] = useState(initial?.certificateEnabled ?? false);
+  const [compositions,       setCompositions]       = useState<QuizCompositionRowInput[]>(initial?.compositions ?? []);
 
-  const [mode,            setMode]            = useState<"standard" | "live">("standard");
-  const [liveStartType,   setLiveStartType]   = useState<"manual" | "scheduled">("manual");
-  const [liveScheduledAt, setLiveScheduledAt] = useState("");
+  const [mode,            setMode]            = useState<"standard" | "live">(initial?.mode ?? "standard");
+  const [liveStartType,   setLiveStartType]   = useState<"manual" | "scheduled">(initial?.liveStartType ?? "manual");
+  const [liveScheduledAt, setLiveScheduledAt] = useState(initial?.liveScheduledAt ?? "");
 
   // ── Question selection state (live mode) ──────────────────────
   const [selectionMode,   setSelectionMode]   = useState<"manual" | "random">("manual");
@@ -167,11 +171,15 @@ export function QuizForm({ categories, units, positions, users, questions }: Pro
           errs.liveScheduledAt = "Эхлэх цаг ирээдүйн цаг байх ёстой.";
         }
       }
-      if (selectionMode === "manual" && selected.length === 0) {
-        errs.questions = "Хамгийн багадаа 1 асуулт сонгоно уу.";
-      }
-      if (selectionMode === "random" && randomDiffs.length === 0) {
-        errs.questions = "Хамгийн багадаа 1 хүндрэлийн түвшин сонгоно уу.";
+      // Question selection only matters for the one-shot create flow — editing
+      // a draft live quiz changes metadata only (questions belong to sessions).
+      if (!isEdit) {
+        if (selectionMode === "manual" && selected.length === 0) {
+          errs.questions = "Хамгийн багадаа 1 асуулт сонгоно уу.";
+        }
+        if (selectionMode === "random" && randomDiffs.length === 0) {
+          errs.questions = "Хамгийн багадаа 1 хүндрэлийн түвшин сонгоно уу.";
+        }
       }
     }
 
@@ -186,24 +194,39 @@ export function QuizForm({ categories, units, positions, users, questions }: Pro
     if (!validate()) return;
     setServerError("");
 
+    const payload = {
+      title:              title.trim(),
+      description:        description.trim() || undefined,
+      audienceType,
+      targetIds,
+      availableFrom:      isLive ? new Date().toISOString() : availableFrom,
+      availableTo:        isLive ? new Date("2099-12-31").toISOString() : availableTo,
+      durationMinutes:    isLive ? 5 : durationMinutes,
+      passThreshold,
+      maxAttempts,
+      resultVisibility,
+      certificateEnabled: isLive ? false : certificateEnabled,
+      mode,
+      liveStartType,
+      liveScheduledAt:    isLive && liveStartType === "scheduled" ? liveScheduledAt : undefined,
+      compositions:       isLive ? [] : compositions,
+    };
+
     start(async () => {
-      const quizRes = await createQuiz({
-        title:              title.trim(),
-        description:        description.trim() || undefined,
-        audienceType,
-        targetIds,
-        availableFrom:      isLive ? new Date().toISOString() : availableFrom,
-        availableTo:        isLive ? new Date("2099-12-31").toISOString() : availableTo,
-        durationMinutes:    isLive ? 5 : durationMinutes,
-        passThreshold,
-        maxAttempts,
-        resultVisibility,
-        certificateEnabled: isLive ? false : certificateEnabled,
-        mode,
-        liveStartType,
-        liveScheduledAt:    isLive && liveStartType === "scheduled" ? liveScheduledAt : undefined,
-        compositions:       isLive ? [] : compositions,
-      });
+      // ── Edit mode: save the draft in place, no session creation ──
+      if (isEdit) {
+        const res = await updateQuiz(initial!.id, payload);
+        if (!res.ok) {
+          if (res.fieldErrors) setErrors({ ...res.fieldErrors });
+          setServerError(res.error);
+          return;
+        }
+        toast.success("Тест шинэчлэгдлээ.");
+        router.push(`/quiz/manage/${initial!.id}`);
+        return;
+      }
+
+      const quizRes = await createQuiz(payload);
 
       if (!quizRes.ok) {
         if (quizRes.fieldErrors) {
@@ -222,7 +245,15 @@ export function QuizForm({ categories, units, positions, users, questions }: Pro
         return;
       }
 
-      // Live mode: immediately create a session with the selected questions
+      // Live mode: publish the quiz first (createLiveSession requires published),
+      // then create the session with the selected questions.
+      const pubRes = await publishQuiz(quizRes.data.id);
+      if (!pubRes.ok) {
+        setServerError(pubRes.error);
+        toast.error(pubRes.error);
+        return;
+      }
+
       const sessionInput =
         selectionMode === "random"
           ? {
@@ -505,8 +536,8 @@ export function QuizForm({ categories, units, positions, users, questions }: Pro
         </section>
       )}
 
-      {/* 5-live. Асуулт сонгох — уралдааны горим */}
-      {isLive && (
+      {/* 5-live. Асуулт сонгох — уралдааны горим (зөвхөн шинээр үүсгэхэд) */}
+      {isLive && !isEdit && (
         <section className="rounded-xl border border-border bg-card p-6 space-y-5">
           <div>
             <h2 className="text-sm font-semibold text-foreground">Асуулт сонгох</h2>
@@ -772,10 +803,12 @@ export function QuizForm({ categories, units, positions, users, questions }: Pro
           className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {isPending
-            ? (isLive ? "Уралдаан эхлүүлж байна..." : "Хадгалж байна...")
-            : isLive
-              ? <><Zap className="h-4 w-4" />Уралдаан эхлэх</>
-              : "Ноорог хадгалах"}
+            ? (isLive && !isEdit ? "Уралдаан эхлүүлж байна..." : "Хадгалж байна...")
+            : isEdit
+              ? "Хадгалах"
+              : isLive
+                ? <><Zap className="h-4 w-4" />Уралдаан эхлэх</>
+                : "Ноорог хадгалах"}
         </button>
         <a
           href="/quiz/manage"

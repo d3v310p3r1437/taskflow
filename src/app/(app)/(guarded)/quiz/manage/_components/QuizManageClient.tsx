@@ -28,9 +28,8 @@ interface Props {
   quizzes: QuizListItem[];
 }
 
-export function QuizManageClient({ quizzes: initial }: Props) {
+export function QuizManageClient({ quizzes }: Props) {
   const router = useRouter();
-  const [quizzes, setQuizzes] = useState(initial);
   const [isPending, start] = useTransition();
   const [confirmPublish, setConfirmPublish] = useState<string | null>(null);
   const [confirmClose, setConfirmClose]     = useState<string | null>(null);

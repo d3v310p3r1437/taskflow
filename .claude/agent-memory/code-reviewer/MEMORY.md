@@ -104,3 +104,5 @@
 - [Quiz take-flow secure baseline](convention-quiz-take-secure-baseline.md) — isCorrect never sent in-attempt, server scoring/timer/random, ownership+targeting+maxAttempts; open: startAttempt no lock
 - [Quiz feasibility client-orgid hole](pattern-quiz-feasibility-client-orgid.md) — checkCompositionFeasibility trusts client orgId param + no requirePermission/Zod; client passes ""; 🔴
 - [Live-quiz shared helper no org filter](pattern-live-quiz-shared-helper-no-org-filter.md) — getLiveSessionState/getLiveLeaderboard call org-less helpers w/ only requireSession → cross-tenant leak; SSE route guarded but siblings not; isHost route param bug
+- [Quiz draft-edit baseline (secure)](convention-quiz-draft-edit-baseline.md) — updateQuiz/getQuizForEdit org+draft-only+tx solid; live-create publish-first fix; do NOT re-flag isolation
+- [Target snapshot not reconstructable on edit](pattern-target-snapshot-not-reconstructable-on-edit.md) — quiz_targets stores resolved userIds only; unit/position selection lost on draft edit; validation blocks empty wipe

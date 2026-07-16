@@ -263,6 +263,180 @@ export async function createQuiz(input: QuizFormInput): Promise<ActionResult<{ i
   }
 }
 
+// ── getQuizForEdit ─────────────────────────────────────────────
+
+export type QuizEditData = {
+  id: string;
+  title: string;
+  description: string;
+  audienceType: QuizAudienceType;
+  targetIds: string[];
+  availableFrom: string;   // "yyyy-MM-ddTHH:mm" (datetime-local)
+  availableTo: string;
+  durationMinutes: number;
+  passThreshold: number;
+  maxAttempts: number;
+  resultVisibility: "answers" | "score_only";
+  certificateEnabled: boolean;
+  mode: "standard" | "live";
+  liveStartType: "manual" | "scheduled";
+  liveScheduledAt: string;
+  compositions: QuizCompositionRowInput[];
+};
+
+// Local time "yyyy-MM-ddTHH:mm" for <input type="datetime-local">
+function toDatetimeLocal(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export async function getQuizForEdit(id: string): Promise<ActionResult<QuizEditData>> {
+  try {
+    await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const [quiz] = await db
+      .select()
+      .from(quizzes)
+      .where(and(eq(quizzes.id, id), eq(quizzes.organizationId, orgId)))
+      .limit(1);
+    if (!quiz) return { ok: false, error: "Тест олдсонгүй." };
+    if (quiz.status !== "draft") return { ok: false, error: "Зөвхөн ноорог тестийг засах боломжтой." };
+
+    const [compRows, targetRows] = await Promise.all([
+      db
+        .select({
+          categoryId:    quizComposition.categoryId,
+          difficulty:    quizComposition.difficulty,
+          questionCount: quizComposition.questionCount,
+        })
+        .from(quizComposition)
+        .where(eq(quizComposition.quizId, id)),
+      db
+        .select({ userId: quizTargets.userId })
+        .from(quizTargets)
+        .where(eq(quizTargets.quizId, id)),
+    ]);
+
+    const isLive = quiz.mode === "live";
+
+    return {
+      ok: true,
+      data: {
+        id:                 quiz.id,
+        title:              quiz.title,
+        description:        quiz.description ?? "",
+        audienceType:       quiz.audienceType as QuizAudienceType,
+        // Only "users" audience is exactly reconstructable from the snapshot.
+        targetIds:          quiz.audienceType === "users" ? targetRows.map((t) => t.userId) : [],
+        availableFrom:      isLive ? "" : toDatetimeLocal(quiz.availableFrom),
+        availableTo:        isLive ? "" : toDatetimeLocal(quiz.availableTo),
+        durationMinutes:    isLive ? 30 : quiz.durationMinutes,
+        passThreshold:      quiz.passThreshold,
+        maxAttempts:        quiz.maxAttempts,
+        resultVisibility:   quiz.resultVisibility as "answers" | "score_only",
+        certificateEnabled: quiz.certificateEnabled,
+        mode:               quiz.mode as "standard" | "live",
+        liveStartType:      quiz.liveStartType as "manual" | "scheduled",
+        liveScheduledAt:    quiz.liveScheduledAt ? toDatetimeLocal(quiz.liveScheduledAt) : "",
+        compositions:       compRows.map((c) => ({
+          categoryId:    c.categoryId,
+          difficulty:    c.difficulty as QuizCompositionRowInput["difficulty"],
+          questionCount: c.questionCount,
+        })),
+      },
+    };
+  } catch {
+    return { ok: false, error: "Тест татахад алдаа гарлаа." };
+  }
+}
+
+// ── updateQuiz (draft only) ────────────────────────────────────
+
+export async function updateQuiz(id: string, input: QuizFormInput): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId   = await getSessionOrgId();
+
+    const [quiz] = await db
+      .select({ id: quizzes.id, status: quizzes.status })
+      .from(quizzes)
+      .where(and(eq(quizzes.id, id), eq(quizzes.organizationId, orgId)))
+      .limit(1);
+    if (!quiz) return { ok: false, error: "Тест олдсонгүй." };
+    if (quiz.status !== "draft") return { ok: false, error: "Зөвхөн ноорог тестийг засах боломжтой." };
+
+    const parsed = quizFormSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+
+    const d = parsed.data;
+    const userIds = await resolveTargetUserIds(orgId, d.audienceType, d.targetIds);
+
+    await db.transaction(async (tx) => {
+      const isLive = d.mode === "live";
+
+      await tx
+        .update(quizzes)
+        .set({
+          title:              d.title,
+          description:        d.description || null,
+          audienceType:       d.audienceType,
+          availableFrom:      isLive ? new Date() : new Date(d.availableFrom),
+          availableTo:        isLive ? new Date("2099-12-31") : new Date(d.availableTo),
+          durationMinutes:    isLive ? 0 : d.durationMinutes,
+          passThreshold:      d.passThreshold,
+          maxAttempts:        d.maxAttempts,
+          resultVisibility:   d.resultVisibility,
+          certificateEnabled: d.certificateEnabled,
+          mode:               d.mode,
+          liveStartType:      d.liveStartType,
+          liveScheduledAt:    d.liveScheduledAt ? new Date(d.liveScheduledAt) : null,
+          updatedAt:          new Date(),
+        })
+        .where(and(eq(quizzes.id, id), eq(quizzes.organizationId, orgId)));
+
+      // Replace compositions (standard only)
+      await tx.delete(quizComposition).where(eq(quizComposition.quizId, id));
+      if (!isLive && d.compositions.length > 0) {
+        await tx.insert(quizComposition).values(
+          d.compositions.map((c) => ({
+            quizId:         id,
+            organizationId: orgId,
+            categoryId:     c.categoryId,
+            difficulty:     c.difficulty,
+            questionCount:  c.questionCount,
+          })),
+        );
+      }
+
+      // Replace targeting snapshot
+      await tx.delete(quizTargets).where(eq(quizTargets.quizId, id));
+      if (userIds.length > 0) {
+        await tx.insert(quizTargets).values(
+          userIds.map((uid) => ({ quizId: id, organizationId: orgId, userId: uid })),
+        ).onConflictDoNothing();
+      }
+    });
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "quiz.updated",
+      targetType:     "quiz",
+      targetId:       id,
+      targetLabel:    d.title,
+      summary:        `"${d.title}" ноорог тест засварлагдлаа.`,
+    });
+
+    revalidatePath("/quiz/manage");
+    revalidatePath(`/quiz/manage/${id}`);
+    return { ok: true, data: { id } };
+  } catch {
+    return { ok: false, error: "Тест засварлахад алдаа гарлаа." };
+  }
+}
+
 // ── publishQuiz ────────────────────────────────────────────────
 
 export async function publishQuiz(id: string): Promise<ActionResult> {
