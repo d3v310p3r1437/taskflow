@@ -1,109 +1,110 @@
-- [Audit-log Phase 2 conventions](convention-audit-log.md) — writeAuditLog void/outside-tx/after-mutate; org from session; action=resource.verb_past; free-text metadata = sensitivity flag
-- [Date-only string TZ shift + no NaN guard](pattern-date-only-string-tz-shift.md) — new Date("yyyy-MM-dd") UTC-midnight vs setHours local; from/to asymmetric; NaN breaks gte/lte
-- [Export route duplicates action filter](pattern-export-route-duplicates-action-filter.md) — /api/*/export re-copies sibling where-building; drift risk; guards re-run per entry point
-- [isScoped super-admin divergence](pattern-isscoped-superadmin-divergence.md) — daily-briefing relies on requireAnyPermission returning input-array (not `["*"]`) for super-admin
-- [Unit-scope empty-set fail-open](pattern-scope-empty-set-fail-open.md) — `ids.length>0 ? inArray : undefined` drops scope filter on empty set → org leak; in-memory `.has()` fail-closed
-- [Hardcoded status colors recurring](pattern-status-colors.md) — components repeatedly use raw palette (text-red-600, amber) or inline hex instead of design tokens
+- [Audit-log Phase 2 conventions](convention-audit-log.md) — writeAuditLog void/outside-tx/after-mutate; org from session; action=resource.verb_past
+- [Date-only string TZ shift + no NaN guard](pattern-date-only-string-tz-shift.md) — new Date("yyyy-MM-dd") UTC vs setHours local; from/to asymmetric; NaN breaks gte/lte
+- [Export route duplicates action filter](pattern-export-route-duplicates-action-filter.md) — /api/*/export re-copies sibling where-building; drift risk
+- [isScoped super-admin divergence](pattern-isscoped-superadmin-divergence.md) — daily-briefing relies on requireAnyPermission returning input-array not `["*"]`
+- [Unit-scope empty-set fail-open](pattern-scope-empty-set-fail-open.md) — `ids.length>0 ? inArray : undefined` drops scope on empty set → org leak; `.has()` fail-closed
+- [Hardcoded status colors recurring](pattern-status-colors.md) — components use raw palette (text-red-600, amber) / inline hex instead of design tokens
 - [Tasks status/priority enum convention](convention-task-enums.md) — actual task status/priority values across tasks module
-- [Client FK ids must be org-revalidated](convention-org-isolation-fk.md) — coversUserId etc. trusted from client without org check; recurring multi-tenant gap in HR
-- [LEFT JOIN fan-out on isCurrent appointments](pattern-leftjoin-fanout.md) — getEmployees covering JOIN can duplicate rows; no unique constraint on isCurrent
-- [Approve actions skip balance re-check](pattern-approve-no-recheck.md) — request→approve flows guard balance only at request time; overbooking gap
+- [Client FK ids must be org-revalidated](convention-org-isolation-fk.md) — coversUserId etc trusted from client without org check; recurring HR gap
+- [LEFT JOIN fan-out on isCurrent appointments](pattern-leftjoin-fanout.md) — getEmployees covering JOIN duplicates rows; no unique constraint on isCurrent
+- [Approve actions skip balance re-check](pattern-approve-no-recheck.md) — request→approve guards balance only at request time; overbooking gap
 - [Super-admin org guard mismatch read vs write](pattern-superadmin-org-guard.md) — reads bypass org filter for super-admin but writes block via org-equality
-- [Calendar overlap counted org-wide not per-unit](pattern-calendar-overlap-scope.md) — leave overlap badge fires on any 2 users across all units; only meaningful per-unit
-- [Conflict-check core org-unit scoped, no org guard](convention-conflict-check-orgunit-scope.md) — checkConflictsCore trusts orgUnitId; callers must org-validate unit/profile first
-- [Annual leave: work_days FIXED, end_date VARIABLE](convention-leave-workdays-fixed.md) — day-count frozen at request; end_date recalc when holidays change; earlyTerminated skipped
+- [Calendar overlap counted org-wide not per-unit](pattern-calendar-overlap-scope.md) — leave overlap badge fires on any 2 users across all units
+- [Conflict-check core org-unit scoped, no org guard](convention-conflict-check-orgunit-scope.md) — checkConflictsCore trusts orgUnitId; callers must org-validate first
+- [Annual leave: work_days FIXED, end_date VARIABLE](convention-leave-workdays-fixed.md) — day-count frozen at request; end_date recalc on holiday change; earlyTerminated skipped
 - [Org-unit filter via LEFT JOIN column](pattern-orgunit-filter-via-leftjoin.md) — HR org-wide queries filter orgUnitId on left-joined orgUnits.id; drops unassigned + fan-out
-- [Children registrationNo authoritative](convention-child-registerno-rederive.md) — birthDate/gender re-derived server-side in upsertChild AND approveChangeRequest; approve skips revalidatePath
-- [Announcement targets org-validated; update never re-notifies](pattern-target-injection-no-validation.md) — create+update validate targetIds vs org; audience-widening edits skip notify
+- [Children registrationNo authoritative](convention-child-registerno-rederive.md) — birthDate/gender re-derived in upsertChild AND approveChangeRequest; approve skips revalidatePath
+- [Announcement targets org-validated; update never re-notifies](pattern-target-injection-no-validation.md) — create+update validate targetIds; audience-widening edits skip notify
 - [Reaction type no runtime Zod/enum guard](pattern-reaction-no-zod-enum.md) — toggleReaction trusts client reactionType vs TS type only; arbitrary string hits DB
 - [RichText HTML sanitized via sanitizeHtml](pattern-richtext-html-xss.md) — src/lib/sanitize.ts (DOMPurify); sanitize on write (actions) AND render (RichTextContent)
-- [New schema without migration](pattern-missing-drizzle-migration.md) — schema/*.ts added but migration missing OR PARTIAL (e.g. meetings 0012); whole feed module has NO migration
-- [Daily-briefing version tracking](pattern-version-tracking-shouldshow.md) — shouldShow via ack.version<current; acks both versions at once, shows both sections by design
-- [getMyPermissions not unit-scoped](pattern-permission-not-unit-scoped.md) — flat key list ignoring user_roles.org_unit_id; unit scope computed via userOrgUnits.isManager manually
-- [Position→user snapshot skips isActive](pattern-position-snapshot-no-active.md) — resolution joins userOrgUnits→orgUnits, never users; inactive employees still assigned
-- [Position→user snapshot ignores isPrimary](pattern-position-snapshot-no-primary.md) — pulls all units a user holds position in, not just primary; dedup masks fan-out
+- [New schema without migration](pattern-missing-drizzle-migration.md) — schema/*.ts added but migration missing OR PARTIAL; whole feed module has NO migration
+- [Daily-briefing version tracking](pattern-version-tracking-shouldshow.md) — shouldShow via ack.version<current; acks both versions at once by design
+- [getMyPermissions not unit-scoped](pattern-permission-not-unit-scoped.md) — flat key list ignoring user_roles.org_unit_id; unit scope via userOrgUnits.isManager manually
+- [Position→user snapshot skips isActive](pattern-position-snapshot-no-active.md) — resolution joins userOrgUnits→orgUnits never users; inactive employees still assigned
+- [Position→user snapshot ignores isPrimary](pattern-position-snapshot-no-primary.md) — pulls all units user holds position in, not just primary; dedup masks fan-out
 - [Nav item missing permission key](pattern-nav-item-missing-permission.md) — new sidebar items sometimes omit permission so link shows for everyone
 - [Orphan status in state machine](pattern-orphan-status-in-state-machine.md) — enum declares a status (meeting "approved") no transition sets; guards may miss it
-- [Aggregate over incomplete set](pattern-aggregate-over-incomplete-set.md) — avg score divides over ALL rows treating un-evaluated null as 0; understates (calcAssignmentScore)
-- [unit→user query skips own org filter](pattern-unituser-query-no-org-filter.md) — userOrgUnits resolution filters orgUnitId+isPrimary only, relies on upstream org-validate; DiD gap
+- [Aggregate over incomplete set](pattern-aggregate-over-incomplete-set.md) — avg score divides over ALL rows treating un-evaluated null as 0; understates
+- [unit→user query skips own org filter](pattern-unituser-query-no-org-filter.md) — userOrgUnits resolution filters orgUnitId+isPrimary only, relies on upstream; DiD gap
 - [Leave balance not atomic across actions](pattern-leave-balance-not-atomic-vs-grant.md) — request/approve/grant count different sets; no row-lock, overbook under concurrency
 - [Leave has no self-overlap guard](pattern-leave-no-overlap-guard.md) — enforces yearly total only; same employee can hold overlapping ranges; conflict-check UI-only
-- [Holiday recalc unbounded fan-out](pattern-leave-recalc-unbounded.md) — recalcLeaveEndDate Promise.all of 1 UPDATE per active leave on every holiday CRUD, no batch/tx
+- [Holiday recalc unbounded fan-out](pattern-leave-recalc-unbounded.md) — recalcLeaveEndDate Promise.all 1 UPDATE per active leave on every holiday CRUD, no batch/tx
 - [HR file-upload actions skip org-validate](pattern-fileupload-no-org-validate.md) — RESOLVED by Group A: DB profile org-check + fail-closed file-key guard
 - [createEmployee not transactional](pattern-createemployee-no-transaction.md) — users+accounts+profile as 3 separate inserts; orphan rows on partial fail; uniqueness TOCTOU
-- [listForHr trusts client organizationId](pattern-listfor-hr-client-orgid.md) — RESOLVED by Group A: effectiveOrgId = sessionOrg ?? clientOrg, session wins for non-super-admin
+- [listForHr trusts client organizationId](pattern-listfor-hr-client-orgid.md) — RESOLVED by Group A: effectiveOrgId = sessionOrg ?? clientOrg, session wins
 - [HR org-scope guard pattern (Group A baseline)](convention-hr-org-scope-helpers.md) — getReadScope/getWriteScope/isAuthorized/resolveProfile + fail-closed file-key checks; secure
-- [Leave advisory-lock concurrency guard](convention-leave-advisory-lock.md) — pg_advisory_xact_lock(hashtext(profileId)) in request/grant tx; approve NOT covered; recalc UTC-slices
-- [Meeting recipient resolution N+1](pattern-meeting-recipient-resolution-n-plus-1.md) — RESOLVED: addAssignment+addTargets batch via two inArray queries (position/user split)
-- [Meetings hard-delete diverges from soft-delete](pattern-meeting-hard-delete-not-transactional.md) — deleteMeeting/Assignment cascade hard-delete (loses eval history); single-stmt so atomic
-- [Meetings permission model (assign removed)](convention-meeting-manage-vs-assign.md) — meeting:assign deleted; manage+staffing now meeting:manage; fulfillment ownership-only; delegation unit-scoped
-- [Task self-assign guard (two-layer)](convention-task-self-assign-guard.md) — getAssignableUsers ne(self) both branches + createTasks includes(self) check before DB; server authoritative
-- [Profile-status active filter](convention-profile-status-active-filter.md) — assignment queries use or(isNull(profile.id), eq(profileStatus,"active")); excludes on_leave+archive; bare eq is a bug
-- [Leave guard on_leave only](pattern-leave-guard-on-leave-only.md) — layout redirects on_leave→/my-profile; ignores archive; layout-only, actions not gated; MANAGEMENT_PERMS bypass
+- [Leave advisory-lock concurrency guard](convention-leave-advisory-lock.md) — pg_advisory_xact_lock(hashtext(profileId)) in request/grant tx; approve NOT covered
+- [Meeting recipient resolution N+1](pattern-meeting-recipient-resolution-n-plus-1.md) — RESOLVED: addAssignment+addTargets batch via two inArray queries
+- [Meetings hard-delete diverges from soft-delete](pattern-meeting-hard-delete-not-transactional.md) — deleteMeeting/Assignment cascade hard-delete (loses eval history); single-stmt atomic
+- [Meetings permission model (assign removed)](convention-meeting-manage-vs-assign.md) — meeting:assign deleted; manage+staffing now meeting:manage; delegation unit-scoped
+- [Task self-assign guard (two-layer)](convention-task-self-assign-guard.md) — getAssignableUsers ne(self) both branches + createTasks includes(self) check; server authoritative
+- [Profile-status active filter](convention-profile-status-active-filter.md) — assignment queries or(isNull(profile.id), eq(profileStatus,"active")); bare eq is a bug
+- [Leave guard on_leave only](pattern-leave-guard-on-leave-only.md) — layout redirects on_leave→/my-profile; ignores archive; actions not gated; MANAGEMENT_PERMS bypass
 - [Server action skips Zod validate step](pattern-server-action-no-zod-validate.md) — newer grid/UPSERT actions (monthly-schedule) take raw positional params, no .parse()
-- [SELECT-then-INSERT null-FK UNIQUE race](pattern-selectinsert-null-unique-race.md) — nullable col in UNIQUE: PG NULL distinct = no dup protection; non-null bare INSERT = unhandled 23505
-- [scheduleEntries.employeeId = profile.id](pattern-schedule-entry-employeeid-is-profileid.md) — schedule FK is profile id not users.id; report joins profile→users; org-isolate on employeeProfiles
+- [SELECT-then-INSERT null-FK UNIQUE race](pattern-selectinsert-null-unique-race.md) — nullable col in UNIQUE: PG NULL distinct = no dup protection; bare INSERT = unhandled 23505
+- [scheduleEntries.employeeId = profile.id](pattern-schedule-entry-employeeid-is-profileid.md) — schedule FK is profile id not users.id; org-isolate on employeeProfiles
 - [Recharts hsl(var()) only for bare triplets](pattern-recharts-hsl-var-broken.md) — chart axes inline hsl(var(--token)) break if token is wrapped color not raw HSL triplet
 - [Client export formula-injection](pattern-client-export-no-sanitize.md) — exceljs/CSV export writes user+shift names to cells with no `=+-@` guard; html2canvas safe
 - [Leave-overlap date string compare](pattern-leave-overlap-date-string-compare.md) — schedule↔leave overlap via lte/gte on PG date strings; correct only because zero-padded ISO
 - [Rotating-position filter ignores override](pattern-rotating-filter-ignores-override.md) — getRotatingPositions checks position-default isRotating, not employeeShiftSettings override
-- [Bulk optimistic fill pending set](pattern-bulk-optimistic-no-pending.md) — RESOLVED: auto-cycle adds/removes pending keys; spinner+disable correct. Row-level race still open
+- [Bulk optimistic fill pending set](pattern-bulk-optimistic-no-pending.md) — RESOLVED: auto-cycle adds/removes pending keys. Row-level race still open
 - [bulkSetEntries upsert overwrites occupied](pattern-bulk-upsert-overwrites-occupied.md) — auto-cycle relies on stale client filter; server onConflictDoUpdate overwrites; needs DoNothing
-- [Auto-cycle isFirst24h race](pattern-schedule-autocycle-race.md) — two quick 24h clicks on diff cells of same employee read stale matrix → both fire; per-cell lock insufficient
-- [AuthError code vs message](pattern-autherror-message-vs-code.md) — catch tests err.message.includes("FORBIDDEN") but it lives in .code; never matches (perf-eval)
+- [Auto-cycle isFirst24h race](pattern-schedule-autocycle-race.md) — two quick 24h clicks on diff cells of same employee read stale matrix; per-cell lock insufficient
+- [AuthError code vs message](pattern-autherror-message-vs-code.md) — catch tests err.message.includes("FORBIDDEN") but it lives in .code; never matches
 - [Perf-eval references org-scoped + mixed-id correct](pattern-perf-eval-references-org-scoped-good.md) — tasks/meeting by users.id, schedule by profile.id; do NOT flag mixed ids
 - [onConflict/returning chain order](convention-onconflict-returning-order.md) — canon is .onConflictDoNothing().returning(); perf-eval reversed (works, style-only)
-- [Unit-scoped permission pair convention](convention-unit-scoped-permission-pair.md) — broad+:unit key pair; super-admin gets BOTH; scope check MUST be broad-absent AND unit-present
-- [Unit-scope isPrimary INNER JOIN excludes no-primary](pattern-unit-scope-no-primary-excluded.md) — perf-eval :unit via userOrgUnits.isPrimary=true; no-primary employee invisible (fail-closed)
+- [Unit-scoped permission pair convention](convention-unit-scoped-permission-pair.md) — broad+:unit key pair; super-admin gets BOTH; check MUST be broad-absent AND unit-present
+- [Unit-scope isPrimary INNER JOIN excludes no-primary](pattern-unit-scope-no-primary-excluded.md) — :unit via userOrgUnits.isPrimary=true; no-primary employee invisible (fail-closed)
 - [getEvaluationById employee self-access](pattern-getmypermissions-employee-self-access.md) — Phase2 lets evaluated employee read own eval; org+scope still enforced
 - [finalizeEvaluation skips self_evaluated](pattern-finalize-skips-selfeval-state.md) — finalize sets completed from ANY status incl initiated; finalize-first locks out self-eval
 - [Dashboard scope mixed-filter style](pattern-dashboard-scope-mixed-filter.md) — getEvaluationDashboard: 2 sub-queries reuse baseWhere, 2 hand-rebuild and(); rebuilt can drop scope
-- [Self-vs-final gap non-comparable](pattern-selfeval-avg-non-comparable.md) — dashboard gap mixes avgSelf(all self-scored) vs avgFinal(completed only); my-evaluations gap per-row (correct)
-- [positions insertAfter findIndex fail-safe](pattern-insertafter-findindex-failsafe.md) — placeInGroup siblings org+unit scoped, compacts 0..n; bad insertAfter → append (UX only)
-- [Direct-conversation dedup race](pattern-direct-conversation-dup-race.md) — chat getOrCreateDirectConversation dedups 1:1 app-level, no DB constraint; concurrent → dup threads
+- [Self-vs-final gap non-comparable](pattern-selfeval-avg-non-comparable.md) — dashboard gap mixes avgSelf(all) vs avgFinal(completed); my-evaluations gap per-row correct
+- [positions insertAfter findIndex fail-safe](pattern-insertafter-findindex-failsafe.md) — placeInGroup siblings org+unit scoped, compacts 0..n; bad insertAfter → append
+- [Direct-conversation dedup race](pattern-direct-conversation-dup-race.md) — chat getOrCreateDirectConversation dedups 1:1 app-level, no DB constraint; concurrent → dup
 - [Chat per-user emitter broadcast (secure baseline)](convention-chat-per-user-emitter-broadcast.md) — SSE emits per userId from DB member list; membership+org guard per action
-- [leaveGroup admin-promotion nondeterministic + TOCTOU](pattern-leavegroup-admin-promotion-nondeterministic.md) — promotes others[0] no ORDER BY; read+branch outside tx; concurrent double-promote
+- [leaveGroup admin-promotion nondeterministic + TOCTOU](pattern-leavegroup-admin-promotion-nondeterministic.md) — promotes others[0] no ORDER BY; read+branch outside tx
 - [chat upload ext from client name](pattern-chat-upload-ext-from-clientname.md) — action validates MIME/magic but on-disk ext from raw file.name via LocalStorageProvider
 - [chat edit/delete/reaction skip conv.deletedAt](pattern-chat-edit-delete-skips-conversation-deletedat.md) — trio guard only message.deletedAt+org, not parent conv soft-delete. 🟡 no leak
-- [chat delete optimistic no revert](pattern-chat-delete-optimistic-no-revert.md) — handleDelete filters msg out, on fail only toasts (never re-inserts); saveEdit reverts correctly
-- [chat emoji no server allowlist](pattern-chat-emoji-no-server-allowlist.md) — toggleReaction guards len<=20 but col varchar(16); no allowlist. NOT XSS; 🟡 length+allowlist
+- [chat delete optimistic no revert](pattern-chat-delete-optimistic-no-revert.md) — handleDelete filters msg out, on fail only toasts; saveEdit reverts correctly
+- [chat emoji no server allowlist](pattern-chat-emoji-no-server-allowlist.md) — toggleReaction guards len<=20 but col varchar(16); no allowlist. 🟡 length+allowlist
 - [chat global SSE provider seed race](pattern-chat-global-provider-seed-race.md) — SSE in ChatProvider; provider fetch + ChatClient SSR seed race on setConversations
 - [ChatProvider missing on no-session shell](pattern-chat-provider-missing-nosession-shell.md) — no-session branch renders Header w/o ChatProvider; unconditional useChatContext() throws
-- [chat unread no visibilitychange clear](pattern-chat-unread-no-visibilitychange.md) — tab-hidden skip correct but no refocus handler; markAsRead only in selectConversation → stale
-- [chat actions no on_leave gate](pattern-chat-actions-no-onleave-gate.md) — chat.ts gates session+org+membership, never profileStatus; on_leave block layout-only, bypassable
+- [chat unread no visibilitychange clear](pattern-chat-unread-no-visibilitychange.md) — tab-hidden skip correct but no refocus handler; markAsRead only in selectConversation
+- [chat actions no on_leave gate](pattern-chat-actions-no-onleave-gate.md) — chat.ts gates session+org+membership, never profileStatus; on_leave block layout-only
 - [MiniChatWindow unminimize no mark-read + timer leak](pattern-minichat-unminimize-no-markread.md) — markAsRead keyed on convId only; unminimize never re-fires; typingTimers never cleared
-- [MiniChatWindow eviction state clean](pattern-minichat-window-eviction-state.md) — Phase2 openWindows MAX_WINDOWS=3 eviction + orphan-cleanup + newest=rightmost correct; do NOT flag
+- [MiniChatWindow eviction state clean](pattern-minichat-window-eviction-state.md) — Phase2 openWindows MAX_WINDOWS=3 eviction + orphan-cleanup correct; do NOT flag
 - [Chat emoji/reaction popover no outside-click](pattern-chat-emoji-picker-no-outside-click.md) — closes only via own button/Escape/mouseLeave, no doc outside-click; 🔵 polish
-- [directKey unique ignores soft-delete](pattern-directkey-unique-ignores-soft-delete.md) — conversations.directKey uniqueIndex no deletedAt; soft-deleting 1:1 blocks re-creating pair
+- [directKey unique ignores soft-delete](pattern-directkey-unique-ignores-soft-delete.md) — conversations.directKey uniqueIndex no deletedAt; soft-deleting 1:1 blocks re-create
 - [Presence multi-tab false offline](pattern-presence-multitab-false-offline.md) — SSE cancel() always emits offline even if same user still connected via other tab
-- [Chat infinite-scroll anchor timing](pattern-chat-infinite-scroll-anchor.md) — loadMore scroll-anchor set in different hops for MessageArea vs MiniChatWindow; SSE append vs prepend fight
+- [Chat infinite-scroll anchor timing](pattern-chat-infinite-scroll-anchor.md) — loadMore scroll-anchor set in different hops MessageArea vs MiniChatWindow; SSE append/prepend fight
 - [Chat loadMore no cancel-flag](pattern-chat-loadmore-no-cancel-flag.md) — ChatClient.loadMore no conv-switch guard → cross-conversation prepend contamination
 - [Chat cursor pagination secure + empty-batch](pattern-chat-loadmore-cursor-empty-batch.md) — getMessages org/membership/NaN-cursor validated; cursor advances only when len>0; empty-batch stuck
 - [Letter body rendered w/o sanitize](pattern-letter-body-render-no-sanitize.md) — RESOLVED render: letters use RichTextContent (sanitizeHtml). Write-side still raw (DiD gap)
-- [Image upload no magic-bytes](pattern-image-upload-no-magic-bytes.md) — letter-image/announcement uploads trust file.type only; chat-upload has magic-bytes; check SVG-in-allowlist
+- [Image upload no magic-bytes](pattern-image-upload-no-magic-bytes.md) — letter-image/announcement uploads trust file.type only; chat-upload has magic-bytes; SVG-in-allowlist
 - [getLetterById recipient check no org filter](pattern-recipient-check-missing-org-filter.md) — recipient-access + list subqueries omit organizationId; parent org-checked so no leak, 🟡
 - [Letters Phase 2 reply thread model (secure baseline)](convention-letter-reply-thread-model.md) — per-recipient 1:1 threads; sender-sees-all vs recipient-sees-own; reply body no Zod
 - [Letters fetch-all-then-slice pagination](pattern-letters-fetchall-slice-pagination.md) — full-set query + JS-slice, no SQL LIMIT; sentAt sort no id tiebreaker; unreadCount undercounts
-- [Letters load-more tab/filter interaction](pattern-letters-loadmore-tab-desync.md) — offset=items.length ok w/ fetch-all-slice; received dedup by id sound; client filter over paged list leaks
-- [Storage ext from client name](pattern-storage-ext-from-client-name.md) — LocalStorageProvider derives on-disk ext from raw file.name; action sanitizes DB name only; no allowlist → stored .svg/.html XSS
+- [Letters load-more tab/filter interaction](pattern-letters-loadmore-tab-desync.md) — offset=items.length ok w/ fetch-all-slice; received dedup by id sound; client filter over paged leaks
+- [Storage ext from client name](pattern-storage-ext-from-client-name.md) — LocalStorageProvider derives on-disk ext from raw file.name; no allowlist → stored .svg/.html XSS
 - [File-repo folder_shares inheritance (secure baseline)](pattern-folder-shares-inheritance-fail-closed.md) — visibility via ancestor folder_shares, fail-closed at root; unit=subtree BFS; org-filtered
-- [canViewFolder N+1 RESOLVED (in-memory)](pattern-canviewfolder-n-plus-1-tree-walk.md) — Phase 2 batch-loads folders+shares; zero DB queries, do NOT re-flag. setFolderShares targetId not org-validated (inert)
+- [canViewFolder N+1 RESOLVED (in-memory)](pattern-canviewfolder-n-plus-1-tree-walk.md) — Phase 2 batch-loads folders+shares; zero DB queries. setFolderShares targetId not org-validated (inert)
 - [File-repo owner-check vs canManage UI mismatch](pattern-file-repo-owner-vs-canmanage-mismatch.md) — mutate strict owner-only (no super-admin); UI shows rename/delete/share to canManage → FORBIDDEN
 - [File download public/ static bypass (CRITICAL)](pattern-file-download-public-static-bypass.md) — repo files under public/uploads/ served statically w/o auth; guarded route defeated by fileUrl
-- [Inline image org-level vs body per-party](pattern-inline-image-org-level-vs-body-perparty.md) — RichText inline imgs served by generic uploads route (org-only) while body is per-party; obscurity gap
+- [Inline image org-level vs body per-party](pattern-inline-image-org-level-vs-body-perparty.md) — RichText inline imgs served by org-only uploads route while body is per-party; obscurity gap
 - [Client fileUrl attachment injection](pattern-client-fileurl-attachment-injection.md) — create inserts client attachments[].fileUrl verbatim, stamps session org; no prefix check
-- [Report action hr:read secure baseline](pattern-report-action-hr-read-baseline.md) — getRequestReport org+perm airtight; FILTER counts; completionRate divisor null-safe; recharts inline-hex is chart convention
+- [Report action hr:read secure baseline](pattern-report-action-hr-read-baseline.md) — getRequestReport org+perm airtight; FILTER counts; completionRate divisor null-safe; recharts inline-hex ok
 - [Feed reaction allow-list exported but unused](pattern-reaction-allowlist-exported-unused.md) — schema exports FEED_REACTION_EMOJIS(8) but early toggleReaction only length<=16 (later RESOLVED)
 - [Feed orphan media on createPost fail](pattern-feed-orphan-media-no-cleanup.md) — PostComposer uploads before createPost; failure path never calls deleteFeedMedia; orphan storage
 - [Feed child-table queries no own org filter](pattern-feed-media-no-org-guard-on-read.md) — media/reaction/comment sub-queries filter postId only; rely on parent org-filter; DiD gap
 - [org_values CRUD + kudos org-scope (secure baseline)](convention-org-values-crud-scope.md) — update/reorder AND(id,orgId) fail-closed; kudos value+recipient org/self dual-guard; do NOT flag
 - [getFeed kudos sub-queries no org filter](pattern-getfeed-child-query-no-org-filter.md) — kudosRecipients+orgValues batch queries omit own orgId; id-set from org-filtered posts; 🟡 DiD
 - [Reaction allowlist shared ALLOWED_EMOJIS](pattern-feed-reaction-allowed-emojis-shared.md) — feed toggleReaction imports ALLOWED_EMOJIS.has() from chat; earlier length-only gap RESOLVED
-- [feed-auto TZ-mix duplicate](pattern-feed-auto-tz-mix-duplicate.md) — local getMonth/getDate detection vs UTC toISOString eventDate/cache key; double auto-posts on UTC+8 near midnight
-- [Feed Phase 3 poll secure baseline](convention-feed-poll-secure-baseline.md) — org-scoped, anon voters stripped server-side, multi-choice UNIQUE(poll,user,option), expiry+null-author-delete correct
-- [Quiz take-flow secure baseline](convention-quiz-take-secure-baseline.md) — isCorrect never sent in-attempt, server scoring/timer/random, ownership+targeting+maxAttempts; open: startAttempt no lock
+- [feed-auto TZ-mix duplicate](pattern-feed-auto-tz-mix-duplicate.md) — local getMonth/getDate detection vs UTC toISOString eventDate/cache key; double auto-posts near midnight
+- [Feed Phase 3 poll secure baseline](convention-feed-poll-secure-baseline.md) — org-scoped, anon voters stripped server-side, multi-choice UNIQUE(poll,user,option), expiry correct
+- [Quiz take-flow secure baseline](convention-quiz-take-secure-baseline.md) — isCorrect never sent in-attempt, server scoring/timer/random, ownership+targeting+maxAttempts; startAttempt no lock
 - [Quiz feasibility client-orgid hole](pattern-quiz-feasibility-client-orgid.md) — checkCompositionFeasibility trusts client orgId param + no requirePermission/Zod; client passes ""; 🔴
-- [Live-quiz shared helper no org filter](pattern-live-quiz-shared-helper-no-org-filter.md) — getLiveSessionState/getLiveLeaderboard call org-less helpers w/ only requireSession → cross-tenant leak; SSE route guarded but siblings not; isHost route param bug
+- [Live-quiz shared helper no org filter](pattern-live-quiz-shared-helper-no-org-filter.md) — getLiveSessionState/Leaderboard call org-less helpers w/ only requireSession → cross-tenant leak; isHost bug
 - [Quiz draft-edit baseline (secure)](convention-quiz-draft-edit-baseline.md) — updateQuiz/getQuizForEdit org+draft-only+tx solid; live-create publish-first fix; do NOT re-flag isolation
-- [Target snapshot not reconstructable on edit](pattern-target-snapshot-not-reconstructable-on-edit.md) — quiz_targets stores resolved userIds only; unit/position selection lost on draft edit; validation blocks empty wipe
-- [Quiz live list latest-session model](convention-quiz-live-list-latest-session.md) — one card per quiz, latest session by desc(createdAt); join finished-branch guard secure; child count DiD + result-button UX gaps
+- [Target snapshot not reconstructable on edit](pattern-target-snapshot-not-reconstructable-on-edit.md) — quiz_targets stores resolved userIds only; unit/position lost on draft edit; validation blocks empty wipe
+- [Quiz live list latest-session model](convention-quiz-live-list-latest-session.md) — one card per quiz, latest session by desc(createdAt); join finished-branch secure; child count DiD + result-button UX
+- [Quiz Phase 4 report baseline](pattern-quiz-report-baseline.md) — getQuizReport 3-level scope + org-filtered secure; std/live separate; relies on quizAttempts=standard-only invariant (no mode guard, DiD)

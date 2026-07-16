@@ -29,7 +29,8 @@
       "Bash(npm run *)",
       "Bash(git stash *)",
       "Bash(echo \"EXIT CODE: $?\")",
-      "PowerShell(npx tsc --noEmit 2>&1)"
+      "PowerShell(npx tsc --noEmit 2>&1)",
+      "Bash(npx eslint *)"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

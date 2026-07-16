@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { BarChart3 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getMyQuizzes } from "@/server/actions/quiz-take";
 import { getMyLiveSessions } from "@/server/actions/quiz-live";
@@ -16,7 +18,19 @@ export default async function MyQuizPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Миний тест" description="Танд оногдсон тест, шалгалтууд" />
+      <PageHeader
+        title="Миний тест"
+        description="Танд оногдсон тест, шалгалтууд"
+        actions={
+          <Link
+            href="/quiz/report"
+            className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted/40 transition-colors"
+          >
+            <BarChart3 className="h-4 w-4" />
+            Тайлан
+          </Link>
+        }
+      />
       {liveSessions.length > 0 && <MyLiveSessionList sessions={liveSessions} />}
       <MyQuizList quizzes={quizzes} />
     </div>

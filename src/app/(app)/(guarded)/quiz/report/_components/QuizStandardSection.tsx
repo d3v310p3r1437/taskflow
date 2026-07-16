@@ -1,0 +1,115 @@
+import { EmptyState } from "@/components/shared";
+import type {
+  QuizStandardQuizRow,
+  QuizStandardEmployeeRow,
+} from "@/server/actions/quiz-report";
+
+function pctClass(v: number | null): string {
+  if (v === null) return "text-muted-foreground";
+  return v >= 90
+    ? "text-green-600 dark:text-green-400"
+    : v >= 70
+    ? "text-amber-600 dark:text-amber-400"
+    : "text-red-600 dark:text-red-400";
+}
+
+interface Props {
+  byQuiz:     QuizStandardQuizRow[];
+  byEmployee: QuizStandardEmployeeRow[];
+  isSelf:     boolean;
+}
+
+export function QuizStandardSection({ byQuiz, byEmployee, isSelf }: Props) {
+  return (
+    <section className="space-y-4">
+      <div>
+        <h2 className="text-base font-semibold text-foreground">Энгийн тест</h2>
+        <p className="text-xs text-muted-foreground">
+          Онооны шкал: 0–100%. Уралдаанаас тусдаа.
+        </p>
+      </div>
+
+      {/* By quiz */}
+      <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-border">
+          <h3 className="text-sm font-semibold text-foreground">Тест тус бүрээр</h3>
+        </div>
+        {byQuiz.length === 0 ? (
+          <div className="p-6">
+            <EmptyState title="Өгөгдөл байхгүй" description="Сонгосон хугацаанд өгсөн энгийн тест алга." />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                  <th className="px-6 py-3 font-medium">Тест</th>
+                  <th className="px-4 py-3 font-medium text-right">Өгсөн хүн</th>
+                  <th className="px-4 py-3 font-medium text-right">Оролдлого</th>
+                  <th className="px-4 py-3 font-medium text-right">Тэнцсэн</th>
+                  <th className="px-6 py-3 font-medium text-right">Дундаж %</th>
+                </tr>
+              </thead>
+              <tbody>
+                {byQuiz.map((r) => (
+                  <tr key={r.quizId} className="border-b border-border/50 last:border-0">
+                    <td className="px-6 py-3 text-foreground">{r.title}</td>
+                    <td className="px-4 py-3 text-right text-foreground">{r.takerCount}</td>
+                    <td className="px-4 py-3 text-right text-muted-foreground">{r.attemptCount}</td>
+                    <td className="px-4 py-3 text-right text-foreground">{r.passedCount}</td>
+                    <td className={`px-6 py-3 text-right font-semibold ${pctClass(r.avgScorePct)}`}>
+                      {r.avgScorePct === null ? "—" : `${r.avgScorePct.toFixed(1)}%`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* By employee — org/unit scope only */}
+      {!isSelf && (
+        <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-border">
+            <h3 className="text-sm font-semibold text-foreground">Ажилтнаар</h3>
+          </div>
+          {byEmployee.length === 0 ? (
+            <div className="p-6">
+              <EmptyState title="Өгөгдөл байхгүй" description="Сонгосон хугацаанд тест өгсөн ажилтан алга." />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                    <th className="px-6 py-3 font-medium">Ажилтан</th>
+                    <th className="px-4 py-3 font-medium text-right">Тест</th>
+                    <th className="px-4 py-3 font-medium text-right">Оролдлого</th>
+                    <th className="px-4 py-3 font-medium text-right">Тэнцсэн</th>
+                    <th className="px-6 py-3 font-medium text-right">Дундаж %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {byEmployee.map((r) => (
+                    <tr key={r.userId} className="border-b border-border/50 last:border-0">
+                      <td className="px-6 py-3 text-foreground">
+                        {r.lastName} {r.firstName}
+                      </td>
+                      <td className="px-4 py-3 text-right text-foreground">{r.quizCount}</td>
+                      <td className="px-4 py-3 text-right text-muted-foreground">{r.attemptCount}</td>
+                      <td className="px-4 py-3 text-right text-foreground">{r.passedCount}</td>
+                      <td className={`px-6 py-3 text-right font-semibold ${pctClass(r.avgScorePct)}`}>
+                        {r.avgScorePct === null ? "—" : `${r.avgScorePct.toFixed(1)}%`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -9,6 +9,7 @@ import { orgUnits, positions } from "@/db/schema/organizations";
 import { tasks } from "@/db/schema/tasks";
 import { meetingAssignmentTargets } from "@/db/schema/meetings";
 import { serviceRequests } from "@/db/schema/service-requests";
+import { quizAttempts, quizzes } from "@/db/schema/quiz";
 import { scheduleEntries, shiftTypes } from "@/db/schema/shift-types";
 import {
   requireSession,
@@ -86,6 +87,13 @@ export type EvaluationReferences = {
     inProgressCount: number;   // created_at IN period, still pending
     completionRate:  number | null; // cohort: completed_cohort / (received - rejected_cohort)
   };
+  quiz: {
+    // Standard tests only (mode="standard"). submitted_at IN period.
+    // Best % per quiz (2 attempts → MAX), then averaged across quizzes.
+    quizCount:    number;        // distinct standard quizzes taken in period
+    passedCount:  number;        // quizzes with any passing attempt
+    avgScorePct:  number | null; // avg of per-quiz best %
+  };
 };
 
 export type EvaluationDetail = EvaluationListItem & {
@@ -137,7 +145,7 @@ async function getEvaluationReferences(
   periodEnd: string,
   orgId: string,
 ): Promise<EvaluationReferences> {
-  const [taskRef, meetingRef, scheduleRef, srRef] = await Promise.all([
+  const [taskRef, meetingRef, scheduleRef, srRef, quizRows] = await Promise.all([
     db
       .select({
         closedCount: sql<number>`COUNT(*)::int`,
@@ -206,7 +214,32 @@ async function getEvaluationReferences(
         ),
       )
       .then((r) => r[0]),
+
+    // Standard quiz results — best % per quiz, submitted_at in period. Live excluded.
+    db
+      .select({
+        bestPct: sql<number>`MAX(${quizAttempts.percentage})::int`,
+        passed:  sql<boolean>`bool_or(${quizAttempts.passed})`,
+      })
+      .from(quizAttempts)
+      .innerJoin(quizzes, eq(quizAttempts.quizId, quizzes.id))
+      .where(
+        and(
+          eq(quizAttempts.organizationId, orgId),
+          eq(quizAttempts.userId, userId),
+          eq(quizzes.mode, "standard"),
+          inArray(quizAttempts.status, ["submitted", "expired"]),
+          sql`${quizAttempts.submittedAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date`,
+        ),
+      )
+      .groupBy(quizAttempts.quizId),
   ]);
+
+  const quizCount   = quizRows.length;
+  const passedCount = quizRows.filter((r) => r.passed).length;
+  const avgScorePct = quizCount > 0
+    ? Math.round((quizRows.reduce((s, r) => s + r.bestPct, 0) / quizCount) * 10) / 10
+    : null;
 
   const srCompleted = srRef?.completedByTs   ?? 0;
   const srRejected  = srRef?.rejectedByTs    ?? 0;
@@ -236,6 +269,11 @@ async function getEvaluationReferences(
       rejectedCount:   srRejected,
       inProgressCount: srActive,
       completionRate,
+    },
+    quiz: {
+      quizCount,
+      passedCount,
+      avgScorePct,
     },
   };
 }

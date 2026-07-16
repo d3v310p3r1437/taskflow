@@ -1,4 +1,4 @@
-import { CheckSquare, Presentation, Clock, ClipboardList } from "lucide-react";
+import { CheckSquare, Presentation, Clock, ClipboardList, GraduationCap } from "lucide-react";
 import type { EvaluationReferences } from "@/server/actions/performance-evaluations";
 
 function Star({ filled }: { filled: boolean }) {
@@ -22,7 +22,7 @@ interface Props {
 }
 
 export function EvaluationReferenceCards({ refs }: Props) {
-  const { tasks, meetingTargets, schedule, serviceRequests } = refs;
+  const { tasks, meetingTargets, schedule, serviceRequests, quiz } = refs;
 
   return (
     <section className="space-y-3">
@@ -33,7 +33,7 @@ export function EvaluationReferenceCards({ refs }: Props) {
         Эдгээр тоо нь зөвхөн лавлагаа бөгөөд эцсийн үнэлгээний оноонд автоматаар нөлөөлөхгүй.
       </p>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
         {/* 1. Даалгавар */}
         <div className="rounded-xl border border-border bg-card p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -192,6 +192,53 @@ export function EvaluationReferenceCards({ refs }: Props) {
                   </span>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 5. Тест (зөвхөн энгийн — уралдаан хамаарахгүй) */}
+        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <GraduationCap className="h-4 w-4 text-sky-500" />
+            Тест
+          </div>
+          <p className="text-[10px] text-muted-foreground leading-tight">
+            Зөвхөн энгийн тест. Оролдлогоос дээд %-ийг тооцов.
+          </p>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">Өгсөн тест</span>
+              <span className="text-sm font-semibold text-foreground">
+                {quiz.quizCount} ш
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">Тэнцсэн</span>
+              <span className="text-sm font-semibold text-foreground">
+                {quiz.passedCount} ш
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">Дундаж</span>
+              {quiz.quizCount === 0 || quiz.avgScorePct === null ? (
+                <span className="text-xs text-muted-foreground">—</span>
+              ) : (
+                <div className="flex flex-col items-end">
+                  {/* Шкал: 0–100% — тодорхой label */}
+                  <span
+                    className={`text-sm font-bold ${
+                      quiz.avgScorePct >= 90
+                        ? "text-green-600 dark:text-green-400"
+                        : quiz.avgScorePct >= 70
+                        ? "text-amber-600 dark:text-amber-400"
+                        : "text-red-600 dark:text-red-400"
+                    }`}
+                  >
+                    {quiz.avgScorePct.toFixed(1)}%
+                  </span>
+                  <span className="text-xs text-muted-foreground">дундаж {quiz.avgScorePct.toFixed(1)}%</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
