@@ -28,7 +28,8 @@
       "Bash(npx next *)",
       "Bash(npm run *)",
       "Bash(git stash *)",
-      "Bash(echo \"EXIT CODE: $?\")"
+      "Bash(echo \"EXIT CODE: $?\")",
+      "PowerShell(npx tsc --noEmit 2>&1)"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

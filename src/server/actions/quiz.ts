@@ -5,7 +5,7 @@ import { eq, and, desc, asc, sql, inArray, count } from "drizzle-orm";
 import { db } from "@/db";
 import {
   quizzes, quizComposition, quizTargets, quizAttempts,
-  quizCategories, quizQuestions, liveSessions,
+  quizCategories, quizQuestions, liveSessions, liveParticipants,
   QUIZ_AUDIENCE_TYPE,
   type QuizAudienceType,
 } from "@/db/schema/quiz";
@@ -36,9 +36,12 @@ export type QuizListItem = {
   mode: string;
   status: string;
   createdAt: Date;
-  attemptCount: number;
-  participantCount: number;
-  activeSessionId: string | null;
+  attemptCount: number;         // standard: quiz_attempts count
+  participantCount: number;     // standard: distinct users in quiz_attempts
+  activeSessionId: string | null;   // live: currently joinable session (lobby/active/question_result)
+  // live-only display fields (from the latest session, incl. finished)
+  liveSessionStatus: string | null;
+  liveParticipantCount: number;
 };
 
 export type QuizDetail = QuizListItem & {
@@ -50,6 +53,21 @@ export type QuizDetail = QuizListItem & {
     questionCount: number;
   }[];
   targetCount: number;
+  // live-only settings
+  liveStartType: string;
+  liveScheduledAt: Date | null;
+  // Mode-specific statistics (exactly one is non-null)
+  standardStats: {
+    completedCount: number;   // submitted + expired attempts
+    avgPercentage: number;    // avg % across completed attempts
+    passRate: number;         // % of completed attempts that passed
+  } | null;
+  liveStats: {
+    sessionCount: number;       // sessions ever created
+    participantCount: number;   // distinct users across all sessions
+    avgScore: number;           // avg total_score across participants
+    maxScore: number;           // highest total_score
+  } | null;
 };
 
 export type CompositionFeasibility = {
@@ -581,7 +599,7 @@ export async function getQuizzes(): Promise<ActionResult<QuizListItem[]>> {
     if (rows.length === 0) return { ok: true, data: [] };
 
     const quizIds = rows.map((r) => r.id);
-    const [stats, activeSessions] = await Promise.all([
+    const [stats, allSessions] = await Promise.all([
       db
         .select({
           quizId:           quizAttempts.quizId,
@@ -592,26 +610,52 @@ export async function getQuizzes(): Promise<ActionResult<QuizListItem[]>> {
         .where(and(inArray(quizAttempts.quizId, quizIds), eq(quizAttempts.organizationId, orgId)))
         .groupBy(quizAttempts.quizId),
       db
-        .select({ id: liveSessions.id, quizId: liveSessions.quizId })
+        .select({ id: liveSessions.id, quizId: liveSessions.quizId, status: liveSessions.status })
         .from(liveSessions)
         .where(and(
           inArray(liveSessions.quizId, quizIds),
-          inArray(liveSessions.status, ["lobby", "active", "question_result"]),
-        )),
+          eq(liveSessions.organizationId, orgId),
+        ))
+        .orderBy(desc(liveSessions.createdAt)),
     ]);
 
-    const statMap    = new Map(stats.map((s) => [s.quizId, s]));
-    const sessionMap = new Map(activeSessions.map((s) => [s.quizId, s.id]));
+    // Latest session per quiz (any status) + currently-active session per quiz
+    const latestSessionMap = new Map<string, { id: string; status: string }>();
+    const activeSessionMap = new Map<string, string>();
+    for (const s of allSessions) {
+      if (!latestSessionMap.has(s.quizId)) latestSessionMap.set(s.quizId, { id: s.id, status: s.status });
+      if (!activeSessionMap.has(s.quizId) && ["lobby", "active", "question_result"].includes(s.status)) {
+        activeSessionMap.set(s.quizId, s.id);
+      }
+    }
+
+    // Participant counts for the latest sessions
+    const latestSessionIds = [...latestSessionMap.values()].map((s) => s.id);
+    const liveParticipantCounts = latestSessionIds.length
+      ? await db
+          .select({ sessionId: liveParticipants.sessionId, cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+          .from(liveParticipants)
+          .where(and(inArray(liveParticipants.sessionId, latestSessionIds), eq(liveParticipants.organizationId, orgId)))
+          .groupBy(liveParticipants.sessionId)
+      : [];
+    const liveParticipantMap = new Map(liveParticipantCounts.map((r) => [r.sessionId, r.cnt]));
+
+    const statMap = new Map(stats.map((s) => [s.quizId, s]));
 
     return {
       ok: true,
-      data: rows.map((r) => ({
-        ...r,
-        audienceType:     r.audienceType as QuizAudienceType,
-        attemptCount:     statMap.get(r.id)?.attemptCount ?? 0,
-        participantCount: statMap.get(r.id)?.participantCount ?? 0,
-        activeSessionId:  sessionMap.get(r.id) ?? null,
-      })),
+      data: rows.map((r) => {
+        const latest = latestSessionMap.get(r.id);
+        return {
+          ...r,
+          audienceType:         r.audienceType as QuizAudienceType,
+          attemptCount:         statMap.get(r.id)?.attemptCount ?? 0,
+          participantCount:     statMap.get(r.id)?.participantCount ?? 0,
+          activeSessionId:      activeSessionMap.get(r.id) ?? null,
+          liveSessionStatus:    latest?.status ?? null,
+          liveParticipantCount: latest ? (liveParticipantMap.get(latest.id) ?? 0) : 0,
+        };
+      }),
     };
   } catch {
     return { ok: false, error: "Тестүүд татахад алдаа гарлаа." };
@@ -632,7 +676,7 @@ export async function getQuizDetail(id: string): Promise<ActionResult<QuizDetail
       .limit(1);
     if (!quiz) return { ok: false, error: "Тест олдсонгүй." };
 
-    const [compRows, [targetRow], [statRow], [activeSession]] = await Promise.all([
+    const [compRows, [targetRow], [statRow], quizSessions] = await Promise.all([
       db
         .select({
           id:           quizComposition.id,
@@ -653,18 +697,58 @@ export async function getQuizDetail(id: string): Promise<ActionResult<QuizDetail
         .select({
           attemptCount:     sql<number>`cast(count(*) as integer)`.as("attempt_count"),
           participantCount: sql<number>`cast(count(distinct ${quizAttempts.userId}) as integer)`.as("participant_count"),
+          completedCount:   sql<number>`cast(count(*) filter (where ${quizAttempts.status} in ('submitted','expired')) as integer)`.as("completed_count"),
+          passedCount:      sql<number>`cast(count(*) filter (where ${quizAttempts.passed}) as integer)`.as("passed_count"),
+          avgPercentage:    sql<number>`cast(coalesce(round(avg(${quizAttempts.percentage}) filter (where ${quizAttempts.status} in ('submitted','expired'))), 0) as integer)`.as("avg_percentage"),
         })
         .from(quizAttempts)
         .where(and(eq(quizAttempts.quizId, id), eq(quizAttempts.organizationId, orgId))),
       db
-        .select({ id: liveSessions.id })
+        .select({ id: liveSessions.id, status: liveSessions.status })
         .from(liveSessions)
-        .where(and(
-          eq(liveSessions.quizId, id),
-          inArray(liveSessions.status, ["lobby", "active", "question_result"]),
-        ))
-        .limit(1),
+        .where(and(eq(liveSessions.quizId, id), eq(liveSessions.organizationId, orgId)))
+        .orderBy(desc(liveSessions.createdAt)),
     ]);
+
+    const isLive         = quiz.mode === "live";
+    const latestSession = quizSessions[0] ?? null;
+    const activeSession  = quizSessions.find((s) => ["lobby", "active", "question_result"].includes(s.status)) ?? null;
+    const [livePCount] = latestSession
+      ? await db
+          .select({ cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+          .from(liveParticipants)
+          .where(and(eq(liveParticipants.sessionId, latestSession.id), eq(liveParticipants.organizationId, orgId)))
+      : [];
+
+    // Standard statistics (quiz_attempts) — only for standard quizzes
+    const completedCount = statRow?.completedCount ?? 0;
+    const standardStats = isLive ? null : {
+      completedCount,
+      avgPercentage: statRow?.avgPercentage ?? 0,
+      passRate: completedCount > 0 ? Math.round(((statRow?.passedCount ?? 0) / completedCount) * 100) : 0,
+    };
+
+    // Live statistics (live_participants across all sessions) — only for live quizzes
+    let liveStats: QuizDetail["liveStats"] = null;
+    if (isLive) {
+      const liveSessionIds = quizSessions.map((s) => s.id);
+      const [agg] = liveSessionIds.length
+        ? await db
+            .select({
+              participantCount: sql<number>`cast(count(distinct ${liveParticipants.userId}) as integer)`.as("participant_count"),
+              avgScore:         sql<number>`cast(coalesce(round(avg(${liveParticipants.totalScore})), 0) as integer)`.as("avg_score"),
+              maxScore:         sql<number>`cast(coalesce(max(${liveParticipants.totalScore}), 0) as integer)`.as("max_score"),
+            })
+            .from(liveParticipants)
+            .where(and(inArray(liveParticipants.sessionId, liveSessionIds), eq(liveParticipants.organizationId, orgId)))
+        : [];
+      liveStats = {
+        sessionCount:     quizSessions.length,
+        participantCount: agg?.participantCount ?? 0,
+        avgScore:         agg?.avgScore ?? 0,
+        maxScore:         agg?.maxScore ?? 0,
+      };
+    }
 
     return {
       ok: true,
@@ -683,11 +767,17 @@ export async function getQuizDetail(id: string): Promise<ActionResult<QuizDetail
         mode:               quiz.mode,
         status:             quiz.status,
         createdAt:          quiz.createdAt,
-        attemptCount:       statRow?.attemptCount ?? 0,
-        participantCount:   statRow?.participantCount ?? 0,
-        activeSessionId:    activeSession?.id ?? null,
-        targetCount:        targetRow?.cnt ?? 0,
-        compositions:       compRows,
+        attemptCount:         statRow?.attemptCount ?? 0,
+        participantCount:     statRow?.participantCount ?? 0,
+        activeSessionId:      activeSession?.id ?? null,
+        liveSessionStatus:    latestSession?.status ?? null,
+        liveParticipantCount: livePCount?.cnt ?? 0,
+        targetCount:          targetRow?.cnt ?? 0,
+        liveStartType:        quiz.liveStartType,
+        liveScheduledAt:      quiz.liveScheduledAt,
+        standardStats,
+        liveStats,
+        compositions:         compRows,
       },
     };
   } catch {

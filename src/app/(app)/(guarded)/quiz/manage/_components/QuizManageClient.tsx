@@ -12,7 +12,6 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { publishQuiz, closeQuiz, deleteQuizDraft } from "@/server/actions/quiz";
 import {
   QUIZ_STATUS_LABELS, QUIZ_AUDIENCE_LABELS,
-  LIVE_SESSION_STATUS_LABELS,
   type QuizStatus, type QuizAudienceType,
 } from "@/db/schema/quiz";
 import { formatDate } from "@/lib/utils/format";
@@ -23,6 +22,31 @@ const STATUS_VARIANT: Record<QuizStatus, "neutral" | "success" | "info"> = {
   published: "success",
   closed:    "info",
 };
+
+// Live-quiz badge is driven by the SESSION lifecycle, not quiz.status.
+const LIVE_SESSION_BADGE: Record<string, { label: string; variant: "neutral" | "info" | "warning" }> = {
+  lobby:           { label: "Хүлээж байна",  variant: "warning" },
+  active:          { label: "Явагдаж байна", variant: "info" },
+  question_result: { label: "Явагдаж байна", variant: "info" },
+  finished:        { label: "Дууссан",       variant: "neutral" },
+};
+
+// A published live quiz shows its session state; draft/closed keep the quiz status.
+function StatusCell({ q }: { q: QuizListItem }) {
+  if (q.mode === "live" && q.status === "published") {
+    const b = q.liveSessionStatus
+      ? LIVE_SESSION_BADGE[q.liveSessionStatus] ?? { label: "Үүсээгүй", variant: "neutral" as const }
+      : { label: "Үүсээгүй", variant: "neutral" as const };
+    return <StatusBadge variant={b.variant} label={b.label} dot />;
+  }
+  return (
+    <StatusBadge
+      variant={STATUS_VARIANT[q.status as QuizStatus]}
+      label={QUIZ_STATUS_LABELS[q.status as QuizStatus]}
+      dot
+    />
+  );
+}
 
 interface Props {
   quizzes: QuizListItem[];
@@ -122,24 +146,29 @@ export function QuizManageClient({ quizzes }: Props) {
                 </td>
                 <td className="px-4 py-3 text-center hidden lg:table-cell">
                   <span className="text-xs text-muted-foreground">
-                    {formatDate(q.availableFrom)} –<br />{formatDate(q.availableTo)}
+                    {q.mode === "live"
+                      ? "—"
+                      : <>{formatDate(q.availableFrom)} –<br />{formatDate(q.availableTo)}</>}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-center">
-                  <div className="flex flex-col items-center gap-0.5">
-                    <span className="flex items-center gap-1 text-xs text-foreground font-medium">
+                  {q.mode === "live" ? (
+                    <span className="flex items-center justify-center gap-1 text-xs text-foreground font-medium">
                       <Users className="h-3 w-3 text-muted-foreground" />
-                      {q.participantCount} ажилтан
+                      {q.liveParticipantCount} оролцогч
                     </span>
-                    <span className="text-xs text-muted-foreground">{q.attemptCount} оролдлого</span>
-                  </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-0.5">
+                      <span className="flex items-center gap-1 text-xs text-foreground font-medium">
+                        <Users className="h-3 w-3 text-muted-foreground" />
+                        {q.participantCount} ажилтан
+                      </span>
+                      <span className="text-xs text-muted-foreground">{q.attemptCount} оролдлого</span>
+                    </div>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-center">
-                  <StatusBadge
-                    variant={STATUS_VARIANT[q.status as QuizStatus]}
-                    label={QUIZ_STATUS_LABELS[q.status as QuizStatus]}
-                    dot
-                  />
+                  <StatusCell q={q} />
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">

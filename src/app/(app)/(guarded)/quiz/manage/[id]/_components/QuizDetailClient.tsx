@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Pencil, Globe, Lock, Trash2, Zap, Radio, Users, TrendingUp, CalendarDays, Clock,
+  Trophy, Gauge, CheckCircle2, Layers, CalendarClock,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -49,6 +50,17 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
     <div className="flex items-center justify-between gap-4 py-1.5">
       <span className="text-sm text-muted-foreground">{label}</span>
       <span className="text-sm font-medium text-foreground text-right">{value}</span>
+    </div>
+  );
+}
+
+function StatCard({ icon: Icon, label, value }: { icon: typeof Users; label: string; value: React.ReactNode }) {
+  return (
+    <div className="rounded-lg border border-border bg-muted/20 p-4">
+      <div className="flex items-center gap-2 text-muted-foreground text-xs mb-1">
+        <Icon className="h-3.5 w-3.5" /> {label}
+      </div>
+      <p className="text-2xl font-bold text-foreground">{value}</p>
     </div>
   );
 }
@@ -197,26 +209,41 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
               <InfoRow label="Гэрчилгээ" value={quiz.certificateEnabled ? "Олгоно" : "Олгохгүй"} />
             </>
           )}
+          {isLive && (
+            <>
+              <InfoRow
+                label="Эхлэх төрөл"
+                value={quiz.liveStartType === "scheduled" ? "Товлосон цагт" : "Гараар"}
+              />
+              {quiz.liveStartType === "scheduled" && quiz.liveScheduledAt && (
+                <InfoRow
+                  label="Товлосон цаг"
+                  value={<span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5 text-muted-foreground" />{formatDateTime(quiz.liveScheduledAt)}</span>}
+                />
+              )}
+            </>
+          )}
           <InfoRow label="Үүсгэсэн" value={formatDateTime(quiz.createdAt)} />
         </section>
 
-        {/* Stats */}
+        {/* Stats — mode-specific */}
         <section className="rounded-xl border border-border bg-card p-6">
           <h2 className="text-sm font-semibold text-foreground mb-3">Статистик</h2>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="rounded-lg border border-border bg-muted/20 p-4">
-              <div className="flex items-center gap-2 text-muted-foreground text-xs mb-1">
-                <Users className="h-3.5 w-3.5" /> Оролцогч
-              </div>
-              <p className="text-2xl font-bold text-foreground">{quiz.participantCount}</p>
+          {isLive ? (
+            <div className="grid grid-cols-2 gap-4">
+              <StatCard icon={Layers} label="Сесс" value={quiz.liveStats?.sessionCount ?? 0} />
+              <StatCard icon={Users} label="Оролцсон" value={quiz.liveStats?.participantCount ?? 0} />
+              <StatCard icon={Gauge} label="Дундаж оноо" value={quiz.liveStats?.avgScore ?? 0} />
+              <StatCard icon={Trophy} label="Дээд оноо" value={quiz.liveStats?.maxScore ?? 0} />
             </div>
-            <div className="rounded-lg border border-border bg-muted/20 p-4">
-              <div className="flex items-center gap-2 text-muted-foreground text-xs mb-1">
-                <TrendingUp className="h-3.5 w-3.5" /> Оролдлого
-              </div>
-              <p className="text-2xl font-bold text-foreground">{quiz.attemptCount}</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              <StatCard icon={TrendingUp} label="Оролдлого" value={quiz.standardStats?.completedCount ?? 0} />
+              <StatCard icon={Users} label="Өгсөн ажилтан" value={quiz.participantCount} />
+              <StatCard icon={Gauge} label="Дундаж оноо" value={`${quiz.standardStats?.avgPercentage ?? 0}%`} />
+              <StatCard icon={CheckCircle2} label="Тэнцсэн хувь" value={`${quiz.standardStats?.passRate ?? 0}%`} />
             </div>
-          </div>
+          )}
         </section>
       </div>
 

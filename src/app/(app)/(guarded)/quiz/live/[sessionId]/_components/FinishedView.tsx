@@ -47,19 +47,34 @@ export function FinishedView({ quizTitle, leaderboard, userId }: Props) {
           {[top3[1], top3[0], top3[2]].map((entry, visualIdx) => {
             if (!entry) return <div key={visualIdx} className="flex-1" />;
             const actualIdx = visualIdx === 0 ? 1 : visualIdx === 1 ? 0 : 2;
+            const isMe = entry.userId === userId;
             return (
-              <div key={entry.userId} className="flex-1 flex flex-col items-center gap-2">
+              <div
+                key={entry.userId}
+                className={[
+                  "flex-1 flex flex-col items-center gap-2 rounded-xl px-1 py-2",
+                  isMe ? "bg-white/15 ring-2 ring-white/70" : "",
+                ].join(" ")}
+              >
                 <div className="text-2xl">{MEDALS[actualIdx]}</div>
-                <div className="h-8 w-8 rounded-full bg-white/20 flex items-center justify-center text-white text-xs font-bold">
+                <div className={[
+                  "h-8 w-8 rounded-full flex items-center justify-center text-white text-xs font-bold",
+                  isMe ? "bg-white/40 ring-2 ring-white" : "bg-white/20",
+                ].join(" ")}>
                   {entry.name.charAt(0).toUpperCase()}
                 </div>
-                <p className="text-white text-xs font-medium text-center leading-tight line-clamp-2">{entry.name}</p>
+                <p className={[
+                  "text-xs font-medium text-center leading-tight line-clamp-2",
+                  isMe ? "text-white font-bold" : "text-white",
+                ].join(" ")}>
+                  {entry.name}{isMe ? " (Та)" : ""}
+                </p>
                 <p className="text-white/70 text-xs tabular-nums">{entry.totalScore} оноо</p>
                 <div className={[
                   "w-full rounded-t-xl flex items-end justify-center",
                   PODIUM_HEIGHTS[actualIdx],
                   PODIUM_COLORS[actualIdx],
-                  "shadow-lg",
+                  isMe ? "shadow-lg ring-2 ring-white/80" : "shadow-lg",
                 ].join(" ")}>
                   <span className="text-white font-bold text-lg pb-2">{actualIdx + 1}</span>
                 </div>

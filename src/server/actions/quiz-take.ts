@@ -201,6 +201,7 @@ export async function getMyQuizzes(): Promise<ActionResult<MyQuizItem[]>> {
         inArray(quizzes.id, quizIds),
         eq(quizzes.organizationId, orgId),
         eq(quizzes.status, "published"),
+        eq(quizzes.mode, "standard"),   // live тест энд харагдахгүй — MyLiveSessionList руу
       ))
       .orderBy(desc(quizzes.availableFrom));
 

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, asc, inArray, sql } from "drizzle-orm";
+import { eq, and, asc, desc, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   quizzes, quizTargets, liveSessions, liveSessionQuestions,
@@ -18,14 +18,18 @@ import { getLeaderboard, getLiveSessionStatePayload, type LiveStatePayload } fro
 // ── Public types ───────────────────────────────────────────────
 
 export type MyLiveSessionItem = {
-  sessionId:        string;
   quizId:           string;
   quizTitle:        string;
   quizDescription:  string | null;
-  status:           "lobby" | "active" | "question_result";
-  joined:           boolean;
-  totalScore:       number;
-  createdAt:        Date;
+  // Latest session for this quiz (any status), or null if none created yet
+  sessionId:        string | null;
+  sessionStatus:    "lobby" | "active" | "question_result" | "finished" | null;
+  liveStartType:    "manual" | "scheduled";
+  liveScheduledAt:  Date | null;
+  questionCount:    number;   // from the latest session's question snapshot
+  participantCount: number;   // participants in the latest session
+  joined:           boolean;  // did I join the latest session
+  totalScore:       number;   // my score in the latest session
 };
 
 export type LiveQuizListItem = {
@@ -173,7 +177,27 @@ export async function joinLiveSession(
       .limit(1);
 
     if (!liveSession) return { ok: false, error: "Сесс олдсонгүй." };
-    if (liveSession.status === "finished") return { ok: false, error: "Уралдаан дууссан байна." };
+
+    // Already a participant? (idempotent join + read-only access to a finished session)
+    const [existing] = await db
+      .select({ id: liveParticipants.id })
+      .from(liveParticipants)
+      .where(and(
+        eq(liveParticipants.sessionId, sessionId),
+        eq(liveParticipants.userId, userId),
+      ))
+      .limit(1);
+
+    // Finished — no new joins; only prior participants (or the host) may view results
+    if (liveSession.status === "finished") {
+      if (existing) return { ok: true, data: { participantId: existing.id, alreadyJoined: true } };
+      if (liveSession.createdBy === userId) return { ok: true, data: { participantId: "", alreadyJoined: true } };
+      return { ok: false, error: "Уралдаан дууссан байна. Та энэ уралдаанд оролцоогүй." };
+    }
+
+    if (existing) {
+      return { ok: true, data: { participantId: existing.id, alreadyJoined: true } };
+    }
 
     // Host (session creator) bypasses targeting check
     if (liveSession.createdBy !== userId) {
@@ -187,20 +211,6 @@ export async function joinLiveSession(
         ))
         .limit(1);
       if (!target) return { ok: false, error: "Энэ уралдаан танд оногдоогүй байна." };
-    }
-
-    // Upsert participant (idempotent)
-    const [existing] = await db
-      .select({ id: liveParticipants.id })
-      .from(liveParticipants)
-      .where(and(
-        eq(liveParticipants.sessionId, sessionId),
-        eq(liveParticipants.userId, userId),
-      ))
-      .limit(1);
-
-    if (existing) {
-      return { ok: true, data: { participantId: existing.id, alreadyJoined: true } };
     }
 
     const [participant] = await db
@@ -460,8 +470,15 @@ export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionIte
     if (targeted.length === 0) return { ok: true, data: [] };
     const quizIds = targeted.map((r) => r.quizId);
 
+    // All published live quizzes assigned to me — shown even before a session exists
     const liveQuizRows = await db
-      .select({ id: quizzes.id, title: quizzes.title, description: quizzes.description })
+      .select({
+        id:              quizzes.id,
+        title:           quizzes.title,
+        description:     quizzes.description,
+        liveStartType:   quizzes.liveStartType,
+        liveScheduledAt: quizzes.liveScheduledAt,
+      })
       .from(quizzes)
       .where(and(
         inArray(quizzes.id, quizIds),
@@ -473,6 +490,7 @@ export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionIte
     if (liveQuizRows.length === 0) return { ok: true, data: [] };
     const liveQuizIds = liveQuizRows.map((q) => q.id);
 
+    // All sessions (any status), newest first → pick the latest per quiz
     const sessions = await db
       .select({
         id:        liveSessions.id,
@@ -483,37 +501,64 @@ export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionIte
       .from(liveSessions)
       .where(and(
         inArray(liveSessions.quizId, liveQuizIds),
-        inArray(liveSessions.status, ["lobby", "active", "question_result"]),
-      ));
+        eq(liveSessions.organizationId, orgId),
+      ))
+      .orderBy(desc(liveSessions.createdAt));
 
-    if (sessions.length === 0) return { ok: true, data: [] };
-    const sessionIds = sessions.map((s) => s.id);
+    const latestByQuiz = new Map<string, (typeof sessions)[number]>();
+    for (const s of sessions) {
+      if (!latestByQuiz.has(s.quizId)) latestByQuiz.set(s.quizId, s);
+    }
+    const latestSessionIds = [...latestByQuiz.values()].map((s) => s.id);
 
-    const participations = await db
-      .select({ sessionId: liveParticipants.sessionId, totalScore: liveParticipants.totalScore })
-      .from(liveParticipants)
-      .where(and(
-        inArray(liveParticipants.sessionId, sessionIds),
-        eq(liveParticipants.userId, userId),
-      ));
+    // Counts + my participation for the latest sessions
+    const [pCounts, myParts, qCounts] = await Promise.all([
+      latestSessionIds.length
+        ? db
+            .select({ sessionId: liveParticipants.sessionId, cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+            .from(liveParticipants)
+            .where(and(inArray(liveParticipants.sessionId, latestSessionIds), eq(liveParticipants.organizationId, orgId)))
+            .groupBy(liveParticipants.sessionId)
+        : Promise.resolve([] as { sessionId: string; cnt: number }[]),
+      latestSessionIds.length
+        ? db
+            .select({ sessionId: liveParticipants.sessionId, totalScore: liveParticipants.totalScore })
+            .from(liveParticipants)
+            .where(and(
+              inArray(liveParticipants.sessionId, latestSessionIds),
+              eq(liveParticipants.userId, userId),
+              eq(liveParticipants.organizationId, orgId),
+            ))
+        : Promise.resolve([] as { sessionId: string; totalScore: number }[]),
+      latestSessionIds.length
+        ? db
+            .select({ sessionId: liveSessionQuestions.sessionId, cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+            .from(liveSessionQuestions)
+            .where(and(inArray(liveSessionQuestions.sessionId, latestSessionIds), eq(liveSessionQuestions.organizationId, orgId)))
+            .groupBy(liveSessionQuestions.sessionId)
+        : Promise.resolve([] as { sessionId: string; cnt: number }[]),
+    ]);
 
-    const participationMap = new Map(participations.map((p) => [p.sessionId, p]));
-    const quizMap          = new Map(liveQuizRows.map((q) => [q.id, q]));
+    const pCountMap = new Map(pCounts.map((r) => [r.sessionId, r.cnt]));
+    const myPartMap = new Map(myParts.map((r) => [r.sessionId, r.totalScore]));
+    const qCountMap = new Map(qCounts.map((r) => [r.sessionId, r.cnt]));
 
     return {
       ok: true,
-      data: sessions.map((s) => {
-        const quiz    = quizMap.get(s.quizId);
-        const joined  = participationMap.get(s.id);
+      data: liveQuizRows.map((q) => {
+        const latest = latestByQuiz.get(q.id);
         return {
-          sessionId:       s.id,
-          quizId:          s.quizId,
-          quizTitle:       quiz?.title ?? "",
-          quizDescription: quiz?.description ?? null,
-          status:          s.status as "lobby" | "active" | "question_result",
-          joined:          !!joined,
-          totalScore:      joined?.totalScore ?? 0,
-          createdAt:       s.createdAt,
+          quizId:           q.id,
+          quizTitle:        q.title,
+          quizDescription:  q.description,
+          sessionId:        latest?.id ?? null,
+          sessionStatus:    (latest?.status as MyLiveSessionItem["sessionStatus"]) ?? null,
+          liveStartType:    q.liveStartType as "manual" | "scheduled",
+          liveScheduledAt:  q.liveScheduledAt,
+          questionCount:    latest ? (qCountMap.get(latest.id) ?? 0) : 0,
+          participantCount: latest ? (pCountMap.get(latest.id) ?? 0) : 0,
+          joined:           latest ? myPartMap.has(latest.id) : false,
+          totalScore:       latest ? (myPartMap.get(latest.id) ?? 0) : 0,
         };
       }),
     };

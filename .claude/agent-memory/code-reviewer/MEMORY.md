@@ -106,3 +106,4 @@
 - [Live-quiz shared helper no org filter](pattern-live-quiz-shared-helper-no-org-filter.md) — getLiveSessionState/getLiveLeaderboard call org-less helpers w/ only requireSession → cross-tenant leak; SSE route guarded but siblings not; isHost route param bug
 - [Quiz draft-edit baseline (secure)](convention-quiz-draft-edit-baseline.md) — updateQuiz/getQuizForEdit org+draft-only+tx solid; live-create publish-first fix; do NOT re-flag isolation
 - [Target snapshot not reconstructable on edit](pattern-target-snapshot-not-reconstructable-on-edit.md) — quiz_targets stores resolved userIds only; unit/position selection lost on draft edit; validation blocks empty wipe
+- [Quiz live list latest-session model](convention-quiz-live-list-latest-session.md) — one card per quiz, latest session by desc(createdAt); join finished-branch guard secure; child count DiD + result-button UX gaps
