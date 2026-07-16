@@ -51,7 +51,7 @@ export async function createLiveSession(
       return { ok: false, error: "Мэдээлэл буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
 
-    const { quizId, questions } = parsed.data;
+    const { quizId } = parsed.data;
 
     // Verify quiz belongs to org + is live + published
     const [quiz] = await db
@@ -75,14 +75,46 @@ export async function createLiveSession(
       .limit(1);
     if (existingSession) return { ok: false, error: "Энэ тестийн идэвхтэй сесс аль хэдийн байна." };
 
-    // Validate all question IDs belong to this org (defense-in-depth)
-    const questionIds = questions.map((q) => q.questionId);
-    const validQs = await db
-      .select({ id: quizQuestions.id })
-      .from(quizQuestions)
-      .where(and(inArray(quizQuestions.id, questionIds), eq(quizQuestions.organizationId, orgId)));
-    if (validQs.length !== new Set(questionIds).size) {
-      return { ok: false, error: "Зарим асуулт энэ байгууллагад хамаарахгүй байна." };
+    // Resolve questions to insert into live_session_questions
+    let resolvedQuestions: { questionId: string; sortOrder: number; durationSeconds: number }[];
+
+    if (parsed.data.selectionMode === "random") {
+      // Server-side random selection — client never sees which questions are picked
+      const { categoryIds, difficulties, count, durationSeconds } = parsed.data;
+      const conditions = [
+        eq(quizQuestions.organizationId, orgId),
+        eq(quizQuestions.isActive, true),
+        inArray(quizQuestions.difficulty, difficulties),
+        ...(categoryIds.length > 0 ? [inArray(quizQuestions.categoryId, categoryIds)] : []),
+      ] as const;
+
+      const picked = await db
+        .select({ id: quizQuestions.id })
+        .from(quizQuestions)
+        .where(and(...conditions))
+        .orderBy(sql`RANDOM()`)
+        .limit(count);
+
+      if (picked.length < count) {
+        return { ok: false, error: `Шалгуурт тохирох идэвхтэй асуулт хангалтгүй (${picked.length} байна, ${count} шаардлагатай).` };
+      }
+      resolvedQuestions = picked.map((q, i) => ({
+        questionId:      q.id,
+        sortOrder:       i,
+        durationSeconds,
+      }));
+    } else {
+      // Manual: validate all question IDs belong to this org (defense-in-depth)
+      const { questions } = parsed.data;
+      const questionIds   = questions.map((q) => q.questionId);
+      const validQs       = await db
+        .select({ id: quizQuestions.id })
+        .from(quizQuestions)
+        .where(and(inArray(quizQuestions.id, questionIds), eq(quizQuestions.organizationId, orgId)));
+      if (validQs.length !== new Set(questionIds).size) {
+        return { ok: false, error: "Зарим асуулт энэ байгууллагад хамаарахгүй байна." };
+      }
+      resolvedQuestions = questions;
     }
 
     const sessionId = await db.transaction(async (tx) => {
@@ -97,11 +129,11 @@ export async function createLiveSession(
         .returning({ id: liveSessions.id });
 
       await tx.insert(liveSessionQuestions).values(
-        questions.map((q, i) => ({
+        resolvedQuestions.map((q) => ({
           sessionId:       newSession.id,
           organizationId:  orgId,
           questionId:      q.questionId,
-          sortOrder:       i,
+          sortOrder:       q.sortOrder,
           durationSeconds: q.durationSeconds,
         })),
       );
@@ -134,6 +166,7 @@ export async function joinLiveSession(
         status:               liveSessions.status,
         currentQuestionIndex: liveSessions.currentQuestionIndex,
         organizationId:       liveSessions.organizationId,
+        createdBy:            liveSessions.createdBy,
       })
       .from(liveSessions)
       .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
@@ -142,17 +175,19 @@ export async function joinLiveSession(
     if (!liveSession) return { ok: false, error: "Сесс олдсонгүй." };
     if (liveSession.status === "finished") return { ok: false, error: "Уралдаан дууссан байна." };
 
-    // Check targeting
-    const [target] = await db
-      .select({ id: quizTargets.id })
-      .from(quizTargets)
-      .where(and(
-        eq(quizTargets.quizId, liveSession.quizId),
-        eq(quizTargets.userId, userId),
-        eq(quizTargets.organizationId, orgId),
-      ))
-      .limit(1);
-    if (!target) return { ok: false, error: "Энэ уралдаан танд оногдоогүй байна." };
+    // Host (session creator) bypasses targeting check
+    if (liveSession.createdBy !== userId) {
+      const [target] = await db
+        .select({ id: quizTargets.id })
+        .from(quizTargets)
+        .where(and(
+          eq(quizTargets.quizId, liveSession.quizId),
+          eq(quizTargets.userId, userId),
+          eq(quizTargets.organizationId, orgId),
+        ))
+        .limit(1);
+      if (!target) return { ok: false, error: "Энэ уралдаан танд оногдоогүй байна." };
+    }
 
     // Upsert participant (idempotent)
     const [existing] = await db

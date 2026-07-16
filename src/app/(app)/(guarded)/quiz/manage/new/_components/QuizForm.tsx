@@ -57,6 +57,13 @@ export function QuizForm({ categories, units, positions, users }: Props) {
       if (durationMinutes < 5) errs.durationMinutes = "Үргэлжлэх хугацаа хамгийн багадаа 5 минут байна.";
       if (compositions.length === 0) errs.compositions = "Хамгийн багадаа 1 найрлага оруулна уу.";
     }
+    if (isLive && liveStartType === "scheduled") {
+      if (!liveScheduledAt) {
+        errs.liveScheduledAt = "Эхлэх цаг бөглөнө үү.";
+      } else if (new Date(liveScheduledAt) <= new Date()) {
+        errs.liveScheduledAt = "Эхлэх цаг ирээдүйн цаг байх ёстой.";
+      }
+    }
     if (audienceType !== "all" && targetIds.length === 0) errs.targetIds = "Зорилтот хүрээ сонгоно уу.";
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -197,8 +204,10 @@ export function QuizForm({ categories, units, positions, users }: Props) {
                 type="datetime-local"
                 value={liveScheduledAt}
                 onChange={(e) => setLiveScheduledAt(e.target.value)}
+                min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)}
                 className="rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
+              {errors.liveScheduledAt && <p className="text-xs text-destructive">{errors.liveScheduledAt}</p>}
             </div>
           )}
           <p className="text-xs text-muted-foreground">
