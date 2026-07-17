@@ -3,7 +3,7 @@
 import { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Search, Plus, X, ChevronUp, ChevronDown, Shuffle, Zap, BookOpen } from "lucide-react";
+import { Search, Plus, X, ChevronUp, ChevronDown, Shuffle, Zap, BookOpen, GraduationCap } from "lucide-react";
 import { CompositionBuilder } from "./CompositionBuilder";
 import { QuizAudienceSelector } from "./QuizAudienceSelector";
 import { createQuiz, publishQuiz, updateQuiz } from "@/server/actions/quiz";
@@ -64,9 +64,14 @@ export function QuizForm({ categories, units, positions, users, questions, initi
   const [certificateEnabled, setCertificateEnabled] = useState(initial?.certificateEnabled ?? false);
   const [compositions,       setCompositions]       = useState<QuizCompositionRowInput[]>(initial?.compositions ?? []);
 
-  const [mode,            setMode]            = useState<"standard" | "live">(initial?.mode ?? "standard");
+  const [mode,            setMode]            = useState<"standard" | "live" | "practice">(initial?.mode ?? "standard");
   const [liveStartType,   setLiveStartType]   = useState<"manual" | "scheduled">(initial?.liveStartType ?? "manual");
   const [liveScheduledAt, setLiveScheduledAt] = useState(initial?.liveScheduledAt ?? "");
+
+  // Практис: хугацааны интервал сонголтоор (default нь үргэлж нээлттэй)
+  const [practiceLimited, setPracticeLimited] = useState<boolean>(
+    initial?.mode === "practice" && !!initial.availableFrom,
+  );
 
   // ── Question selection state (live mode) ──────────────────────
   const [selectionMode,   setSelectionMode]   = useState<"manual" | "random">("manual");
@@ -80,7 +85,9 @@ export function QuizForm({ categories, units, positions, users, questions, initi
   const [errors,      setErrors]      = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
 
-  const isLive = mode === "live";
+  const isLive     = mode === "live";
+  const isPractice = mode === "practice";
+  const isStandard = mode === "standard";
 
   // ── Question selection memos ───────────────────────────────────
   const allCategories = useMemo(() => {
@@ -153,14 +160,26 @@ export function QuizForm({ categories, units, positions, users, questions, initi
     const errs: Record<string, string> = {};
     if (!title.trim()) errs.title = "Гарчиг бөглөнө үү.";
 
-    if (!isLive) {
+    if (isStandard) {
       if (!availableFrom) errs.availableFrom = "Эхлэх хугацаа бөглөнө үү.";
       if (!availableTo)   errs.availableTo   = "Дуусах хугацаа бөглөнө үү.";
       if (availableFrom && availableTo && new Date(availableTo) <= new Date(availableFrom)) {
         errs.availableTo = "Дуусах хугацаа эхлэх хугацаанаас хойш байх ёстой.";
       }
       if (durationMinutes < 5) errs.durationMinutes = "Үргэлжлэх хугацаа хамгийн багадаа 5 минут байна.";
-      if (compositions.length === 0) errs.compositions = "Хамгийн багадаа 1 найрлага оруулна уу.";
+    }
+
+    if (isPractice && practiceLimited) {
+      if (!availableFrom) errs.availableFrom = "Эхлэх хугацаа бөглөнө үү.";
+      if (!availableTo)   errs.availableTo   = "Дуусах хугацаа бөглөнө үү.";
+      if (availableFrom && availableTo && new Date(availableTo) <= new Date(availableFrom)) {
+        errs.availableTo = "Дуусах хугацаа эхлэх хугацаанаас хойш байх ёстой.";
+      }
+    }
+
+    // Найрлага стандарт ба дадлагад заавал (уралдаанд асуулт сесс дээр)
+    if (!isLive && compositions.length === 0) {
+      errs.compositions = "Хамгийн багадаа 1 найрлага оруулна уу.";
     }
 
     if (isLive) {
@@ -194,18 +213,23 @@ export function QuizForm({ categories, units, positions, users, questions, initi
     if (!validate()) return;
     setServerError("");
 
+    // Үргэлж нээлттэй sentinel (live + хязгааргүй практис)
+    const nowIso  = new Date().toISOString();
+    const to2099  = new Date("2099-12-31").toISOString();
+    const openWindow = isLive || (isPractice && !practiceLimited);
+
     const payload = {
       title:              title.trim(),
       description:        description.trim() || undefined,
       audienceType,
       targetIds,
-      availableFrom:      isLive ? new Date().toISOString() : availableFrom,
-      availableTo:        isLive ? new Date("2099-12-31").toISOString() : availableTo,
-      durationMinutes:    isLive ? 5 : durationMinutes,
+      availableFrom:      openWindow ? nowIso : availableFrom,
+      availableTo:        openWindow ? to2099 : availableTo,
+      durationMinutes:    isLive ? 5 : isPractice ? 0 : durationMinutes,
       passThreshold,
       maxAttempts,
       resultVisibility,
-      certificateEnabled: isLive ? false : certificateEnabled,
+      certificateEnabled: isStandard ? certificateEnabled : false,
       mode,
       liveStartType,
       liveScheduledAt:    isLive && liveStartType === "scheduled" ? liveScheduledAt : undefined,
@@ -326,6 +350,20 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             Уралдааны горим
             <span className="text-xs font-normal opacity-70">Синхрон · хурдны оноо · leaderboard</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setMode("practice")}
+            className={[
+              "flex-1 flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition-all text-sm font-medium",
+              mode === "practice"
+                ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+                : "border-border bg-transparent text-muted-foreground hover:border-border/80",
+            ].join(" ")}
+          >
+            <GraduationCap className="h-5 w-5" />
+            Дадлагын горим
+            <span className="text-xs font-normal opacity-70">Сурах · хязгааргүй · шууд хариу</span>
+          </button>
         </div>
       </section>
 
@@ -392,8 +430,53 @@ export function QuizForm({ categories, units, positions, users, questions, initi
         </section>
       )}
 
+      {/* 2-practice. Хугацаа — дадлагын горим (сонголтоор) */}
+      {isPractice && (
+        <section className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20 p-6 space-y-4">
+          <h2 className="text-sm font-semibold text-foreground">Хугацаа</h2>
+          <label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={practiceLimited}
+              onChange={(e) => setPracticeLimited(e.target.checked)}
+              className="accent-emerald-600 h-4 w-4"
+            />
+            <div>
+              <p className="text-sm font-medium text-foreground">Хугацаа хязгаарлах</p>
+              <p className="text-xs text-muted-foreground">
+                Идэвхгүй бол дадлага үргэлж нээлттэй (хязгааргүй).
+              </p>
+            </div>
+          </label>
+          {practiceLimited && (
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-foreground">Эхлэх огноо <span className="text-destructive">*</span></label>
+                <input
+                  type="datetime-local"
+                  value={availableFrom}
+                  onChange={(e) => setAvailableFrom(e.target.value)}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+                {errors.availableFrom && <p className="text-xs text-destructive">{errors.availableFrom}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-foreground">Дуусах огноо <span className="text-destructive">*</span></label>
+                <input
+                  type="datetime-local"
+                  value={availableTo}
+                  onChange={(e) => setAvailableTo(e.target.value)}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+                {errors.availableTo && <p className="text-xs text-destructive">{errors.availableTo}</p>}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* 2. Хугацаа — зөвхөн стандарт горим */}
-      {!isLive && (
+      {isStandard && (
         <section className="rounded-xl border border-border bg-card p-6 space-y-5">
           <h2 className="text-sm font-semibold text-foreground">Хугацааны тохиргоо</h2>
 
@@ -437,7 +520,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
       )}
 
       {/* 3. Тохиргоо — зөвхөн стандарт горим */}
-      {!isLive && (
+      {isStandard && (
         <section className="rounded-xl border border-border bg-card p-6 space-y-5">
           <h2 className="text-sm font-semibold text-foreground">Тестийн тохиргоо</h2>
 

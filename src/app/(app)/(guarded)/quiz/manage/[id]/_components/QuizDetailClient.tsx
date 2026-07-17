@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Pencil, Globe, Lock, Trash2, Zap, Radio, Users, TrendingUp, CalendarDays, Clock,
-  Trophy, Gauge, CheckCircle2, Layers, CalendarClock,
+  Trophy, Gauge, CheckCircle2, Layers, CalendarClock, GraduationCap, Infinity as InfinityIcon,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -72,7 +72,10 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
   const [confirmClose, setConfirmClose]     = useState(false);
   const [confirmDelete, setConfirmDelete]   = useState(false);
 
-  const isLive = quiz.mode === "live";
+  const isLive     = quiz.mode === "live";
+  const isPractice = quiz.mode === "practice";
+  const isStandard = quiz.mode === "standard";
+  const practiceUnlimited = isPractice && new Date(quiz.availableTo).getFullYear() >= 2099;
 
   function handlePublish() {
     start(async () => {
@@ -176,11 +179,17 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
           label={QUIZ_STATUS_LABELS[quiz.status as QuizStatus]}
           dot
         />
-        {isLive ? (
+        {isLive && (
           <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400">
             <Zap className="h-3 w-3" /> Уралдааны горим
           </span>
-        ) : (
+        )}
+        {isPractice && (
+          <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+            <GraduationCap className="h-3 w-3" /> Дадлагын горим
+          </span>
+        )}
+        {isStandard && (
           <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-muted text-muted-foreground">
             Энгийн тест
           </span>
@@ -193,7 +202,7 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
           <h2 className="text-sm font-semibold text-foreground mb-3">Тохиргоо</h2>
           <InfoRow label="Хамрагдах хүрээ" value={QUIZ_AUDIENCE_LABELS[quiz.audienceType as QuizAudienceType]} />
           <InfoRow label="Хамрагдах ажилтан" value={`${quiz.targetCount} ажилтан`} />
-          {!isLive && (
+          {isStandard && (
             <>
               <InfoRow
                 label="Хугацаа"
@@ -207,6 +216,18 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
               <InfoRow label="Оролдлогын тоо" value={quiz.maxAttempts} />
               <InfoRow label="Үр дүн" value={QUIZ_RESULT_VISIBILITY_LABELS[quiz.resultVisibility as QuizResultVisibility]} />
               <InfoRow label="Гэрчилгээ" value={quiz.certificateEnabled ? "Олгоно" : "Олгохгүй"} />
+            </>
+          )}
+          {isPractice && (
+            <>
+              <InfoRow
+                label="Хугацаа"
+                value={practiceUnlimited
+                  ? <span className="inline-flex items-center gap-1"><InfinityIcon className="h-3.5 w-3.5 text-muted-foreground" />Хязгааргүй</span>
+                  : <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5 text-muted-foreground" />{formatDate(quiz.availableFrom)} – {formatDate(quiz.availableTo)}</span>}
+              />
+              <InfoRow label="Оролдлого" value="Хязгааргүй" />
+              <InfoRow label="Дүн үнэлгээнд" value="Орохгүй (зөвхөн сурах)" />
             </>
           )}
           {isLive && (
@@ -229,14 +250,22 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
         {/* Stats — mode-specific */}
         <section className="rounded-xl border border-border bg-card p-6">
           <h2 className="text-sm font-semibold text-foreground mb-3">Статистик</h2>
-          {isLive ? (
+          {isLive && (
             <div className="grid grid-cols-2 gap-4">
               <StatCard icon={Layers} label="Сесс" value={quiz.liveStats?.sessionCount ?? 0} />
               <StatCard icon={Users} label="Оролцсон" value={quiz.liveStats?.participantCount ?? 0} />
               <StatCard icon={Gauge} label="Дундаж оноо" value={quiz.liveStats?.avgScore ?? 0} />
               <StatCard icon={Trophy} label="Дээд оноо" value={quiz.liveStats?.maxScore ?? 0} />
             </div>
-          ) : (
+          )}
+          {isPractice && (
+            <div className="grid grid-cols-2 gap-4">
+              <StatCard icon={TrendingUp} label="Дадлага өгсөн" value={quiz.standardStats?.completedCount ?? 0} />
+              <StatCard icon={Users} label="Оролцсон ажилтан" value={quiz.participantCount} />
+              <StatCard icon={Gauge} label="Дундаж оноо" value={`${quiz.standardStats?.avgPercentage ?? 0}%`} />
+            </div>
+          )}
+          {isStandard && (
             <div className="grid grid-cols-2 gap-4">
               <StatCard icon={TrendingUp} label="Оролдлого" value={quiz.standardStats?.completedCount ?? 0} />
               <StatCard icon={Users} label="Өгсөн ажилтан" value={quiz.participantCount} />

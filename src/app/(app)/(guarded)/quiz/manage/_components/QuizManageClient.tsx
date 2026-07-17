@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Globe, Lock, Trash2, Eye, CalendarDays, Users, TrendingUp, Zap, Radio,
+  Globe, Lock, Trash2, Eye, CalendarDays, Users, TrendingUp, Zap, Radio, GraduationCap,
 } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -125,6 +125,12 @@ export function QuizManageClient({ quizzes }: Props) {
                         Уралдаан
                       </span>
                     )}
+                    {q.mode === "practice" && (
+                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+                        <GraduationCap className="h-2.5 w-2.5" />
+                        Дадлага
+                      </span>
+                    )}
                     {q.activeSessionId && (
                       <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
                         <Radio className="h-2.5 w-2.5" />
@@ -136,7 +142,9 @@ export function QuizManageClient({ quizzes }: Props) {
                   <p className="text-xs text-muted-foreground mt-0.5">
                     {q.mode === "live"
                       ? "Уралдааны горим"
-                      : `${q.durationMinutes} мин · ${q.passThreshold}% босго · ${q.maxAttempts} оролдлого`}
+                      : q.mode === "practice"
+                        ? "Дадлагын горим · хязгааргүй"
+                        : `${q.durationMinutes} мин · ${q.passThreshold}% босго · ${q.maxAttempts} оролдлого`}
                   </p>
                 </td>
                 <td className="px-4 py-3 text-center hidden md:table-cell">
@@ -146,7 +154,7 @@ export function QuizManageClient({ quizzes }: Props) {
                 </td>
                 <td className="px-4 py-3 text-center hidden lg:table-cell">
                   <span className="text-xs text-muted-foreground">
-                    {q.mode === "live"
+                    {q.mode === "live" || q.mode === "practice"
                       ? "—"
                       : <>{formatDate(q.availableFrom)} –<br />{formatDate(q.availableTo)}</>}
                   </span>

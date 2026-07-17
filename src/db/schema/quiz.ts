@@ -91,6 +91,13 @@ export const QUIZ_STATUS_LABELS: Record<QuizStatus, string> = {
   closed:    "Хаагдсан",
 };
 
+// mode нь QUIZ_MODE (validators)-той нийцнэ: "standard" | "live" | "practice"
+export const QUIZ_MODE_LABELS: Record<string, string> = {
+  standard: "Энгийн тест",
+  live:     "Уралдаан",
+  practice: "Дадлага",
+};
+
 export const QUIZ_AUDIENCE_TYPE = ["all", "units", "positions", "users"] as const;
 export type QuizAudienceType = (typeof QUIZ_AUDIENCE_TYPE)[number];
 export const QUIZ_AUDIENCE_LABELS: Record<QuizAudienceType, string> = {

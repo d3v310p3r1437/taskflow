@@ -296,7 +296,7 @@ export type QuizEditData = {
   maxAttempts: number;
   resultVisibility: "answers" | "score_only";
   certificateEnabled: boolean;
-  mode: "standard" | "live";
+  mode: "standard" | "live" | "practice";
   liveStartType: "manual" | "scheduled";
   liveScheduledAt: string;
   compositions: QuizCompositionRowInput[];
@@ -336,7 +336,11 @@ export async function getQuizForEdit(id: string): Promise<ActionResult<QuizEditD
         .where(eq(quizTargets.quizId, id)),
     ]);
 
-    const isLive = quiz.mode === "live";
+    const isLive     = quiz.mode === "live";
+    const isPractice = quiz.mode === "practice";
+    // Практис "үргэлж нээлттэй" бол availableTo нь 2099 sentinel — интервалгүй гэж үзнэ.
+    const practiceUnlimited = isPractice && quiz.availableTo.getFullYear() >= 2099;
+    const hideWindow = isLive || practiceUnlimited;
 
     return {
       ok: true,
@@ -347,14 +351,14 @@ export async function getQuizForEdit(id: string): Promise<ActionResult<QuizEditD
         audienceType:       quiz.audienceType as QuizAudienceType,
         // Only "users" audience is exactly reconstructable from the snapshot.
         targetIds:          quiz.audienceType === "users" ? targetRows.map((t) => t.userId) : [],
-        availableFrom:      isLive ? "" : toDatetimeLocal(quiz.availableFrom),
-        availableTo:        isLive ? "" : toDatetimeLocal(quiz.availableTo),
-        durationMinutes:    isLive ? 30 : quiz.durationMinutes,
+        availableFrom:      hideWindow ? "" : toDatetimeLocal(quiz.availableFrom),
+        availableTo:        hideWindow ? "" : toDatetimeLocal(quiz.availableTo),
+        durationMinutes:    isLive || isPractice ? 30 : quiz.durationMinutes,
         passThreshold:      quiz.passThreshold,
         maxAttempts:        quiz.maxAttempts,
         resultVisibility:   quiz.resultVisibility as "answers" | "score_only",
         certificateEnabled: quiz.certificateEnabled,
-        mode:               quiz.mode as "standard" | "live",
+        mode:               quiz.mode as "standard" | "live" | "practice",
         liveStartType:      quiz.liveStartType as "manual" | "scheduled",
         liveScheduledAt:    quiz.liveScheduledAt ? toDatetimeLocal(quiz.liveScheduledAt) : "",
         compositions:       compRows.map((c) => ({

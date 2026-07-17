@@ -6,7 +6,7 @@ import {
   QUIZ_RESULT_VISIBILITY,
 } from "@/db/schema/quiz";
 
-export const QUIZ_MODE = ["standard", "live"] as const;
+export const QUIZ_MODE = ["standard", "live", "practice"] as const;
 export const LIVE_START_TYPE = ["manual", "scheduled"] as const;
 
 // ── Category ───────────────────────────────────────────────────
@@ -67,7 +67,7 @@ export const quizFormSchema = z.object({
   targetIds:          z.array(z.string().uuid(m.uuid)).default([]),
   availableFrom:      z.string().min(1, m.required),
   availableTo:        z.string().min(1, m.required),
-  durationMinutes:    z.coerce.number().int(m.integer).min(5, m.minNumber(5)).max(480, m.maxNumber(480)),
+  durationMinutes:    z.coerce.number().int(m.integer).min(0, m.minNumber(0)).max(480, m.maxNumber(480)),
   passThreshold:      z.coerce.number().int(m.integer).min(1, m.minNumber(1)).max(100, m.maxNumber(100)).default(80),
   maxAttempts:        z.coerce.number().int(m.integer).min(1, m.minNumber(1)).max(5, m.maxNumber(5)).default(2),
   resultVisibility:   z.enum(QUIZ_RESULT_VISIBILITY, { message: m.enum }),
@@ -77,6 +77,10 @@ export const quizFormSchema = z.object({
   liveScheduledAt:    z.string().optional().or(z.literal("")),
   compositions:       z.array(quizCompositionRowSchema).default([]),
 }).refine(
+  // Standard: тоолуур заавал (≥5 мин). Практис тоолуургүй (0), live огт хамаагүй.
+  (d) => d.mode !== "standard" || d.durationMinutes >= 5,
+  { message: m.minNumber(5), path: ["durationMinutes"] },
+).refine(
   (d) => d.mode === "live" || new Date(d.availableTo) > new Date(d.availableFrom),
   { message: "Дуусах хугацаа эхлэх хугацаанаас хойш байх ёстой.", path: ["availableTo"] },
 ).refine(
