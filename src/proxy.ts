@@ -23,7 +23,13 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
-  return NextResponse.next();
+  // Expose the current pathname to Server Components / layouts (Next.js does not
+  // provide it natively). Read via headers().get("x-pathname"). Edge-safe — no
+  // auth/DB access here, only a header pass-through. Used by the compliance gate
+  // in (guarded)/layout.tsx to allow /quiz paths while blocking everything else.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-pathname", pathname);
+  return NextResponse.next({ request: { headers: requestHeaders } });
 }
 
 export const config = {

@@ -56,6 +56,8 @@ export type QuizDetail = QuizListItem & {
   // live-only settings
   liveStartType: string;
   liveScheduledAt: Date | null;
+  // compliance-only setting
+  complianceDueAt: Date | null;
   // Mode-specific statistics (exactly one is non-null)
   standardStats: {
     completedCount: number;   // submitted + expired attempts
@@ -214,7 +216,11 @@ export async function createQuiz(input: QuizFormInput): Promise<ActionResult<{ i
     const userIds = await resolveTargetUserIds(orgId, d.audienceType, d.targetIds);
 
     const quizId = await db.transaction(async (tx) => {
-      const isLive = d.mode === "live";
+      const isLive       = d.mode === "live";
+      const isCompliance = d.mode === "compliance";
+      // Live болон compliance нь "үргэлж нээлттэй" sentinel цонх ашиглана — тэнцтэл
+      // (compliance) тест өгөх боломж due_at хэтэрсэн ч нээлттэй байх ёстой.
+      const openWindow = isLive || isCompliance;
 
       const [q] = await tx
         .insert(quizzes)
@@ -223,8 +229,8 @@ export async function createQuiz(input: QuizFormInput): Promise<ActionResult<{ i
           title:              d.title,
           description:        d.description || null,
           audienceType:       d.audienceType,
-          availableFrom:      isLive ? new Date() : new Date(d.availableFrom),
-          availableTo:        isLive ? new Date("2099-12-31") : new Date(d.availableTo),
+          availableFrom:      openWindow ? new Date() : new Date(d.availableFrom),
+          availableTo:        openWindow ? new Date("2099-12-31") : new Date(d.availableTo),
           durationMinutes:    isLive ? 0 : d.durationMinutes,
           passThreshold:      d.passThreshold,
           maxAttempts:        d.maxAttempts,
@@ -233,6 +239,7 @@ export async function createQuiz(input: QuizFormInput): Promise<ActionResult<{ i
           mode:               d.mode,
           liveStartType:      d.liveStartType,
           liveScheduledAt:    d.liveScheduledAt ? new Date(d.liveScheduledAt) : null,
+          complianceDueAt:    isCompliance && d.complianceDueAt ? new Date(d.complianceDueAt) : null,
           status:             "draft",
           createdBy:          session.user.id,
         })
@@ -296,9 +303,10 @@ export type QuizEditData = {
   maxAttempts: number;
   resultVisibility: "answers" | "score_only";
   certificateEnabled: boolean;
-  mode: "standard" | "live" | "practice";
+  mode: "standard" | "live" | "practice" | "compliance";
   liveStartType: "manual" | "scheduled";
   liveScheduledAt: string;
+  complianceDueAt: string;
   compositions: QuizCompositionRowInput[];
 };
 
@@ -336,11 +344,12 @@ export async function getQuizForEdit(id: string): Promise<ActionResult<QuizEditD
         .where(eq(quizTargets.quizId, id)),
     ]);
 
-    const isLive     = quiz.mode === "live";
-    const isPractice = quiz.mode === "practice";
+    const isLive       = quiz.mode === "live";
+    const isPractice   = quiz.mode === "practice";
+    const isCompliance = quiz.mode === "compliance";
     // Практис "үргэлж нээлттэй" бол availableTo нь 2099 sentinel — интервалгүй гэж үзнэ.
     const practiceUnlimited = isPractice && quiz.availableTo.getFullYear() >= 2099;
-    const hideWindow = isLive || practiceUnlimited;
+    const hideWindow = isLive || isCompliance || practiceUnlimited;
 
     return {
       ok: true,
@@ -358,9 +367,10 @@ export async function getQuizForEdit(id: string): Promise<ActionResult<QuizEditD
         maxAttempts:        quiz.maxAttempts,
         resultVisibility:   quiz.resultVisibility as "answers" | "score_only",
         certificateEnabled: quiz.certificateEnabled,
-        mode:               quiz.mode as "standard" | "live" | "practice",
+        mode:               quiz.mode as "standard" | "live" | "practice" | "compliance",
         liveStartType:      quiz.liveStartType as "manual" | "scheduled",
         liveScheduledAt:    quiz.liveScheduledAt ? toDatetimeLocal(quiz.liveScheduledAt) : "",
+        complianceDueAt:    quiz.complianceDueAt ? toDatetimeLocal(quiz.complianceDueAt) : "",
         compositions:       compRows.map((c) => ({
           categoryId:    c.categoryId,
           difficulty:    c.difficulty as QuizCompositionRowInput["difficulty"],
@@ -395,7 +405,9 @@ export async function updateQuiz(id: string, input: QuizFormInput): Promise<Acti
     const userIds = await resolveTargetUserIds(orgId, d.audienceType, d.targetIds);
 
     await db.transaction(async (tx) => {
-      const isLive = d.mode === "live";
+      const isLive       = d.mode === "live";
+      const isCompliance = d.mode === "compliance";
+      const openWindow   = isLive || isCompliance;
 
       await tx
         .update(quizzes)
@@ -403,8 +415,8 @@ export async function updateQuiz(id: string, input: QuizFormInput): Promise<Acti
           title:              d.title,
           description:        d.description || null,
           audienceType:       d.audienceType,
-          availableFrom:      isLive ? new Date() : new Date(d.availableFrom),
-          availableTo:        isLive ? new Date("2099-12-31") : new Date(d.availableTo),
+          availableFrom:      openWindow ? new Date() : new Date(d.availableFrom),
+          availableTo:        openWindow ? new Date("2099-12-31") : new Date(d.availableTo),
           durationMinutes:    isLive ? 0 : d.durationMinutes,
           passThreshold:      d.passThreshold,
           maxAttempts:        d.maxAttempts,
@@ -413,6 +425,7 @@ export async function updateQuiz(id: string, input: QuizFormInput): Promise<Acti
           mode:               d.mode,
           liveStartType:      d.liveStartType,
           liveScheduledAt:    d.liveScheduledAt ? new Date(d.liveScheduledAt) : null,
+          complianceDueAt:    isCompliance && d.complianceDueAt ? new Date(d.complianceDueAt) : null,
           updatedAt:          new Date(),
         })
         .where(and(eq(quizzes.id, id), eq(quizzes.organizationId, orgId)));
@@ -467,12 +480,44 @@ export async function publishQuiz(id: string): Promise<ActionResult> {
     const orgId   = await getSessionOrgId();
 
     const [quiz] = await db
-      .select({ id: quizzes.id, title: quizzes.title, status: quizzes.status })
+      .select({ id: quizzes.id, title: quizzes.title, status: quizzes.status, mode: quizzes.mode })
       .from(quizzes)
       .where(and(eq(quizzes.id, id), eq(quizzes.organizationId, orgId)))
       .limit(1);
     if (!quiz) return { ok: false, error: "Тест олдсонгүй." };
     if (quiz.status !== "draft") return { ok: false, error: "Зөвхөн ноорог тестийг нийтлэх боломжтой." };
+
+    // Compliance (заавал) тест нийтлэхээс өмнө — тэнцэх боломжгүй тест нь ажилтныг
+    // мөнхийн түгжинэ (startAttempt "noqs" буцаана). Найрлага байгаа ба уг найрлагад
+    // тохирох идэвхтэй асуулт байгаа эсэхийг заавал шалгана.
+    if (quiz.mode === "compliance") {
+      const comps = await db
+        .select({ categoryId: quizComposition.categoryId, difficulty: quizComposition.difficulty })
+        .from(quizComposition)
+        .where(eq(quizComposition.quizId, id));
+      if (comps.length === 0) {
+        return { ok: false, error: "Заавал тест нийтлэхийн өмнө асуултын найрлага тодорхойлно уу." };
+      }
+      const catIds = [...new Set(comps.map((c) => c.categoryId))];
+      const availRows = await db
+        .select({
+          categoryId: quizQuestions.categoryId,
+          difficulty: quizQuestions.difficulty,
+          cnt:        sql<number>`cast(count(*) as integer)`.as("cnt"),
+        })
+        .from(quizQuestions)
+        .where(and(
+          eq(quizQuestions.organizationId, orgId),
+          eq(quizQuestions.isActive, true),
+          inArray(quizQuestions.categoryId, catIds),
+        ))
+        .groupBy(quizQuestions.categoryId, quizQuestions.difficulty);
+      const availMap = new Map(availRows.map((r) => [`${r.categoryId}:${r.difficulty}`, Number(r.cnt)]));
+      const totalAvailable = comps.reduce((sum, c) => sum + (availMap.get(`${c.categoryId}:${c.difficulty}`) ?? 0), 0);
+      if (totalAvailable === 0) {
+        return { ok: false, error: "Заавал тестийн найрлагад тохирох идэвхтэй асуулт алга. Асуулт нэмээгүй тест нийтлэвэл ажилтан тэнцэх боломжгүй болно." };
+      }
+    }
 
     await db
       .update(quizzes)
@@ -779,6 +824,7 @@ export async function getQuizDetail(id: string): Promise<ActionResult<QuizDetail
         targetCount:          targetRow?.cnt ?? 0,
         liveStartType:        quiz.liveStartType,
         liveScheduledAt:      quiz.liveScheduledAt,
+        complianceDueAt:      quiz.complianceDueAt,
         standardStats,
         liveStats,
         compositions:         compRows,

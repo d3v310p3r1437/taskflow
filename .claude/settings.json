@@ -30,7 +30,10 @@
       "Bash(git stash *)",
       "Bash(echo \"EXIT CODE: $?\")",
       "PowerShell(npx tsc --noEmit 2>&1)",
-      "Bash(npx eslint *)"
+      "Bash(npx eslint *)",
+      "Bash([ -f \"C:\\\\\\\\Users\\\\\\\\Chuka\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\d--taskflow\\\\\\\\7941f50e-dd8c-4945-8ddd-8636aba4dcb3\\\\\\\\tasks\\\\\\\\btovfomrm.output\" ])",
+      "Bash(tail -50 \"C:\\\\\\\\Users\\\\\\\\Chuka\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\d--taskflow\\\\\\\\7941f50e-dd8c-4945-8ddd-8636aba4dcb3\\\\\\\\tasks\\\\\\\\btovfomrm.output\")",
+      "Bash(tail -100 \"C:\\\\\\\\Users\\\\\\\\Chuka\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\d--taskflow\\\\\\\\7941f50e-dd8c-4945-8ddd-8636aba4dcb3\\\\\\\\tasks\\\\\\\\btovfomrm.output\")"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

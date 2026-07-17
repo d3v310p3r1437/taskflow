@@ -108,3 +108,4 @@
 - [Target snapshot not reconstructable on edit](pattern-target-snapshot-not-reconstructable-on-edit.md) — quiz_targets stores resolved userIds only; unit/position lost on draft edit; validation blocks empty wipe
 - [Quiz live list latest-session model](convention-quiz-live-list-latest-session.md) — one card per quiz, latest session by desc(createdAt); join finished-branch secure; child count DiD + result-button UX
 - [Quiz Phase 4 report baseline](pattern-quiz-report-baseline.md) — getQuizReport 3-level scope + org-filtered secure; std/live separate; relies on quizAttempts=standard-only invariant (no mode guard, DiD)
+- [Compliance access-gate 5B](convention-compliance-access-gate.md) — checkComplianceGate fail-safe/cache/loop-safe baseline; footguns: unpassable quiz=perma-lock, past-due publish, missing migration

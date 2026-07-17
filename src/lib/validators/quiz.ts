@@ -6,7 +6,7 @@ import {
   QUIZ_RESULT_VISIBILITY,
 } from "@/db/schema/quiz";
 
-export const QUIZ_MODE = ["standard", "live", "practice"] as const;
+export const QUIZ_MODE = ["standard", "live", "practice", "compliance"] as const;
 export const LIVE_START_TYPE = ["manual", "scheduled"] as const;
 
 // ── Category ───────────────────────────────────────────────────
@@ -75,13 +75,25 @@ export const quizFormSchema = z.object({
   mode:               z.enum(QUIZ_MODE).default("standard"),
   liveStartType:      z.enum(LIVE_START_TYPE).default("manual"),
   liveScheduledAt:    z.string().optional().or(z.literal("")),
+  // Compliance (заавал) тест: тэнцэх эцсийн хугацаа (datetime-local string).
+  complianceDueAt:    z.string().optional().or(z.literal("")),
   compositions:       z.array(quizCompositionRowSchema).default([]),
 }).refine(
-  // Standard: тоолуур заавал (≥5 мин). Практис тоолуургүй (0), live огт хамаагүй.
-  (d) => d.mode !== "standard" || d.durationMinutes >= 5,
+  // Standard ба compliance: тоолуур заавал (≥5 мин). Практис тоолуургүй (0), live огт хамаагүй.
+  (d) => (d.mode !== "standard" && d.mode !== "compliance") || d.durationMinutes >= 5,
   { message: m.minNumber(5), path: ["durationMinutes"] },
 ).refine(
-  (d) => d.mode === "live" || new Date(d.availableTo) > new Date(d.availableFrom),
+  // Compliance тэнцэх эцсийн хугацаа заавал.
+  (d) => d.mode !== "compliance" || (!!d.complianceDueAt && d.complianceDueAt.length > 0),
+  { message: m.required, path: ["complianceDueAt"] },
+).refine(
+  // Тэнцэх эцсийн хугацаа ирээдүйд байх ёстой — өнгөрсөн огноо тавьвал publish хиймэгц
+  // бүх ажилтан шууд түгжигдэнэ (gate: complianceDueAt < now). Ажилтанд бэлдэх хугацаа өг.
+  (d) => d.mode !== "compliance" || !d.complianceDueAt || new Date(d.complianceDueAt) > new Date(),
+  { message: "Тэнцэх эцсийн хугацаа ирээдүйд байх ёстой.", path: ["complianceDueAt"] },
+).refine(
+  // Live болон compliance нээлттэй sentinel цонх ашигладаг тул шалгахгүй.
+  (d) => d.mode === "live" || d.mode === "compliance" || new Date(d.availableTo) > new Date(d.availableFrom),
   { message: "Дуусах хугацаа эхлэх хугацаанаас хойш байх ёстой.", path: ["availableTo"] },
 ).refine(
   (d) => d.audienceType === "all" || d.targetIds.length > 0,

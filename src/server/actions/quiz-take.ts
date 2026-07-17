@@ -35,6 +35,23 @@ export type MyQuizItem = {
   windowOpen: boolean;          // now is within available_from/to
 };
 
+// Compliance (заавал) тест: тэнцтэл систем хаагдана. Хязгааргүй дахин.
+export type MyComplianceItem = {
+  id: string;
+  title: string;
+  description: string | null;
+  durationMinutes: number;
+  passThreshold: number;
+  certificateEnabled: boolean;
+  complianceDueAt: Date | null;
+  attemptCount: number;
+  bestPercentage: number | null;
+  passed: boolean;
+  inProgressAttemptId: string | null;
+  passedAttemptId: string | null;  // гэрчилгээ/дүн харах холбоос
+  locked: boolean;   // due_at хэтэрсэн ба тэнцээгүй → систем хаагдсан
+};
+
 export type AttemptQuestion = {
   attemptQuestionId: string;
   questionId:        string;
@@ -350,7 +367,9 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
         ));
 
       const completedCount = Number(countRow?.cnt ?? 0);
-      if (completedCount >= quiz.maxAttempts) {
+      // Compliance (заавал) тест — хязгааргүй дахин (max_attempts үл хэрэгсэнэ):
+      // тэнцтэл систем хаагдсан хэвээр тул дахин өгөх боломж нээлттэй байх ёстой.
+      if (quiz.mode !== "compliance" && completedCount >= quiz.maxAttempts) {
         return { kind: "maxed" as const };
       }
 
@@ -618,6 +637,92 @@ export async function getAttemptResult(attemptId: string): Promise<ActionResult<
     };
   } catch {
     return { ok: false, error: "Үр дүн татахад алдаа гарлаа." };
+  }
+}
+
+// ── getMyComplianceQuizzes ─────────────────────────────────────
+// Ажилтанд оногдсон бүх нийтлэгдсэн compliance тест (хугацаа хэтэрсэн эсэхээс үл
+// хамааран). locked=true нь due_at хэтэрсэн ба тэнцээгүйг илэрхийлнэ.
+
+export async function getMyComplianceQuizzes(): Promise<ActionResult<MyComplianceItem[]>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+    const now     = new Date();
+
+    const targeted = await db
+      .select({ quizId: quizTargets.quizId })
+      .from(quizTargets)
+      .where(and(
+        eq(quizTargets.userId, userId),
+        eq(quizTargets.organizationId, orgId),
+      ));
+    if (targeted.length === 0) return { ok: true, data: [] };
+    const quizIds = targeted.map((r) => r.quizId);
+
+    const rows = await db
+      .select()
+      .from(quizzes)
+      .where(and(
+        inArray(quizzes.id, quizIds),
+        eq(quizzes.organizationId, orgId),
+        eq(quizzes.status, "published"),
+        eq(quizzes.mode, "compliance"),
+      ))
+      .orderBy(desc(quizzes.complianceDueAt));
+
+    if (rows.length === 0) return { ok: true, data: [] };
+
+    const attempts = await db
+      .select({
+        quizId:     quizAttempts.quizId,
+        id:         quizAttempts.id,
+        status:     quizAttempts.status,
+        percentage: quizAttempts.percentage,
+        passed:     quizAttempts.passed,
+      })
+      .from(quizAttempts)
+      .where(and(
+        inArray(quizAttempts.quizId, quizIds),
+        eq(quizAttempts.userId, userId),
+        eq(quizAttempts.organizationId, orgId),
+      ));
+
+    const byQuiz = new Map<string, typeof attempts>();
+    for (const a of attempts) {
+      if (!byQuiz.has(a.quizId)) byQuiz.set(a.quizId, []);
+      byQuiz.get(a.quizId)!.push(a);
+    }
+
+    return {
+      ok: true,
+      data: rows.map((q) => {
+        const list       = byQuiz.get(q.id) ?? [];
+        const done       = list.filter((a) => a.status !== "in_progress");
+        const inProgress = list.find((a) => a.status === "in_progress");
+        const anyPassed  = done.some((a) => a.passed);
+        const overdue    = q.complianceDueAt != null && now > q.complianceDueAt;
+
+        return {
+          id:                  q.id,
+          title:               q.title,
+          description:         q.description,
+          durationMinutes:     q.durationMinutes,
+          passThreshold:       q.passThreshold,
+          certificateEnabled:  q.certificateEnabled,
+          complianceDueAt:     q.complianceDueAt,
+          attemptCount:        done.length,
+          bestPercentage:      done.length > 0 ? Math.max(...done.map((a) => a.percentage)) : null,
+          passed:              anyPassed,
+          inProgressAttemptId: inProgress?.id ?? null,
+          passedAttemptId:     done.find((a) => a.passed)?.id ?? null,
+          locked:              overdue && !anyPassed,
+        };
+      }),
+    };
+  } catch {
+    return { ok: false, error: "Заавал тест татахад алдаа гарлаа." };
   }
 }
 

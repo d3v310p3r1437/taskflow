@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   Pencil, Globe, Lock, Trash2, Zap, Radio, Users, TrendingUp, CalendarDays, Clock,
   Trophy, Gauge, CheckCircle2, Layers, CalendarClock, GraduationCap, Infinity as InfinityIcon,
+  ShieldCheck, ShieldAlert,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -72,9 +73,10 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
   const [confirmClose, setConfirmClose]     = useState(false);
   const [confirmDelete, setConfirmDelete]   = useState(false);
 
-  const isLive     = quiz.mode === "live";
-  const isPractice = quiz.mode === "practice";
-  const isStandard = quiz.mode === "standard";
+  const isLive       = quiz.mode === "live";
+  const isPractice   = quiz.mode === "practice";
+  const isStandard   = quiz.mode === "standard";
+  const isCompliance = quiz.mode === "compliance";
   const practiceUnlimited = isPractice && new Date(quiz.availableTo).getFullYear() >= 2099;
 
   function handlePublish() {
@@ -194,6 +196,11 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
             Энгийн тест
           </span>
         )}
+        {isCompliance && (
+          <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+            <ShieldCheck className="h-3 w-3" /> Заавал (compliance)
+          </span>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -228,6 +235,23 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
               />
               <InfoRow label="Оролдлого" value="Хязгааргүй" />
               <InfoRow label="Дүн үнэлгээнд" value="Орохгүй (зөвхөн сурах)" />
+            </>
+          )}
+          {isCompliance && (
+            <>
+              <InfoRow
+                label="Тэнцэх эцсийн хугацаа"
+                value={quiz.complianceDueAt
+                  ? <span className="inline-flex items-center gap-1"><ShieldAlert className="h-3.5 w-3.5 text-muted-foreground" />{formatDateTime(quiz.complianceDueAt)}</span>
+                  : "—"}
+              />
+              <InfoRow
+                label="Үргэлжлэх хугацаа"
+                value={<span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-muted-foreground" />{quiz.durationMinutes} мин</span>}
+              />
+              <InfoRow label="Тэнцэх босго" value={`${quiz.passThreshold}%`} />
+              <InfoRow label="Оролдлого" value="Хязгааргүй (тэнцтэл)" />
+              <InfoRow label="Гэрчилгээ" value={quiz.certificateEnabled ? "Олгоно" : "Олгохгүй"} />
             </>
           )}
           {isLive && (
@@ -265,7 +289,7 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
               <StatCard icon={Gauge} label="Дундаж оноо" value={`${quiz.standardStats?.avgPercentage ?? 0}%`} />
             </div>
           )}
-          {isStandard && (
+          {(isStandard || isCompliance) && (
             <div className="grid grid-cols-2 gap-4">
               <StatCard icon={TrendingUp} label="Оролдлого" value={quiz.standardStats?.completedCount ?? 0} />
               <StatCard icon={Users} label="Өгсөн ажилтан" value={quiz.participantCount} />

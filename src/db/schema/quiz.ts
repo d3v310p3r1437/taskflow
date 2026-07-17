@@ -91,11 +91,12 @@ export const QUIZ_STATUS_LABELS: Record<QuizStatus, string> = {
   closed:    "Хаагдсан",
 };
 
-// mode нь QUIZ_MODE (validators)-той нийцнэ: "standard" | "live" | "practice"
+// mode нь QUIZ_MODE (validators)-той нийцнэ: "standard" | "live" | "practice" | "compliance"
 export const QUIZ_MODE_LABELS: Record<string, string> = {
-  standard: "Энгийн тест",
-  live:     "Уралдаан",
-  practice: "Дадлага",
+  standard:   "Энгийн тест",
+  live:       "Уралдаан",
+  practice:   "Дадлага",
+  compliance: "Заавал",
 };
 
 export const QUIZ_AUDIENCE_TYPE = ["all", "units", "positions", "users"] as const;
@@ -136,6 +137,10 @@ export const quizzes = pgTable(
     resultVisibility:   varchar("result_visibility", { length: 20 }).notNull().default("score_only"),
     certificateEnabled: boolean("certificate_enabled").notNull().default(false),
     mode:               varchar("mode", { length: 20 }).notNull().default("standard"),
+    // Compliance (заавал) тест: тэнцэх эцсийн хугацаа. Хэтэрсэн ба тэнцээгүй бол
+    // ажилтныг зөвхөн /quiz руу хязгаарлана (checkComplianceGate). Nullable — зөвхөн
+    // mode="compliance"-д утгатай.
+    complianceDueAt:    timestamp("compliance_due_at", { withTimezone: true }),
     liveStartType:      varchar("live_start_type", { length: 20 }).notNull().default("manual"),
     liveScheduledAt:    timestamp("live_scheduled_at", { withTimezone: true }),
     status:             varchar("status", { length: 20 }).notNull().default("draft"),

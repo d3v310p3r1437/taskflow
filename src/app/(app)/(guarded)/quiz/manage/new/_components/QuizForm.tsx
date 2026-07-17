@@ -3,7 +3,7 @@
 import { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Search, Plus, X, ChevronUp, ChevronDown, Shuffle, Zap, BookOpen, GraduationCap } from "lucide-react";
+import { Search, Plus, X, ChevronUp, ChevronDown, Shuffle, Zap, BookOpen, GraduationCap, ShieldCheck } from "lucide-react";
 import { CompositionBuilder } from "./CompositionBuilder";
 import { QuizAudienceSelector } from "./QuizAudienceSelector";
 import { createQuiz, publishQuiz, updateQuiz } from "@/server/actions/quiz";
@@ -64,9 +64,10 @@ export function QuizForm({ categories, units, positions, users, questions, initi
   const [certificateEnabled, setCertificateEnabled] = useState(initial?.certificateEnabled ?? false);
   const [compositions,       setCompositions]       = useState<QuizCompositionRowInput[]>(initial?.compositions ?? []);
 
-  const [mode,            setMode]            = useState<"standard" | "live" | "practice">(initial?.mode ?? "standard");
+  const [mode,            setMode]            = useState<"standard" | "live" | "practice" | "compliance">(initial?.mode ?? "standard");
   const [liveStartType,   setLiveStartType]   = useState<"manual" | "scheduled">(initial?.liveStartType ?? "manual");
   const [liveScheduledAt, setLiveScheduledAt] = useState(initial?.liveScheduledAt ?? "");
+  const [complianceDueAt, setComplianceDueAt] = useState(initial?.complianceDueAt ?? "");
 
   // Практис: хугацааны интервал сонголтоор (default нь үргэлж нээлттэй)
   const [practiceLimited, setPracticeLimited] = useState<boolean>(
@@ -85,9 +86,10 @@ export function QuizForm({ categories, units, positions, users, questions, initi
   const [errors,      setErrors]      = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
 
-  const isLive     = mode === "live";
-  const isPractice = mode === "practice";
-  const isStandard = mode === "standard";
+  const isLive       = mode === "live";
+  const isPractice   = mode === "practice";
+  const isStandard   = mode === "standard";
+  const isCompliance = mode === "compliance";
 
   // ── Question selection memos ───────────────────────────────────
   const allCategories = useMemo(() => {
@@ -177,6 +179,15 @@ export function QuizForm({ categories, units, positions, users, questions, initi
       }
     }
 
+    if (isCompliance) {
+      if (!complianceDueAt) {
+        errs.complianceDueAt = "Тэнцэх эцсийн хугацаа бөглөнө үү.";
+      } else if (new Date(complianceDueAt) <= new Date()) {
+        errs.complianceDueAt = "Тэнцэх эцсийн хугацаа ирээдүйд байх ёстой.";
+      }
+      if (durationMinutes < 5) errs.durationMinutes = "Үргэлжлэх хугацаа хамгийн багадаа 5 минут байна.";
+    }
+
     // Найрлага стандарт ба дадлагад заавал (уралдаанд асуулт сесс дээр)
     if (!isLive && compositions.length === 0) {
       errs.compositions = "Хамгийн багадаа 1 найрлага оруулна уу.";
@@ -216,7 +227,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
     // Үргэлж нээлттэй sentinel (live + хязгааргүй практис)
     const nowIso  = new Date().toISOString();
     const to2099  = new Date("2099-12-31").toISOString();
-    const openWindow = isLive || (isPractice && !practiceLimited);
+    const openWindow = isLive || isCompliance || (isPractice && !practiceLimited);
 
     const payload = {
       title:              title.trim(),
@@ -229,10 +240,11 @@ export function QuizForm({ categories, units, positions, users, questions, initi
       passThreshold,
       maxAttempts,
       resultVisibility,
-      certificateEnabled: isStandard ? certificateEnabled : false,
+      certificateEnabled: isStandard || isCompliance ? certificateEnabled : false,
       mode,
       liveStartType,
       liveScheduledAt:    isLive && liveStartType === "scheduled" ? liveScheduledAt : undefined,
+      complianceDueAt:    isCompliance ? complianceDueAt : undefined,
       compositions:       isLive ? [] : compositions,
     };
 
@@ -364,6 +376,20 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             Дадлагын горим
             <span className="text-xs font-normal opacity-70">Сурах · хязгааргүй · шууд хариу</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setMode("compliance")}
+            className={[
+              "flex-1 flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition-all text-sm font-medium",
+              mode === "compliance"
+                ? "border-red-500 bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400"
+                : "border-border bg-transparent text-muted-foreground hover:border-border/80",
+            ].join(" ")}
+          >
+            <ShieldCheck className="h-5 w-5" />
+            Заавал (compliance)
+            <span className="text-xs font-normal opacity-70">Тэнцтэл систем хаагдана · хязгааргүй</span>
+          </button>
         </div>
       </section>
 
@@ -475,6 +501,41 @@ export function QuizForm({ categories, units, positions, users, questions, initi
         </section>
       )}
 
+      {/* 2-compliance. Заавал тестийн хугацаа + тэнцэх эцсийн хугацаа */}
+      {isCompliance && (
+        <section className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50/50 dark:bg-red-950/20 p-6 space-y-4">
+          <h2 className="text-sm font-semibold text-foreground">Заавал тестийн хугацаа</h2>
+          <p className="text-xs text-muted-foreground">
+            Тэнцэх эцсийн хугацаа хэтэрсэн ба тэнцээгүй ажилтан системд хандах боломжгүй болж,
+            зөвхөн энэ тестийг өгөх боломжтой болно. Тэнцтэл дахин өгөх боломж нээлттэй (хязгааргүй).
+          </p>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-foreground">Тэнцэх эцсийн хугацаа <span className="text-destructive">*</span></label>
+              <input
+                type="datetime-local"
+                value={complianceDueAt}
+                onChange={(e) => setComplianceDueAt(e.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+              {errors.complianceDueAt && <p className="text-xs text-destructive">{errors.complianceDueAt}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-foreground">Үргэлжлэх хугацаа (минут) <span className="text-destructive">*</span></label>
+              <input
+                type="number"
+                min={5}
+                max={480}
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(parseInt(e.target.value) || 30)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+              {errors.durationMinutes && <p className="text-xs text-destructive">{errors.durationMinutes}</p>}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* 2. Хугацаа — зөвхөн стандарт горим */}
       {isStandard && (
         <section className="rounded-xl border border-border bg-card p-6 space-y-5">
@@ -519,8 +580,8 @@ export function QuizForm({ categories, units, positions, users, questions, initi
         </section>
       )}
 
-      {/* 3. Тохиргоо — зөвхөн стандарт горим */}
-      {isStandard && (
+      {/* 3. Тохиргоо — стандарт ба заавал горим */}
+      {(isStandard || isCompliance) && (
         <section className="rounded-xl border border-border bg-card p-6 space-y-5">
           <h2 className="text-sm font-semibold text-foreground">Тестийн тохиргоо</h2>
 
@@ -536,17 +597,20 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
             </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-foreground">Оролдлогын тоо</label>
-              <input
-                type="number"
-                min={1}
-                max={5}
-                value={maxAttempts}
-                onChange={(e) => setMaxAttempts(parseInt(e.target.value) || 2)}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-              />
-            </div>
+            {/* Оролдлогын тоо — compliance үед хязгааргүй тул нуугдана */}
+            {isStandard && (
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-foreground">Оролдлогын тоо</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={maxAttempts}
+                  onChange={(e) => setMaxAttempts(parseInt(e.target.value) || 2)}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">

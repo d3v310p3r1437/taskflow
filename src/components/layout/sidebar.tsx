@@ -160,9 +160,10 @@ interface SidebarProps {
   unreadLetterCount?: number;
   unreadRequestCount?: number;
   restrictedMode?: boolean;
+  complianceLocked?: boolean;
 }
 
-export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnouncementCount = 0, unreadLetterCount = 0, unreadRequestCount = 0, restrictedMode = false }: SidebarProps) {
+export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnouncementCount = 0, unreadLetterCount = 0, unreadRequestCount = 0, restrictedMode = false, complianceLocked = false }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const perms = usePermissions();
@@ -274,6 +275,8 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
       <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
         {(restrictedMode
           ? [{ label: undefined, items: [{ href: "/my-profile", label: "Миний профайл", icon: CircleUser }] }] as typeof navGroups
+          : complianceLocked
+          ? [{ label: undefined, items: [{ href: "/quiz", label: "Заавал тест", icon: GraduationCap }] }] as typeof navGroups
           : navGroups
         ).map((group, gi) => {
           const visibleItems = group.items.filter(canSee);
@@ -294,7 +297,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
       </nav>
 
       {/* Settings pinned at bottom */}
-      {!restrictedMode && (
+      {!restrictedMode && !complianceLocked && (
         <div className="border-t border-border px-2 py-2">
           {renderItem(settingsItem)}
         </div>

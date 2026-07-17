@@ -9,6 +9,7 @@ import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import { users, employeeChangeRequests } from "@/db/schema";
 import { isManagementUser, getProfileStatus } from "@/lib/leave-guard";
+import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
 import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
 import { checkAutoFeedPosts } from "@/server/actions/feed-auto";
@@ -61,6 +62,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const restrictedMode =
       profileStatus === "on_leave" && !isManagementUser(permissions);
 
+    // Compliance (заавал тест) хаалт — sidebar-ыг зөвхөн /quiz болгож хумина.
+    // Удирдлага (super-admin / quiz:manage / org-admin) хэзээ ч хаагдахгүй — guarded
+    // layout-тай ИЖИЛ isComplianceExempt логик. checkComplianceGate нь React-cached тул
+    // (guarded)/layout-ийн дуудалттай нэг query болно.
+    const complianceLocked =
+      !isComplianceExempt(permissions) && !!orgId
+        ? !!(await checkComplianceGate(session.user.id, orgId))
+        : false;
+
     // Pending change-request count — only for HR users (avoids the query for everyone)
     let hrPendingCount = 0;
     const isHr = permissions.includes("*") || permissions.includes("hr:write");
@@ -101,6 +111,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 unreadLetterCount={unreadLetterCount}
                 unreadRequestCount={unreadRequestCount}
                 restrictedMode={restrictedMode}
+                complianceLocked={complianceLocked}
               />
               <div className="flex flex-1 flex-col overflow-hidden">
                 <Header photoUrl={userRow?.avatarUrl ?? null} />
