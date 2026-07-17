@@ -134,6 +134,7 @@ async function seed() {
     { key: "feed:moderate",            description: "Мэдээллийн урсгалаас дурын пост/сэтгэгдэл устгах" },
     { key: "values:manage",            description: "Байгууллагын үнэт зүйлс удирдах" },
     { key: "quiz:manage",              description: "Асуултын сан, ангилал, тест удирдах" },
+    { key: "survey:manage",            description: "Судалгаа үүсгэх, удирдах" },
   ];
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
   const allPerms = await db.select().from(schema.permissions);
@@ -227,6 +228,7 @@ async function seed() {
     "feed:moderate",
     "values:manage",
     "quiz:manage",
+    "survey:manage",
   ];
   const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
 

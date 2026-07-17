@@ -136,6 +136,12 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
+    label: "СУДАЛГАА",
+    items: [
+      { href: "/surveys/manage", label: "Судалгаа удирдах", icon: ClipboardList, permission: "survey:manage" },
+    ],
+  },
+  {
     label: "ЦАГИЙН ХУВААРЬ",
     items: [
       { href: "/work-schedule",          label: "Цагийн төрлүүд",         icon: Clock,        permission: "schedule:manage" },
