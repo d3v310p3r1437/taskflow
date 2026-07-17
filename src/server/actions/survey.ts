@@ -65,6 +65,42 @@ function toDate(v: string | undefined): Date | null {
   return v && v.length > 0 ? new Date(v) : null;
 }
 
+// Targeting-ийг server талд баталгаажуулна: төрлийг audienceType-аас ГАРГАЖ (client-ийн
+// мөр бүрийн type-д итгэхгүй), тухайн org-д харьяалагдах unit/position/user id-г л үлдээнэ.
+// Cross-tenant target шургуулахаас сэргийлнэ (quiz.resolveTargetUserIds-ийн хэв маяг).
+async function resolveSurveyTargets(
+  orgId: string,
+  audienceType: SurveyAudienceType,
+  targets: { type: SurveyTargetType; id: string }[],
+): Promise<{ targetType: SurveyTargetType; targetId: string }[]> {
+  if (audienceType === "all") return [];
+  const ids = [...new Set(targets.map((t) => t.id))];
+  if (ids.length === 0) return [];
+
+  const { orgUnits, positions } = await import("@/db/schema/organizations");
+
+  if (audienceType === "units") {
+    const rows = await db
+      .select({ id: orgUnits.id })
+      .from(orgUnits)
+      .where(and(eq(orgUnits.organizationId, orgId), inArray(orgUnits.id, ids)));
+    return rows.map((r) => ({ targetType: "unit" as const, targetId: r.id }));
+  }
+  if (audienceType === "positions") {
+    const rows = await db
+      .select({ id: positions.id })
+      .from(positions)
+      .where(and(eq(positions.organizationId, orgId), inArray(positions.id, ids)));
+    return rows.map((r) => ({ targetType: "position" as const, targetId: r.id }));
+  }
+  // users
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.organizationId, orgId), inArray(users.id, ids)));
+  return rows.map((r) => ({ targetType: "user" as const, targetId: r.id }));
+}
+
 // ── createSurvey ───────────────────────────────────────────────
 
 export async function createSurvey(input: SurveyFormInput): Promise<ActionResult<{ id: string }>> {
@@ -75,6 +111,12 @@ export async function createSurvey(input: SurveyFormInput): Promise<ActionResult
     if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
 
     const d = parsed.data;
+
+    // Targeting-ийг org-оор баталгаажуулна (cross-tenant сэргийлнэ)
+    const resolvedTargets = await resolveSurveyTargets(orgId, d.audienceType, d.targets);
+    if (d.audienceType !== "all" && resolvedTargets.length === 0) {
+      return { ok: false, error: "Зорилтот хүрээ буруу байна. Байгууллагадаа хамаарах сонголт хийнэ үү." };
+    }
 
     const surveyId = await db.transaction(async (tx) => {
       const [s] = await tx
@@ -122,14 +164,14 @@ export async function createSurvey(input: SurveyFormInput): Promise<ActionResult
         }
       }
 
-      // Targeting — түүхий сонголт (all бол мөр байхгүй)
-      if (d.audienceType !== "all" && d.targets.length > 0) {
+      // Targeting — org-оор баталгаажсан түүхий сонголт (all бол мөр байхгүй)
+      if (resolvedTargets.length > 0) {
         await tx.insert(surveyTargets).values(
-          d.targets.map((t) => ({
+          resolvedTargets.map((t) => ({
             surveyId:       s.id,
             organizationId: orgId,
-            targetType:     t.type,
-            targetId:       t.id,
+            targetType:     t.targetType,
+            targetId:       t.targetId,
           })),
         );
       }
@@ -195,12 +237,12 @@ async function loadSurveyDetail(id: string, orgId: string): Promise<SurveyDetail
     db
       .select()
       .from(surveyQuestions)
-      .where(eq(surveyQuestions.surveyId, id))
+      .where(and(eq(surveyQuestions.surveyId, id), eq(surveyQuestions.organizationId, orgId)))
       .orderBy(asc(surveyQuestions.sortOrder)),
     db
       .select({ targetType: surveyTargets.targetType, targetId: surveyTargets.targetId })
       .from(surveyTargets)
-      .where(eq(surveyTargets.surveyId, id)),
+      .where(and(eq(surveyTargets.surveyId, id), eq(surveyTargets.organizationId, orgId))),
   ]);
 
   const qIds = qRows.map((q) => q.id);
@@ -208,7 +250,7 @@ async function loadSurveyDetail(id: string, orgId: string): Promise<SurveyDetail
     ? await db
         .select()
         .from(surveyQuestionOptions)
-        .where(inArray(surveyQuestionOptions.questionId, qIds))
+        .where(and(inArray(surveyQuestionOptions.questionId, qIds), eq(surveyQuestionOptions.organizationId, orgId)))
         .orderBy(asc(surveyQuestionOptions.sortOrder))
     : [];
   const optByQ = new Map<string, { id: string; text: string; sortOrder: number }[]>();
@@ -300,6 +342,12 @@ export async function updateSurvey(id: string, input: SurveyFormInput): Promise<
 
     const d = parsed.data;
 
+    // Targeting-ийг org-оор баталгаажуулна (cross-tenant сэргийлнэ)
+    const resolvedTargets = await resolveSurveyTargets(orgId, d.audienceType, d.targets);
+    if (d.audienceType !== "all" && resolvedTargets.length === 0) {
+      return { ok: false, error: "Зорилтот хүрээ буруу байна. Байгууллагадаа хамаарах сонголт хийнэ үү." };
+    }
+
     await db.transaction(async (tx) => {
       await tx
         .update(surveys)
@@ -347,13 +395,13 @@ export async function updateSurvey(id: string, input: SurveyFormInput): Promise<
         }
       }
 
-      if (d.audienceType !== "all" && d.targets.length > 0) {
+      if (resolvedTargets.length > 0) {
         await tx.insert(surveyTargets).values(
-          d.targets.map((t) => ({
+          resolvedTargets.map((t) => ({
             surveyId:       id,
             organizationId: orgId,
-            targetType:     t.type,
-            targetId:       t.id,
+            targetType:     t.targetType,
+            targetId:       t.targetId,
           })),
         );
       }
@@ -386,17 +434,23 @@ export async function publishSurvey(id: string): Promise<ActionResult> {
     const orgId   = await getSessionOrgId();
 
     const [survey] = await db
-      .select({ id: surveys.id, title: surveys.title, status: surveys.status })
+      .select({ id: surveys.id, title: surveys.title, status: surveys.status, closesAt: surveys.closesAt })
       .from(surveys)
       .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId)))
       .limit(1);
     if (!survey) return { ok: false, error: "Судалгаа олдсонгүй." };
     if (survey.status !== "draft") return { ok: false, error: "Зөвхөн ноорог судалгааг нийтлэх боломжтой." };
 
+    // Хаах хугацаа хэтэрсэн бол нийтлэх утгагүй (шууд хаалттай, хэн ч хариулахгүй).
+    // opens_at ирээдүйд байж болно (урьдчилан нийтлэх). closes_at NULL бол хугацаагүй — шалгахгүй.
+    if (survey.closesAt && survey.closesAt.getTime() < Date.now()) {
+      return { ok: false, error: "Хаах хугацаа хэтэрсэн судалгааг нийтлэх боломжгүй." };
+    }
+
     const [{ cnt }] = await db
       .select({ cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
       .from(surveyQuestions)
-      .where(eq(surveyQuestions.surveyId, id));
+      .where(and(eq(surveyQuestions.surveyId, id), eq(surveyQuestions.organizationId, orgId)));
     if ((cnt ?? 0) === 0) return { ok: false, error: "Асуултгүй судалгаа нийтлэх боломжгүй." };
 
     await db

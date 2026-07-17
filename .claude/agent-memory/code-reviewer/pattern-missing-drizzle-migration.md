@@ -31,3 +31,9 @@ migration set never created — entire flow is db:push-only, will break on a mig
 **Confirmed again — File Repository Phase 1 (2026-07-11):** `src/db/schema/files.ts` adds `folders` +
 `repository_files`, wired into barrel `index.ts` (line 20). ZERO migration: grep for `repository_files` /
 `"folders"` in `src/db/migrations/` = no hits (latest still 0014). Whole /files module is db:push-only.
+
+**Confirmed again — Survey Phase 1 (2026-07-17):** `src/db/schema/survey.ts` adds 4 tables (surveys,
+survey_questions, survey_question_options, survey_targets), wired into barrel `index.ts` line 24. ZERO
+migration: grep for `survey_targets` / `surveys` in `src/db/migrations/` = no hits (latest STILL 0014).
+Whole /surveys module db:push-only. The migration counter has been stuck at 0014 across briefings, files,
+and now survey reviews — the team is clearly relying on db:push and not generating migrations at all.
