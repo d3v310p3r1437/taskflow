@@ -133,7 +133,7 @@ export async function getReviewCycles(): Promise<ActionResult<ReviewCycleListIte
         .select({ cycleId: reviewSubjects.cycleId, cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
         .from(reviewAssignments)
         .innerJoin(reviewSubjects, eq(reviewAssignments.subjectId, reviewSubjects.id))
-        .where(inArray(reviewSubjects.cycleId, ids))
+        .where(and(inArray(reviewSubjects.cycleId, ids), eq(reviewAssignments.organizationId, orgId)))
         .groupBy(reviewSubjects.cycleId),
     ]);
     const sMap = new Map(subjCounts.map((r) => [r.cycleId, r.cnt]));
@@ -194,7 +194,7 @@ export async function getReviewCycleById(id: string): Promise<ActionResult<Revie
           })
           .from(reviewAssignments)
           .innerJoin(users, eq(reviewAssignments.reviewerUserId, users.id))
-          .where(inArray(reviewAssignments.subjectId, subjectIds))
+          .where(and(inArray(reviewAssignments.subjectId, subjectIds), eq(reviewAssignments.organizationId, orgId)))
           .orderBy(asc(users.lastName), asc(users.firstName))
       : [];
 
@@ -488,26 +488,50 @@ export async function setReviewers(
     let validIds = await resolveActiveOrgUserIds(orgId, userIds);
     validIds = validIds.filter((id) => id !== row.subjectUserId);
 
-    // Одоо байгаа энэ relationship-ийн үнэлэгчид
-    const existing = await db
-      .select({ id: reviewAssignments.id, reviewerUserId: reviewAssignments.reviewerUserId })
+    // Тухайн subject-ийн БҮХ relationship-ийн одоо байгаа assignment.
+    // UNIQUE нь (subject_id, reviewer_user_id) — нэг хүн нэг subject-т ганц л relationship
+    // барина. Тиймээс өөр төрлөөр аль хэдийн томилогдсон хүнийг ЭНД дахин нэмж болохгүй
+    // (insert onConflictDoNothing чимээгүй no-op болж, тоолол/notify хуурамч болно).
+    const allExisting = await db
+      .select({
+        id:             reviewAssignments.id,
+        reviewerUserId: reviewAssignments.reviewerUserId,
+        relationship:   reviewAssignments.relationship,
+      })
       .from(reviewAssignments)
-      .where(and(eq(reviewAssignments.subjectId, subjectId), eq(reviewAssignments.relationship, relationship)));
-    const existingIds = new Set(existing.map((e) => e.reviewerUserId));
+      .where(and(
+        eq(reviewAssignments.subjectId, subjectId),
+        eq(reviewAssignments.organizationId, orgId),
+      ));
+
+    const sameRel    = allExisting.filter((e) => e.relationship === relationship);
+    const sameRelIds = new Set(sameRel.map((e) => e.reviewerUserId));
+    const otherRelIds = new Set(
+      allExisting.filter((e) => e.relationship !== relationship).map((e) => e.reviewerUserId),
+    );
+
+    // Өөр төрлөөр томилогдсон хүнийг энэ төрөлд нэмэхийг тодорхой татгалзана.
+    const blocked = validIds.filter((id) => otherRelIds.has(id));
+    if (blocked.length > 0) {
+      return {
+        ok: false,
+        error: `${blocked.length} ажилтан өмнө нь өөр төрлөөр томилогдсон байна. Эхлээд тэдгээрийг өмнөх төрлөөс хасна уу.`,
+      };
+    }
 
     const isDraft = row.status === "draft";
     const desired = new Set(validIds);
-    const toAdd = validIds.filter((id) => !existingIds.has(id));
+    const toAdd = validIds.filter((id) => !sameRelIds.has(id));
     // draft үед л хасна; active үед хасахгүй (нэмэх зөвшөөрнө).
     const toRemove = isDraft
-      ? existing.filter((e) => !desired.has(e.reviewerUserId))
+      ? sameRel.filter((e) => !desired.has(e.reviewerUserId))
       : [];
 
     // peer тооны хязгаар — эцсийн үр дүнгээр шалгана
     if (relationship === "peer") {
       const finalCount = isDraft
         ? desired.size
-        : existingIds.size + toAdd.length;
+        : sameRelIds.size + toAdd.length;
       if (finalCount > REVIEW_PEER_MAX) {
         return { ok: false, error: `Хамт олон хамгийн ихдээ ${REVIEW_PEER_MAX} байна.` };
       }
