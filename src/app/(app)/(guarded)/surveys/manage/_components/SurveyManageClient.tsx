@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Globe, Lock, Trash2, Eye, Pencil, EyeOff, AlertCircle,
+  Globe, Lock, Trash2, Eye, Pencil, EyeOff, AlertCircle, BarChart3,
 } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -145,6 +145,15 @@ export function SurveyManageClient({ surveys }: Props) {
                     >
                       <Eye className="h-3.5 w-3.5" />
                     </button>
+                    {s.status !== "draft" && (
+                      <button
+                        onClick={() => router.push(`/surveys/manage/${s.id}/report`)}
+                        title="Тайлан"
+                        className="rounded p-1.5 text-muted-foreground hover:text-primary hover:bg-muted transition-colors"
+                      >
+                        <BarChart3 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     {s.status === "draft" && (
                       <>
                         <button

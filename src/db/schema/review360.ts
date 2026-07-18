@@ -1,0 +1,142 @@
+import {
+  pgTable, uuid, varchar, text, integer, boolean, timestamp, date, index, unique,
+} from "drizzle-orm/pg-core";
+import { organizations } from "./organizations";
+import { users } from "./users";
+
+// ── 360° санал (Review 360) ────────────────────────────────────
+// Одоогийн гүйцэтгэлийн үнэлгээ (performance_evaluations: self + manager оноо)-НД
+// НӨЛӨӨЛӨХГҮЙ бие даасан ДАВХАРГА. Энд олон үнэлэгч (peer/upward/self) ур чадвараар
+// үнэлнэ. review_cycle нь performance_evaluations-аас ТУСДАА. Дараа шаардлагатай бол
+// performance_evaluation_id nullable FK нэмж холбож болно (одоо оруулахгүй — YAGNI).
+//
+// ANONYMITY BASELINE (Үе 2-т чухал):
+//   review_assignments.reviewer_user_id нь ҮРГЭЛЖ хадгалагдана — зөвхөн давхардал
+//   сэргийлэх, засах эрх шалгах, notify-д. Үе 2-ийн ТАЙЛАН query нь reviewer_user_id-г
+//   ХЭЗЭЭ Ч буцаахгүй — зөвхөн aggregate (дундаж, тоо). review_cycles.min_responses
+//   босго: тухайн relationship-д хариулсан үнэлэгчийн тоо босгоос доош бол
+//   тайланд задалж харуулахгүй (нэр хамгаална). Survey-ийн anonymity зарчимтай ижил.
+
+export const REVIEW_CYCLE_STATUS = ["draft", "active", "closed"] as const;
+export type ReviewCycleStatus = (typeof REVIEW_CYCLE_STATUS)[number];
+export const REVIEW_CYCLE_STATUS_LABELS: Record<ReviewCycleStatus, string> = {
+  draft:  "Ноорог",
+  active: "Идэвхтэй",
+  closed: "Хаагдсан",
+};
+
+// self  — subject өөрөө (subject нэмэхэд автомат)
+// manager — subject-ийн шууд удирдлага (primary unit-ийн менежер)
+// peer  — хамт олон (адил түвшний), удирдлага сонгоно (2–5)
+// report — subject-ийн доод ажилтан (subject нь менежер бол)
+export const REVIEW_RELATIONSHIP = ["self", "manager", "peer", "report"] as const;
+export type ReviewRelationship = (typeof REVIEW_RELATIONSHIP)[number];
+export const REVIEW_RELATIONSHIP_LABELS: Record<ReviewRelationship, string> = {
+  self:    "Өөрийн үнэлгээ",
+  manager: "Удирдлага",
+  peer:    "Хамт олон",
+  report:  "Дэд ажилтан",
+};
+
+// peer үнэлэгчийн тоо (удирдлага сонгоход мөрдөх хязгаар)
+export const REVIEW_PEER_MIN = 2;
+export const REVIEW_PEER_MAX = 5;
+export const REVIEW_MIN_RESPONSES_DEFAULT = 3;
+
+// ── review_competencies — ур чадвар (админ CRUD, org-түвшин) ────
+
+export const reviewCompetencies = pgTable(
+  "review_competencies",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name:           varchar("name", { length: 200 }).notNull(),
+    description:    text("description"),
+    sortOrder:      integer("sort_order").notNull().default(0),
+    isActive:       boolean("is_active").notNull().default(true),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("review_competencies_org_sort_idx").on(t.organizationId, t.sortOrder),
+  ],
+);
+
+// ── review_cycles — 360° мөчлөг (performance_evaluations-аас ТУСДАА) ──
+
+export const reviewCycles = pgTable(
+  "review_cycles",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    title:          varchar("title", { length: 500 }).notNull(),
+    periodStart:    date("period_start").notNull(),
+    periodEnd:      date("period_end").notNull(),
+    // Нэр хамгаалах босго — тайланд задлах хамгийн бага хариултын тоо (Үе 2).
+    minResponses:   integer("min_responses").notNull().default(REVIEW_MIN_RESPONSES_DEFAULT),
+    status:         varchar("status", { length: 20 }).notNull().default("draft"),
+    createdBy:      uuid("created_by").notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("review_cycles_org_status_idx").on(t.organizationId, t.status),
+  ],
+);
+
+// ── review_subjects — үнэлэгдэх ажилтан ────────────────────────
+
+export const reviewSubjects = pgTable(
+  "review_subjects",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    cycleId:        uuid("cycle_id").notNull()
+      .references(() => reviewCycles.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    subjectUserId:  uuid("subject_user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("review_subjects_cycle_user_uq").on(t.cycleId, t.subjectUserId),
+    index("review_subjects_cycle_idx").on(t.cycleId),
+  ],
+);
+
+// ── review_assignments — үнэлэгч томилолт ──────────────────────
+// reviewer_user_id ҮРГЭЛЖ хадгална (dedup/эрх/notify). Үе 2-ийн ТАЙЛАН задлахгүй.
+// relationship: self бол reviewer=subject; бусад (manager/peer/report)-д reviewer≠subject
+// (server баталгаажуулна). Хариулт (competency бүрийн оноо) → review_answers, Үе 2.
+
+export const reviewAssignments = pgTable(
+  "review_assignments",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    subjectId:      uuid("subject_id").notNull()
+      .references(() => reviewSubjects.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    reviewerUserId: uuid("reviewer_user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    relationship:   varchar("relationship", { length: 20 }).notNull(),
+    status:         varchar("status", { length: 20 }).notNull().default("pending"),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("review_assignments_subject_reviewer_uq").on(t.subjectId, t.reviewerUserId),
+    index("review_assignments_subject_idx").on(t.subjectId),
+  ],
+);
+
+// ── Inferred types ─────────────────────────────────────────────
+
+export type ReviewCompetency    = typeof reviewCompetencies.$inferSelect;
+export type NewReviewCompetency = typeof reviewCompetencies.$inferInsert;
+export type ReviewCycle         = typeof reviewCycles.$inferSelect;
+export type NewReviewCycle      = typeof reviewCycles.$inferInsert;
+export type ReviewSubject       = typeof reviewSubjects.$inferSelect;
+export type ReviewAssignment    = typeof reviewAssignments.$inferSelect;

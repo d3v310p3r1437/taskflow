@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Heart, Target, ShieldCheck } from "lucide-react";
+import { Heart, Target, ShieldCheck, Sparkles } from "lucide-react";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +20,14 @@ const SETTINGS_CARDS = [
     description:   "Байгууллагын алсын харааны болон эрхэм зорилгын мэдэгдлийг тохируулах.",
     icon:          Target,
     permission:    "organizations:update" as string,
+    anyPermission: null as string[] | null,
+  },
+  {
+    href:          "/settings/competencies",
+    label:         "Ур чадвар",
+    description:   "360° санал өгөхөд ашиглах ур чадваруудын жагсаалт, дараалал, идэвхтэй байдлыг удирдах.",
+    icon:          Sparkles,
+    permission:    "review:manage" as string,
     anyPermission: null as string[] | null,
   },
   {

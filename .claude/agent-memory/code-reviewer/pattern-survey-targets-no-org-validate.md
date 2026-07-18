@@ -1,11 +1,22 @@
 ---
 name: pattern-survey-targets-no-org-validate
-description: createSurvey/updateSurvey insert client target ids into survey_targets with no org-membership check (cross-tenant injection)
+description: RESOLVED in Phase 2 — createSurvey/updateSurvey now org-validate targets via resolveSurveyTargets; was a Phase 1 injection hole
 metadata:
   type: project
 ---
 
-Survey Phase 1 stores raw targeting selections (`survey_targets.target_type` + `target_id` for
+**RESOLVED — Survey Phase 2 (2026-07-17).** `survey.ts` now defines `resolveSurveyTargets(orgId,
+audienceType, targets)` and both `createSurvey` (line ~118) and `updateSurvey` (line ~348) call it
+before insert. It derives `targetType` from `audienceType` (not the client row's type) and org-scopes
+each id via `inArray(...ids)` + `eq(organizationId, orgId)` against orgUnits/positions/users, dropping
+any foreign id. Empty resolve for non-`all` audience → error. This closes both the cross-tenant
+injection AND the type/audience mismatch flagged below. Forward `resolveSurveyTargetUserIds` (used by
+report totals + publish notify) is likewise org+isActive scoped. Do NOT re-flag survey targeting as an
+org hole.
+
+--- Original Phase 1 finding (now fixed), kept for context ---
+
+Survey Phase 1 stored raw targeting selections (`survey_targets.target_type` + `target_id` for
 unit/position/user) but the server NEVER validates the client-supplied `target_id` belongs to the
 session org. `createSurvey` (src/server/actions/survey.ts ~126-135) and `updateSurvey` (~350-359)
 map `d.targets` straight into inserts with only `organizationId: orgId` stamped on the row — the

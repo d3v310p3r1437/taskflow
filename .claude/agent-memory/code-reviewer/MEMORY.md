@@ -109,4 +109,5 @@
 - [Quiz live list latest-session model](convention-quiz-live-list-latest-session.md) — one card per quiz, latest session by desc(createdAt); join finished-branch secure; child count DiD + result-button UX
 - [Quiz Phase 4 report baseline](pattern-quiz-report-baseline.md) — getQuizReport 3-level scope + org-filtered secure; std/live separate; relies on quizAttempts=standard-only invariant (no mode guard, DiD)
 - [Compliance access-gate 5B](convention-compliance-access-gate.md) — checkComplianceGate fail-safe/cache/loop-safe baseline; footguns: unpassable quiz=perma-lock, past-due publish, missing migration
-- [Survey targets no org-validate](pattern-survey-targets-no-org-validate.md) — createSurvey stores client target_id raw, no org check; quiz resolveTargetUserIds is the secure contrast
+- [Survey targets no org-validate](pattern-survey-targets-no-org-validate.md) — RESOLVED Phase 2: resolveSurveyTargets org-validates create+update; do NOT re-flag
+- [Survey anonymity baseline (Phase 2)](convention-survey-anonymity-baseline.md) — user_id always stored; report never returns it; names only if !isAnonymous; take flow server-guards; secure

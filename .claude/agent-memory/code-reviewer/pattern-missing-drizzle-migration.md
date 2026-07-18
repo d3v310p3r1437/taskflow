@@ -37,3 +37,8 @@ survey_questions, survey_question_options, survey_targets), wired into barrel `i
 migration: grep for `survey_targets` / `surveys` in `src/db/migrations/` = no hits (latest STILL 0014).
 Whole /surveys module db:push-only. The migration counter has been stuck at 0014 across briefings, files,
 and now survey reviews — the team is clearly relying on db:push and not generating migrations at all.
+
+**Confirmed again — Survey Phase 2 (2026-07-17):** `survey.ts` schema adds `survey_responses`
+(UNIQUE(survey_id,user_id)) + `survey_answers`. grep for `survey_responses` / `survey_answers` in
+`src/db/migrations/` = no hits (latest STILL 0014). submitResponse/getSurveyReport read+write these
+tables — db:push-only, breaks on migrate-based deploy. Pattern fully entrenched now.

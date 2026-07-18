@@ -10,6 +10,8 @@ import {
 import { users } from "@/db/schema/users";
 import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
+import { notify } from "@/lib/notify";
+import { resolveSurveyTargetUserIds } from "@/lib/survey/targeting";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { surveyFormSchema, type SurveyFormInput } from "@/lib/validators/survey";
 
@@ -434,7 +436,10 @@ export async function publishSurvey(id: string): Promise<ActionResult> {
     const orgId   = await getSessionOrgId();
 
     const [survey] = await db
-      .select({ id: surveys.id, title: surveys.title, status: surveys.status, closesAt: surveys.closesAt })
+      .select({
+        id: surveys.id, title: surveys.title, status: surveys.status, closesAt: surveys.closesAt,
+        audienceType: surveys.audienceType, isMandatory: surveys.isMandatory,
+      })
       .from(surveys)
       .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId)))
       .limit(1);
@@ -468,6 +473,33 @@ export async function publishSurvey(id: string): Promise<ActionResult> {
       targetLabel:    survey.title,
       summary:        `"${survey.title}" судалгаа нийтлэгдлээ.`,
     });
+
+    // Оногдсон бүх ажилтанд мэдэгдэл (заавалд онцгой текст). Compliance шиг ХААХГҮЙ —
+    // зөвхөн сануулга. Fire-and-forget.
+    void (async () => {
+      const targetRows = await db
+        .select({ targetType: surveyTargets.targetType, targetId: surveyTargets.targetId })
+        .from(surveyTargets)
+        .where(and(eq(surveyTargets.surveyId, id), eq(surveyTargets.organizationId, orgId)));
+      const userIds = await resolveSurveyTargetUserIds(
+        orgId, survey.audienceType as SurveyAudienceType, targetRows,
+      );
+      const title = survey.isMandatory ? "Заавал судалгаа" : "Шинэ судалгаа";
+      const body  = survey.isMandatory
+        ? `"${survey.title}" заавал бөглөх судалгаа нийтлэгдлээ.`
+        : `"${survey.title}" судалгаанд оролцоно уу.`;
+      await Promise.all(userIds.map((uid) =>
+        notify({
+          organizationId: orgId,
+          userId:         uid,
+          actorId:        session.user.id,
+          type:           "survey.published",
+          title,
+          body,
+          link:           "/surveys",
+        }),
+      ));
+    })();
 
     revalidatePath("/surveys/manage");
     revalidatePath("/surveys");

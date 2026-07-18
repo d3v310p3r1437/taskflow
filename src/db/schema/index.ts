@@ -22,3 +22,4 @@ export * from "./service-requests";
 export * from "./feed";
 export * from "./quiz";
 export * from "./survey";
+export * from "./review360";

@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, integer, boolean, timestamp, index,
+  pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -127,6 +127,57 @@ export const surveyTargets = pgTable(
   ],
 );
 
+// ── survey_responses — нэг хүн нэг хариулт ──────────────────────
+// user_id ҮРГЭЛЖ хадгалагдана (давхардал/засах эрх шалгахад л). Анонимаар судалгааны
+// тайлан query нь user_id-г ХЭЗЭЭ Ч буцаахгүй — зөвхөн aggregate тоо гаргана.
+
+export const surveyResponses = pgTable(
+  "survey_responses",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    surveyId:       uuid("survey_id").notNull()
+      .references(() => surveys.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    submittedAt:    timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("survey_responses_survey_user_uq").on(t.surveyId, t.userId),
+    index("survey_responses_survey_idx").on(t.surveyId),
+  ],
+);
+
+// ── survey_answers — хариулт (төрлөөр) ─────────────────────────
+// single/likert/text → 1 мөр. multiple → асуулт тус бүр олон мөр.
+//   answer_option_id : single/multiple сонголт
+//   answer_text      : text чөлөөт хариулт
+//   answer_likert    : likert утга (1..likert_points)
+
+export const surveyAnswers = pgTable(
+  "survey_answers",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    responseId:     uuid("response_id").notNull()
+      .references(() => surveyResponses.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    questionId:     uuid("question_id").notNull()
+      .references(() => surveyQuestions.id, { onDelete: "cascade" }),
+    answerOptionId: uuid("answer_option_id")
+      .references(() => surveyQuestionOptions.id, { onDelete: "cascade" }),
+    answerText:     text("answer_text"),
+    answerLikert:   integer("answer_likert"),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("survey_answers_response_idx").on(t.responseId),
+    index("survey_answers_question_idx").on(t.questionId),
+  ],
+);
+
 // ── Inferred types ─────────────────────────────────────────────
 
 export type Survey                = typeof surveys.$inferSelect;
@@ -135,3 +186,5 @@ export type SurveyQuestion        = typeof surveyQuestions.$inferSelect;
 export type NewSurveyQuestion     = typeof surveyQuestions.$inferInsert;
 export type SurveyQuestionOption  = typeof surveyQuestionOptions.$inferSelect;
 export type SurveyTarget          = typeof surveyTargets.$inferSelect;
+export type SurveyResponse        = typeof surveyResponses.$inferSelect;
+export type SurveyAnswer          = typeof surveyAnswers.$inferSelect;
