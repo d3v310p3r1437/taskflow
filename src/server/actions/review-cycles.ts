@@ -660,6 +660,44 @@ export async function startReviewCycle(cycleId: string): Promise<ActionResult> {
   }
 }
 
+// ── closeReviewCycle — active → closed (санал өгөх түгжигдэнэ) ──
+
+export async function closeReviewCycle(cycleId: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("review:manage");
+    const orgId   = await getSessionOrgId();
+
+    const cycle = await loadCycle(cycleId, orgId);
+    if (!cycle) return { ok: false, error: "Мөчлөг олдсонгүй." };
+    if (cycle.status !== "active") return { ok: false, error: "Зөвхөн идэвхтэй мөчлөгийг хаах боломжтой." };
+
+    await db
+      .update(reviewCycles)
+      .set({ status: "closed", updatedAt: new Date() })
+      .where(and(eq(reviewCycles.id, cycleId), eq(reviewCycles.organizationId, orgId)));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "review_cycle.closed",
+      targetType:     "review_cycle",
+      targetId:       cycleId,
+      targetLabel:    cycle.title,
+      summary:        `"${cycle.title}" 360° мөчлөг хаагдлаа.`,
+    });
+
+    revalidatePath("/evaluations/360");
+    revalidatePath(`/evaluations/360/${cycleId}`);
+    return { ok: true, data: undefined };
+  } catch (err) {
+    if (err instanceof AuthError && err.code === "FORBIDDEN") {
+      return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
+    }
+    return { ok: false, error: "Мөчлөг хаахад алдаа гарлаа." };
+  }
+}
+
 // ── getReviewOrgUsers — combobox (subject нэмэх / peer сонгох) ──
 
 export async function getReviewOrgUsers(): Promise<ActionResult<ReviewUserOption[]>> {

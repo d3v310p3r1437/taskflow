@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowLeft, Plus, Check, X, Loader2, Trash2, Play, Sparkles, ChevronDown,
+  BarChart3, Lock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import {
   addReviewSubjects, removeReviewSubject, setReviewers, startReviewCycle,
-  getReviewerSuggestions,
+  closeReviewCycle, getReviewerSuggestions,
 } from "@/server/actions/review-cycles";
 import type {
   ReviewCycleDetail, ReviewSubjectItem, ReviewUserOption,
@@ -229,14 +230,28 @@ function SubjectCard({
 }) {
   const byRel = (rel: ReviewRelationship) => subject.assignments.filter((a) => a.relationship === rel);
 
+  // Ахиц — self-ээс бусад үнэлэгчийн өгсөн/нийт (self нь subject өөрөө).
+  const reviewers = subject.assignments.filter((a) => a.relationship !== "self");
+  const submitted = reviewers.filter((a) => a.status === "submitted").length;
+
   return (
     <div className="rounded-xl border border-border bg-card p-4 space-y-3">
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">{subject.lastName} {subject.firstName}</p>
-        {cycleStatus === "draft" && (
+        {cycleStatus === "draft" ? (
           <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => onRemove(subject.subjectId)} title="Хасах">
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-muted-foreground tabular-nums">{submitted}/{reviewers.length} өгсөн</span>
+            <Link
+              href={`/evaluations/360/result/${subject.subjectId}`}
+              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-primary hover:bg-muted"
+            >
+              <BarChart3 className="h-3 w-3" /> Үр дүн
+            </Link>
+          </div>
         )}
       </div>
 
@@ -302,6 +317,7 @@ export function ReviewCycleDetailClient({ cycle, orgUsers }: Props) {
   const [openEditor, setOpenEditor] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [confirmStart, setConfirmStart] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const subjectUserIds = new Set(cycle.subjects.map((s) => s.subjectUserId));
@@ -338,6 +354,16 @@ export function ReviewCycleDetailClient({ cycle, orgUsers }: Props) {
     });
   }
 
+  function handleClose() {
+    startTransition(async () => {
+      const res = await closeReviewCycle(cycle.id);
+      if (!res.ok) { toast.error(res.error); setConfirmClose(false); return; }
+      toast.success("Мөчлөг хаагдлаа.");
+      setConfirmClose(false);
+      router.refresh();
+    });
+  }
+
   return (
     <div className="space-y-5">
       <Link href="/evaluations/360" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -360,6 +386,11 @@ export function ReviewCycleDetailClient({ cycle, orgUsers }: Props) {
         {cycle.status === "draft" && (
           <Button onClick={() => setConfirmStart(true)} disabled={isPending} className="gap-1.5">
             <Play className="h-4 w-4" /> Мөчлөг эхлүүлэх
+          </Button>
+        )}
+        {cycle.status === "active" && (
+          <Button variant="outline" onClick={() => setConfirmClose(true)} disabled={isPending} className="gap-1.5">
+            <Lock className="h-4 w-4" /> Мөчлөг хаах
           </Button>
         )}
       </div>
@@ -417,6 +448,15 @@ export function ReviewCycleDetailClient({ cycle, orgUsers }: Props) {
         description="Эхэлсэн мөчлөгт үнэлэгч нэмэх боломжтой ч хасах боломжгүй. Бүх үнэлэгчид мэдэгдэл очно."
         confirmLabel="Эхлүүлэх"
         onConfirm={handleStart}
+      />
+
+      <ConfirmDialog
+        open={confirmClose}
+        onOpenChange={setConfirmClose}
+        title="Мөчлөгийг хаах уу?"
+        description="Хаагдсан мөчлөгт санал өгөх/засах боломжгүй болно. Үр дүн харагдсан хэвээр үлдэнэ."
+        confirmLabel="Хаах"
+        onConfirm={handleClose}
       />
     </div>
   );

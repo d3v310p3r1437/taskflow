@@ -132,6 +132,54 @@ export const reviewAssignments = pgTable(
   ],
 );
 
+// ── review_answers — ур чадвар бүрийн оноо (Үе 2) ──────────────
+// Нэг assignment (нэг үнэлэгч → нэг subject) дор ур чадвар бүрд нэг оноо (1–5).
+// ANONYMITY: тайлан query нь assignment/reviewer-г ХЭЗЭЭ Ч буцаахгүй — зөвхөн aggregate.
+
+export const REVIEW_SCORE_MIN = 1;
+export const REVIEW_SCORE_MAX = 5;
+
+export const reviewAnswers = pgTable(
+  "review_answers",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    assignmentId:   uuid("assignment_id").notNull()
+      .references(() => reviewAssignments.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    competencyId:   uuid("competency_id").notNull()
+      .references(() => reviewCompetencies.id, { onDelete: "cascade" }),
+    score:          integer("score").notNull(),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("review_answers_assignment_competency_uq").on(t.assignmentId, t.competencyId),
+    index("review_answers_assignment_idx").on(t.assignmentId),
+  ],
+);
+
+// ── review_comments — нээлттэй текст санал (Үе 2) ───────────────
+// assignment тус бүр НЭГ мөр (2 ерөнхий текст: давуу тал / сайжруулах). Ур чадвар бүрд БИШ.
+
+export const reviewComments = pgTable(
+  "review_comments",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    assignmentId:   uuid("assignment_id").notNull()
+      .references(() => reviewAssignments.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    strengths:      text("strengths"),
+    improvements:   text("improvements"),
+    createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("review_comments_assignment_uq").on(t.assignmentId),
+  ],
+);
+
 // ── Inferred types ─────────────────────────────────────────────
 
 export type ReviewCompetency    = typeof reviewCompetencies.$inferSelect;
@@ -140,3 +188,5 @@ export type ReviewCycle         = typeof reviewCycles.$inferSelect;
 export type NewReviewCycle      = typeof reviewCycles.$inferInsert;
 export type ReviewSubject       = typeof reviewSubjects.$inferSelect;
 export type ReviewAssignment    = typeof reviewAssignments.$inferSelect;
+export type ReviewAnswer        = typeof reviewAnswers.$inferSelect;
+export type ReviewComment       = typeof reviewComments.$inferSelect;
