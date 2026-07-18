@@ -1,5 +1,12 @@
-import { CheckSquare, Presentation, Clock, ClipboardList, GraduationCap } from "lucide-react";
+import { CheckSquare, Presentation, Clock, ClipboardList, GraduationCap, Target } from "lucide-react";
 import type { EvaluationReferences } from "@/server/actions/performance-evaluations";
+
+function kpiGradeClass(grade: "green" | "amber" | "red" | null): string {
+  if (grade === "green") return "text-green-600 dark:text-green-400";
+  if (grade === "amber") return "text-amber-600 dark:text-amber-400";
+  if (grade === "red")   return "text-red-600 dark:text-red-400";
+  return "text-muted-foreground";
+}
 
 function Star({ filled }: { filled: boolean }) {
   return (
@@ -22,7 +29,7 @@ interface Props {
 }
 
 export function EvaluationReferenceCards({ refs }: Props) {
-  const { tasks, meetingTargets, schedule, serviceRequests, quiz } = refs;
+  const { tasks, meetingTargets, schedule, serviceRequests, quiz, kpi } = refs;
 
   return (
     <section className="space-y-3">
@@ -238,6 +245,33 @@ export function EvaluationReferenceCards({ refs }: Props) {
                   </span>
                   <span className="text-xs text-muted-foreground">дундаж {quiz.avgScorePct.toFixed(1)}%</span>
                 </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 6. KPI — нийт биелэлт */}
+        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Target className="h-4 w-4 text-primary" />
+            KPI
+          </div>
+          <p className="text-[10px] text-muted-foreground leading-tight">
+            Хамаарах KPI-н жинтэй дундаж биелэлт.
+          </p>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">KPI тоо</span>
+              <span className="text-sm font-semibold text-foreground">{kpi.kpiCount} ш</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">Нийт биелэлт</span>
+              {kpi.kpiCount === 0 || kpi.totalScore === null ? (
+                <span className="text-xs text-muted-foreground">—</span>
+              ) : (
+                <span className={`text-sm font-bold ${kpiGradeClass(kpi.grade)}`}>
+                  {kpi.totalScore.toFixed(1)}%
+                </span>
               )}
             </div>
           </div>

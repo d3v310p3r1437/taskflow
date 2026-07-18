@@ -69,6 +69,7 @@ const PERM_DEFS = [
   { key: "quiz:manage",              description: "Асуултын сан, ангилал, тест удирдах" },
   { key: "survey:manage",            description: "Судалгаа үүсгэх, удирдах" },
   { key: "review:manage",            description: "360° санал — мөчлөг, ур чадвар, үнэлэгч томилох" },
+  { key: "kpi:manage",               description: "KPI тодорхойлох, гараар утга оруулах" },
 ];
 
 const ORG_ADMIN_KEYS = [
@@ -83,7 +84,7 @@ const ORG_ADMIN_KEYS = [
   "evaluation-config:read", "evaluation-config:update",
   "tasks:assign", "leave:manage", "announcement:manage", "safety:manage",
   "meeting:manage", "meeting:evaluate", "evaluation:manage", "schedule:manage",
-  "audit:read", "quiz:manage", "survey:manage", "review:manage",
+  "audit:read", "quiz:manage", "survey:manage", "review:manage", "kpi:manage",
 ];
 
 async function ensureRolePerms(roleId: string, permIds: string[]) {

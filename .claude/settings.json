@@ -33,7 +33,8 @@
       "Bash(npx eslint *)",
       "Bash([ -f \"C:\\\\\\\\Users\\\\\\\\Chuka\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\d--taskflow\\\\\\\\7941f50e-dd8c-4945-8ddd-8636aba4dcb3\\\\\\\\tasks\\\\\\\\btovfomrm.output\" ])",
       "Bash(tail -50 \"C:\\\\\\\\Users\\\\\\\\Chuka\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\d--taskflow\\\\\\\\7941f50e-dd8c-4945-8ddd-8636aba4dcb3\\\\\\\\tasks\\\\\\\\btovfomrm.output\")",
-      "Bash(tail -100 \"C:\\\\\\\\Users\\\\\\\\Chuka\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\d--taskflow\\\\\\\\7941f50e-dd8c-4945-8ddd-8636aba4dcb3\\\\\\\\tasks\\\\\\\\btovfomrm.output\")"
+      "Bash(tail -100 \"C:\\\\\\\\Users\\\\\\\\Chuka\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\d--taskflow\\\\\\\\7941f50e-dd8c-4945-8ddd-8636aba4dcb3\\\\\\\\tasks\\\\\\\\btovfomrm.output\")",
+      "Bash(node -e \"const s=require\\('./package.json'\\).scripts; console.log\\(JSON.stringify\\(s,null,2\\)\\)\")"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

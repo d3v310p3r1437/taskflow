@@ -136,6 +136,7 @@ async function seed() {
     { key: "quiz:manage",              description: "Асуултын сан, ангилал, тест удирдах" },
     { key: "survey:manage",            description: "Судалгаа үүсгэх, удирдах" },
     { key: "review:manage",            description: "360° санал — мөчлөг, ур чадвар, үнэлэгч томилох" },
+    { key: "kpi:manage",               description: "KPI тодорхойлох, гараар утга оруулах" },
   ];
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
   const allPerms = await db.select().from(schema.permissions);
@@ -231,6 +232,7 @@ async function seed() {
     "quiz:manage",
     "survey:manage",
     "review:manage",
+    "kpi:manage",
   ];
   const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
 

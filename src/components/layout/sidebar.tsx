@@ -31,6 +31,7 @@ import {
   Activity,
   Presentation,
   Clock,
+  Target,
   TrendingUp,
   ScrollText,
   MessageSquare,
@@ -146,6 +147,14 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
+    label: "KPI",
+    items: [
+      { href: "/kpi",        label: "Миний KPI",    icon: Target },
+      { href: "/kpi/report", label: "KPI тайлан",   icon: BarChart3, anyPermission: ["hr:read", "hr:read:unit", "kpi:manage"] },
+      { href: "/kpi/manage", label: "KPI тохиргоо", icon: Wrench,    permission: "kpi:manage" },
+    ],
+  },
+  {
     label: "ЦАГИЙН ХУВААРЬ",
     items: [
       { href: "/work-schedule",          label: "Цагийн төрлүүд",         icon: Clock,        permission: "schedule:manage" },
@@ -197,7 +206,8 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
       (item.href !== "/evaluations" || (!pathname.startsWith("/evaluations/dashboard") && !pathname.startsWith("/evaluations/360"))) &&
       (item.href !== "/evaluations/360" || !pathname.startsWith("/evaluations/360/my")) &&
       (item.href !== "/work-schedule" || pathname === "/work-schedule" || (!pathname.startsWith("/work-schedule/positions") && !pathname.startsWith("/work-schedule/monthly") && !pathname.startsWith("/work-schedule/report"))) &&
-      (item.href !== "/quiz" || pathname === "/quiz" || pathname.startsWith("/quiz/") && !pathname.startsWith("/quiz/bank") && !pathname.startsWith("/quiz/manage"));
+      (item.href !== "/quiz" || pathname === "/quiz" || pathname.startsWith("/quiz/") && !pathname.startsWith("/quiz/bank") && !pathname.startsWith("/quiz/manage")) &&
+      (item.href !== "/kpi" || pathname === "/kpi" || (!pathname.startsWith("/kpi/manage") && !pathname.startsWith("/kpi/report")));
     const Icon = item.icon;
     const badge =
       (item.href === "/hr/change-requests" && hrPendingCount > 0)

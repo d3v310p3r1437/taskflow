@@ -87,7 +87,7 @@ export function ReviewCyclesClient({ initialCycles }: Props) {
             </div>
             <div className="space-y-1">
               <Label htmlFor="cyc-min" className="text-xs">Нэр хамгаалах босго</Label>
-              <Input id="cyc-min" type="number" min={1} max={50} value={form.minResponses} onChange={(e) => setForm((f) => ({ ...f, minResponses: e.target.value }))} />
+              <Input id="cyc-min" type="number" min={2} max={50} value={form.minResponses} onChange={(e) => setForm((f) => ({ ...f, minResponses: e.target.value }))} />
               <p className="text-[11px] text-muted-foreground">Тайланд задлах хамгийн бага хариултын тоо (нэр хамгаална).</p>
             </div>
           </div>

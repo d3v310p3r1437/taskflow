@@ -192,14 +192,18 @@ export async function getReviewResult(subjectId: string): Promise<ActionResult<R
 
       const self = selfScores.length ? roundOne(selfScores[0]) : null;
 
-      const managerG: ReviewGroupScore = { avg: avg(managerScores), count: managerScores.length, hidden: false };
+      // count-г self-view-д 0 болгоно — эс тэгвээс subject payload (Network)-оос бүлгийн
+      // submitted тоог гаргах ба энэ нь progress[]-ийг хоослож нуусан мэдээлэл (задрал).
+      // review:manage-д л жинхэнэ тоо буцаана. UI count-г рендэрлэдэггүй тул аюулгүй.
+      const grpCount = (n: number) => (isSelfView ? 0 : n);
+      const managerG: ReviewGroupScore = { avg: avg(managerScores), count: grpCount(managerScores.length), hidden: false };
       const peerHidden   = isHidden("peer");
       const reportHidden = isHidden("report");
       const peerG: ReviewGroupScore = {
-        avg: peerHidden ? null : avg(peerScores), count: peerScores.length, hidden: peerHidden,
+        avg: peerHidden ? null : avg(peerScores), count: grpCount(peerScores.length), hidden: peerHidden,
       };
       const reportG: ReviewGroupScore = {
-        avg: reportHidden ? null : avg(reportScores), count: reportScores.length, hidden: reportHidden,
+        avg: reportHidden ? null : avg(reportScores), count: grpCount(reportScores.length), hidden: reportHidden,
       };
 
       // "бусад" = self-ээс бусад дундаж (blind spot). НУУСАН бүлгийг (peer/report босго

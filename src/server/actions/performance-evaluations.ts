@@ -6,11 +6,16 @@ import { performanceEvaluations } from "@/db/schema/performance-evaluations";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { userOrgUnits, users } from "@/db/schema/users";
 import { orgUnits, positions } from "@/db/schema/organizations";
-import { tasks } from "@/db/schema/tasks";
-import { meetingAssignmentTargets } from "@/db/schema/meetings";
-import { serviceRequests } from "@/db/schema/service-requests";
-import { quizAttempts, quizzes } from "@/db/schema/quiz";
-import { scheduleEntries, shiftTypes } from "@/db/schema/shift-types";
+import {
+  getTaskStats,
+  getMeetingStats,
+  getScheduleStats,
+  getServiceRequestStats,
+  getQuizStats,
+  type MetricCtx,
+} from "@/lib/kpi/metrics";
+import { computeUserKpi } from "@/lib/kpi/compute";
+import type { KpiGrade } from "@/db/schema/kpi";
 import {
   requireSession,
   requireAnyPermission,
@@ -94,6 +99,11 @@ export type EvaluationReferences = {
     passedCount:  number;        // quizzes with any passing attempt
     avgScorePct:  number | null; // avg of per-quiz best %
   };
+  kpi: {
+    totalScore: number | null;   // жинтэй дундаж биелэлт % (null бол жин алга)
+    kpiCount:   number;          // хамаарах KPI тоо
+    grade:      KpiGrade | null; // 🟢/🟡/🔴
+  };
 };
 
 export type EvaluationDetail = EvaluationListItem & {
@@ -145,135 +155,47 @@ async function getEvaluationReferences(
   periodEnd: string,
   orgId: string,
 ): Promise<EvaluationReferences> {
-  const [taskRef, meetingRef, scheduleRef, srRef, quizRows] = await Promise.all([
-    db
-      .select({
-        closedCount: sql<number>`COUNT(*)::int`,
-        avgStar:     sql<number | null>`AVG(${tasks.starRating})`,
-      })
-      .from(tasks)
-      .where(
-        and(
-          eq(tasks.organizationId, orgId),
-          eq(tasks.assignedTo, userId),
-          eq(tasks.status, "closed"),
-          sql`${tasks.closedAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date`,
-        ),
-      )
-      .then((r) => r[0]),
-
-    db
-      .select({
-        evaluatedCount: sql<number>`COUNT(*)::int`,
-        avgScore:       sql<number | null>`AVG(${meetingAssignmentTargets.score})`,
-      })
-      .from(meetingAssignmentTargets)
-      .where(
-        and(
-          eq(meetingAssignmentTargets.organizationId, orgId),
-          eq(meetingAssignmentTargets.assigneeUserId, userId),
-          eq(meetingAssignmentTargets.status, "evaluated"),
-          sql`${meetingAssignmentTargets.evaluatedAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date`,
-        ),
-      )
-      .then((r) => r[0]),
-
-    db
-      .select({
-        workDayCount:   sql<number>`COUNT(*)::int`,
-        totalWorkHours: sql<number>`COALESCE(SUM(${shiftTypes.workHours}), 0)`,
-      })
-      .from(scheduleEntries)
-      .leftJoin(shiftTypes, eq(scheduleEntries.shiftTypeId, shiftTypes.id))
-      .where(
-        and(
-          eq(scheduleEntries.organizationId, orgId),
-          eq(scheduleEntries.employeeId, employeeId),
-          eq(scheduleEntries.isDayOff, false),
-          sql`${scheduleEntries.workDate} BETWEEN ${periodStart}::date AND ${periodEnd}::date`,
-        ),
-      )
-      .then((r) => r[0]),
-
-    db
-      .select({
-        // Timestamp-based: бодит ажлын хэмжээ
-        completedByTs:  sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'completed' AND ${serviceRequests.completedAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
-        rejectedByTs:   sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'rejected'  AND ${serviceRequests.rejectedAt}::date  BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
-        // Cohort: тухайн хугацаанд ирсэн хүсэлтүүд
-        receivedCohort:  sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.createdAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
-        completedCohort: sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'completed' AND ${serviceRequests.createdAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
-        rejectedCohort:  sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} = 'rejected'  AND ${serviceRequests.createdAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
-        pendingCohort:   sql<number>`COUNT(*) FILTER (WHERE ${serviceRequests.status} IN ('new', 'in_progress') AND ${serviceRequests.createdAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date)::int`,
-      })
-      .from(serviceRequests)
-      .where(
-        and(
-          eq(serviceRequests.organizationId, orgId),
-          eq(serviceRequests.assigneeId, userId),
-        ),
-      )
-      .then((r) => r[0]),
-
-    // Standard quiz results — best % per quiz, submitted_at in period. Live excluded.
-    db
-      .select({
-        bestPct: sql<number>`MAX(${quizAttempts.percentage})::int`,
-        passed:  sql<boolean>`bool_or(${quizAttempts.passed})`,
-      })
-      .from(quizAttempts)
-      .innerJoin(quizzes, eq(quizAttempts.quizId, quizzes.id))
-      .where(
-        and(
-          eq(quizAttempts.organizationId, orgId),
-          eq(quizAttempts.userId, userId),
-          eq(quizzes.mode, "standard"),
-          inArray(quizAttempts.status, ["submitted", "expired"]),
-          sql`${quizAttempts.submittedAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date`,
-        ),
-      )
-      .groupBy(quizAttempts.quizId),
+  // Эх сурвалж бүрийн тооцоо src/lib/kpi/metrics.ts дотор нэг эх сурвалжтай —
+  // KPI автомат биелэлт мөн эндээс уншина (давхардсан тооцоо байхгүй).
+  const ctx: MetricCtx = { orgId, userId, employeeId, periodStart, periodEnd };
+  const [taskRef, meetingRef, scheduleRef, srRef, quizRef, kpi] = await Promise.all([
+    getTaskStats(ctx),
+    getMeetingStats(ctx),
+    getScheduleStats(ctx),
+    getServiceRequestStats(ctx),
+    getQuizStats(ctx),
+    computeUserKpi({ orgId, userId, periodStart, periodEnd }),
   ]);
-
-  const quizCount   = quizRows.length;
-  const passedCount = quizRows.filter((r) => r.passed).length;
-  const avgScorePct = quizCount > 0
-    ? Math.round((quizRows.reduce((s, r) => s + r.bestPct, 0) / quizCount) * 10) / 10
-    : null;
-
-  const srCompleted = srRef?.completedByTs   ?? 0;
-  const srRejected  = srRef?.rejectedByTs    ?? 0;
-  const srReceived  = srRef?.receivedCohort  ?? 0;
-  const srActive    = srRef?.pendingCohort   ?? 0;
-  const cohortDivisor = srReceived - (srRef?.rejectedCohort ?? 0);
-  const completionRate = cohortDivisor > 0
-    ? Math.round(((srRef?.completedCohort ?? 0) / cohortDivisor) * 1000) / 10
-    : null;
 
   return {
     tasks: {
-      closedCount:   taskRef?.closedCount ?? 0,
-      avgStarRating: taskRef?.avgStar != null ? Math.round(taskRef.avgStar * 10) / 10 : null,
+      closedCount:   taskRef.closedCount,
+      avgStarRating: taskRef.avgStarRating,
     },
     meetingTargets: {
-      evaluatedCount: meetingRef?.evaluatedCount ?? 0,
-      avgScore:       meetingRef?.avgScore != null ? Math.round(meetingRef.avgScore * 10) / 10 : null,
+      evaluatedCount: meetingRef.evaluatedCount,
+      avgScore:       meetingRef.avgScore,
     },
     schedule: {
-      workDayCount:   scheduleRef?.workDayCount ?? 0,
-      totalWorkHours: scheduleRef?.totalWorkHours ?? 0,
+      workDayCount:   scheduleRef.workDayCount,
+      totalWorkHours: scheduleRef.totalWorkHours,
     },
     serviceRequests: {
-      receivedCount:   srReceived,
-      completedCount:  srCompleted,
-      rejectedCount:   srRejected,
-      inProgressCount: srActive,
-      completionRate,
+      receivedCount:   srRef.receivedCount,
+      completedCount:  srRef.completedCount,
+      rejectedCount:   srRef.rejectedCount,
+      inProgressCount: srRef.inProgressCount,
+      completionRate:  srRef.completionRate,
     },
     quiz: {
-      quizCount,
-      passedCount,
-      avgScorePct,
+      quizCount:   quizRef.quizCount,
+      passedCount: quizRef.passedCount,
+      avgScorePct: quizRef.avgScorePct,
+    },
+    kpi: {
+      totalScore: kpi.totalScore,
+      kpiCount:   kpi.kpiCount,
+      grade:      kpi.totalGrade,
     },
   };
 }

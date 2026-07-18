@@ -20,6 +20,7 @@ const ORG_ADMIN_PERMISSION_KEYS = [
   "quiz:manage",
   "survey:manage",
   "review:manage",
+  "kpi:manage",
 ];
 
 const HR_PERMISSION_KEYS = ["hr:read", "hr:write", "employee:read-own"];
