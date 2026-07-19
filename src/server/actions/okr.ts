@@ -122,10 +122,10 @@ async function loadTree(
   const [userRows, unitRows] = await Promise.all([
     userIds.length
       ? db.select({ id: users.id, lastName: users.lastName, firstName: users.firstName, avatarUrl: users.avatarUrl })
-          .from(users).where(inArray(users.id, userIds))
+          .from(users).where(and(inArray(users.id, userIds), eq(users.organizationId, orgId)))
       : Promise.resolve([] as { id: string; lastName: string; firstName: string; avatarUrl: string | null }[]),
     unitIds.length
-      ? db.select({ id: orgUnits.id, name: orgUnits.name }).from(orgUnits).where(inArray(orgUnits.id, unitIds))
+      ? db.select({ id: orgUnits.id, name: orgUnits.name }).from(orgUnits).where(and(inArray(orgUnits.id, unitIds), eq(orgUnits.organizationId, orgId)))
       : Promise.resolve([] as { id: string; name: string }[]),
   ]);
   const userMap = new Map(userRows.map((u) => [u.id, u]));
@@ -327,7 +327,7 @@ export async function getKeyResultCheckins(keyResultId: string): Promise<ActionR
         lastName: users.lastName, firstName: users.firstName,
       })
       .from(okrCheckins)
-      .leftJoin(users, eq(okrCheckins.createdBy, users.id))
+      .leftJoin(users, and(eq(okrCheckins.createdBy, users.id), eq(users.organizationId, orgId)))
       .where(and(eq(okrCheckins.organizationId, orgId), eq(okrCheckins.keyResultId, keyResultId)))
       .orderBy(desc(okrCheckins.createdAt));
 

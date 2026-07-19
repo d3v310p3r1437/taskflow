@@ -1,15 +1,14 @@
 ---
 name: pattern-okr-closed-cycle-mutate-gap
-description: OKR create actions check cycle closed server-side; update/status/parent/delete/checkin do NOT — rely on UI closed flag only
+description: RESOLVED — OKR closed-cycle immutability now enforced server-side in ALL mutations via loadOwned* cycleStatus join
 metadata:
   type: project
 ---
 
-server/actions/okr.ts: closed-cycle immutability серверт бүрэн хэрэгжээгүй.
+RESOLVED (commit 693cc42, verified 2026-07-19). server/actions/okr.ts closed-cycle immutability одоо серверт бүрэн хэрэгжсэн.
 
-- createObjective (мөр ~476) ба createKeyResult (~747) `cycle.status === "closed"` шалгаж блоклодог.
-- Харин updateObjective, setObjectiveStatus, setObjectiveParent, deleteObjective, deleteKeyResult, updateKeyResult (checkin) closed cycle-ийг ШАЛГАДАГГҮЙ. loadOwnedObjective/loadOwnedKeyResult cycle status татдаггүй.
-- UI (OkrTreeView `canEdit = node.canManage && !closed`) л нуудаг → CLAUDE.md "server enforces regardless" зөрчил (DiD gap). Хаагдсан мөчлөгийн зорилго/KR-ийг action шууд дуудаж засах/устгах/checkin хийх боломжтой.
+- loadOwnedObjective (мөр ~535) ба loadOwnedKeyResult (~706) `innerJoin(okrCycles)`-оор `cycleStatus` буцаадаг.
+- Бүх 6 mutation `if (loaded.cycleStatus === "closed") return CLOSED_CYCLE_ERR` шалгадаг: updateObjective(562), setObjectiveStatus(597), setObjectiveParent(629), deleteObjective(666), updateKeyResult(807), deleteKeyResult(847). createObjective(476)/createKeyResult(758) create-үедээ мөн шалгадаг.
+- Урьд байсан UI-only gap ХААГДСАН. Дахин flag хийхгүй.
 
-**Why:** create-д шалгасан ч mutate/delete замд алгассан нь permission-UI-only footgun; Үе 2-т мөчлөг хаасны дараа тайлан царцаах ёстой бол ноцтой.
-**How to apply:** Засах бол loadOwnedObjective/loadOwnedKeyResult-д cycle.status татаж, closed бол блоклох helper (эсвэл create-тэй нэгэн адил шалгалт) нэм. Related: [[convention-okr-module-baseline]].
+**How to apply:** Ирээдүйд OKR mutation нэмбэл loadOwned* helper дуудаж cycleStatus шалгах хэвшлийг дага. Related: [[convention-okr-module-baseline]].
