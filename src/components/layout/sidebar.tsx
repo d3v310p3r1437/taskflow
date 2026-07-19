@@ -155,6 +155,14 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
+    label: "OKR",
+    items: [
+      { href: "/okr",        label: "Зорилгын мод", icon: Target },
+      { href: "/okr/my",     label: "Миний OKR",    icon: UserRound },
+      { href: "/okr/manage", label: "OKR тохиргоо", icon: Settings2, permission: "okr:manage" },
+    ],
+  },
+  {
     label: "ЦАГИЙН ХУВААРЬ",
     items: [
       { href: "/work-schedule",          label: "Цагийн төрлүүд",         icon: Clock,        permission: "schedule:manage" },
@@ -207,7 +215,8 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
       (item.href !== "/evaluations/360" || !pathname.startsWith("/evaluations/360/my")) &&
       (item.href !== "/work-schedule" || pathname === "/work-schedule" || (!pathname.startsWith("/work-schedule/positions") && !pathname.startsWith("/work-schedule/monthly") && !pathname.startsWith("/work-schedule/report"))) &&
       (item.href !== "/quiz" || pathname === "/quiz" || pathname.startsWith("/quiz/") && !pathname.startsWith("/quiz/bank") && !pathname.startsWith("/quiz/manage")) &&
-      (item.href !== "/kpi" || pathname === "/kpi" || (!pathname.startsWith("/kpi/manage") && !pathname.startsWith("/kpi/report")));
+      (item.href !== "/kpi" || pathname === "/kpi" || (!pathname.startsWith("/kpi/manage") && !pathname.startsWith("/kpi/report"))) &&
+      (item.href !== "/okr" || pathname === "/okr" || (!pathname.startsWith("/okr/my") && !pathname.startsWith("/okr/manage")));
     const Icon = item.icon;
     const badge =
       (item.href === "/hr/change-requests" && hrPendingCount > 0)

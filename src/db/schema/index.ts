@@ -24,3 +24,4 @@ export * from "./quiz";
 export * from "./survey";
 export * from "./review360";
 export * from "./kpi";
+export * from "./okr";
