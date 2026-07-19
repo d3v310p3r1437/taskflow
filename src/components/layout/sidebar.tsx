@@ -159,6 +159,7 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/okr",        label: "Зорилгын мод", icon: Target },
       { href: "/okr/my",     label: "Миний OKR",    icon: UserRound },
+      { href: "/okr/report", label: "OKR тайлан",   icon: BarChart3, anyPermission: ["hr:read", "okr:manage", "okr:manage:unit"] },
       { href: "/okr/manage", label: "OKR тохиргоо", icon: Settings2, permission: "okr:manage" },
     ],
   },
@@ -216,7 +217,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
       (item.href !== "/work-schedule" || pathname === "/work-schedule" || (!pathname.startsWith("/work-schedule/positions") && !pathname.startsWith("/work-schedule/monthly") && !pathname.startsWith("/work-schedule/report"))) &&
       (item.href !== "/quiz" || pathname === "/quiz" || pathname.startsWith("/quiz/") && !pathname.startsWith("/quiz/bank") && !pathname.startsWith("/quiz/manage")) &&
       (item.href !== "/kpi" || pathname === "/kpi" || (!pathname.startsWith("/kpi/manage") && !pathname.startsWith("/kpi/report"))) &&
-      (item.href !== "/okr" || pathname === "/okr" || (!pathname.startsWith("/okr/my") && !pathname.startsWith("/okr/manage")));
+      (item.href !== "/okr" || pathname === "/okr" || (!pathname.startsWith("/okr/my") && !pathname.startsWith("/okr/manage") && !pathname.startsWith("/okr/report")));
     const Icon = item.icon;
     const badge =
       (item.href === "/hr/change-requests" && hrPendingCount > 0)

@@ -52,6 +52,14 @@ export const OKR_KR_UNIT_LABELS: Record<OkrKrUnit, string> = {
   binary:   "Тийм/Үгүй",
 };
 
+// KR-ийн эх сурвалж — гар (checkin-ээр шинэчилнэ) эсвэл автомат (KPI метрикээс тооцоолно).
+export const OKR_KR_SOURCE = ["manual", "auto"] as const;
+export type OkrKrSource = (typeof OKR_KR_SOURCE)[number];
+export const OKR_KR_SOURCE_LABELS: Record<OkrKrSource, string> = {
+  manual: "Гар",
+  auto:   "Автомат",
+};
+
 // ── okr_cycles — мөчлөг ────────────────────────────────────────
 export const okrCycles = pgTable(
   "okr_cycles",
@@ -116,6 +124,10 @@ export const okrKeyResults = pgTable(
       .references(() => organizations.id, { onDelete: "cascade" }),
     title:          varchar("title", { length: 500 }).notNull(),
     unit:           varchar("unit", { length: 10 }).notNull().default("percent"),
+    // "manual" — currentValue-г checkin-ээр шинэчилнэ.
+    // "auto"   — currentValue тооцоолж гаргана (autoMetric-ээс, мөчлөгийн хугацаанд); DB-д хадгалахгүй.
+    source:         varchar("source", { length: 10 }).notNull().default("manual"),
+    autoMetric:     varchar("auto_metric", { length: 50 }), // AutoMetric түлхүүр (source="auto" үед)
     startValue:     numeric("start_value").notNull().default("0"),
     targetValue:    numeric("target_value").notNull(),
     currentValue:   numeric("current_value").notNull().default("0"),

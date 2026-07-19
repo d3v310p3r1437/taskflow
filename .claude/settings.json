@@ -35,7 +35,8 @@
       "Bash(tail -50 \"C:\\\\\\\\Users\\\\\\\\Chuka\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\d--taskflow\\\\\\\\7941f50e-dd8c-4945-8ddd-8636aba4dcb3\\\\\\\\tasks\\\\\\\\btovfomrm.output\")",
       "Bash(tail -100 \"C:\\\\\\\\Users\\\\\\\\Chuka\\\\\\\\AppData\\\\\\\\Local\\\\\\\\Temp\\\\\\\\claude\\\\\\\\d--taskflow\\\\\\\\7941f50e-dd8c-4945-8ddd-8636aba4dcb3\\\\\\\\tasks\\\\\\\\btovfomrm.output\")",
       "Bash(node -e \"const s=require\\('./package.json'\\).scripts; console.log\\(JSON.stringify\\(s,null,2\\)\\)\")",
-      "Bash(npx tsx *)"
+      "Bash(npx tsx *)",
+      "Bash(grep -n \"hsl\\(var\\\\|bg-\\\\[\\\\|text-\\\\[\\\\|#[0-9a-fA-F]\\\\{3,6\\\\}\\\\|COLORS\\\\|fill=\" \"src/app/\\(app\\)/\\(guarded\\)/okr/report/_components/OkrReportClient.tsx\")"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

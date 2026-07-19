@@ -14,10 +14,12 @@ import {
 } from "@/components/ui/select";
 import {
   OKR_LEVEL_RANK, OKR_LEVEL_LABELS, OKR_KR_UNIT, OKR_KR_UNIT_LABELS,
-  type OkrLevel, type OkrKrUnit,
+  OKR_KR_SOURCE, OKR_KR_SOURCE_LABELS,
+  type OkrLevel, type OkrKrUnit, type OkrKrSource,
 } from "@/db/schema/okr";
+import { AUTO_METRICS, getAutoMetricDef } from "@/lib/kpi/metric-defs";
 import {
-  createObjective, updateObjective, createKeyResult, updateKeyResult, getKeyResultCheckins,
+  createObjective, updateObjective, createKeyResult, editKeyResult, updateKeyResult, getKeyResultCheckins,
   type OkrObjectiveNode, type OkrKrNode, type AlignmentOption,
 } from "@/server/actions/okr";
 import { formatDateTime } from "@/lib/utils/format";
@@ -163,11 +165,12 @@ export function ObjectiveDialog({
   );
 }
 
-// ── KR үүсгэх dialog ───────────────────────────────────────────
+// ── KR үүсгэх / засах dialog ───────────────────────────────────
 export function KeyResultDialog({
-  objectiveId, onClose, onSaved,
+  objectiveId, editing, onClose, onSaved,
 }: {
   objectiveId: string;
+  editing?: OkrKrNode | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -175,25 +178,35 @@ export function KeyResultDialog({
   const [error, setError] = useState<string | null>(null);
   const [fe, setFe] = useState<Record<string, string>>({});
 
-  const [title, setTitle]   = useState("");
-  const [unit, setUnit]     = useState<OkrKrUnit>("percent");
-  const [start, setStart]   = useState("0");
-  const [target, setTarget] = useState("100");
-  const [current, setCurr]  = useState("0");
-  const [sortOrder, setSort] = useState("0");
+  const isEdit = !!editing;
+  const [title, setTitle]     = useState(editing?.title ?? "");
+  const [source, setSource]   = useState<OkrKrSource>(editing?.source ?? "manual");
+  const [unit, setUnit]       = useState<OkrKrUnit>(editing?.unit ?? "percent");
+  const [autoMetric, setAuto] = useState(editing?.autoMetric ?? "");
+  const [start, setStart]     = useState(editing ? String(editing.startValue) : "0");
+  const [target, setTarget]   = useState(editing ? String(editing.targetValue) : "100");
+  const [current, setCurr]    = useState(editing && editing.source === "manual" ? String(editing.currentValue) : "0");
+  const [sortOrder, setSort]  = useState(editing ? String(editing.sortOrder) : "0");
 
-  const isBinary = unit === "binary";
+  const isAuto   = source === "auto";
+  const isBinary = !isAuto && unit === "binary";
+  const metricDef = isAuto && autoMetric ? getAutoMetricDef(autoMetric) : undefined;
 
   function submit() {
     setError(null); setFe({});
+    const payload = {
+      title, source, sortOrder,
+      unit: isAuto ? (metricDef?.unit ?? "percent") : unit,
+      autoMetric: isAuto ? autoMetric : "",
+      startValue: isBinary ? "0" : start,
+      targetValue: isBinary ? "1" : target,
+      // Гар (binary биш) үед л одоогийн утга; авто/binary — сервер жигдэлнэ
+      currentValue: !isAuto && !isBinary ? current : undefined,
+    };
     startTr(async () => {
-      const res = await createKeyResult({
-        objectiveId, title, unit,
-        startValue: isBinary ? "0" : start,
-        targetValue: isBinary ? "1" : target,
-        currentValue: isBinary ? "0" : current,
-        sortOrder,
-      });
+      const res = isEdit
+        ? await editKeyResult(editing!.id, payload)
+        : await createKeyResult({ objectiveId, ...payload });
       if (!res.ok) {
         setError(res.error);
         if (res.fieldErrors) setFe(res.fieldErrors);
@@ -205,9 +218,9 @@ export function KeyResultDialog({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Гол үр дүн нэмэх</DialogTitle>
+          <DialogTitle>{isEdit ? "Гол үр дүн засах" : "Гол үр дүн нэмэх"}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
@@ -215,28 +228,58 @@ export function KeyResultDialog({
             <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Хэмжигдэхүүн" />
           </Field>
 
-          <Field label="Нэгж" error={fe.unit}>
-            <Select value={unit} onValueChange={(v) => setUnit(v as OkrKrUnit)}>
+          <Field label="Эх сурвалж" error={fe.source}>
+            <Select value={source} onValueChange={(v) => setSource(v as OkrKrSource)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {OKR_KR_UNIT.map((u) => (
-                  <SelectItem key={u} value={u}>{OKR_KR_UNIT_LABELS[u]}</SelectItem>
+                {OKR_KR_SOURCE.map((s) => (
+                  <SelectItem key={s} value={s}>{OKR_KR_SOURCE_LABELS[s]}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">
+              {isAuto ? "Ахиц системээс автоматаар тооцогдоно (гараар шинэчлэхгүй)." : "Ахицыг гараар шинэчилнэ."}
+            </p>
           </Field>
 
+          {isAuto ? (
+            <Field label="Автомат хэмжигдэхүүн" error={fe.autoMetric}>
+              <Select value={autoMetric} onValueChange={setAuto}>
+                <SelectTrigger><SelectValue placeholder="Сонгох" /></SelectTrigger>
+                <SelectContent>
+                  {AUTO_METRICS.map((mtc) => (
+                    <SelectItem key={mtc.key} value={mtc.key}>{mtc.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {metricDef && <p className="text-xs text-muted-foreground">{metricDef.description}</p>}
+            </Field>
+          ) : (
+            <Field label="Нэгж" error={fe.unit}>
+              <Select value={unit} onValueChange={(v) => setUnit(v as OkrKrUnit)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {OKR_KR_UNIT.map((u) => (
+                    <SelectItem key={u} value={u}>{OKR_KR_UNIT_LABELS[u]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+
           {!isBinary && (
-            <div className="grid grid-cols-3 gap-3">
+            <div className={`grid gap-3 ${isAuto ? "grid-cols-2" : "grid-cols-3"}`}>
               <Field label="Эхлэл" error={fe.startValue}>
                 <Input type="number" value={start} onChange={(e) => setStart(e.target.value)} />
               </Field>
               <Field label="Зорилт" error={fe.targetValue}>
                 <Input type="number" value={target} onChange={(e) => setTarget(e.target.value)} />
               </Field>
-              <Field label="Одоо" error={fe.currentValue}>
-                <Input type="number" value={current} onChange={(e) => setCurr(e.target.value)} />
-              </Field>
+              {!isAuto && (
+                <Field label="Одоо" error={fe.currentValue}>
+                  <Input type="number" value={current} onChange={(e) => setCurr(e.target.value)} />
+                </Field>
+              )}
             </div>
           )}
           {isBinary && (
@@ -252,8 +295,8 @@ export function KeyResultDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isPending}>Болих</Button>
-          <Button onClick={submit} disabled={isPending || !title.trim()}>
-            {isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Хадгалж байна...</> : "Нэмэх"}
+          <Button onClick={submit} disabled={isPending || !title.trim() || (isAuto && !autoMetric)}>
+            {isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Хадгалж байна...</> : isEdit ? "Хадгалах" : "Нэмэх"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ChevronRight, ChevronDown, Pencil, Plus, Trash2, Ban, CheckCircle2, RotateCcw,
-  TrendingUp, History, Target,
+  TrendingUp, History, Target, Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ConfirmDialog } from "@/components/shared";
@@ -24,6 +24,7 @@ type DialogState =
   | { kind: "obj-new"; level?: OkrLevel; parentId?: string; fixed?: OkrLevel }
   | { kind: "obj-edit"; node: OkrObjectiveNode }
   | { kind: "kr-new"; objectiveId: string }
+  | { kind: "kr-edit"; kr: OkrKrNode }
   | { kind: "checkin"; kr: OkrKrNode }
   | { kind: "history"; kr: OkrKrNode }
   | null;
@@ -119,6 +120,7 @@ export function OkrTreeView({
               onDeleteObj={(n) => setConfirm({ kind: "delete-obj", node: n })}
               onCancelObj={(n) => setConfirm({ kind: "cancel-obj", node: n })}
               onCheckin={(kr) => setDialog({ kind: "checkin", kr })}
+              onEditKr={(kr) => setDialog({ kind: "kr-edit", kr })}
               onHistory={(kr) => setDialog({ kind: "history", kr })}
               onDeleteKr={(kr) => setConfirm({ kind: "delete-kr", kr })}
             />
@@ -152,6 +154,14 @@ export function OkrTreeView({
       {dialog?.kind === "kr-new" && (
         <KeyResultDialog
           objectiveId={dialog.objectiveId}
+          onClose={() => setDialog(null)}
+          onSaved={() => { setDialog(null); refresh(); }}
+        />
+      )}
+      {dialog?.kind === "kr-edit" && (
+        <KeyResultDialog
+          objectiveId=""
+          editing={dialog.kr}
           onClose={() => setDialog(null)}
           onSaved={() => { setDialog(null); refresh(); }}
         />
@@ -195,7 +205,7 @@ export function OkrTreeView({
 function ObjectiveNodeView({
   node, depth, closed,
   onEdit, onAddChild, onAddKr, onStatus, onDeleteObj, onCancelObj,
-  onCheckin, onHistory, onDeleteKr,
+  onCheckin, onEditKr, onHistory, onDeleteKr,
 }: {
   node: OkrObjectiveNode;
   depth: number;
@@ -207,6 +217,7 @@ function ObjectiveNodeView({
   onDeleteObj: (n: OkrObjectiveNode) => void;
   onCancelObj: (n: OkrObjectiveNode) => void;
   onCheckin: (kr: OkrKrNode) => void;
+  onEditKr: (kr: OkrKrNode) => void;
   onHistory: (kr: OkrKrNode) => void;
   onDeleteKr: (kr: OkrKrNode) => void;
 }) {
@@ -280,28 +291,48 @@ function ObjectiveNodeView({
         {/* KR жагсаалт */}
         {open && node.keyResults.length > 0 && (
           <ul className="mt-3 space-y-1.5 border-t border-border pt-3">
-            {node.keyResults.map((kr) => (
+            {node.keyResults.map((kr) => {
+              const isAuto = kr.source === "auto";
+              return (
               <li key={kr.id} className="flex items-center gap-3 pl-6">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm text-foreground">{kr.title}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {isAuto && (
+                        <span
+                          className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"
+                          title={kr.autoLabel ? `Автомат: ${kr.autoLabel}` : "Автомат"}
+                        >
+                          <Zap className="h-2.5 w-2.5" /> Авто
+                        </span>
+                      )}
+                      <span className="truncate text-sm text-foreground">{kr.title}</span>
+                    </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {formatKrValue(kr.currentValue, kr.unit)} / {formatKrValue(kr.targetValue, kr.unit)}
+                      {kr.hasValue ? formatKrValue(kr.currentValue, kr.unit) : "—"} / {formatKrValue(kr.targetValue, kr.unit)}
                     </span>
                   </div>
                   <ProgressBar value={kr.progress} className="mt-1" />
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
-                  <IconBtn title="Ахицын түүх" onClick={() => onHistory(kr)}><History className="h-3.5 w-3.5" /></IconBtn>
+                  {/* Гар KR-д л ахицын түүх утгатай */}
+                  {!isAuto && (
+                    <IconBtn title="Ахицын түүх" onClick={() => onHistory(kr)}><History className="h-3.5 w-3.5" /></IconBtn>
+                  )}
                   {canEdit && (
                     <>
-                      <IconBtn title="Ахиц шинэчлэх" onClick={() => onCheckin(kr)}><TrendingUp className="h-3.5 w-3.5" /></IconBtn>
+                      {/* Авто KR — ахиц системээс тооцогдоно, гараар шинэчлэх товч харагдахгүй */}
+                      {!isAuto && (
+                        <IconBtn title="Ахиц шинэчлэх" onClick={() => onCheckin(kr)}><TrendingUp className="h-3.5 w-3.5" /></IconBtn>
+                      )}
+                      <IconBtn title="Засах" onClick={() => onEditKr(kr)}><Pencil className="h-3.5 w-3.5" /></IconBtn>
                       <IconBtn title="Устгах" danger onClick={() => onDeleteKr(kr)}><Trash2 className="h-3.5 w-3.5" /></IconBtn>
                     </>
                   )}
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>
@@ -322,6 +353,7 @@ function ObjectiveNodeView({
               onDeleteObj={onDeleteObj}
               onCancelObj={onCancelObj}
               onCheckin={onCheckin}
+              onEditKr={onEditKr}
               onHistory={onHistory}
               onDeleteKr={onDeleteKr}
             />

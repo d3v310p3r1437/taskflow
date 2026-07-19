@@ -71,6 +71,7 @@ const PERM_DEFS = [
   { key: "review:manage",            description: "360° санал — мөчлөг, ур чадвар, үнэлэгч томилох" },
   { key: "kpi:manage",               description: "KPI тодорхойлох, гараар утга оруулах" },
   { key: "okr:manage",               description: "OKR — байгууллага/нэгжийн зорилго, мөчлөг удирдах" },
+  { key: "okr:manage:unit",          description: "OKR — зөвхөн өөрийн нэгж + удам дахь зорилго удирдах" },
 ];
 
 const ORG_ADMIN_KEYS = [

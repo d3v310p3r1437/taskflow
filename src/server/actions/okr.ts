@@ -5,20 +5,24 @@ import { and, eq, inArray, desc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   okrCycles, okrObjectives, okrKeyResults, okrCheckins,
-  type OkrLevel, type OkrKrUnit, type OkrObjectiveStatus, type OkrCycleStatus,
-  OKR_LEVEL_RANK,
+  type OkrLevel, type OkrKrUnit, type OkrKrSource, type OkrObjectiveStatus, type OkrCycleStatus,
+  OKR_LEVEL, OKR_LEVEL_RANK, OKR_LEVEL_LABELS,
 } from "@/db/schema/okr";
-import { users } from "@/db/schema/users";
+import { users, userOrgUnits } from "@/db/schema/users";
 import { orgUnits } from "@/db/schema/organizations";
+import { employeeProfiles } from "@/db/schema/employee-profiles";
 import {
-  requireSession, requirePermission, getSessionOrgId, getMyPermissions, AuthError,
+  requireSession, requirePermission, getSessionOrgId, getMyPermissions,
+  isSuperAdmin, getUnitScopeIds, AuthError,
 } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { keyResultProgress, objectiveProgress } from "@/lib/okr/progress";
+import { resolveAutoKrValues } from "@/lib/okr/auto-progress";
+import { getAutoMetricDef } from "@/lib/kpi/metric-defs";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
   okrCycleSchema, okrObjectiveSchema, okrObjectiveUpdateSchema, okrObjectiveStatusSchema,
-  okrKeyResultSchema, okrCheckinSchema,
+  okrKeyResultSchema, okrKeyResultEditSchema, okrCheckinSchema,
 } from "@/lib/validators/okr";
 
 // ── Types ─────────────────────────────────────────────────────
@@ -26,9 +30,13 @@ export type OkrKrNode = {
   id:           string;
   title:        string;
   unit:         OkrKrUnit;
+  source:       OkrKrSource;
+  autoMetric:   string | null;
+  autoLabel:    string | null; // автомат метрикийн нэр (UI-д)
   startValue:   number;
   targetValue:  number;
   currentValue: number;
+  hasValue:     boolean;       // авто KR-ийн тооцоо null бол false → "—"
   sortOrder:    number;
   progress:     number | null;
   checkinCount: number;
@@ -74,14 +82,50 @@ export type MyOkrData = {
   alignment:    AlignmentOption[]; // холбож болох дээд зорилгууд (unit/org, active)
 };
 
+// ── Тайлан (3 түвшин) ──────────────────────────────────────────
+export type OkrReportData = {
+  scope: "org" | "unit" | "self";
+  cycle: { id: string; title: string; periodStart: string; periodEnd: string; status: OkrCycleStatus };
+  totalObjectives: number;  // цуцлагдаагүй зорилго
+  achievedCount:   number;
+  avgProgress:     number | null;
+  riskyCount:      number;  // идэвхтэй бөгөөд ахиц < 40%
+  byLevel:      { level: OkrLevel; label: string; count: number; avgProgress: number | null }[];
+  byUnit:       { unitId: string; unitName: string; count: number; avgProgress: number | null }[];
+  byUser:       { userId: string; userName: string; count: number; avgProgress: number | null }[];
+  distribution: { bucket: string; count: number }[]; // 0–25 / 26–50 / 51–75 / 76–100
+};
+
+// ── Дотоод helper: OKR удирдах scope ───────────────────────────
+// Super-admin-ийг ЯЛГААТАЙ isSuperAdmin()-ээр шалгана (requireAnyPermission-ийн
+// implicit зан үйлд НАЙДАХГҮЙ — "broad-absent" сул талаас зайлсхийнэ).
+//   hasManage=true → бүх нэгж (super-admin эсвэл okr:manage); unitScope=null.
+//   hasManage=false → зөвхөн unitScope доторх нэгжийн зорилго (okr:manage:unit); fail-closed.
+export type OkrScope = { superAdmin: boolean; hasManage: boolean; unitScope: Set<string> | null };
+
+async function resolveOkrScope(userId: string, orgId: string): Promise<OkrScope> {
+  if (await isSuperAdmin(userId)) return { superAdmin: true, hasManage: true, unitScope: null };
+  const perms = await getMyPermissions();
+  if (perms.includes("okr:manage")) return { superAdmin: false, hasManage: true, unitScope: null };
+  if (perms.includes("okr:manage:unit")) {
+    const unitScope = new Set(await getUnitScopeIds(userId, orgId));
+    return { superAdmin: false, hasManage: false, unitScope };
+  }
+  return { superAdmin: false, hasManage: false, unitScope: new Set() };
+}
+
 // ── Дотоод helper: эрх ─────────────────────────────────────────
 function canManageObjective(
-  obj: { level: string; ownerUserId: string | null },
+  obj: { level: string; ownerUnitId?: string | null; ownerUserId: string | null },
   userId: string,
-  hasManage: boolean,
+  scope: OkrScope,
 ): boolean {
   if (obj.level === "user") return obj.ownerUserId === userId;
-  return hasManage;
+  if (scope.hasManage) return true;                       // super-admin эсвэл okr:manage
+  if (obj.level === "unit" && obj.ownerUnitId && scope.unitScope) {
+    return scope.unitScope.has(obj.ownerUnitId);          // :unit менежер — өөрийн нэгж + удам
+  }
+  return false;                                           // org түвшин — зөвхөн hasManage
 }
 
 // ── Дотоод helper: объектуудыг мод болгон угсрах (N+1-гүй) ──────
@@ -89,7 +133,9 @@ async function loadTree(
   orgId: string,
   cycleId: string,
   userId: string,
-  hasManage: boolean,
+  scope: OkrScope,
+  periodStart: string,
+  periodEnd: string,
 ): Promise<OkrObjectiveNode[]> {
   const objs = await db
     .select()
@@ -105,6 +151,9 @@ async function loadTree(
     .from(okrKeyResults)
     .where(and(eq(okrKeyResults.organizationId, orgId), inArray(okrKeyResults.objectiveId, objIds)))
     .orderBy(okrKeyResults.sortOrder);
+
+  // Автомат KR-уудын одоогийн утгыг мөчлөгийн хугацаанд batch тооцно (N+1-гүй)
+  const autoValues = await resolveAutoKrValues(orgId, objs, krs, periodStart, periodEnd);
 
   const krIds = krs.map((k) => k.id);
   const checkinCounts = krIds.length
@@ -134,15 +183,26 @@ async function loadTree(
   // KR-уудыг objective-оор бүлэглэх
   const krByObj = new Map<string, OkrKrNode[]>();
   for (const k of krs) {
+    const isAuto = k.source === "auto";
+    // Авто KR — тооцоолсон утга (мөчлөгийн хугацаанд); гар KR — DB-ийн currentValue.
+    const computed = isAuto ? autoValues.get(k.id) ?? null : Number(k.currentValue);
+    const hasValue = computed != null;
+    const currentValue = computed ?? Number(k.startValue);
     const node: OkrKrNode = {
       id:           k.id,
       title:        k.title,
       unit:         k.unit as OkrKrUnit,
+      source:       k.source as OkrKrSource,
+      autoMetric:   k.autoMetric,
+      autoLabel:    isAuto && k.autoMetric ? getAutoMetricDef(k.autoMetric)?.label ?? null : null,
       startValue:   Number(k.startValue),
       targetValue:  Number(k.targetValue),
-      currentValue: Number(k.currentValue),
+      currentValue,
+      hasValue,
       sortOrder:    k.sortOrder,
-      progress:     keyResultProgress({ unit: k.unit, startValue: k.startValue, targetValue: k.targetValue, currentValue: k.currentValue }),
+      progress:     hasValue
+        ? keyResultProgress({ unit: k.unit, startValue: k.startValue, targetValue: k.targetValue, currentValue })
+        : null,
       checkinCount: countByKr.get(k.id) ?? 0,
     };
     if (!krByObj.has(k.objectiveId)) krByObj.set(k.objectiveId, []);
@@ -170,7 +230,7 @@ async function loadTree(
       keyResults:        krByObj.get(o.id) ?? [],
       children:          [],
       progress:          null,
-      canManage:         canManageObjective(o, userId, hasManage),
+      canManage:         canManageObjective(o, userId, scope),
     });
   }
 
@@ -199,15 +259,31 @@ async function loadTree(
 }
 
 // ── Нэгжийн сонголт (manage form) ──────────────────────────────
+// hasManage → бүх нэгж; :unit менежер → зөвхөн өөрийн scope дахь нэгж; бусад → [].
 export async function getOkrUnitOptions(): Promise<{ id: string; name: string }[]> {
-  const perms = await getMyPermissions();
-  if (!(perms.includes("*") || perms.includes("okr:manage"))) return [];
+  const session = await requireSession();
   const orgId = await getSessionOrgId();
-  return db
+  const scope = await resolveOkrScope(session.user.id, orgId);
+
+  const base = db
     .select({ id: orgUnits.id, name: orgUnits.name })
-    .from(orgUnits)
-    .where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true)))
-    .orderBy(orgUnits.orderIndex, orgUnits.name);
+    .from(orgUnits);
+
+  if (scope.hasManage) {
+    return base
+      .where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true)))
+      .orderBy(orgUnits.orderIndex, orgUnits.name);
+  }
+  if (scope.unitScope && scope.unitScope.size > 0) {
+    return base
+      .where(and(
+        eq(orgUnits.organizationId, orgId),
+        eq(orgUnits.isActive, true),
+        inArray(orgUnits.id, [...scope.unitScope]),
+      ))
+      .orderBy(orgUnits.orderIndex, orgUnits.name);
+  }
+  return [];
 }
 
 // ── Мөчлөг: жагсаалт (бүх ажилтан) ─────────────────────────────
@@ -236,8 +312,7 @@ export async function getOkrTree(cycleId: string): Promise<ActionResult<OkrTreeD
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
-    const perms   = await getMyPermissions();
-    const hasManage = perms.includes("*") || perms.includes("okr:manage");
+    const scope   = await resolveOkrScope(session.user.id, orgId);
 
     const [cycle] = await db
       .select()
@@ -246,7 +321,7 @@ export async function getOkrTree(cycleId: string): Promise<ActionResult<OkrTreeD
       .limit(1);
     if (!cycle) return { ok: false, error: "Мөчлөг олдсонгүй." };
 
-    const roots = await loadTree(orgId, cycleId, session.user.id, hasManage);
+    const roots = await loadTree(orgId, cycleId, session.user.id, scope, cycle.periodStart, cycle.periodEnd);
     return {
       ok: true,
       data: {
@@ -269,17 +344,16 @@ export async function getMyOkr(cycleId: string): Promise<ActionResult<MyOkrData>
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
-    const perms   = await getMyPermissions();
-    const hasManage = perms.includes("*") || perms.includes("okr:manage");
+    const scope   = await resolveOkrScope(session.user.id, orgId);
 
     const [cycle] = await db
-      .select({ id: okrCycles.id })
+      .select({ id: okrCycles.id, periodStart: okrCycles.periodStart, periodEnd: okrCycles.periodEnd })
       .from(okrCycles)
       .where(and(eq(okrCycles.id, cycleId), eq(okrCycles.organizationId, orgId)))
       .limit(1);
     if (!cycle) return { ok: false, error: "Мөчлөг олдсонгүй." };
 
-    const roots = await loadTree(orgId, cycleId, session.user.id, hasManage);
+    const roots = await loadTree(orgId, cycleId, session.user.id, scope, cycle.periodStart, cycle.periodEnd);
 
     // Модны бүх зангилааг flat болгож, миний user-objective-уудыг ялгах
     const flat: OkrObjectiveNode[] = [];
@@ -457,8 +531,7 @@ export async function createObjective(raw: unknown): Promise<ActionResult<{ id: 
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
-    const perms   = await getMyPermissions();
-    const hasManage = perms.includes("*") || perms.includes("okr:manage");
+    const scope   = await resolveOkrScope(session.user.id, orgId);
 
     const parsed = okrObjectiveSchema.safeParse(raw);
     if (!parsed.success) {
@@ -482,8 +555,10 @@ export async function createObjective(raw: unknown): Promise<ActionResult<{ id: 
     if (d.level === "user") {
       ownerUserId = session.user.id; // ажилтан зөвхөн өөрийн
     } else if (d.level === "unit") {
-      if (!hasManage) return { ok: false, error: "Нэгжийн зорилго үүсгэх эрх байхгүй." };
       if (!d.ownerUnitId) return { ok: false, error: "Нэгж сонгоно уу.", fieldErrors: { ownerUnitId: "Нэгж сонгоно уу." } };
+      // hasManage → аль ч нэгж; :unit менежер → зөвхөн scope доторх нэгж (fail-closed)
+      const inScope = scope.hasManage || (!!scope.unitScope && scope.unitScope.has(d.ownerUnitId));
+      if (!inScope) return { ok: false, error: "Энэ нэгжийн зорилго үүсгэх эрх байхгүй.", fieldErrors: { ownerUnitId: "Нэгж буруу." } };
       const [unit] = await db
         .select({ id: orgUnits.id })
         .from(orgUnits)
@@ -492,8 +567,8 @@ export async function createObjective(raw: unknown): Promise<ActionResult<{ id: 
       if (!unit) return { ok: false, error: "Сонгосон нэгж олдсонгүй.", fieldErrors: { ownerUnitId: "Нэгж буруу." } };
       ownerUnitId = d.ownerUnitId;
     } else {
-      // org
-      if (!hasManage) return { ok: false, error: "Байгууллагын зорилго үүсгэх эрх байхгүй." };
+      // org — зөвхөн hasManage (нэгжийн менежер байгууллагын зорилго үүсгэхгүй)
+      if (!scope.hasManage) return { ok: false, error: "Байгууллагын зорилго үүсгэх эрх байхгүй." };
     }
 
     // Align (parent) — сонголтоор
@@ -532,7 +607,7 @@ export async function createObjective(raw: unknown): Promise<ActionResult<{ id: 
 const CLOSED_CYCLE_ERR = "Хаагдсан мөчлөгт өөрчлөлт хийх боломжгүй.";
 
 // ── Дотоод: зорилго ачаалж эрх + мөчлөгийн төлөв шалгах ─────────
-async function loadOwnedObjective(id: string, orgId: string, userId: string, hasManage: boolean) {
+async function loadOwnedObjective(id: string, orgId: string, userId: string, scope: OkrScope) {
   const [row] = await db
     .select({ obj: okrObjectives, cycleStatus: okrCycles.status })
     .from(okrObjectives)
@@ -540,7 +615,7 @@ async function loadOwnedObjective(id: string, orgId: string, userId: string, has
     .where(and(eq(okrObjectives.id, id), eq(okrObjectives.organizationId, orgId)))
     .limit(1);
   if (!row) return { ok: false as const, error: "Зорилго олдсонгүй." };
-  if (!canManageObjective(row.obj, userId, hasManage)) return { ok: false as const, error: "Энэ зорилгыг засах эрх байхгүй." };
+  if (!canManageObjective(row.obj, userId, scope)) return { ok: false as const, error: "Энэ зорилгыг засах эрх байхгүй." };
   return { ok: true as const, obj: row.obj, cycleStatus: row.cycleStatus };
 }
 
@@ -549,15 +624,14 @@ export async function updateObjective(id: string, raw: unknown): Promise<ActionR
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
-    const perms   = await getMyPermissions();
-    const hasManage = perms.includes("*") || perms.includes("okr:manage");
+    const scope   = await resolveOkrScope(session.user.id, orgId);
 
     const parsed = okrObjectiveUpdateSchema.safeParse(raw);
     if (!parsed.success) {
       return { ok: false, error: "Оруулсан мэдээлэл буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
 
-    const loaded = await loadOwnedObjective(id, orgId, session.user.id, hasManage);
+    const loaded = await loadOwnedObjective(id, orgId, session.user.id, scope);
     if (!loaded.ok) return loaded;
     if (loaded.cycleStatus === "closed") return { ok: false, error: CLOSED_CYCLE_ERR };
 
@@ -586,13 +660,12 @@ export async function setObjectiveStatus(id: string, raw: unknown): Promise<Acti
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
-    const perms   = await getMyPermissions();
-    const hasManage = perms.includes("*") || perms.includes("okr:manage");
+    const scope   = await resolveOkrScope(session.user.id, orgId);
 
     const parsed = okrObjectiveStatusSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, error: "Төлөв буруу." };
 
-    const loaded = await loadOwnedObjective(id, orgId, session.user.id, hasManage);
+    const loaded = await loadOwnedObjective(id, orgId, session.user.id, scope);
     if (!loaded.ok) return loaded;
     if (loaded.cycleStatus === "closed") return { ok: false, error: CLOSED_CYCLE_ERR };
 
@@ -621,10 +694,9 @@ export async function setObjectiveParent(id: string, parentId: string | null): P
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
-    const perms   = await getMyPermissions();
-    const hasManage = perms.includes("*") || perms.includes("okr:manage");
+    const scope   = await resolveOkrScope(session.user.id, orgId);
 
-    const loaded = await loadOwnedObjective(id, orgId, session.user.id, hasManage);
+    const loaded = await loadOwnedObjective(id, orgId, session.user.id, scope);
     if (!loaded.ok) return loaded;
     if (loaded.cycleStatus === "closed") return { ok: false, error: CLOSED_CYCLE_ERR };
 
@@ -658,10 +730,9 @@ export async function deleteObjective(id: string): Promise<ActionResult> {
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
-    const perms   = await getMyPermissions();
-    const hasManage = perms.includes("*") || perms.includes("okr:manage");
+    const scope   = await resolveOkrScope(session.user.id, orgId);
 
-    const loaded = await loadOwnedObjective(id, orgId, session.user.id, hasManage);
+    const loaded = await loadOwnedObjective(id, orgId, session.user.id, scope);
     if (!loaded.ok) return loaded;
     if (loaded.cycleStatus === "closed") return { ok: false, error: CLOSED_CYCLE_ERR };
 
@@ -703,11 +774,12 @@ export async function deleteObjective(id: string): Promise<ActionResult> {
 }
 
 // ── Дотоод: KR ачаалж эрх шалгах (эзэн objective-оор) ──────────
-async function loadOwnedKeyResult(krId: string, orgId: string, userId: string, hasManage: boolean) {
+async function loadOwnedKeyResult(krId: string, orgId: string, userId: string, scope: OkrScope) {
   const [kr] = await db
     .select({
       id: okrKeyResults.id, objectiveId: okrKeyResults.objectiveId, title: okrKeyResults.title,
-      unit: okrKeyResults.unit, startValue: okrKeyResults.startValue, targetValue: okrKeyResults.targetValue,
+      unit: okrKeyResults.unit, source: okrKeyResults.source, autoMetric: okrKeyResults.autoMetric,
+      startValue: okrKeyResults.startValue, targetValue: okrKeyResults.targetValue,
     })
     .from(okrKeyResults)
     .where(and(eq(okrKeyResults.id, krId), eq(okrKeyResults.organizationId, orgId)))
@@ -716,7 +788,7 @@ async function loadOwnedKeyResult(krId: string, orgId: string, userId: string, h
 
   const [row] = await db
     .select({
-      level: okrObjectives.level, ownerUserId: okrObjectives.ownerUserId,
+      level: okrObjectives.level, ownerUnitId: okrObjectives.ownerUnitId, ownerUserId: okrObjectives.ownerUserId,
       cycleId: okrObjectives.cycleId, cycleStatus: okrCycles.status,
     })
     .from(okrObjectives)
@@ -724,8 +796,41 @@ async function loadOwnedKeyResult(krId: string, orgId: string, userId: string, h
     .where(and(eq(okrObjectives.id, kr.objectiveId), eq(okrObjectives.organizationId, orgId)))
     .limit(1);
   if (!row) return { ok: false as const, error: "Зорилго олдсонгүй." };
-  if (!canManageObjective(row, userId, hasManage)) return { ok: false as const, error: "Эрх байхгүй." };
+  if (!canManageObjective(row, userId, scope)) return { ok: false as const, error: "Эрх байхгүй." };
   return { ok: true as const, kr, obj: row, cycleStatus: row.cycleStatus };
+}
+
+// ── Дотоод: KR-ийн unit/source/утгуудыг DB хэлбэрт хөрвүүлэх ────
+// Авто: unit метрикээс (percent/count), currentValue placeholder (харуулах үед тооцоолно).
+// Гар: binary бол start=0/target=1, currentValue жигдэлнэ.
+type KrValues = { unit: string; source: OkrKrSource; autoMetric: string | null; startValue: string; targetValue: string; currentValue: string };
+function buildKrValues(d: {
+  unit: string; source: OkrKrSource; autoMetric?: string; startValue: number; targetValue: number; currentValue?: number;
+}): KrValues {
+  if (d.source === "auto") {
+    const def = getAutoMetricDef(d.autoMetric!); // schema-аар баталгаажсан
+    return {
+      unit:         def?.unit ?? d.unit,
+      source:       "auto",
+      autoMetric:   def!.key,
+      startValue:   String(d.startValue),
+      targetValue:  String(d.targetValue),
+      currentValue: String(d.startValue), // ашиглагдахгүй — тооцоолж харуулна
+    };
+  }
+  const isBinary = d.unit === "binary";
+  const startValue  = isBinary ? 0 : d.startValue;
+  const targetValue = isBinary ? 1 : d.targetValue;
+  const rawCurrent  = d.currentValue ?? startValue;
+  const currentValue = isBinary ? (rawCurrent > 0 ? 1 : 0) : rawCurrent;
+  return {
+    unit:         d.unit,
+    source:       "manual",
+    autoMetric:   null,
+    startValue:   String(startValue),
+    targetValue:  String(targetValue),
+    currentValue: String(currentValue),
+  };
 }
 
 // ── KR: үүсгэх ─────────────────────────────────────────────────
@@ -733,8 +838,7 @@ export async function createKeyResult(raw: unknown): Promise<ActionResult<{ id: 
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
-    const perms   = await getMyPermissions();
-    const hasManage = perms.includes("*") || perms.includes("okr:manage");
+    const scope   = await resolveOkrScope(session.user.id, orgId);
 
     const parsed = okrKeyResultSchema.safeParse(raw);
     if (!parsed.success) {
@@ -743,12 +847,12 @@ export async function createKeyResult(raw: unknown): Promise<ActionResult<{ id: 
     const d = parsed.data;
 
     const [obj] = await db
-      .select({ id: okrObjectives.id, level: okrObjectives.level, ownerUserId: okrObjectives.ownerUserId, cycleId: okrObjectives.cycleId })
+      .select({ id: okrObjectives.id, level: okrObjectives.level, ownerUnitId: okrObjectives.ownerUnitId, ownerUserId: okrObjectives.ownerUserId, cycleId: okrObjectives.cycleId })
       .from(okrObjectives)
       .where(and(eq(okrObjectives.id, d.objectiveId), eq(okrObjectives.organizationId, orgId)))
       .limit(1);
     if (!obj) return { ok: false, error: "Зорилго олдсонгүй." };
-    if (!canManageObjective(obj, session.user.id, hasManage)) return { ok: false, error: "Эрх байхгүй." };
+    if (!canManageObjective(obj, session.user.id, scope)) return { ok: false, error: "Эрх байхгүй." };
 
     const [cycle] = await db
       .select({ status: okrCycles.status })
@@ -757,18 +861,14 @@ export async function createKeyResult(raw: unknown): Promise<ActionResult<{ id: 
       .limit(1);
     if (cycle?.status === "closed") return { ok: false, error: "Хаагдсан мөчлөгт өөрчлөлт хийх боломжгүй." };
 
-    // binary — start=0, target=1 болгож жигдэлнэ
-    const isBinary = d.unit === "binary";
-    const startValue  = isBinary ? 0 : d.startValue;
-    const targetValue = isBinary ? 1 : d.targetValue;
-    const rawCurrent  = d.currentValue ?? startValue;
-    const currentValue = isBinary ? (rawCurrent > 0 ? 1 : 0) : rawCurrent;
+    const v = buildKrValues(d);
 
     const [row] = await db
       .insert(okrKeyResults)
       .values({
-        objectiveId: d.objectiveId, organizationId: orgId, title: d.title, unit: d.unit,
-        startValue: String(startValue), targetValue: String(targetValue), currentValue: String(currentValue),
+        objectiveId: d.objectiveId, organizationId: orgId, title: d.title,
+        unit: v.unit, source: v.source, autoMetric: v.autoMetric,
+        startValue: v.startValue, targetValue: v.targetValue, currentValue: v.currentValue,
         sortOrder: d.sortOrder,
       })
       .returning({ id: okrKeyResults.id });
@@ -776,7 +876,7 @@ export async function createKeyResult(raw: unknown): Promise<ActionResult<{ id: 
     void writeAuditLog({
       organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
       action: "okr.kr.created", targetType: "okr_key_result", targetId: row.id,
-      summary: `Гол үр дүн "${d.title}" нэмлээ`, metadata: { unit: d.unit },
+      summary: `Гол үр дүн "${d.title}" нэмлээ`, metadata: { unit: v.unit, source: v.source },
     });
 
     revalidatePath("/okr");
@@ -788,13 +888,60 @@ export async function createKeyResult(raw: unknown): Promise<ActionResult<{ id: 
   }
 }
 
+// ── KR: засах (талбар + source auto↔manual солих) ──────────────
+export async function editKeyResult(krId: string, raw: unknown): Promise<ActionResult> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const scope   = await resolveOkrScope(session.user.id, orgId);
+
+    const parsed = okrKeyResultEditSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+    const d = parsed.data;
+
+    const loaded = await loadOwnedKeyResult(krId, orgId, session.user.id, scope);
+    if (!loaded.ok) return loaded;
+    if (loaded.cycleStatus === "closed") return { ok: false, error: CLOSED_CYCLE_ERR };
+
+    const v = buildKrValues(d);
+
+    // Гар→гар бөгөөд currentValue заагаагүй бол одоогийн утгыг хэвээр (checkin түүх тасрахгүй).
+    // Бусад (source солих / binary / currentValue өгсөн) үед v.currentValue-аар жигдэлнэ.
+    const keepCurrent = loaded.kr.source === "manual" && v.source === "manual" && d.currentValue === undefined;
+
+    await db
+      .update(okrKeyResults)
+      .set({
+        title: d.title, unit: v.unit, source: v.source, autoMetric: v.autoMetric,
+        startValue: v.startValue, targetValue: v.targetValue,
+        ...(keepCurrent ? {} : { currentValue: v.currentValue }),
+        sortOrder: d.sortOrder, updatedAt: new Date(),
+      })
+      .where(and(eq(okrKeyResults.id, krId), eq(okrKeyResults.organizationId, orgId)));
+
+    void writeAuditLog({
+      organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: "okr.kr.updated", targetType: "okr_key_result", targetId: krId,
+      summary: `Гол үр дүн "${d.title}" засварлав`, metadata: { unit: v.unit, source: v.source },
+    });
+
+    revalidatePath("/okr");
+    revalidatePath("/okr/my");
+    return { ok: true, data: undefined };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
+    return { ok: false, error: "Гол үр дүн засахад алдаа гарлаа." };
+  }
+}
+
 // ── KR: ахиц шинэчлэх (checkin) ────────────────────────────────
 export async function updateKeyResult(raw: unknown): Promise<ActionResult> {
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
-    const perms   = await getMyPermissions();
-    const hasManage = perms.includes("*") || perms.includes("okr:manage");
+    const scope   = await resolveOkrScope(session.user.id, orgId);
 
     const parsed = okrCheckinSchema.safeParse(raw);
     if (!parsed.success) {
@@ -802,9 +949,13 @@ export async function updateKeyResult(raw: unknown): Promise<ActionResult> {
     }
     const { keyResultId, note } = parsed.data;
 
-    const loaded = await loadOwnedKeyResult(keyResultId, orgId, session.user.id, hasManage);
+    const loaded = await loadOwnedKeyResult(keyResultId, orgId, session.user.id, scope);
     if (!loaded.ok) return loaded;
     if (loaded.cycleStatus === "closed") return { ok: false, error: CLOSED_CYCLE_ERR };
+    // Авто KR-ийн ахиц системээс тооцогдоно — гараар шинэчлэхийг сервер татгалзана.
+    if (loaded.kr.source === "auto") {
+      return { ok: false, error: "Автомат гол үр дүнг гараар шинэчлэх боломжгүй." };
+    }
 
     // binary — 0/1 болгож жигдэлнэ
     const value = loaded.kr.unit === "binary" ? (parsed.data.value > 0 ? 1 : 0) : parsed.data.value;
@@ -839,10 +990,9 @@ export async function deleteKeyResult(krId: string): Promise<ActionResult> {
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
-    const perms   = await getMyPermissions();
-    const hasManage = perms.includes("*") || perms.includes("okr:manage");
+    const scope   = await resolveOkrScope(session.user.id, orgId);
 
-    const loaded = await loadOwnedKeyResult(krId, orgId, session.user.id, hasManage);
+    const loaded = await loadOwnedKeyResult(krId, orgId, session.user.id, scope);
     if (!loaded.ok) return loaded;
     if (loaded.cycleStatus === "closed") return { ok: false, error: CLOSED_CYCLE_ERR };
 
@@ -860,5 +1010,153 @@ export async function deleteKeyResult(krId: string): Promise<ActionResult> {
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
     return { ok: false, error: "Гол үр дүн устгахад алдаа гарлаа." };
+  }
+}
+
+// ── Тайлан (3 түвшин, getKpiReport хэв маяг) ───────────────────
+const RISK_THRESHOLD = 40; // ахиц энэ хувиас доош бол "эрсдэлтэй"
+
+function avgOrNull(values: number[]): number | null {
+  if (values.length === 0) return null;
+  return Math.round(values.reduce((s, v) => s + v, 0) / values.length);
+}
+
+function emptyOkrReport(
+  scope: OkrReportData["scope"],
+  cycle: OkrReportData["cycle"],
+): OkrReportData {
+  return {
+    scope, cycle, totalObjectives: 0, achievedCount: 0, avgProgress: null, riskyCount: 0,
+    byLevel: OKR_LEVEL.map((level) => ({ level, label: OKR_LEVEL_LABELS[level], count: 0, avgProgress: null })),
+    byUnit: [], byUser: [],
+    distribution: ["0–25%", "26–50%", "51–75%", "76–100%"].map((bucket) => ({ bucket, count: 0 })),
+  };
+}
+
+export async function getOkrReport(cycleId: string): Promise<ActionResult<OkrReportData>> {
+  try {
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    // Хамрах хүрээ — super-admin-ийг ЯЛГААТАЙ isSuperAdmin()-ээр (implicit зан үйлд найдахгүй)
+    const superAdmin = await isSuperAdmin(userId);
+    const perms      = await getMyPermissions();
+    const hasOrg     = superAdmin || perms.includes("hr:read") || perms.includes("okr:manage");
+    const hasUnit    = !hasOrg && perms.includes("okr:manage:unit");
+    const reportScope: OkrReportData["scope"] = hasOrg ? "org" : hasUnit ? "unit" : "self";
+    const unitScopeIds = hasUnit ? new Set(await getUnitScopeIds(userId, orgId)) : new Set<string>();
+
+    const [cycle] = await db
+      .select()
+      .from(okrCycles)
+      .where(and(eq(okrCycles.id, cycleId), eq(okrCycles.organizationId, orgId)))
+      .limit(1);
+    if (!cycle) return { ok: false, error: "Мөчлөг олдсонгүй." };
+    const cycleInfo: OkrReportData["cycle"] = {
+      id: cycle.id, title: cycle.title, periodStart: cycle.periodStart,
+      periodEnd: cycle.periodEnd, status: cycle.status as OkrCycleStatus,
+    };
+
+    if (hasUnit && unitScopeIds.size === 0) return { ok: true, data: emptyOkrReport("unit", cycleInfo) };
+
+    // Модыг ачаалж (авто KR тооцоо оруулж) бүх зангилааг flat болгоно.
+    // NOTE: энд node.canManage үнэн гарч болзошгүй (hr:read → hasManage=true), гэвч тайлан
+    // зөвхөн aggregate буцаадаг, tree node гадагш ГАРДАГГҮЙ тул аюулгүй. Хэрэв ирээдүйд
+    // тайланд edit үйлдэл нэмбэл canManage-ыг дахин шалгах шаардлагатай.
+    const scopeForTree: OkrScope = { superAdmin, hasManage: hasOrg, unitScope: hasUnit ? unitScopeIds : null };
+    const roots = await loadTree(orgId, cycleId, userId, scopeForTree, cycle.periodStart, cycle.periodEnd);
+    const flat: OkrObjectiveNode[] = [];
+    const walk = (n: OkrObjectiveNode) => { flat.push(n); n.children.forEach(walk); };
+    roots.forEach(walk);
+
+    // Хамрах хүрээгээр шүүх
+    let scoped: OkrObjectiveNode[];
+    if (reportScope === "org") {
+      scoped = flat;
+    } else if (reportScope === "self") {
+      scoped = flat.filter((n) => n.level === "user" && n.ownerUserId === userId);
+    } else {
+      // unit — нэгжийн зорилго (scope доторх) + тухайн нэгжийн ажилтнуудын зорилго
+      const ownerIds = [...new Set(flat.filter((n) => n.level === "user" && n.ownerUserId).map((n) => n.ownerUserId!))];
+      const primaryUnitByUser = new Map<string, string | null>();
+      if (ownerIds.length > 0) {
+        const rows = await db
+          .select({ userId: userOrgUnits.userId, unitId: userOrgUnits.orgUnitId })
+          .from(userOrgUnits)
+          .where(and(inArray(userOrgUnits.userId, ownerIds), eq(userOrgUnits.isPrimary, true)))
+          .orderBy(userOrgUnits.orgUnitId);
+        for (const r of rows) if (!primaryUnitByUser.has(r.userId)) primaryUnitByUser.set(r.userId, r.unitId);
+      }
+      scoped = flat.filter((n) => {
+        if (n.level === "unit") return n.ownerUnitId != null && unitScopeIds.has(n.ownerUnitId);
+        if (n.level === "user") {
+          const pu = n.ownerUserId ? primaryUnitByUser.get(n.ownerUserId) ?? null : null;
+          return pu != null && unitScopeIds.has(pu);
+        }
+        return false; // org түвшин — нэгжийн менежерт харагдахгүй
+      });
+    }
+
+    // Цуцлагдаагүй зорилгууд дээр л статистик
+    const active = scoped.filter((n) => n.status !== "cancelled");
+    const progressVals = active.map((n) => n.progress).filter((p): p is number => p != null);
+
+    const byLevel = OKR_LEVEL.map((level) => {
+      const nodes = active.filter((n) => n.level === level);
+      const pv = nodes.map((n) => n.progress).filter((p): p is number => p != null);
+      return { level, label: OKR_LEVEL_LABELS[level], count: nodes.length, avgProgress: avgOrNull(pv) };
+    });
+
+    const unitMap = new Map<string, { name: string; progress: number[]; count: number }>();
+    for (const n of active) {
+      if (n.level !== "unit" || !n.ownerUnitId) continue;
+      const e = unitMap.get(n.ownerUnitId) ?? { name: n.ownerUnitName ?? "Нэгж", progress: [], count: 0 };
+      e.count++;
+      if (n.progress != null) e.progress.push(n.progress);
+      unitMap.set(n.ownerUnitId, e);
+    }
+    const byUnit = [...unitMap.entries()]
+      .map(([unitId, e]) => ({ unitId, unitName: e.name, count: e.count, avgProgress: avgOrNull(e.progress) }))
+      .sort((a, b) => (b.avgProgress ?? -1) - (a.avgProgress ?? -1));
+
+    const userMap = new Map<string, { name: string; progress: number[]; count: number }>();
+    for (const n of active) {
+      if (n.level !== "user" || !n.ownerUserId) continue;
+      const e = userMap.get(n.ownerUserId) ?? { name: n.ownerName ?? "Ажилтан", progress: [], count: 0 };
+      e.count++;
+      if (n.progress != null) e.progress.push(n.progress);
+      userMap.set(n.ownerUserId, e);
+    }
+    const byUser = [...userMap.entries()]
+      .map(([uid, e]) => ({ userId: uid, userName: e.name, count: e.count, avgProgress: avgOrNull(e.progress) }))
+      .sort((a, b) => (b.avgProgress ?? -1) - (a.avgProgress ?? -1));
+
+    const buckets = [
+      { bucket: "0–25%", min: 0, max: 25 },
+      { bucket: "26–50%", min: 26, max: 50 },
+      { bucket: "51–75%", min: 51, max: 75 },
+      { bucket: "76–100%", min: 76, max: 100 },
+    ];
+    const distribution = buckets.map((b) => ({
+      bucket: b.bucket,
+      count: progressVals.filter((p) => p >= b.min && p <= b.max).length,
+    }));
+
+    return {
+      ok: true,
+      data: {
+        scope: reportScope,
+        cycle: cycleInfo,
+        totalObjectives: active.length,
+        achievedCount: active.filter((n) => n.status === "achieved").length,
+        avgProgress: avgOrNull(progressVals),
+        riskyCount: active.filter((n) => n.status === "active" && n.progress != null && n.progress < RISK_THRESHOLD).length,
+        byLevel, byUnit, byUser, distribution,
+      },
+    };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
+    return { ok: false, error: "OKR тайлан авахад алдаа гарлаа." };
   }
 }
