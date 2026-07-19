@@ -18,7 +18,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { kpiDefinitionSchema, kpiValueSchema } from "@/lib/validators/kpi";
 import { getAutoMetricDef, KPI_GRADE_LABELS } from "@/lib/kpi/metric-defs";
-import { computeUserKpi, type UserKpiSummary } from "@/lib/kpi/compute";
+import { computeUserKpi, computeUsersKpi, isKpiApplicable, type UserKpiSummary } from "@/lib/kpi/compute";
 import { KPI_GRADE, type KpiGrade, type KpiDefinition } from "@/db/schema/kpi";
 import { and, eq, inArray, desc } from "drizzle-orm";
 
@@ -269,7 +269,13 @@ export async function enterKpiValue(raw: unknown): Promise<ActionResult> {
 
     // Тодорхойлолт нь энэ org-д, manual эх сурвалжтай эсэх
     const [def] = await db
-      .select({ id: kpiDefinitions.id, source: kpiDefinitions.source, name: kpiDefinitions.name })
+      .select({
+        id:        kpiDefinitions.id,
+        source:    kpiDefinitions.source,
+        name:      kpiDefinitions.name,
+        scopeType: kpiDefinitions.scopeType,
+        scopeId:   kpiDefinitions.scopeId,
+      })
       .from(kpiDefinitions)
       .where(and(eq(kpiDefinitions.id, kpiDefinitionId), eq(kpiDefinitions.organizationId, orgId)))
       .limit(1);
@@ -285,6 +291,23 @@ export async function enterKpiValue(raw: unknown): Promise<ActionResult> {
       .where(and(eq(users.id, userId), eq(users.organizationId, orgId)))
       .limit(1);
     if (!u) return { ok: false, error: "Ажилтан олдсонгүй." };
+
+    // KPI-ийн scope тухайн ажилтанд хамаарах эсэх (dead data сэргийлэх)
+    if (def.scopeType !== "all") {
+      let positionId: string | null = null;
+      if (def.scopeType === "position") {
+        const [uo] = await db
+          .select({ positionId: userOrgUnits.positionId })
+          .from(userOrgUnits)
+          .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)))
+          .orderBy(userOrgUnits.orgUnitId) // compute.ts-ийн primary сонголттой тааруулах (parity)
+          .limit(1);
+        positionId = uo?.positionId ?? null;
+      }
+      if (!isKpiApplicable(def, positionId, userId)) {
+        return { ok: false, error: "Энэ KPI тухайн ажилтанд хамаарахгүй." };
+      }
+    }
 
     await db
       .insert(kpiValues)
@@ -448,18 +471,24 @@ export async function getKpiReport(periodStart: string, periodEnd: string): Prom
 
     if (targetUsers.length === 0) return { ok: true, data: emptyReport(scope) };
 
-    const summaries = await Promise.all(
-      targetUsers.map((u) => computeUserKpi({ orgId, userId: u.userId, periodStart, periodEnd })),
-    );
+    const summaries = await computeUsersKpi({
+      orgId,
+      userIds: targetUsers.map((u) => u.userId),
+      periodStart,
+      periodEnd,
+    });
 
-    const rows: KpiReportRow[] = targetUsers.map((u, i) => ({
-      userId:     u.userId,
-      lastName:   u.lastName,
-      firstName:  u.firstName,
-      totalScore: summaries[i].totalScore,
-      grade:      summaries[i].totalGrade,
-      kpiCount:   summaries[i].kpiCount,
-    }));
+    const rows: KpiReportRow[] = targetUsers.map((u) => {
+      const s = summaries.get(u.userId);
+      return {
+        userId:     u.userId,
+        lastName:   u.lastName,
+        firstName:  u.firstName,
+        totalScore: s?.totalScore ?? null,
+        grade:      s?.totalGrade ?? null,
+        kpiCount:   s?.kpiCount ?? 0,
+      };
+    });
     rows.sort((a, b) => (b.totalScore ?? -1) - (a.totalScore ?? -1));
 
     const scored = rows.filter((r) => r.totalScore != null);

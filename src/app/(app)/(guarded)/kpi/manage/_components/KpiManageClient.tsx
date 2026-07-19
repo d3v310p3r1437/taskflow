@@ -90,7 +90,12 @@ export function KpiManageClient({ definitions, scope }: Props) {
                   </td>
                   <td className="px-4 py-2 text-muted-foreground">{SOURCE_LABELS[d.source as KpiSource]}</td>
                   <td className="px-4 py-2 text-foreground">{formatKpiValue(Number(d.targetValue), d.unit as KpiUnit)}</td>
-                  <td className="px-4 py-2 text-foreground">{d.weight}</td>
+                  <td className="px-4 py-2 text-foreground">
+                    {d.weight}
+                    {d.weight === 0 && (
+                      <div className="text-xs text-amber-600 dark:text-amber-500">Жин 0 — тооцоонд орохгүй</div>
+                    )}
+                  </td>
                   <td className="px-4 py-2 text-muted-foreground">{d.scopeLabel}</td>
                   <td className="px-4 py-2">
                     <button
@@ -158,7 +163,7 @@ function DefinitionDialog({
   const [autoMetric, setAutoMetric]   = useState(editing?.autoMetric ?? "");
   const [unit, setUnit]               = useState<KpiUnit>((editing?.unit as KpiUnit) ?? "percent");
   const [targetValue, setTargetValue] = useState(editing ? String(editing.targetValue) : "");
-  const [weight, setWeight]           = useState(editing ? String(editing.weight) : "0");
+  const [weight, setWeight]           = useState(editing ? String(editing.weight) : "10");
   const [scopeType, setScopeType]     = useState<KpiScopeType>((editing?.scopeType as KpiScopeType) ?? "all");
   const [scopeId, setScopeId]         = useState(editing?.scopeId ?? "");
   const [sortOrder, setSortOrder]     = useState(editing ? String(editing.sortOrder) : "0");
@@ -256,6 +261,12 @@ function DefinitionDialog({
               <Input type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} min={0} />
             </Field>
           </div>
+
+          {Number(weight) === 0 && (
+            <p className="text-xs text-amber-600 dark:text-amber-500 -mt-2">
+              Жин 0 — энэ KPI нийт онооны тооцоонд орохгүй.
+            </p>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="Хамрах хүрээ" error={fe.scopeType}>

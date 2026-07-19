@@ -116,6 +116,7 @@
 - [Review360 Phase 2 anonymity baseline](convention-review360-phase2-anonymity.md) — take+report secure (no reviewer id, threshold hide, hidden excluded from pool, gate); do NOT re-flag
 - [Review360 count-leak self-view](pattern-review360-count-leak-selfview.md) — ReviewGroupScore.count leaks per-group submitted count to subject despite progress[] emptied; 🟡
 - [KPI metrics single-source baseline](convention-kpi-metrics-single-source.md) — getEvalRefs refactor byte-equivalent; scope SQL+JS fail-closed; org/perm solid; do NOT re-flag
-- [KPI report N+1 fan-out](pattern-kpi-report-n-plus-1.md) — getKpiReport Promise.all computeUserKpi ×200, each multi-query; pool saturation 🟡
+- [KPI report N+1 RESOLVED (Phase 2 batch)](pattern-kpi-report-n-plus-1.md) — getKpiReport now computeUsersKpi batch (≤5 grouped); single path unchanged; do NOT re-flag
+- [KPI single↔batch parity checklist](convention-kpi-single-batch-parity.md) — new *Batch helper must mirror single FILTER/where/rounding + resolver default (count→0, avg→null)
 - [OKR module Үе 1 baseline](convention-okr-module-baseline.md) — org-iso/canManageObjective/validateParent/progress all solid; do NOT re-flag core
 - [OKR closed-cycle mutate gap RESOLVED](pattern-okr-closed-cycle-mutate-gap.md) — all 6 mutations now check loaded.cycleStatus==="closed"; do NOT re-flag

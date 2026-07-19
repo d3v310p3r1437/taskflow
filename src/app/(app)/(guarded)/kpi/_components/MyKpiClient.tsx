@@ -55,7 +55,13 @@ export function MyKpiClient() {
                 {data.totalScore === null ? "—" : `${data.totalScore}%`}
               </span>
               <span className="mt-1 text-xs text-muted-foreground">
-                {data.kpiCount} KPI · жинтэй дундаж
+                {data.totalScore === null && data.items.reduce((s, it) => s + it.weight, 0) === 0 ? (
+                  <span className="text-amber-600 dark:text-amber-500">
+                    Жин тохируулаагүй тул нийт оноо тооцогдохгүй
+                  </span>
+                ) : (
+                  `${data.kpiCount} KPI · жинтэй дундаж`
+                )}
               </span>
             </div>
 
