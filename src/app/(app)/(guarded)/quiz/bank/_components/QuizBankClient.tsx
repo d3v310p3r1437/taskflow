@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useEffect } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Power, Search, Filter, X, BarChart3 } from "lucide-react";
+import { Plus, Pencil, Power, Search, Filter, X, BarChart3, FileSpreadsheet } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
   toggleQuestionActive,
@@ -17,6 +17,7 @@ import {
 } from "@/db/schema/quiz";
 import { CategoryManager } from "./CategoryManager";
 import { QuestionFormDialog } from "./QuestionFormDialog";
+import { ImportQuestionsDialog } from "./ImportQuestionsDialog";
 import { DeleteQuestionButton } from "./DeleteQuestionButton";
 import type { QuestionDetail } from "@/server/actions/quiz-questions";
 
@@ -65,6 +66,7 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
   // Dialog
   const [dialogOpen, setDialogOpen]   = useState(false);
   const [editing, setEditing]         = useState<QuestionDetail | undefined>();
+  const [importOpen, setImportOpen]   = useState(false);
 
   function applyFilters(catId: string, diff: string, srch: string, pg: number) {
     startTransition(async () => {
@@ -192,6 +194,13 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
             >
               <Filter className="h-3.5 w-3.5" />
               Ангилал
+            </button>
+            <button
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted transition-colors"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              Excel импорт
             </button>
             <button
               onClick={openCreate}
@@ -348,6 +357,15 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
         }}
         categories={localCategories}
         initial={editing}
+      />
+
+      <ImportQuestionsDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={() => {
+          void refreshCategories();
+          applyFilters(categoryId, difficulty, search, 1);
+        }}
       />
     </>
   );
