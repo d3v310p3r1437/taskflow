@@ -19,6 +19,7 @@ import {
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { activeProfileFilter } from "@/lib/leave-guard";
+import { formatShortName } from "@/lib/utils/format-short-name";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
   createRequestSchema,
@@ -169,7 +170,7 @@ export async function createRequest(
     });
 
     const actorName = requesterRow
-      ? `${requesterRow.lastName}.${requesterRow.firstName.charAt(0)}`
+      ? formatShortName(requesterRow.lastName, requesterRow.firstName)
       : "Хэрэглэгч";
 
     void notify({
@@ -447,7 +448,7 @@ export async function completeRequest(
       .from(users)
       .where(eq(users.id, session.user.id))
       .limit(1);
-    const actorName = actorRow ? `${actorRow.lastName}.${actorRow.firstName.charAt(0)}` : "Хэрэглэгч";
+    const actorName = actorRow ? formatShortName(actorRow.lastName, actorRow.firstName) : "Хэрэглэгч";
 
     void notify({
       organizationId: orgId,
@@ -523,7 +524,7 @@ export async function rejectRequest(
       .from(users)
       .where(eq(users.id, session.user.id))
       .limit(1);
-    const actorName = actorRow ? `${actorRow.lastName}.${actorRow.firstName.charAt(0)}` : "Хэрэглэгч";
+    const actorName = actorRow ? formatShortName(actorRow.lastName, actorRow.firstName) : "Хэрэглэгч";
 
     void notify({
       organizationId: orgId,

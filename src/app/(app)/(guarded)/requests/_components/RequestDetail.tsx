@@ -8,6 +8,7 @@ import { RichTextContent } from "@/components/shared/RichTextContent";
 import { StatusBadge } from "@/components/shared";
 import { completeRequest, rejectRequest } from "@/server/actions/service-requests";
 import { formatDateTime } from "@/lib/utils/format";
+import { formatShortName } from "@/lib/utils/format-short-name";
 import type { RequestDetail as RequestDetailType } from "@/server/actions/service-requests";
 import {
   SERVICE_REQUEST_STATUS_LABELS,
@@ -51,7 +52,7 @@ function PersonChip({
           {initials}
         </div>
       )}
-      <span className="text-sm font-medium">{lastName}.{firstName.charAt(0)}</span>
+      <span className="text-sm font-medium">{formatShortName(lastName, firstName)}</span>
     </div>
   );
 }

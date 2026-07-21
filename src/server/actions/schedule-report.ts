@@ -15,7 +15,9 @@ import {
 import { employeeProfiles } from "@/db/schema";
 import { users, userOrgUnits } from "@/db/schema";
 import { positions, orgUnits } from "@/db/schema";
+import { annualLeaveRequests, publicHolidays } from "@/db/schema";
 import { calcNightHours } from "@/lib/utils/night-hours";
+import { countWorkDays } from "@/lib/utils/leave-entitlement";
 
 // ── Output types ──────────────────────────────────────────────
 
@@ -63,6 +65,7 @@ export type MyScheduleEntry = {
   endTime: string | null;     // HH:MM
   workHours: number | null;
   nightHours: number;
+  isRotating: boolean;        // shift (true) vs day-work (false); irrelevant when isDayOff
   isDayOff: boolean;
   note: string | null;
 };
@@ -74,10 +77,12 @@ export type MyScheduleData = {
   noProfile: boolean;
   isRotating: boolean;
   entries: MyScheduleEntry[];
-  totalShifts: number;
-  totalHours: number;
+  totalShifts: number;      // rotating shifts only (ээлж)
+  dayWorkCount: number;     // non-rotating day-work days (өдрийн ажил)
+  totalHours: number;       // all worked hours (ээлж + өдрийн ажил)
   totalNightHours: number;
-  dayOffCount: number;
+  dayOffCount: number;      // rest days between shifts (амралт)
+  annualLeaveCount: number; // approved annual-leave work days in month (ээлжийн амралт)
 };
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -284,7 +289,7 @@ export async function getMyMonthlySchedule(
       data: {
         year, month, daysInMonth,
         noProfile: true, isRotating: false,
-        entries: [], totalShifts: 0, totalHours: 0, totalNightHours: 0, dayOffCount: 0,
+        entries: [], totalShifts: 0, dayWorkCount: 0, totalHours: 0, totalNightHours: 0, dayOffCount: 0, annualLeaveCount: 0,
       },
     };
   }
@@ -300,7 +305,7 @@ export async function getMyMonthlySchedule(
       data: {
         year, month, daysInMonth,
         noProfile: false, isRotating: false,
-        entries: [], totalShifts: 0, totalHours: 0, totalNightHours: 0, dayOffCount: 0,
+        entries: [], totalShifts: 0, dayWorkCount: 0, totalHours: 0, totalNightHours: 0, dayOffCount: 0, annualLeaveCount: 0,
       },
     };
   }
@@ -318,6 +323,7 @@ export async function getMyMonthlySchedule(
       startTime:      shiftTypes.startTime,
       endTime:        shiftTypes.endTime,
       workHours:      shiftTypes.workHours,
+      isRotating:     shiftTypes.isRotating,
       isDayOff:       scheduleEntries.isDayOff,
       note:           scheduleEntries.note,
     })
@@ -334,18 +340,22 @@ export async function getMyMonthlySchedule(
     )
     .orderBy(scheduleEntries.workDate);
 
-  let totalShifts     = 0;
+  let totalShifts     = 0;   // rotating shifts (ээлж)
+  let dayWorkCount    = 0;   // non-rotating day-work (өдрийн ажил)
   let totalHours      = 0;
   let totalNightHours = 0;
   let dayOffCount     = 0;
 
   const entries: MyScheduleEntry[] = rawEntries.map((e) => {
     let nightHours = 0;
+    const rotating = e.isRotating ?? false;
     if (!e.isDayOff && e.startTime && e.endTime) {
       nightHours       = calcNightHours(e.startTime, e.endTime);
-      totalShifts++;
       totalHours      += e.workHours ?? 0;
       totalNightHours += nightHours;
+      // Rotating shift → ээлж; otherwise regular day-work → өдрийн ажил
+      if (rotating) totalShifts++;
+      else          dayWorkCount++;
     } else if (e.isDayOff) {
       dayOffCount++;
     }
@@ -358,10 +368,59 @@ export async function getMyMonthlySchedule(
       endTime:        e.endTime   ? e.endTime.slice(0, 5)   : null,
       workHours:      e.workHours ?? null,
       nightHours,
+      isRotating:     rotating,
       isDayOff:       e.isDayOff,
       note:           e.note ?? null,
     };
   });
+
+  // ── Annual leave (ээлжийн амралт) — separate table, count work days in month ──
+  const [leaveRows, holidayRows] = await Promise.all([
+    db
+      .select({
+        startDate: annualLeaveRequests.startDate,
+        endDate:   annualLeaveRequests.endDate,
+      })
+      .from(annualLeaveRequests)
+      .where(
+        and(
+          eq(annualLeaveRequests.organizationId, orgId),
+          eq(annualLeaveRequests.employeeId, profileRow.employeeId),
+          eq(annualLeaveRequests.status, "approved"),
+          lte(annualLeaveRequests.startDate, lastDay),
+          gte(annualLeaveRequests.endDate, firstDay),
+        ),
+      ),
+    db
+      .select({ holidayDate: publicHolidays.holidayDate })
+      .from(publicHolidays)
+      .where(
+        and(
+          eq(publicHolidays.organizationId, orgId),
+          gte(publicHolidays.holidayDate, firstDay),
+          lte(publicHolidays.holidayDate, lastDay),
+        ),
+      ),
+  ]);
+
+  const orgHolidays = new Set(holidayRows.map((h) => h.holidayDate));
+
+  const parseDate = (s: string) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  };
+  const monthStart = parseDate(firstDay);
+  const monthEnd   = parseDate(lastDay);
+
+  let annualLeaveCount = 0;
+  for (const lv of leaveRows) {
+    // Clamp each leave span to the current month, count work days only
+    const s = parseDate(lv.startDate);
+    const e = parseDate(lv.endDate);
+    const clampStart = s < monthStart ? monthStart : s;
+    const clampEnd   = e > monthEnd   ? monthEnd   : e;
+    annualLeaveCount += countWorkDays(clampStart, clampEnd, orgHolidays);
+  }
 
   return {
     ok: true,
@@ -370,9 +429,11 @@ export async function getMyMonthlySchedule(
       noProfile: false, isRotating: true,
       entries,
       totalShifts,
+      dayWorkCount,
       totalHours:      Math.round(totalHours * 100) / 100,
       totalNightHours: Math.round(totalNightHours * 100) / 100,
       dayOffCount,
+      annualLeaveCount,
     },
   };
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowUpDown } from "lucide-react";
 import { EmptyState } from "@/components/shared";
+import { formatShortName } from "@/lib/utils/format-short-name";
 import type { RequestReportAssigneeRow } from "@/server/actions/service-requests";
 
 type SortKey = "received" | "completed" | "rejected" | "rate" | "avgTime";
@@ -89,7 +90,7 @@ export function RequestByAssigneeTable({ rows }: Props) {
           {sorted.map((row) => (
             <tr key={row.assigneeId} className="hover:bg-muted/30 transition-colors">
               <td className="px-4 py-3 font-medium text-foreground">
-                {row.lastName}.{row.firstName.charAt(0)}
+                {formatShortName(row.lastName, row.firstName)}
               </td>
               <td className="px-4 py-3 text-right text-foreground">{row.receivedCount}</td>
               <td className="px-4 py-3 text-right">

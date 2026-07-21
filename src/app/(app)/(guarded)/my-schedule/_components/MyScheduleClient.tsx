@@ -8,6 +8,8 @@ import {
   Clock,
   CalendarX,
   UserX,
+  Briefcase,
+  Palmtree,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -113,13 +115,20 @@ export function MyScheduleClient({ initialYear, initialMonth }: Props) {
       {!loading && data?.isRotating && (
         <>
           {/* Summary cards */}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <MiniCard
               icon={<Clock className="h-4 w-4 text-indigo-500" />}
               label="Нийт ээлж"
               value={data.totalShifts}
               unit="ээлж"
               bg="bg-indigo-50 dark:bg-indigo-950/30"
+            />
+            <MiniCard
+              icon={<Briefcase className="h-4 w-4 text-sky-500" />}
+              label="Өдрийн ажил"
+              value={data.dayWorkCount}
+              unit="өдөр"
+              bg="bg-sky-50 dark:bg-sky-950/30"
             />
             <MiniCard
               icon={<Clock className="h-4 w-4 text-violet-500" />}
@@ -141,6 +150,13 @@ export function MyScheduleClient({ initialYear, initialMonth }: Props) {
               value={data.dayOffCount}
               unit="өдөр"
               bg="bg-slate-50 dark:bg-slate-800/30"
+            />
+            <MiniCard
+              icon={<Palmtree className="h-4 w-4 text-emerald-500" />}
+              label="Ээлжийн амралт"
+              value={data.annualLeaveCount}
+              unit="өдөр"
+              bg="bg-emerald-50 dark:bg-emerald-950/30"
             />
           </div>
 

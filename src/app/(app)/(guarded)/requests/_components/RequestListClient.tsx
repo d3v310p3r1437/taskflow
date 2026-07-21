@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Inbox, Send, Search, X, BarChart2 } from "lucide-react";
 import { StatusBadge } from "@/components/shared";
 import { formatDateTime } from "@/lib/utils/format";
+import { formatShortName } from "@/lib/utils/format-short-name";
 import type { RequestListItem } from "@/server/actions/service-requests";
 import {
   SERVICE_REQUEST_STATUS_LABELS,
@@ -50,7 +51,7 @@ function PersonInfo({
           {initials}
         </div>
       )}
-      <span className="truncate text-sm">{lastName}.{firstName.charAt(0)}</span>
+      <span className="truncate text-sm">{formatShortName(lastName, firstName)}</span>
     </div>
   );
 }
