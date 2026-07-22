@@ -1,3 +1,7 @@
+# TaskFlow — production compose (нэг instance, дотоод сервер)
+# Ажиллуулах: docker compose --env-file .env.production up -d --build
+#   (--env-file нь build.args доtorх ${...}-г .env.production-оос орлуулна)
+
 services:
   db:
     image: postgres:16
@@ -5,12 +9,39 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: taskflow
-      POSTGRES_PASSWORD: taskflow_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env.production-д шаардлагатай}
       POSTGRES_DB: taskflow
+    # DB port-ыг ЗӨВХӨН localhost-д нээнэ (LAN/интернэтэд ил гарахгүй).
+    # db:push-ыг серверийн host дээрээс энэ порт руу ажиллуулна.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - taskflow_pgdata:/var/lib/postgresql/data
 
+  app:
+    build:
+      context: .
+      args:
+        # Build-time (client bundle-д baked). Домэйн/IP солигдвол REBUILD хэрэгтэй.
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?}
+        # Build-time тогтмол байх ёстой (rebuild бүрд form/session эвдрэхээс сэргийлнэ)
+        NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:?}
+    container_name: taskflow-app
+    restart: unless-stopped
+    # Runtime env (DATABASE_URL, BETTER_AUTH_SECRET, гэх мэт)
+    env_file:
+      - .env.production
+    depends_on:
+      - db
+    ports:
+      - "3000:3000"
+    volumes:
+      # Private файлууд (hr-docs, briefings, chat, feed, repository, tasks, ...)
+      - taskflow_uploads:/app/private/uploads
+      # Нийтийн файлууд (avatars, logos) — restart-д алдагдахгүй
+      - taskflow_public_uploads:/app/public/uploads
+
 volumes:
   taskflow_pgdata:
+  taskflow_uploads:
+  taskflow_public_uploads:

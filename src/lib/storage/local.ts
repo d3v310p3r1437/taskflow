@@ -25,9 +25,16 @@ export class LocalStorageProvider implements StorageProvider {
     const dir = path.join(this.baseDir, folder);
     const filePath = path.join(dir, filename);
 
-    await fs.mkdir(dir, { recursive: true });
-    const buffer = Buffer.from(await file.arrayBuffer());
-    await fs.writeFile(filePath, buffer);
+    try {
+      await fs.mkdir(dir, { recursive: true });
+      const buffer = Buffer.from(await file.arrayBuffer());
+      await fs.writeFile(filePath, buffer);
+    } catch (err) {
+      // Дуудагч action-ууд алдааг ерөнхий мессежээр ("Файл хуулахад алдаа гарлаа")
+      // залгидаг тул бодит шалтгааныг (EACCES г.м) энд лог руу бичиж оношилгоог хялбарчилна.
+      console.error(`[storage] uploadFile амжилтгүй (dir=${dir}):`, err);
+      throw err;
+    }
 
     const key = `${folder}/${filename}`;
     const url = `${this.baseUrl}/${key}`;

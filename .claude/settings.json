@@ -40,7 +40,16 @@
       "Bash(cd /d d:\\\\taskflow)",
       "Bash(grep -rn \"guardCell\\\\|formula\\\\|^[^/]*\\\\/\\\\^\\\\[=\" src --include=*.ts -l)",
       "Bash(grep -rn \"\\\\[=+\\\\\\\\\\\\\\\\-@\\\\]\\\\|startsWith\\(\\\\\"=\\\\\"\\)\\\\|/^[=+]\" src --include=*.ts)",
-      "Bash(grep -n \"guardCell\\\\|sanitize\\\\|function guard\\\\|replace\\\\|/\\\\^\" src/app/api/audit-logs/export/route.ts)"
+      "Bash(grep -n \"guardCell\\\\|sanitize\\\\|function guard\\\\|replace\\\\|/\\\\^\" src/app/api/audit-logs/export/route.ts)",
+      "Bash(node \"C:/Users/Chuka/AppData/Local/Temp/claude/d--taskflow/a5b8ff6f-2488-4d9c-971e-fecbdaef87e9/scratchpad/list-tables.mjs\")",
+      "Bash(node _tmp_list_tables.mjs)",
+      "Bash(node _tmp_fks.mjs)",
+      "Bash(set -e)",
+      "Bash(mkdir -p private/uploads/__TRACKED_VAR__/employee-photos)",
+      "Bash(mv public/uploads/__TRACKED_VAR__/employee-photos/9c63252f-ec7e-4d73-8f41-a5e0d53940cf.jpg private/uploads/__TRACKED_VAR__/employee-photos/)",
+      "Bash(mkdir -p private/uploads/briefings/__TRACKED_VAR__)",
+      "Bash(mv public/uploads/briefings/__TRACKED_VAR__/14f827f9-4e1e-44c2-a1c1-ddc804283ba0.png private/uploads/briefings/__TRACKED_VAR__/)",
+      "Bash(docker exec taskflow-db psql -U taskflow -d taskflow -c ' *)"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

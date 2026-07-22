@@ -1,0 +1,35 @@
+# Dependencies / build output (build дотор дахин үүснэ)
+node_modules
+.next
+out
+build
+
+# Git / IDE
+.git
+.gitignore
+.vscode
+.idea
+
+# Env — image-д baked болгохгүй (build ARG + env_file-ээр ирнэ)
+.env
+.env.*
+
+# Upload data — image-д ОРУУЛАХГҮЙ (volume-оор ирнэ)
+private
+public/uploads
+uploads_backup
+
+# DB dump / түр зуурын
+*.dump
+coverage
+*.log
+npm-debug.log*
+
+# Тест
+playwright-report
+test-results
+
+# Docker өөрөө
+Dockerfile
+.dockerignore
+docker-compose*.yml
