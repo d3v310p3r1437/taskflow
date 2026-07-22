@@ -1,5 +1,11 @@
-import { CheckSquare, Presentation, Clock, ClipboardList, GraduationCap, Target } from "lucide-react";
+import { CheckSquare, Presentation, Clock, ClipboardList, GraduationCap, Target, Goal, Info } from "lucide-react";
 import type { EvaluationReferences } from "@/server/actions/performance-evaluations";
+
+const OKR_STATUS: Record<string, { label: string; className: string }> = {
+  achieved:  { label: "Биелсэн",    className: "bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-400" },
+  active:    { label: "Идэвхтэй",   className: "bg-muted text-muted-foreground" },
+  cancelled: { label: "Цуцлагдсан", className: "bg-muted text-muted-foreground line-through" },
+};
 
 function kpiGradeClass(grade: "green" | "amber" | "red" | null): string {
   if (grade === "green") return "text-green-600 dark:text-green-400";
@@ -29,7 +35,7 @@ interface Props {
 }
 
 export function EvaluationReferenceCards({ refs }: Props) {
-  const { tasks, meetingTargets, schedule, serviceRequests, quiz, kpi } = refs;
+  const { tasks, meetingTargets, schedule, serviceRequests, quiz, kpi, okr } = refs;
 
   return (
     <section className="space-y-3">
@@ -276,6 +282,67 @@ export function EvaluationReferenceCards({ refs }: Props) {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* 7. OKR — ЗӨВХӨН хэлэлцүүлгийн контекст (оноонд НӨЛӨӨЛӨХГҮЙ) */}
+      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Goal className="h-4 w-4 text-indigo-500" />
+            OKR зорилго
+          </div>
+          <span
+            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-400"
+            title="OKR нь эрмэлзэх зорилго тул ахиц нь эцсийн оноонд огт нөлөөлөхгүй. Зөвхөн хэлэлцүүлгийн лавлагаа."
+          >
+            <Info className="h-3 w-3" />
+            Хэлэлцүүлгийн контекст — оноонд нөлөөлөхгүй
+          </span>
+        </div>
+
+        {okr.objectiveCount === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Энэ хугацаанд хамаарах ажилтны зорилго алга.
+          </p>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-lg bg-muted/50 p-3 space-y-0.5">
+                <div className="text-xs text-muted-foreground">Зорилго</div>
+                <div className="text-lg font-bold text-foreground">{okr.objectiveCount} ш</div>
+              </div>
+              <div className="rounded-lg bg-muted/50 p-3 space-y-0.5">
+                <div className="text-xs text-muted-foreground">Биелсэн</div>
+                <div className="text-lg font-bold text-foreground">{okr.achievedCount} ш</div>
+              </div>
+              <div className="rounded-lg bg-muted/50 p-3 space-y-0.5">
+                <div className="text-xs text-muted-foreground">Дундаж ахиц</div>
+                <div className="text-lg font-bold text-indigo-600 dark:text-indigo-400">
+                  {okr.avgProgress === null ? "—" : `${okr.avgProgress}%`}
+                </div>
+              </div>
+            </div>
+
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {okr.objectives.map((o) => {
+                const s = OKR_STATUS[o.status] ?? OKR_STATUS.active;
+                return (
+                  <li key={o.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-xs text-foreground">{o.title}</span>
+                      <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${s.className}`}>
+                        {s.label}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-xs font-semibold text-muted-foreground">
+                      {o.progress === null ? "—" : `${o.progress}%`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
       </div>
     </section>
   );

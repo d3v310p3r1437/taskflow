@@ -123,3 +123,4 @@
 - [OKR Үе 2 baseline](convention-okr-phase2-baseline.md) — auto-KR reuses KPI resolver (N+1 free), distinct isSuperAdmin, :unit fail-closed; do NOT re-flag
 - [Quiz Excel import baseline](convention-quiz-excel-import-baseline.md) — org-iso/magic-bytes/server-points/guardCell parity/commit re-validate secure; open: unbounded error array
 - [Review360 :unit scope](convention-review360-unit-scope.md) — mirrors OKR; view/mutate split solid; count-leak + detail-mutation-buttons RESOLVED; open: report.ts inline scope drift
+- [OKR eval-refs context-only](convention-okr-eval-refs-context-only.md) — 7th perf-eval card display-only, score never reads it; additive; loadTree parity; N+1-free; do NOT re-flag

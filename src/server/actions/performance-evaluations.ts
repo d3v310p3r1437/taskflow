@@ -15,6 +15,7 @@ import {
   type MetricCtx,
 } from "@/lib/kpi/metrics";
 import { computeUserKpi } from "@/lib/kpi/compute";
+import { getUserOkrEvalStats } from "@/lib/okr/eval-refs";
 import type { KpiGrade } from "@/db/schema/kpi";
 import {
   requireSession,
@@ -104,6 +105,18 @@ export type EvaluationReferences = {
     kpiCount:   number;          // хамаарах KPI тоо
     grade:      KpiGrade | null; // 🟢/🟡/🔴
   };
+  // 🔴 OKR — ЗӨВХӨН хэлэлцүүлгийн контекст, оноонд НӨЛӨӨЛӨХГҮЙ.
+  okr: {
+    objectiveCount: number;
+    achievedCount:  number;
+    avgProgress:    number | null;
+    objectives: {
+      id:       string;
+      title:    string;
+      status:   string;
+      progress: number | null;
+    }[];
+  };
 };
 
 export type EvaluationDetail = EvaluationListItem & {
@@ -158,13 +171,15 @@ async function getEvaluationReferences(
   // Эх сурвалж бүрийн тооцоо src/lib/kpi/metrics.ts дотор нэг эх сурвалжтай —
   // KPI автомат биелэлт мөн эндээс уншина (давхардсан тооцоо байхгүй).
   const ctx: MetricCtx = { orgId, userId, employeeId, periodStart, periodEnd };
-  const [taskRef, meetingRef, scheduleRef, srRef, quizRef, kpi] = await Promise.all([
+  const [taskRef, meetingRef, scheduleRef, srRef, quizRef, kpi, okr] = await Promise.all([
     getTaskStats(ctx),
     getMeetingStats(ctx),
     getScheduleStats(ctx),
     getServiceRequestStats(ctx),
     getQuizStats(ctx),
     computeUserKpi({ orgId, userId, periodStart, periodEnd }),
+    // 🔴 OKR — зөвхөн контекст лавлагаа, оноонд нөлөөлөхгүй.
+    getUserOkrEvalStats(orgId, userId, periodStart, periodEnd),
   ]);
 
   return {
@@ -196,6 +211,12 @@ async function getEvaluationReferences(
       totalScore: kpi.totalScore,
       kpiCount:   kpi.kpiCount,
       grade:      kpi.totalGrade,
+    },
+    okr: {
+      objectiveCount: okr.objectiveCount,
+      achievedCount:  okr.achievedCount,
+      avgProgress:    okr.avgProgress,
+      objectives:     okr.objectives,
     },
   };
 }
