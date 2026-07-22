@@ -5,7 +5,7 @@ import { ReviewCyclesClient } from "./_components/ReviewCyclesClient";
 
 export default async function ReviewCyclesPage() {
   const perms = await getMyPermissions();
-  if (!perms.includes("*") && !perms.includes("review:manage")) {
+  if (!perms.includes("*") && !perms.includes("review:manage") && !perms.includes("review:manage:unit")) {
     redirect("/forbidden");
   }
 

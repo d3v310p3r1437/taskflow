@@ -136,6 +136,7 @@ async function seed() {
     { key: "quiz:manage",              description: "Асуултын сан, ангилал, тест удирдах" },
     { key: "survey:manage",            description: "Судалгаа үүсгэх, удирдах" },
     { key: "review:manage",            description: "360° санал — мөчлөг, ур чадвар, үнэлэгч томилох" },
+    { key: "review:manage:unit",       description: "360° санал — зөвхөн өөрийн нэгж + удам дахь ажилтны мөчлөг удирдах" },
     { key: "kpi:manage",               description: "KPI тодорхойлох, гараар утга оруулах" },
     { key: "okr:manage",               description: "OKR — байгууллага/нэгжийн зорилго, мөчлөг удирдах" },
     { key: "okr:manage:unit",          description: "OKR — зөвхөн өөрийн нэгж + удам дахь зорилго удирдах" },

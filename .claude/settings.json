@@ -54,7 +54,11 @@
       "PowerShell($errors = $null; [System.Management.Automation.Language.Parser]::ParseFile\\(\"D:\\\\taskflow\\\\scripts\\\\backup-db.ps1\", [ref]$null, [ref]$errors\\) | Out-Null; if \\($errors\\) { $errors | ForEach-Object { $_.Message } } else { \"Syntax OK\" })",
       "PowerShell($p = \"D:\\\\taskflow\\\\scripts\\\\backup-db.ps1\"; $c = [System.IO.File]::ReadAllText\\($p, [System.Text.Encoding]::UTF8\\); [System.IO.File]::WriteAllText\\($p, $c, [System.Text.UTF8Encoding]::new\\($true\\)\\); $errors=$null; [System.Management.Automation.Language.Parser]::ParseFile\\($p,[ref]$null,[ref]$errors\\)|Out-Null; if\\($errors\\){$errors|ForEach-Object{$_.Message}}else{\"Syntax OK \\(UTF-8 BOM\\)\"})",
       "PowerShell($errors=$null; [System.Management.Automation.Language.Parser]::ParseFile\\(\"D:\\\\taskflow\\\\scripts\\\\backup-db.ps1\",[ref]$null,[ref]$errors\\)|Out-Null; if\\($errors\\){\"PS1: \"+\\($errors|ForEach-Object{$_.Message}\\)}else{\"PS1 syntax OK \\(BOM хадгалагдсан\\)\"}; if\\(Get-Command docker -ErrorAction SilentlyContinue\\){\"--- docker байна, config шалгана ---\"}else{\"docker CLI олдсонгүй — config-ыг та ажиллуулна\"})",
-      "PowerShell($env:POSTGRES_PASSWORD=\"x\"; $env:NEXT_PUBLIC_APP_URL=\"http://x\"; $env:NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=\"x\"; docker compose -f D:\\\\taskflow\\\\docker-compose.yml config --volumes; \"--- full volumes block ---\"; docker compose -f D:\\\\taskflow\\\\docker-compose.yml config 2>$null | Select-String -Pattern \"name: taskflow\" -Context 0,0)"
+      "PowerShell($env:POSTGRES_PASSWORD=\"x\"; $env:NEXT_PUBLIC_APP_URL=\"http://x\"; $env:NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=\"x\"; docker compose -f D:\\\\taskflow\\\\docker-compose.yml config --volumes; \"--- full volumes block ---\"; docker compose -f D:\\\\taskflow\\\\docker-compose.yml config 2>$null | Select-String -Pattern \"name: taskflow\" -Context 0,0)",
+      "Bash(git --no-pager diff --stat HEAD)",
+      "Bash(git --no-pager log --oneline -3)",
+      "Bash(git --no-pager diff HEAD -- src/server/actions/review-cycles.ts)",
+      "Bash(git --no-pager diff HEAD -- src/server/actions/review-report.ts \"src/app/\\(app\\)/\\(guarded\\)/evaluations/360/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/evaluations/360/[id]/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/evaluations/360/[id]/_components/ReviewCycleDetailClient.tsx\" src/components/layout/sidebar.tsx scripts/seed.ts scripts/backfill-permissions.ts)"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

@@ -122,3 +122,4 @@
 - [OKR closed-cycle mutate gap RESOLVED](pattern-okr-closed-cycle-mutate-gap.md) — all 6 mutations check loaded.cycleStatus==="closed"; do NOT re-flag
 - [OKR Үе 2 baseline](convention-okr-phase2-baseline.md) — auto-KR reuses KPI resolver (N+1 free), distinct isSuperAdmin, :unit fail-closed; do NOT re-flag
 - [Quiz Excel import baseline](convention-quiz-excel-import-baseline.md) — org-iso/magic-bytes/server-points/guardCell parity/commit re-validate secure; open: unbounded error array
+- [Review360 :unit scope](convention-review360-unit-scope.md) — mirrors OKR; view/mutate split solid; count-leak + detail-mutation-buttons RESOLVED; open: report.ts inline scope drift

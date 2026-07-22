@@ -11,7 +11,11 @@ import {
 } from "@/db/schema/review360";
 import { users, userOrgUnits } from "@/db/schema/users";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
-import { requirePermission, getSessionOrgId, AuthError } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, AuthError } from "@/lib/rbac";
+import {
+  resolveReviewScope, isReviewManager, filterUsersInScope, isSubjectInScope,
+  type ReviewScope,
+} from "@/lib/review/scope";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
@@ -58,6 +62,7 @@ export type ReviewCycleDetail = {
   minResponses: number;
   status: ReviewCycleStatus;
   createdAt: Date;
+  canMutate: boolean;   // start/close/subject нэмэх-хасах эрх (hasManage эсвэл үүсгэгч)
   subjects: ReviewSubjectItem[];
 };
 
@@ -109,37 +114,142 @@ async function loadCycle(id: string, orgId: string) {
   return row ?? null;
 }
 
+// Scope helper-ууд (resolveReviewScope / filterUsersInScope / isSubjectInScope) нь
+// @/lib/review/scope-д — review-report.ts мөн эндээс дуудна (drift байхгүй, нэг эх сурвалж).
+
+// Нэвтрэх гейт — review:manage ЭСВЭЛ review:manage:unit (аль нэг). Эрхгүй бол FORBIDDEN.
+type ReviewSession = Awaited<ReturnType<typeof requireSession>>;
+
+async function requireReviewManager(): Promise<{
+  session: ReviewSession; userId: string; orgId: string; scope: ReviewScope;
+}> {
+  const session = await requireSession();
+  const orgId   = await getSessionOrgId();
+  const scope   = await resolveReviewScope(session.user.id, orgId);
+  if (!isReviewManager(scope)) {
+    throw new AuthError("FORBIDDEN", "Энэ үйлдлийг гүйцэтгэх эрх байхгүй.");
+  }
+  return { session, userId: session.user.id, orgId, scope };
+}
+
+// Өгсөн мөчлөгүүдээс scope доторх subject-тэй мөчлөгийн id-уудыг буцаана (batch, N+1-гүй).
+async function cycleIdsWithScopedSubject(
+  cycleIds: string[],
+  scope: ReviewScope,
+  orgId: string,
+): Promise<Set<string>> {
+  if (scope.hasManage) return new Set(cycleIds);
+  if (!scope.unitScope || scope.unitScope.size === 0 || cycleIds.length === 0) return new Set();
+
+  const rows = await db
+    .select({ cycleId: reviewSubjects.cycleId, uid: reviewSubjects.subjectUserId })
+    .from(reviewSubjects)
+    .where(and(inArray(reviewSubjects.cycleId, cycleIds), eq(reviewSubjects.organizationId, orgId)));
+  const scopedUsers = new Set(await filterUsersInScope(rows.map((r) => r.uid), scope));
+  const out = new Set<string>();
+  for (const r of rows) if (scopedUsers.has(r.uid)) out.add(r.cycleId);
+  return out;
+}
+
+// Өгсөн мөчлөгүүдийн subject-уудыг scope-оор шүүж буцаана (batch). hasManage → бүгд.
+async function scopedSubjectRows(
+  cycleIds: string[],
+  scope: ReviewScope,
+  orgId: string,
+): Promise<{ subjectId: string; cycleId: string; uid: string }[]> {
+  if (cycleIds.length === 0) return [];
+  const rows = await db
+    .select({ subjectId: reviewSubjects.id, cycleId: reviewSubjects.cycleId, uid: reviewSubjects.subjectUserId })
+    .from(reviewSubjects)
+    .where(and(inArray(reviewSubjects.cycleId, cycleIds), eq(reviewSubjects.organizationId, orgId)));
+  if (scope.hasManage) return rows;
+  const scopedUsers = new Set(await filterUsersInScope(rows.map((r) => r.uid), scope));
+  return rows.filter((r) => scopedUsers.has(r.uid));
+}
+
+// ХАРАХ эрх — hasManage ЭСВЭЛ үүсгэгч ЭСВЭЛ scope доторх subject-тэй.
+async function canViewCycle(
+  cycle: { id: string; createdBy: string },
+  scope: ReviewScope,
+  userId: string,
+  orgId: string,
+): Promise<boolean> {
+  if (scope.hasManage) return true;
+  if (cycle.createdBy === userId) return true;
+  const set = await cycleIdsWithScopedSubject([cycle.id], scope, orgId);
+  return set.has(cycle.id);
+}
+
+// МУТАЦИ эрх (start/close/remove/subject нэмэх) — hasManage ЭСВЭЛ ҮҮСГЭГЧ Л.
+// scope доторх subject-тэй байх нь мутаци эрх ӨГӨХГҮЙ (org мөчлөгийг нэгжийн менежер хаахаас сэргийлнэ).
+function canMutateCycle(
+  cycle: { createdBy: string },
+  scope: ReviewScope,
+  userId: string,
+): boolean {
+  return scope.hasManage || cycle.createdBy === userId;
+}
+
 // ── getReviewCycles (list) ─────────────────────────────────────
 
 export async function getReviewCycles(): Promise<ActionResult<ReviewCycleListItem[]>> {
   try {
-    await requirePermission("review:manage");
-    const orgId = await getSessionOrgId();
+    const { userId, orgId, scope } = await requireReviewManager();
 
-    const rows = await db
+    const allRows = await db
       .select()
       .from(reviewCycles)
       .where(eq(reviewCycles.organizationId, orgId))
       .orderBy(desc(reviewCycles.createdAt));
 
-    if (rows.length === 0) return { ok: true, data: [] };
+    if (allRows.length === 0) return { ok: true, data: [] };
 
-    const ids = rows.map((r) => r.id);
-    const [subjCounts, revCounts] = await Promise.all([
-      db
-        .select({ cycleId: reviewSubjects.cycleId, cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
-        .from(reviewSubjects)
-        .where(inArray(reviewSubjects.cycleId, ids))
-        .groupBy(reviewSubjects.cycleId),
-      db
-        .select({ cycleId: reviewSubjects.cycleId, cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
-        .from(reviewAssignments)
-        .innerJoin(reviewSubjects, eq(reviewAssignments.subjectId, reviewSubjects.id))
-        .where(and(inArray(reviewSubjects.cycleId, ids), eq(reviewAssignments.organizationId, orgId)))
-        .groupBy(reviewSubjects.cycleId),
-    ]);
-    const sMap = new Map(subjCounts.map((r) => [r.cycleId, r.cnt]));
-    const rMap = new Map(revCounts.map((r) => [r.cycleId, r.cnt]));
+    let rows = allRows;
+    let sMap: Map<string, number>;
+    let rMap: Map<string, number>;
+
+    if (scope.hasManage) {
+      const ids = allRows.map((r) => r.id);
+      const [subjCounts, revCounts] = await Promise.all([
+        db
+          .select({ cycleId: reviewSubjects.cycleId, cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+          .from(reviewSubjects)
+          .where(and(inArray(reviewSubjects.cycleId, ids), eq(reviewSubjects.organizationId, orgId)))
+          .groupBy(reviewSubjects.cycleId),
+        db
+          .select({ cycleId: reviewSubjects.cycleId, cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+          .from(reviewAssignments)
+          .innerJoin(reviewSubjects, eq(reviewAssignments.subjectId, reviewSubjects.id))
+          .where(and(inArray(reviewSubjects.cycleId, ids), eq(reviewAssignments.organizationId, orgId)))
+          .groupBy(reviewSubjects.cycleId),
+      ]);
+      sMap = new Map(subjCounts.map((r) => [r.cycleId, r.cnt]));
+      rMap = new Map(revCounts.map((r) => [r.cycleId, r.cnt]));
+    } else {
+      // :unit менежер — өөрийн үүсгэсэн ∪ scope доторх subject-тэй мөчлөг л харна.
+      // Тоолол мөн ЗӨВХӨН scope доторх subject дээр (list↔detail зөрүү + count leak сэргийлнэ).
+      const scopedSubs = await scopedSubjectRows(allRows.map((r) => r.id), scope, orgId);
+      const scopedByCycle = new Map<string, string[]>();
+      for (const s of scopedSubs) {
+        if (!scopedByCycle.has(s.cycleId)) scopedByCycle.set(s.cycleId, []);
+        scopedByCycle.get(s.cycleId)!.push(s.subjectId);
+      }
+      rows = allRows.filter((r) => r.createdBy === userId || scopedByCycle.has(r.id));
+      if (rows.length === 0) return { ok: true, data: [] };
+
+      sMap = new Map([...scopedByCycle].map(([cid, subjectIds]) => [cid, subjectIds.length]));
+
+      const scopedSubjectIds = scopedSubs.map((s) => s.subjectId);
+      const revCounts = scopedSubjectIds.length
+        ? await db
+            .select({ cycleId: reviewSubjects.cycleId, cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
+            .from(reviewAssignments)
+            .innerJoin(reviewSubjects, eq(reviewAssignments.subjectId, reviewSubjects.id))
+            .where(and(inArray(reviewAssignments.subjectId, scopedSubjectIds), eq(reviewAssignments.organizationId, orgId)))
+            .groupBy(reviewSubjects.cycleId)
+        : [];
+      rMap = new Map(revCounts.map((r) => [r.cycleId, r.cnt]));
+    }
 
     return {
       ok: true,
@@ -164,13 +274,15 @@ export async function getReviewCycles(): Promise<ActionResult<ReviewCycleListIte
 
 export async function getReviewCycleById(id: string): Promise<ActionResult<ReviewCycleDetail>> {
   try {
-    await requirePermission("review:manage");
-    const orgId = await getSessionOrgId();
+    const { userId, orgId, scope } = await requireReviewManager();
 
     const cycle = await loadCycle(id, orgId);
     if (!cycle) return { ok: false, error: "Мөчлөг олдсонгүй." };
+    if (!(await canViewCycle(cycle, scope, userId, orgId))) {
+      return { ok: false, error: "Мөчлөг олдсонгүй." };
+    }
 
-    const subjRows = await db
+    const allSubjRows = await db
       .select({
         subjectId:     reviewSubjects.id,
         subjectUserId: reviewSubjects.subjectUserId,
@@ -181,6 +293,14 @@ export async function getReviewCycleById(id: string): Promise<ActionResult<Revie
       .innerJoin(users, eq(reviewSubjects.subjectUserId, users.id))
       .where(and(eq(reviewSubjects.cycleId, id), eq(reviewSubjects.organizationId, orgId)))
       .orderBy(asc(users.lastName), asc(users.firstName));
+
+    // :unit менежер — зөвхөн scope доторх subject-ийг л харна (өөр нэгжийн ажилтны 360°
+    // явцыг org мөчлөгөөр дамжуулан харахаас сэргийлнэ).
+    let subjRows = allSubjRows;
+    if (!scope.hasManage) {
+      const scopedUsers = new Set(await filterUsersInScope(allSubjRows.map((s) => s.subjectUserId), scope));
+      subjRows = allSubjRows.filter((s) => scopedUsers.has(s.subjectUserId));
+    }
 
     const subjectIds = subjRows.map((s) => s.subjectId);
     const asgnRows = subjectIds.length
@@ -223,6 +343,7 @@ export async function getReviewCycleById(id: string): Promise<ActionResult<Revie
         minResponses: cycle.minResponses,
         status:       cycle.status as ReviewCycleStatus,
         createdAt:    cycle.createdAt,
+        canMutate:    canMutateCycle(cycle, scope, userId),
         subjects: subjRows.map((s) => ({
           subjectId:     s.subjectId,
           subjectUserId: s.subjectUserId,
@@ -243,8 +364,7 @@ export async function createReviewCycle(
   data: { title: string; periodStart: string; periodEnd: string; minResponses?: number | string },
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    const session = await requirePermission("review:manage");
-    const orgId   = await getSessionOrgId();
+    const { session, orgId } = await requireReviewManager();
 
     const parsed = cycleSchema.safeParse({
       ...data,
@@ -281,7 +401,10 @@ export async function createReviewCycle(
 
     revalidatePath("/evaluations/360");
     return { ok: true, data: { id: row.id } };
-  } catch {
+  } catch (err) {
+    if (err instanceof AuthError && err.code === "FORBIDDEN") {
+      return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
+    }
     return { ok: false, error: "Мөчлөг үүсгэхэд алдаа гарлаа." };
   }
 }
@@ -294,15 +417,17 @@ export async function addReviewSubjects(
   userIds: string[],
 ): Promise<ActionResult<{ added: number }>> {
   try {
-    const session = await requirePermission("review:manage");
-    const orgId   = await getSessionOrgId();
+    const { session, userId, orgId, scope } = await requireReviewManager();
 
     const cycle = await loadCycle(cycleId, orgId);
     if (!cycle) return { ok: false, error: "Мөчлөг олдсонгүй." };
+    if (!canMutateCycle(cycle, scope, userId)) return { ok: false, error: "Энэ мөчлөгт ажилтан нэмэх эрх байхгүй." };
     if (cycle.status === "closed") return { ok: false, error: "Хаагдсан мөчлөгт ажилтан нэмэх боломжгүй." };
 
-    const validIds = await resolveActiveOrgUserIds(orgId, userIds);
-    if (validIds.length === 0) return { ok: false, error: "Идэвхтэй ажилтан сонгоно уу." };
+    let validIds = await resolveActiveOrgUserIds(orgId, userIds);
+    // :unit менежер — зөвхөн scope доторх ажилтныг л нэмнэ (fail-closed).
+    validIds = await filterUsersInScope(validIds, scope);
+    if (validIds.length === 0) return { ok: false, error: "Scope доторх идэвхтэй ажилтан сонгоно уу." };
 
     const added = await db.transaction(async (tx) => {
       const inserted = await tx
@@ -352,16 +477,16 @@ export async function addReviewSubjects(
 
 export async function removeReviewSubject(subjectId: string): Promise<ActionResult> {
   try {
-    await requirePermission("review:manage");
-    const orgId = await getSessionOrgId();
+    const { userId, orgId, scope } = await requireReviewManager();
 
     const [row] = await db
-      .select({ cycleId: reviewSubjects.cycleId, status: reviewCycles.status })
+      .select({ cycleId: reviewSubjects.cycleId, status: reviewCycles.status, createdBy: reviewCycles.createdBy })
       .from(reviewSubjects)
       .innerJoin(reviewCycles, eq(reviewSubjects.cycleId, reviewCycles.id))
       .where(and(eq(reviewSubjects.id, subjectId), eq(reviewSubjects.organizationId, orgId)))
       .limit(1);
     if (!row) return { ok: false, error: "Ажилтан олдсонгүй." };
+    if (!canMutateCycle(row, scope, userId)) return { ok: false, error: "Энэ мөчлөгөөс ажилтан хасах эрх байхгүй." };
     if (row.status !== "draft") {
       return { ok: false, error: "Зөвхөн ноорог мөчлөгөөс ажилтан хасах боломжтой." };
     }
@@ -373,7 +498,10 @@ export async function removeReviewSubject(subjectId: string): Promise<ActionResu
 
     revalidatePath(`/evaluations/360/${row.cycleId}`);
     return { ok: true, data: undefined };
-  } catch {
+  } catch (err) {
+    if (err instanceof AuthError && err.code === "FORBIDDEN") {
+      return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
+    }
     return { ok: false, error: "Ажилтан хасахад алдаа гарлаа." };
   }
 }
@@ -384,15 +512,24 @@ export async function getReviewerSuggestions(
   subjectId: string,
 ): Promise<ActionResult<{ managers: ReviewUserOption[]; reports: ReviewUserOption[] }>> {
   try {
-    await requirePermission("review:manage");
-    const orgId = await getSessionOrgId();
+    const { userId, orgId, scope } = await requireReviewManager();
 
     const [subject] = await db
-      .select({ subjectUserId: reviewSubjects.subjectUserId })
+      .select({
+        subjectUserId: reviewSubjects.subjectUserId,
+        cycleId:       reviewSubjects.cycleId,
+        createdBy:     reviewCycles.createdBy,
+      })
       .from(reviewSubjects)
+      .innerJoin(reviewCycles, eq(reviewSubjects.cycleId, reviewCycles.id))
       .where(and(eq(reviewSubjects.id, subjectId), eq(reviewSubjects.organizationId, orgId)))
       .limit(1);
     if (!subject) return { ok: false, error: "Ажилтан олдсонгүй." };
+    // ХАРАХ эрх + subject scope-д (өөрийн subject-д л reviewer санал авна).
+    if (!(await canViewCycle({ id: subject.cycleId, createdBy: subject.createdBy }, scope, userId, orgId))
+        || !(await isSubjectInScope(subject.subjectUserId, scope))) {
+      return { ok: false, error: "Ажилтан олдсонгүй." };
+    }
     const subjectUserId = subject.subjectUserId;
 
     // subject-ийн primary нэгж + өөрийн удирддаг нэгжүүд
@@ -464,8 +601,7 @@ export async function setReviewers(
   userIds: string[],
 ): Promise<ActionResult<{ added: number }>> {
   try {
-    const session = await requirePermission("review:manage");
-    const orgId   = await getSessionOrgId();
+    const { session, userId, orgId, scope } = await requireReviewManager();
 
     if (relationship === "manager" || relationship === "peer" || relationship === "report") {
       // ok
@@ -478,12 +614,18 @@ export async function setReviewers(
         subjectUserId: reviewSubjects.subjectUserId,
         cycleId:       reviewSubjects.cycleId,
         status:        reviewCycles.status,
+        createdBy:     reviewCycles.createdBy,
       })
       .from(reviewSubjects)
       .innerJoin(reviewCycles, eq(reviewSubjects.cycleId, reviewCycles.id))
       .where(and(eq(reviewSubjects.id, subjectId), eq(reviewSubjects.organizationId, orgId)))
       .limit(1);
     if (!row) return { ok: false, error: "Ажилтан олдсонгүй." };
+    // ХАРАХ эрх + subject scope-д (өөрийн subject-д reviewer томилно). reviewer нь дурын ажилтан.
+    if (!(await canViewCycle({ id: row.cycleId, createdBy: row.createdBy }, scope, userId, orgId))
+        || !(await isSubjectInScope(row.subjectUserId, scope))) {
+      return { ok: false, error: "Энэ ажилтанд үнэлэгч томилох эрх байхгүй." };
+    }
     if (row.status === "closed") return { ok: false, error: "Хаагдсан мөчлөгийг өөрчлөх боломжгүй." };
 
     // Идэвхтэй, org-ийн ажилтан + subject өөрөө биш (self-ээс бусад relationship)
@@ -601,11 +743,11 @@ export async function setReviewers(
 
 export async function startReviewCycle(cycleId: string): Promise<ActionResult> {
   try {
-    const session = await requirePermission("review:manage");
-    const orgId   = await getSessionOrgId();
+    const { session, userId, orgId, scope } = await requireReviewManager();
 
     const cycle = await loadCycle(cycleId, orgId);
     if (!cycle) return { ok: false, error: "Мөчлөг олдсонгүй." };
+    if (!canMutateCycle(cycle, scope, userId)) return { ok: false, error: "Энэ мөчлөгийг эхлүүлэх эрх байхгүй." };
     if (cycle.status !== "draft") return { ok: false, error: "Зөвхөн ноорог мөчлөгийг эхлүүлэх боломжтой." };
 
     // Subject-гүй мөчлөг эхлүүлэх утгагүй
@@ -666,11 +808,11 @@ export async function startReviewCycle(cycleId: string): Promise<ActionResult> {
 
 export async function closeReviewCycle(cycleId: string): Promise<ActionResult> {
   try {
-    const session = await requirePermission("review:manage");
-    const orgId   = await getSessionOrgId();
+    const { session, userId, orgId, scope } = await requireReviewManager();
 
     const cycle = await loadCycle(cycleId, orgId);
     if (!cycle) return { ok: false, error: "Мөчлөг олдсонгүй." };
+    if (!canMutateCycle(cycle, scope, userId)) return { ok: false, error: "Энэ мөчлөгийг хаах эрх байхгүй." };
     if (cycle.status !== "active") return { ok: false, error: "Зөвхөн идэвхтэй мөчлөгийг хаах боломжтой." };
 
     await db
@@ -704,8 +846,7 @@ export async function closeReviewCycle(cycleId: string): Promise<ActionResult> {
 
 export async function getReviewOrgUsers(): Promise<ActionResult<ReviewUserOption[]>> {
   try {
-    await requirePermission("review:manage");
-    const orgId = await getSessionOrgId();
+    const { orgId } = await requireReviewManager();
 
     const rows = await db
       .select({
@@ -721,6 +862,36 @@ export async function getReviewOrgUsers(): Promise<ActionResult<ReviewUserOption
       .orderBy(asc(users.lastName), asc(users.firstName));
 
     return { ok: true, data: rows };
+  } catch {
+    return { ok: false, error: "Ажилтны жагсаалт ачаалахад алдаа гарлаа." };
+  }
+}
+
+// ── getReviewSubjectCandidates — subject нэмэх combobox (scope-оор шүүсэн) ──
+// hasManage → бүх идэвхтэй ажилтан; :unit менежер → зөвхөн scope доторх (PRIMARY unit) ажилтан.
+// Reviewer сонголтоос ЯЛГААТАЙ — reviewer нь дурын ажилтан, subject нь зөвхөн scope доторх.
+
+export async function getReviewSubjectCandidates(): Promise<ActionResult<ReviewUserOption[]>> {
+  try {
+    const { orgId, scope } = await requireReviewManager();
+
+    const rows = await db
+      .select({
+        id:    users.id,
+        label: sql<string>`concat(${users.lastName}, ' ', ${users.firstName})`.as("label"),
+      })
+      .from(users)
+      .leftJoin(
+        employeeProfiles,
+        and(eq(employeeProfiles.userId, users.id), eq(employeeProfiles.organizationId, users.organizationId)),
+      )
+      .where(and(eq(users.organizationId, orgId), eq(users.isActive, true), activeProfileFilter))
+      .orderBy(asc(users.lastName), asc(users.firstName));
+
+    if (scope.hasManage) return { ok: true, data: rows };
+
+    const scopedIds = new Set(await filterUsersInScope(rows.map((r) => r.id), scope));
+    return { ok: true, data: rows.filter((r) => scopedIds.has(r.id)) };
   } catch {
     return { ok: false, error: "Ажилтны жагсаалт ачаалахад алдаа гарлаа." };
   }

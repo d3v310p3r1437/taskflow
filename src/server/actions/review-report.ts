@@ -10,7 +10,8 @@ import {
   type ReviewCycleStatus, type ReviewRelationship,
 } from "@/db/schema/review360";
 import { users } from "@/db/schema/users";
-import { requireSession, getSessionOrgId, getMyPermissions } from "@/lib/rbac";
+import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { resolveReviewScope, isSubjectInScope } from "@/lib/review/scope";
 import { type ActionResult } from "./types";
 
 // ══════════════════════════════════════════════════════════════
@@ -103,11 +104,15 @@ export async function getReviewResult(subjectId: string): Promise<ActionResult<R
       .limit(1);
     if (!subject) return { ok: false, error: "Үр дүн олдсонгүй." };
 
-    // ЭРХ: subject өөрөө ЭСВЭЛ review:manage (эсвэл super-admin "*").
+    // ЭРХ: subject өөрөө ЭСВЭЛ scope доторх (super-admin / review:manage → бүгд;
+    // review:manage:unit → subject-ийн PRIMARY unit нь менежерийн scope-д багтвал).
+    // Scope шалгалт нь review-cycles.ts-тэй нэг helper (@/lib/review/scope) — drift байхгүй.
+    // isSelfView=false тул :unit менежер review:manage-тай ижил aggregate харагдац авна
+    // (reviewer_user_id, min_responses босго, нуусан бүлэг хасалт — БҮГД хэвээр).
     const isSelfView = session.user.id === subject.subjectUserId;
     if (!isSelfView) {
-      const perms = await getMyPermissions();
-      if (!perms.includes("*") && !perms.includes("review:manage")) {
+      const scope = await resolveReviewScope(session.user.id, orgId);
+      if (!(await isSubjectInScope(subject.subjectUserId, scope))) {
         return { ok: false, error: "Энэ үр дүнг үзэх эрх байхгүй." };
       }
     }

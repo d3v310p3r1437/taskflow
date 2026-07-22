@@ -26,8 +26,9 @@ import { formatDate } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
 interface Props {
-  cycle:    ReviewCycleDetail;
-  orgUsers: ReviewUserOption[];
+  cycle:             ReviewCycleDetail;
+  orgUsers:          ReviewUserOption[];   // бүтэн roster — reviewer сонгох (дурын ажилтан)
+  subjectCandidates: ReviewUserOption[];   // scope-оор шүүсэн — subject нэмэх
 }
 
 const STATUS_STYLE: Record<ReviewCycleStatus, string> = {
@@ -219,11 +220,12 @@ function ReviewerEditor({
 
 // ── Subject card ──────────────────────────────────────────────
 function SubjectCard({
-  subject, orgUsers, cycleStatus, openEditor, setOpenEditor, onRemove,
+  subject, orgUsers, cycleStatus, canMutate, openEditor, setOpenEditor, onRemove,
 }: {
   subject: ReviewSubjectItem;
   orgUsers: ReviewUserOption[];
   cycleStatus: ReviewCycleStatus;
+  canMutate: boolean;
   openEditor: string | null;
   setOpenEditor: (key: string | null) => void;
   onRemove: (subjectId: string) => void;
@@ -239,9 +241,11 @@ function SubjectCard({
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">{subject.lastName} {subject.firstName}</p>
         {cycleStatus === "draft" ? (
-          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => onRemove(subject.subjectId)} title="Хасах">
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
+          canMutate ? (
+            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => onRemove(subject.subjectId)} title="Хасах">
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          ) : null
         ) : (
           <div className="flex items-center gap-2">
             <span className="text-[11px] text-muted-foreground tabular-nums">{submitted}/{reviewers.length} өгсөн</span>
@@ -311,7 +315,7 @@ function SubjectCard({
 }
 
 // ── Main ──────────────────────────────────────────────────────
-export function ReviewCycleDetailClient({ cycle, orgUsers }: Props) {
+export function ReviewCycleDetailClient({ cycle, orgUsers, subjectCandidates }: Props) {
   const router = useRouter();
   const [addIds, setAddIds] = useState<string[]>([]);
   const [openEditor, setOpenEditor] = useState<string | null>(null);
@@ -321,7 +325,7 @@ export function ReviewCycleDetailClient({ cycle, orgUsers }: Props) {
   const [isPending, startTransition] = useTransition();
 
   const subjectUserIds = new Set(cycle.subjects.map((s) => s.subjectUserId));
-  const addable = orgUsers.filter((u) => !subjectUserIds.has(u.id));
+  const addable = subjectCandidates.filter((u) => !subjectUserIds.has(u.id));
 
   function handleAddSubjects() {
     if (addIds.length === 0) { toast.error("Ажилтан сонгоно уу."); return; }
@@ -383,12 +387,12 @@ export function ReviewCycleDetailClient({ cycle, orgUsers }: Props) {
             {formatDate(cycle.periodStart)} – {formatDate(cycle.periodEnd)} · Нэр хамгаалах босго: {cycle.minResponses}
           </p>
         </div>
-        {cycle.status === "draft" && (
+        {cycle.canMutate && cycle.status === "draft" && (
           <Button onClick={() => setConfirmStart(true)} disabled={isPending} className="gap-1.5">
             <Play className="h-4 w-4" /> Мөчлөг эхлүүлэх
           </Button>
         )}
-        {cycle.status === "active" && (
+        {cycle.canMutate && cycle.status === "active" && (
           <Button variant="outline" onClick={() => setConfirmClose(true)} disabled={isPending} className="gap-1.5">
             <Lock className="h-4 w-4" /> Мөчлөг хаах
           </Button>
@@ -396,7 +400,7 @@ export function ReviewCycleDetailClient({ cycle, orgUsers }: Props) {
       </div>
 
       {/* Add subjects */}
-      {cycle.status !== "closed" && (
+      {cycle.canMutate && cycle.status !== "closed" && (
         <div className="rounded-xl border border-border bg-card p-4 space-y-2">
           <p className="text-sm font-semibold">Үнэлэгдэх ажилтан нэмэх</p>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -424,6 +428,7 @@ export function ReviewCycleDetailClient({ cycle, orgUsers }: Props) {
               subject={s}
               orgUsers={orgUsers}
               cycleStatus={cycle.status}
+              canMutate={cycle.canMutate}
               openEditor={openEditor}
               setOpenEditor={setOpenEditor}
               onRemove={setRemoveId}
