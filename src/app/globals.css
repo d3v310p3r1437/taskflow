@@ -84,6 +84,12 @@
   --star:    48 96% 53%;    /* = yellow-400  */
   --overdue: 0 72% 51%;     /* = red-600     */
 
+  /* Badge tier colors — full color values (used directly via var()) */
+  --badge-bronze:  hsl(28 42% 45%);
+  --badge-silver:  hsl(220 9% 55%);
+  --badge-gold:    hsl(43 74% 47%);
+  --badge-diamond: hsl(196 71% 52%);
+
   /* Shadows */
   --shadow-sm:  0 1px 2px 0 hsl(220 20% 12% / 0.04);
   --shadow:     0 1px 3px 0 hsl(220 20% 12% / 0.07), 0 1px 2px -1px hsl(220 20% 12% / 0.05);
@@ -131,6 +137,12 @@
   --warning: 43 90% 62%;    /* ≈ amber-400   */
   --star:    48 96% 53%;    /* = yellow-400  */
   --overdue: 0 90% 67%;     /* ≈ red-400     */
+
+  /* Badge tier colors — lighter for dark contrast */
+  --badge-bronze:  hsl(28 50% 58%);
+  --badge-silver:  hsl(220 12% 70%);
+  --badge-gold:    hsl(43 80% 60%);
+  --badge-diamond: hsl(196 78% 62%);
 
   /* Dark shadows — subtle */
   --shadow-sm:  0 1px 2px 0 hsl(0 0% 0% / 0.18);

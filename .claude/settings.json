@@ -58,7 +58,11 @@
       "Bash(git --no-pager diff --stat HEAD)",
       "Bash(git --no-pager log --oneline -3)",
       "Bash(git --no-pager diff HEAD -- src/server/actions/review-cycles.ts)",
-      "Bash(git --no-pager diff HEAD -- src/server/actions/review-report.ts \"src/app/\\(app\\)/\\(guarded\\)/evaluations/360/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/evaluations/360/[id]/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/evaluations/360/[id]/_components/ReviewCycleDetailClient.tsx\" src/components/layout/sidebar.tsx scripts/seed.ts scripts/backfill-permissions.ts)"
+      "Bash(git --no-pager diff HEAD -- src/server/actions/review-report.ts \"src/app/\\(app\\)/\\(guarded\\)/evaluations/360/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/evaluations/360/[id]/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/evaluations/360/[id]/_components/ReviewCycleDetailClient.tsx\" src/components/layout/sidebar.tsx scripts/seed.ts scripts/backfill-permissions.ts)",
+      "Bash(echo \"EXIT: $?\")",
+      "Bash(timeout 180 npx next lint --dir src)",
+      "Bash(timeout 240 npx eslint .)",
+      "Bash([ -f \"$f\" ])"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

@@ -1,0 +1,415 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/db";
+import {
+  badgeDefinitions, badgeTiers, employeeBadges, badgeHistory, users,
+  BADGE_TIER_COLORS,
+} from "@/db/schema";
+import { requirePermission, getSessionOrgId } from "@/lib/rbac";
+import { writeAuditLog } from "@/lib/audit";
+import { computeBadgesForUsers } from "@/lib/badges/compute";
+import { getBadgeMetricDef } from "@/lib/badges/metric-defs";
+import { zodFieldErrors } from "./types";
+import type { ActionResult } from "./types";
+
+// ── Types ──────────────────────────────────────────────────────
+
+export type BadgeTierItem = {
+  id:             string;
+  tierLevel:      number;
+  name:           string;
+  color:          string;
+  thresholdValue: number;
+};
+
+export type BadgeDefItem = {
+  id:            string;
+  key:           string;
+  name:          string;
+  description:   string | null;
+  icon:          string | null;
+  metricSource:  string;
+  autoMetric:    string | null;
+  metricLabel:   string | null; // харагдах метрикийн нэр (auto бол)
+  isActive:      boolean;
+  sortOrder:     number;
+  tiers:         BadgeTierItem[];
+};
+
+// ── Schemas ────────────────────────────────────────────────────
+
+const colorSchema = z
+  .string()
+  .refine((v) => (BADGE_TIER_COLORS as readonly string[]).includes(v), "Буруу өнгө токен.");
+
+const defUpdateSchema = z.object({
+  name:        z.string().min(1, "Нэр оруулна уу.").max(100, "Нэр хамгийн ихдээ 100 тэмдэгт."),
+  description: z.string().max(300, "Тайлбар хамгийн ихдээ 300 тэмдэгт.").optional(),
+  icon:        z.string().max(50).optional(),
+  isActive:    z.boolean(),
+});
+
+const tierUpdateSchema = z.object({
+  name:           z.string().min(1, "Нэр оруулна уу.").max(100, "Нэр хамгийн ихдээ 100 тэмдэгт."),
+  color:          colorSchema,
+  thresholdValue: z.coerce.number({ message: "Босго тоо байх ёстой." }).min(0, "Босго 0-ээс багагүй."),
+});
+
+const tierCreateSchema = z.object({
+  name:      z.string().min(1, "Tier нэр оруулна уу.").max(100),
+  color:     colorSchema,
+  threshold: z.coerce.number({ message: "Босго тоо байх ёстой." }).min(0),
+});
+
+const createSchema = z.object({
+  name:        z.string().min(1, "Нэр оруулна уу.").max(100),
+  description: z.string().max(300).optional(),
+  icon:        z.string().max(50).optional(),
+  tiers:       z.array(tierCreateSchema).min(1, "Дор хаяж нэг түвшин.").max(4, "Хамгийн ихдээ 4 түвшин."),
+});
+
+const reorderSchema = z.array(z.string().uuid("Буруу ID.")).min(1, "Хоосон жагсаалт.");
+
+const awardSchema = z.object({
+  userId:    z.string().uuid("Буруу ажилтны ID."),
+  badgeId:   z.string().uuid("Буруу цолны ID."),
+  tierLevel: z.coerce.number().int().min(1, "Түвшин 1-ээс багагүй.").max(4, "Түвшин 4-өөс ихгүй."),
+});
+
+// ── Read ───────────────────────────────────────────────────────
+
+export async function getBadgeDefinitions(): Promise<ActionResult<BadgeDefItem[]>> {
+  try {
+    await requirePermission("badge:manage");
+    const orgId = await getSessionOrgId();
+
+    const [defs, tiers] = await Promise.all([
+      db
+        .select()
+        .from(badgeDefinitions)
+        .where(eq(badgeDefinitions.organizationId, orgId))
+        .orderBy(asc(badgeDefinitions.sortOrder), asc(badgeDefinitions.name)),
+      db
+        .select()
+        .from(badgeTiers)
+        .where(eq(badgeTiers.organizationId, orgId))
+        .orderBy(asc(badgeTiers.tierLevel)),
+    ]);
+
+    const tiersByDef = new Map<string, BadgeTierItem[]>();
+    for (const t of tiers) {
+      const arr = tiersByDef.get(t.badgeDefinitionId) ?? [];
+      arr.push({
+        id: t.id, tierLevel: t.tierLevel, name: t.name, color: t.color,
+        thresholdValue: Number(t.thresholdValue),
+      });
+      tiersByDef.set(t.badgeDefinitionId, arr);
+    }
+
+    const data: BadgeDefItem[] = defs.map((d) => ({
+      id: d.id, key: d.key, name: d.name, description: d.description, icon: d.icon,
+      metricSource: d.metricSource, autoMetric: d.autoMetric,
+      metricLabel: d.autoMetric ? getBadgeMetricDef(d.autoMetric)?.label ?? null : null,
+      isActive: d.isActive, sortOrder: d.sortOrder,
+      tiers: tiersByDef.get(d.id) ?? [],
+    }));
+
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: "Цол ачаалахад алдаа гарлаа." };
+  }
+}
+
+// ── Update definition (name/desc/icon/isActive — key/metric БИШ) ──
+
+export async function updateBadgeDefinition(
+  id: string,
+  data: { name: string; description?: string; icon?: string; isActive: boolean },
+): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("badge:manage");
+    const orgId = await getSessionOrgId();
+
+    const parsed = defUpdateSchema.safeParse(data);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const [row] = await db
+      .update(badgeDefinitions)
+      .set({
+        name:        parsed.data.name,
+        description: parsed.data.description ?? null,
+        icon:        parsed.data.icon ?? null,
+        isActive:    parsed.data.isActive,
+        updatedAt:   new Date(),
+      })
+      .where(and(eq(badgeDefinitions.id, id), eq(badgeDefinitions.organizationId, orgId)))
+      .returning({ id: badgeDefinitions.id, name: badgeDefinitions.name });
+
+    if (!row) return { ok: false, error: "Цол олдсонгүй." };
+
+    void writeAuditLog({
+      organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: "badge.definition.update", targetType: "badge_definition", targetId: id, targetLabel: row.name,
+    });
+
+    revalidatePath("/settings/badges");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Цол засахад алдаа гарлаа." };
+  }
+}
+
+// ── Update tier (name/color/threshold) ─────────────────────────
+
+export async function updateBadgeTier(
+  id: string,
+  data: { name: string; color: string; thresholdValue: number | string },
+): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("badge:manage");
+    const orgId = await getSessionOrgId();
+
+    const parsed = tierUpdateSchema.safeParse(data);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    const [row] = await db
+      .update(badgeTiers)
+      .set({
+        name:           parsed.data.name,
+        color:          parsed.data.color,
+        thresholdValue: String(parsed.data.thresholdValue),
+        updatedAt:      new Date(),
+      })
+      .where(and(eq(badgeTiers.id, id), eq(badgeTiers.organizationId, orgId)))
+      .returning({ id: badgeTiers.id });
+
+    if (!row) return { ok: false, error: "Түвшин олдсонгүй." };
+
+    void writeAuditLog({
+      organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: "badge.tier.update", targetType: "badge_tier", targetId: id,
+    });
+
+    revalidatePath("/settings/badges");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Түвшин засахад алдаа гарлаа." };
+  }
+}
+
+// ── Reorder ────────────────────────────────────────────────────
+
+export async function reorderBadges(orderedIds: string[]): Promise<ActionResult> {
+  try {
+    await requirePermission("badge:manage");
+    const orgId = await getSessionOrgId();
+
+    const parsed = reorderSchema.safeParse(orderedIds);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл." };
+    }
+    const ids = parsed.data;
+
+    await db.transaction(async (tx) => {
+      for (let i = 0; i < ids.length; i++) {
+        await tx
+          .update(badgeDefinitions)
+          .set({ sortOrder: i, updatedAt: new Date() })
+          .where(and(eq(badgeDefinitions.id, ids[i]), eq(badgeDefinitions.organizationId, orgId)));
+      }
+    });
+
+    revalidatePath("/settings/badges");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Эрэмбэ хадгалахад алдаа гарлаа." };
+  }
+}
+
+// ── Create (ЗӨВХӨН manual — auto метрик кодод тогтмол) ──────────
+
+export async function createBadgeDefinition(
+  data: { name: string; description?: string; icon?: string; tiers: { name: string; color: string; threshold: number | string }[] },
+): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await requirePermission("badge:manage");
+    const orgId = await getSessionOrgId();
+
+    const parsed = createSchema.safeParse(data);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+
+    // manual цолны key нь метрик холбохгүй — давхардалгүй санамсаргүй түлхүүр
+    const key = `manual_${crypto.randomUUID().slice(0, 8)}`;
+
+    const countRows = await db
+      .select({ id: badgeDefinitions.id })
+      .from(badgeDefinitions)
+      .where(eq(badgeDefinitions.organizationId, orgId));
+
+    const newId = await db.transaction(async (tx) => {
+      const [def] = await tx
+        .insert(badgeDefinitions)
+        .values({
+          organizationId: orgId, key, name: parsed.data.name,
+          description: parsed.data.description ?? null, icon: parsed.data.icon ?? null,
+          metricSource: "manual", autoMetric: null, sortOrder: countRows.length,
+        })
+        .returning({ id: badgeDefinitions.id });
+
+      await tx.insert(badgeTiers).values(
+        parsed.data.tiers.map((t, idx) => ({
+          badgeDefinitionId: def.id, organizationId: orgId,
+          tierLevel: idx + 1, name: t.name, color: t.color, thresholdValue: String(t.threshold),
+        })),
+      );
+      return def.id;
+    });
+
+    void writeAuditLog({
+      organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: "badge.definition.create", targetType: "badge_definition", targetId: newId, targetLabel: parsed.data.name,
+    });
+
+    revalidatePath("/settings/badges");
+    return { ok: true, data: { id: newId } };
+  } catch {
+    return { ok: false, error: "Цол үүсгэхэд алдаа гарлаа." };
+  }
+}
+
+// ── Recompute (гараар — босго өөрчилсний дараа) ────────────────
+
+export async function recomputeBadges(): Promise<ActionResult<{ count: number }>> {
+  try {
+    const session = await requirePermission("badge:manage");
+    const orgId = await getSessionOrgId();
+
+    const rows = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)));
+
+    await computeBadgesForUsers(orgId, rows.map((r) => r.id));
+
+    void writeAuditLog({
+      organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: "badge.recompute", summary: `${rows.length} ажилтан`,
+    });
+
+    revalidatePath("/settings/badges");
+    return { ok: true, data: { count: rows.length } };
+  } catch {
+    return { ok: false, error: "Дахин тооцоолоход алдаа гарлаа." };
+  }
+}
+
+// ── Manual award (Оны шилдэг г.м.) ─────────────────────────────
+
+export async function awardManualBadge(
+  userId: string,
+  badgeId: string,
+  tierLevel = 1,
+): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("badge:manage");
+    const orgId = await getSessionOrgId();
+
+    const parsed = awardSchema.safeParse({ userId, badgeId, tierLevel });
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл." };
+    }
+    const { userId: uid, badgeId: bid, tierLevel: lvl } = parsed.data;
+
+    // Цол org-д хамаарах + manual эсэхийг шалгах
+    const [def] = await db
+      .select({ id: badgeDefinitions.id, name: badgeDefinitions.name, metricSource: badgeDefinitions.metricSource })
+      .from(badgeDefinitions)
+      .where(and(eq(badgeDefinitions.id, bid), eq(badgeDefinitions.organizationId, orgId)))
+      .limit(1);
+    if (!def) return { ok: false, error: "Цол олдсонгүй." };
+    if (def.metricSource !== "manual") return { ok: false, error: "Зөвхөн гар цол олгож болно." };
+
+    // tier тухайн цолд байгаа эсэх (org шүүлттэй — жигд DiD)
+    const [tier] = await db
+      .select({ tierLevel: badgeTiers.tierLevel })
+      .from(badgeTiers)
+      .where(and(
+        eq(badgeTiers.badgeDefinitionId, bid),
+        eq(badgeTiers.tierLevel, lvl),
+        eq(badgeTiers.organizationId, orgId),
+      ))
+      .limit(1);
+    if (!tier) return { ok: false, error: "Тухайн түвшин байхгүй." };
+
+    // Хэрэглэгч org-д хамаарах эсэх
+    const [target] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, uid), eq(users.organizationId, orgId)))
+      .limit(1);
+    if (!target) return { ok: false, error: "Ажилтан олдсонгүй." };
+
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(employeeBadges)
+        .values({
+          organizationId: orgId, userId: uid, badgeDefinitionId: bid,
+          tierLevel: lvl, currentValue: String(lvl),
+        })
+        .onConflictDoUpdate({
+          target: [employeeBadges.userId, employeeBadges.badgeDefinitionId],
+          // буурахгүй — өндөр tier л хадгална
+          set: { tierLevel: sql`GREATEST(${employeeBadges.tierLevel}, ${lvl})`, updatedAt: new Date() },
+        });
+
+      await tx
+        .insert(badgeHistory)
+        .values({ organizationId: orgId, userId: uid, badgeDefinitionId: bid, tierLevel: lvl })
+        .onConflictDoNothing();
+    });
+
+    void writeAuditLog({
+      organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: "badge.award.manual", targetType: "badge_definition", targetId: bid, targetLabel: def.name,
+      metadata: { userId: uid, tierLevel: lvl },
+    });
+
+    revalidatePath("/settings/badges");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Цол олгоход алдаа гарлаа." };
+  }
+}
+
+// ── Хэрэглэгч сонголт (гар олголтод) ───────────────────────────
+
+export type BadgeUserOption = { id: string; displayName: string };
+
+export async function getOrgUsersForBadge(): Promise<ActionResult<BadgeUserOption[]>> {
+  try {
+    await requirePermission("badge:manage");
+    const orgId = await getSessionOrgId();
+
+    const rows = await db
+      .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
+      .from(users)
+      .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
+      .orderBy(asc(users.lastName), asc(users.firstName));
+
+    return {
+      ok: true,
+      data: rows.map((r) => ({ id: r.id, displayName: `${r.lastName} ${r.firstName}` })),
+    };
+  } catch {
+    return { ok: false, error: "Ажилтны жагсаалт ачаалахад алдаа гарлаа." };
+  }
+}

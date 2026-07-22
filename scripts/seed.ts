@@ -5,6 +5,7 @@ import { eq, and, isNull } from "drizzle-orm";
 import { hashPassword } from "@better-auth/utils/password";
 import * as schema from "../src/db/schema";
 import { getDefaultUnitTypeValues } from "../src/lib/unit-types-defaults";
+import { BADGE_SEED, TIER_COLOR } from "../src/lib/badges/seed-data";
 
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema });
@@ -140,6 +141,7 @@ async function seed() {
     { key: "kpi:manage",               description: "KPI тодорхойлох, гараар утга оруулах" },
     { key: "okr:manage",               description: "OKR — байгууллага/нэгжийн зорилго, мөчлөг удирдах" },
     { key: "okr:manage:unit",          description: "OKR — зөвхөн өөрийн нэгж + удам дахь зорилго удирдах" },
+    { key: "badge:manage",             description: "Цол тохируулах, дахин тооцоолох, гараар олгох" },
   ];
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
   const allPerms = await db.select().from(schema.permissions);
@@ -237,6 +239,7 @@ async function seed() {
     "review:manage",
     "kpi:manage",
     "okr:manage",
+    "badge:manage",
   ];
   const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
 
@@ -354,6 +357,44 @@ async function seed() {
     unitTypeId: typeMap["Алба"] ?? null, parentId: dept2.id, orderIndex: 0,
   });
   console.log("✅ Нэгжийн бүтэц (газ → хэлтэс → алба).");
+
+  // ── 9. Цол (idempotent — org+key UNIQUE) ────────────────────
+  await db
+    .insert(schema.badgeDefinitions)
+    .values(
+      BADGE_SEED.map((b, idx) => ({
+        organizationId: org.id,
+        key:            b.key,
+        name:           b.name,
+        description:    b.description,
+        icon:           b.icon,
+        metricSource:   b.metricSource,
+        autoMetric:     b.autoMetric,
+        sortOrder:      idx,
+      })),
+    )
+    .onConflictDoNothing();
+  const badgeDefs = await db
+    .select({ id: schema.badgeDefinitions.id, key: schema.badgeDefinitions.key })
+    .from(schema.badgeDefinitions)
+    .where(eq(schema.badgeDefinitions.organizationId, org.id));
+  const badgeIdByKey = new Map(badgeDefs.map((d) => [d.key, d.id]));
+  const badgeTierRows = BADGE_SEED.flatMap((b) => {
+    const defId = badgeIdByKey.get(b.key);
+    if (!defId) return [];
+    return b.tiers.map((t) => ({
+      badgeDefinitionId: defId,
+      organizationId:    org.id,
+      tierLevel:         t.level,
+      name:              t.name,
+      color:             t.color ?? TIER_COLOR[t.level] ?? "var(--badge-bronze)",
+      thresholdValue:    String(t.threshold),
+    }));
+  });
+  if (badgeTierRows.length > 0) {
+    await db.insert(schema.badgeTiers).values(badgeTierRows).onConflictDoNothing();
+  }
+  console.log(`✅ Цол: ${BADGE_SEED.length} тодорхойлолт.`);
 
   console.log("\n──────────────────────────────────");
   console.log("  Нэвтрэх мэдээлэл:");

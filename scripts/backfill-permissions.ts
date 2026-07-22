@@ -73,6 +73,7 @@ const PERM_DEFS = [
   { key: "kpi:manage",               description: "KPI тодорхойлох, гараар утга оруулах" },
   { key: "okr:manage",               description: "OKR — байгууллага/нэгжийн зорилго, мөчлөг удирдах" },
   { key: "okr:manage:unit",          description: "OKR — зөвхөн өөрийн нэгж + удам дахь зорилго удирдах" },
+  { key: "badge:manage",             description: "Цол тохируулах, дахин тооцоолох, гараар олгох" },
 ];
 
 const ORG_ADMIN_KEYS = [
@@ -88,7 +89,7 @@ const ORG_ADMIN_KEYS = [
   "tasks:assign", "leave:manage", "announcement:manage", "safety:manage",
   "meeting:manage", "meeting:evaluate", "evaluation:manage", "schedule:manage",
   "audit:read", "quiz:manage", "survey:manage", "review:manage", "kpi:manage",
-  "okr:manage",
+  "okr:manage", "badge:manage",
 ];
 
 async function ensureRolePerms(roleId: string, permIds: string[]) {

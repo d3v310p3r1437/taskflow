@@ -22,6 +22,7 @@ const ORG_ADMIN_PERMISSION_KEYS = [
   "review:manage",
   "kpi:manage",
   "okr:manage",
+  "badge:manage",
 ];
 
 const HR_PERMISSION_KEYS = ["hr:read", "hr:write", "employee:read-own"];

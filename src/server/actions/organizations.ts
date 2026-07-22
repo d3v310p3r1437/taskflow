@@ -17,6 +17,7 @@ import { unitTypes } from "@/db/schema";
 import { getDefaultUnitTypeValues } from "@/lib/unit-types-defaults";
 import { createDefaultRolesForOrg } from "@/lib/default-roles";
 import { createDefaultHolidaysForOrg } from "@/lib/default-holidays";
+import { seedBadgesForOrg } from "@/lib/badges/seed";
 import type { ActionResult } from "./types";
 
 // ── Helpers ─────────────────────────────────────────────────
@@ -131,6 +132,7 @@ export async function createOrganization(
     await db.insert(unitTypes).values(getDefaultUnitTypeValues(created.id));
     await createDefaultRolesForOrg(created.id);
     await createDefaultHolidaysForOrg(created.id);
+    await seedBadgesForOrg(db, created.id);
 
     revalidatePath("/organizations");
     return { ok: true, data: { id: created.id } };
