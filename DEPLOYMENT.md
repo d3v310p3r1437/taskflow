@@ -66,9 +66,120 @@ docker compose logs -f app                                # log харах
 docker compose down                                       # зогсоох (volume хэвээр)
 ```
 
-## Backup (санал)
-- DB:      `docker exec taskflow-db pg_dump -U taskflow taskflow > backup.dump`
-- Файлууд: `taskflow_uploads`, `taskflow_public_uploads` volume-уудыг тогтмол архивлах.
+## Backup — автоматжуулалт (өдөр тутам)
+
+Backup нь **host дээрх script + OS scheduler**-ээр ажиллана (docker-compose-д тусдаа
+backup container нэмээгүй — Windows дээр cron container нь Docker socket-ийг container-т
+mount хийх шаардлагатай бөгөөд Docker Desktop дээр найдваргүй/эмзэг). Ингэснээр backup нь
+host файлын систем дээр шууд үлдэж, гадагш (offsite) хуулахад амар.
+
+Script нь **3 зүйлийг** хийнэ: DB dump (`pg_dump -F c`), upload volume 2-ыг tar.gz,
+`RETENTION_DAYS`-аас (үндсэн **14 хоног**) хуучныг автомат устгах. Үр дүнг `backups/backup.log`-д
+бичнэ. Гаралт бүгд `backups/` хавтаст (gitignore-д).
+
+- Windows: [`scripts/backup-db.ps1`](scripts/backup-db.ps1)
+- Linux:   [`scripts/backup-db.sh`](scripts/backup-db.sh)
+
+> Хадгалах хугацааг өөрчлөх: script-ийн эхэн дэх `RetentionDays` / `RETENTION_DAYS`-ийг засна.
+> Volume нэрийг `docker volume ls`-ээр баталгаажуул — бодит нэр нь **давхар prefix**-тэй
+> (`taskflow_taskflow_uploads`, `taskflow_taskflow_public_uploads`). Шалтгааныг
+> [Volume нэрийн тэмдэглэл](#volume-нэрийн-тэмдэглэл-давхар-prefix) хэсгээс хар.
+
+### Гараар турших (эхлээд заавал 1 удаа)
+```powershell
+# Windows
+powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1
+```
+```bash
+# Linux
+sh scripts/backup-db.sh
+```
+Дараа нь `backups/` дотор `taskflow_YYYYMMDD_HHMM.dump`, `uploads_*.tar.gz`,
+`public_uploads_*.tar.gz` үүссэн, `backup.log`-д "БҮГД АМЖИЛТТАЙ" бичигдсэн эсэхийг шалга.
+
+### Автоматжуулалт — Windows (Task Scheduler)
+Өдөр бүр 02:00 цагт ажиллуулах даалгавар нэг мөрөөр үүсгэнэ (Admin PowerShell дээр,
+`D:\taskflow`-г бодит замаар соль):
+```powershell
+$action  = New-ScheduledTaskAction -Execute "powershell.exe" `
+  -Argument "-NoProfile -ExecutionPolicy Bypass -File D:\taskflow\scripts\backup-db.ps1"
+$trigger = New-ScheduledTaskTrigger -Daily -At 02:00
+Register-ScheduledTask -TaskName "TaskFlow-Backup" -Action $action -Trigger $trigger `
+  -RunLevel Highest -Description "TaskFlow өдөр тутмын DB + файл backup"
+```
+Шалгах: Task Scheduler → `TaskFlow-Backup` → **Run** дараад `backups/backup.log`-ийг хар.
+
+### Автоматжуулалт — Linux (cron, ирээдүйн сервер)
+```bash
+chmod +x /opt/taskflow/scripts/backup-db.sh
+crontab -e
+# Доорх мөрийг нэмнэ (өдөр бүр 02:00):
+0 2 * * * /opt/taskflow/scripts/backup-db.sh >> /opt/taskflow/backups/cron.log 2>&1
+```
+
+## Сэргээх (restore)
+
+### DB сэргээх
+> ⚠️ `pg_restore --clean` нь одоо байгаа өгөгдлийг **дарж бичнэ**. Эхлээд одоогийн
+> төлөвийг backup хийж аваад дараа сэргээ.
+```bash
+# 1. Dump-ыг container руу хуулах
+docker cp backups/taskflow_YYYYMMDD_HHMM.dump taskflow-db:/tmp/restore.dump
+
+# 2. Сэргээх (--clean: хуучин объект устгаад дахин үүсгэнэ)
+docker exec taskflow-db pg_restore -U taskflow -d taskflow --clean --if-exists /tmp/restore.dump
+
+# 3. Түр файлыг цэвэрлэх
+docker exec taskflow-db rm -f /tmp/restore.dump
+```
+Ноцтой эвдрэлийн үед бүрэн шинээр сэргээх бол: DB-г drop/create хийгээд (`--create` ашиглах
+эсвэл `dropdb`/`createdb`) дараа restore хийнэ.
+
+### Файл (volume) сэргээх
+```bash
+# uploads volume-ыг tar.gz-ээс задлах (одоогийн агуулгыг дарна)
+docker run --rm -v taskflow_taskflow_uploads:/data -v "$PWD/backups:/backup" alpine \
+  sh -c "rm -rf /data/* && tar xzf /backup/uploads_YYYYMMDD_HHMM.tar.gz -C /data"
+
+# public uploads volume ижилхэн
+docker run --rm -v taskflow_taskflow_public_uploads:/data -v "$PWD/backups:/backup" alpine \
+  sh -c "rm -rf /data/* && tar xzf /backup/public_uploads_YYYYMMDD_HHMM.tar.gz -C /data"
+
+# Эзэмшлийг засахын тулд app-ыг restart (entrypoint chown хийнэ)
+docker compose restart app
+```
+> Windows PowerShell дээр `$PWD` ажиллана; эсвэл `${PWD}` эсвэл бүтэн замыг бичнэ.
+
+### Restore-ыг ТУРШИХ (батлах)
+Backup бодитоор сэргээгддэгийг үе үе шалга:
+1. Түр DB үүсгэх: `docker exec taskflow-db createdb -U taskflow taskflow_test`
+2. Dump-ыг тэнд restore: `docker exec taskflow-db pg_restore -U taskflow -d taskflow_test /tmp/restore.dump`
+3. Хүснэгт/мөр тоолж шалгах:
+   `docker exec taskflow-db psql -U taskflow -d taskflow_test -c "\dt"` →
+   `... -c "SELECT count(*) FROM users;"`
+4. Цэвэрлэх: `docker exec taskflow-db dropdb -U taskflow taskflow_test`
+
+Volume backup-ыг батлах: tar-ын агуулгыг задлалгүй жагсаах —
+`docker run --rm -v "$PWD/backups:/backup" alpine tar tzf /backup/uploads_YYYYMMDD_HHMM.tar.gz | head`.
+
+## Volume нэрийн тэмдэглэл (давхар prefix)
+Docker Compose нь named volume бүрд **project нэрийг prefix** болгодог. Project нэр нь
+анхдагчаар compose файл байрлах **хавтасны нэр** (энд `taskflow`). Volume-уудыг мөн
+`taskflow_*` гэж нэрлэсэн тул бодит Docker volume нэр **давхар prefix**-тэй болно:
+
+| compose доторх нэр            | БОДИТ Docker volume нэр                 |
+|------------------------------|-----------------------------------------|
+| `taskflow_pgdata`            | `taskflow_taskflow_pgdata`              |
+| `taskflow_uploads`           | `taskflow_taskflow_uploads`             |
+| `taskflow_public_uploads`    | `taskflow_taskflow_public_uploads`      |
+
+`docker-compose.yml`-д `name:`-г яг энэ бодит нэрээр тогтоосон — ингэснээр `up` бүрд
+одоо байгаа өгөгдөлтэй volume-той холбогдож, шинэ хоосон volume үүсэхгүй.
+
+> ⚠️ **Шинэ орчинд deploy** (өөр хавтас/сервер нэр) хийвэл project нэр өөр болж, `name:`
+> тогтоосон тул volume нэр хэвээр үлдэнэ — гэхдээ эхлэхийн өмнө `docker volume ls`-ээр
+> нэрсийг **заавал шалга**. Зөрвөл `docker-compose.yml` + `backup-db.*` дахь нэрсийг
+> тааруул.
 
 ## Аюулгүй байдлын тэмдэглэл
 - `.env.production` нь gitignore-д — **хэзээ ч commit хийхгүй**.

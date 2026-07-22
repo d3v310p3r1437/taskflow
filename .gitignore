@@ -44,3 +44,8 @@ next-env.d.ts
 
 # private file storage (uploaded documents — never commit)
 /private/
+
+# backups (DB dump + volume tar) — хэзээ ч commit хийхгүй
+/backups/
+*.dump
+*_backup_before_*/

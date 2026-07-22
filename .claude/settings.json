@@ -49,7 +49,12 @@
       "Bash(mv public/uploads/__TRACKED_VAR__/employee-photos/9c63252f-ec7e-4d73-8f41-a5e0d53940cf.jpg private/uploads/__TRACKED_VAR__/employee-photos/)",
       "Bash(mkdir -p private/uploads/briefings/__TRACKED_VAR__)",
       "Bash(mv public/uploads/briefings/__TRACKED_VAR__/14f827f9-4e1e-44c2-a1c1-ddc804283ba0.png private/uploads/briefings/__TRACKED_VAR__/)",
-      "Bash(docker exec taskflow-db psql -U taskflow -d taskflow -c ' *)"
+      "Bash(docker exec taskflow-db psql -U taskflow -d taskflow -c ' *)",
+      "Bash(awk '/\\\\r$/{c++} END{print \"CRLF lines:\", c+0}' d:/taskflow/scripts/backup-db.sh)",
+      "PowerShell($errors = $null; [System.Management.Automation.Language.Parser]::ParseFile\\(\"D:\\\\taskflow\\\\scripts\\\\backup-db.ps1\", [ref]$null, [ref]$errors\\) | Out-Null; if \\($errors\\) { $errors | ForEach-Object { $_.Message } } else { \"Syntax OK\" })",
+      "PowerShell($p = \"D:\\\\taskflow\\\\scripts\\\\backup-db.ps1\"; $c = [System.IO.File]::ReadAllText\\($p, [System.Text.Encoding]::UTF8\\); [System.IO.File]::WriteAllText\\($p, $c, [System.Text.UTF8Encoding]::new\\($true\\)\\); $errors=$null; [System.Management.Automation.Language.Parser]::ParseFile\\($p,[ref]$null,[ref]$errors\\)|Out-Null; if\\($errors\\){$errors|ForEach-Object{$_.Message}}else{\"Syntax OK \\(UTF-8 BOM\\)\"})",
+      "PowerShell($errors=$null; [System.Management.Automation.Language.Parser]::ParseFile\\(\"D:\\\\taskflow\\\\scripts\\\\backup-db.ps1\",[ref]$null,[ref]$errors\\)|Out-Null; if\\($errors\\){\"PS1: \"+\\($errors|ForEach-Object{$_.Message}\\)}else{\"PS1 syntax OK \\(BOM хадгалагдсан\\)\"}; if\\(Get-Command docker -ErrorAction SilentlyContinue\\){\"--- docker байна, config шалгана ---\"}else{\"docker CLI олдсонгүй — config-ыг та ажиллуулна\"})",
+      "PowerShell($env:POSTGRES_PASSWORD=\"x\"; $env:NEXT_PUBLIC_APP_URL=\"http://x\"; $env:NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=\"x\"; docker compose -f D:\\\\taskflow\\\\docker-compose.yml config --volumes; \"--- full volumes block ---\"; docker compose -f D:\\\\taskflow\\\\docker-compose.yml config 2>$null | Select-String -Pattern \"name: taskflow\" -Context 0,0)"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

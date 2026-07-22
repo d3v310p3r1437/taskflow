@@ -41,7 +41,15 @@ services:
       # Нийтийн файлууд (avatars, logos) — restart-д алдагдахгүй
       - taskflow_public_uploads:/app/public/uploads
 
+# Volume-уудын Docker дахь БОДИТ нэрийг тодорхой тогтоов. Compose нь named volume-д
+# автоматаар project нэрийг (энд `taskflow` — хавтасны нэр) prefix болгодог тул бодит
+# нэр нь `taskflow_taskflow_*` болно (docker volume ls-ээр батлагдсан). Одоо байгаа
+# өгөгдөлтэй volume-той тааруулахын тулд `name:`-г яг тэр давхар-prefix нэрээр бичив —
+# эс бол дараагийн `up` шинэ хоосон volume үүсгэж, DB/файл алга болсон мэт харагдана.
 volumes:
   taskflow_pgdata:
+    name: taskflow_taskflow_pgdata
   taskflow_uploads:
+    name: taskflow_taskflow_uploads
   taskflow_public_uploads:
+    name: taskflow_taskflow_public_uploads
