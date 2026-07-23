@@ -6,14 +6,18 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { signOut, useSession } from "@/lib/auth/client";
 import { LogOut, MessageSquare } from "lucide-react";
-import { getUserColor } from "@/lib/utils/unit-colors";
+import { UserAvatar } from "@/components/shared";
 import { useTotalUnread } from "@/components/chat/ChatProvider";
 
 interface HeaderProps {
-  photoUrl?: string | null;
+  photoUrl?:  string | null;
+  userId?:    string | null;
+  userName?:  string | null;
+  tierColor?: string | null; // featured цолны tier өнгө (аватар хүрээ)
+  tierIcon?:  string | null;
 }
 
-export function Header({ photoUrl }: HeaderProps) {
+export function Header({ photoUrl, userId, userName, tierColor, tierIcon }: HeaderProps) {
   const { data: session } = useSession();
   const router = useRouter();
 
@@ -28,16 +32,9 @@ export function Header({ photoUrl }: HeaderProps) {
     });
   }
 
-  const user = session?.user;
-  const initials = user?.name
-    ? user.name
-        .split(" ")
-        .map((w) => w[0])
-        .slice(0, 2)
-        .join("")
-        .toUpperCase()
-    : "?";
-  const color = user ? getUserColor(user.id) : null;
+  // Server props-ыг эрхэмлэнэ (найдвартай), эс бөгөөс client session (shell layout).
+  const id   = userId   ?? session?.user?.id   ?? null;
+  const name = userName ?? session?.user?.name ?? null;
   const totalUnread = useTotalUnread();
   const chatBadge = totalUnread > 99 ? "99+" : totalUnread > 0 ? String(totalUnread) : null;
 
@@ -61,7 +58,7 @@ export function Header({ photoUrl }: HeaderProps) {
         <NotificationBell />
         <ThemeToggle />
 
-        {user && (
+        {id && (
           <>
             <div className="mx-1 h-6 w-px bg-border" />
 
@@ -70,32 +67,16 @@ export function Header({ photoUrl }: HeaderProps) {
               href="/my-profile"
               className="flex items-center gap-2.5 rounded-lg px-1 py-0.5 transition-colors hover:bg-muted"
             >
-              <div
-                className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold shrink-0 overflow-hidden"
-                style={
-                  !photoUrl && color
-                    ? {
-                        backgroundColor: color.bg,
-                        color: color.text,
-                        outline: `2px solid ${color.ring}`,
-                        outlineOffset: "1px",
-                      }
-                    : undefined
-                }
-              >
-                {photoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={photoUrl}
-                    alt={user.name ?? ""}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  initials
-                )}
-              </div>
+              <UserAvatar
+                src={photoUrl}
+                name={name ?? "?"}
+                colorSeed={id}
+                size="sm"
+                ringColor={tierColor}
+                tierIcon={tierIcon}
+              />
               <span className="hidden sm:block text-sm font-medium text-foreground leading-none">
-                {user.name}
+                {name}
               </span>
             </Link>
 

@@ -132,8 +132,9 @@ export const userBadgeSettings = pgTable("user_badge_settings", {
   // Аватар хүрээнд харуулах цол (NULL = хамгийн өндөр tier-т fallback)
   featuredBadgeId: uuid("featured_badge_id")
     .references(() => badgeDefinitions.id, { onDelete: "set null" }),
-  // Бүх цол харуулах эсэх (opt-out бол false — хүрээ/feed/профайл бүгд нуугдана)
-  badgesVisible:   boolean("badges_visible").notNull().default(true),
+  // Цол бусдад харуулах эсэх (OPT-IN — default false. Ажилтан өөрөө асаах хүртэл
+  // хүрээ/feed/бусдын профайлд нуугдана. Өөрийн my-profile-д ҮРГЭЛЖ харагдана.)
+  badgesVisible:   boolean("badges_visible").notNull().default(false),
   updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -149,11 +149,13 @@ export async function getMyBadges(): Promise<ActionResult<MyBadgesData>> {
     ]);
 
     const setting = settingRow[0];
+    // ⚠️ Opt-in: мөр байхгүй бол default НУУГДСАН (false). Гэхдээ badges массив нь
+    // энд БҮГД буцаж байгаа (includeHidden:true) — өөрийн цол өөртөө ҮРГЭЛЖ харагдана.
     return {
       ok: true,
       data: {
         badges,
-        badgesVisible:   setting?.badgesVisible ?? true,
+        badgesVisible:   setting?.badgesVisible ?? false,
         featuredBadgeId: setting?.featuredBadgeId ?? null,
       },
     };
@@ -169,13 +171,14 @@ export async function getUserBadges(userId: string): Promise<ActionResult<MyBadg
     await requireSession();
     const orgId = await getSessionOrgId();
 
-    // Хэрэглэгч ижил org-д эсэх (DiD) + visibility
+    // Opt-in: бусдад харуулахын тулд ЯВЦТАЙ идэвхжүүлсэн байх ёстой.
+    // Мөр байхгүй (undefined) эсвэл false бол хоосон.
     const [setting] = await db
       .select({ badgesVisible: userBadgeSettings.badgesVisible })
       .from(userBadgeSettings)
       .where(and(eq(userBadgeSettings.organizationId, orgId), eq(userBadgeSettings.userId, userId)))
       .limit(1);
-    if (setting && setting.badgesVisible === false) return { ok: true, data: [] };
+    if (!setting || setting.badgesVisible !== true) return { ok: true, data: [] };
 
     const badges = await buildBadgeItems(orgId, userId, { includeHidden: false });
     return { ok: true, data: badges };
@@ -197,7 +200,7 @@ async function upsertSetting(
       userId,
       organizationId:  orgId,
       featuredBadgeId: patch.featuredBadgeId ?? null,
-      badgesVisible:   patch.badgesVisible ?? true,
+      badgesVisible:   patch.badgesVisible ?? false, // opt-in: default нуугдсан
     })
     .onConflictDoUpdate({
       target: userBadgeSettings.userId,

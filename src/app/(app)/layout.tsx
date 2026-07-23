@@ -14,6 +14,7 @@ import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
 import { checkAutoFeedPosts } from "@/server/actions/feed-auto";
 import { checkBadgesDaily } from "@/server/actions/badges-auto";
+import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { getUnreadLetterCount } from "@/server/actions/letters";
 import { getUnreadRequestCount } from "@/server/actions/service-requests";
@@ -60,6 +61,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       getUnreadLetterCount(),
       getUnreadRequestCount(),
     ]);
+
+    // Header аватарын featured tier (db:push хийгдээгүй/алдаа ч гэсэн header эвдрэхгүй)
+    const headerTier = orgId
+      ? await resolveFeaturedTiers(orgId, [session.user.id])
+          .then((m) => m.get(session.user.id))
+          .catch(() => undefined)
+      : undefined;
 
     const restrictedMode =
       profileStatus === "on_leave" && !isManagementUser(permissions);
@@ -116,7 +124,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 complianceLocked={complianceLocked}
               />
               <div className="flex flex-1 flex-col overflow-hidden">
-                <Header photoUrl={userRow?.avatarUrl ?? null} />
+                <Header
+                  photoUrl={userRow?.avatarUrl ?? null}
+                  userId={session.user.id}
+                  userName={session.user.name ?? null}
+                  tierColor={headerTier?.color ?? null}
+                  tierIcon={headerTier?.icon ?? null}
+                />
                 <main className="flex-1 overflow-auto p-6">{children}</main>
               </div>
             </div>

@@ -80,7 +80,10 @@ export type OrgUserForChat = {
   id: string;
   firstName: string;
   lastName: string;
+  phone: string | null;
   avatarUrl: string | null;
+  tierColor: string | null; // featured цолны tier өнгө (аватар хүрээ)
+  tierIcon: string | null;
 };
 
 // ── getOrCreateDirectConversation ─────────────────────────────────────
@@ -1071,6 +1074,7 @@ export async function getOrgUsersForChat(): Promise<ActionResult<OrgUserForChat[
         id:        users.id,
         firstName: users.firstName,
         lastName:  users.lastName,
+        phone:     users.phone,
         avatarUrl: users.avatarUrl,
       })
       .from(users)
@@ -1081,7 +1085,16 @@ export async function getOrgUsersForChat(): Promise<ActionResult<OrgUserForChat[
       ))
       .orderBy(users.lastName, users.firstName);
 
-    return { ok: true, data: rows };
+    // featured tier өнгийг BATCH олох (мөр бүрд query гарахгүй)
+    const featuredMap = await resolveFeaturedTiers(orgId, rows.map((r) => r.id));
+
+    return {
+      ok: true,
+      data: rows.map((r) => {
+        const tier = featuredMap.get(r.id);
+        return { ...r, tierColor: tier?.color ?? null, tierIcon: tier?.icon ?? null };
+      }),
+    };
   } catch {
     return { ok: false, error: "Хэрэглэгч жагсаалт авахад алдаа гарлаа." };
   }

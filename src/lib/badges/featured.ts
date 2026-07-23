@@ -4,8 +4,8 @@
  * ⚠️ ГҮЙЦЭТГЭЛ: query тоо хэрэглэгчийн тооноос ХАМААРАХГҮЙ (settings 1 + badges 1).
  * Жагсаалт/feed/chat нэг удаа дуудаад props-оор дамжуулна — мөр бүрд query гарахгүй.
  *
- * Дүрэм (opt-out хүндэтгэнэ):
- *  - badges_visible=false           → хүрээгүй.
+ * Дүрэм (OPT-IN — идэвхжүүлээгүй бол хүрээгүй):
+ *  - тохиргооны мөр байхгүй ЭСВЭЛ badges_visible!==true → хүрээгүй.
  *  - featured_badge заасан + идэвхтэй + нуугаагүй → тэр цолны tier өнгө.
  *  - эс бөгөөс                       → хамгийн өндөр tier-тэй (нуугаагүй, идэвхтэй) цол.
  */
@@ -79,7 +79,7 @@ export async function resolveFeaturedTiers(
 
   for (const uid of ids) {
     const setting = settingsByUser.get(uid);
-    if (setting && setting.badgesVisible === false) continue; // opt-out
+    if (!setting || setting.badgesVisible !== true) continue; // opt-in — идэвхжүүлээгүй
 
     const candidates = byUser.get(uid);
     if (!candidates || candidates.length === 0) continue;

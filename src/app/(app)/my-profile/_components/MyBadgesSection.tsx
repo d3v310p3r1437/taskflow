@@ -170,23 +170,39 @@ export function MyBadgesSection({ initial }: { initial: MyBadgesData }) {
           title="Одоогоор цол алга"
           description="Ажиллах хугацаа, тест, оролцоо зэргээр цол автоматаар нэмэгдэнэ."
         />
-      ) : !visible ? (
-        <p className="rounded-lg bg-muted/40 px-4 py-6 text-center text-sm text-muted-foreground">
-          Таны цол бусдад нуугдсан байна. Дээрх товчоор дахин харуулж болно.
-        </p>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {badges.map((b) => (
-            <BadgeCard
-              key={b.badgeId}
-              badge={b}
-              isFeatured={featured === b.badgeId}
-              onFeature={() => handleFeature(b)}
-              onHide={(hidden) => handleHide(b, hidden)}
-              busy={isPending}
-            />
-          ))}
-        </div>
+        <>
+          {/* Сануулга: цолтой атлаа бусдад идэвхжүүлээгүй бол (өөртөө үргэлж харагдана) */}
+          {!visible && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-500/40 dark:bg-amber-500/10">
+              <p className="text-sm text-amber-800 dark:text-amber-200">
+                Танд <strong>{badges.length}</strong> цол байна. Одоо зөвхөн танд харагдаж байна — бусдад харуулах уу?
+              </p>
+              <button
+                type="button"
+                onClick={() => handleVisible(true)}
+                disabled={isPending}
+                className="inline-flex flex-shrink-0 items-center gap-1 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                <Eye className="h-3.5 w-3.5" /> Идэвхжүүлэх
+              </button>
+            </div>
+          )}
+
+          {/* Өөрийн цол ҮРГЭЛЖ харагдана (visible нь зөвхөн бусдад нөлөөлнө) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {badges.map((b) => (
+              <BadgeCard
+                key={b.badgeId}
+                badge={b}
+                isFeatured={featured === b.badgeId}
+                onFeature={() => handleFeature(b)}
+                onHide={(hidden) => handleHide(b, hidden)}
+                busy={isPending}
+              />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

@@ -2,16 +2,18 @@
 
 import { useState } from "react";
 import { Search, X } from "lucide-react";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import type { OrgUserForChat } from "@/server/actions/chat";
 
 interface Props {
   open: boolean;
   onClose: () => void;
   users: OrgUserForChat[];
+  onlineUsers: Set<string>;
   onSelect: (userId: string) => void;
 }
 
-export function NewChatModal({ open, onClose, users, onSelect }: Props) {
+export function NewChatModal({ open, onClose, users, onlineUsers, onSelect }: Props) {
   const [search, setSearch] = useState("");
 
   if (!open) return null;
@@ -64,20 +66,41 @@ export function NewChatModal({ open, onClose, users, onSelect }: Props) {
               Хэрэглэгч олдсонгүй.
             </p>
           ) : (
-            filtered.map((u) => (
-              <button
-                key={u.id}
-                onClick={() => handleSelect(u.id)}
-                className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-muted/60 transition-colors text-left"
-              >
-                <div className="h-8 w-8 shrink-0 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary">
-                  {u.lastName.charAt(0)}
-                </div>
-                <span className="text-sm text-foreground">
-                  {u.lastName} {u.firstName}
-                </span>
-              </button>
-            ))
+            filtered.map((u) => {
+              const online = onlineUsers.has(u.id);
+              return (
+                <button
+                  key={u.id}
+                  onClick={() => handleSelect(u.id)}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-muted/60 transition-colors text-left"
+                >
+                  <span className="relative shrink-0">
+                    <UserAvatar
+                      src={u.avatarUrl}
+                      name={`${u.lastName} ${u.firstName}`}
+                      size="sm"
+                      ringColor={u.tierColor}
+                      tierIcon={u.tierIcon}
+                      colorSeed={u.id}
+                    />
+                    {online && (
+                      <span
+                        className="absolute -bottom-0.5 -left-0.5 h-2.5 w-2.5 rounded-full bg-green-500 border-2 border-card"
+                        title="Онлайн"
+                      />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex flex-col">
+                    <span className="truncate text-sm text-foreground">
+                      {u.lastName} {u.firstName}
+                    </span>
+                    {u.phone && (
+                      <span className="truncate text-xs text-muted-foreground">{u.phone}</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })
           )}
         </div>
       </div>

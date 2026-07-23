@@ -190,6 +190,7 @@ export function ConversationList({
         open={directOpen}
         onClose={() => setDirectOpen(false)}
         users={orgUsers}
+        onlineUsers={onlineUsers}
         onSelect={(userId) => { setDirectOpen(false); onStartDirect(userId); }}
       />
       <GroupChatModal

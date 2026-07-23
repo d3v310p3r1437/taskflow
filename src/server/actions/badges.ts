@@ -12,6 +12,7 @@ import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { computeBadgesForUsers } from "@/lib/badges/compute";
 import { getBadgeMetricDef } from "@/lib/badges/metric-defs";
+import { OKLCH_RE } from "@/lib/badges/color";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -42,9 +43,15 @@ export type BadgeDefItem = {
 
 // ── Schemas ────────────────────────────────────────────────────
 
+// Preset theme-adaptive токен (var(--badge-*)) ЭСВЭЛ custom oklch(...) утга.
+// color багана varchar(40) — oklch string ~26 тэмдэгт, багтана.
 const colorSchema = z
   .string()
-  .refine((v) => (BADGE_TIER_COLORS as readonly string[]).includes(v), "Буруу өнгө токен.");
+  .max(40, "Өнгө хэт урт.")
+  .refine(
+    (v) => (BADGE_TIER_COLORS as readonly string[]).includes(v) || OKLCH_RE.test(v),
+    "Буруу өнгө.",
+  );
 
 const defUpdateSchema = z.object({
   name:        z.string().min(1, "Нэр оруулна уу.").max(100, "Нэр хамгийн ихдээ 100 тэмдэгт."),

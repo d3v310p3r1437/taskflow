@@ -3,7 +3,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  users, feedPosts,
+  users, feedPosts, notifications,
   badgeHistory, badgeDefinitions, badgeTiers, userBadgeSettings,
 } from "@/db/schema";
 import { computeBadgesForUsers } from "@/lib/badges/compute";
@@ -94,8 +94,24 @@ async function announceBadgeTiers(orgId: string): Promise<void> {
 
   let posted = false;
   for (const p of info) {
-    // Opt-out / идэвхгүй — постгүй (аль хэдийн announced гэж эзэмшсэн)
-    if (!p.userActive || !p.badgeActive || p.badgesVisible === false) continue;
+    // Идэвхгүй ажилтан/цол — юу ч хийхгүй (аль хэдийн announced гэж эзэмшсэн)
+    if (!p.userActive || !p.badgeActive) continue;
+
+    // 🔴 Ажилтанд өөрт нь МЭДЭГДЭНЭ (visibility-аас ҮЛ хамааран — эс бол opt-in
+    //    ажилтан цол авсанаа мэдэхгүй, хэзээ ч идэвхжүүлэхгүй). Дедуп нь announced_at
+    //    атомик эзэмшил — history мөр бүрийг НЭГ л удаа боловсруулна. Систем мэдэгдэл
+    //    тул actor байхгүй → notify() биш, шууд insert.
+    await db.insert(notifications).values({
+      organizationId: orgId,
+      userId:         p.userId,
+      type:           "badge_tier",
+      title:          "Шинэ цол",
+      body:           `Та "${p.badgeName}" цолны "${p.tierName}" түвшинд хүрлээ. Профайлаасаа идэвхжүүлж бусдад харуулах боломжтой.`,
+      link:           "/my-profile",
+    });
+
+    // Feed зарлал — ЗӨВХОН ажилтан цолоо идэвхжүүлсэн (opt-in) үед
+    if (p.badgesVisible !== true) continue;
 
     const name = formatShortName(p.lastName, p.firstName);
     await db

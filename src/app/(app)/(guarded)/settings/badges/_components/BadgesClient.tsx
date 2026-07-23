@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Plus, Pencil, Check, X, ChevronUp, ChevronDown, Eye, EyeOff,
-  Loader2, RefreshCw, Gift, Trash2,
+  Loader2, RefreshCw, Gift, Trash2, Palette, AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,7 @@ import type { BadgeDefItem, BadgeTierItem, BadgeUserOption } from "@/server/acti
 import { cn } from "@/lib/utils";
 import { BadgeMedal } from "@/components/badges/BadgeMedal";
 import { BADGE_CORE_ICON_NAMES, BADGE_TIER_ICON_NAMES } from "@/lib/badges/icons";
+import { hexToOklch, contrastWarning, OKLCH_RE } from "@/lib/badges/color";
 import { IconPicker } from "./IconPicker";
 
 // Preset tier өнгө (сервер BADGE_TIER_COLORS-оор дахин шалгана)
@@ -31,6 +32,61 @@ const TIER_COLORS = [
   { value: "var(--badge-gold)",    label: "Алт" },
   { value: "var(--badge-diamond)", label: "Очир" },
 ] as const;
+
+// ── Tier өнгө сонгогч — preset swatch + "өөр өнгө" (hex→OKLCH) + контраст ──
+function TierColorPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const isCustom = OKLCH_RE.test(value);
+  const [hex, setHex] = useState("#d4a017");
+  const warn = isCustom ? contrastWarning(hex) : null;
+
+  function pickHex(h: string) {
+    setHex(h);
+    const oklch = hexToOklch(h);
+    if (oklch) onChange(oklch);
+  }
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1">
+        {TIER_COLORS.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            onClick={() => onChange(c.value)}
+            title={c.label}
+            className={cn("h-8 w-8 rounded-full border-2", value === c.value ? "border-foreground" : "border-transparent")}
+            style={{ backgroundColor: c.value }}
+          />
+        ))}
+        {/* Өөр өнгө — native color picker */}
+        <label
+          title="Өөр өнгө"
+          className={cn(
+            "relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2",
+            isCustom ? "border-foreground" : "border-dashed border-muted-foreground/50",
+          )}
+          style={isCustom ? { backgroundColor: value } : undefined}
+        >
+          <Palette className={cn("h-3.5 w-3.5", isCustom ? "text-background" : "text-muted-foreground")} />
+          <input
+            type="color"
+            value={hex}
+            onChange={(e) => pickHex(e.target.value)}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
+      </div>
+      {warn && (
+        <p className="flex items-center gap-1 text-[11px] text-amber-600">
+          <AlertTriangle className="h-3 w-3" />
+          {warn === "dark"
+            ? "Хэт бараан — dark горимд бүдгэрч магадгүй."
+            : "Хэт цайвар — light горимд бүдгэрч магадгүй."}
+        </p>
+      )}
+    </div>
+  );
+}
 
 interface Props {
   initialBadges: BadgeDefItem[];
@@ -344,18 +400,7 @@ function TierEditForm({
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Өнгө</Label>
-            <div className="flex gap-1">
-              {TIER_COLORS.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  onClick={() => setColor(c.value)}
-                  title={c.label}
-                  className={cn("h-8 w-8 rounded-full border-2", color === c.value ? "border-foreground" : "border-transparent")}
-                  style={{ backgroundColor: c.value }}
-                />
-              ))}
-            </div>
+            <TierColorPicker value={color} onChange={setColor} />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Tier чимэглэл</Label>
@@ -528,18 +573,7 @@ function CreatePanel({
             <div className="flex flex-1 flex-col gap-2">
               <div className="flex items-center gap-2">
                 <Input value={t.name} onChange={(e) => patchTier(i, { name: e.target.value })} placeholder="Түвшний нэр" className="flex-1" maxLength={100} />
-                <div className="flex gap-1">
-                  {TIER_COLORS.map((c) => (
-                    <button
-                      key={c.value}
-                      type="button"
-                      onClick={() => patchTier(i, { color: c.value })}
-                      title={c.label}
-                      className={cn("h-7 w-7 rounded-full border-2", t.color === c.value ? "border-foreground" : "border-transparent")}
-                      style={{ backgroundColor: c.value }}
-                    />
-                  ))}
-                </div>
+                <TierColorPicker value={t.color} onChange={(v) => patchTier(i, { color: v })} />
               </div>
               <IconPicker value={t.icon} onChange={(v) => patchTier(i, { icon: v })} names={BADGE_TIER_ICON_NAMES} allowEmpty />
             </div>

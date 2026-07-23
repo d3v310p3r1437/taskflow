@@ -94,8 +94,8 @@ export function ChatListPanel() {
                     firstName: user.firstName,
                     lastName:  user.lastName,
                     avatarUrl: user.avatarUrl,
-                    tierColor: null,
-                    tierIcon:  null,
+                    tierColor: user.tierColor,
+                    tierIcon:  user.tierIcon,
                   },
                   lastMessage: null,
                   unreadCount: 0,
@@ -280,6 +280,7 @@ export function ChatListPanel() {
         open={directOpen}
         onClose={() => setDirectOpen(false)}
         users={orgUsers}
+        onlineUsers={onlineUsers}
         onSelect={handleStartDirect}
       />
       <GroupChatModal
