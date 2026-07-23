@@ -6,7 +6,7 @@
  */
 import { db } from "@/db";
 import { and, eq, inArray, sql, isNull } from "drizzle-orm";
-import { employmentHistory, employeeAppointments } from "@/db/schema/employee-employment";
+import { employeeAppointments } from "@/db/schema/employee-employment";
 import { quizAttempts, quizzes } from "@/db/schema/quiz";
 import { briefingAcknowledgments } from "@/db/schema/briefings";
 import { kudosRecipients, feedPosts } from "@/db/schema/feed";
@@ -19,26 +19,31 @@ import type { BadgeAutoMetric } from "./metric-defs";
 
 type TenureStat = { years: number; days: number };
 
+// Байгууллагад анх орсон огноо = is_internal ажлын түүхийн start_date БОЛОН бүх
+// томилгооны appointed_date-ийн ХАМГИЙН ЭРТ нь (ажил эрхлэлт хуудасны orgService
+// эх сурвалжтай ижил — calcServiceDuration). Зөвхөн is_internal-аар шүүвэл томилгоогоор
+// л бүртгэгдсэн ажилтнууд алгасагдана.
 async function getTenureBatch(orgId: string, employeeIds: string[]): Promise<Map<string, TenureStat>> {
   const map = new Map<string, TenureStat>();
   if (employeeIds.length === 0) return map;
-  const rows = await db
-    .select({
-      employeeId: employmentHistory.employeeId,
-      years: sql<number>`DATE_PART('year', AGE(CURRENT_DATE, MIN(${employmentHistory.startDate})::date))::int`,
-      days:  sql<number>`(CURRENT_DATE - MIN(${employmentHistory.startDate})::date)::int`,
-    })
-    .from(employmentHistory)
-    .where(
-      and(
-        eq(employmentHistory.organizationId, orgId),
-        eq(employmentHistory.isInternal, true),
-        inArray(employmentHistory.employeeId, employeeIds),
-      ),
-    )
-    .groupBy(employmentHistory.employeeId);
-  for (const r of rows) {
-    map.set(r.employeeId, { years: r.years ?? 0, days: r.days ?? 0 });
+  const idList = sql.join(employeeIds.map((id) => sql`${id}`), sql`, `);
+  const rows = await db.execute(sql`
+    SELECT t.employee_id::text AS employee_id,
+           DATE_PART('year', AGE(CURRENT_DATE, MIN(t.d)))::int AS years,
+           (CURRENT_DATE - MIN(t.d))::int AS days
+    FROM (
+      SELECT employee_id, start_date::date AS d
+      FROM employment_history
+      WHERE organization_id = ${orgId} AND is_internal = true AND employee_id IN (${idList})
+      UNION ALL
+      SELECT employee_id, appointed_date::date AS d
+      FROM employee_appointments
+      WHERE organization_id = ${orgId} AND employee_id IN (${idList})
+    ) t
+    GROUP BY t.employee_id
+  `);
+  for (const r of rows as unknown as { employee_id: string; years: number; days: number }[]) {
+    map.set(r.employee_id, { years: r.years ?? 0, days: r.days ?? 0 });
   }
   return map;
 }

@@ -110,12 +110,30 @@ export const badgeHistory = pgTable(
       .references(() => badgeDefinitions.id, { onDelete: "cascade" }),
     tierLevel:         integer("tier_level").notNull(),
     awardedAt:         timestamp("awarded_at", { withTimezone: true }).notNull().defaultNow(),
+    // Feed-д зарласан огноо. NULL = хараахан зараагүй (шинэ tier).
+    // ⚠️ DEFAULT БАЙХГҮЙ — шинэ мөр NULL болж feed-д зарлагдана. Байгаа мөрүүдийг
+    // scripts/backfill-badge-announced.ts НЭГ УДАА тэмдэглэнэ (feed үерлэхээс сэргийлэх).
+    announcedAt:       timestamp("announced_at", { withTimezone: true }),
   },
   (t) => [
     unique("badge_history_user_badge_tier_uq").on(t.userId, t.badgeDefinitionId, t.tierLevel),
     index("badge_history_org_user_idx").on(t.organizationId, t.userId),
   ],
 );
+
+// ── user_badge_settings — ажилтны цолны тохиргоо (opt-out, featured) ──
+export const userBadgeSettings = pgTable("user_badge_settings", {
+  userId:          uuid("user_id").primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  organizationId:  uuid("organization_id").notNull()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  // Аватар хүрээнд харуулах цол (NULL = хамгийн өндөр tier-т fallback)
+  featuredBadgeId: uuid("featured_badge_id")
+    .references(() => badgeDefinitions.id, { onDelete: "set null" }),
+  // Бүх цол харуулах эсэх (opt-out бол false — хүрээ/feed/профайл бүгд нуугдана)
+  badgesVisible:   boolean("badges_visible").notNull().default(true),
+  updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // ── Inferred types ────────────────────────────────────────────
 export type BadgeDefinition    = typeof badgeDefinitions.$inferSelect;
@@ -124,3 +142,4 @@ export type BadgeTier          = typeof badgeTiers.$inferSelect;
 export type NewBadgeTier       = typeof badgeTiers.$inferInsert;
 export type EmployeeBadge      = typeof employeeBadges.$inferSelect;
 export type BadgeHistoryRow    = typeof badgeHistory.$inferSelect;
+export type UserBadgeSettings  = typeof userBadgeSettings.$inferSelect;

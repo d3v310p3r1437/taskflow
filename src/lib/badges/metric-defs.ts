@@ -26,7 +26,7 @@ export type BadgeMetricDef = {
 };
 
 export const BADGE_METRICS: readonly BadgeMetricDef[] = [
-  { key: "tenure_years",        label: "Байгууллагад ажилласан жил", unit: "year",  description: "Байгууллагад анх орсноос хойшхи жил (дотоод ажлын түүх)" },
+  { key: "tenure_years",        label: "Байгууллагад ажилласан жил", unit: "year",  description: "Байгууллагад анх орсноос хойшхи жил (дотоод ажлын түүх + томилгоо, хамгийн эрт)" },
   { key: "position_years",      label: "Албан тушаалын жил",         unit: "year",  description: "Одоогийн албан тушаалд томилогдсоноос хойшхи жил" },
   { key: "quiz_passed_count",   label: "Тэнцсэн тест",               unit: "count", description: "Тэнцсэн энгийн/заавал тестийн тоо (давхардалгүй)" },
   { key: "briefing_ack_count",  label: "Аюулгүйн танилцалт",         unit: "count", description: "Аюулгүй ажиллагааны зааврыг танилцсан удаа" },

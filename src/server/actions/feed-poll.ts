@@ -100,6 +100,8 @@ export async function createPoll(params: {
           id:          session.user.id,
           displayName: authorRow ? formatShortName(authorRow.lastName, authorRow.firstName) : "?",
           avatarUrl:   authorRow?.avatarUrl ?? null,
+          tierColor:   null,
+          tierIcon:    null,
         },
         media:        [],
         reactions:    [],

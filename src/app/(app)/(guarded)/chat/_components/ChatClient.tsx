@@ -258,7 +258,7 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
         id:          conversationId,
         type:        "direct",
         name:        null,
-        otherUser:   { id: otherUser.id, firstName: otherUser.firstName, lastName: otherUser.lastName, avatarUrl: otherUser.avatarUrl },
+        otherUser:   { id: otherUser.id, firstName: otherUser.firstName, lastName: otherUser.lastName, avatarUrl: otherUser.avatarUrl, tierColor: null, tierIcon: null },
         lastMessage: null,
         unreadCount: 0,
         updatedAt:   new Date().toISOString(),

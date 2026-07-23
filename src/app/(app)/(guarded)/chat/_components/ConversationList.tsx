@@ -125,14 +125,21 @@ export function ConversationList({
               >
                 {/* Avatar / Icon with online dot */}
                 <div className="relative shrink-0 mt-0.5">
-                  <div className={cn(
-                    "h-9 w-9 rounded-full overflow-hidden",
-                    conv.type === "group"
-                      ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 flex items-center justify-center"
-                      : conv.otherUser?.avatarUrl
-                        ? ""
-                        : "bg-primary/15 text-primary flex items-center justify-center"
-                  )}>
+                  <div
+                    className={cn(
+                      "h-9 w-9 rounded-full overflow-hidden",
+                      conv.type === "group"
+                        ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 flex items-center justify-center"
+                        : conv.otherUser?.avatarUrl
+                          ? ""
+                          : "bg-primary/15 text-primary flex items-center justify-center"
+                    )}
+                    style={
+                      conv.type === "direct" && conv.otherUser?.tierColor
+                        ? { outline: `2px solid ${conv.otherUser.tierColor}`, outlineOffset: "1px" }
+                        : undefined
+                    }
+                  >
                     {conv.type === "group"
                       ? <Users className="h-4 w-4" />
                       : conv.otherUser?.avatarUrl

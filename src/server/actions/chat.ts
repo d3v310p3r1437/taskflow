@@ -7,6 +7,7 @@ import {
 } from "@/db/schema";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { chatEmitter } from "@/lib/chat-emitter";
+import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { and, desc, eq, inArray, isNull, ne, count, sql, lt, ilike } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ActionResult } from "./types";
@@ -45,6 +46,8 @@ export type ConversationListItem = {
     firstName: string;
     lastName: string;
     avatarUrl: string | null;
+    tierColor: string | null; // featured цолны tier өнгө (аватар хүрээ)
+    tierIcon: string | null;
   } | null;
   lastMessage: {
     content: string;
@@ -272,12 +275,19 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
 
     const unreadByConv = new Map(unreadRows.map((r) => [r.conversationId, r.cnt]));
 
+    // Direct чатын нөгөө талын featured tier (batch — жагсаалтад query нэмэхгүй)
+    const otherUserIds = myConvs
+      .map((conv) => (membersByConv.get(conv.id) ?? []).find((m) => m.userId !== userId)?.userId)
+      .filter(Boolean) as string[];
+    const featuredMap = await resolveFeaturedTiers(orgId, otherUserIds);
+
     return {
       ok: true,
       data: myConvs.map((conv) => {
         const members     = membersByConv.get(conv.id) ?? [];
         const otherMember = members.find((m) => m.userId !== userId) ?? null;
         const lastMsg     = lastMsgByConv.get(conv.id) ?? null;
+        const otherTier   = otherMember ? featuredMap.get(otherMember.userId) : undefined;
 
         return {
           id:   conv.id,
@@ -289,6 +299,8 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
                 firstName: otherMember.firstName,
                 lastName:  otherMember.lastName,
                 avatarUrl: otherMember.avatarUrl,
+                tierColor: otherTier?.color ?? null,
+                tierIcon:  otherTier?.icon ?? null,
               }
             : null,
           lastMessage: lastMsg

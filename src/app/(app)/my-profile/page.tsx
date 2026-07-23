@@ -2,6 +2,7 @@ import Image from "next/image";
 import { User } from "lucide-react";
 import { getMyFullEmployeeData } from "@/server/actions/my-profile";
 import { getMyPendingChangeRequests } from "@/server/actions/employee-change-requests";
+import { getMyBadges, type MyBadgesData } from "@/server/actions/my-badges";
 import { getUserColor } from "@/lib/utils/unit-colors";
 import { StatusBadge } from "@/components/shared";
 import { EmployeeDetailTabs } from "@/app/(app)/(guarded)/hr/[id]/_components/EmployeeDetailTabs";
@@ -9,12 +10,27 @@ import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
 import type { LeaveType } from "@/db/schema/employee-employment";
 import { MyPhotoUploadButton } from "./_components/MyPhotoUploadButton";
 import { BirthdayPrivacyToggle } from "./_components/BirthdayPrivacyToggle";
+import { MyBadgesSection } from "./_components/MyBadgesSection";
+
+/** Аватар хүрээнд харуулах featured tier (opt-out/нуусныг хүндэтгэнэ). Нэмэлт query биш. */
+function resolveHeroTier(bd: MyBadgesData | null): { color: string; icon: string | null } | null {
+  if (!bd || !bd.badgesVisible) return null;
+  const candidates = bd.badges.filter((b) => !b.isHidden);
+  if (candidates.length === 0) return null;
+  const chosen =
+    (bd.featuredBadgeId && candidates.find((b) => b.badgeId === bd.featuredBadgeId)) ||
+    [...candidates].sort((a, b) => b.tierLevel - a.tierLevel)[0];
+  return { color: chosen.tierColor, icon: chosen.icon };
+}
 
 export default async function MyProfilePage() {
-  const [data, pendingRequests] = await Promise.all([
+  const [data, pendingRequests, myBadgesResult] = await Promise.all([
     getMyFullEmployeeData(),
     getMyPendingChangeRequests(),
+    getMyBadges(),
   ]);
+  const myBadges = myBadgesResult.ok ? myBadgesResult.data : null;
+  const heroTier = resolveHeroTier(myBadges);
   const pendingCount = pendingRequests.length;
   // pendingRequests carries entityType/action/targetId for per-record badges
 
@@ -90,20 +106,35 @@ export default async function MyProfilePage() {
       {/* Hero card */}
       <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
         <div className="flex items-center gap-5">
-          {photo ? (
-            <div className="relative h-16 w-16 overflow-hidden rounded-full border border-border group cursor-pointer">
-              <Image src={photo} alt={initials} fill className="object-cover" unoptimized />
-              <MyPhotoUploadButton />
-            </div>
-          ) : (
-            <div
-              className="relative flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold group cursor-pointer"
-              style={{ backgroundColor: color.bg, color: color.text, outline: `2px solid ${color.ring}`, outlineOffset: "2px" }}
-            >
-              {initials}
-              <MyPhotoUploadButton />
-            </div>
-          )}
+          <div className="relative flex-shrink-0">
+            {photo ? (
+              <div
+                className="relative h-16 w-16 overflow-hidden rounded-full border border-border group cursor-pointer"
+                style={heroTier ? { outline: `3px solid ${heroTier.color}`, outlineOffset: "2px" } : undefined}
+              >
+                <Image src={photo} alt={initials} fill className="object-cover" unoptimized />
+                <MyPhotoUploadButton />
+              </div>
+            ) : (
+              <div
+                className="relative flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold group cursor-pointer"
+                style={{
+                  backgroundColor: color.bg,
+                  color: color.text,
+                  outline: `${heroTier ? 3 : 2}px solid ${heroTier ? heroTier.color : color.ring}`,
+                  outlineOffset: "2px",
+                }}
+              >
+                {initials}
+                <MyPhotoUploadButton />
+              </div>
+            )}
+            {heroTier?.icon && (
+              <span className="absolute -bottom-1 -right-1 flex items-center justify-center rounded-full border border-border bg-card px-1 text-sm leading-none">
+                {heroTier.icon}
+              </span>
+            )}
+          </div>
           <div className="min-w-0 flex-1">
             <h1 className="text-xl font-semibold text-foreground">
               {employee.lastName} {employee.firstName}
@@ -143,6 +174,9 @@ export default async function MyProfilePage() {
           <BirthdayPrivacyToggle initialHide={data.employee.hideBirthday ?? false} />
         </div>
       )}
+
+      {/* Миний цол */}
+      {myBadges && <MyBadgesSection initial={myBadges} />}
 
       {/* Tabs — read-only except own contact/address */}
       <EmployeeDetailTabs

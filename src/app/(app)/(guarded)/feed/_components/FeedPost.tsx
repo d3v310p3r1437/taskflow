@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Trash2, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { UserAvatar } from "@/components/shared";
 import { deletePost } from "@/server/actions/feed";
 import type { FeedPostRow } from "@/server/actions/feed";
 import { formatDateTime } from "@/lib/utils/format";
@@ -88,17 +89,14 @@ export function FeedPost({
       {/* Header */}
       <div className="flex items-start justify-between gap-3 p-4 pb-3">
         <div className="flex items-center gap-3 min-w-0">
-          {post.author?.avatarUrl ? (
-            <img
-              src={post.author.avatarUrl}
-              alt={post.author.displayName}
-              className="h-10 w-10 flex-shrink-0 rounded-full object-cover border border-border"
-            />
-          ) : (
-            <div className="h-10 w-10 flex-shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-sm font-semibold border border-border">
-              {post.author?.displayName.charAt(0).toUpperCase() ?? "?"}
-            </div>
-          )}
+          <UserAvatar
+            src={post.author?.avatarUrl}
+            name={post.author?.displayName ?? "Систем"}
+            colorSeed={post.author?.id ?? "system"}
+            size="md"
+            ringColor={post.author?.tierColor}
+            tierIcon={post.author?.tierIcon}
+          />
           <div className="min-w-0">
             <p className="font-semibold text-sm leading-tight truncate">{post.author?.displayName ?? "Систем"}</p>
             <p className="text-xs text-muted-foreground">{formatDateTime(post.createdAt)}</p>

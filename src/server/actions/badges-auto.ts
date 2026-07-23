@@ -1,9 +1,14 @@
 "use server";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import {
+  users, feedPosts,
+  badgeHistory, badgeDefinitions, badgeTiers, userBadgeSettings,
+} from "@/db/schema";
 import { computeBadgesForUsers } from "@/lib/badges/compute";
+import { formatShortName } from "@/lib/utils/format-short-name";
+import { revalidatePath } from "next/cache";
 
 // ── In-memory daily guard (feed-auto-той ижил хэв маяг) ────────
 // Per org, per process: өдөрт нэг л удаа бүх ажилтныг batch тооцно.
@@ -27,7 +32,84 @@ export async function checkBadgesDaily(_userId: string, orgId: string): Promise<
       .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)));
 
     await computeBadgesForUsers(orgId, rows.map((r) => r.id));
+
+    // Шинэ tier-үүдийг feed-д зарлана (opt-out хүндэтгэнэ, давхардахгүй)
+    await announceBadgeTiers(orgId);
   } catch {
     // Never surface errors to the layout
   }
+}
+
+/**
+ * badge_history дахь announced_at IS NULL мөрүүдийг feed-д зарлана.
+ *
+ * ⚠️ АТОМИК ЭЗЭМШИЛ: эхлээд `UPDATE ... WHERE announced_at IS NULL ... RETURNING`
+ * -ээр мөрүүдийг ЭЗЭМШИНЭ (announced болгоно), дараа нь ЗӨВХӨН эзэмшсэн мөрд feed
+ * пост үүсгэнэ. Ингэснээр зэрэгцээ хүсэлт/дахин скан давхардал үүсгэхгүй
+ * (feed_posts дедуп index eventDate=NULL үед ажилладаггүй тул код талын
+ * баталгаа = ганц эзэмшил). FOR UPDATE SKIP LOCKED — зэрэгцээ мөр алгасна.
+ * Opt-out/идэвхгүй мөр эзэмшигдэнэ ч постгүй (үер сэргийлэх — дахин скан хийхгүй).
+ */
+async function announceBadgeTiers(orgId: string): Promise<void> {
+  // 1. Атомоор эзэмших (нэг удаагийн урсгалын аюулгүйн дээд хязгаар 200)
+  const claimedRes = await db.execute(sql`
+    UPDATE badge_history SET announced_at = now()
+    WHERE id IN (
+      SELECT id FROM badge_history
+      WHERE organization_id = ${orgId} AND announced_at IS NULL
+      LIMIT 200
+      FOR UPDATE SKIP LOCKED
+    )
+    RETURNING id
+  `);
+  const claimedIds = (claimedRes as unknown as { id: string }[]).map((r) => r.id);
+  if (claimedIds.length === 0) return;
+
+  // 2. Эзэмшсэн мөрүүдийн харагдах мэдээлэл (нэр/цол/tier/visibility)
+  const info = await db
+    .select({
+      userId:        badgeHistory.userId,
+      lastName:      users.lastName,
+      firstName:     users.firstName,
+      userActive:    users.isActive,
+      badgeName:     badgeDefinitions.name,
+      badgeActive:   badgeDefinitions.isActive,
+      tierName:      badgeTiers.name,
+      badgesVisible: userBadgeSettings.badgesVisible,
+    })
+    .from(badgeHistory)
+    .innerJoin(users, eq(users.id, badgeHistory.userId))
+    .innerJoin(badgeDefinitions, eq(badgeDefinitions.id, badgeHistory.badgeDefinitionId))
+    .innerJoin(
+      badgeTiers,
+      and(
+        eq(badgeTiers.badgeDefinitionId, badgeHistory.badgeDefinitionId),
+        eq(badgeTiers.tierLevel, badgeHistory.tierLevel),
+      ),
+    )
+    .leftJoin(userBadgeSettings, eq(userBadgeSettings.userId, badgeHistory.userId))
+    .where(inArray(badgeHistory.id, claimedIds));
+
+  let posted = false;
+  for (const p of info) {
+    // Opt-out / идэвхгүй — постгүй (аль хэдийн announced гэж эзэмшсэн)
+    if (!p.userActive || !p.badgeActive || p.badgesVisible === false) continue;
+
+    const name = formatShortName(p.lastName, p.firstName);
+    await db
+      .insert(feedPosts)
+      .values({
+        organizationId: orgId,
+        authorId:       null,
+        content:        `🏅 ${name} "${p.badgeName}" цолны "${p.tierName}" түвшинд хүрлээ! Баяр хүргэе 🎉`,
+        type:           "auto",
+        autoType:       "badge_tier",
+        subjectUserId:  p.userId,
+        eventDate:      null, // NULL → PG unique index-т мөргөлдөхгүй; дедуп нь announced_at эзэмшил
+      })
+      .onConflictDoNothing();
+    posted = true;
+  }
+
+  if (posted) revalidatePath("/feed");
 }

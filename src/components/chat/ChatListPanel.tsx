@@ -94,6 +94,8 @@ export function ChatListPanel() {
                     firstName: user.firstName,
                     lastName:  user.lastName,
                     avatarUrl: user.avatarUrl,
+                    tierColor: null,
+                    tierIcon:  null,
                   },
                   lastMessage: null,
                   unreadCount: 0,

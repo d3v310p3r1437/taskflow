@@ -23,6 +23,7 @@ import { guard, getMyPermissions } from "@/lib/rbac";
 import { StatusBadge } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { getUserColor } from "@/lib/utils/unit-colors";
+import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { EmployeeDetailTabs } from "./_components/EmployeeDetailTabs";
 import { PhotoUploadButton } from "./_components/PhotoUploadButton";
 
@@ -72,6 +73,10 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
 
   const initials = `${employee.lastName.charAt(0)}${employee.firstName.charAt(0)}`.toUpperCase();
   const color    = getUserColor(employee.id);
+  // Featured tier хүрээ (opt-out/нуусныг хүндэтгэнэ)
+  const heroTier = employee.organizationId
+    ? (await resolveFeaturedTiers(employee.organizationId, [employee.id])).get(employee.id) ?? null
+    : null;
 
   return (
     <div className="space-y-6">
@@ -99,20 +104,35 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
       <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
         <div className="flex items-center gap-5">
           {/* Цээж зураг: profilePhotoUrl эхлээд, дараа avatarUrl, эцэст инициал */}
-          {(employee.profilePhotoUrl ?? employee.avatarUrl) ? (
-            <div className={`relative h-16 w-16 overflow-hidden rounded-full border border-border${canWrite && profileId ? " group cursor-pointer" : ""}`}>
-              <Image src={(employee.profilePhotoUrl ?? employee.avatarUrl)!} alt={initials} fill className="object-cover" unoptimized />
-              {canWrite && profileId && <PhotoUploadButton profileId={profileId} />}
-            </div>
-          ) : (
-            <div
-              className={`relative flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold${canWrite && profileId ? " group cursor-pointer" : ""}`}
-              style={{ backgroundColor: color.bg, color: color.text, outline: `2px solid ${color.ring}`, outlineOffset: "2px" }}
-            >
-              {initials}
-              {canWrite && profileId && <PhotoUploadButton profileId={profileId} />}
-            </div>
-          )}
+          <div className="relative flex-shrink-0">
+            {(employee.profilePhotoUrl ?? employee.avatarUrl) ? (
+              <div
+                className={`relative h-16 w-16 overflow-hidden rounded-full border border-border${canWrite && profileId ? " group cursor-pointer" : ""}`}
+                style={heroTier ? { outline: `3px solid ${heroTier.color}`, outlineOffset: "2px" } : undefined}
+              >
+                <Image src={(employee.profilePhotoUrl ?? employee.avatarUrl)!} alt={initials} fill className="object-cover" unoptimized />
+                {canWrite && profileId && <PhotoUploadButton profileId={profileId} />}
+              </div>
+            ) : (
+              <div
+                className={`relative flex h-16 w-16 items-center justify-center rounded-full text-lg font-bold${canWrite && profileId ? " group cursor-pointer" : ""}`}
+                style={{
+                  backgroundColor: color.bg,
+                  color: color.text,
+                  outline: `${heroTier ? 3 : 2}px solid ${heroTier ? heroTier.color : color.ring}`,
+                  outlineOffset: "2px",
+                }}
+              >
+                {initials}
+                {canWrite && profileId && <PhotoUploadButton profileId={profileId} />}
+              </div>
+            )}
+            {heroTier?.icon && (
+              <span className="absolute -bottom-1 -right-1 flex items-center justify-center rounded-full border border-border bg-card px-1 text-sm leading-none">
+                {heroTier.icon}
+              </span>
+            )}
+          </div>
           <div className="min-w-0 flex-1">
             <h1 className="text-xl font-semibold text-foreground">
               {employee.lastName} {employee.firstName}

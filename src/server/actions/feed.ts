@@ -16,6 +16,7 @@ import {
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
+import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import { ALLOWED_EMOJIS } from "@/app/(app)/(guarded)/chat/_components/emoji-categories";
 import { z } from "zod";
@@ -57,7 +58,7 @@ export type OrgValueRow = {
 };
 
 export type AutoPostInfo = {
-  autoType:    "birthday" | "anniversary" | "new_employee" | "promotion";
+  autoType:    "birthday" | "anniversary" | "new_employee" | "promotion" | "badge_tier";
   subjectUser: {
     id:          string;
     displayName: string;
@@ -89,6 +90,8 @@ export type FeedAuthor = {
   id:          string;
   displayName: string;
   avatarUrl:   string | null;
+  tierColor:   string | null; // featured цолны tier өнгө (аватар хүрээ)
+  tierIcon:    string | null;
 };
 
 export type FeedPostRow = {
@@ -271,6 +274,8 @@ export async function createPost(
           id:          session.user.id,
           displayName: authorRow ? formatShortName(authorRow.lastName, authorRow.firstName) : "?",
           avatarUrl:   authorRow?.avatarUrl ?? null,
+          tierColor:   null,
+          tierIcon:    null,
         },
         media:        mediaItems,
         reactions:    [],
@@ -425,6 +430,8 @@ export async function createKudos(params: {
           id:          session.user.id,
           displayName: authorRow ? formatShortName(authorRow.lastName, authorRow.firstName) : "?",
           avatarUrl:   authorRow?.avatarUrl ?? null,
+          tierColor:   null,
+          tierIcon:    null,
         },
         media:        mediaItems,
         reactions:    [],
@@ -598,14 +605,21 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
 
     const valueMap = new Map<string, OrgValueRow>(valueRows.map((v) => [v.id, v]));
 
+    // Author-уудын featured tier (batch — мөр бүрд query биш)
+    const authorIds = pagePosts.map((p) => p.authorId).filter(Boolean) as string[];
+    const featuredMap = await resolveFeaturedTiers(orgId, authorIds);
+
     const posts: FeedPostRow[] = pagePosts.map((p) => {
       const isAutoPost = p.type === "auto";
 
+      const authorTier = p.authorId ? featuredMap.get(p.authorId) : undefined;
       const author: FeedAuthor | null = p.authorId && p.authorLastName !== null
         ? {
             id:          p.authorId,
             displayName: formatShortName(p.authorLastName, p.authorFirstName),
             avatarUrl:   p.authorAvatarUrl,
+            tierColor:   authorTier?.color ?? null,
+            tierIcon:    authorTier?.icon ?? null,
           }
         : null;
 

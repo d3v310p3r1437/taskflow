@@ -10,6 +10,9 @@ export { ConfirmDialog } from "./ConfirmDialog";
 export { StatusBadge } from "./StatusBadge";
 export type { StatusVariant } from "./StatusBadge";
 
+export { UserAvatar } from "./UserAvatar";
+export type { UserAvatarSize } from "./UserAvatar";
+
 // Form primitives (custom wrappers only — import react-hook-form directly in forms)
 export { FormField, FormError, FormLabel, inputClass } from "./form/FormField";
 export { FormActions } from "./form/FormActions";

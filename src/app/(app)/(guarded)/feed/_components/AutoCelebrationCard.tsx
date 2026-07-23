@@ -16,6 +16,7 @@ const AUTO_CONFIG: Record<string, { icon: string; label: string; bgClass: string
   anniversary:  { icon: "🎉", label: "Ажилласан жилийн ой", bgClass: "bg-amber-50 dark:bg-amber-950/30", accentColor: "var(--color-amber-400)" },
   new_employee: { icon: "👋", label: "Хамт олонд нэгдлээ",  bgClass: "bg-green-50 dark:bg-green-950/30", accentColor: "var(--color-emerald-400)" },
   promotion:    { icon: "⬆️", label: "Албан тушаал дэвшил", bgClass: "bg-blue-50 dark:bg-blue-950/30",   accentColor: "var(--color-blue-400)" },
+  badge_tier:   { icon: "🏅", label: "Шинэ цол",            bgClass: "bg-amber-50 dark:bg-amber-950/30", accentColor: "var(--badge-gold)" },
 };
 
 interface Props {
