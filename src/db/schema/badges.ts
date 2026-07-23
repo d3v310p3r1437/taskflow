@@ -64,6 +64,8 @@ export const badgeTiers = pgTable(
     tierLevel:          integer("tier_level").notNull(), // 1–4
     name:               varchar("name", { length: 100 }).notNull(), // цол бүрд өөр (админ засна)
     color:              varchar("color", { length: 40 }).notNull(),  // өнгө токен (CSS var)
+    // tier ЧИМЭГЛЭЛ icon (lucide нэр эсвэл эможи). Хоосон бол чимэглэлгүй.
+    icon:               varchar("icon", { length: 50 }),
     thresholdValue:     numeric("threshold_value").notNull(),        // босго (админ засна)
     createdAt:          timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:          timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

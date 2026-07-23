@@ -8,6 +8,7 @@
  * ⚠️ Өнгө: ringColor нь CSS var токен байх ёстой (--badge-*); inline hex БИШ.
  */
 import { getUserColor } from "@/lib/utils/unit-colors";
+import { resolveBadgeIcon } from "@/lib/badges/icons";
 
 export type UserAvatarSize = "xs" | "sm" | "md" | "lg" | "xl";
 
@@ -64,14 +65,18 @@ export function UserAvatar({
           {initialsOf(name)}
         </span>
       )}
-      {ringColor && tierIcon && (
-        <span
-          className={`${s.icon} absolute -bottom-0.5 -right-0.5 flex items-center justify-center rounded-full bg-card px-0.5 leading-none border border-border`}
-          aria-hidden
-        >
-          {tierIcon}
-        </span>
-      )}
+      {ringColor && tierIcon && (() => {
+        const LucideIco = resolveBadgeIcon(tierIcon);
+        return (
+          <span
+            className={`${s.icon} absolute -bottom-0.5 -right-0.5 flex items-center justify-center rounded-full bg-card px-0.5 leading-none border border-border`}
+            style={{ color: ringColor }}
+            aria-hidden
+          >
+            {LucideIco ? <LucideIco size={SIZES[size].ring === 3 ? 12 : 10} /> : tierIcon}
+          </span>
+        );
+      })()}
     </span>
   );
 }

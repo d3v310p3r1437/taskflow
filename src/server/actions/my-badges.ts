@@ -23,6 +23,7 @@ export type MyBadgeItem = {
   tierLevel:    number;   // авсан tier
   tierName:     string;
   tierColor:    string;   // CSS var токен
+  tierIcon:     string | null; // tier чимэглэл icon (lucide нэр эсвэл эможи)
   currentValue: number;
   awardedAt:    string;   // ISO
   isHidden:     boolean;
@@ -81,6 +82,7 @@ async function buildBadgeItems(
       tierLevel:         badgeTiers.tierLevel,
       name:              badgeTiers.name,
       color:             badgeTiers.color,
+      icon:              badgeTiers.icon,
       thresholdValue:    badgeTiers.thresholdValue,
     })
     .from(badgeTiers)
@@ -112,6 +114,7 @@ async function buildBadgeItems(
       tierLevel:     r.tierLevel,
       tierName:      earned?.name ?? "",
       tierColor:     earned?.color ?? "var(--badge-bronze)",
+      tierIcon:      earned?.icon ?? null,
       currentValue:  value,
       awardedAt:     r.awardedAt.toISOString(),
       isHidden:      r.isHidden,

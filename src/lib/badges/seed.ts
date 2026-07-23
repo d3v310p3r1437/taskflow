@@ -6,7 +6,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { badgeDefinitions, badgeTiers } from "@/db/schema";
-import { BADGE_SEED, TIER_COLOR } from "./seed-data";
+import { BADGE_SEED, TIER_COLOR, TIER_DECO_ICON } from "./seed-data";
 
 type DB = PostgresJsDatabase<typeof schema>;
 
@@ -43,6 +43,7 @@ export async function seedBadgesForOrg(db: DB, orgId: string): Promise<void> {
       tierLevel:         t.level,
       name:              t.name,
       color:             t.color ?? TIER_COLOR[t.level] ?? "var(--badge-bronze)",
+      icon:              t.icon ?? TIER_DECO_ICON[t.level] ?? null,
       thresholdValue:    String(t.threshold),
     }));
   });

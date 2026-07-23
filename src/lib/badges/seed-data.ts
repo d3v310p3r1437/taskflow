@@ -12,7 +12,15 @@ export const TIER_COLOR: Record<number, string> = {
   4: "var(--badge-diamond)",
 };
 
-export type SeedTier = { level: number; name: string; threshold: number; color?: string };
+export type SeedTier = { level: number; name: string; threshold: number; color?: string; icon?: string };
+
+// Tier чимэглэлийн анхдагч (tier_level → lucide нэр). t1 чимэглэлгүй.
+export const TIER_DECO_ICON: Record<number, string | undefined> = {
+  1: undefined,
+  2: "Star",
+  3: "Award",
+  4: "Crown",
+};
 export type SeedBadge = {
   key:          string;
   name:         string;
@@ -25,7 +33,7 @@ export type SeedBadge = {
 
 export const BADGE_SEED: readonly SeedBadge[] = [
   {
-    key: "tenure", name: "Тууштай зүтгэл", icon: "🌳",
+    key: "tenure", name: "Тууштай зүтгэл", icon: "TreePine",
     description: "Байгууллагад тууштай ажилласан хугацаа",
     metricSource: "auto", autoMetric: "tenure_years",
     tiers: [
@@ -36,7 +44,7 @@ export const BADGE_SEED: readonly SeedBadge[] = [
     ],
   },
   {
-    key: "position_tenure", name: "Албан тушаалын туршлага", icon: "🎖️",
+    key: "position_tenure", name: "Албан тушаалын туршлага", icon: "Landmark",
     description: "Одоогийн албан тушаалд ажилласан хугацаа",
     metricSource: "auto", autoMetric: "position_years",
     tiers: [
@@ -47,7 +55,7 @@ export const BADGE_SEED: readonly SeedBadge[] = [
     ],
   },
   {
-    key: "quiz_master", name: "Мэдлэгийн эрэл", icon: "📚",
+    key: "quiz_master", name: "Мэдлэгийн эрэл", icon: "GraduationCap",
     description: "Тэнцсэн тестийн тоо",
     metricSource: "auto", autoMetric: "quiz_passed_count",
     tiers: [
@@ -58,7 +66,7 @@ export const BADGE_SEED: readonly SeedBadge[] = [
     ],
   },
   {
-    key: "briefing", name: "Аюулгүйн сахилга", icon: "🛡️",
+    key: "briefing", name: "Аюулгүйн сахилга", icon: "ShieldCheck",
     description: "Аюулгүй ажиллагааны заавартай танилцсан тоо",
     metricSource: "auto", autoMetric: "briefing_ack_count",
     tiers: [
@@ -69,7 +77,7 @@ export const BADGE_SEED: readonly SeedBadge[] = [
     ],
   },
   {
-    key: "kudos_received", name: "Хамт олны хайр", icon: "⭐",
+    key: "kudos_received", name: "Хамт олны хайр", icon: "Heart",
     description: "Хамт олноос хүлээн авсан магтаал",
     metricSource: "auto", autoMetric: "kudos_received",
     tiers: [
@@ -80,7 +88,7 @@ export const BADGE_SEED: readonly SeedBadge[] = [
     ],
   },
   {
-    key: "kudos_given", name: "Талархагч зүрх", icon: "💚",
+    key: "kudos_given", name: "Талархагч зүрх", icon: "HandHeart",
     description: "Бусдад илгээсэн магтаал",
     metricSource: "auto", autoMetric: "kudos_given",
     tiers: [
@@ -91,7 +99,7 @@ export const BADGE_SEED: readonly SeedBadge[] = [
     ],
   },
   {
-    key: "service", name: "Тусархаг гар", icon: "🤝",
+    key: "service", name: "Тусархаг гар", icon: "HelpingHand",
     description: "Гүйцэтгэж дуусгасан үйлчилгээний хүсэлт",
     metricSource: "auto", autoMetric: "service_completed",
     tiers: [
@@ -102,7 +110,7 @@ export const BADGE_SEED: readonly SeedBadge[] = [
     ],
   },
   {
-    key: "engagement", name: "Идэвхтэй санал", icon: "📣",
+    key: "engagement", name: "Идэвхтэй санал", icon: "Megaphone",
     description: "Оролцсон судалгаа болон 360° үнэлгээ",
     metricSource: "auto", autoMetric: "survey_review_count",
     tiers: [
@@ -114,13 +122,13 @@ export const BADGE_SEED: readonly SeedBadge[] = [
   },
   // ── Тусгай ────────────────────────────────────────────────────
   {
-    key: "year_best", name: "Оны шилдэг ажилтан", icon: "🏆",
+    key: "year_best", name: "Оны шилдэг ажилтан", icon: "Trophy",
     description: "Онцгой хувь нэмэр — гараар олгоно",
     metricSource: "manual", autoMetric: null,
     tiers: [{ level: 1, name: "Шилдэг", threshold: 0, color: "var(--badge-gold)" }],
   },
   {
-    key: "new_member", name: "Шинэ гишүүн", icon: "🌟",
+    key: "new_member", name: "Шинэ гишүүн", icon: "Sparkles",
     description: "Байгууллагад орсноос 30 хоног өнгөрсөн",
     metricSource: "auto", autoMetric: "new_member",
     tiers: [{ level: 1, name: "Гишүүн", threshold: 1, color: "var(--badge-silver)" }],

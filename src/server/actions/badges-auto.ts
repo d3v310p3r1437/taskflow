@@ -68,14 +68,16 @@ async function announceBadgeTiers(orgId: string): Promise<void> {
   // 2. Эзэмшсэн мөрүүдийн харагдах мэдээлэл (нэр/цол/tier/visibility)
   const info = await db
     .select({
-      userId:        badgeHistory.userId,
-      lastName:      users.lastName,
-      firstName:     users.firstName,
-      userActive:    users.isActive,
-      badgeName:     badgeDefinitions.name,
-      badgeActive:   badgeDefinitions.isActive,
-      tierName:      badgeTiers.name,
-      badgesVisible: userBadgeSettings.badgesVisible,
+      userId:            badgeHistory.userId,
+      badgeDefinitionId: badgeHistory.badgeDefinitionId,
+      tierLevel:         badgeHistory.tierLevel,
+      lastName:          users.lastName,
+      firstName:         users.firstName,
+      userActive:        users.isActive,
+      badgeName:         badgeDefinitions.name,
+      badgeActive:       badgeDefinitions.isActive,
+      tierName:          badgeTiers.name,
+      badgesVisible:     userBadgeSettings.badgesVisible,
     })
     .from(badgeHistory)
     .innerJoin(users, eq(users.id, badgeHistory.userId))
@@ -102,10 +104,12 @@ async function announceBadgeTiers(orgId: string): Promise<void> {
         organizationId: orgId,
         authorId:       null,
         content:        `🏅 ${name} "${p.badgeName}" цолны "${p.tierName}" түвшинд хүрлээ! Баяр хүргэе 🎉`,
-        type:           "auto",
-        autoType:       "badge_tier",
-        subjectUserId:  p.userId,
-        eventDate:      null, // NULL → PG unique index-т мөргөлдөхгүй; дедуп нь announced_at эзэмшил
+        type:              "auto",
+        autoType:          "badge_tier",
+        subjectUserId:     p.userId,
+        eventDate:         null, // NULL → PG unique index-т мөргөлдөхгүй; дедуп нь announced_at эзэмшил
+        badgeDefinitionId: p.badgeDefinitionId,
+        badgeTierLevel:    p.tierLevel,
       })
       .onConflictDoNothing();
     posted = true;

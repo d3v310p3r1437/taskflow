@@ -6,6 +6,7 @@ import { Star, Pin, PinOff, Eye, EyeOff, Gem } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { EmptyState } from "@/components/shared";
+import { BadgeMedal } from "@/components/badges/BadgeMedal";
 import {
   setFeaturedBadge, toggleBadgesVisible, setBadgeHidden,
   type MyBadgeItem, type MyBadgesData,
@@ -56,12 +57,14 @@ function BadgeCard({
       style={{ borderColor: badge.isHidden ? "var(--border)" : badge.tierColor }}
     >
       <div className="flex items-start gap-3">
-        <div
-          className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-xl"
-          style={{ backgroundColor: "var(--muted)", outline: `2px solid ${badge.tierColor}`, outlineOffset: "1px" }}
-        >
-          {badge.icon ?? "🏅"}
-        </div>
+        <BadgeMedal
+          coreIcon={badge.icon}
+          tierIcon={badge.tierIcon}
+          tierLevel={badge.tierLevel}
+          color={badge.tierColor}
+          size="md"
+          showLevel
+        />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-foreground">{badge.name}</p>
           <p className="text-xs font-medium" style={{ color: badge.tierColor }}>{badge.tierName}</p>

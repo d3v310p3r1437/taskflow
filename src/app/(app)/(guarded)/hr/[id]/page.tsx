@@ -24,6 +24,7 @@ import { StatusBadge } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { getUserColor } from "@/lib/utils/unit-colors";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
+import { BadgeGlyph } from "@/components/badges/BadgeMedal";
 import { EmployeeDetailTabs } from "./_components/EmployeeDetailTabs";
 import { PhotoUploadButton } from "./_components/PhotoUploadButton";
 
@@ -128,8 +129,11 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
               </div>
             )}
             {heroTier?.icon && (
-              <span className="absolute -bottom-1 -right-1 flex items-center justify-center rounded-full border border-border bg-card px-1 text-sm leading-none">
-                {heroTier.icon}
+              <span
+                className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card leading-none"
+                style={{ color: heroTier.color }}
+              >
+                <BadgeGlyph name={heroTier.icon} sizePx={12} />
               </span>
             )}
           </div>

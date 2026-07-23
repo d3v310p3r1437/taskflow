@@ -20,6 +20,9 @@ import {
 } from "@/server/actions/badges";
 import type { BadgeDefItem, BadgeTierItem, BadgeUserOption } from "@/server/actions/badges";
 import { cn } from "@/lib/utils";
+import { BadgeMedal } from "@/components/badges/BadgeMedal";
+import { BADGE_CORE_ICON_NAMES, BADGE_TIER_ICON_NAMES } from "@/lib/badges/icons";
+import { IconPicker } from "./IconPicker";
 
 // Preset tier өнгө (сервер BADGE_TIER_COLORS-оор дахин шалгана)
 const TIER_COLORS = [
@@ -89,14 +92,14 @@ export function BadgesClient({ initialBadges, users }: Props) {
     });
   }
 
-  function saveTier(tier: BadgeTierItem, defId: string, patch: { name: string; color: string; thresholdValue: number }) {
+  function saveTier(tier: BadgeTierItem, defId: string, patch: { name: string; color: string; icon?: string; thresholdValue: number }) {
     startTransition(async () => {
       const r = await updateBadgeTier(tier.id, patch);
       if (!r.ok) { toast.error(r.error); return; }
       setBadges((prev) =>
         prev.map((b) =>
           b.id === defId
-            ? { ...b, tiers: b.tiers.map((t) => (t.id === tier.id ? { ...t, ...patch } : t)) }
+            ? { ...b, tiers: b.tiers.map((t) => (t.id === tier.id ? { ...t, ...patch, icon: patch.icon ?? null } : t)) }
             : b,
         ),
       );
@@ -165,9 +168,18 @@ export function BadgesClient({ initialBadges, users }: Props) {
             <div key={b.id} className={cn("rounded-xl border border-border bg-card p-4", !b.isActive && "opacity-60")}>
               {/* Header row */}
               <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-lg">
-                  {b.icon || "🏅"}
-                </span>
+                {(() => {
+                  const top = b.tiers[b.tiers.length - 1];
+                  return (
+                    <BadgeMedal
+                      coreIcon={b.icon}
+                      tierIcon={top?.icon}
+                      tierLevel={top?.tierLevel ?? 1}
+                      color={top?.color ?? "var(--badge-bronze)"}
+                      size="md"
+                    />
+                  );
+                })()}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-sm font-semibold">{b.name}</p>
@@ -212,6 +224,7 @@ export function BadgesClient({ initialBadges, users }: Props) {
                     <TierEditForm
                       key={t.id}
                       tier={t}
+                      coreIcon={b.icon}
                       isPending={isPending}
                       onCancel={() => setEditTierId(null)}
                       onSave={(patch) => saveTier(t, b.id, patch)}
@@ -254,6 +267,7 @@ function DefEditForm({
   const [name, setName] = useState(badge.name);
   const [description, setDescription] = useState(badge.description ?? "");
   const [icon, setIcon] = useState(badge.icon ?? "");
+  const top = badge.tiers[badge.tiers.length - 1];
 
   return (
     <div className="mt-3 grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2">
@@ -261,9 +275,21 @@ function DefEditForm({
         <Label className="text-xs">Нэр *</Label>
         <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
       </div>
-      <div className="space-y-1">
-        <Label className="text-xs">Эможи</Label>
-        <Input value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={8} placeholder="🏅" />
+      <div className="flex items-center gap-3">
+        <div className="flex flex-col items-center gap-1">
+          <Label className="text-xs">Урьдчилан харах</Label>
+          <BadgeMedal
+            coreIcon={icon}
+            tierIcon={top?.icon}
+            tierLevel={top?.tierLevel ?? 1}
+            color={top?.color ?? "var(--badge-gold)"}
+            size="lg"
+          />
+        </div>
+        <div className="flex-1 space-y-1">
+          <Label className="text-xs">Цөм icon</Label>
+          <IconPicker value={icon} onChange={setIcon} names={BADGE_CORE_ICON_NAMES} allowEmoji />
+        </div>
       </div>
       <div className="space-y-1 sm:col-span-2">
         <Label className="text-xs">Тайлбар</Label>
@@ -287,41 +313,53 @@ function DefEditForm({
 
 // ── Tier edit form ─────────────────────────────────────────────
 function TierEditForm({
-  tier, isPending, onCancel, onSave,
+  tier, coreIcon, isPending, onCancel, onSave,
 }: {
   tier: BadgeTierItem;
+  coreIcon: string | null;
   isPending: boolean;
   onCancel: () => void;
-  onSave: (patch: { name: string; color: string; thresholdValue: number }) => void;
+  onSave: (patch: { name: string; color: string; icon?: string; thresholdValue: number }) => void;
 }) {
   const [name, setName] = useState(tier.name);
   const [color, setColor] = useState(tier.color);
+  const [icon, setIcon] = useState(tier.icon ?? "");
   const [threshold, setThreshold] = useState(String(tier.thresholdValue));
 
   return (
     <div className="w-full space-y-2 rounded-lg border border-border bg-muted/30 p-3">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <div className="space-y-1">
-          <Label className="text-xs">Түвшний нэр</Label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
+      <div className="flex items-start gap-3">
+        <div className="flex flex-col items-center gap-1">
+          <Label className="text-xs">Харах</Label>
+          <BadgeMedal coreIcon={coreIcon} tierIcon={icon} tierLevel={tier.tierLevel} color={color} size="lg" showLevel />
         </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Босго</Label>
-          <Input type="number" min={0} value={threshold} onChange={(e) => setThreshold(e.target.value)} />
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Өнгө</Label>
-          <div className="flex gap-1">
-            {TIER_COLORS.map((c) => (
-              <button
-                key={c.value}
-                type="button"
-                onClick={() => setColor(c.value)}
-                title={c.label}
-                className={cn("h-8 w-8 rounded-full border-2", color === c.value ? "border-foreground" : "border-transparent")}
-                style={{ backgroundColor: c.value }}
-              />
-            ))}
+        <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label className="text-xs">Түвшний нэр</Label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Босго</Label>
+            <Input type="number" min={0} value={threshold} onChange={(e) => setThreshold(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Өнгө</Label>
+            <div className="flex gap-1">
+              {TIER_COLORS.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  onClick={() => setColor(c.value)}
+                  title={c.label}
+                  className={cn("h-8 w-8 rounded-full border-2", color === c.value ? "border-foreground" : "border-transparent")}
+                  style={{ backgroundColor: c.value }}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Tier чимэглэл</Label>
+            <IconPicker value={icon} onChange={setIcon} names={BADGE_TIER_ICON_NAMES} allowEmpty />
           </div>
         </div>
       </div>
@@ -332,7 +370,7 @@ function TierEditForm({
         <Button
           size="sm"
           disabled={isPending || !name.trim()}
-          onClick={() => onSave({ name: name.trim(), color, thresholdValue: Number(threshold) || 0 })}
+          onClick={() => onSave({ name: name.trim(), color, icon: icon.trim() || undefined, thresholdValue: Number(threshold) || 0 })}
         >
           <Check className="mr-1 h-3.5 w-3.5" /> Хадгалах
         </Button>
@@ -376,7 +414,7 @@ function AwardPanel({
               <Label className="text-xs">Цол</Label>
               <select className={inputCls} value={badgeId} onChange={(e) => { setBadgeId(e.target.value); setTierLevel(1); }}>
                 <option value="">— сонгох —</option>
-                {badges.map((b) => <option key={b.id} value={b.id}>{b.icon} {b.name}</option>)}
+                {badges.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
             </div>
             <div className="space-y-1">
@@ -403,7 +441,7 @@ function AwardPanel({
 }
 
 // ── Create panel (manual only) ─────────────────────────────────
-type NewTier = { name: string; color: string; threshold: string };
+type NewTier = { name: string; color: string; icon: string; threshold: string };
 
 function CreatePanel({
   isPending, onClose, onCreate,
@@ -411,18 +449,19 @@ function CreatePanel({
   isPending: boolean;
   onClose: () => void;
   onCreate: (
-    data: { name: string; description?: string; icon?: string; tiers: { name: string; color: string; threshold: number }[] },
+    data: { name: string; description?: string; icon?: string; tiers: { name: string; color: string; icon?: string; threshold: number }[] },
     done: () => void,
   ) => void;
 }) {
+  const initialTier = (): NewTier => ({ name: "Шилдэг", color: TIER_COLORS[2].value, icon: "Crown", threshold: "0" });
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [icon, setIcon] = useState("🏅");
-  const [tiers, setTiers] = useState<NewTier[]>([{ name: "Шилдэг", color: TIER_COLORS[2].value, threshold: "0" }]);
+  const [icon, setIcon] = useState("Trophy");
+  const [tiers, setTiers] = useState<NewTier[]>([initialTier()]);
 
   function addTier() {
     if (tiers.length >= 4) return;
-    setTiers((prev) => [...prev, { name: "", color: TIER_COLORS[prev.length % 4].value, threshold: "0" }]);
+    setTiers((prev) => [...prev, { name: "", color: TIER_COLORS[prev.length % 4].value, icon: "", threshold: "0" }]);
   }
   function removeTier(i: number) {
     setTiers((prev) => prev.filter((_, idx) => idx !== i));
@@ -439,9 +478,9 @@ function CreatePanel({
         name: name.trim(),
         description: description.trim() || undefined,
         icon: icon.trim() || undefined,
-        tiers: tiers.map((t) => ({ name: t.name.trim(), color: t.color, threshold: Number(t.threshold) || 0 })),
+        tiers: tiers.map((t) => ({ name: t.name.trim(), color: t.color, icon: t.icon.trim() || undefined, threshold: Number(t.threshold) || 0 })),
       },
-      () => { setName(""); setDescription(""); setIcon("🏅"); setTiers([{ name: "Шилдэг", color: TIER_COLORS[2].value, threshold: "0" }]); onClose(); },
+      () => { setName(""); setDescription(""); setIcon("Trophy"); setTiers([initialTier()]); onClose(); },
     );
   }
 
@@ -454,9 +493,21 @@ function CreatePanel({
           <Label className="text-xs">Нэр *</Label>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="Оны шилдэг ажилтан" />
         </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Эможи</Label>
-          <Input value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={8} />
+        <div className="flex items-center gap-3">
+          <div className="flex flex-col items-center gap-1">
+            <Label className="text-xs">Харах</Label>
+            <BadgeMedal
+              coreIcon={icon}
+              tierIcon={tiers[tiers.length - 1]?.icon}
+              tierLevel={tiers.length}
+              color={tiers[tiers.length - 1]?.color ?? "var(--badge-gold)"}
+              size="lg"
+            />
+          </div>
+          <div className="flex-1 space-y-1">
+            <Label className="text-xs">Цөм icon</Label>
+            <IconPicker value={icon} onChange={setIcon} names={BADGE_CORE_ICON_NAMES} allowEmoji />
+          </div>
         </div>
         <div className="space-y-1 sm:col-span-2">
           <Label className="text-xs">Тайлбар</Label>
@@ -472,19 +523,25 @@ function CreatePanel({
           </Button>
         </div>
         {tiers.map((t, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <Input value={t.name} onChange={(e) => patchTier(i, { name: e.target.value })} placeholder="Түвшний нэр" className="flex-1" maxLength={100} />
-            <div className="flex gap-1">
-              {TIER_COLORS.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  onClick={() => patchTier(i, { color: c.value })}
-                  title={c.label}
-                  className={cn("h-7 w-7 rounded-full border-2", t.color === c.value ? "border-foreground" : "border-transparent")}
-                  style={{ backgroundColor: c.value }}
-                />
-              ))}
+          <div key={i} className="flex items-center gap-2 rounded-lg border border-border p-2">
+            <BadgeMedal coreIcon={icon} tierIcon={t.icon} tierLevel={i + 1} color={t.color} size="sm" />
+            <div className="flex flex-1 flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <Input value={t.name} onChange={(e) => patchTier(i, { name: e.target.value })} placeholder="Түвшний нэр" className="flex-1" maxLength={100} />
+                <div className="flex gap-1">
+                  {TIER_COLORS.map((c) => (
+                    <button
+                      key={c.value}
+                      type="button"
+                      onClick={() => patchTier(i, { color: c.value })}
+                      title={c.label}
+                      className={cn("h-7 w-7 rounded-full border-2", t.color === c.value ? "border-foreground" : "border-transparent")}
+                      style={{ backgroundColor: c.value }}
+                    />
+                  ))}
+                </div>
+              </div>
+              <IconPicker value={t.icon} onChange={(v) => patchTier(i, { icon: v })} names={BADGE_TIER_ICON_NAMES} allowEmpty />
             </div>
             {tiers.length > 1 && (
               <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground" onClick={() => removeTier(i)}>

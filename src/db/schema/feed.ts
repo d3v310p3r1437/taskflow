@@ -33,9 +33,12 @@ export const feedPosts = pgTable(
     type:           varchar("type", { length: 20 }).notNull().default("post"), // "post"|"kudos"|"poll"|"auto"
     valueId:        uuid("value_id").references(() => orgValues.id, { onDelete: "set null" }),
     // Auto-celebration fields
-    autoType:       varchar("auto_type", { length: 20 }),          // "birthday"|"anniversary"|"new_employee"|"promotion"
+    autoType:       varchar("auto_type", { length: 20 }),          // "birthday"|"anniversary"|"new_employee"|"promotion"|"badge_tier"
     subjectUserId:  uuid("subject_user_id").references(() => users.id, { onDelete: "cascade" }),
     eventDate:      date("event_date"),                            // dedup key (NULL = not an auto post)
+    // badge_tier авто постын медаль өгөгдөл (BadgeMedal рендерлэхэд). Бусад постод NULL.
+    badgeDefinitionId: uuid("badge_definition_id"),
+    badgeTierLevel:    integer("badge_tier_level"),
     // Soft delete
     deletedAt:      timestamp("deleted_at", { withTimezone: true }),
     deletedBy:      uuid("deleted_by").references(() => users.id),

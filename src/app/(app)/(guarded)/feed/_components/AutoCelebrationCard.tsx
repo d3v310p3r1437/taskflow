@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { deletePost } from "@/server/actions/feed";
 import type { FeedPostRow } from "@/server/actions/feed";
 import { formatDateTime } from "@/lib/utils/format";
+import { BadgeMedal } from "@/components/badges/BadgeMedal";
 import { FeedReactionBar } from "./FeedReactionBar";
 import { CommentSection } from "./CommentSection";
 
@@ -41,6 +42,7 @@ export function AutoCelebrationCard({
   const autoKey = auto?.autoType ?? "birthday";
   const cfg     = AUTO_CONFIG[autoKey] ?? AUTO_CONFIG.birthday;
   const subject = auto?.subjectUser;
+  const medal   = auto?.autoType === "badge_tier" ? auto.badge : undefined;
 
   async function handleDelete() {
     const result = await deletePost(post.id);
@@ -76,8 +78,27 @@ export function AutoCelebrationCard({
         )}
       </div>
 
-      {/* Subject user */}
-      {subject && (
+      {/* badge_tier — медаль тод харуулах */}
+      {medal && subject && (
+        <div className="px-4 py-3 flex items-center gap-4">
+          <BadgeMedal
+            coreIcon={medal.coreIcon}
+            tierIcon={medal.tierIcon}
+            tierLevel={medal.tierLevel}
+            color={medal.tierColor}
+            size="xl"
+            showLevel
+          />
+          <div className="min-w-0">
+            <p className="font-semibold text-base leading-tight truncate">{subject.displayName}</p>
+            <p className="text-sm font-medium" style={{ color: medal.tierColor }}>{medal.tierName}</p>
+            <p className="text-xs text-muted-foreground">{formatDateTime(post.createdAt)}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Subject user (медаль байхгүй авто постууд) */}
+      {subject && !medal && (
         <div className="px-4 py-3 flex items-center gap-3">
           {subject.avatarUrl ? (
             <img

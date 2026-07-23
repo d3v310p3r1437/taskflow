@@ -9,7 +9,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { eq } from "drizzle-orm";
 import * as schema from "../src/db/schema";
-import { BADGE_SEED, TIER_COLOR } from "../src/lib/badges/seed-data";
+import { BADGE_SEED, TIER_COLOR, TIER_DECO_ICON } from "../src/lib/badges/seed-data";
 
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema });
@@ -49,6 +49,7 @@ export async function seedBadgesRaw(database: DrizzleDb, orgId: string): Promise
       tierLevel:         t.level,
       name:              t.name,
       color:             t.color ?? TIER_COLOR[t.level] ?? "var(--badge-bronze)",
+      icon:              t.icon ?? TIER_DECO_ICON[t.level] ?? null,
       thresholdValue:    String(t.threshold),
     }));
   });

@@ -8,6 +8,7 @@ import {
   feedPosts, feedPostMedia, feedReactions, feedComments,
   kudosRecipients, orgValues, users,
   feedPolls, feedPollOptions, feedPollVotes,
+  badgeDefinitions, badgeTiers,
 } from "@/db/schema";
 import {
   requireSession,
@@ -63,6 +64,14 @@ export type AutoPostInfo = {
     id:          string;
     displayName: string;
     avatarUrl:   string | null;
+  };
+  // badge_tier постын медаль өгөгдөл (BadgeMedal рендерлэхэд)
+  badge?: {
+    coreIcon:  string | null;
+    tierIcon:  string | null;
+    tierName:  string;
+    tierColor: string;
+    tierLevel: number;
   };
 };
 
@@ -485,6 +494,8 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
         valueId:              feedPosts.valueId,
         autoType:             feedPosts.autoType,
         subjectUserId:        feedPosts.subjectUserId,
+        badgeDefinitionId:    feedPosts.badgeDefinitionId,
+        badgeTierLevel:       feedPosts.badgeTierLevel,
         createdAt:            feedPosts.createdAt,
         authorId:             feedPosts.authorId,
         authorLastName:       users.lastName,
@@ -609,6 +620,33 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
     const authorIds = pagePosts.map((p) => p.authorId).filter(Boolean) as string[];
     const featuredMap = await resolveFeaturedTiers(orgId, authorIds);
 
+    // badge_tier постуудын медаль өгөгдөл (batch)
+    const badgeDefIds = [...new Set(
+      pagePosts
+        .filter((p) => p.autoType === "badge_tier" && p.badgeDefinitionId)
+        .map((p) => p.badgeDefinitionId as string),
+    )];
+    const medalMap = new Map<string, { coreIcon: string | null; tierIcon: string | null; tierName: string; tierColor: string; tierLevel: number }>();
+    if (badgeDefIds.length > 0) {
+      const medalRows = await db
+        .select({
+          defId:     badgeDefinitions.id,
+          coreIcon:  badgeDefinitions.icon,
+          tierLevel: badgeTiers.tierLevel,
+          tierName:  badgeTiers.name,
+          tierColor: badgeTiers.color,
+          tierIcon:  badgeTiers.icon,
+        })
+        .from(badgeTiers)
+        .innerJoin(badgeDefinitions, eq(badgeDefinitions.id, badgeTiers.badgeDefinitionId))
+        .where(and(eq(badgeTiers.organizationId, orgId), inArray(badgeTiers.badgeDefinitionId, badgeDefIds)));
+      for (const r of medalRows) {
+        medalMap.set(`${r.defId}|${r.tierLevel}`, {
+          coreIcon: r.coreIcon, tierIcon: r.tierIcon, tierName: r.tierName, tierColor: r.tierColor, tierLevel: r.tierLevel,
+        });
+      }
+    }
+
     const posts: FeedPostRow[] = pagePosts.map((p) => {
       const isAutoPost = p.type === "auto";
 
@@ -657,6 +695,9 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
             avatarUrl:   p.subjectAvatarUrl ?? null,
           },
         };
+        if (p.autoType === "badge_tier" && p.badgeDefinitionId && p.badgeTierLevel != null) {
+          row.auto.badge = medalMap.get(`${p.badgeDefinitionId}|${p.badgeTierLevel}`);
+        }
       }
 
       if (p.type === "poll") {

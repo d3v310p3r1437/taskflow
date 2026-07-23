@@ -22,6 +22,7 @@ export type BadgeTierItem = {
   tierLevel:      number;
   name:           string;
   color:          string;
+  icon:           string | null;
   thresholdValue: number;
 };
 
@@ -55,12 +56,14 @@ const defUpdateSchema = z.object({
 const tierUpdateSchema = z.object({
   name:           z.string().min(1, "Нэр оруулна уу.").max(100, "Нэр хамгийн ихдээ 100 тэмдэгт."),
   color:          colorSchema,
+  icon:           z.string().max(50).optional(),
   thresholdValue: z.coerce.number({ message: "Босго тоо байх ёстой." }).min(0, "Босго 0-ээс багагүй."),
 });
 
 const tierCreateSchema = z.object({
   name:      z.string().min(1, "Tier нэр оруулна уу.").max(100),
   color:     colorSchema,
+  icon:      z.string().max(50).optional(),
   threshold: z.coerce.number({ message: "Босго тоо байх ёстой." }).min(0),
 });
 
@@ -103,7 +106,7 @@ export async function getBadgeDefinitions(): Promise<ActionResult<BadgeDefItem[]
     for (const t of tiers) {
       const arr = tiersByDef.get(t.badgeDefinitionId) ?? [];
       arr.push({
-        id: t.id, tierLevel: t.tierLevel, name: t.name, color: t.color,
+        id: t.id, tierLevel: t.tierLevel, name: t.name, color: t.color, icon: t.icon,
         thresholdValue: Number(t.thresholdValue),
       });
       tiersByDef.set(t.badgeDefinitionId, arr);
@@ -168,7 +171,7 @@ export async function updateBadgeDefinition(
 
 export async function updateBadgeTier(
   id: string,
-  data: { name: string; color: string; thresholdValue: number | string },
+  data: { name: string; color: string; icon?: string; thresholdValue: number | string },
 ): Promise<ActionResult> {
   try {
     const session = await requirePermission("badge:manage");
@@ -184,6 +187,7 @@ export async function updateBadgeTier(
       .set({
         name:           parsed.data.name,
         color:          parsed.data.color,
+        icon:           parsed.data.icon ?? null,
         thresholdValue: String(parsed.data.thresholdValue),
         updatedAt:      new Date(),
       })
@@ -236,7 +240,7 @@ export async function reorderBadges(orderedIds: string[]): Promise<ActionResult>
 // ── Create (ЗӨВХӨН manual — auto метрик кодод тогтмол) ──────────
 
 export async function createBadgeDefinition(
-  data: { name: string; description?: string; icon?: string; tiers: { name: string; color: string; threshold: number | string }[] },
+  data: { name: string; description?: string; icon?: string; tiers: { name: string; color: string; icon?: string; threshold: number | string }[] },
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const session = await requirePermission("badge:manage");
@@ -268,7 +272,7 @@ export async function createBadgeDefinition(
       await tx.insert(badgeTiers).values(
         parsed.data.tiers.map((t, idx) => ({
           badgeDefinitionId: def.id, organizationId: orgId,
-          tierLevel: idx + 1, name: t.name, color: t.color, thresholdValue: String(t.threshold),
+          tierLevel: idx + 1, name: t.name, color: t.color, icon: t.icon ?? null, thresholdValue: String(t.threshold),
         })),
       );
       return def.id;

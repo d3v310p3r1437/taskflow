@@ -3,6 +3,7 @@ import { User } from "lucide-react";
 import { getMyFullEmployeeData } from "@/server/actions/my-profile";
 import { getMyPendingChangeRequests } from "@/server/actions/employee-change-requests";
 import { getMyBadges, type MyBadgesData } from "@/server/actions/my-badges";
+import { BadgeGlyph } from "@/components/badges/BadgeMedal";
 import { getUserColor } from "@/lib/utils/unit-colors";
 import { StatusBadge } from "@/components/shared";
 import { EmployeeDetailTabs } from "@/app/(app)/(guarded)/hr/[id]/_components/EmployeeDetailTabs";
@@ -130,8 +131,11 @@ export default async function MyProfilePage() {
               </div>
             )}
             {heroTier?.icon && (
-              <span className="absolute -bottom-1 -right-1 flex items-center justify-center rounded-full border border-border bg-card px-1 text-sm leading-none">
-                {heroTier.icon}
+              <span
+                className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card leading-none"
+                style={{ color: heroTier.color }}
+              >
+                <BadgeGlyph name={heroTier.icon} sizePx={12} />
               </span>
             )}
           </div>
