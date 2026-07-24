@@ -78,8 +78,11 @@ export type OkrTreeData = {
 };
 
 export type MyOkrData = {
-  myObjectives: OkrObjectiveNode[];
-  alignment:    AlignmentOption[]; // холбож болох дээд зорилгууд (unit/org, active)
+  myObjectives:    OkrObjectiveNode[];
+  unitObjectives:  OkrObjectiveNode[]; // миний primary нэгжийн level=unit зорилго (харах + эрхтэй бол засах)
+  orgObjectives:   OkrObjectiveNode[]; // байгууллагын level=org зорилго (зөвхөн контекст, харах)
+  primaryUnitName: string | null;
+  alignment:       AlignmentOption[]; // холбож болох дээд зорилгууд (unit/org, active)
 };
 
 // ── Тайлан (3 түвшин) ──────────────────────────────────────────
@@ -355,14 +358,40 @@ export async function getMyOkr(cycleId: string): Promise<ActionResult<MyOkrData>
 
     const roots = await loadTree(orgId, cycleId, session.user.id, scope, cycle.periodStart, cycle.periodEnd);
 
-    // Модны бүх зангилааг flat болгож, миний user-objective-уудыг ялгах
+    // Миний PRIMARY нэгж (нэгжийн секцэд шаардлагатай) — нэг л жижиг query
+    const [primary] = await db
+      .select({ unitId: userOrgUnits.orgUnitId })
+      .from(userOrgUnits)
+      .where(and(eq(userOrgUnits.userId, session.user.id), eq(userOrgUnits.isPrimary, true)))
+      .limit(1);
+    const primaryUnitId = primary?.unitId ?? null;
+
+    // Модны бүх зангилааг flat болгож, түвшин тус бүрээр ялгах (N+1-гүй — нэг ачааллаас)
     const flat: OkrObjectiveNode[] = [];
     const walk = (n: OkrObjectiveNode) => { flat.push(n); n.children.forEach(walk); };
     roots.forEach(walk);
 
+    const byOrder = (a: OkrObjectiveNode, b: OkrObjectiveNode) =>
+      a.sortOrder - b.sortOrder || a.title.localeCompare(b.title, "mn");
+
     const myObjectives = flat
       .filter((n) => n.level === "user" && n.ownerUserId === session.user.id)
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title, "mn"));
+      .sort(byOrder);
+
+    // Нэгжийн секц — children хасна (хамт олны хувийн зорилго харуулахгүй); progress аль хэдийн бодогдсон
+    const unitObjectives = primaryUnitId
+      ? flat
+          .filter((n) => n.level === "unit" && n.ownerUnitId === primaryUnitId)
+          .sort(byOrder)
+          .map((n) => ({ ...n, children: [] }))
+      : [];
+    const primaryUnitName = unitObjectives[0]?.ownerUnitName ?? null;
+
+    // Байгууллагын секц — зөвхөн контекст: children хасна, засах боломжгүй (canManage=false)
+    const orgObjectives = flat
+      .filter((n) => n.level === "org")
+      .sort(byOrder)
+      .map((n) => ({ ...n, children: [], canManage: false }));
 
     const alignment: AlignmentOption[] = flat
       .filter((n) => n.level !== "user" && n.status === "active")
@@ -371,7 +400,7 @@ export async function getMyOkr(cycleId: string): Promise<ActionResult<MyOkrData>
         label: n.level === "org" ? "Байгууллага" : (n.ownerUnitName ?? "Нэгж"),
       }));
 
-    return { ok: true, data: { myObjectives, alignment } };
+    return { ok: true, data: { myObjectives, unitObjectives, orgObjectives, primaryUnitName, alignment } };
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
     return { ok: false, error: "Миний OKR авахад алдаа гарлаа." };
