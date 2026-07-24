@@ -64,7 +64,8 @@
       "Bash(timeout 240 npx eslint .)",
       "Bash([ -f \"$f\" ])",
       "Bash(node -e \"const p=require\\('./package.json'\\); console.log\\(Object.keys\\(p.dependencies||{}\\).filter\\(d=>/color|culori|chroma/.test\\(d\\)\\).join\\('\\\\n'\\)||'none'\\)\")",
-      "Bash(grep -E \"\\(src/server/actions/chat\\\\.ts|src/app/\\\\\\(app\\\\\\)/\\\\\\(guarded\\\\\\)/chat/_components/NewChatModal\\\\.tsx\\)\")"
+      "Bash(grep -E \"\\(src/server/actions/chat\\\\.ts|src/app/\\\\\\(app\\\\\\)/\\\\\\(guarded\\\\\\)/chat/_components/NewChatModal\\\\.tsx\\)\")",
+      "Bash(PGPASSWORD=REDACTED psql -h localhost -U taskflow -d taskflow -t -c ' *)"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",
