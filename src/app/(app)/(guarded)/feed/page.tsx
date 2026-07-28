@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
-import { getFeed } from "@/server/actions/feed";
+import { getMainFeed, getSidebarFeed } from "@/server/actions/feed";
 import { FeedPageClient } from "./_components/FeedPageClient";
 
 export default async function FeedPage() {
@@ -9,19 +9,29 @@ export default async function FeedPage() {
   const session = await auth.api.getSession({ headers: hdrs });
   if (!session?.user?.id) redirect("/login");
 
-  const result = await getFeed();
-  const initialPosts  = result.ok ? result.data.posts  : [];
-  const initialCursor = result.ok ? result.data.nextCursor : null;
+  const [mainResult, sidebarResult] = await Promise.all([
+    getMainFeed(),
+    getSidebarFeed(),
+  ]);
+
+  const initialPinned = mainResult.ok ? mainResult.data.pinned : [];
+  const initialPosts  = mainResult.ok ? mainResult.data.posts  : [];
+  const initialCursor = mainResult.ok ? mainResult.data.nextCursor : null;
+  const initialSidebar = sidebarResult.ok
+    ? sidebarResult.data
+    : { kudos: [], auto: [], polls: [] };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="mx-auto max-w-6xl space-y-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Мэдээллийн урсгал</h1>
         <p className="text-sm text-muted-foreground mt-0.5">Байгууллагын нийтийн мэдээ, мэдрэмж</p>
       </div>
       <FeedPageClient
+        initialPinned={initialPinned}
         initialPosts={initialPosts}
         initialCursor={initialCursor}
+        initialSidebar={initialSidebar}
         currentUserId={session.user.id}
       />
     </div>

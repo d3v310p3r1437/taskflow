@@ -96,6 +96,7 @@ export async function createPoll(params: {
         content:      parsed.data.question,
         type:         "poll",
         createdAt:    post.createdAt,
+        isPinned:     false,
         author: {
           id:          session.user.id,
           displayName: authorRow ? formatShortName(authorRow.lastName, authorRow.firstName) : "?",

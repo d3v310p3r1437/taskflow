@@ -39,6 +39,9 @@ export const feedPosts = pgTable(
     // badge_tier авто постын медаль өгөгдөл (BadgeMedal рендерлэхэд). Бусад постод NULL.
     badgeDefinitionId: uuid("badge_definition_id"),
     badgeTierLevel:    integer("badge_tier_level"),
+    // Pinning (only regular "post" type; max 3 per org enforced in server action)
+    isPinned:       boolean("is_pinned").notNull().default(false),
+    pinnedAt:       timestamp("pinned_at", { withTimezone: true }),
     // Soft delete
     deletedAt:      timestamp("deleted_at", { withTimezone: true }),
     deletedBy:      uuid("deleted_by").references(() => users.id),
@@ -47,6 +50,8 @@ export const feedPosts = pgTable(
   },
   (t) => [
     index("feed_posts_org_created_idx").on(t.organizationId, t.createdAt),
+    // Speeds up pinned-post lookup (не хязгаарладаг — "дээд тал 3" нь server action-д)
+    index("feed_posts_pinned_idx").on(t.organizationId, t.pinnedAt),
     // Prevents duplicate auto posts; NULLs in auto_type bypass this constraint for regular posts
     uniqueIndex("feed_auto_posts_dedup_idx").on(t.organizationId, t.autoType, t.subjectUserId, t.eventDate),
   ],

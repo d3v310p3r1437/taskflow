@@ -17,6 +17,7 @@ interface Props {
   onDeleted:             () => void;
   onReactionsUpdated:    (reactions: FeedPostRow["reactions"]) => void;
   onCommentCountChanged: (delta: number) => void;
+  compact?:              boolean; // хажуу багана: шинэ коммент нуух (хуучин нь read-only)
 }
 
 export function KudosCard({
@@ -25,6 +26,7 @@ export function KudosCard({
   onDeleted,
   onReactionsUpdated,
   onCommentCountChanged,
+  compact = false,
 }: Props) {
   const [showComments, setShowComments] = useState(false);
   const [deleteOpen,   setDeleteOpen]   = useState(false);
@@ -146,17 +148,19 @@ export function KudosCard({
         />
       </div>
 
-      {/* Comment toggle */}
-      <div className="px-4 pb-3">
-        <button
-          type="button"
-          onClick={() => setShowComments((v) => !v)}
-          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <MessageSquare className="h-3.5 w-3.5" />
-          {post.commentCount > 0 ? `${post.commentCount} сэтгэгдэл` : "Сэтгэгдэл бичих"}
-        </button>
-      </div>
+      {/* Comment toggle (compact: зөвхөн хуучин коммент байвал) */}
+      {(!compact || post.commentCount > 0) && (
+        <div className="px-4 pb-3">
+          <button
+            type="button"
+            onClick={() => setShowComments((v) => !v)}
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+            {post.commentCount > 0 ? `${post.commentCount} сэтгэгдэл` : "Сэтгэгдэл бичих"}
+          </button>
+        </div>
+      )}
 
       {/* Comments */}
       {showComments && (
@@ -165,6 +169,7 @@ export function KudosCard({
             postId={post.id}
             currentUserId={currentUserId}
             onCountChanged={onCommentCountChanged}
+            readOnly={compact}
           />
         </div>
       )}

@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Trash2, MessageSquare } from "lucide-react";
+import { Trash2, MessageSquare, Pin, PinOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { UserAvatar } from "@/components/shared";
-import { deletePost } from "@/server/actions/feed";
+import { useHasPermission } from "@/components/providers/permissions-provider";
+import { deletePost, pinFeedPost, unpinFeedPost } from "@/server/actions/feed";
 import type { FeedPostRow } from "@/server/actions/feed";
 import { formatDateTime } from "@/lib/utils/format";
 import { MediaGrid } from "./MediaGrid";
@@ -23,6 +24,7 @@ interface Props {
   onReactionsUpdated: (reactions: FeedPostRow["reactions"]) => void;
   onCommentCountChanged: (delta: number) => void;
   onPollVoted: (postId: string, myVoteOptionIds: string[]) => void;
+  onPinToggled: (postId: string, pin: boolean) => void;
 }
 
 export function FeedPost({
@@ -32,6 +34,7 @@ export function FeedPost({
   onReactionsUpdated,
   onCommentCountChanged,
   onPollVoted,
+  onPinToggled,
 }: Props) {
   if (post.type === "kudos") {
     return (
@@ -72,6 +75,8 @@ export function FeedPost({
 
   const [showComments, setShowComments] = useState(false);
   const [deleteOpen,   setDeleteOpen]   = useState(false);
+  const [pinning,      setPinning]      = useState(false);
+  const canModerate = useHasPermission("feed:moderate");
 
   async function handleDelete() {
     const result = await deletePost(post.id);
@@ -81,6 +86,19 @@ export function FeedPost({
     } else {
       toast.error(result.error);
       setDeleteOpen(false);
+    }
+  }
+
+  async function handleTogglePin() {
+    if (pinning) return;
+    setPinning(true);
+    const result = post.isPinned ? await unpinFeedPost(post.id) : await pinFeedPost(post.id);
+    setPinning(false);
+    if (result.ok) {
+      toast.success(post.isPinned ? "Бэхэлгээ цуцлагдлаа." : "Пост бэхлэгдлээ.");
+      onPinToggled(post.id, !post.isPinned);
+    } else {
+      toast.error(result.error);
     }
   }
 
@@ -103,17 +121,37 @@ export function FeedPost({
           </div>
         </div>
 
-        {post.canDelete && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 flex-shrink-0 text-muted-foreground hover:text-destructive"
-            onClick={() => setDeleteOpen(true)}
-            title="Устгах"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        )}
+        <div className="flex items-center gap-0.5 flex-shrink-0">
+          {post.isPinned && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 text-accent px-2 py-0.5 text-[11px] font-semibold">
+              <Pin className="h-3 w-3" />
+              Пин
+            </span>
+          )}
+          {canModerate && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:text-accent"
+              onClick={handleTogglePin}
+              disabled={pinning}
+              title={post.isPinned ? "Бэхэлгээ цуцлах" : "Пост бэхлэх"}
+            >
+              {post.isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+            </Button>
+          )}
+          {post.canDelete && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:text-destructive"
+              onClick={() => setDeleteOpen(true)}
+              title="Устгах"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Content */}

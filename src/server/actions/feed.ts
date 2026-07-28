@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -108,6 +109,7 @@ export type FeedPostRow = {
   content:      string;
   type:         string;
   createdAt:    Date;
+  isPinned:     boolean;
   author:       FeedAuthor | null; // null for auto posts
   media:        MediaItem[];
   reactions:    FeedReactionSummary[];
@@ -121,9 +123,18 @@ export type FeedPostRow = {
   poll?: PollData;
 };
 
-export type FeedPage = {
+// Гол багана: пин пост (эхний хуудсанд) + энгийн постын cursor-хуудаслалт
+export type MainFeedPage = {
+  pinned:     FeedPostRow[];
   posts:      FeedPostRow[];
   nextCursor: string | null;
+};
+
+// Хажуу багана: магтаал / автомат / санал (нэг batch-аар угсарна)
+export type SidebarFeed = {
+  kudos: FeedPostRow[];
+  auto:  FeedPostRow[];
+  polls: FeedPostRow[];
 };
 
 export type CommentRow = {
@@ -279,6 +290,7 @@ export async function createPost(
         content:      parsed.data.content,
         type:         "post",
         createdAt:    post.createdAt,
+        isPinned:     false,
         author: {
           id:          session.user.id,
           displayName: authorRow ? formatShortName(authorRow.lastName, authorRow.firstName) : "?",
@@ -435,6 +447,7 @@ export async function createKudos(params: {
         content:      parsed.data.content,
         type:         "kudos",
         createdAt:    post.createdAt,
+        isPinned:     false,
         author: {
           id:          session.user.id,
           displayName: authorRow ? formatShortName(authorRow.lastName, authorRow.firstName) : "?",
@@ -457,69 +470,71 @@ export async function createKudos(params: {
   }
 }
 
-// ── getFeed ───────────────────────────────────────────────────
+// ── Feed row fetching + hydration ─────────────────────────────
 
-export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> {
-  try {
-    const session  = await requireSession();
-    const orgId    = await getSessionOrgId();
-    const moderate = await hasFeedModerate();
+// Alias for subject user (auto posts) — separate from author join
+const subjectUsers = alias(users, "subject_users");
 
-    const conditions = [
-      eq(feedPosts.organizationId, orgId),
-      isNull(feedPosts.deletedAt),
-    ];
-    if (cursor) {
-      const sep = cursor.indexOf("|");
-      if (sep > 0) {
-        const cursorDate = new Date(cursor.slice(0, sep));
-        const cursorId   = cursor.slice(sep + 1);
-        conditions.push(
-          or(
-            lt(feedPosts.createdAt, cursorDate),
-            and(eq(feedPosts.createdAt, cursorDate), lt(feedPosts.id, cursorId))!,
-          )!,
-        );
-      }
-    }
+type RawFeedRow = {
+  id:                string;
+  content:           string;
+  type:              string;
+  valueId:           string | null;
+  autoType:          string | null;
+  subjectUserId:     string | null;
+  badgeDefinitionId: string | null;
+  badgeTierLevel:    number | null;
+  isPinned:          boolean;
+  createdAt:         Date;
+  authorId:          string | null;
+  authorLastName:    string | null;
+  authorFirstName:   string | null;
+  authorAvatarUrl:   string | null;
+  subjectLastName:   string | null;
+  subjectFirstName:  string | null;
+  subjectAvatarUrl:  string | null;
+};
 
-    // Alias for subject user (auto posts) — separate from author join
-    const subjectUsers = alias(users, "subject_users");
+function fetchFeedRows(where: SQL, orderByCols: SQL[], limit: number): Promise<RawFeedRow[]> {
+  return db
+    .select({
+      id:                feedPosts.id,
+      content:           feedPosts.content,
+      type:              feedPosts.type,
+      valueId:           feedPosts.valueId,
+      autoType:          feedPosts.autoType,
+      subjectUserId:     feedPosts.subjectUserId,
+      badgeDefinitionId: feedPosts.badgeDefinitionId,
+      badgeTierLevel:    feedPosts.badgeTierLevel,
+      isPinned:          feedPosts.isPinned,
+      createdAt:         feedPosts.createdAt,
+      authorId:          feedPosts.authorId,
+      authorLastName:    users.lastName,
+      authorFirstName:   users.firstName,
+      authorAvatarUrl:   users.avatarUrl,
+      subjectLastName:   subjectUsers.lastName,
+      subjectFirstName:  subjectUsers.firstName,
+      subjectAvatarUrl:  subjectUsers.avatarUrl,
+    })
+    .from(feedPosts)
+    .leftJoin(users, eq(feedPosts.authorId, users.id))
+    .leftJoin(subjectUsers, eq(feedPosts.subjectUserId, subjectUsers.id))
+    .where(where)
+    .orderBy(...orderByCols)
+    .limit(limit);
+}
 
-    const rows = await db
-      .select({
-        id:                   feedPosts.id,
-        content:              feedPosts.content,
-        type:                 feedPosts.type,
-        valueId:              feedPosts.valueId,
-        autoType:             feedPosts.autoType,
-        subjectUserId:        feedPosts.subjectUserId,
-        badgeDefinitionId:    feedPosts.badgeDefinitionId,
-        badgeTierLevel:       feedPosts.badgeTierLevel,
-        createdAt:            feedPosts.createdAt,
-        authorId:             feedPosts.authorId,
-        authorLastName:       users.lastName,
-        authorFirstName:      users.firstName,
-        authorAvatarUrl:      users.avatarUrl,
-        subjectLastName:      subjectUsers.lastName,
-        subjectFirstName:     subjectUsers.firstName,
-        subjectAvatarUrl:     subjectUsers.avatarUrl,
-      })
-      .from(feedPosts)
-      .leftJoin(users, eq(feedPosts.authorId, users.id))
-      .leftJoin(subjectUsers, eq(feedPosts.subjectUserId, subjectUsers.id))
-      .where(and(...conditions))
-      .orderBy(desc(feedPosts.createdAt), desc(feedPosts.id))
-      .limit(FEED_PAGE_SIZE + 1);
+// Raw мөрүүдийг media/reaction/comment/kudos/poll/medal-тай нэг batch-аар угсарна (N+1-гүй)
+async function hydratePosts(
+  pagePosts: RawFeedRow[],
+  orgId:     string,
+  userId:    string,
+  moderate:  boolean,
+): Promise<FeedPostRow[]> {
+  const postIds = pagePosts.map((p) => p.id);
+  if (postIds.length === 0) return [];
 
-    const hasMore   = rows.length > FEED_PAGE_SIZE;
-    const pagePosts = hasMore ? rows.slice(0, FEED_PAGE_SIZE) : rows;
-    const postIds   = pagePosts.map((p) => p.id);
-
-    if (postIds.length === 0) {
-      return { ok: true, data: { posts: [], nextCursor: null } };
-    }
-
+  {
     const kudosPostIds      = pagePosts.filter((p) => p.type === "kudos").map((p) => p.id);
     const pollPostIds       = pagePosts.filter((p) => p.type === "poll").map((p) => p.id);
     const distinctValueIds  = [...new Set(pagePosts.map((p) => p.valueId).filter(Boolean) as string[])];
@@ -589,7 +604,7 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
 
       // Poll data: options + votes
       pollPostIds.length > 0
-        ? assemblePollData(pollPostIds, orgId, session.user.id)
+        ? assemblePollData(pollPostIds, orgId, userId)
         : Promise.resolve(new Map<string, PollData>()),
     ]);
 
@@ -662,7 +677,7 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
         : null;
 
       // canDelete: regular author OR moderator; for auto posts (no author) — only moderator
-      const isAuthor = author !== null && p.authorId === session.user.id;
+      const isAuthor = author !== null && p.authorId === userId;
       const canDelete = isAuthor || moderate;
 
       const row: FeedPostRow = {
@@ -670,6 +685,7 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
         content:      p.content,
         type:         p.type,
         createdAt:    p.createdAt,
+        isPinned:     p.isPinned,
         author,
         media:        mediaByPost.get(p.id) ?? [],
         reactions:    reactionMap.get(p.id) ?? [],
@@ -707,14 +723,125 @@ export async function getFeed(cursor?: string): Promise<ActionResult<FeedPage>> 
       return row;
     });
 
-    const lastPost   = pagePosts[pagePosts.length - 1];
-    const nextCursor = hasMore
-      ? `${lastPost.createdAt.toISOString()}|${lastPost.id}`
+    return posts;
+  }
+}
+
+// ── getMainFeed (гол багана: пин + энгийн пост) ───────────────
+
+const AUTO_ERR = "Мэдээллийн урсгал ачаалахад алдаа гарлаа.";
+
+export async function getMainFeed(cursor?: string): Promise<ActionResult<MainFeedPage>> {
+  try {
+    const session  = await requireSession();
+    const orgId    = await getSessionOrgId();
+    const moderate = await hasFeedModerate();
+
+    const baseConds = [
+      eq(feedPosts.organizationId, orgId),
+      isNull(feedPosts.deletedAt),
+      eq(feedPosts.type, "post"),
+    ];
+
+    // Энгийн (пиндээгүй) пост — cursor-хуудаслалт
+    const regularConds = [...baseConds, eq(feedPosts.isPinned, false)];
+    if (cursor) {
+      const sep = cursor.indexOf("|");
+      if (sep > 0) {
+        const cursorDate = new Date(cursor.slice(0, sep));
+        const cursorId   = cursor.slice(sep + 1);
+        regularConds.push(
+          or(
+            lt(feedPosts.createdAt, cursorDate),
+            and(eq(feedPosts.createdAt, cursorDate), lt(feedPosts.id, cursorId))!,
+          )!,
+        );
+      }
+    }
+
+    const regularRows = await fetchFeedRows(
+      and(...regularConds)!,
+      [desc(feedPosts.createdAt), desc(feedPosts.id)],
+      FEED_PAGE_SIZE + 1,
+    );
+
+    const hasMore  = regularRows.length > FEED_PAGE_SIZE;
+    const pageRows = hasMore ? regularRows.slice(0, FEED_PAGE_SIZE) : regularRows;
+
+    // Пин пост — зөвхөн эхний хуудсанд (max 3, pinned_at desc)
+    const pinnedRows = cursor
+      ? []
+      : await fetchFeedRows(
+          and(...baseConds, eq(feedPosts.isPinned, true))!,
+          [desc(feedPosts.pinnedAt), desc(feedPosts.id)],
+          3,
+        );
+
+    // Нэг batch-аар угсарч, дараа нь эрэмбийг нь сэргээнэ
+    const hydrated = await hydratePosts([...pinnedRows, ...pageRows], orgId, session.user.id, moderate);
+    const byId = new Map(hydrated.map((p) => [p.id, p]));
+
+    const pinned = pinnedRows.map((r) => byId.get(r.id)).filter(Boolean) as FeedPostRow[];
+    const posts  = pageRows.map((r) => byId.get(r.id)).filter(Boolean) as FeedPostRow[];
+
+    const lastRow    = pageRows[pageRows.length - 1];
+    const nextCursor = hasMore && lastRow
+      ? `${lastRow.createdAt.toISOString()}|${lastRow.id}`
       : null;
 
-    return { ok: true, data: { posts, nextCursor } };
+    return { ok: true, data: { pinned, posts, nextCursor } };
   } catch {
-    return { ok: false, error: "Мэдээллийн урсгал ачаалахад алдаа гарлаа." };
+    return { ok: false, error: AUTO_ERR };
+  }
+}
+
+// ── getSidebarFeed (хажуу багана: магтаал/автомат/санал) ──────
+
+const SIDEBAR_LIMIT = 10;
+
+export async function getSidebarFeed(): Promise<ActionResult<SidebarFeed>> {
+  try {
+    const session  = await requireSession();
+    const orgId    = await getSessionOrgId();
+    const moderate = await hasFeedModerate();
+
+    const notDeleted = and(eq(feedPosts.organizationId, orgId), isNull(feedPosts.deletedAt))!;
+    const order      = [desc(feedPosts.createdAt), desc(feedPosts.id)];
+
+    // Авто постын хугацааны шүүлт (event_date NULL бол created_at-аар fallback):
+    //  birthday/anniversary → зөвхөн тухайн өдөр; бусад → сүүлийн 7 хоног.
+    const autoWindow = sql`(
+      CASE
+        WHEN ${feedPosts.autoType} IN ('birthday','anniversary')
+          THEN COALESCE(${feedPosts.eventDate}, ${feedPosts.createdAt}::date) = CURRENT_DATE
+        ELSE COALESCE(${feedPosts.eventDate}, ${feedPosts.createdAt}::date) >= CURRENT_DATE - 7
+      END
+    )`;
+
+    const [kudosRows, autoRows, pollRows] = await Promise.all([
+      fetchFeedRows(and(notDeleted, eq(feedPosts.type, "kudos"))!, order, SIDEBAR_LIMIT),
+      fetchFeedRows(and(notDeleted, eq(feedPosts.type, "auto"), autoWindow)!, order, SIDEBAR_LIMIT),
+      fetchFeedRows(and(notDeleted, eq(feedPosts.type, "poll"))!, order, SIDEBAR_LIMIT),
+    ]);
+
+    const hydrated = await hydratePosts(
+      [...kudosRows, ...autoRows, ...pollRows],
+      orgId,
+      session.user.id,
+      moderate,
+    );
+    const byId = new Map(hydrated.map((p) => [p.id, p]));
+
+    return {
+      ok: true,
+      data: {
+        kudos: kudosRows.map((r) => byId.get(r.id)).filter(Boolean) as FeedPostRow[],
+        auto:  autoRows.map((r) => byId.get(r.id)).filter(Boolean) as FeedPostRow[],
+        polls: pollRows.map((r) => byId.get(r.id)).filter(Boolean) as FeedPostRow[],
+      },
+    };
+  } catch {
+    return { ok: false, error: AUTO_ERR };
   }
 }
 
@@ -875,6 +1002,112 @@ export async function deletePost(id: string): Promise<ActionResult> {
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Пост устгахад алдаа гарлаа." };
+  }
+}
+
+// ── pinFeedPost / unpinFeedPost (feed:moderate) ───────────────
+
+const MAX_PINNED = 3;
+
+export async function pinFeedPost(id: string): Promise<ActionResult> {
+  try {
+    const session  = await requireSession();
+    const orgId    = await getSessionOrgId();
+    const moderate = await hasFeedModerate();
+    if (!moderate) return { ok: false, error: "Хандах эрхгүй." };
+
+    // Атомик: org-scoped advisory lock-оор пин үйлдлийг цувааруулж, "дээд тал 3"-ын
+    // count→update хоорондын race (TOCTOU)-ийг арилгана. READ COMMITTED дор нөхцөлт
+    // count дангаараа мөр түгжихгүй тул түгжээ зайлшгүй.
+    const outcome = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${orgId}))`);
+
+      const [post] = await tx
+        .select({ type: feedPosts.type, isPinned: feedPosts.isPinned, organizationId: feedPosts.organizationId })
+        .from(feedPosts)
+        .where(and(eq(feedPosts.id, id), isNull(feedPosts.deletedAt)))
+        .limit(1);
+
+      if (!post || post.organizationId !== orgId) return { ok: false, error: "Пост олдсонгүй." } as const;
+      if (post.type !== "post") return { ok: false, error: "Зөвхөн энгийн пост пиндэх боломжтой." } as const;
+      if (post.isPinned) return { ok: true, pinned: false } as const;
+
+      const [{ cnt }] = await tx
+        .select({ cnt: sql<number>`cast(count(*) as integer)` })
+        .from(feedPosts)
+        .where(
+          and(
+            eq(feedPosts.organizationId, orgId),
+            eq(feedPosts.isPinned, true),
+            isNull(feedPosts.deletedAt),
+          )
+        );
+
+      if (cnt >= MAX_PINNED) {
+        return { ok: false, error: `Дээд тал ${MAX_PINNED} пин пост барих боломжтой.` } as const;
+      }
+
+      await tx
+        .update(feedPosts)
+        .set({ isPinned: true, pinnedAt: new Date(), updatedAt: new Date() })
+        .where(eq(feedPosts.id, id));
+
+      return { ok: true, pinned: true } as const;
+    });
+
+    if (!outcome.ok) return { ok: false, error: outcome.error };
+
+    if (outcome.pinned) {
+      void writeAuditLog({
+        organizationId: orgId,
+        actorUserId:    session.user.id,
+        action:         "feed_post.pinned",
+        targetType:     "feed_post",
+        targetId:       id,
+        summary:        "Пост мэдээллийн урсгалд бэхлэгдлээ.",
+      });
+      revalidatePath("/feed");
+    }
+
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Пост бэхлэхэд алдаа гарлаа." };
+  }
+}
+
+export async function unpinFeedPost(id: string): Promise<ActionResult> {
+  try {
+    const session  = await requireSession();
+    const orgId    = await getSessionOrgId();
+    const moderate = await hasFeedModerate();
+    if (!moderate) return { ok: false, error: "Хандах эрхгүй." };
+
+    const [post] = await db
+      .select({ organizationId: feedPosts.organizationId })
+      .from(feedPosts)
+      .where(and(eq(feedPosts.id, id), isNull(feedPosts.deletedAt)))
+      .limit(1);
+
+    if (!post || post.organizationId !== orgId) return { ok: false, error: "Пост олдсонгүй." };
+
+    await db
+      .update(feedPosts)
+      .set({ isPinned: false, pinnedAt: null, updatedAt: new Date() })
+      .where(eq(feedPosts.id, id));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      action:         "feed_post.unpinned",
+      targetType:     "feed_post",
+      targetId:       id,
+      summary:        "Постын бэхэлгээ цуцлагдлаа.",
+    });
+
+    revalidatePath("/feed");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Бэхэлгээ цуцлахад алдаа гарлаа." };
   }
 }
 

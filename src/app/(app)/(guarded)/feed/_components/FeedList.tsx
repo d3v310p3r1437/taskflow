@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getFeed } from "@/server/actions/feed";
+import { getMainFeed } from "@/server/actions/feed";
 import type { FeedPostRow } from "@/server/actions/feed";
 import { FeedPost } from "./FeedPost";
-import { Loader2 } from "lucide-react";
+import { Loader2, Pin } from "lucide-react";
 
 interface Props {
+  pinned:        FeedPostRow[];
   posts:         FeedPostRow[];
   cursor:        string | null;
   currentUserId: string;
@@ -15,9 +16,11 @@ interface Props {
   onReactionsUpdated:    (postId: string, reactions: FeedPostRow["reactions"]) => void;
   onCommentCountChanged: (postId: string, delta: number) => void;
   onPollVoted:           (postId: string, myVoteOptionIds: string[]) => void;
+  onPinToggled:          (postId: string, pin: boolean) => void;
 }
 
 export function FeedList({
+  pinned,
   posts,
   cursor,
   currentUserId,
@@ -26,6 +29,7 @@ export function FeedList({
   onReactionsUpdated,
   onCommentCountChanged,
   onPollVoted,
+  onPinToggled,
 }: Props) {
   const [isLoading, setIsLoading] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -52,14 +56,29 @@ export function FeedList({
   async function loadMore() {
     if (isLoading || !cursor) return;
     setIsLoading(true);
-    const result = await getFeed(cursor);
+    const result = await getMainFeed(cursor);
     setIsLoading(false);
     if (result.ok) {
       onMoreLoaded(result.data.posts, result.data.nextCursor);
     }
   }
 
-  if (posts.length === 0 && !isLoading) {
+  function renderPost(post: FeedPostRow) {
+    return (
+      <FeedPost
+        key={post.id}
+        post={post}
+        currentUserId={currentUserId}
+        onDeleted={() => onPostDeleted(post.id)}
+        onReactionsUpdated={(reactions) => onReactionsUpdated(post.id, reactions)}
+        onCommentCountChanged={(delta) => onCommentCountChanged(post.id, delta)}
+        onPollVoted={onPollVoted}
+        onPinToggled={onPinToggled}
+      />
+    );
+  }
+
+  if (pinned.length === 0 && posts.length === 0 && !isLoading) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
         <div className="text-5xl">📭</div>
@@ -74,17 +93,19 @@ export function FeedList({
 
   return (
     <div className="space-y-4">
-      {posts.map((post) => (
-        <FeedPost
-          key={post.id}
-          post={post}
-          currentUserId={currentUserId}
-          onDeleted={() => onPostDeleted(post.id)}
-          onReactionsUpdated={(reactions) => onReactionsUpdated(post.id, reactions)}
-          onCommentCountChanged={(delta) => onCommentCountChanged(post.id, delta)}
-          onPollVoted={onPollVoted}
-        />
-      ))}
+      {/* Pinned posts */}
+      {pinned.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <Pin className="h-3.5 w-3.5" />
+            Бэхэлсэн
+          </div>
+          {pinned.map(renderPost)}
+        </div>
+      )}
+
+      {/* Regular posts */}
+      {posts.map(renderPost)}
 
       {/* Infinite scroll sentinel */}
       {hasMore && (

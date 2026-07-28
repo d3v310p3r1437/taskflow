@@ -9,20 +9,28 @@ import type { CommentRow } from "@/server/actions/feed";
 import { formatDateTime } from "@/lib/utils/format";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
+const VISIBLE_COMMENTS = 5;
+
 interface Props {
   postId:          string;
   currentUserId:   string;
   onCountChanged:  (delta: number) => void;
+  readOnly?:       boolean; // хажуу баганад: хуучин коммент харагдана, шинэ бичих UI нуух
 }
 
-export function CommentSection({ postId, currentUserId, onCountChanged }: Props) {
+export function CommentSection({ postId, currentUserId, onCountChanged, readOnly = false }: Props) {
   const [comments,    setComments]    = useState<CommentRow[]>([]);
   const [isLoading,   setIsLoading]   = useState(true);
   const [inputValue,  setInputValue]  = useState("");
   const [isPending,   startTransition] = useTransition();
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [showAll,     setShowAll]     = useState(false);
   const inputRef   = useRef<HTMLTextAreaElement>(null);
   const bottomRef  = useRef<HTMLDivElement>(null);
+
+  // Сүүлийн VISIBLE_COMMENTS л ил; "цааш үзэх" дарж inline бүгд нээгдэнэ
+  const hiddenCount     = Math.max(0, comments.length - VISIBLE_COMMENTS);
+  const visibleComments = showAll || hiddenCount === 0 ? comments : comments.slice(-VISIBLE_COMMENTS);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,7 +101,16 @@ export function CommentSection({ postId, currentUserId, onCountChanged }: Props)
         </p>
       ) : (
         <div className="space-y-2.5">
-          {comments.map((c) => (
+          {!showAll && hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAll(true)}
+              className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {hiddenCount} сэтгэгдэл цааш үзэх
+            </button>
+          )}
+          {visibleComments.map((c) => (
             <div key={c.id} className="flex items-start gap-2 group">
               {/* Avatar */}
               {c.author.avatarUrl ? (
@@ -134,7 +151,8 @@ export function CommentSection({ postId, currentUserId, onCountChanged }: Props)
         </div>
       )}
 
-      {/* Input */}
+      {/* Input (readOnly үед нуух — хажуу баганын карт) */}
+      {!readOnly && (
       <div className="flex items-end gap-2">
         <textarea
           ref={inputRef}
@@ -176,6 +194,7 @@ export function CommentSection({ postId, currentUserId, onCountChanged }: Props)
           )}
         </button>
       </div>
+      )}
 
       <ConfirmDialog
         open={!!deleteTarget}
