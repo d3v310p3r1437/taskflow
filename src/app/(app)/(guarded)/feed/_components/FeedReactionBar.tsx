@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { SmilePlus } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,9 @@ import type { FeedReactionSummary } from "@/server/actions/feed";
 import { EMOJI_CATEGORIES } from "../../chat/_components/emoji-categories";
 
 const PICKER_HEIGHT = 300;
+const PICKER_WIDTH  = 288; // w-72
+
+type PickerAnchor = { left: number; top?: number; bottom?: number };
 
 interface Props {
   postId:             string;
@@ -88,17 +92,17 @@ export function FeedReactionBar({ postId, reactions, currentUserId, onReactionsU
   const [pickerOpen,  setPickerOpen]  = useState(false);
   const [activeTab,   setActiveTab]   = useState("frequent");
   const [searchQuery, setSearchQuery] = useState("");
-  const [openUpward,  setOpenUpward]  = useState(false);
+  const [anchor,      setAnchor]      = useState<PickerAnchor | null>(null);
   const [isPending,   startTransition] = useTransition();
-  const pickerRef  = useRef<HTMLDivElement>(null);
+  const panelRef   = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!pickerOpen) return;
     function onMouseDown(e: MouseEvent) {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
-        setPickerOpen(false);
-      }
+      const t = e.target as Node;
+      if (panelRef.current?.contains(t) || triggerRef.current?.contains(t)) return;
+      setPickerOpen(false);
     }
     document.addEventListener("mousedown", onMouseDown);
     return () => document.removeEventListener("mousedown", onMouseDown);
@@ -106,8 +110,15 @@ export function FeedReactionBar({ postId, reactions, currentUserId, onReactionsU
 
   function handleOpenPicker() {
     if (!pickerOpen && triggerRef.current) {
+      // Portal + fixed байрлал: overflow-hidden картаас ангид гаргана
       const rect = triggerRef.current.getBoundingClientRect();
-      setOpenUpward(window.innerHeight - rect.bottom < PICKER_HEIGHT);
+      const up   = window.innerHeight - rect.bottom < PICKER_HEIGHT;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - PICKER_WIDTH - 8));
+      setAnchor(
+        up
+          ? { left, bottom: window.innerHeight - rect.top + 4 }
+          : { left, top: rect.bottom + 4 },
+      );
     }
     setPickerOpen((v) => !v);
     setSearchQuery("");
@@ -144,7 +155,7 @@ export function FeedReactionBar({ postId, reactions, currentUserId, onReactionsU
       ))}
 
       {/* Add reaction picker trigger */}
-      <div className="relative" ref={pickerRef}>
+      <div className="relative">
         <button
           ref={triggerRef}
           onClick={handleOpenPicker}
@@ -159,13 +170,11 @@ export function FeedReactionBar({ postId, reactions, currentUserId, onReactionsU
           <SmilePlus className="h-3.5 w-3.5" />
         </button>
 
-        {pickerOpen && (
+        {pickerOpen && anchor && createPortal(
           <div
-            className={cn(
-              "absolute z-40 w-72 rounded-xl border border-border bg-popover shadow-xl",
-              openUpward ? "bottom-8" : "top-8",
-              "left-0",
-            )}
+            ref={panelRef}
+            style={{ position: "fixed", left: anchor.left, top: anchor.top, bottom: anchor.bottom }}
+            className="z-50 w-72 rounded-xl border border-border bg-popover shadow-xl"
           >
             {/* Search */}
             <div className="px-2 pt-2 pb-1">
@@ -224,7 +233,8 @@ export function FeedReactionBar({ postId, reactions, currentUserId, onReactionsU
                 </p>
               </div>
             )}
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
     </div>

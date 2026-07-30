@@ -122,3 +122,4 @@
 - [Badges module Үе 1 baseline](convention-badges-module-baseline.md) — org-iso/perm/tier-non-decrease/lifetime-metric/batch secure; open: compute write N+1
 - [Batch-read serial-write](pattern-batch-read-serial-write.md) — compute engines batch reads but per-row UPDATE loop; bites first-run/recompute
 - [Badges Үе 2 baseline](convention-badges-phase2-baseline.md) — opt-out/featured/ring/batch secure; open: announce not-atomic → dup feed posts (eventDate=null bypasses unique idx)
+- [Bulk-delete SAVEPOINT+TOCTOU pattern](convention-bulk-delete-savepoint-toctou.md) — org-iso→pre-check skip→per-row nested tx→deleted-only img cleanup; verify postgres-js abort recovery

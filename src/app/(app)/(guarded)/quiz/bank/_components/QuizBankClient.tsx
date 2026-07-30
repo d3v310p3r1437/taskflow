@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useTransition, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Power, Search, Filter, X, BarChart3, FileSpreadsheet } from "lucide-react";
+import { Plus, Pencil, Power, Search, Filter, X, BarChart3, FileSpreadsheet, Trash2 } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import {
   toggleQuestionActive,
   getQuestionDetail,
   getCategories,
+  bulkDeleteQuestions,
   type CategoryListItem,
   type QuestionListItem,
 } from "@/server/actions/quiz-questions";
@@ -68,6 +70,10 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
   const [editing, setEditing]         = useState<QuestionDetail | undefined>();
   const [importOpen, setImportOpen]   = useState(false);
 
+  // Bulk selection (scoped to the current page's rows)
+  const [selected, setSelected]           = useState<Set<string>>(new Set());
+  const [bulkConfirm, setBulkConfirm]     = useState(false);
+
   function applyFilters(catId: string, diff: string, srch: string, pg: number) {
     startTransition(async () => {
       const { getQuestions } = await import("@/server/actions/quiz-questions");
@@ -82,6 +88,38 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
       setQuestions(res.data.questions);
       setTotal(res.data.total);
       setPage(pg);
+      setSelected(new Set());
+    });
+  }
+
+  function toggleOne(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllOnPage(checked: boolean) {
+    setSelected(checked ? new Set(questions.map((q) => q.id)) : new Set());
+  }
+
+  function handleBulkDelete() {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    startTransition(async () => {
+      const res = await bulkDeleteQuestions(ids);
+      if (!res.ok) { toast.error(res.error); return; }
+      const { deleted, skippedInUse } = res.data;
+      if (deleted === 0) {
+        toast.warning(`Сонгосон ${skippedInUse} асуулт тестэд ашиглагдсан тул устгагдсангүй.`);
+      } else if (skippedInUse > 0) {
+        toast.success(`${deleted} асуулт устгагдлаа, ${skippedInUse} нь тестэд ашиглагдсан тул устгагдсангүй.`);
+      } else {
+        toast.success(`${deleted} асуулт устгагдлаа.`);
+      }
+      setBulkConfirm(false);
+      applyFilters(categoryId, difficulty, search, page);
     });
   }
 
@@ -127,6 +165,16 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasFilters = !!(categoryId || difficulty || search);
+  const allOnPageSelected = questions.length > 0 && questions.every((q) => selected.has(q.id));
+  const selectedCount = selected.size;
+  const someOnPageSelected = questions.some((q) => selected.has(q.id));
+
+  const headerCheckboxRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (headerCheckboxRef.current) {
+      headerCheckboxRef.current.indeterminate = someOnPageSelected && !allOnPageSelected;
+    }
+  }, [someOnPageSelected, allOnPageSelected]);
 
   return (
     <>
@@ -223,13 +271,35 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
           {/* Questions table */}
           <div className="flex-1 min-w-0">
             <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
-              {/* Stats bar */}
-              <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-muted/30">
-                <BarChart3 className="h-3.5 w-3.5 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">
-                  Нийт <span className="font-semibold text-foreground">{total}</span> асуулт
-                </span>
-              </div>
+              {/* Stats / bulk-action bar */}
+              {selectedCount > 0 ? (
+                <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-primary/5">
+                  <span className="text-xs font-medium text-foreground">
+                    {selectedCount} асуулт сонгосон
+                  </span>
+                  <button
+                    onClick={() => setSelected(new Set())}
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    Сонголт цуцлах
+                  </button>
+                  <button
+                    onClick={() => setBulkConfirm(true)}
+                    disabled={isPending}
+                    className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-destructive px-3 py-1.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Сонгосныг устгах
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-muted/30">
+                  <BarChart3 className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">
+                    Нийт <span className="font-semibold text-foreground">{total}</span> асуулт
+                  </span>
+                </div>
+              )}
 
               {questions.length === 0 ? (
                 <div className="py-16 text-center">
@@ -249,6 +319,17 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border">
+                      <th className="px-4 py-3 w-10">
+                        <input
+                          ref={headerCheckboxRef}
+                          type="checkbox"
+                          checked={allOnPageSelected}
+                          onChange={(e) => toggleAllOnPage(e.target.checked)}
+                          className="h-4 w-4 rounded border-input accent-primary cursor-pointer align-middle"
+                          title="Энэ хуудасны бүх асуултыг сонгох"
+                          aria-label="Энэ хуудасны бүх асуултыг сонгох"
+                        />
+                      </th>
                       <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Асуулт</th>
                       <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground hidden md:table-cell">Ангилал</th>
                       <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Хүндрэл</th>
@@ -260,7 +341,16 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
                   </thead>
                   <tbody className="divide-y divide-border">
                     {questions.map((q) => (
-                      <tr key={q.id} className={`hover:bg-muted/30 transition-colors ${!q.isActive ? "opacity-50" : ""}`}>
+                      <tr key={q.id} className={`hover:bg-muted/30 transition-colors ${!q.isActive ? "opacity-50" : ""} ${selected.has(q.id) ? "bg-primary/5" : ""}`}>
+                        <td className="px-4 py-3">
+                          <input
+                            type="checkbox"
+                            checked={selected.has(q.id)}
+                            onChange={() => toggleOne(q.id)}
+                            className="h-4 w-4 rounded border-input accent-primary cursor-pointer align-middle"
+                            aria-label="Асуулт сонгох"
+                          />
+                        </td>
                         <td className="px-4 py-3 max-w-xs">
                           <p className="line-clamp-2 text-sm text-foreground leading-snug">{q.text}</p>
                           {q.imageUrl && (
@@ -366,6 +456,16 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
           void refreshCategories();
           applyFilters(categoryId, difficulty, search, 1);
         }}
+      />
+
+      <ConfirmDialog
+        open={bulkConfirm}
+        onOpenChange={setBulkConfirm}
+        title="Сонгосон асуултуудыг устгах уу?"
+        description={`${selectedCount} асуулт болон тэдгээрийн хариултууд устгагдана. Буцаах боломжгүй. Тестэд ашиглагдсан асуулт устгагдахгүй.`}
+        confirmLabel="Устгах"
+        variant="destructive"
+        onConfirm={handleBulkDelete}
       />
     </>
   );

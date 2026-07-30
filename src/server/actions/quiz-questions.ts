@@ -5,6 +5,7 @@ import { eq, and, desc, asc, ilike, sql, count, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import {
   quizCategories, quizQuestions, quizAnswers,
+  quizAttemptQuestions, liveSessionQuestions, liveAnswers,
   QUIZ_DIFFICULTY_POINTS,
   type QuizDifficulty,
 } from "@/db/schema/quiz";
@@ -634,6 +635,140 @@ export async function deleteQuestion(id: string): Promise<ActionResult> {
 
     revalidatePath("/quiz/bank");
     return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Асуулт устгахад алдаа гарлаа." };
+  }
+}
+
+const BULK_DELETE_LIMIT = 100;
+
+export type BulkDeleteResult = {
+  deleted: number;
+  skippedInUse: number;
+};
+
+export async function bulkDeleteQuestions(
+  questionIds: string[],
+): Promise<ActionResult<BulkDeleteResult>> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    if (!Array.isArray(questionIds) || questionIds.length === 0) {
+      return { ok: false, error: "Асуулт сонгогдоогүй байна." };
+    }
+
+    // Deduplicate + enforce batch limit (guard against accidental/DoS mass delete)
+    const uniqueIds = [...new Set(questionIds)];
+    if (uniqueIds.length > BULK_DELETE_LIMIT) {
+      return { ok: false, error: `Нэг удаад дээд тал нь ${BULK_DELETE_LIMIT} асуулт устгах боломжтой.` };
+    }
+
+    // Org isolation: keep only IDs that belong to this org. Foreign IDs are ignored.
+    const owned = await db
+      .select({ id: quizQuestions.id, text: quizQuestions.text, imageUrl: quizQuestions.imageUrl })
+      .from(quizQuestions)
+      .where(and(
+        eq(quizQuestions.organizationId, orgId),
+        inArray(quizQuestions.id, uniqueIds),
+      ));
+    if (owned.length === 0) return { ok: false, error: "Устгах асуулт олдсонгүй." };
+
+    const ownedIds = owned.map((q) => q.id);
+
+    // Pre-check: questions snapshotted into a real attempt / live session are in use.
+    // Delete is REJECTED for these (matches single-delete FK restrict rule) — we skip them.
+    const inUse = new Set<string>();
+    const [attemptRows, liveQRows, liveARows] = await Promise.all([
+      db.select({ questionId: quizAttemptQuestions.questionId })
+        .from(quizAttemptQuestions)
+        .where(inArray(quizAttemptQuestions.questionId, ownedIds)),
+      db.select({ questionId: liveSessionQuestions.questionId })
+        .from(liveSessionQuestions)
+        .where(inArray(liveSessionQuestions.questionId, ownedIds)),
+      db.select({ questionId: liveAnswers.questionId })
+        .from(liveAnswers)
+        .where(inArray(liveAnswers.questionId, ownedIds)),
+    ]);
+    for (const r of attemptRows) inUse.add(r.questionId);
+    for (const r of liveQRows)  inUse.add(r.questionId);
+    for (const r of liveARows)  inUse.add(r.questionId);
+
+    const deletable = owned.filter((q) => !inUse.has(q.id));
+    if (deletable.length === 0) {
+      return { ok: true, data: { deleted: 0, skippedInUse: owned.length } };
+    }
+
+    // Fetch answer image URLs up front (for storage cleanup after successful deletes).
+    const answerRows = await db
+      .select({ questionId: quizAnswers.questionId, imageUrl: quizAnswers.imageUrl })
+      .from(quizAnswers)
+      .where(and(
+        eq(quizAnswers.organizationId, orgId),
+        inArray(quizAnswers.questionId, deletable.map((q) => q.id)),
+      ));
+    const answerImagesByQuestion = new Map<string, (string | null)[]>();
+    for (const r of answerRows) {
+      const list = answerImagesByQuestion.get(r.questionId) ?? [];
+      list.push(r.imageUrl);
+      answerImagesByQuestion.set(r.questionId, list);
+    }
+
+    // Delete inside per-question SAVEPOINTs so a TOCTOU race (a question that
+    // became in-use between the pre-check and now → FK restrict throw) only rolls
+    // back that one question instead of aborting the whole batch.
+    const deletedIds: string[] = [];
+    let raceSkipped = 0;
+    await db.transaction(async (tx) => {
+      for (const q of deletable) {
+        try {
+          await tx.transaction(async (stx) => {
+            await stx.delete(quizAnswers).where(and(
+              eq(quizAnswers.questionId, q.id),
+              eq(quizAnswers.organizationId, orgId),
+            ));
+            await stx.delete(quizQuestions).where(and(
+              eq(quizQuestions.id, q.id),
+              eq(quizQuestions.organizationId, orgId),
+            ));
+          });
+          deletedIds.push(q.id);
+        } catch (err) {
+          // Only a foreign-key violation (23503) means the question became in-use
+          // between the pre-check and now (TOCTOU) — skip it. Any other error is a
+          // real failure; rethrow so the whole batch aborts and surfaces an error.
+          if ((err as { code?: string })?.code === "23503") {
+            raceSkipped++;
+          } else {
+            throw err;
+          }
+        }
+      }
+    });
+
+    // Fire-and-forget cleanup of images for successfully deleted questions only.
+    const deletedSet = new Set(deletedIds);
+    for (const q of deletable) {
+      if (!deletedSet.has(q.id)) continue;
+      const urls = [q.imageUrl, ...(answerImagesByQuestion.get(q.id) ?? [])];
+      for (const url of urls) if (url) deleteStorageFile(url);
+    }
+
+    const skippedInUse = inUse.size + raceSkipped;
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "quiz_question.bulk_deleted",
+      targetType:     "quiz_question",
+      targetId:       null,
+      targetLabel:    `${deletedIds.length} асуулт`,
+      summary:        `${deletedIds.length} асуулт устгагдлаа${skippedInUse > 0 ? `, ${skippedInUse} нь тестэд ашиглагдсан тул алгасагдлаа` : ""}.`,
+    });
+
+    revalidatePath("/quiz/bank");
+    return { ok: true, data: { deleted: deletedIds.length, skippedInUse } };
   } catch {
     return { ok: false, error: "Асуулт устгахад алдаа гарлаа." };
   }
