@@ -76,7 +76,7 @@ export function QuestionView({
   const urgentColor = timeLeft <= 5 ? "text-red-400" : timeLeft <= 10 ? "text-yellow-400" : "text-white";
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-violet-950 via-purple-900 to-indigo-950 flex flex-col p-4 gap-4">
+    <div className="h-[100dvh] overflow-hidden bg-gradient-to-br from-violet-950 via-purple-900 to-indigo-950 flex flex-col p-3 gap-3">
       {/* Top bar */}
       <div className="flex items-center justify-between text-white/60 text-sm max-w-3xl w-full mx-auto">
         <span>{questionIndex + 1} / {totalQuestions}</span>
@@ -105,15 +105,15 @@ export function QuestionView({
       </div>
 
       {/* Question */}
-      <div className="max-w-3xl w-full mx-auto rounded-2xl bg-white/10 backdrop-blur border border-white/20 p-6 text-center">
+      <div className="max-w-3xl w-full mx-auto rounded-2xl bg-white/10 backdrop-blur border border-white/20 p-4 sm:p-5 text-center shrink-0">
         {imageUrl && (
-          <img src={imageUrl} alt="" className="max-h-48 object-contain mx-auto mb-4 rounded-xl" />
+          <img src={imageUrl} alt="" className="max-h-32 sm:max-h-40 object-contain mx-auto mb-3 rounded-xl" />
         )}
-        <p className="text-xl font-semibold text-white leading-snug">{text}</p>
+        <p className="text-lg sm:text-xl font-semibold text-white leading-snug">{text}</p>
       </div>
 
       {/* Answers grid */}
-      <div className="max-w-3xl w-full mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+      <div className="max-w-3xl w-full mx-auto grid grid-cols-2 gap-2 sm:gap-3 flex-1 min-h-0">
         {answers.map((answer, i) => {
           const colorClass = ANSWER_COLORS[i % ANSWER_COLORS.length];
           const shape      = ANSWER_SHAPES[i % ANSWER_SHAPES.length];
@@ -126,7 +126,7 @@ export function QuestionView({
               onClick={() => handleAnswer(answer.id)}
               disabled={isLocked || isPending}
               className={[
-                "relative flex items-center gap-3 rounded-2xl border-2 p-4 text-left text-white font-medium transition-all active:scale-95",
+                "relative flex items-center gap-2 sm:gap-3 rounded-2xl border-2 p-3 sm:p-4 text-left text-white font-medium transition-all active:scale-95",
                 colorClass,
                 isSelected ? "ring-4 ring-white ring-offset-2 ring-offset-transparent scale-105" : "",
                 isDimmed ? "opacity-40" : "",

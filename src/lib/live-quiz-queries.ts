@@ -2,7 +2,7 @@
 // No "use server" — just pure DB reads.
 
 import { db } from "@/db";
-import { eq, and, asc, desc, inArray } from "drizzle-orm";
+import { eq, and, asc, desc, inArray, sql } from "drizzle-orm";
 import {
   liveSessions, liveSessionQuestions, liveParticipants, liveAnswers,
   quizQuestions, quizAnswers, quizzes,
@@ -13,7 +13,10 @@ export type LeaderboardEntry = {
   rank: number;
   userId: string;
   name: string;
+  avatarUrl: string | null;
   totalScore: number;
+  correctCount: number;   // энэ сесст зөв хариулсан тоо
+  wrongCount: number;     // хариулсан ч буруу байсан тоо (хариулаагүй нь орохгүй)
 };
 
 export type QuestionForClient = {
@@ -56,22 +59,30 @@ export type LiveStatePayload = {
 export async function getLeaderboard(sessionId: string, limit: number): Promise<LeaderboardEntry[]> {
   const rows = await db
     .select({
-      userId:     liveParticipants.userId,
-      totalScore: liveParticipants.totalScore,
-      firstName:  users.firstName,
-      lastName:   users.lastName,
+      userId:       liveParticipants.userId,
+      totalScore:   liveParticipants.totalScore,
+      firstName:    users.firstName,
+      lastName:     users.lastName,
+      avatarUrl:    users.avatarUrl,
+      correctCount: sql<number>`cast(count(*) filter (where ${liveAnswers.isCorrect} = true) as integer)`,
+      wrongCount:   sql<number>`cast(count(*) filter (where ${liveAnswers.isCorrect} = false) as integer)`,
     })
     .from(liveParticipants)
     .innerJoin(users, eq(liveParticipants.userId, users.id))
+    .leftJoin(liveAnswers, eq(liveAnswers.participantId, liveParticipants.id))
     .where(eq(liveParticipants.sessionId, sessionId))
+    .groupBy(liveParticipants.id, liveParticipants.userId, liveParticipants.totalScore, users.firstName, users.lastName, users.avatarUrl)
     .orderBy(desc(liveParticipants.totalScore))
     .limit(limit);
 
   return rows.map((r, i) => ({
-    rank:       i + 1,
-    userId:     r.userId,
-    name:       `${r.lastName ?? ""} ${r.firstName ?? ""}`.trim() || "Нэргүй",
-    totalScore: r.totalScore,
+    rank:         i + 1,
+    userId:       r.userId,
+    name:         `${r.lastName ?? ""} ${r.firstName ?? ""}`.trim() || "Нэргүй",
+    avatarUrl:    r.avatarUrl,
+    totalScore:   r.totalScore,
+    correctCount: r.correctCount,
+    wrongCount:   r.wrongCount,
   }));
 }
 

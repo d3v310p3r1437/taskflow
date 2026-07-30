@@ -383,11 +383,14 @@ export async function submitLiveAnswer(
       }
     });
 
-    // Confirm to user (do NOT reveal isCorrect here — only in question_result)
+    // Confirm to user. Оноог зөвхөн ТУХАЙН хэрэглэгчид (emitToUser) дамжуулна — клиент
+    // үүнийг stash хийж, question_result дээр л харуулна (answer phase-д UI-д isCorrect
+    // задлахгүй). Ингэснээр myScore нь tick-ийн scores query timing/алдагдлаас хамаарахгүй.
     liveQuizEmitter.emitToUser(sessionId, userId, {
       type:       "answer_confirmed",
       questionId,
       answerId,
+      score,
     });
 
     return { ok: true, data: { confirmed: true } };
@@ -451,6 +454,91 @@ export async function getLiveLeaderboard(
     return { ok: true, data: { leaderboard: result, myRank } };
   } catch {
     return { ok: false, error: "Лидерборд татахад алдаа гарлаа." };
+  }
+}
+
+// ── getLiveReview (review mode after finish) ───────────────────
+
+export type LiveReviewItem = {
+  questionIndex:     number;
+  questionText:      string;
+  correctAnswerText: string | null;
+  myAnswerText:      string | null;
+  isCorrect:         boolean;
+  answered:          boolean;
+  score:             number;
+};
+
+export async function getLiveReview(
+  sessionId: string,
+): Promise<ActionResult<LiveReviewItem[]>> {
+  try {
+    const authSession = await requireSession();
+    const orgId       = await getSessionOrgId();
+    const userId      = authSession.user.id;
+
+    // Cross-tenant guard
+    const [belongs] = await db
+      .select({ id: liveSessions.id })
+      .from(liveSessions)
+      .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+      .limit(1);
+    if (!belongs) return { ok: false, error: "Сесс олдсонгүй." };
+
+    const [participant] = await db
+      .select({ id: liveParticipants.id })
+      .from(liveParticipants)
+      .where(and(eq(liveParticipants.sessionId, sessionId), eq(liveParticipants.userId, userId)))
+      .limit(1);
+    if (!participant) return { ok: true, data: [] };
+
+    // Session questions in order
+    const sQs = await db
+      .select({ questionId: liveSessionQuestions.questionId, sortOrder: liveSessionQuestions.sortOrder })
+      .from(liveSessionQuestions)
+      .where(eq(liveSessionQuestions.sessionId, sessionId))
+      .orderBy(asc(liveSessionQuestions.sortOrder));
+    if (sQs.length === 0) return { ok: true, data: [] };
+
+    const questionIds = sQs.map((q) => q.questionId);
+
+    const [qTexts, answers, myAnswers] = await Promise.all([
+      db.select({ id: quizQuestions.id, text: quizQuestions.text })
+        .from(quizQuestions)
+        .where(inArray(quizQuestions.id, questionIds)),
+      db.select({ id: quizAnswers.id, questionId: quizAnswers.questionId, text: quizAnswers.text, isCorrect: quizAnswers.isCorrect })
+        .from(quizAnswers)
+        .where(inArray(quizAnswers.questionId, questionIds)),
+      db.select({ questionId: liveAnswers.questionId, selectedAnswerId: liveAnswers.selectedAnswerId, isCorrect: liveAnswers.isCorrect, score: liveAnswers.score })
+        .from(liveAnswers)
+        .where(and(eq(liveAnswers.sessionId, sessionId), eq(liveAnswers.participantId, participant.id))),
+    ]);
+
+    const qTextMap    = new Map(qTexts.map((q) => [q.id, q.text]));
+    const correctMap  = new Map<string, string>();       // questionId → correct answer text
+    const answerText  = new Map<string, string>();        // answerId → text
+    for (const a of answers) {
+      answerText.set(a.id, a.text);
+      if (a.isCorrect) correctMap.set(a.questionId, a.text);
+    }
+    const myAnswerMap = new Map(myAnswers.map((a) => [a.questionId, a]));
+
+    const data: LiveReviewItem[] = sQs.map((q, i) => {
+      const mine = myAnswerMap.get(q.questionId);
+      return {
+        questionIndex:     i,
+        questionText:      qTextMap.get(q.questionId) ?? "",
+        correctAnswerText: correctMap.get(q.questionId) ?? null,
+        myAnswerText:      mine?.selectedAnswerId ? (answerText.get(mine.selectedAnswerId) ?? null) : null,
+        isCorrect:         mine?.isCorrect ?? false,
+        answered:          !!mine,
+        score:             mine?.score ?? 0,
+      };
+    });
+
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: "Дүнг ачаалахад алдаа гарлаа." };
   }
 }
 

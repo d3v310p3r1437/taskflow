@@ -18,15 +18,27 @@ const RESULT_PAUSE_MS = 5_000;
 
 const g = global as typeof global & {
   _liveQuizTick?: ReturnType<typeof setInterval> | null;
+  _liveQuizTickStartedAt?: number | null;   // in-flight tick эхэлсэн ms; null = чөлөөтэй
 };
+
+const TICK_STALE_MS = 5_000;   // энэ хугацаанаас удаан "ажиллаж байгаа" tick-ийг гацсан гэж үзнэ
 
 // ── Entry point ────────────────────────────────────────────────
 
 export function ensureLiveQuizTickRunning() {
   if (g._liveQuizTick) return;
   console.log("[live-quiz-tick] starting");
+  g._liveQuizTickStartedAt = null;   // шинэ interval — өмнөх гацсан төлөвийг цэвэрлэнэ
   g._liveQuizTick = setInterval(() => {
-    void runTick().catch((err) => console.error("[live-quiz-tick] fatal:", err));
+    // Reentrancy guard: өмнөх tick дуусаагүй бол алгасна (давхцсан tick нэг шилжилтийг
+    // хоёр удаа боловсруулж ДАВХАР emit хийхээс сэргийлнэ). ГЭХДЭЭ 5 сек-ээс удвал өмнөх
+    // tick гацсан/үхсэн гэж үзэж дахин ажиллуулна — tick мөнхөд үхэхээс сэргийлнэ.
+    const started = g._liveQuizTickStartedAt;
+    if (started != null && Date.now() - started < TICK_STALE_MS) return;
+    g._liveQuizTickStartedAt = Date.now();
+    void runTick()
+      .catch((err) => console.error("[live-quiz-tick] fatal:", err))
+      .finally(() => { g._liveQuizTickStartedAt = null; });
   }, 1_000);
 }
 
@@ -128,6 +140,18 @@ async function processActive(
 
   const leaderboard = await getLeaderboard(session.id, 10);
 
+  // Per-participant score for THIS question — client reads its own to show "+N оноо"
+  const answerRows = await db
+    .select({ userId: liveParticipants.userId, score: liveAnswers.score })
+    .from(liveAnswers)
+    .innerJoin(liveParticipants, eq(liveAnswers.participantId, liveParticipants.id))
+    .where(and(
+      eq(liveAnswers.sessionId, session.id),
+      eq(liveAnswers.questionId, currentQ.questionId),
+    ));
+  const scores: Record<string, number> = {};
+  for (const r of answerRows) scores[r.userId] = r.score;
+
   await db
     .update(liveSessions)
     .set({ status: "question_result", questionStartedAt: now, updatedAt: now })
@@ -138,6 +162,7 @@ async function processActive(
     questionIndex:   session.currentQuestionIndex,
     correctAnswerId: correctAnswer?.id ?? null,
     leaderboard,
+    scores,
   });
 }
 

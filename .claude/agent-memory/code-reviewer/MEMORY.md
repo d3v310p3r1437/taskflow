@@ -102,6 +102,7 @@
 - [Quiz take-flow secure baseline](convention-quiz-take-secure-baseline.md) — isCorrect never sent in-attempt, server scoring/timer/random; startAttempt no lock
 - [Quiz feasibility client-orgid hole](pattern-quiz-feasibility-client-orgid.md) — checkCompositionFeasibility trusts client orgId + no requirePermission/Zod; 🔴
 - [Live-quiz shared helper no org filter](pattern-live-quiz-shared-helper-no-org-filter.md) — getLiveSessionState/Leaderboard org-less w/ only requireSession → cross-tenant
+- [Live-quiz watchdog signature no ordering](pattern-live-quiz-watchdog-signature-no-ordering.md) — LiveQuizClient reconcile equality-diff not monotonic → in-flight stale getLiveSessionState moves UI backward
 - [Quiz draft-edit baseline (secure)](convention-quiz-draft-edit-baseline.md) — updateQuiz/getQuizForEdit org+draft-only+tx solid; do NOT re-flag
 - [Target snapshot not reconstructable on edit](pattern-target-snapshot-not-reconstructable-on-edit.md) — quiz_targets stores resolved userIds only; unit/position lost on edit
 - [Quiz live list latest-session model](convention-quiz-live-list-latest-session.md) — one card per quiz, latest session desc(createdAt); finished-branch secure

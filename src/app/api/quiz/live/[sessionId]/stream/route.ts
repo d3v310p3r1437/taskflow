@@ -61,6 +61,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const enc = new TextEncoder();
   // `ctrl` is always assigned in `start` before `cancel` can fire
   let ctrl!: ReadableStreamDefaultController<Uint8Array>;
+  let keepAlive: ReturnType<typeof setInterval> | null = null;
 
   const stream = new ReadableStream<Uint8Array>({
     start(c) {
@@ -69,8 +70,15 @@ export async function GET(req: NextRequest, { params }: Params) {
         c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "session_state", ...initialState })}\n\n`));
       }
       liveQuizEmitter.subscribe(sessionId, userId, c);
+      // Keepalive comment — удаан завсарлагаанд (асуултын хугацаа + 5 сек дүн) идэвхгүй
+      // холболт тасарч эвент алдагдахаас сэргийлнэ
+      keepAlive = setInterval(() => {
+        try { c.enqueue(enc.encode(`: ping\n\n`)); }
+        catch { if (keepAlive) clearInterval(keepAlive); }
+      }, 15_000);
     },
     cancel() {
+      if (keepAlive) clearInterval(keepAlive);
       liveQuizEmitter.unsubscribe(sessionId, userId, ctrl);
     },
   });

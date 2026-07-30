@@ -5,7 +5,17 @@ import { LobbyView } from "./LobbyView";
 import { QuestionView } from "./QuestionView";
 import { QuestionResultView } from "./QuestionResultView";
 import { FinishedView } from "./FinishedView";
+import { getLiveSessionState } from "@/server/actions/quiz-live";
 import type { LiveStatePayload, LeaderboardEntry, QuestionForClient } from "@/lib/live-quiz-queries";
+
+// DB-төлөвийн монотон rank — watchdog ЗӨВХӨН урагш шилжилтийг сэргээнэ.
+// Тэнцүү → skip (countdown анивчихгүй); ухрах → skip (stale snapshot SSE-ээс хожуу
+// ирж UI-г ухраахаас сэргийлнэ). lobby < active(0) < question_result(0) < active(1) < … < finished.
+function stateRank(s: { status: string; currentQuestionIndex: number }): number {
+  if (s.status === "finished") return Number.POSITIVE_INFINITY;
+  if (s.status === "lobby")    return -1;
+  return s.currentQuestionIndex * 2 + (s.status === "question_result" ? 1 : 0);
+}
 
 type UIState =
   | { phase: "lobby" }
@@ -27,6 +37,7 @@ type UIState =
       myScore:           number;
       remainingMs:       number;
       lastQuestion:      QuestionForClient | null;
+      rankDeltas:        Record<string, number>;   // userId → өмнөх tick-ээс байрын өөрчлөлт (+ дээшилсэн)
     }
   | {
       phase:          "finished";
@@ -70,6 +81,7 @@ function deriveUIState(state: LiveStatePayload): UIState {
         myScore:         state.questionResult.myScore,
         remainingMs:     state.questionResult.remainingMs,
         lastQuestion:    null,
+        rankDeltas:      {},   // watchdog/reconnect замд түүх байхгүй тул сумгүй
       };
     case "finished":
       return {
@@ -90,8 +102,60 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
       ? { questionId: initialState.activeQuestion.questionId, text: initialState.activeQuestion.text, imageUrl: initialState.activeQuestion.imageUrl, answers: initialState.activeQuestion.answers }
       : null,
   );
+  // Watchdog: сүүлд харуулсан DB-төлөвийн rank + дууссан эсэх
+  const lastRankRef  = useRef<number>(stateRank(initialState));
+  const finishedRef  = useRef<boolean>(initialState.status === "finished");
+  // Leaderboard байрын өөрчлөлт харуулах: өмнөх question_result-ийн userId→rank.
+  // questionIndex-ээр түгжинэ — ижил дүн давхар ирвэл (давхар emit) baseline-аа
+  // дахин шинэчилж delta-г 0 болгохоос сэргийлнэ.
+  const prevRanksRef   = useRef<Map<string, number>>(new Map());
+  const prevRankIdxRef = useRef<number>(-1);
+  const lastDeltasRef  = useRef<Record<string, number>>({});
+  // Тухайн асуултын өөрийн оноо (answer_confirmed-ээс stash) — question_result дээр найдвартай харуулах.
+  // question_started бүрд null болгож reset хийнэ.
+  const myScoreRef   = useRef<number | null>(null);
 
   useEffect(() => {
+    // Байрын өөрчлөлт (delta)-г тооцоолно. SSE push БОЛОН watchdog/DB зам ХОЁУЛАА ашиглана
+    // — аль ч зам question_result-ийг render хийсэн сум зөв гарна. questionIndex-ээр түгжинэ:
+    // ижил дүн дахин орвол baseline-аа хөдөлгөхгүй, өмнө бодсоныг буцаана.
+    function computeRankDeltas(qIdx: number, lb: LeaderboardEntry[]): Record<string, number> {
+      if (qIdx === prevRankIdxRef.current) return lastDeltasRef.current;
+      const deltas: Record<string, number> = {};
+      for (const e of lb) {
+        const prev = prevRanksRef.current.get(e.userId);
+        if (prev !== undefined) deltas[e.userId] = prev - e.rank;
+      }
+      prevRanksRef.current   = new Map(lb.map((e) => [e.userId, e.rank]));
+      prevRankIdxRef.current = qIdx;
+      lastDeltasRef.current  = deltas;
+      return deltas;
+    }
+
+    // Серверийн бүрэн төлөвийг DB-truth болгон нэвтрүүлэх (session_state + watchdog хоёул ашиглана)
+    function applyServerState(state: LiveStatePayload) {
+      setFullState(state);
+      if (state.activeQuestion) {
+        lastQuestionRef.current = {
+          questionId: state.activeQuestion.questionId,
+          text:       state.activeQuestion.text,
+          imageUrl:   state.activeQuestion.imageUrl,
+          answers:    state.activeQuestion.answers,
+        };
+      }
+      const nextUI = deriveUIState(state);
+      // Дүнгийн харагдацад асуултын хариултын текст (correctAnswerText) + байрын өөрчлөлтийн сум
+      if (nextUI.phase === "question_result") {
+        nextUI.lastQuestion = lastQuestionRef.current;
+        if (state.questionResult) {
+          nextUI.rankDeltas = computeRankDeltas(state.currentQuestionIndex, state.questionResult.leaderboard);
+        }
+      }
+      setUI(nextUI);
+      lastRankRef.current = stateRank(state);
+      if (state.status === "finished") finishedRef.current = true;
+    }
+
     const es = new EventSource(`/api/quiz/live/${sessionId}/stream`);
 
     es.onmessage = (e) => {
@@ -102,9 +166,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
         switch (type) {
           case "session_state": {
             const state = payload as unknown as LiveStatePayload & { type: string };
-            setFullState(state);
-            const nextUI = deriveUIState(state);
-            setUI(nextUI);
+            applyServerState(state);
             break;
           }
 
@@ -122,6 +184,8 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
           case "question_started": {
             const question = payload.question as QuestionForClient;
             lastQuestionRef.current = question;
+            lastRankRef.current = (payload.questionIndex as number) * 2;
+            myScoreRef.current  = null;   // шинэ асуулт — өмнөх оноог цэвэрлэнэ
             setUI({
               phase:           "question",
               questionIndex:   payload.questionIndex as number,
@@ -135,6 +199,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
 
           case "answer_confirmed": {
             const answerId = payload.answerId as string;
+            myScoreRef.current = (payload.score as number) ?? 0;   // stash — дүнд харуулна
             setUI((prev) =>
               prev.phase === "question"
                 ? { ...prev, myAnswerId: answerId }
@@ -144,7 +209,10 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
           }
 
           case "question_result": {
-            const lb = payload.leaderboard as LeaderboardEntry[];
+            const lb     = payload.leaderboard as LeaderboardEntry[];
+            const scores = payload.scores as Record<string, number> | undefined;
+            lastRankRef.current = (payload.questionIndex as number) * 2 + 1;
+            const rankDeltas = computeRankDeltas(payload.questionIndex as number, lb);
             setFullState((prev) => ({ ...prev, participants: lb }));
             setUI((prev) => ({
               phase:           "question_result",
@@ -153,15 +221,19 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
               correctAnswerId: payload.correctAnswerId as string | null,
               leaderboard:     lb,
               myAnswerId:      prev.phase === "question" ? prev.myAnswerId : null,
-              myScore:         0,
+              // Найдвартай: эхлээд answer_confirmed-ээс stash хийсэн оноо, тэгэхгүй бол push scores map
+              myScore:         myScoreRef.current ?? scores?.[userId] ?? 0,
               remainingMs:     5_000,
               lastQuestion:    lastQuestionRef.current,
+              rankDeltas,
             }));
             break;
           }
 
           case "session_finished": {
             const lb = payload.finalLeaderboard as LeaderboardEntry[];
+            finishedRef.current = true;
+            lastRankRef.current = Number.POSITIVE_INFINITY;
             setUI({ phase: "finished", finalLeaderboard: lb });
             break;
           }
@@ -173,7 +245,23 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
       // Browser will auto-reconnect; SSE route sends fresh session_state on connect
     };
 
-    return () => es.close();
+    // Watchdog: DB бол цорын ганц эх сурвалж. SSE эвент алдагдсан ч (ялангуяа сүүлийн
+    // session_finished — араас нь эвент ирэхгүй тул push дээр гацдаг) 3 сек тутам
+    // серверийн бодит төлөвтэй тулгаж, ЗӨВХӨН гарын үсэг зөрсөн үед л залруулна
+    // (тогтмол төлөвт хөндөхгүй → countdown анивчихгүй). remainingMs нь DB-аас тооцоологдоно.
+    const watchdog = setInterval(async () => {
+      if (finishedRef.current) return;
+      try {
+        const res = await getLiveSessionState(sessionId);
+        if (!res.ok) return;
+        // Зөвхөн урагш шилжилтийг сэргээнэ (алдагдсан push). Тэнцүү/ухрахыг үл хэрэгснэ.
+        if (stateRank(res.data) > lastRankRef.current) {
+          applyServerState(res.data);
+        }
+      } catch { /* transient — дараагийн tick дээр дахин оролдоно */ }
+    }, 3_000);
+
+    return () => { es.close(); clearInterval(watchdog); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
@@ -220,6 +308,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
         totalQuestions={ui.totalQuestions}
         userId={userId}
         correctAnswerText={correctAnswerText}
+        rankDeltas={ui.rankDeltas}
       />
     );
   }
@@ -227,6 +316,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
   if (ui.phase === "finished") {
     return (
       <FinishedView
+        sessionId={sessionId}
         quizTitle={fullState.quizTitle}
         leaderboard={ui.finalLeaderboard}
         userId={userId}
