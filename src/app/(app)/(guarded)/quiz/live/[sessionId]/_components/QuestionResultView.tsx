@@ -5,6 +5,7 @@ import { CheckCircle2, XCircle, Trophy, Timer, ChevronUp, ChevronDown, Minus } f
 import type { LeaderboardEntry } from "@/lib/live-quiz-queries";
 import { formatNumber } from "@/lib/utils/format";
 import { DifficultyBadge } from "./DifficultyBadge";
+import { CategoryBadge } from "./CategoryBadge";
 
 const MEDAL = ["🥇", "🥈", "🥉"] as const;
 
@@ -20,13 +21,15 @@ interface Props {
   // answer text lookup (passed from parent that has the answers)
   correctAnswerText: string | null;
   difficulty:      string | null;
+  categoryName:    string | null;
+  explanation:     string | null;
   rankDeltas:      Record<string, number>;   // userId → өмнөх байрнаас өөрчлөлт (+ дээшилсэн)
   questionScores:  Record<string, number>;   // userId → тухайн асуултаас авсан оноо
 }
 
 export function QuestionResultView({
   correctAnswerId, leaderboard, myAnswerId, myScore,
-  remainingMs, questionIndex, totalQuestions, userId, correctAnswerText, difficulty, rankDeltas, questionScores,
+  remainingMs, questionIndex, totalQuestions, userId, correctAnswerText, difficulty, categoryName, explanation, rankDeltas, questionScores,
 }: Props) {
   const [countdown, setCountdown] = useState(Math.max(0, Math.ceil(remainingMs / 1000)));
 
@@ -63,7 +66,10 @@ export function QuestionResultView({
             ? "bg-red-500/20 border-red-400/50"
             : "bg-white/10 border-white/20",
       ].join(" ")}>
-        <DifficultyBadge difficulty={difficulty} className="absolute top-3 right-3" />
+        <span className="absolute top-3 right-3 flex items-center gap-1.5 max-w-[60%] justify-end">
+          <CategoryBadge categoryName={categoryName} />
+          <DifficultyBadge difficulty={difficulty} />
+        </span>
         {myAnswerId ? (
           isCorrect ? (
             <>
@@ -86,6 +92,11 @@ export function QuestionResultView({
         {correctAnswerText && (
           <p className="text-white/70 text-sm">
             Зөв хариулт: <span className="text-white font-medium">{correctAnswerText}</span>
+          </p>
+        )}
+        {explanation && explanation.trim() && (
+          <p className="text-white/50 text-xs leading-snug line-clamp-3 mx-auto max-w-xl" title={explanation}>
+            Учир нь: {explanation}
           </p>
         )}
       </div>

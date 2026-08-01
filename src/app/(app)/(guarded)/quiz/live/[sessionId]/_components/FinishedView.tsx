@@ -6,6 +6,8 @@ import { Trophy, Home, CheckCircle2, XCircle, Timer, ListChecks, ChevronDown, Mi
 import { getLiveReview, type LiveReviewItem } from "@/server/actions/quiz-live";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { formatNumber } from "@/lib/utils/format";
+import { DifficultyBadge } from "./DifficultyBadge";
+import { CategoryBadge } from "./CategoryBadge";
 import type { LeaderboardEntry } from "@/lib/live-quiz-queries";
 
 const PODIUM_COLORS = [
@@ -173,8 +175,13 @@ export function FinishedView({ sessionId, quizTitle, leaderboard, userId }: Prop
                       {item.questionText}
                     </p>
                     {item.isCorrect && (
-                      <span className="shrink-0 text-green-400 text-xs font-bold tabular-nums">+{item.score}</span>
+                      <span className="shrink-0 text-green-400 text-xs font-bold tabular-nums">+{formatNumber(item.score)}</span>
                     )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 pl-6">
+                    <CategoryBadge categoryName={item.categoryName} />
+                    <DifficultyBadge difficulty={item.difficulty} />
                   </div>
 
                   {!item.isCorrect && (

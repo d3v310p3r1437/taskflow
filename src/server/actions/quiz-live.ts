@@ -5,7 +5,7 @@ import { eq, and, asc, desc, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   quizzes, quizTargets, liveSessions, liveSessionQuestions,
-  liveParticipants, liveAnswers, quizAnswers, quizQuestions,
+  liveParticipants, liveAnswers, quizAnswers, quizQuestions, quizCategories,
 } from "@/db/schema/quiz";
 import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId, requirePermission } from "@/lib/rbac";
@@ -464,6 +464,8 @@ export async function getLiveLeaderboard(
 export type LiveReviewItem = {
   questionIndex:     number;
   questionText:      string;
+  categoryName:      string;
+  difficulty:        string;
   correctAnswerText: string | null;
   myAnswerText:      string | null;
   isCorrect:         boolean;
@@ -505,8 +507,9 @@ export async function getLiveReview(
     const questionIds = sQs.map((q) => q.questionId);
 
     const [qTexts, answers, myAnswers] = await Promise.all([
-      db.select({ id: quizQuestions.id, text: quizQuestions.text })
+      db.select({ id: quizQuestions.id, text: quizQuestions.text, difficulty: quizQuestions.difficulty, categoryName: quizCategories.name })
         .from(quizQuestions)
+        .innerJoin(quizCategories, eq(quizQuestions.categoryId, quizCategories.id))
         .where(inArray(quizQuestions.id, questionIds)),
       db.select({ id: quizAnswers.id, questionId: quizAnswers.questionId, text: quizAnswers.text, isCorrect: quizAnswers.isCorrect })
         .from(quizAnswers)
@@ -516,7 +519,7 @@ export async function getLiveReview(
         .where(and(eq(liveAnswers.sessionId, sessionId), eq(liveAnswers.participantId, participant.id))),
     ]);
 
-    const qTextMap    = new Map(qTexts.map((q) => [q.id, q.text]));
+    const qMetaMap    = new Map(qTexts.map((q) => [q.id, q]));
     const correctMap  = new Map<string, string>();       // questionId → correct answer text
     const answerText  = new Map<string, string>();        // answerId → text
     for (const a of answers) {
@@ -527,9 +530,12 @@ export async function getLiveReview(
 
     const data: LiveReviewItem[] = sQs.map((q, i) => {
       const mine = myAnswerMap.get(q.questionId);
+      const meta = qMetaMap.get(q.questionId);
       return {
         questionIndex:     i,
-        questionText:      qTextMap.get(q.questionId) ?? "",
+        questionText:      meta?.text ?? "",
+        categoryName:      meta?.categoryName ?? "",
+        difficulty:        meta?.difficulty ?? "",
         correctAnswerText: correctMap.get(q.questionId) ?? null,
         myAnswerText:      mine?.selectedAnswerId ? (answerText.get(mine.selectedAnswerId) ?? null) : null,
         isCorrect:         mine?.isCorrect ?? false,

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { CheckCircle2 } from "lucide-react";
 import { submitLiveAnswer } from "@/server/actions/quiz-live";
 import { DifficultyBadge } from "./DifficultyBadge";
+import { CategoryBadge } from "./CategoryBadge";
 
 const ANSWER_COLORS = [
   "bg-red-500 hover:bg-red-400 border-red-400",
@@ -32,6 +33,7 @@ interface Props {
   text:            string;
   imageUrl:        string | null;
   difficulty:      string | null;
+  categoryName:    string | null;
   answers:         Answer[];
   durationSeconds: number;
   remainingMs:     number;
@@ -40,7 +42,7 @@ interface Props {
 
 export function QuestionView({
   sessionId, questionId, questionIndex, totalQuestions,
-  text, imageUrl, difficulty, answers, durationSeconds, remainingMs, initialAnswerId,
+  text, imageUrl, difficulty, categoryName, answers, durationSeconds, remainingMs, initialAnswerId,
 }: Props) {
   const [isPending, start] = useTransition();
   const [selectedId, setSelectedId] = useState<string | null>(initialAnswerId);
@@ -81,8 +83,9 @@ export function QuestionView({
     <div className="fixed inset-0 z-40 overflow-hidden bg-gradient-to-br from-violet-950 via-purple-900 to-indigo-950 flex flex-col p-3 gap-3">
       {/* Top bar */}
       <div className="flex items-center justify-between gap-2 text-white/60 text-sm max-w-3xl w-full mx-auto">
-        <span className="flex items-center gap-2 shrink-0">
-          {questionIndex + 1} / {totalQuestions}
+        <span className="flex items-center gap-2 min-w-0">
+          <span className="shrink-0">{questionIndex + 1} / {totalQuestions}</span>
+          <CategoryBadge categoryName={categoryName} />
           <DifficultyBadge difficulty={difficulty} />
         </span>
         {selectedId && (

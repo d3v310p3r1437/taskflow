@@ -61,11 +61,13 @@ function deriveUIState(state: LiveStatePayload): UIState {
         phase:           "question",
         questionIndex:   state.currentQuestionIndex,
         question: {
-          questionId: state.activeQuestion.questionId,
-          text:       state.activeQuestion.text,
-          imageUrl:   state.activeQuestion.imageUrl,
-          difficulty: state.activeQuestion.difficulty,
-          answers:    state.activeQuestion.answers,
+          questionId:   state.activeQuestion.questionId,
+          text:         state.activeQuestion.text,
+          imageUrl:     state.activeQuestion.imageUrl,
+          difficulty:   state.activeQuestion.difficulty,
+          categoryName: state.activeQuestion.categoryName,
+          explanation:  state.activeQuestion.explanation,
+          answers:      state.activeQuestion.answers,
         },
         durationSeconds: state.activeQuestion.durationSeconds,
         remainingMs:     state.activeQuestion.remainingMs,
@@ -102,7 +104,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
   // Track last question data for result phase (need answer texts)
   const lastQuestionRef = useRef<QuestionForClient | null>(
     initialState.activeQuestion
-      ? { questionId: initialState.activeQuestion.questionId, text: initialState.activeQuestion.text, imageUrl: initialState.activeQuestion.imageUrl, difficulty: initialState.activeQuestion.difficulty, answers: initialState.activeQuestion.answers }
+      ? { questionId: initialState.activeQuestion.questionId, text: initialState.activeQuestion.text, imageUrl: initialState.activeQuestion.imageUrl, difficulty: initialState.activeQuestion.difficulty, categoryName: initialState.activeQuestion.categoryName, explanation: initialState.activeQuestion.explanation, answers: initialState.activeQuestion.answers }
       : null,
   );
   // Watchdog: сүүлд харуулсан DB-төлөвийн rank + дууссан эсэх
@@ -140,11 +142,13 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
       setFullState(state);
       if (state.activeQuestion) {
         lastQuestionRef.current = {
-          questionId: state.activeQuestion.questionId,
-          text:       state.activeQuestion.text,
-          imageUrl:   state.activeQuestion.imageUrl,
-          difficulty: state.activeQuestion.difficulty,
-          answers:    state.activeQuestion.answers,
+          questionId:   state.activeQuestion.questionId,
+          text:         state.activeQuestion.text,
+          imageUrl:     state.activeQuestion.imageUrl,
+          difficulty:   state.activeQuestion.difficulty,
+          categoryName: state.activeQuestion.categoryName,
+          explanation:  state.activeQuestion.explanation,
+          answers:      state.activeQuestion.answers,
         };
       }
       const nextUI = deriveUIState(state);
@@ -291,6 +295,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
         text={ui.question.text}
         imageUrl={ui.question.imageUrl}
         difficulty={ui.question.difficulty}
+        categoryName={ui.question.categoryName}
         answers={ui.question.answers}
         durationSeconds={ui.durationSeconds}
         remainingMs={ui.remainingMs}
@@ -315,6 +320,8 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
         userId={userId}
         correctAnswerText={correctAnswerText}
         difficulty={ui.lastQuestion?.difficulty ?? null}
+        categoryName={ui.lastQuestion?.categoryName ?? null}
+        explanation={ui.lastQuestion?.explanation ?? null}
         rankDeltas={ui.rankDeltas}
         questionScores={ui.questionScores}
       />

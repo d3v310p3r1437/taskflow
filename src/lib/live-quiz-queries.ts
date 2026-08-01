@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { eq, and, asc, desc, inArray, sql } from "drizzle-orm";
 import {
   liveSessions, liveSessionQuestions, liveParticipants, liveAnswers,
-  quizQuestions, quizAnswers, quizzes,
+  quizQuestions, quizAnswers, quizzes, quizCategories,
 } from "@/db/schema/quiz";
 import { users } from "@/db/schema/users";
 
@@ -25,6 +25,8 @@ export type QuestionForClient = {
   text: string;
   imageUrl: string | null;
   difficulty: string;
+  categoryName: string;
+  explanation: string | null;
   answers: { id: string; text: string; imageUrl: string | null; sortOrder: number }[];
 };
 
@@ -42,6 +44,8 @@ export type LiveStatePayload = {
     text: string;
     imageUrl: string | null;
     difficulty: string;
+    categoryName: string;
+    explanation: string | null;
     answers: { id: string; text: string; imageUrl: string | null; sortOrder: number }[];
     durationSeconds: number;
     remainingMs: number;
@@ -103,8 +107,16 @@ export async function getLeaderboard(sessionId: string, limit: number): Promise<
 
 export async function getQuestionForClient(questionId: string): Promise<QuestionForClient | null> {
   const [q] = await db
-    .select({ id: quizQuestions.id, text: quizQuestions.text, imageUrl: quizQuestions.imageUrl, difficulty: quizQuestions.difficulty })
+    .select({
+      id:           quizQuestions.id,
+      text:         quizQuestions.text,
+      imageUrl:     quizQuestions.imageUrl,
+      difficulty:   quizQuestions.difficulty,
+      explanation:  quizQuestions.explanation,
+      categoryName: quizCategories.name,
+    })
     .from(quizQuestions)
+    .innerJoin(quizCategories, eq(quizQuestions.categoryId, quizCategories.id))
     .where(eq(quizQuestions.id, questionId))
     .limit(1);
   if (!q) return null;
@@ -115,7 +127,15 @@ export async function getQuestionForClient(questionId: string): Promise<Question
     .where(eq(quizAnswers.questionId, questionId))
     .orderBy(asc(quizAnswers.sortOrder));
 
-  return { questionId: q.id, text: q.text, imageUrl: q.imageUrl, difficulty: q.difficulty, answers };
+  return {
+    questionId:   q.id,
+    text:         q.text,
+    imageUrl:     q.imageUrl,
+    difficulty:   q.difficulty,
+    categoryName: q.categoryName,
+    explanation:  q.explanation,
+    answers,
+  };
 }
 
 export async function getLiveSessionStatePayload(
