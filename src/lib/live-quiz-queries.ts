@@ -17,6 +17,7 @@ export type LeaderboardEntry = {
   totalScore: number;
   correctCount: number;   // энэ сесст зөв хариулсан тоо
   wrongCount: number;     // хариулсан ч буруу байсан тоо (хариулаагүй нь орохгүй)
+  unansweredCount: number; // хариулаагүй асуултын тоо (нийт − зөв − буруу)
 };
 
 export type QuestionForClient = {
@@ -60,32 +61,43 @@ export type LiveStatePayload = {
 };
 
 export async function getLeaderboard(sessionId: string, limit: number): Promise<LeaderboardEntry[]> {
-  const rows = await db
-    .select({
-      userId:       liveParticipants.userId,
-      totalScore:   liveParticipants.totalScore,
-      firstName:    users.firstName,
-      lastName:     users.lastName,
-      avatarUrl:    users.avatarUrl,
-      correctCount: sql<number>`cast(count(*) filter (where ${liveAnswers.isCorrect} = true) as integer)`,
-      wrongCount:   sql<number>`cast(count(*) filter (where ${liveAnswers.isCorrect} = false) as integer)`,
-    })
-    .from(liveParticipants)
-    .innerJoin(users, eq(liveParticipants.userId, users.id))
-    .leftJoin(liveAnswers, eq(liveAnswers.participantId, liveParticipants.id))
-    .where(eq(liveParticipants.sessionId, sessionId))
-    .groupBy(liveParticipants.id, liveParticipants.userId, liveParticipants.totalScore, users.firstName, users.lastName, users.avatarUrl)
-    .orderBy(desc(liveParticipants.totalScore))
-    .limit(limit);
+  // Хариулаагүй = нийт асуулт − (зөв + буруу). Сессийн нийт асуултын тоог 1 query-ээр
+  // (N+1-гүй) авч мөр бүрд ижлээр хэрэглэнэ.
+  const [rows, totalRows] = await Promise.all([
+    db
+      .select({
+        userId:       liveParticipants.userId,
+        totalScore:   liveParticipants.totalScore,
+        firstName:    users.firstName,
+        lastName:     users.lastName,
+        avatarUrl:    users.avatarUrl,
+        correctCount: sql<number>`cast(count(*) filter (where ${liveAnswers.isCorrect} = true) as integer)`,
+        wrongCount:   sql<number>`cast(count(*) filter (where ${liveAnswers.isCorrect} = false) as integer)`,
+      })
+      .from(liveParticipants)
+      .innerJoin(users, eq(liveParticipants.userId, users.id))
+      .leftJoin(liveAnswers, eq(liveAnswers.participantId, liveParticipants.id))
+      .where(eq(liveParticipants.sessionId, sessionId))
+      .groupBy(liveParticipants.id, liveParticipants.userId, liveParticipants.totalScore, users.firstName, users.lastName, users.avatarUrl)
+      .orderBy(desc(liveParticipants.totalScore))
+      .limit(limit),
+    db
+      .select({ cnt: sql<number>`cast(count(*) as integer)` })
+      .from(liveSessionQuestions)
+      .where(eq(liveSessionQuestions.sessionId, sessionId)),
+  ]);
+
+  const total = totalRows[0]?.cnt ?? 0;
 
   return rows.map((r, i) => ({
-    rank:         i + 1,
-    userId:       r.userId,
-    name:         `${r.lastName ?? ""} ${r.firstName ?? ""}`.trim() || "Нэргүй",
-    avatarUrl:    r.avatarUrl,
-    totalScore:   r.totalScore,
-    correctCount: r.correctCount,
-    wrongCount:   r.wrongCount,
+    rank:            i + 1,
+    userId:          r.userId,
+    name:            `${r.lastName ?? ""} ${r.firstName ?? ""}`.trim() || "Нэргүй",
+    avatarUrl:       r.avatarUrl,
+    totalScore:      r.totalScore,
+    correctCount:    r.correctCount,
+    wrongCount:      r.wrongCount,
+    unansweredCount: Math.max(0, total - r.correctCount - r.wrongCount),
   }));
 }
 

@@ -4,10 +4,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { getMyQuizzes, getMyComplianceQuizzes } from "@/server/actions/quiz-take";
 import { getMyLiveSessions } from "@/server/actions/quiz-live";
 import { getMyPracticeQuizzes } from "@/server/actions/quiz-practice";
-import { MyQuizList } from "./_components/MyQuizList";
-import { MyLiveSessionList } from "./_components/MyLiveSessionList";
-import { MyPracticeList } from "./_components/MyPracticeList";
-import { MyComplianceList } from "./_components/MyComplianceList";
+import { MyQuizBoard } from "./_components/MyQuizBoard";
 
 export const metadata = { title: "Миний тест" };
 
@@ -38,10 +35,12 @@ export default async function MyQuizPage() {
           </Link>
         }
       />
-      {liveSessions.length > 0 && <MyLiveSessionList sessions={liveSessions} />}
-      <MyComplianceList quizzes={complianceQuizzes} />
-      <MyPracticeList quizzes={practiceQuizzes} />
-      <MyQuizList quizzes={quizzes} />
+      <MyQuizBoard
+        quizzes={quizzes}
+        liveSessions={liveSessions}
+        practiceQuizzes={practiceQuizzes}
+        complianceQuizzes={complianceQuizzes}
+      />
     </div>
   );
 }

@@ -30,6 +30,8 @@ export type MyLiveSessionItem = {
   participantCount: number;   // participants in the latest session
   joined:           boolean;  // did I join the latest session
   totalScore:       number;   // my score in the latest session
+  myRank:           number | null;  // my placement in the latest session (joined ? rank : null)
+  sessionDate:      Date | null;    // latest session's createdAt — огнооны шүүлтэд
 };
 
 export type LiveQuizListItem = {
@@ -600,7 +602,7 @@ export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionIte
     const latestSessionIds = [...latestByQuiz.values()].map((s) => s.id);
 
     // Counts + my participation for the latest sessions
-    const [pCounts, myParts, qCounts] = await Promise.all([
+    const [pCounts, myParts, qCounts, allParts] = await Promise.all([
       latestSessionIds.length
         ? db
             .select({ sessionId: liveParticipants.sessionId, cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
@@ -625,11 +627,33 @@ export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionIte
             .where(and(inArray(liveSessionQuestions.sessionId, latestSessionIds), eq(liveSessionQuestions.organizationId, orgId)))
             .groupBy(liveSessionQuestions.sessionId)
         : Promise.resolve([] as { sessionId: string; cnt: number }[]),
+      // Бүх оролцогчийн оноо (миний байр тооцоход) — нэг query, N+1-гүй
+      latestSessionIds.length
+        ? db
+            .select({ sessionId: liveParticipants.sessionId, totalScore: liveParticipants.totalScore })
+            .from(liveParticipants)
+            .where(and(inArray(liveParticipants.sessionId, latestSessionIds), eq(liveParticipants.organizationId, orgId)))
+        : Promise.resolve([] as { sessionId: string; totalScore: number }[]),
     ]);
 
     const pCountMap = new Map(pCounts.map((r) => [r.sessionId, r.cnt]));
     const myPartMap = new Map(myParts.map((r) => [r.sessionId, r.totalScore]));
     const qCountMap = new Map(qCounts.map((r) => [r.sessionId, r.cnt]));
+
+    // Session бүрийн оноонуудыг бүлэглэж, миний байр = 1 + (надаас өндөр оноотой хүний тоо).
+    // Тэнцүү оноотон ижил байр авна (competition ranking).
+    const scoresBySession = new Map<string, number[]>();
+    for (const p of allParts) {
+      const arr = scoresBySession.get(p.sessionId) ?? [];
+      arr.push(p.totalScore);
+      scoresBySession.set(p.sessionId, arr);
+    }
+    const myRankMap = new Map<string, number>();
+    for (const [sid, myScore] of myPartMap) {
+      const scores = scoresBySession.get(sid) ?? [];
+      const higher = scores.filter((s) => s > myScore).length;
+      myRankMap.set(sid, higher + 1);
+    }
 
     return {
       ok: true,
@@ -647,6 +671,8 @@ export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionIte
           participantCount: latest ? (pCountMap.get(latest.id) ?? 0) : 0,
           joined:           latest ? myPartMap.has(latest.id) : false,
           totalScore:       latest ? (myPartMap.get(latest.id) ?? 0) : 0,
+          myRank:           latest && myPartMap.has(latest.id) ? (myRankMap.get(latest.id) ?? null) : null,
+          sessionDate:      latest?.createdAt ?? null,
         };
       }),
     };

@@ -11,7 +11,7 @@ interface Props {
   quizzes: MyPracticeItem[];
 }
 
-function PracticeCard({ quiz }: { quiz: MyPracticeItem }) {
+export function PracticeCard({ quiz }: { quiz: MyPracticeItem }) {
   const router = useRouter();
   const [isPending, start] = useTransition();
 

@@ -20,7 +20,7 @@ function complianceBadge(q: MyComplianceItem) {
   return <StatusBadge variant="warning" label="Тэнцээгүй" dot />;
 }
 
-function ComplianceCard({ quiz }: { quiz: MyComplianceItem }) {
+export function ComplianceCard({ quiz }: { quiz: MyComplianceItem }) {
   const router = useRouter();
   const [isPending, start] = useTransition();
 

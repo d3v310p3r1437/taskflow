@@ -7,7 +7,9 @@ import { Zap, Radio, Users, ListChecks, CalendarClock, Trophy } from "lucide-rea
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { joinLiveSession } from "@/server/actions/quiz-live";
 import type { MyLiveSessionItem } from "@/server/actions/quiz-live";
-import { formatDateTime } from "@/lib/utils/format";
+import { formatDateTime, formatNumber } from "@/lib/utils/format";
+
+const RANK_MEDAL: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
 
 type CardState = {
   label:   string;
@@ -38,7 +40,7 @@ function deriveState(s: MyLiveSessionItem): CardState {
   }
 }
 
-function LiveSessionCard({ session }: { session: MyLiveSessionItem }) {
+export function LiveSessionCard({ session }: { session: MyLiveSessionItem }) {
   const router = useRouter();
   const [isPending, start] = useTransition();
   const state = deriveState(session);
@@ -103,9 +105,16 @@ function LiveSessionCard({ session }: { session: MyLiveSessionItem }) {
         </div>
       )}
       {session.sessionStatus === "finished" && session.joined && (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Trophy className="h-3.5 w-3.5" />
-          Таны оноо: {session.totalScore}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {session.myRank !== null && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 px-2 py-0.5 font-semibold">
+              {RANK_MEDAL[session.myRank] ?? "🏅"} {session.myRank} дугаар байр
+            </span>
+          )}
+          <span className="flex items-center gap-1.5 text-muted-foreground">
+            <Trophy className="h-3.5 w-3.5" />
+            {formatNumber(session.totalScore)} оноо
+          </span>
         </div>
       )}
 

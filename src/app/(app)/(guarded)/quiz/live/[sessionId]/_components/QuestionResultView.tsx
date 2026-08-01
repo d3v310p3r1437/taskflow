@@ -44,6 +44,14 @@ export function QuestionResultView({
   const isCorrect = !!myAnswerId && myAnswerId === correctAnswerId;
   const isLast    = questionIndex + 1 >= totalQuestions;
 
+  // Тухайн асуултын ТОП-3: эерэг оноонуудын хамгийн өндөр 3 distinct утга → 🥇🥈🥉.
+  // Тэнцүү оноотой бүх хүн ижил медаль авна (ерөнхий leaderboard байрнаас ялгаатай түр тэмдэг).
+  const topQScores = Array.from(new Set(Object.values(questionScores).filter((s) => s > 0)))
+    .sort((a, b) => b - a)
+    .slice(0, 3);
+  const questionMedal = (score: number): string | null =>
+    score > 0 && topQScores.indexOf(score) >= 0 ? MEDAL[topQScores.indexOf(score)] : null;
+
   return (
     <div className="fixed inset-0 z-40 overflow-hidden bg-gradient-to-br from-violet-950 via-purple-900 to-indigo-950 flex flex-col p-3 gap-3">
       {/* My result */}
@@ -101,6 +109,7 @@ export function QuestionResultView({
             const isMe   = entry.userId === userId;
             const delta  = rankDeltas[entry.userId] ?? 0;
             const qScore = questionScores[entry.userId] ?? 0;
+            const qMedal = questionMedal(qScore);
             return (
               <li
                 key={entry.userId}
@@ -132,17 +141,19 @@ export function QuestionResultView({
                 <span className="flex items-center gap-1.5 text-xs tabular-nums shrink-0">
                   <span className="flex items-center gap-0.5 text-green-400"><CheckCircle2 className="h-3.5 w-3.5" />{entry.correctCount}</span>
                   <span className="flex items-center gap-0.5 text-red-400"><XCircle className="h-3.5 w-3.5" />{entry.wrongCount}</span>
+                  <span className="flex items-center gap-0.5 text-white/40"><Minus className="h-3.5 w-3.5" />{entry.unansweredCount}</span>
                 </span>
-                {/* Нийт оноо (том) + тухайн асуултаас авсан оноо (+N, жижиг badge) */}
+                {/* Нийт оноо (том) + тухайн асуултаас авсан оноо (+N badge, топ-3 бол медаль) */}
                 <span className="flex flex-col items-end w-16 shrink-0 leading-none">
                   <span className="text-white font-bold tabular-nums">{formatNumber(entry.totalScore)}</span>
                   <span
                     key={`${entry.userId}-${questionIndex}`}
                     className={[
-                      "animate-score-pop mt-1 rounded px-1 py-0.5 text-[10px] font-bold tabular-nums",
+                      "animate-score-pop mt-1 flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-bold tabular-nums",
                       qScore > 0 ? "bg-green-500/25 text-green-300" : "bg-white/10 text-white/40",
                     ].join(" ")}
                   >
+                    {qMedal && <span className="text-[11px] leading-none">{qMedal}</span>}
                     +{formatNumber(qScore)}
                   </span>
                 </span>

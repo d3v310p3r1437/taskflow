@@ -27,7 +27,7 @@ function quizStatusBadge(q: MyQuizItem) {
   return <StatusBadge variant="neutral" label="Өгөөгүй" />;
 }
 
-function QuizCard({ quiz }: { quiz: MyQuizItem }) {
+export function QuizCard({ quiz }: { quiz: MyQuizItem }) {
   const router = useRouter();
   const [isPending, start] = useTransition();
 
