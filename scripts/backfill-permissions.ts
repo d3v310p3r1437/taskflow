@@ -9,6 +9,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { eq, and, isNull, inArray } from "drizzle-orm";
 import * as schema from "../src/db/schema";
+import { QUIZ_TAKE_PERM, QUIZ_TAKER_ROLE_NAME } from "../src/lib/quiz-taker-guard";
 
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema });
@@ -74,7 +75,11 @@ const PERM_DEFS = [
   { key: "okr:manage",               description: "OKR — байгууллага/нэгжийн зорилго, мөчлөг удирдах" },
   { key: "okr:manage:unit",          description: "OKR — зөвхөн өөрийн нэгж + удам дахь зорилго удирдах" },
   { key: "badge:manage",             description: "Цол тохируулах, дахин тооцоолох, гараар олгох" },
+  { key: QUIZ_TAKE_PERM,             description: "Тест өгөх (зөвхөн өөрт оногдсон тест)" },
 ];
+
+// Зориулалтын "Тест өгөгч" role — ЗӨВХӨН quiz:take. Org-admin-д quiz:take олгохгүй.
+const QUIZ_TAKER_KEYS = [QUIZ_TAKE_PERM];
 
 const ORG_ADMIN_KEYS = [
   "organizations:list", "organizations:update",
@@ -150,6 +155,30 @@ async function main() {
 
     const added = await ensureRolePerms(orgAdminRole.id, orgAdminPermIds);
     console.log(`   ✅ ${org.name}: +${added} эрх нэмэгдлээ`);
+  }
+
+  // 4. Байгууллага бүрд "Тест өгөгч" role (зөвхөн quiz:take) — select-or-insert
+  console.log("\n4️⃣  Байгууллага бүрийн \"Тест өгөгч\" дүрийг үүсгэж байна...");
+  const quizTakerPermIds = QUIZ_TAKER_KEYS.map((k) => permMap[k]).filter(Boolean) as string[];
+  for (const org of orgs) {
+    let [role] = await db
+      .select({ id: schema.roles.id })
+      .from(schema.roles)
+      .where(and(eq(schema.roles.name, QUIZ_TAKER_ROLE_NAME), eq(schema.roles.organizationId, org.id)))
+      .limit(1);
+    if (!role) {
+      [role] = await db
+        .insert(schema.roles)
+        .values({
+          organizationId: org.id,
+          name: QUIZ_TAKER_ROLE_NAME,
+          description: "Зөвхөн өөрт оногдсон тест өгөх (системийн бусад хэсэгт хандахгүй)",
+          isSystem: false,
+        })
+        .returning({ id: schema.roles.id });
+    }
+    const added = await ensureRolePerms(role.id, quizTakerPermIds);
+    console.log(`   ✅ ${org.name}: "Тест өгөгч" дүр бэлэн (+${added} эрх)`);
   }
 
   console.log("\n✅ Бүгд дууслаа. Dev сервер дахин эхлүүлнэ үү.");

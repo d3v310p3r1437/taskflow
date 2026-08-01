@@ -6,6 +6,7 @@ import { hashPassword } from "@better-auth/utils/password";
 import * as schema from "../src/db/schema";
 import { getDefaultUnitTypeValues } from "../src/lib/unit-types-defaults";
 import { BADGE_SEED, TIER_COLOR } from "../src/lib/badges/seed-data";
+import { QUIZ_TAKE_PERM, QUIZ_TAKER_ROLE_NAME } from "../src/lib/quiz-taker-guard";
 
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema });
@@ -142,6 +143,7 @@ async function seed() {
     { key: "okr:manage",               description: "OKR — байгууллага/нэгжийн зорилго, мөчлөг удирдах" },
     { key: "okr:manage:unit",          description: "OKR — зөвхөн өөрийн нэгж + удам дахь зорилго удирдах" },
     { key: "badge:manage",             description: "Цол тохируулах, дахин тооцоолох, гараар олгох" },
+    { key: QUIZ_TAKE_PERM,             description: "Тест өгөх (зөвхөн өөрт оногдсон тест)" },
   ];
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
   const allPerms = await db.select().from(schema.permissions);
@@ -211,6 +213,30 @@ async function seed() {
     console.log("✅ HR роль үүслээ.");
   }
 
+  // "Тест өгөгч" role — зөвхөн quiz:take (org-admin-д quiz:take олгохгүй)
+  let [quizTakerRole] = await db
+    .select()
+    .from(schema.roles)
+    .where(
+      and(
+        eq(schema.roles.name, QUIZ_TAKER_ROLE_NAME),
+        eq(schema.roles.organizationId, org.id),
+      ),
+    )
+    .limit(1);
+  if (!quizTakerRole) {
+    [quizTakerRole] = await db
+      .insert(schema.roles)
+      .values({
+        organizationId: org.id,
+        name: QUIZ_TAKER_ROLE_NAME,
+        description: "Зөвхөн өөрт оногдсон тест өгөх (системийн бусад хэсэгт хандахгүй)",
+        isSystem: false,
+      })
+      .returning();
+    console.log("✅ Тест өгөгч роль үүслээ.");
+  }
+
   // ── 5. Role permissions (select-first, insert missing) ──────
   const orgAdminKeys = [
     "organizations:list", "organizations:update",
@@ -242,14 +268,16 @@ async function seed() {
     "badge:manage",
   ];
   const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
+  const quizTakerKeys = [QUIZ_TAKE_PERM];
 
-  const [saAdded, oaAdded, hrAdded] = await Promise.all([
+  const [saAdded, oaAdded, hrAdded, qtAdded] = await Promise.all([
     ensureRolePerms(superAdminRole.id, allPerms.map((p) => p.id)),
     ensureRolePerms(orgAdminRole.id, orgAdminKeys.map((k) => permMap[k]).filter(Boolean)),
     ensureRolePerms(hrRole.id, hrKeys.map((k) => permMap[k]).filter(Boolean)),
+    ensureRolePerms(quizTakerRole.id, quizTakerKeys.map((k) => permMap[k]).filter(Boolean)),
   ]);
-  if (saAdded + oaAdded + hrAdded > 0) {
-    console.log(`✅ Role permissions нэмэгдлээ: super-admin +${saAdded}, org-admin +${oaAdded}, hr +${hrAdded}.`);
+  if (saAdded + oaAdded + hrAdded + qtAdded > 0) {
+    console.log(`✅ Role permissions нэмэгдлээ: super-admin +${saAdded}, org-admin +${oaAdded}, hr +${hrAdded}, тест өгөгч +${qtAdded}.`);
   } else {
     console.log("ℹ️  Role permissions бүгд байна.");
   }

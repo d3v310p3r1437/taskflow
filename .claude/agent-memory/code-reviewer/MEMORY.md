@@ -1,3 +1,4 @@
+- [Quiz-taker gate convention](convention-quiz-taker-gate.md) — quiz:take=role-marker (actions use requireSession); (guarded) redirect=UX not authz; /my-profile OUTSIDE gate
 - [Archive: RESOLVED/inert findings](archive-resolved.md) — 8 fixed items folded out (HR org-validate, meeting N+1, KPI N+1, OKR closed-cycle, survey targets, canViewFolder…); do NOT re-flag
 - [Audit-log Phase 2 conventions](convention-audit-log.md) — void/outside-tx/after-mutate; org from session; action=resource.verb_past
 - [Date-only string TZ shift + NaN guard](pattern-date-only-string-tz-shift.md) — new Date("yyyy-MM-dd") UTC vs local; NaN breaks gte/lte

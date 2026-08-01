@@ -4,15 +4,27 @@ import { auth } from "@/lib/auth/server";
 import { getMyPermissions, getSessionOrgId } from "@/lib/rbac";
 import { isManagementUser, getProfileStatus } from "@/lib/leave-guard";
 import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
+import { isQuizTakerOnly, isQuizTakerAllowedPath } from "@/lib/quiz-taker-guard";
 
 export default async function GuardedLayout({ children }: { children: React.ReactNode }) {
   const hdrs = await headers();
   const session = await auth.api.getSession({ headers: hdrs });
   if (!session?.user?.id) redirect("/login");
 
+  const pathname = hdrs.get("x-pathname") ?? "";
+  const permissions = await getMyPermissions();
+
+  // ── 🔴 Тест өгөгч (quiz:take) хандалтын хаалт — ДОТОР ДАВХАРГА (defense in depth) ──
+  // ЗӨВХӨН тест өгөх эрхтэй (өөр ямар ч эрхгүй) хэрэглэгчийг зөвшөөрөгдсөн замаас гадуур бол
+  // /quiz руу чиглүүлнэ. Гол enforcement нь ГАДНА талын (app)/layout-д (бүх апп хуудсыг + /my-profile
+  // хамардаг); энэ нь ижил allowlist функцээр давхар хамгаалалт хийж бүх (guarded) module route-ыг
+  // барина — шинэ хуудас нэмэгдэхэд тусад нь бичих ШААРДЛАГАГҮЙ. Логик: src/lib/quiz-taker-guard.ts.
+  if (isQuizTakerOnly(permissions) && !isQuizTakerAllowedPath(pathname)) {
+    redirect("/quiz");
+  }
+
   const profileStatus = await getProfileStatus(session.user.id);
   if (profileStatus === "on_leave") {
-    const permissions = await getMyPermissions();
     if (!isManagementUser(permissions)) {
       redirect("/my-profile");
     }
@@ -25,10 +37,8 @@ export default async function GuardedLayout({ children }: { children: React.Reac
   //  - /quiz болон дэд зам (тест өгөх/дүн) ЗӨВШӨӨРНӨ — эс бол тест ч өгч чадахгүй,
   //    redirect loop үүснэ. Тиймээс /quiz дээр байхад шалгахгүй.
   //  - checkComplianceGate нь fail-safe (алдвал null → нээх).
-  const pathname = hdrs.get("x-pathname") ?? "";
   const onQuizPath = pathname === "/quiz" || pathname.startsWith("/quiz/");
   if (!onQuizPath) {
-    const permissions = await getMyPermissions();
     if (!isComplianceExempt(permissions)) {
       // orgId авахад алдаа гарвал fail-open (redirect хийхгүй) — буруу түгжихээс ажиллах нь чухал.
       // redirect() нь throw хийдэг тул try-ийн ГАДНА байрлуулна.

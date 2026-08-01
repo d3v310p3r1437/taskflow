@@ -10,6 +10,7 @@ import { db } from "@/db";
 import { users, employeeChangeRequests } from "@/db/schema";
 import { isManagementUser, getProfileStatus } from "@/lib/leave-guard";
 import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
+import { isQuizTakerOnly, isQuizTakerAllowedPath } from "@/lib/quiz-taker-guard";
 import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
 import { checkAutoFeedPosts } from "@/server/actions/feed-auto";
@@ -74,6 +75,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const restrictedMode =
       profileStatus === "on_leave" && !isManagementUser(permissions);
 
+    // Тест өгөгч (зөвхөн quiz:take) — sidebar-ыг зөвхөн "Миний тест" болгож хумина,
+    // хувийн модалуудыг (хугацаа хэтэрсэн, өдрийн товч) далдална.
+    const quizTakerMode = isQuizTakerOnly(permissions);
+
+    // ── 🔴 Тест өгөгч хандалтын хаалт — ГАДНА ТАЛЫН ТӨВ ЦЭГ ──
+    // (app)/layout нь БҮХ апп хуудсыг (guarded модулиуд + (guarded)-аас гадуурх /my-profile)
+    // хамардаг тул хамгийн гадна давхаргын enforcement энд байна. quiz:take-only хэрэглэгчийг
+    // allowlist-ээс гадуур бол /quiz руу чиглүүлнэ (/my-profile-ыг ч УХАМСАРТАЙгаар шалгаж
+    // зөвшөөрнө — isQuizTakerAllowedPath). (guarded)/layout-д мөн ижил шалгалт давхар байгаа —
+    // defense in depth, ижил allowlist функц (src/lib/quiz-taker-guard.ts) → зөрж салахгүй.
+    const pathname = hdrs.get("x-pathname") ?? "";
+    if (quizTakerMode && !isQuizTakerAllowedPath(pathname)) {
+      redirect("/quiz");
+    }
+
     // Compliance (заавал тест) хаалт — sidebar-ыг зөвхөн /quiz болгож хумина.
     // Удирдлага (super-admin / quiz:manage / org-admin) хэзээ ч хаагдахгүй — guarded
     // layout-тай ИЖИЛ isComplianceExempt логик. checkComplianceGate нь React-cached тул
@@ -124,6 +140,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 unreadRequestCount={unreadRequestCount}
                 restrictedMode={restrictedMode}
                 complianceLocked={complianceLocked}
+                quizTakerMode={quizTakerMode}
               />
               <div className="flex flex-1 flex-col overflow-hidden">
                 <Header
@@ -137,8 +154,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               </div>
             </div>
             <GlobalChatUI />
-            <OverdueModal overdueTasks={overdueTasks} />
-            {briefingData && (
+            {!quizTakerMode && <OverdueModal overdueTasks={overdueTasks} />}
+            {briefingData && !quizTakerMode && (
               <DailyBriefingModal
                 data={briefingData}
                 orgName={branding?.name ?? null}

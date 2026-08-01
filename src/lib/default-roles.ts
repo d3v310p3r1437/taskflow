@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { permissions, roles, rolePermissions } from "@/db/schema";
+import { QUIZ_TAKE_PERM, QUIZ_TAKER_ROLE_NAME } from "@/lib/quiz-taker-guard";
 
 const ORG_ADMIN_PERMISSION_KEYS = [
   "organizations:list", "organizations:update",
@@ -26,6 +27,11 @@ const ORG_ADMIN_PERMISSION_KEYS = [
 ];
 
 const HR_PERMISSION_KEYS = ["hr:read", "hr:write", "employee:read-own"];
+
+// Зориулалтын "Тест өгөгч" role — ЗӨВХӨН тест өгөх эрх. Org-admin/бусад role-д
+// quiz:take олгогдохгүй (тусдаа, зорилготой). Хэрэглэгчийг энэ role-той болгоход л
+// систем зөвхөн /quiz руу хумигдана (src/lib/quiz-taker-guard.ts).
+const QUIZ_TAKER_PERMISSION_KEYS = [QUIZ_TAKE_PERM];
 
 async function ensureRoleWithPerms(
   tx: typeof db,
@@ -78,7 +84,8 @@ export async function createDefaultRolesForOrg(orgId: string): Promise<void> {
   await Promise.all([
     ensureRoleWithPerms(db, orgId, "org-admin", "Байгууллагын администратор", ORG_ADMIN_PERMISSION_KEYS, permMap),
     ensureRoleWithPerms(db, orgId, "Хүний нөөцийн ажилтан", "Хүний нөөцийн модулийн бүрэн эрх", HR_PERMISSION_KEYS, permMap),
+    ensureRoleWithPerms(db, orgId, QUIZ_TAKER_ROLE_NAME, "Зөвхөн өөрт оногдсон тест өгөх (системийн бусад хэсэгт хандахгүй)", QUIZ_TAKER_PERMISSION_KEYS, permMap),
   ]);
 }
 
-export { ORG_ADMIN_PERMISSION_KEYS, HR_PERMISSION_KEYS };
+export { ORG_ADMIN_PERMISSION_KEYS, HR_PERMISSION_KEYS, QUIZ_TAKER_PERMISSION_KEYS };
