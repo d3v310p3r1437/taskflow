@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, XCircle, Trophy, Timer, ChevronUp, ChevronDown, Minus } from "lucide-react";
 import type { LeaderboardEntry } from "@/lib/live-quiz-queries";
+import { formatNumber } from "@/lib/utils/format";
+import { DifficultyBadge } from "./DifficultyBadge";
 
 const MEDAL = ["🥇", "🥈", "🥉"] as const;
 
@@ -17,12 +19,14 @@ interface Props {
   userId:          string;
   // answer text lookup (passed from parent that has the answers)
   correctAnswerText: string | null;
+  difficulty:      string | null;
   rankDeltas:      Record<string, number>;   // userId → өмнөх байрнаас өөрчлөлт (+ дээшилсэн)
+  questionScores:  Record<string, number>;   // userId → тухайн асуултаас авсан оноо
 }
 
 export function QuestionResultView({
   correctAnswerId, leaderboard, myAnswerId, myScore,
-  remainingMs, questionIndex, totalQuestions, userId, correctAnswerText, rankDeltas,
+  remainingMs, questionIndex, totalQuestions, userId, correctAnswerText, difficulty, rankDeltas, questionScores,
 }: Props) {
   const [countdown, setCountdown] = useState(Math.max(0, Math.ceil(remainingMs / 1000)));
 
@@ -41,21 +45,22 @@ export function QuestionResultView({
   const isLast    = questionIndex + 1 >= totalQuestions;
 
   return (
-    <div className="h-[100dvh] overflow-hidden bg-gradient-to-br from-violet-950 via-purple-900 to-indigo-950 flex flex-col p-3 gap-3">
+    <div className="fixed inset-0 z-40 overflow-hidden bg-gradient-to-br from-violet-950 via-purple-900 to-indigo-950 flex flex-col p-3 gap-3">
       {/* My result */}
       <div className={[
-        "max-w-3xl w-full mx-auto rounded-2xl border-2 p-5 text-center space-y-2",
+        "relative max-w-3xl w-full mx-auto rounded-2xl border-2 p-5 text-center space-y-2",
         isCorrect
           ? "bg-green-500/20 border-green-400/50"
           : myAnswerId
             ? "bg-red-500/20 border-red-400/50"
             : "bg-white/10 border-white/20",
       ].join(" ")}>
+        <DifficultyBadge difficulty={difficulty} className="absolute top-3 right-3" />
         {myAnswerId ? (
           isCorrect ? (
             <>
               <CheckCircle2 className="h-10 w-10 text-green-400 mx-auto" />
-              <p className="text-white font-bold text-lg">Зөв! +{myScore} оноо</p>
+              <p className="text-white font-bold text-lg">Зөв! +{formatNumber(myScore)} оноо</p>
             </>
           ) : (
             <>
@@ -85,14 +90,17 @@ export function QuestionResultView({
             Лидерборд
           </div>
           <span className="text-white/50 text-sm">
-            {isLast ? "Уралдаан дуусах гэж байна..." : `Дараагийн асуулт ${countdown} сек...`}
+            {isLast
+              ? "Уралдаан дуусах гэж байна..."
+              : `Дараагийн асуулт (${questionIndex + 2}/${totalQuestions}) ${countdown} сек...`}
           </span>
         </div>
 
         <ul className="space-y-2 flex-1 min-h-0 overflow-y-auto">
           {leaderboard.map((entry, i) => {
-            const isMe  = entry.userId === userId;
-            const delta = rankDeltas[entry.userId] ?? 0;
+            const isMe   = entry.userId === userId;
+            const delta  = rankDeltas[entry.userId] ?? 0;
+            const qScore = questionScores[entry.userId] ?? 0;
             return (
               <li
                 key={entry.userId}
@@ -125,7 +133,19 @@ export function QuestionResultView({
                   <span className="flex items-center gap-0.5 text-green-400"><CheckCircle2 className="h-3.5 w-3.5" />{entry.correctCount}</span>
                   <span className="flex items-center gap-0.5 text-red-400"><XCircle className="h-3.5 w-3.5" />{entry.wrongCount}</span>
                 </span>
-                <span className="text-white font-bold tabular-nums w-14 text-right shrink-0">{entry.totalScore}</span>
+                {/* Нийт оноо (том) + тухайн асуултаас авсан оноо (+N, жижиг badge) */}
+                <span className="flex flex-col items-end w-16 shrink-0 leading-none">
+                  <span className="text-white font-bold tabular-nums">{formatNumber(entry.totalScore)}</span>
+                  <span
+                    key={`${entry.userId}-${questionIndex}`}
+                    className={[
+                      "animate-score-pop mt-1 rounded px-1 py-0.5 text-[10px] font-bold tabular-nums",
+                      qScore > 0 ? "bg-green-500/25 text-green-300" : "bg-white/10 text-white/40",
+                    ].join(" ")}
+                  >
+                    +{formatNumber(qScore)}
+                  </span>
+                </span>
               </li>
             );
           })}

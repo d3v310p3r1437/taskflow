@@ -23,6 +23,7 @@ export type QuestionForClient = {
   questionId: string;
   text: string;
   imageUrl: string | null;
+  difficulty: string;
   answers: { id: string; text: string; imageUrl: string | null; sortOrder: number }[];
 };
 
@@ -39,6 +40,7 @@ export type LiveStatePayload = {
     questionId: string;
     text: string;
     imageUrl: string | null;
+    difficulty: string;
     answers: { id: string; text: string; imageUrl: string | null; sortOrder: number }[];
     durationSeconds: number;
     remainingMs: number;
@@ -51,6 +53,7 @@ export type LiveStatePayload = {
     myAnswerId: string | null;
     myScore: number;
     remainingMs: number;
+    scores: Record<string, number>;   // userId → тухайн асуултаас авсан оноо
   };
   // status === "finished"
   finalLeaderboard?: LeaderboardEntry[];
@@ -88,7 +91,7 @@ export async function getLeaderboard(sessionId: string, limit: number): Promise<
 
 export async function getQuestionForClient(questionId: string): Promise<QuestionForClient | null> {
   const [q] = await db
-    .select({ id: quizQuestions.id, text: quizQuestions.text, imageUrl: quizQuestions.imageUrl })
+    .select({ id: quizQuestions.id, text: quizQuestions.text, imageUrl: quizQuestions.imageUrl, difficulty: quizQuestions.difficulty })
     .from(quizQuestions)
     .where(eq(quizQuestions.id, questionId))
     .limit(1);
@@ -100,7 +103,7 @@ export async function getQuestionForClient(questionId: string): Promise<Question
     .where(eq(quizAnswers.questionId, questionId))
     .orderBy(asc(quizAnswers.sortOrder));
 
-  return { questionId: q.id, text: q.text, imageUrl: q.imageUrl, answers };
+  return { questionId: q.id, text: q.text, imageUrl: q.imageUrl, difficulty: q.difficulty, answers };
 }
 
 export async function getLiveSessionStatePayload(
@@ -219,6 +222,17 @@ export async function getLiveSessionStatePayload(
     const elapsed = now.getTime() - session.questionStartedAt.getTime();
     const remainingMs = Math.max(0, RESULT_PAUSE_SECONDS * 1000 - elapsed);
 
+    // Тухайн асуултаас оролцогч бүрийн авсан оноо (reconnect/watchdog замд leaderboard badge-д)
+    const scoreRows = sessionQ
+      ? await db
+          .select({ userId: liveParticipants.userId, score: liveAnswers.score })
+          .from(liveAnswers)
+          .innerJoin(liveParticipants, eq(liveAnswers.participantId, liveParticipants.id))
+          .where(and(eq(liveAnswers.sessionId, sessionId), eq(liveAnswers.questionId, sessionQ.questionId)))
+      : [];
+    const scores: Record<string, number> = {};
+    for (const r of scoreRows) scores[r.userId] = r.score;
+
     const [participant] = await db
       .select({ id: liveParticipants.id })
       .from(liveParticipants)
@@ -247,6 +261,7 @@ export async function getLiveSessionStatePayload(
       myAnswerId,
       myScore,
       remainingMs,
+      scores,
     };
   }
 

@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useTransition } from "react";
 import { toast } from "sonner";
 import { CheckCircle2 } from "lucide-react";
 import { submitLiveAnswer } from "@/server/actions/quiz-live";
+import { DifficultyBadge } from "./DifficultyBadge";
 
 const ANSWER_COLORS = [
   "bg-red-500 hover:bg-red-400 border-red-400",
@@ -30,6 +31,7 @@ interface Props {
   totalQuestions:  number;
   text:            string;
   imageUrl:        string | null;
+  difficulty:      string | null;
   answers:         Answer[];
   durationSeconds: number;
   remainingMs:     number;
@@ -38,7 +40,7 @@ interface Props {
 
 export function QuestionView({
   sessionId, questionId, questionIndex, totalQuestions,
-  text, imageUrl, answers, durationSeconds, remainingMs, initialAnswerId,
+  text, imageUrl, difficulty, answers, durationSeconds, remainingMs, initialAnswerId,
 }: Props) {
   const [isPending, start] = useTransition();
   const [selectedId, setSelectedId] = useState<string | null>(initialAnswerId);
@@ -76,10 +78,13 @@ export function QuestionView({
   const urgentColor = timeLeft <= 5 ? "text-red-400" : timeLeft <= 10 ? "text-yellow-400" : "text-white";
 
   return (
-    <div className="h-[100dvh] overflow-hidden bg-gradient-to-br from-violet-950 via-purple-900 to-indigo-950 flex flex-col p-3 gap-3">
+    <div className="fixed inset-0 z-40 overflow-hidden bg-gradient-to-br from-violet-950 via-purple-900 to-indigo-950 flex flex-col p-3 gap-3">
       {/* Top bar */}
-      <div className="flex items-center justify-between text-white/60 text-sm max-w-3xl w-full mx-auto">
-        <span>{questionIndex + 1} / {totalQuestions}</span>
+      <div className="flex items-center justify-between gap-2 text-white/60 text-sm max-w-3xl w-full mx-auto">
+        <span className="flex items-center gap-2 shrink-0">
+          {questionIndex + 1} / {totalQuestions}
+          <DifficultyBadge difficulty={difficulty} />
+        </span>
         {selectedId && (
           <span className="flex items-center gap-1 text-green-400 text-sm font-medium">
             <CheckCircle2 className="h-4 w-4" />

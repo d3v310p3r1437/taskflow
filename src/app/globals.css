@@ -167,9 +167,16 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
+/* Live quiz — тухайн асуултаас авсан оноо (+N) badge гарч ирэх анимаци */
+@keyframes score-pop {
+  from { opacity: 0; transform: translateY(4px) scale(0.9); }
+  to   { opacity: 1; transform: translateY(0)   scale(1); }
+}
+
 .animate-chat-window   { animation: chat-window-in  0.2s ease-out; }
 .animate-chat-avatar-in { animation: chat-avatar-in 0.18s ease-out; }
 .msg-enter             { animation: msg-fade-up     0.15s ease-out; }
+.animate-score-pop     { animation: score-pop       0.35s ease-out both; }
 
 /* ── Base resets (raw CSS, no @apply — avoids v4 ordering issues) ── */
 @layer base {

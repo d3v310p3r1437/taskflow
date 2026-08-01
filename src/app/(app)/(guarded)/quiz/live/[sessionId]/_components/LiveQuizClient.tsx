@@ -38,6 +38,7 @@ type UIState =
       remainingMs:       number;
       lastQuestion:      QuestionForClient | null;
       rankDeltas:        Record<string, number>;   // userId → өмнөх tick-ээс байрын өөрчлөлт (+ дээшилсэн)
+      questionScores:    Record<string, number>;   // userId → тухайн асуултаас авсан оноо
     }
   | {
       phase:          "finished";
@@ -63,6 +64,7 @@ function deriveUIState(state: LiveStatePayload): UIState {
           questionId: state.activeQuestion.questionId,
           text:       state.activeQuestion.text,
           imageUrl:   state.activeQuestion.imageUrl,
+          difficulty: state.activeQuestion.difficulty,
           answers:    state.activeQuestion.answers,
         },
         durationSeconds: state.activeQuestion.durationSeconds,
@@ -82,6 +84,7 @@ function deriveUIState(state: LiveStatePayload): UIState {
         remainingMs:     state.questionResult.remainingMs,
         lastQuestion:    null,
         rankDeltas:      {},   // watchdog/reconnect замд түүх байхгүй тул сумгүй
+        questionScores:  state.questionResult.scores ?? {},
       };
     case "finished":
       return {
@@ -99,7 +102,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
   // Track last question data for result phase (need answer texts)
   const lastQuestionRef = useRef<QuestionForClient | null>(
     initialState.activeQuestion
-      ? { questionId: initialState.activeQuestion.questionId, text: initialState.activeQuestion.text, imageUrl: initialState.activeQuestion.imageUrl, answers: initialState.activeQuestion.answers }
+      ? { questionId: initialState.activeQuestion.questionId, text: initialState.activeQuestion.text, imageUrl: initialState.activeQuestion.imageUrl, difficulty: initialState.activeQuestion.difficulty, answers: initialState.activeQuestion.answers }
       : null,
   );
   // Watchdog: сүүлд харуулсан DB-төлөвийн rank + дууссан эсэх
@@ -140,6 +143,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
           questionId: state.activeQuestion.questionId,
           text:       state.activeQuestion.text,
           imageUrl:   state.activeQuestion.imageUrl,
+          difficulty: state.activeQuestion.difficulty,
           answers:    state.activeQuestion.answers,
         };
       }
@@ -226,6 +230,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
               remainingMs:     5_000,
               lastQuestion:    lastQuestionRef.current,
               rankDeltas,
+              questionScores:  scores ?? {},
             }));
             break;
           }
@@ -285,6 +290,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
         totalQuestions={fullState.totalQuestions}
         text={ui.question.text}
         imageUrl={ui.question.imageUrl}
+        difficulty={ui.question.difficulty}
         answers={ui.question.answers}
         durationSeconds={ui.durationSeconds}
         remainingMs={ui.remainingMs}
@@ -308,7 +314,9 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
         totalQuestions={ui.totalQuestions}
         userId={userId}
         correctAnswerText={correctAnswerText}
+        difficulty={ui.lastQuestion?.difficulty ?? null}
         rankDeltas={ui.rankDeltas}
+        questionScores={ui.questionScores}
       />
     );
   }

@@ -15,6 +15,15 @@ export function formatDate(value: string | Date): string {
   return `${y}-${mo}-${d}`;
 }
 
+/**
+ * Number formatting with thousands grouping (e.g. 20961 → "20,961").
+ * Single formatter instance — reuse everywhere instead of inline Intl calls.
+ */
+const numberFormatter = new Intl.NumberFormat("mn-MN");
+export function formatNumber(value: number): string {
+  return numberFormatter.format(value);
+}
+
 export function formatDateTime(value: string | Date | null | undefined): string {
   if (value == null) return "";
   const dt  = typeof value === "string" ? new Date(value) : value;

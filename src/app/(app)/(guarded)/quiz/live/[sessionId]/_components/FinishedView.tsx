@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Trophy, Home, CheckCircle2, XCircle, Timer, ListChecks, ChevronDown } from "lucide-react";
 import { getLiveReview, type LiveReviewItem } from "@/server/actions/quiz-live";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { formatNumber } from "@/lib/utils/format";
 import type { LeaderboardEntry } from "@/lib/live-quiz-queries";
 
 const PODIUM_COLORS = [
@@ -51,7 +52,7 @@ export function FinishedView({ sessionId, quizTitle, leaderboard, userId }: Prop
       {me && (
         <div className="rounded-2xl bg-violet-500/20 border border-violet-400/30 px-6 py-3 text-center">
           <p className="text-violet-200 text-sm">Таны байр</p>
-          <p className="text-white text-2xl font-bold">{me.rank} дугаар  ·  {me.totalScore} оноо</p>
+          <p className="text-white text-2xl font-bold">{me.rank} дугаар  ·  {formatNumber(me.totalScore)} оноо</p>
         </div>
       )}
 
@@ -85,7 +86,7 @@ export function FinishedView({ sessionId, quizTitle, leaderboard, userId }: Prop
                 ].join(" ")}>
                   {entry.name}{isMe ? " (Та)" : ""}
                 </p>
-                <p className="text-white/70 text-xs tabular-nums">{entry.totalScore} оноо</p>
+                <p className="text-white/70 text-xs tabular-nums">{formatNumber(entry.totalScore)} оноо</p>
                 <div className={[
                   "w-full rounded-t-xl flex items-end justify-center",
                   PODIUM_HEIGHTS[actualIdx],
@@ -122,7 +123,7 @@ export function FinishedView({ sessionId, quizTitle, leaderboard, userId }: Prop
                   <span className="flex items-center gap-0.5 text-green-400"><CheckCircle2 className="h-3.5 w-3.5" />{entry.correctCount}</span>
                   <span className="flex items-center gap-0.5 text-red-400"><XCircle className="h-3.5 w-3.5" />{entry.wrongCount}</span>
                 </span>
-                <span className="text-white font-bold tabular-nums w-12 text-right shrink-0">{entry.totalScore}</span>
+                <span className="text-white font-bold tabular-nums w-12 text-right shrink-0">{formatNumber(entry.totalScore)}</span>
               </div>
             );
           })}
