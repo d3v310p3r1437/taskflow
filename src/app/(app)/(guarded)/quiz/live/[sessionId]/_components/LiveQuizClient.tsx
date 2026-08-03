@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { LobbyView } from "./LobbyView";
 import { QuestionView } from "./QuestionView";
 import { QuestionResultView } from "./QuestionResultView";
 import { FinishedView } from "./FinishedView";
 import { getLiveSessionState } from "@/server/actions/quiz-live";
-import type { LiveStatePayload, LeaderboardEntry, QuestionForClient } from "@/lib/live-quiz-queries";
+import type { LiveStatePayload, LeaderboardEntry, QuestionForClient, LobbyInfo } from "@/lib/live-quiz-queries";
 
 // DB-төлөвийн монотон rank — watchdog ЗӨВХӨН урагш шилжилтийг сэргээнэ.
 // Тэнцүү → skip (countdown анивчихгүй); ухрах → skip (stale snapshot SSE-ээс хожуу
@@ -50,6 +52,7 @@ interface Props {
   userId:       string;
   isHost:       boolean;
   initialState: LiveStatePayload;
+  lobbyInfo:    LobbyInfo;
 }
 
 function deriveUIState(state: LiveStatePayload): UIState {
@@ -98,7 +101,8 @@ function deriveUIState(state: LiveStatePayload): UIState {
   }
 }
 
-export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Props) {
+export function LiveQuizClient({ sessionId, userId, isHost, initialState, lobbyInfo }: Props) {
+  const router = useRouter();
   const [fullState, setFullState] = useState<LiveStatePayload>(initialState);
   const [ui, setUI]               = useState<UIState>(() => deriveUIState(initialState));
   // Track last question data for result phase (need answer texts)
@@ -187,6 +191,23 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
               ],
             }));
             break;
+          }
+
+          case "participant_left": {
+            const leftId = payload.userId as string;
+            setFullState((prev) => ({
+              ...prev,
+              participants: prev.participants.filter((p) => p.userId !== leftId),
+            }));
+            break;
+          }
+
+          case "you_were_removed": {
+            toast.error("Таныг зохион байгуулагч lobby-с хаслаа.");
+            es.close();
+            clearInterval(watchdog);
+            router.push("/quiz");
+            return;
           }
 
           case "question_started": {
@@ -281,6 +302,7 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState }: Prop
         state={fullState}
         isHost={isHost}
         userId={userId}
+        lobbyInfo={lobbyInfo}
       />
     );
   }

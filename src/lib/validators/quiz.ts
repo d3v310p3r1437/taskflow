@@ -115,22 +115,30 @@ export type LiveSessionQuestionRowInput = z.output<typeof liveSessionQuestionRow
 
 // ── Create live session ────────────────────────────────────────
 
+// Оролцогчийн лимит (soft cap) — хоосон бол хязгааргүй. "" эсвэл undefined → null.
+const participantLimitSchema = z.preprocess(
+  (v) => (v === "" || v === undefined || v === null ? null : v),
+  z.coerce.number().int(m.integer).min(1, m.minNumber(1)).max(500, m.maxNumber(500)).nullable(),
+).default(null);
+
 const manualLiveSessionSchema = z.object({
-  quizId:        z.string().uuid(m.uuid),
-  selectionMode: z.literal("manual"),
-  questions:     z.array(liveSessionQuestionRowSchema)
+  quizId:           z.string().uuid(m.uuid),
+  selectionMode:    z.literal("manual"),
+  participantLimit: participantLimitSchema,
+  questions:        z.array(liveSessionQuestionRowSchema)
     .min(1, "Хамгийн багадаа 1 асуулт сонгоно уу.")
     .max(50, "Хамгийн ихдээ 50 асуулт оруулж болно."),
 });
 
 const randomLiveSessionSchema = z.object({
-  quizId:          z.string().uuid(m.uuid),
-  selectionMode:   z.literal("random"),
-  categoryIds:     z.array(z.string().uuid()).default([]),
-  difficulties:    z.array(z.enum(QUIZ_DIFFICULTY))
+  quizId:           z.string().uuid(m.uuid),
+  selectionMode:    z.literal("random"),
+  participantLimit: participantLimitSchema,
+  categoryIds:      z.array(z.string().uuid()).default([]),
+  difficulties:     z.array(z.enum(QUIZ_DIFFICULTY))
     .min(1, "Хамгийн багадаа 1 хүндрэл сонгоно уу."),
-  count:           z.coerce.number().int().min(1, m.minNumber(1)).max(50, m.maxNumber(50)),
-  durationSeconds: z.coerce.number().int().min(5, m.minNumber(5)).max(120, m.maxNumber(120)),
+  count:            z.coerce.number().int().min(1, m.minNumber(1)).max(50, m.maxNumber(50)),
+  durationSeconds:  z.coerce.number().int().min(5, m.minNumber(5)).max(120, m.maxNumber(120)),
 });
 
 export const createLiveSessionSchema = z.discriminatedUnion("selectionMode", [

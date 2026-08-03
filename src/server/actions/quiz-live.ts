@@ -14,6 +14,7 @@ import { createLiveSessionSchema, type CreateLiveSessionInput, type LiveSessionQ
 import { ensureLiveQuizTickRunning, doStartSession } from "@/lib/live-quiz-tick";
 import { liveQuizEmitter } from "@/lib/live-quiz-emitter";
 import { getLeaderboard, getLiveSessionStatePayload, type LiveStatePayload } from "@/lib/live-quiz-queries";
+import { writeAuditLog } from "@/lib/audit";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -128,9 +129,10 @@ export async function createLiveSession(
         .insert(liveSessions)
         .values({
           quizId,
-          organizationId: orgId,
-          status:         "lobby",
-          createdBy:      session.user.id,
+          organizationId:   orgId,
+          status:           "lobby",
+          participantLimit: parsed.data.participantLimit,
+          createdBy:        session.user.id,
         })
         .returning({ id: liveSessions.id });
 
@@ -172,6 +174,7 @@ export async function joinLiveSession(
         status:               liveSessions.status,
         currentQuestionIndex: liveSessions.currentQuestionIndex,
         organizationId:       liveSessions.organizationId,
+        participantLimit:     liveSessions.participantLimit,
         createdBy:            liveSessions.createdBy,
       })
       .from(liveSessions)
@@ -215,16 +218,51 @@ export async function joinLiveSession(
       if (!target) return { ok: false, error: "Энэ уралдаан танд оногдоогүй байна." };
     }
 
-    const [participant] = await db
-      .insert(liveParticipants)
-      .values({
-        sessionId,
-        organizationId:        orgId,
-        userId,
-        joinedAtQuestionIndex: liveSession.currentQuestionIndex,
-      })
-      .onConflictDoNothing()
-      .returning({ id: liveParticipants.id });
+    // Лимит шалгалт нь ЗӨВХӨН шинэ элсэлтэд хамаарна (дээр existing null гэдгийг баталсан).
+    // Host үл хамаарна. Reconnect/reload (мөр аль хэдийн байгаа) энд ирэхгүй тул слот
+    // давхар эзлэхгүй. ГАРСАН хүн мөргүй болсон тул энд ирж, лимит ДАХИН шалгагдана —
+    // ингэснээр гарч → өөр хүн орж → буцаж орох замаар лимитийг тойрч болохгүй.
+    let participant: { id: string } | undefined;
+
+    if (liveSession.participantLimit !== null && liveSession.createdBy !== userId) {
+      // Атомик soft cap: session-scoped advisory xact lock-оор count→insert-ийн race (TOCTOU)-ийг
+      // арилгана (feed pin-тэй ижил хэв маяг). Лимиттэй session-д л түгжинэ.
+      const outcome = await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${sessionId}))`);
+        const [row] = await tx
+          .select({ cnt: sql<number>`cast(count(*) as integer)` })
+          .from(liveParticipants)
+          .where(eq(liveParticipants.sessionId, sessionId));
+        if ((row?.cnt ?? 0) >= liveSession.participantLimit!) {
+          return { full: true as const };
+        }
+        const [p] = await tx
+          .insert(liveParticipants)
+          .values({
+            sessionId,
+            organizationId:        orgId,
+            userId,
+            joinedAtQuestionIndex: liveSession.currentQuestionIndex,
+          })
+          .onConflictDoNothing()
+          .returning({ id: liveParticipants.id });
+        return { full: false as const, participant: p };
+      });
+      if (outcome.full) return { ok: false, error: "Оролцогчийн тоо дүүрсэн байна." };
+      participant = outcome.participant;
+    } else {
+      const [p] = await db
+        .insert(liveParticipants)
+        .values({
+          sessionId,
+          organizationId:        orgId,
+          userId,
+          joinedAtQuestionIndex: liveSession.currentQuestionIndex,
+        })
+        .onConflictDoNothing()
+        .returning({ id: liveParticipants.id });
+      participant = p;
+    }
 
     if (!participant) {
       // Conflict — already joined
@@ -280,6 +318,116 @@ export async function startLiveSession(
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
     return { ok: false, error: msg || "Уралдаан эхлүүлэхэд алдаа гарлаа." };
+  }
+}
+
+// ── leaveLiveSession (оролцогч өөрөө гарах — зөвхөн lobby) ──────
+
+export async function leaveLiveSession(
+  sessionId: string,
+): Promise<ActionResult> {
+  try {
+    const authSession = await requireSession();
+    const orgId       = await getSessionOrgId();
+    const userId      = authSession.user.id;
+
+    const [liveSession] = await db
+      .select({ id: liveSessions.id, status: liveSessions.status, createdBy: liveSessions.createdBy })
+      .from(liveSessions)
+      .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+      .limit(1);
+
+    if (!liveSession)                   return { ok: false, error: "Сесс олдсонгүй." };
+    // 🔴 Зөвхөн lobby-д. Эхэлсний дараа гарах боломжгүй (оноо алдагдана, шударга бус).
+    if (liveSession.status !== "lobby") return { ok: false, error: "Уралдаан эхэлсэн тул гарах боломжгүй." };
+
+    // liveParticipants мөр устгана (lobby-д liveAnswers хоосон, quiz_attempts live-тай
+    // холбоогүй тул snapshot мөргөлдөөнгүй — дахин элсэхэд шинэ мөр үүснэ).
+    // EXISTS(lobby) нөхцөл: статус уншсан→устгах хооронд host эхлүүлбэл (TOCTOU) устгал no-op.
+    const deleted = await db
+      .delete(liveParticipants)
+      .where(and(
+        eq(liveParticipants.sessionId, sessionId),
+        eq(liveParticipants.userId, userId),
+        sql`EXISTS (SELECT 1 FROM ${liveSessions} WHERE ${liveSessions.id} = ${sessionId} AND ${liveSessions.status} = 'lobby')`,
+      ))
+      .returning({ id: liveParticipants.id });
+
+    if (deleted.length > 0) {
+      liveQuizEmitter.emitToSession(sessionId, { type: "participant_left", userId });
+    }
+
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Гарахад алдаа гарлаа." };
+  }
+}
+
+// ── removeParticipant (зохион байгуулагч бусдыг хасах — зөвхөн lobby) ──
+
+export async function removeParticipant(
+  sessionId: string,
+  targetUserId: string,
+): Promise<ActionResult> {
+  try {
+    const authSession = await requireSession();
+    const orgId       = await getSessionOrgId();
+    const actorId     = authSession.user.id;
+
+    const [liveSession] = await db
+      .select({ id: liveSessions.id, status: liveSessions.status, createdBy: liveSessions.createdBy })
+      .from(liveSessions)
+      .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+      .limit(1);
+
+    if (!liveSession)                   return { ok: false, error: "Сесс олдсонгүй." };
+    // 🔴 Зөвхөн lobby-д. Эхэлсний дараа хэнийг ч хасах боломжгүй.
+    if (liveSession.status !== "lobby") return { ok: false, error: "Уралдаан эхэлсэн тул хасах боломжгүй." };
+
+    // Эрх: session эзэмшигч ЭСВЭЛ quiz:manage.
+    if (liveSession.createdBy !== actorId) {
+      try {
+        await requirePermission("quiz:manage");
+      } catch {
+        return { ok: false, error: "Хандах эрхгүй." };
+      }
+    }
+
+    // Зохион байгуулагчийг (createdBy) хасах боломжгүй.
+    if (targetUserId === liveSession.createdBy) {
+      return { ok: false, error: "Зохион байгуулагчийг хасах боломжгүй." };
+    }
+
+    // EXISTS(lobby): статус уншсан→устгах хооронд уралдаан эхэлбэл (TOCTOU) устгал no-op.
+    const deleted = await db
+      .delete(liveParticipants)
+      .where(and(
+        eq(liveParticipants.sessionId, sessionId),
+        eq(liveParticipants.userId, targetUserId),
+        sql`EXISTS (SELECT 1 FROM ${liveSessions} WHERE ${liveSessions.id} = ${sessionId} AND ${liveSessions.status} = 'lobby')`,
+      ))
+      .returning({ id: liveParticipants.id });
+
+    if (deleted.length === 0) return { ok: false, error: "Оролцогч олдсонгүй." };
+
+    // Жагсаалт бүх хүнд шинэчлэгдэнэ + хасагдсан хүнд redirect дохио.
+    liveQuizEmitter.emitToSession(sessionId, { type: "participant_left", userId: targetUserId });
+    liveQuizEmitter.emitToUser(sessionId, targetUserId, { type: "you_were_removed" });
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    actorId,
+      actorName:      authSession.user.name ?? null,
+      action:         "quiz.live.participant_removed",
+      targetType:     "live_session",
+      targetId:       sessionId,
+      summary:        "Оролцогчийг lobby-с хаслаа",
+      metadata:       { removedUserId: targetUserId },
+    });
+
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Оролцогч хасахад алдаа гарлаа." };
   }
 }
 

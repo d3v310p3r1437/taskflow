@@ -64,6 +64,60 @@ export type LiveStatePayload = {
   finalLeaderboard?: LeaderboardEntry[];
 };
 
+// Lobby-д харуулах тэмцээний тогтмол мэдээлэл. Session question snapshot нь үүсгэсний
+// дараа өөрчлөгддөггүй тул page.tsx-д НЭГ УДАА татаж prop болгон дамжуулна (watchdog-д давтахгүй).
+export type LobbyInfo = {
+  questionCount:    number;
+  totalTimeSeconds: number;   // Σ асуулт бүрийн хугацаа
+  minDuration:      number;
+  maxDuration:      number;
+  categories:       string[]; // ялгаатай ангиллын нэрс
+  difficultyCounts: { easy: number; medium: number; hard: number };
+  participantLimit: number | null;
+};
+
+export async function getLobbyInfo(sessionId: string, orgId: string): Promise<LobbyInfo> {
+  const [limitRow, rows] = await Promise.all([
+    db
+      .select({ participantLimit: liveSessions.participantLimit })
+      .from(liveSessions)
+      .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+      .limit(1),
+    db
+      .select({
+        durationSeconds: liveSessionQuestions.durationSeconds,
+        difficulty:      quizQuestions.difficulty,
+        categoryName:    quizCategories.name,
+      })
+      .from(liveSessionQuestions)
+      .innerJoin(quizQuestions, eq(liveSessionQuestions.questionId, quizQuestions.id))
+      .innerJoin(quizCategories, eq(quizQuestions.categoryId, quizCategories.id))
+      .where(and(
+        eq(liveSessionQuestions.sessionId, sessionId),
+        eq(liveSessionQuestions.organizationId, orgId),
+      )),
+  ]);
+
+  const durations = rows.map((r) => r.durationSeconds);
+  const categories = [...new Set(rows.map((r) => r.categoryName))];
+  const difficultyCounts = { easy: 0, medium: 0, hard: 0 };
+  for (const r of rows) {
+    if (r.difficulty === "easy" || r.difficulty === "medium" || r.difficulty === "hard") {
+      difficultyCounts[r.difficulty] += 1;
+    }
+  }
+
+  return {
+    questionCount:    rows.length,
+    totalTimeSeconds: durations.reduce((s, d) => s + d, 0),
+    minDuration:      durations.length ? Math.min(...durations) : 0,
+    maxDuration:      durations.length ? Math.max(...durations) : 0,
+    categories,
+    difficultyCounts,
+    participantLimit: limitRow[0]?.participantLimit ?? null,
+  };
+}
+
 export async function getLeaderboard(sessionId: string, limit: number): Promise<LeaderboardEntry[]> {
   // Хариулаагүй = нийт асуулт − (зөв + буруу). Сессийн нийт асуултын тоог 1 query-ээр
   // (N+1-гүй) авч мөр бүрд ижлээр хэрэглэнэ.

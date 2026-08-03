@@ -3,7 +3,7 @@
 import { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Search, Plus, X, ChevronUp, ChevronDown, Zap, Shuffle } from "lucide-react";
+import { Search, Plus, X, ChevronUp, ChevronDown, Zap, Shuffle, Users } from "lucide-react";
 import { createLiveSession } from "@/server/actions/quiz-live";
 import type { LivePickerQuestion } from "@/server/actions/quiz";
 import { QUIZ_DIFFICULTY_LABELS, type QuizDifficulty } from "@/db/schema/quiz";
@@ -53,6 +53,10 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
   const [randomDiffs,    setRandomDiffs]    = useState<string[]>(["easy", "medium", "hard"]);
   const [randomCount,    setRandomCount]    = useState(10);
   const [randomDuration, setRandomDuration] = useState(30);
+
+  // Оролцогчийн лимит (soft cap) — хоосон бол хязгааргүй
+  const [participantLimit, setParticipantLimit] = useState("");
+  const limitValue = participantLimit.trim() === "" ? null : Math.min(500, Math.max(1, parseInt(participantLimit) || 1));
 
   const randomPool = useMemo(() =>
     questions.filter(
@@ -123,11 +127,12 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
       start(async () => {
         const res = await createLiveSession({
           quizId,
-          selectionMode:   "random",
-          categoryIds:     randomCats,
-          difficulties:    randomDiffs as ("easy" | "medium" | "hard")[],
-          count:           randomCount,
-          durationSeconds: randomDuration,
+          selectionMode:    "random",
+          participantLimit: limitValue,
+          categoryIds:      randomCats,
+          difficulties:     randomDiffs as ("easy" | "medium" | "hard")[],
+          count:            randomCount,
+          durationSeconds:  randomDuration,
         });
         if (!res.ok) { setServerError(res.error); toast.error(res.error); return; }
         toast.success("Уралдааны сесс үүслээ. Оролцогчид нэгдэж байна...");
@@ -138,8 +143,9 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
       start(async () => {
         const res = await createLiveSession({
           quizId,
-          selectionMode: "manual",
-          questions:     selected.map((s, i) => ({
+          selectionMode:    "manual",
+          participantLimit: limitValue,
+          questions:        selected.map((s, i) => ({
             questionId:      s.questionId,
             sortOrder:       i,
             durationSeconds: s.durationSeconds,
@@ -391,6 +397,27 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
           </div>
         </div>
       )}
+
+      {/* Оролцогчийн лимит (soft cap) */}
+      <div className="rounded-xl border border-border bg-card p-4">
+        <label className="text-sm font-medium text-foreground flex items-center gap-1.5">
+          <Users className="h-4 w-4 text-muted-foreground" />
+          Оролцогчийн лимит
+          <span className="text-xs text-muted-foreground font-normal">(сонголтоор — хоосон бол хязгааргүй)</span>
+        </label>
+        <input
+          type="number"
+          min={1}
+          max={500}
+          value={participantLimit}
+          onChange={(e) => setParticipantLimit(e.target.value)}
+          placeholder="Хязгааргүй"
+          className="mt-2 w-40 rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+        />
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          Лимит дүүрсэн ч уралдааныг эхлүүлж болно — зөвхөн шинэ бүртгэл хаагдана.
+        </p>
+      </div>
 
       {/* Submit */}
       <button

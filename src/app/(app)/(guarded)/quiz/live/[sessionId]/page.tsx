@@ -5,6 +5,7 @@ import { LiveQuizClient } from "./_components/LiveQuizClient";
 import { db } from "@/db";
 import { eq, and } from "drizzle-orm";
 import { liveSessions } from "@/db/schema/quiz";
+import { getLobbyInfo } from "@/lib/live-quiz-queries";
 
 interface Props {
   params: Promise<{ sessionId: string }>;
@@ -40,12 +41,15 @@ export default async function LiveQuizPage({ params }: Props) {
     .limit(1);
   const isHost = liveSession?.createdBy === session.user.id;
 
+  const lobbyInfo = await getLobbyInfo(sessionId, orgId);
+
   return (
     <LiveQuizClient
       sessionId={sessionId}
       userId={session.user.id}
       isHost={isHost}
       initialState={stateResult.data}
+      lobbyInfo={lobbyInfo}
     />
   );
 }

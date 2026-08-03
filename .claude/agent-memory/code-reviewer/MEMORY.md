@@ -107,6 +107,7 @@
 - [Quiz draft-edit baseline (secure)](convention-quiz-draft-edit-baseline.md) — updateQuiz/getQuizForEdit org+draft-only+tx solid; do NOT re-flag
 - [Target snapshot not reconstructable on edit](pattern-target-snapshot-not-reconstructable-on-edit.md) — quiz_targets stores resolved userIds only; unit/position lost on edit
 - [Quiz live list latest-session model](convention-quiz-live-list-latest-session.md) — one card per quiz, latest session desc(createdAt); finished-branch secure
+- [Live-quiz lobby hard-cap + kick](pattern-live-quiz-lobby-softcap.md) — advisory-lock cap enforced; EXISTS(lobby) TOCTOU CLOSED + getLobbyInfo org-filter RESOLVED; host eats slot; kick non-persistent
 - [Quiz Phase 4 report baseline](pattern-quiz-report-baseline.md) — getQuizReport 3-level scope + org-filtered; relies on quizAttempts=standard-only (DiD)
 - [Compliance access-gate 5B](convention-compliance-access-gate.md) — checkComplianceGate fail-safe/cache/loop-safe; footgun: unpassable quiz=perma-lock
 - [Survey anonymity baseline (Phase 2)](convention-survey-anonymity-baseline.md) — user_id always stored; report never returns it; names only if !isAnonymous

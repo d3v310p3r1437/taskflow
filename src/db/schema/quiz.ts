@@ -279,6 +279,7 @@ export const liveSessions = pgTable(
     organizationId:       uuid("organization_id").notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     status:               varchar("status", { length: 30 }).notNull().default("lobby"),
+    participantLimit:     integer("participant_limit"),   // nullable — хоосон бол хязгааргүй (soft cap)
     currentQuestionIndex: integer("current_question_index").notNull().default(0),
     questionStartedAt:    timestamp("question_started_at", { withTimezone: true }),
     startedAt:            timestamp("started_at", { withTimezone: true }),

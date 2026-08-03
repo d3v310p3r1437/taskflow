@@ -82,6 +82,8 @@ export function QuizForm({ categories, units, positions, users, questions, initi
   const [randomDiffs,     setRandomDiffs]     = useState<string[]>(["easy", "medium", "hard"]);
   const [randomCount,     setRandomCount]     = useState(10);
   const [randomDuration,  setRandomDuration]  = useState(30);
+  // Оролцогчийн лимит (soft cap) — live горимд. Хоосон бол хязгааргүй.
+  const [participantLimit, setParticipantLimit] = useState("");
 
   const [errors,      setErrors]      = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
@@ -290,20 +292,23 @@ export function QuizForm({ categories, units, positions, users, questions, initi
         return;
       }
 
+      const limitValue = participantLimit.trim() === "" ? null : Math.min(500, Math.max(1, parseInt(participantLimit) || 1));
       const sessionInput =
         selectionMode === "random"
           ? {
-              quizId:          quizRes.data.id,
-              selectionMode:   "random" as const,
-              categoryIds:     randomCats,
-              difficulties:    randomDiffs as ("easy" | "medium" | "hard")[],
-              count:           randomCount,
-              durationSeconds: randomDuration,
+              quizId:           quizRes.data.id,
+              selectionMode:    "random" as const,
+              participantLimit: limitValue,
+              categoryIds:      randomCats,
+              difficulties:     randomDiffs as ("easy" | "medium" | "hard")[],
+              count:            randomCount,
+              durationSeconds:  randomDuration,
             }
           : {
-              quizId:        quizRes.data.id,
-              selectionMode: "manual" as const,
-              questions:     selected.map((s, i) => ({
+              quizId:           quizRes.data.id,
+              selectionMode:    "manual" as const,
+              participantLimit: limitValue,
+              questions:        selected.map((s, i) => ({
                 questionId:      s.questionId,
                 sortOrder:       i,
                 durationSeconds: s.durationSeconds,
@@ -727,6 +732,28 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                 </div>
               </label>
             ))}
+          </div>
+
+          {/* Оролцогчийн лимит (soft cap) */}
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-foreground">
+              Оролцогчийн лимит
+              <span className="ml-2 text-xs text-muted-foreground font-normal">
+                (сонголтоор — хоосон бол хязгааргүй)
+              </span>
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={500}
+              value={participantLimit}
+              onChange={(e) => setParticipantLimit(e.target.value)}
+              placeholder="Хязгааргүй"
+              className="w-40 rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            <p className="text-xs text-muted-foreground">
+              Лимит дүүрсэн ч уралдааныг эхлүүлж болно — зөвхөн шинэ бүртгэл хаагдана.
+            </p>
           </div>
 
           {/* Санамсаргүй горим */}
