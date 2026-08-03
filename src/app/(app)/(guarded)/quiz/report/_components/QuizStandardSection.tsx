@@ -1,4 +1,5 @@
 import { EmptyState } from "@/components/shared";
+import { formatNumber } from "@/lib/utils/format";
 import type {
   QuizStandardQuizRow,
   QuizStandardEmployeeRow,
@@ -54,11 +55,11 @@ export function QuizStandardSection({ byQuiz, byEmployee, isSelf }: Props) {
                 {byQuiz.map((r) => (
                   <tr key={r.quizId} className="border-b border-border/50 last:border-0">
                     <td className="px-6 py-3 text-foreground">{r.title}</td>
-                    <td className="px-4 py-3 text-right text-foreground">{r.takerCount}</td>
-                    <td className="px-4 py-3 text-right text-muted-foreground">{r.attemptCount}</td>
-                    <td className="px-4 py-3 text-right text-foreground">{r.passedCount}</td>
+                    <td className="px-4 py-3 text-right text-foreground">{formatNumber(r.takerCount)}</td>
+                    <td className="px-4 py-3 text-right text-muted-foreground">{formatNumber(r.attemptCount)}</td>
+                    <td className="px-4 py-3 text-right text-foreground">{formatNumber(r.passedCount)}</td>
                     <td className={`px-6 py-3 text-right font-semibold ${pctClass(r.avgScorePct)}`}>
-                      {r.avgScorePct === null ? "—" : `${r.avgScorePct.toFixed(1)}%`}
+                      {r.avgScorePct === null ? "—" : `${formatNumber(r.avgScorePct)}%`}
                     </td>
                   </tr>
                 ))}
@@ -96,11 +97,11 @@ export function QuizStandardSection({ byQuiz, byEmployee, isSelf }: Props) {
                       <td className="px-6 py-3 text-foreground">
                         {r.lastName} {r.firstName}
                       </td>
-                      <td className="px-4 py-3 text-right text-foreground">{r.quizCount}</td>
-                      <td className="px-4 py-3 text-right text-muted-foreground">{r.attemptCount}</td>
-                      <td className="px-4 py-3 text-right text-foreground">{r.passedCount}</td>
+                      <td className="px-4 py-3 text-right text-foreground">{formatNumber(r.quizCount)}</td>
+                      <td className="px-4 py-3 text-right text-muted-foreground">{formatNumber(r.attemptCount)}</td>
+                      <td className="px-4 py-3 text-right text-foreground">{formatNumber(r.passedCount)}</td>
                       <td className={`px-6 py-3 text-right font-semibold ${pctClass(r.avgScorePct)}`}>
-                        {r.avgScorePct === null ? "—" : `${r.avgScorePct.toFixed(1)}%`}
+                        {r.avgScorePct === null ? "—" : `${formatNumber(r.avgScorePct)}%`}
                       </td>
                     </tr>
                   ))}

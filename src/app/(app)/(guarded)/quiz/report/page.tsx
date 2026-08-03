@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/shared";
-import { getQuizReport } from "@/server/actions/quiz-report";
+import { getQuizReport, getQuizTabAvailability } from "@/server/actions/quiz-report";
 import { QuizReportClient } from "./_components/QuizReportClient";
 
 export const metadata = { title: "Тестийн тайлан" };
@@ -14,8 +14,15 @@ const SCOPE_TITLE: Record<"org" | "unit" | "self", { title: string; description:
 };
 
 export default async function QuizReportPage() {
-  const result = await getQuizReport();
+  const [result, availabilityResult] = await Promise.all([
+    getQuizReport(),
+    getQuizTabAvailability(),
+  ]);
   if (!result.ok) redirect("/forbidden");
+
+  const availability = availabilityResult.ok
+    ? availabilityResult.data
+    : { live: false, standard: false, compliance: false, practice: false };
 
   const { title, description } = SCOPE_TITLE[result.data.scope];
 
@@ -33,7 +40,7 @@ export default async function QuizReportPage() {
 
       <PageHeader title={title} description={description} />
 
-      <QuizReportClient initial={result.data} />
+      <QuizReportClient initial={result.data} availability={availability} />
     </div>
   );
 }

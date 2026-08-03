@@ -85,7 +85,7 @@ export function LobbyView({ sessionId, state, isHost, userId, lobbyInfo }: Props
         <p className="text-white/60">{lobbyInfo.questionCount} асуулт</p>
       </div>
 
-      <div className="w-full max-w-md space-y-5">
+      <div className="w-full max-w-4xl grid gap-5 lg:grid-cols-2 items-start">
         {/* ── Тэмцээний дүрэм ──────────────────────────────── */}
         <div className="rounded-2xl bg-white/10 backdrop-blur border border-white/20 p-5 space-y-4">
           <div className="flex items-center gap-2 text-white font-semibold">

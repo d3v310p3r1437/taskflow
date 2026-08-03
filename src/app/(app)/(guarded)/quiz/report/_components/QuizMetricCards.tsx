@@ -1,4 +1,5 @@
 import { ClipboardList, CheckCircle2, Trophy, Percent, GraduationCap } from "lucide-react";
+import { formatNumber } from "@/lib/utils/format";
 import type { QuizReportMetrics } from "@/server/actions/quiz-report";
 
 interface Props {
@@ -9,35 +10,35 @@ export function QuizMetricCards({ metrics }: Props) {
   const cards = [
     {
       label: "Нийт тест",
-      value: `${metrics.totalQuizzes} ш`,
+      value: `${formatNumber(metrics.totalQuizzes)} ш`,
       hint:  "Энгийн + уралдаан",
       icon:  GraduationCap,
       color: "text-sky-500",
     },
     {
       label: "Энгийн өгсөн",
-      value: `${metrics.standardAttempts} ш`,
+      value: `${formatNumber(metrics.standardAttempts)} ш`,
       hint:  "Дуусгасан оролдлого",
       icon:  ClipboardList,
       color: "text-indigo-500",
     },
     {
       label: "Уралдаан оролцсон",
-      value: `${metrics.liveParticipants} ш`,
+      value: `${formatNumber(metrics.liveParticipants)} ш`,
       hint:  "Оролцлого",
       icon:  Trophy,
       color: "text-amber-500",
     },
     {
       label: "Тэнцсэн",
-      value: `${metrics.passedCount} ш`,
+      value: `${formatNumber(metrics.passedCount)} ш`,
       hint:  "Энгийн оролдлого",
       icon:  CheckCircle2,
       color: "text-green-500",
     },
     {
       label: "Дундаж оноо",
-      value: metrics.avgScorePct === null ? "—" : `${metrics.avgScorePct.toFixed(1)}%`,
+      value: metrics.avgScorePct === null ? "—" : `${formatNumber(metrics.avgScorePct)}%`,
       hint:  "Зөвхөн энгийн тест",
       icon:  Percent,
       color: "text-violet-500",

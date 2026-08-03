@@ -1,5 +1,5 @@
 import { EmptyState } from "@/components/shared";
-import { formatDate } from "@/lib/utils/format";
+import { formatDate, formatNumber } from "@/lib/utils/format";
 import type {
   QuizLiveSessionRow,
   QuizLiveEmployeeRow,
@@ -49,12 +49,12 @@ export function QuizLiveSection({ bySession, byEmployee, isSelf }: Props) {
                     <td className="px-4 py-3 text-muted-foreground">
                       {r.startedAt ? formatDate(r.startedAt) : "—"}
                     </td>
-                    <td className="px-4 py-3 text-right text-foreground">{r.participantCount}</td>
+                    <td className="px-4 py-3 text-right text-foreground">{formatNumber(r.participantCount)}</td>
                     <td className="px-4 py-3 text-right text-foreground">
-                      {r.avgScore === null ? "—" : r.avgScore.toFixed(1)}
+                      {r.avgScore === null ? "—" : formatNumber(r.avgScore)}
                     </td>
                     <td className="px-6 py-3 text-right font-semibold text-amber-600 dark:text-amber-400">
-                      {r.maxScore}
+                      {formatNumber(r.maxScore)}
                     </td>
                   </tr>
                 ))}
@@ -91,12 +91,12 @@ export function QuizLiveSection({ bySession, byEmployee, isSelf }: Props) {
                       <td className="px-6 py-3 text-foreground">
                         {r.lastName} {r.firstName}
                       </td>
-                      <td className="px-4 py-3 text-right text-foreground">{r.sessionCount}</td>
+                      <td className="px-4 py-3 text-right text-foreground">{formatNumber(r.sessionCount)}</td>
                       <td className="px-4 py-3 text-right text-foreground">
-                        {r.avgScore === null ? "—" : r.avgScore.toFixed(1)}
+                        {r.avgScore === null ? "—" : formatNumber(r.avgScore)}
                       </td>
                       <td className="px-6 py-3 text-right font-semibold text-amber-600 dark:text-amber-400">
-                        {r.bestScore}
+                        {formatNumber(r.bestScore)}
                       </td>
                     </tr>
                   ))}
