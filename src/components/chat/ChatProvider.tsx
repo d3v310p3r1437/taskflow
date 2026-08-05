@@ -162,6 +162,8 @@ export function ChatProvider({
     (payload: ChatSSEPayload) => {
       switch (payload.type) {
         case "new_message": {
+          // System events (member add/remove/leave/role) never bump unread or play sound
+          const isSystem = payload.message.type === "system";
           const known = conversationsRef.current.some(
             (c) => c.id === payload.conversationId
           );
@@ -175,7 +177,7 @@ export function ChatProvider({
                 lastMessage: payload.lastMessage,
                 updatedAt: new Date().toISOString(),
                 unreadCount:
-                  payload.message.senderId === currentUserId
+                  payload.message.senderId === currentUserId || isSystem
                     ? updated[idx].unreadCount
                     : updated[idx].unreadCount + 1,
               };
@@ -187,8 +189,8 @@ export function ChatProvider({
               if (r.ok) setConversations(r.data);
             });
           }
-          // Play sound if: sender is not me, window is hidden/minimized/not open
-          if (payload.message.senderId !== currentUserId) {
+          // Play sound if: sender is not me, not a system event, window hidden/minimized/not open
+          if (!isSystem && payload.message.senderId !== currentUserId) {
             const wins = openWindowsRef.current;
             const mins = minimizedWindowsRef.current;
             const convId = payload.conversationId;

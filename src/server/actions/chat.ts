@@ -8,9 +8,11 @@ import {
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { chatEmitter } from "@/lib/chat-emitter";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
+import { notify } from "@/lib/notify";
 import { and, desc, eq, inArray, isNull, ne, count, sql, lt, ilike } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ActionResult } from "./types";
+import type { MessageMention } from "@/db/schema/chat";
 import { formatShortName } from "@/lib/utils/format-short-name";
 
 // ── Exported types ────────────────────────────────────────────────────
@@ -74,6 +76,7 @@ export type MessageItem = {
   replyToMessage: ReplyPreview | null;
   attachments: AttachmentItem[];
   reactions: ReactionSummary[];
+  mentions: MessageMention[];
 };
 
 export type OrgUserForChat = {
@@ -261,6 +264,7 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
         inArray(chatMessages.conversationId, convIds),
         isNull(chatMessages.deletedAt),
         ne(chatMessages.senderId, userId),
+        ne(chatMessages.type, "system"), // system events don't count as unread
         sql`(${conversationMembers.lastReadAt} IS NULL OR ${chatMessages.createdAt} > ${conversationMembers.lastReadAt})`,
       ))
       .groupBy(chatMessages.conversationId);
@@ -370,6 +374,7 @@ export async function getMessages(
         avatarUrl:         users.avatarUrl,
         content:           chatMessages.content,
         type:              chatMessages.type,
+        mentions:          chatMessages.mentions,
         createdAt:         chatMessages.createdAt,
         editedAt:          chatMessages.editedAt,
         deletedAt:         chatMessages.deletedAt,
@@ -506,6 +511,7 @@ export async function getMessages(
               : null,
             attachments:     isDeleted ? [] : (attachmentsByMsg.get(r.id) ?? []),
             reactions:       isDeleted ? [] : buildReactions(r.id),
+            mentions:        isDeleted ? [] : (r.mentions ?? []),
           };
         }),
         hasMore,
@@ -523,6 +529,7 @@ export async function sendMessage(
   content: string,
   attachments?: Array<{ fileUrl: string; fileName: string; fileType: string; fileSize: number }>,
   replyTo?: string,
+  mentions?: MessageMention[],
 ): Promise<ActionResult<MessageItem>> {
   try {
     const session = await requireSession();
@@ -536,7 +543,7 @@ export async function sendMessage(
     }
 
     const [membership] = await db
-      .select({ id: conversationMembers.id })
+      .select({ id: conversationMembers.id, convType: conversations.type })
       .from(conversationMembers)
       .innerJoin(conversations, and(
         eq(conversations.id, conversationMembers.conversationId),
@@ -550,6 +557,31 @@ export async function sendMessage(
       .limit(1);
 
     if (!membership) return { ok: false, error: "Энэ чатад хандах эрхгүй." };
+
+    // ── Resolve members (used for mention validation + notify + broadcast) ──
+    const members = await db
+      .select({ userId: conversationMembers.userId })
+      .from(conversationMembers)
+      .where(eq(conversationMembers.conversationId, conversationId));
+    const memberIds = new Set(members.map((m) => m.userId));
+
+    // ── Validate + normalize mentions (server is the source of truth) ──
+    // "everyone" allowed only in groups; user mentions must be conversation members.
+    let validMentions: MessageMention[] = [];
+    if (mentions && mentions.length > 0) {
+      const seen = new Set<string>();
+      for (const mm of mentions.slice(0, 50)) {
+        const id    = String(mm?.id ?? "");
+        const label = String(mm?.label ?? "").slice(0, 100);
+        if (!id || !label || seen.has(id)) continue;
+        if (id === "everyone") {
+          if (membership.convType === "group") { validMentions.push({ id, label }); seen.add(id); }
+        } else if (memberIds.has(id)) {
+          validMentions.push({ id, label });
+          seen.add(id);
+        }
+      }
+    }
 
     // Validate replyTo — must belong to same conversation
     let replyToMessage: ReplyPreview | null = null;
@@ -602,6 +634,7 @@ export async function sendMessage(
           senderId:       userId,
           content:        trimmed,
           type:           msgType,
+          mentions:       validMentions,
           replyTo:        replyTo ?? null,
           createdAt:      now,
         })
@@ -637,11 +670,6 @@ export async function sendMessage(
       return [newMsg, savedAttachments] as const;
     });
 
-    const members = await db
-      .select({ userId: conversationMembers.userId })
-      .from(conversationMembers)
-      .where(eq(conversationMembers.conversationId, conversationId));
-
     const messageItem: MessageItem = {
       id:              msg.id,
       senderId:        userId,
@@ -657,6 +685,7 @@ export async function sendMessage(
       replyToMessage,
       attachments:     insertedAttachments,
       reactions:       [],
+      mentions:        validMentions,
     };
 
     const payload = {
@@ -673,6 +702,26 @@ export async function sendMessage(
 
     for (const { userId: memberId } of members) {
       chatEmitter.emit(memberId, payload);
+    }
+
+    // Mention notifications — persistent (хонх) only, no extra toast (per product decision)
+    if (validMentions.length > 0) {
+      const everyone = validMentions.some((m) => m.id === "everyone");
+      const recipientIds = everyone
+        ? members.map((m) => m.userId).filter((id) => id !== userId)
+        : validMentions.filter((m) => m.id !== "everyone" && m.id !== userId).map((m) => m.id);
+      const preview = trimmed.slice(0, 80) || "(зураг/файл)";
+      for (const rid of new Set(recipientIds)) {
+        void notify({
+          organizationId: orgId,
+          userId:         rid,
+          actorId:        userId,
+          type:           "chat_mention",
+          title:          "Таныг дурдлаа",
+          body:           (actor) => `${actor} таныг чатад дурдлаа: "${preview}"`,
+          link:           "/chat",
+        });
+      }
     }
 
     return { ok: true, data: messageItem };
@@ -707,6 +756,7 @@ export async function editMessage(
         eq(chatMessages.id, messageId),
         eq(chatMessages.organizationId, orgId),
         isNull(chatMessages.deletedAt),
+        ne(chatMessages.type, "system"), // system events are immutable
       ))
       .limit(1);
 
@@ -761,6 +811,7 @@ export async function deleteMessage(
         eq(chatMessages.id, messageId),
         eq(chatMessages.organizationId, orgId),
         isNull(chatMessages.deletedAt),
+        ne(chatMessages.type, "system"), // system events are immutable
       ))
       .limit(1);
 
@@ -895,6 +946,7 @@ export async function searchMessages(
       .where(and(
         eq(chatMessages.conversationId, conversationId),
         isNull(chatMessages.deletedAt),
+        ne(chatMessages.type, "system"),
         ilike(chatMessages.content, `%${escaped}%`),
       ))
       .orderBy(desc(chatMessages.createdAt))
@@ -917,6 +969,7 @@ export async function searchMessages(
         replyToMessage:  null,
         attachments:     [],
         reactions:       [],
+        mentions:        [],
       })),
     };
   } catch {
@@ -980,6 +1033,7 @@ export async function toggleReaction(
         eq(chatMessages.id, messageId),
         eq(chatMessages.organizationId, orgId),
         isNull(chatMessages.deletedAt),
+        ne(chatMessages.type, "system"), // system events are immutable
       ))
       .limit(1);
 

@@ -481,6 +481,15 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
               </div>
             ) : null}
           {messages.map((msg) => {
+            if (msg.type === "system") {
+              return (
+                <div key={msg.id} className="flex justify-center">
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground text-center max-w-[85%]">
+                    {msg.content}
+                  </span>
+                </div>
+              );
+            }
             const isMine   = msg.senderId === currentUserId;
             const isDeleted = !!msg.deletedAt;
 

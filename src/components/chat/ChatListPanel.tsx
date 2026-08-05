@@ -24,6 +24,7 @@ function convDisplayName(c: ConversationListItem): string {
 function lastMsgPreview(c: ConversationListItem, currentUserId: string): string {
   if (!c.lastMessage) return "";
   const prefix = c.lastMessage.senderId === currentUserId ? "Та: " : "";
+  if (c.lastMessage.type === "system") return c.lastMessage.content;
   if (c.lastMessage.type === "image") return `${prefix}🖼️ Зураг`;
   if (c.lastMessage.type === "file")  return `${prefix}📎 Файл`;
   return `${prefix}${c.lastMessage.content}`;

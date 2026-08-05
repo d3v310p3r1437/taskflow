@@ -52,6 +52,12 @@ export type ChatSSEPayload =
       userId: string;
     }
   | {
+      type: "member_role_changed";
+      conversationId: string;
+      userId: string;
+      role: "admin" | "member";
+    }
+  | {
       type: "group_updated";
       conversationId: string;
       name: string;

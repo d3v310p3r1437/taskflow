@@ -1,18 +1,25 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
-import { X, Pencil, UserPlus, UserMinus, LogOut, Trash2, Check, Users } from "lucide-react";
+import { useState, useTransition, useEffect, useCallback } from "react";
+import {
+  X, Pencil, UserPlus, UserMinus, LogOut, Trash2, Check, Users,
+  ShieldPlus, ShieldMinus, Crown,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   getGroupMembers,
   addGroupMember,
   removeGroupMember,
+  setMemberRole,
   updateGroupName,
   leaveGroup,
+  leaveGroupWithSuccessor,
   deleteGroup,
   type GroupMember,
 } from "@/server/actions/chat-group";
 import type { OrgUserForChat } from "@/server/actions/chat";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { useChatContext } from "@/components/chat/ChatProvider";
 
 interface Props {
   open: boolean;
@@ -29,6 +36,7 @@ interface Props {
 export function GroupInfoModal({
   open, onClose, conversationId, groupName, currentUserId, orgUsers, onLeft, onDeleted, onNameUpdated,
 }: Props) {
+  const { subscribeSSE } = useChatContext();
   const [members,       setMembers]       = useState<GroupMember[]>([]);
   const [loading,       setLoading]       = useState(false);
   const [editingName,   setEditingName]   = useState(false);
@@ -37,7 +45,20 @@ export function GroupInfoModal({
   const [memberSearch,  setMemberSearch]  = useState("");
   const [isPending,     startTransition]  = useTransition();
 
+  // Leave / delete flow state
+  const [confirmLeaveOpen,   setConfirmLeaveOpen]   = useState(false);
+  const [confirmDeleteLast,  setConfirmDeleteLast]  = useState(false);
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(false);
+  const [successorOpen,      setSuccessorOpen]      = useState(false);
+  const [successorId,        setSuccessorId]        = useState<string | null>(null);
+
   useEffect(() => { setDraftName(groupName); }, [groupName]);
+
+  const refreshMembers = useCallback(() => {
+    getGroupMembers(conversationId).then((res) => {
+      if (res.ok) setMembers(res.data);
+    });
+  }, [conversationId]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,8 +69,25 @@ export function GroupInfoModal({
     });
   }, [open, conversationId]);
 
-  const myRole = members.find((m) => m.userId === currentUserId)?.role ?? "member";
-  const isAdmin = myRole === "admin";
+  // Real-time member list refresh while the modal is open
+  useEffect(() => {
+    if (!open) return;
+    return subscribeSSE((payload) => {
+      if (
+        (payload.type === "member_added" ||
+          payload.type === "member_removed" ||
+          payload.type === "member_role_changed") &&
+        payload.conversationId === conversationId
+      ) {
+        refreshMembers();
+      }
+    });
+  }, [open, conversationId, subscribeSSE, refreshMembers]);
+
+  const myRole    = members.find((m) => m.userId === currentUserId)?.role ?? "member";
+  const isAdmin   = myRole === "admin";
+  const adminCount = members.filter((m) => m.role === "admin").length;
+  const others    = members.filter((m) => m.userId !== currentUserId);
 
   const nonMembers = orgUsers.filter((u) =>
     !members.some((m) => m.userId === u.id) &&
@@ -71,9 +109,7 @@ export function GroupInfoModal({
     startTransition(async () => {
       const res = await addGroupMember(conversationId, userId);
       if (!res.ok) { toast.error(res.error); return; }
-      // Refresh members
-      const fresh = await getGroupMembers(conversationId);
-      if (fresh.ok) setMembers(fresh.data);
+      refreshMembers();
       setMemberSearch("");
       toast.success("Гишүүн нэмэгдлээ.");
     });
@@ -88,24 +124,51 @@ export function GroupInfoModal({
     });
   }
 
-  function handleLeave() {
+  function handleSetRole(targetUserId: string, role: "admin" | "member", name: string) {
     startTransition(async () => {
-      const res = await leaveGroup(conversationId);
+      const res = await setMemberRole(conversationId, targetUserId, role);
       if (!res.ok) { toast.error(res.error); return; }
-      onLeft();
-      onClose();
-      toast.success("Та группаас гарлаа.");
+      setMembers((prev) => prev.map((m) => m.userId === targetUserId ? { ...m, role } : m));
+      toast.success(role === "admin" ? `${name} админ боллоо.` : `${name} админаас хасагдлаа.`);
     });
   }
 
-  function handleDelete() {
-    startTransition(async () => {
-      const res = await deleteGroup(conversationId);
-      if (!res.ok) { toast.error(res.error); return; }
-      onDeleted();
-      onClose();
-      toast.success("Групп устгагдлаа.");
-    });
+  // Decide which leave path applies
+  function handleLeaveClick() {
+    if (others.length === 0) {
+      setConfirmDeleteLast(true);
+    } else if (isAdmin && adminCount === 1) {
+      setSuccessorId(others[0]?.userId ?? null);
+      setSuccessorOpen(true);
+    } else {
+      setConfirmLeaveOpen(true);
+    }
+  }
+
+  async function doLeave() {
+    const res = await leaveGroup(conversationId);
+    if (!res.ok) { toast.error(res.error); return; }
+    if (res.data.deleted) onDeleted(); else onLeft();
+    onClose();
+    toast.success(res.data.deleted ? "Групп устгагдлаа." : "Та группаас гарлаа.");
+  }
+
+  async function doLeaveWithSuccessor() {
+    if (!successorId) { toast.error("Шинэ админ сонгоно уу."); return; }
+    const res = await leaveGroupWithSuccessor(conversationId, successorId);
+    if (!res.ok) { toast.error(res.error); return; }
+    setSuccessorOpen(false);
+    onLeft();
+    onClose();
+    toast.success("Та эрхээ шилжүүлж группаас гарлаа.");
+  }
+
+  async function doDelete() {
+    const res = await deleteGroup(conversationId);
+    if (!res.ok) { toast.error(res.error); return; }
+    onDeleted();
+    onClose();
+    toast.success("Групп устгагдлаа.");
   }
 
   if (!open) return null;
@@ -170,29 +233,63 @@ export function GroupInfoModal({
             </div>
           ) : (
             <>
-              {members.map((m) => (
-                <div key={m.userId} className="flex items-center gap-3 px-4 py-2.5">
-                  <div className="h-8 w-8 shrink-0 rounded-full bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary">
-                    {m.lastName.charAt(0)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-foreground truncate">{m.lastName} {m.firstName}</p>
-                    {m.role === "admin" && (
-                      <p className="text-[10px] text-primary">Админ</p>
+              {members.map((m) => {
+                const name    = `${m.lastName} ${m.firstName}`;
+                const isSelf  = m.userId === currentUserId;
+                const isLastAdmin = m.role === "admin" && adminCount <= 1;
+                return (
+                  <div key={m.userId} className="flex items-center gap-3 px-4 py-2.5">
+                    <div className="h-8 w-8 shrink-0 rounded-full overflow-hidden bg-primary/15 flex items-center justify-center text-sm font-semibold text-primary">
+                      {m.avatarUrl
+                        ? <img src={m.avatarUrl} alt="" className="h-full w-full object-cover" />
+                        : m.lastName.charAt(0)}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-foreground truncate">
+                        {name}{isSelf && <span className="text-muted-foreground"> (та)</span>}
+                      </p>
+                      {m.role === "admin" && (
+                        <p className="inline-flex items-center gap-1 text-[10px] text-primary">
+                          <Crown className="h-2.5 w-2.5" /> Админ
+                        </p>
+                      )}
+                    </div>
+                    {isAdmin && (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {m.role === "member" ? (
+                          <button
+                            onClick={() => handleSetRole(m.userId, "admin", name)}
+                            disabled={isPending}
+                            className="text-muted-foreground hover:text-primary p-1 rounded-md hover:bg-muted transition-colors disabled:opacity-40"
+                            title="Админ болгох"
+                          >
+                            <ShieldPlus className="h-3.5 w-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleSetRole(m.userId, "member", name)}
+                            disabled={isPending || isLastAdmin}
+                            className="text-muted-foreground hover:text-amber-600 p-1 rounded-md hover:bg-muted transition-colors disabled:opacity-30"
+                            title={isLastAdmin ? "Сүүлийн админыг хасах боломжгүй" : "Админаас хасах"}
+                          >
+                            <ShieldMinus className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {!isSelf && (
+                          <button
+                            onClick={() => handleRemoveMember(m.userId, name)}
+                            disabled={isPending}
+                            className="text-muted-foreground hover:text-destructive p-1 rounded-md hover:bg-muted transition-colors disabled:opacity-40"
+                            title="Хасах"
+                          >
+                            <UserMinus className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
-                  {isAdmin && m.userId !== currentUserId && (
-                    <button
-                      onClick={() => handleRemoveMember(m.userId, `${m.lastName} ${m.firstName}`)}
-                      disabled={isPending}
-                      className="text-muted-foreground hover:text-destructive p-1 rounded-md hover:bg-muted transition-colors"
-                      title="Хасах"
-                    >
-                      <UserMinus className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
 
               {/* Add member section (admin only) */}
               {isAdmin && (
@@ -245,7 +342,7 @@ export function GroupInfoModal({
         {/* Footer actions */}
         <div className="px-4 py-3 border-t border-border flex flex-col gap-2 shrink-0">
           <button
-            onClick={handleLeave}
+            onClick={handleLeaveClick}
             disabled={isPending}
             className="flex items-center justify-center gap-2 w-full rounded-lg border border-border py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-40"
           >
@@ -254,7 +351,7 @@ export function GroupInfoModal({
           </button>
           {isAdmin && (
             <button
-              onClick={handleDelete}
+              onClick={() => setConfirmDeleteGroup(true)}
               disabled={isPending}
               className="flex items-center justify-center gap-2 w-full rounded-lg border border-destructive/40 py-2 text-sm text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
             >
@@ -264,6 +361,86 @@ export function GroupInfoModal({
           )}
         </div>
       </div>
+
+      {/* Successor picker (sole admin leaving) */}
+      {successorOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50"
+          onClick={(e) => { if (e.target === e.currentTarget) setSuccessorOpen(false); }}
+        >
+          <div className="bg-card rounded-2xl border border-border shadow-xl w-full max-w-sm p-5">
+            <h3 className="text-base font-semibold text-foreground">Шинэ админ сонгох</h3>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              Та цорын ганц админ байна. Гарахын өмнө өөр гишүүнийг админ болгоно уу.
+            </p>
+            <div className="mt-4 max-h-56 overflow-y-auto rounded-lg border border-border">
+              {others.map((m) => {
+                const selected = successorId === m.userId;
+                return (
+                  <button
+                    key={m.userId}
+                    onClick={() => setSuccessorId(m.userId)}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors ${selected ? "bg-primary/10" : "hover:bg-muted/60"}`}
+                  >
+                    <div className={`h-7 w-7 shrink-0 rounded-full flex items-center justify-center text-xs font-semibold ${selected ? "bg-primary text-primary-foreground" : "bg-primary/15 text-primary"}`}>
+                      {selected ? <Check className="h-3.5 w-3.5" /> : m.lastName.charAt(0)}
+                    </div>
+                    <span className="text-sm text-foreground">{m.lastName} {m.firstName}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                onClick={() => setSuccessorOpen(false)}
+                className="rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                Цуцлах
+              </button>
+              <button
+                onClick={doLeaveWithSuccessor}
+                disabled={!successorId}
+                className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+              >
+                Шилжүүлж гарах
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Simple leave confirm */}
+      <ConfirmDialog
+        open={confirmLeaveOpen}
+        onOpenChange={setConfirmLeaveOpen}
+        title="Та энэ чатаас гарах уу?"
+        description="Гарсны дараа энэ чат таны жагсаалтаас алга болно."
+        confirmLabel="Гарах"
+        variant="destructive"
+        onConfirm={doLeave}
+      />
+
+      {/* Last member → delete confirm */}
+      <ConfirmDialog
+        open={confirmDeleteLast}
+        onOpenChange={setConfirmDeleteLast}
+        title="Сүүлийн гишүүн тул чатыг устгах уу?"
+        description="Та энэ группын сүүлчийн гишүүн байна. Гарвал групп бүрмөсөн устгагдана."
+        confirmLabel="Устгах"
+        variant="destructive"
+        onConfirm={doLeave}
+      />
+
+      {/* Delete group confirm (admin) */}
+      <ConfirmDialog
+        open={confirmDeleteGroup}
+        onOpenChange={setConfirmDeleteGroup}
+        title="Группыг устгах уу?"
+        description="Групп бүх гишүүдээс устгагдана. Энэ үйлдлийг буцаах боломжгүй."
+        confirmLabel="Устгах"
+        variant="destructive"
+        onConfirm={doDelete}
+      />
     </div>
   );
 }

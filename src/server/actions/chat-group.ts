@@ -2,12 +2,12 @@
 
 import { db } from "@/db";
 import {
-  conversations, conversationMembers, users,
+  conversations, conversationMembers, chatMessages, users,
 } from "@/db/schema";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { chatEmitter } from "@/lib/chat-emitter";
 import { writeAuditLog } from "@/lib/audit";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { ActionResult } from "./types";
 
 export type GroupMember = {
@@ -19,6 +19,8 @@ export type GroupMember = {
   role: string;
   joinedAt: string;
 };
+
+type DbExecutor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // ── Helper: resolve membership + role ────────────────────────────────
 
@@ -40,13 +42,74 @@ async function getMembership(conversationId: string, userId: string, orgId: stri
   return row ?? null;
 }
 
-async function broadcastToMembers(conversationId: string, payload: object) {
-  const members = await db
+async function fetchName(exec: DbExecutor, userId: string): Promise<string> {
+  const [u] = await exec
+    .select({ firstName: users.firstName, lastName: users.lastName })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return u ? `${u.lastName} ${u.firstName}`.trim() : "Хэрэглэгч";
+}
+
+// ── System message: insert + bump conversation, return the row ────────
+
+async function postSystemMessage(
+  exec: DbExecutor,
+  conversationId: string,
+  orgId: string,
+  actorId: string,
+  text: string,
+) {
+  const [msg] = await exec
+    .insert(chatMessages)
+    .values({ conversationId, organizationId: orgId, senderId: actorId, content: text, type: "system" })
+    .returning();
+  await exec.update(conversations).set({ updatedAt: msg.createdAt })
+    .where(eq(conversations.id, conversationId));
+  return msg;
+}
+
+// Build the SSE new_message payload for a system message (no avatar/actions client-side).
+function systemMessagePayload(
+  conversationId: string,
+  msg: { id: string; senderId: string; content: string; createdAt: Date },
+) {
+  const iso = msg.createdAt.toISOString();
+  return {
+    type:           "new_message" as const,
+    conversationId,
+    message: {
+      id:              msg.id,
+      senderId:        msg.senderId,
+      senderFirstName: "",
+      senderLastName:  "",
+      senderAvatarUrl: null,
+      content:         msg.content,
+      type:            "system",
+      createdAt:       iso,
+      editedAt:        null,
+      deletedAt:       null,
+      replyTo:         null,
+      replyToMessage:  null,
+      attachments:     [],
+      reactions:       [],
+      mentions:        [],
+    },
+    lastMessage: { content: msg.content, type: "system", createdAt: iso, senderId: msg.senderId },
+  };
+}
+
+async function currentMemberIds(conversationId: string): Promise<string[]> {
+  const rows = await db
     .select({ userId: conversationMembers.userId })
     .from(conversationMembers)
     .where(eq(conversationMembers.conversationId, conversationId));
-  for (const { userId } of members) {
-    chatEmitter.emit(userId, payload);
+  return rows.map((r) => r.userId);
+}
+
+async function broadcastToMembers(conversationId: string, payload: object) {
+  for (const uid of await currentMemberIds(conversationId)) {
+    chatEmitter.emit(uid, payload);
   }
 }
 
@@ -96,6 +159,9 @@ export async function createGroupConversation(
         ...uniqueIds.map((uid) => ({ conversationId: conv.id, userId: uid, role: "member" })),
       ]);
 
+      const creatorName = await fetchName(tx, userId);
+      await postSystemMessage(tx, conv.id, orgId, userId, `${creatorName} группыг үүсгэлээ`);
+
       return conv.id;
     });
 
@@ -123,7 +189,7 @@ export async function createGroupConversation(
   }
 }
 
-// ── getGroupMembers ───────────────────────────────────────────────────
+// ── getGroupMembers (any member may view the full list) ───────────────
 
 export async function getGroupMembers(
   conversationId: string,
@@ -168,7 +234,7 @@ export async function getGroupMembers(
   }
 }
 
-// ── addGroupMember ────────────────────────────────────────────────────
+// ── addGroupMember (any admin) ────────────────────────────────────────
 
 export async function addGroupMember(
   conversationId: string,
@@ -180,12 +246,12 @@ export async function addGroupMember(
     const orgId   = await getSessionOrgId();
 
     const membership = await getMembership(conversationId, userId, orgId);
-    if (!membership)             return { ok: false, error: "Энэ чатад хандах эрхгүй." };
-    if (membership.role !== "admin") return { ok: false, error: "Зөвхөн admin гишүүн нэмж болно." };
+    if (!membership)                 return { ok: false, error: "Энэ чатад хандах эрхгүй." };
+    if (membership.role !== "admin") return { ok: false, error: "Зөвхөн админ гишүүн нэмж болно." };
 
     // Validate target user
     const [targetUser] = await db
-      .select({ id: users.id, firstName: users.firstName, lastName: users.lastName, avatarUrl: users.avatarUrl })
+      .select({ id: users.id, firstName: users.firstName, lastName: users.lastName })
       .from(users)
       .where(and(eq(users.id, targetUserId), eq(users.organizationId, orgId), eq(users.isActive, true)))
       .limit(1);
@@ -204,12 +270,14 @@ export async function addGroupMember(
 
     if (existing) return { ok: false, error: "Хэрэглэгч аль хэдийн гишүүн байна." };
 
-    await db.transaction(async (tx) => {
+    const targetName = `${targetUser.lastName} ${targetUser.firstName}`.trim();
+
+    const sysMsg = await db.transaction(async (tx) => {
       await tx.insert(conversationMembers).values({
         conversationId, userId: targetUserId, role: "member",
       });
-      await tx.update(conversations).set({ updatedAt: new Date() })
-        .where(eq(conversations.id, conversationId));
+      const actorName = await fetchName(tx, userId);
+      return postSystemMessage(tx, conversationId, orgId, userId, `${actorName} ${targetName}-г нэмлээ`);
     });
 
     await broadcastToMembers(conversationId, {
@@ -219,6 +287,7 @@ export async function addGroupMember(
       firstName: targetUser.firstName,
       lastName:  targetUser.lastName,
     });
+    await broadcastToMembers(conversationId, systemMessagePayload(conversationId, sysMsg));
 
     // Also notify the new member so their list refreshes
     chatEmitter.emit(targetUserId, { type: "conversation_created", conversationId });
@@ -229,7 +298,7 @@ export async function addGroupMember(
   }
 }
 
-// ── removeGroupMember ─────────────────────────────────────────────────
+// ── removeGroupMember (any admin) ─────────────────────────────────────
 
 export async function removeGroupMember(
   conversationId: string,
@@ -245,26 +314,31 @@ export async function removeGroupMember(
     }
 
     const membership = await getMembership(conversationId, userId, orgId);
-    if (!membership)             return { ok: false, error: "Энэ чатад хандах эрхгүй." };
-    if (membership.role !== "admin") return { ok: false, error: "Зөвхөн admin гишүүн хасаж болно." };
+    if (!membership)                 return { ok: false, error: "Энэ чатад хандах эрхгүй." };
+    if (membership.role !== "admin") return { ok: false, error: "Зөвхөн админ гишүүн хасаж болно." };
 
-    await db
-      .delete(conversationMembers)
-      .where(and(
-        eq(conversationMembers.conversationId, conversationId),
-        eq(conversationMembers.userId, targetUserId),
-      ));
+    const targetName = await fetchName(db, targetUserId);
 
-    // Notify remaining members + the removed user
-    const remaining = await db
-      .select({ userId: conversationMembers.userId })
-      .from(conversationMembers)
-      .where(eq(conversationMembers.conversationId, conversationId));
+    const removed = await db.transaction(async (tx) => {
+      const del = await tx
+        .delete(conversationMembers)
+        .where(and(
+          eq(conversationMembers.conversationId, conversationId),
+          eq(conversationMembers.userId, targetUserId),
+        ))
+        .returning({ id: conversationMembers.id });
+      if (del.length === 0) return null;
+      const actorName = await fetchName(tx, userId);
+      return postSystemMessage(tx, conversationId, orgId, userId, `${actorName} ${targetName}-г хаслаа`);
+    });
+
+    if (!removed) return { ok: false, error: "Хэрэглэгч гишүүн биш байна." };
+
+    // Notify remaining members (system message) + all + the removed user (removal event)
+    await broadcastToMembers(conversationId, systemMessagePayload(conversationId, removed));
 
     const payload = { type: "member_removed", conversationId, userId: targetUserId };
-    for (const { userId: mid } of remaining) {
-      chatEmitter.emit(mid, payload);
-    }
+    await broadcastToMembers(conversationId, payload);
     chatEmitter.emit(targetUserId, payload);
 
     return { ok: true, data: undefined };
@@ -273,7 +347,76 @@ export async function removeGroupMember(
   }
 }
 
-// ── updateGroupName ───────────────────────────────────────────────────
+// ── setMemberRole (promote / demote, any admin) ───────────────────────
+
+export async function setMemberRole(
+  conversationId: string,
+  targetUserId: string,
+  role: "admin" | "member",
+): Promise<ActionResult> {
+  try {
+    if (role !== "admin" && role !== "member") {
+      return { ok: false, error: "Буруу эрхийн төрөл." };
+    }
+
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    const membership = await getMembership(conversationId, userId, orgId);
+    if (!membership)                 return { ok: false, error: "Энэ чатад хандах эрхгүй." };
+    if (membership.role !== "admin") return { ok: false, error: "Зөвхөн админ эрх өөрчилж болно." };
+
+    const result = await db.transaction(async (tx) => {
+      // Serialize membership/role mutations per conversation so the
+      // "at least one admin" invariant cannot be broken by concurrent demotes.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${conversationId}))`);
+
+      const allMembers = await tx
+        .select({ userId: conversationMembers.userId, role: conversationMembers.role })
+        .from(conversationMembers)
+        .where(eq(conversationMembers.conversationId, conversationId));
+
+      const target = allMembers.find((m) => m.userId === targetUserId);
+      if (!target) return { error: "Хэрэглэгч гишүүн биш байна." as const };
+      if (target.role === role) return { noop: true as const };
+
+      // Prevent demoting the last remaining admin
+      if (role === "member" && target.role === "admin") {
+        const adminCount = allMembers.filter((m) => m.role === "admin").length;
+        if (adminCount <= 1) return { error: "Дор хаяж нэг админ шаардлагатай." as const };
+      }
+
+      await tx.update(conversationMembers).set({ role })
+        .where(and(
+          eq(conversationMembers.conversationId, conversationId),
+          eq(conversationMembers.userId, targetUserId),
+        ));
+
+      const actorName  = await fetchName(tx, userId);
+      const targetName = await fetchName(tx, targetUserId);
+      const text = role === "admin"
+        ? `${actorName} ${targetName}-г админ болголоо`
+        : `${actorName} ${targetName}-г админаас хаслаа`;
+      const sysMsg = await postSystemMessage(tx, conversationId, orgId, userId, text);
+      return { sysMsg };
+    });
+
+    if ("error" in result) return { ok: false, error: result.error as string };
+    if ("noop" in result)  return { ok: true, data: undefined };
+
+    await broadcastToMembers(conversationId, systemMessagePayload(conversationId, result.sysMsg));
+    await broadcastToMembers(conversationId, {
+      type: "member_role_changed", conversationId, userId: targetUserId, role,
+    });
+
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Эрх өөрчлөхөд алдаа гарлаа." };
+  }
+}
+
+// ── updateGroupName (any admin) ───────────────────────────────────────
 
 export async function updateGroupName(
   conversationId: string,
@@ -289,8 +432,8 @@ export async function updateGroupName(
     if (trimmedName.length > 100) return { ok: false, error: "Групп нэр 100 тэмдэгтээс хэтрэхгүй байх ёстой." };
 
     const membership = await getMembership(conversationId, userId, orgId);
-    if (!membership)             return { ok: false, error: "Энэ чатад хандах эрхгүй." };
-    if (membership.role !== "admin") return { ok: false, error: "Зөвхөн admin нэр өөрчлөх боломжтой." };
+    if (!membership)                 return { ok: false, error: "Энэ чатад хандах эрхгүй." };
+    if (membership.role !== "admin") return { ok: false, error: "Зөвхөн админ нэр өөрчлөх боломжтой." };
 
     await db
       .update(conversations)
@@ -308,10 +451,14 @@ export async function updateGroupName(
 }
 
 // ── leaveGroup ────────────────────────────────────────────────────────
+// Any member may leave (with confirmation in UI). Special cases:
+//  - last member          → group is soft-deleted
+//  - sole admin + others  → rejected; caller must first pick a successor
+//    (leaveGroupWithSuccessor)
 
 export async function leaveGroup(
   conversationId: string,
-): Promise<ActionResult> {
+): Promise<ActionResult<{ deleted: boolean }>> {
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -320,13 +467,14 @@ export async function leaveGroup(
     const membership = await getMembership(conversationId, userId, orgId);
     if (!membership) return { ok: false, error: "Энэ чатад хандах эрхгүй." };
 
-    // All reads + mutations in one transaction to prevent TOCTOU
-    await db.transaction(async (tx) => {
+    const outcome = await db.transaction(async (tx) => {
+      // Serialize with other membership/role mutations on this conversation.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${conversationId}))`);
+
       const allMembers = await tx
         .select({ userId: conversationMembers.userId, role: conversationMembers.role })
         .from(conversationMembers)
-        .where(eq(conversationMembers.conversationId, conversationId))
-        .orderBy(asc(conversationMembers.joinedAt)); // deterministic ordering
+        .where(eq(conversationMembers.conversationId, conversationId));
 
       const others = allMembers.filter((m) => m.userId !== userId);
 
@@ -338,44 +486,119 @@ export async function leaveGroup(
         ));
         await tx.update(conversations).set({ deletedAt: new Date() })
           .where(eq(conversations.id, conversationId));
-      } else if (membership.role === "admin" && !allMembers.some((m) => m.userId !== userId && m.role === "admin")) {
-        // Admin leaving and no other admin — promote the earliest-joined other member
-        await tx.update(conversationMembers).set({ role: "admin" }).where(and(
-          eq(conversationMembers.conversationId, conversationId),
-          eq(conversationMembers.userId, others[0].userId),
-        ));
-        await tx.delete(conversationMembers).where(and(
-          eq(conversationMembers.conversationId, conversationId),
-          eq(conversationMembers.userId, userId),
-        ));
-      } else {
-        // Non-admin leaving, or admin leaving when another admin already exists
-        await tx.delete(conversationMembers).where(and(
-          eq(conversationMembers.conversationId, conversationId),
-          eq(conversationMembers.userId, userId),
-        ));
+        return { kind: "deleted" as const };
       }
+
+      // Sole admin leaving with members still present — must transfer first
+      if (membership.role === "admin" && !others.some((m) => m.role === "admin")) {
+        return { kind: "needs_successor" as const };
+      }
+
+      await tx.delete(conversationMembers).where(and(
+        eq(conversationMembers.conversationId, conversationId),
+        eq(conversationMembers.userId, userId),
+      ));
+      const actorName = await fetchName(tx, userId);
+      const sysMsg = await postSystemMessage(tx, conversationId, orgId, userId, `${actorName} чатаас гарлаа`);
+      return { kind: "left" as const, sysMsg };
     });
 
-    // Notify remaining members
-    const remaining = await db
-      .select({ userId: conversationMembers.userId })
-      .from(conversationMembers)
-      .where(eq(conversationMembers.conversationId, conversationId));
-
-    const payload = { type: "member_removed", conversationId, userId };
-    for (const { userId: mid } of remaining) {
-      chatEmitter.emit(mid, payload);
+    if (outcome.kind === "needs_successor") {
+      return { ok: false, error: "Та цорын ганц админ тул эхлээд өөр гишүүнийг админ болгоно уу." };
     }
+
+    if (outcome.kind === "deleted") {
+      chatEmitter.emit(userId, { type: "conversation_deleted", conversationId });
+      return { ok: true, data: { deleted: true } };
+    }
+
+    // Left — notify remaining members (system message + removal) and self
+    await broadcastToMembers(conversationId, systemMessagePayload(conversationId, outcome.sysMsg));
+    const payload = { type: "member_removed", conversationId, userId };
+    await broadcastToMembers(conversationId, payload);
     chatEmitter.emit(userId, payload);
 
-    return { ok: true, data: undefined };
+    return { ok: true, data: { deleted: false } };
   } catch {
     return { ok: false, error: "Группаас гарахад алдаа гарлаа." };
   }
 }
 
-// ── deleteGroup ───────────────────────────────────────────────────────
+// ── leaveGroupWithSuccessor ───────────────────────────────────────────
+// Sole admin leaving: promote the chosen member to admin, then leave — atomic.
+
+export async function leaveGroupWithSuccessor(
+  conversationId: string,
+  newAdminUserId: string,
+): Promise<ActionResult> {
+  try {
+    const session = await requireSession();
+    const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
+
+    if (newAdminUserId === userId) {
+      return { ok: false, error: "Өөрийгөө сонгож болохгүй." };
+    }
+
+    const membership = await getMembership(conversationId, userId, orgId);
+    if (!membership)                 return { ok: false, error: "Энэ чатад хандах эрхгүй." };
+    if (membership.role !== "admin") return { ok: false, error: "Зөвхөн админ эрх шилжүүлж болно." };
+
+    const result = await db.transaction(async (tx) => {
+      // Serialize with other membership/role mutations on this conversation.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${conversationId}))`);
+
+      const allMembers = await tx
+        .select({ userId: conversationMembers.userId, role: conversationMembers.role })
+        .from(conversationMembers)
+        .where(eq(conversationMembers.conversationId, conversationId));
+
+      const successor = allMembers.find((m) => m.userId === newAdminUserId);
+      if (!successor) return { error: "Сонгосон хэрэглэгч гишүүн биш байна." as const };
+
+      const actorName     = await fetchName(tx, userId);
+      const successorName = await fetchName(tx, newAdminUserId);
+      const sysMsgs = [];
+
+      if (successor.role !== "admin") {
+        await tx.update(conversationMembers).set({ role: "admin" })
+          .where(and(
+            eq(conversationMembers.conversationId, conversationId),
+            eq(conversationMembers.userId, newAdminUserId),
+          ));
+        sysMsgs.push(await postSystemMessage(tx, conversationId, orgId, userId, `${actorName} ${successorName}-г админ болголоо`));
+      }
+
+      await tx.delete(conversationMembers).where(and(
+        eq(conversationMembers.conversationId, conversationId),
+        eq(conversationMembers.userId, userId),
+      ));
+      sysMsgs.push(await postSystemMessage(tx, conversationId, orgId, userId, `${actorName} чатаас гарлаа`));
+
+      return { sysMsgs, promoted: successor.role !== "admin" };
+    });
+
+    if ("error" in result) return { ok: false, error: result.error as string };
+
+    for (const sm of result.sysMsgs) {
+      await broadcastToMembers(conversationId, systemMessagePayload(conversationId, sm));
+    }
+    if (result.promoted) {
+      await broadcastToMembers(conversationId, {
+        type: "member_role_changed", conversationId, userId: newAdminUserId, role: "admin",
+      });
+    }
+    const payload = { type: "member_removed", conversationId, userId };
+    await broadcastToMembers(conversationId, payload);
+    chatEmitter.emit(userId, payload);
+
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Эрх шилжүүлж гарахад алдаа гарлаа." };
+  }
+}
+
+// ── deleteGroup (any admin) ───────────────────────────────────────────
 
 export async function deleteGroup(
   conversationId: string,
@@ -386,8 +609,8 @@ export async function deleteGroup(
     const orgId   = await getSessionOrgId();
 
     const membership = await getMembership(conversationId, userId, orgId);
-    if (!membership)             return { ok: false, error: "Энэ чатад хандах эрхгүй." };
-    if (membership.role !== "admin") return { ok: false, error: "Зөвхөн admin групп устгаж болно." };
+    if (!membership)                 return { ok: false, error: "Энэ чатад хандах эрхгүй." };
+    if (membership.role !== "admin") return { ok: false, error: "Зөвхөн админ групп устгаж болно." };
 
     const [conv] = await db
       .select({ name: conversations.name })

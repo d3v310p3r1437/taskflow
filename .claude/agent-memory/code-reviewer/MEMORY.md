@@ -61,7 +61,8 @@
 - [positions insertAfter findIndex fail-safe](pattern-insertafter-findindex-failsafe.md) — placeInGroup siblings org+unit scoped; bad insertAfter → append
 - [Direct-conversation dedup race](pattern-direct-conversation-dup-race.md) — getOrCreateDirectConversation dedups 1:1 app-level, no DB constraint
 - [Chat per-user emitter broadcast (secure)](convention-chat-per-user-emitter-broadcast.md) — SSE emits per userId from DB member list; membership+org guard
-- [leaveGroup admin-promotion nondeterministic](pattern-leavegroup-admin-promotion-nondeterministic.md) — promotes others[0] no ORDER BY; read+branch outside tx
+- [Chat group multi-admin rewrite residual gaps](pattern-leavegroup-admin-promotion-nondeterministic.md) — read+branch now in tx; residual: no row-lock last-admin race + leaveGroupWithSuccessor no admin check
+- [Chat @mention + system-msg baseline](convention-chat-mention-system-msg-baseline.md) — mentions server-validated to members, everyone=group-only; system filtered from unread/sound/edit/delete/search
 - [chat upload ext from client name](pattern-chat-upload-ext-from-clientname.md) — validates MIME/magic but on-disk ext from raw file.name
 - [chat edit/delete/reaction skip conv.deletedAt](pattern-chat-edit-delete-skips-conversation-deletedat.md) — guards message.deletedAt+org, not parent conv soft-delete; 🟡
 - [chat delete optimistic no revert](pattern-chat-delete-optimistic-no-revert.md) — handleDelete drops msg, on fail only toasts; saveEdit reverts correctly

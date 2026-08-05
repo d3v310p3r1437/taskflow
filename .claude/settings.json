@@ -80,7 +80,10 @@
       "Bash(git --no-pager diff --stat)",
       "Bash(git --no-pager diff -- src/server/actions/quiz-live.ts src/server/actions/quiz.ts src/lib/validators/quiz.ts src/db/schema/quiz.ts src/lib/live-quiz-tick.ts src/lib/live-quiz-queries.ts)",
       "Bash(git --no-pager diff -- \"src/app/\\(app\\)/\\(guarded\\)/quiz/live/[sessionId]/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/quiz/live/[sessionId]/_components/LobbyView.tsx\")",
-      "Bash(git --no-pager diff -- \"src/app/\\(app\\)/\\(guarded\\)/quiz/manage/new/_components/QuizForm.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/quiz/manage/live/new/_components/LiveSessionForm.tsx\")"
+      "Bash(git --no-pager diff -- \"src/app/\\(app\\)/\\(guarded\\)/quiz/manage/new/_components/QuizForm.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/quiz/manage/live/new/_components/LiveSessionForm.tsx\")",
+      "Bash(sed -i '401s/error: result\\\\.error/error: result.error as string/' src/server/actions/chat-group.ts)",
+      "Bash(sed -i '570s/error: result\\\\.error/error: result.error as string/' src/server/actions/chat-group.ts)",
+      "Bash(echo \"EXIT:$?\")"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, timestamp, index, uniqueIndex, integer,
+  pgTable, uuid, varchar, text, timestamp, index, uniqueIndex, integer, jsonb,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -55,6 +55,8 @@ export const chatMessages = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     content:        text("content").notNull(),
     type:           varchar("type", { length: 20 }).notNull().default("text"),
+    // @mention target list: [{ id: userId | "everyone", label }]. Highlight + notify source.
+    mentions:       jsonb("mentions").$type<{ id: string; label: string }[]>().default([]),
     replyTo:        uuid("reply_to").references((): any => chatMessages.id, { onDelete: "set null" }),
     editedAt:       timestamp("edited_at", { withTimezone: true }),
     deletedAt:      timestamp("deleted_at", { withTimezone: true }),
@@ -103,6 +105,7 @@ export const messageReactions = pgTable(
   ]
 );
 
+export type MessageMention     = { id: string; label: string };
 export type Conversation       = typeof conversations.$inferSelect;
 export type ConversationMember = typeof conversationMembers.$inferSelect;
 export type ChatMessage        = typeof chatMessages.$inferSelect;

@@ -11,8 +11,10 @@ import {
   sendMessage, toggleReaction, editMessage, deleteMessage,
   sendTyping, searchMessages,
 } from "@/server/actions/chat";
+import { getGroupMembers } from "@/server/actions/chat-group";
 import { uploadChatFile, deleteChatFile } from "@/server/actions/chat-upload";
 import type { MessageItem, ConversationListItem, OrgUserForChat, ReplyPreview } from "@/server/actions/chat";
+import type { MessageMention } from "@/db/schema/chat";
 import { toast } from "sonner";
 import { ReactionBar } from "./ReactionBar";
 import { GroupInfoModal } from "./GroupInfoModal";
@@ -71,6 +73,44 @@ function highlightText(text: string, query: string): React.ReactNode {
       <mark className="bg-yellow-200 dark:bg-yellow-700 rounded px-0.5">{text.slice(idx, idx + query.length)}</mark>
       {text.slice(idx + query.length)}
     </>
+  );
+}
+
+// ── @mention helpers ──────────────────────────────────────────────────
+
+type MentionCandidate = { id: string; label: string; avatarUrl: string | null };
+
+// Detect the active "@token" immediately before the caret (no spaces inside).
+function getMentionToken(value: string, caret: number): { start: number; query: string } | null {
+  let i = caret - 1;
+  while (i >= 0) {
+    const ch = value[i];
+    if (ch === "@") {
+      const before = i === 0 ? "" : value[i - 1];
+      if (i === 0 || /\s/.test(before)) {
+        const query = value.slice(i + 1, caret);
+        if (/\s/.test(query)) return null;
+        return { start: i, query };
+      }
+      return null;
+    }
+    if (/\s/.test(ch)) return null;
+    i--;
+  }
+  return null;
+}
+
+// Render message content with mentioned "@Label" spans highlighted.
+function renderMentionContent(content: string, mentions: MessageMention[]): React.ReactNode {
+  if (!mentions || mentions.length === 0) return content;
+  const tokens = Array.from(new Set(mentions.map((m) => `@${m.label}`)))
+    .sort((a, b) => b.length - a.length);
+  const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const re = new RegExp(`(${escaped.join("|")})`, "g");
+  return content.split(re).map((part, i) =>
+    tokens.includes(part)
+      ? <span key={i} className="rounded bg-primary/15 px-0.5 font-medium text-primary">{part}</span>
+      : <span key={i}>{part}</span>
   );
 }
 
@@ -201,6 +241,15 @@ export function MessageArea({
   // Emoji insert picker
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
 
+  // @mention autocomplete
+  const [mentionQuery,    setMentionQuery]    = useState<string | null>(null);
+  const [mentionIndex,    setMentionIndex]    = useState(0);
+  const [pendingMentions, setPendingMentions] = useState<MessageMention[]>([]);
+  const [groupMembers,    setGroupMembers]    = useState<MentionCandidate[]>([]);
+
+  // Image lightbox
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+
   const scrollAreaRef    = useRef<HTMLDivElement>(null);
   const bottomRef        = useRef<HTMLDivElement>(null);
   const inputRef         = useRef<HTMLTextAreaElement>(null);
@@ -248,6 +297,8 @@ export function MessageArea({
       setSearchQuery("");
       setSearchResults([]);
       setEmojiPickerOpen(false);
+      setMentionQuery(null);
+      setPendingMentions([]);
       prevConvId.current = conversationId;
     }
   }, [conversationId]);
@@ -262,6 +313,31 @@ export function MessageArea({
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
+
+  // Load group members for @mention autocomplete (direct chats use the other user)
+  useEffect(() => {
+    if (conversation?.type === "group" && conversationId) {
+      getGroupMembers(conversationId).then((res) => {
+        if (res.ok) {
+          setGroupMembers(
+            res.data
+              .filter((m) => m.userId !== currentUserId)
+              .map((m) => ({ id: m.userId, label: `${m.lastName} ${m.firstName}`, avatarUrl: m.avatarUrl }))
+          );
+        }
+      });
+    } else {
+      setGroupMembers([]);
+    }
+  }, [conversationId, conversation?.type, currentUserId]);
+
+  // Close lightbox on Escape
+  useEffect(() => {
+    if (!lightboxUrl) return;
+    function onKey(e: KeyboardEvent) { if (e.key === "Escape") setLightboxUrl(null); }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [lightboxUrl]);
 
   // ── File ──────────────────────────────────────────────────────────
 
@@ -297,6 +373,48 @@ export function MessageArea({
     });
   }
 
+  // ── @mention autocomplete ─────────────────────────────────────────
+
+  const mentionCandidates: MentionCandidate[] = useMemo(() => {
+    if (conversation?.type === "group") {
+      return [{ id: "everyone", label: "бүгд", avatarUrl: null }, ...groupMembers];
+    }
+    if (conversation?.otherUser) {
+      const o = conversation.otherUser;
+      return [{ id: o.id, label: `${o.lastName} ${o.firstName}`, avatarUrl: o.avatarUrl }];
+    }
+    return [];
+  }, [conversation, groupMembers]);
+
+  const filteredMentions = useMemo(() => {
+    if (mentionQuery === null) return [];
+    const q = mentionQuery.toLowerCase();
+    return mentionCandidates.filter((c) => {
+      if (c.id === "everyone") return q === "" || "бүгд".includes(q) || "everyone".includes(q);
+      return c.label.toLowerCase().includes(q);
+    }).slice(0, 8);
+  }, [mentionQuery, mentionCandidates]);
+
+  function insertMention(cand: MentionCandidate) {
+    const textarea = inputRef.current;
+    const caret = textarea?.selectionStart ?? content.length;
+    const token = getMentionToken(content, caret);
+    if (!token) { setMentionQuery(null); return; }
+    const before = content.slice(0, token.start);
+    const after  = content.slice(caret);
+    const insert = `@${cand.label} `;
+    setContent(before + insert + after);
+    setPendingMentions((prev) =>
+      prev.some((m) => m.id === cand.id) ? prev : [...prev, { id: cand.id, label: cand.label }]
+    );
+    setMentionQuery(null);
+    const pos = (before + insert).length;
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(pos, pos);
+    });
+  }
+
   // ── Infinity scroll (дээш татах) ─────────────────────────────────
 
   function handleScrollArea(e: React.UIEvent<HTMLDivElement>) {
@@ -309,8 +427,16 @@ export function MessageArea({
 
   // ── Typing throttle ───────────────────────────────────────────────
 
-  function handleContentChange(value: string) {
+  function handleContentChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
+    const value = e.target.value;
+    const caret = e.target.selectionStart ?? value.length;
     setContent(value);
+
+    // @mention token detection
+    const token = getMentionToken(value, caret);
+    if (token) { setMentionQuery(token.query); setMentionIndex(0); }
+    else setMentionQuery(null);
+
     if (!conversationId) return;
     const now = Date.now();
     if (now - lastTypingRef.current > 3000) {
@@ -327,7 +453,11 @@ export function MessageArea({
 
     const text    = content.trim();
     const replyId = replyingTo?.id;
+    // Keep only mentions whose "@Label" token is still present in the text
+    const mentionsToSend = pendingMentions.filter((m) => content.includes(`@${m.label}`));
     setContent("");
+    setPendingMentions([]);
+    setMentionQuery(null);
     const fileToSend = pendingFile;
     setPendingFile(null);
     setReplyingTo(null);
@@ -353,10 +483,11 @@ export function MessageArea({
     }
 
     startTransition(async () => {
-      const result = await sendMessage(conversationId, text, attachments, replyId);
+      const result = await sendMessage(conversationId, text, attachments, replyId, mentionsToSend);
       if (!result.ok) {
         toast.error(result.error);
         setContent(text);
+        setPendingMentions(mentionsToSend);
         if (attachments?.[0]) void deleteChatFile(attachments[0].fileUrl);
         return;
       }
@@ -367,6 +498,12 @@ export function MessageArea({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (mentionQuery !== null && filteredMentions.length > 0) {
+      if (e.key === "ArrowDown") { e.preventDefault(); setMentionIndex((i) => Math.min(i + 1, filteredMentions.length - 1)); return; }
+      if (e.key === "ArrowUp")   { e.preventDefault(); setMentionIndex((i) => Math.max(i - 1, 0)); return; }
+      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); insertMention(filteredMentions[mentionIndex]); return; }
+      if (e.key === "Escape")    { e.preventDefault(); setMentionQuery(null); return; }
+    }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
   }
 
@@ -636,6 +773,16 @@ export function MessageArea({
             ) : null}
           <div className="space-y-1">
             {localMsgs.map((msg, idx) => {
+              // System event — centered, small, gray; no avatar / actions / reactions
+              if (msg.type === "system") {
+                return (
+                  <div key={msg.id} className="flex justify-center my-2 px-4">
+                    <span className="rounded-full bg-muted px-3 py-1 text-[11px] text-muted-foreground text-center max-w-[85%]">
+                      {msg.content}
+                    </span>
+                  </div>
+                );
+              }
               const isMine     = msg.senderId === currentUserId;
               const prevMsg    = localMsgs[idx - 1];
               const sameAuthor = prevMsg?.senderId === msg.senderId;
@@ -780,19 +927,19 @@ export function MessageArea({
                           </div>
                         )}
 
-                        {msg.content && <p>{msg.content}</p>}
+                        {msg.content && <p>{renderMentionContent(msg.content, msg.mentions)}</p>}
 
                         {/* Attachments */}
                         {msg.attachments.map((a) => (
                           <div key={a.id} className="mt-1.5">
                             {a.fileType.startsWith("image/") ? (
-                              <a href={a.fileUrl} target="_blank" rel="noopener noreferrer">
+                              <button type="button" onClick={() => setLightboxUrl(a.fileUrl)} className="block">
                                 <img
                                   src={a.fileUrl}
                                   alt={a.fileName}
-                                  className="max-w-[200px] max-h-[200px] rounded-lg object-cover cursor-pointer hover:opacity-90 transition-opacity"
+                                  className="max-w-[200px] max-h-[200px] rounded-lg object-cover cursor-zoom-in hover:opacity-90 transition-opacity"
                                 />
-                              </a>
+                              </button>
                             ) : (
                               <a
                                 href={a.fileUrl}
@@ -907,7 +1054,38 @@ export function MessageArea({
       )}
 
       {/* Input bar */}
-      <div className="border-t border-border bg-card px-4 py-3 shrink-0">
+      <div className="relative border-t border-border bg-card px-4 py-3 shrink-0">
+        {/* @mention autocomplete */}
+        {mentionQuery !== null && filteredMentions.length > 0 && (
+          <div className="absolute bottom-full left-4 right-4 mb-2 z-50 max-h-56 overflow-y-auto rounded-xl border border-border bg-popover shadow-xl">
+            {filteredMentions.map((c, i) => (
+              <button
+                key={c.id}
+                type="button"
+                onMouseDown={(e) => { e.preventDefault(); insertMention(c); }}
+                onMouseEnter={() => setMentionIndex(i)}
+                className={cn(
+                  "w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors",
+                  i === mentionIndex ? "bg-muted" : "hover:bg-muted/60"
+                )}
+              >
+                <div className={cn(
+                  "h-7 w-7 shrink-0 rounded-full overflow-hidden flex items-center justify-center text-xs font-semibold",
+                  c.id === "everyone" ? "bg-primary text-primary-foreground" : "bg-primary/15 text-primary"
+                )}>
+                  {c.id === "everyone"
+                    ? "@"
+                    : c.avatarUrl
+                      ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" />
+                      : c.label.charAt(0)}
+                </div>
+                <span className="text-sm text-foreground truncate">
+                  {c.id === "everyone" ? "Бүх гишүүн (@бүгд)" : c.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex items-end gap-2">
           {/* File attach */}
           <input
@@ -951,7 +1129,7 @@ export function MessageArea({
           <textarea
             ref={inputRef}
             value={content}
-            onChange={(e) => handleContentChange(e.target.value)}
+            onChange={handleContentChange}
             onKeyDown={handleKeyDown}
             placeholder={uploading ? "Файл хуулж байна..." : "Мессеж бичих... (Enter илгээх, Shift+Enter шинэ мөр)"}
             rows={1}
@@ -987,6 +1165,28 @@ export function MessageArea({
           onDeleted={onConversationDeleted}
           onNameUpdated={(name) => onGroupNameUpdated(conversationId, name)}
         />
+      )}
+
+      {/* Image lightbox */}
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <img
+            src={lightboxUrl}
+            alt=""
+            className="max-h-full max-w-full rounded-lg object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <button
+            onClick={() => setLightboxUrl(null)}
+            className="absolute top-4 right-4 rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+            title="Хаах"
+          >
+            <X className="h-6 w-6" />
+          </button>
+        </div>
       )}
     </div>
   );
