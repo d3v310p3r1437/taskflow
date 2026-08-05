@@ -2,7 +2,7 @@
 
 import { db } from "@/db";
 import {
-  quizzes, quizAttempts, quizAttemptQuestions, quizQuestions, quizCategories,
+  quizzes, quizAttempts, quizAttemptQuestions, quizQuestions, quizCategories, quizAnswers,
   liveSessions, liveParticipants, liveAnswers, liveSessionQuestions,
 } from "@/db/schema/quiz";
 import { users, userOrgUnits } from "@/db/schema/users";
@@ -11,10 +11,12 @@ import {
   getSessionOrgId,
   getMyPermissions,
   getUnitScopeIds,
+  requirePermission,
   AuthError,
 } from "@/lib/rbac";
+import { getLeaderboard, type LeaderboardEntry } from "@/lib/live-quiz-queries";
 import { type ActionResult } from "./types";
-import { eq, and, inArray, sql } from "drizzle-orm";
+import { eq, and, inArray, asc, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 // ── Shared 3-level scope resolution ───────────────────────────
@@ -531,6 +533,7 @@ export type LiveReportData = {
   longestSession:            LiveHighlight;   // хамгийн урт хугацаатай (сек)
   shortestSession:           LiveHighlight;   // хамгийн богино хугацаатай (сек)
   sessions:                  QuizLiveSessionRow[];
+  employees:                 LiveLeaderRow[]; // бүх ажилтны aggregate (сонгогч + хувийн карт; slice-гүй)
   topByAvg:                  LiveLeaderRow[]; // эхний 5, нийт дундаж оноогоор
   topByPerQ:                 LiveLeaderRow[]; // эхний 5, 1 асуултын дундаж оноогоор
   topByBest:                 LiveLeaderRow[]; // эхний 5, дээд оноогоор
@@ -545,7 +548,7 @@ function emptyLiveReport(scope: "org" | "unit" | "self"): LiveReportData {
     totalSessions: 0, uniqueParticipants: 0, avgParticipantsPerSession: null, avgCorrectPct: null,
     topAvgEmployee: null, topAvgPerQEmployee: null, topSingleScore: null, mostActiveEmployee: null,
     longestSession: null, shortestSession: null,
-    sessions: [], topByAvg: [], topByPerQ: [], topByBest: [], categories: [], trendMonthly: [], trendDaily: [],
+    sessions: [], employees: [], topByAvg: [], topByPerQ: [], topByBest: [], categories: [], trendMonthly: [], trendDaily: [],
   };
 }
 
@@ -823,6 +826,7 @@ export async function getLiveQuizReport(filters?: {
           avgScore:         roundOne(r.avgScore),
           maxScore:         r.maxScore,
         })),
+        employees: roundedEmployees,
         topByAvg,
         topByPerQ,
         topByBest,
@@ -1016,5 +1020,132 @@ export async function getQuizModeReport(
       return { ok: false, error: "Нэвтрэх шаардлагатай." };
     }
     return { ok: false, error: "Тайлан авахад алдаа гарлаа." };
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+// Уралдааны session-ий дэлгэрэнгүй (зохион байгуулагчийн харагдац)
+// Зөвхөн quiz:manage — session-ий БҮРЭН leaderboard + асуулт тус бүрийн задаргаа.
+// Тайлангийн scope-оос ХАМААРАЛГҮЙ (session нь бодит event; бүрэн контекст).
+// ════════════════════════════════════════════════════════════════
+
+export type LiveSessionQuestionStat = {
+  questionIndex:     number;
+  questionText:      string;
+  categoryName:      string;
+  difficulty:        string;
+  correctAnswerText: string | null;
+  correctCount:      number;    // зөв хариулсан оролцогчийн тоо
+  answeredCount:     number;    // хариулсан (зөв+буруу) тоо
+  avgScore:          number | null;
+};
+
+export type LiveSessionDetail = {
+  sessionId:        string;
+  quizTitle:        string;
+  startedAt:        Date | null;
+  participantCount: number;
+  leaderboard:      LeaderboardEntry[];
+  questions:        LiveSessionQuestionStat[];
+};
+
+export async function getLiveSessionDetail(
+  sessionId: string,
+): Promise<ActionResult<LiveSessionDetail>> {
+  try {
+    await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    // Cross-tenant guard + толгой мэдээлэл (session нь энэ org-д харьяалагдах ёстой)
+    const [head] = await db
+      .select({
+        quizTitle: quizzes.title,
+        startedAt: liveSessions.startedAt,
+      })
+      .from(liveSessions)
+      .innerJoin(quizzes, eq(liveSessions.quizId, quizzes.id))
+      .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+      .limit(1);
+    if (!head) return { ok: false, error: "Сесс олдсонгүй." };
+
+    // Session-д хамаарах бүх зүйл (нэг session — N+1-гүй, хязгаарлагдмал багц)
+    const [sQs, participantRow, answerAgg, leaderboard] = await Promise.all([
+      db
+        .select({
+          questionId:   liveSessionQuestions.questionId,
+          text:         quizQuestions.text,
+          difficulty:   quizQuestions.difficulty,
+          categoryName: quizCategories.name,
+        })
+        .from(liveSessionQuestions)
+        .innerJoin(quizQuestions, eq(liveSessionQuestions.questionId, quizQuestions.id))
+        .innerJoin(quizCategories, eq(quizQuestions.categoryId, quizCategories.id))
+        .where(and(
+          eq(liveSessionQuestions.sessionId, sessionId),
+          eq(liveSessionQuestions.organizationId, orgId),
+        ))
+        .orderBy(asc(liveSessionQuestions.sortOrder)),
+      db
+        .select({ cnt: sql<number>`COUNT(*)::int` })
+        .from(liveParticipants)
+        .where(eq(liveParticipants.sessionId, sessionId))
+        .then((r) => r[0]),
+      db
+        .select({
+          questionId:    liveAnswers.questionId,
+          correctCount:  sql<number>`COUNT(*) FILTER (WHERE ${liveAnswers.isCorrect})::int`,
+          answeredCount: sql<number>`COUNT(*)::int`,
+          avgScore:      sql<number | null>`ROUND(AVG(${liveAnswers.score}), 1)`,
+        })
+        .from(liveAnswers)
+        .where(eq(liveAnswers.sessionId, sessionId))
+        .groupBy(liveAnswers.questionId),
+      getLeaderboard(sessionId, 1000),
+    ]);
+
+    // Зөв хариултын текст (session-ий асуултуудад)
+    const questionIds = sQs.map((q) => q.questionId);
+    const correctRows = questionIds.length
+      ? await db
+          .select({ questionId: quizAnswers.questionId, text: quizAnswers.text })
+          .from(quizAnswers)
+          .where(and(inArray(quizAnswers.questionId, questionIds), eq(quizAnswers.isCorrect, true)))
+      : [];
+    const correctMap = new Map(correctRows.map((r) => [r.questionId, r.text]));
+    const aggMap     = new Map(answerAgg.map((r) => [r.questionId, r]));
+
+    const questions: LiveSessionQuestionStat[] = sQs.map((q, i) => {
+      const agg = aggMap.get(q.questionId);
+      return {
+        questionIndex:     i,
+        questionText:      q.text,
+        categoryName:      q.categoryName,
+        difficulty:        q.difficulty,
+        correctAnswerText: correctMap.get(q.questionId) ?? null,
+        correctCount:      agg?.correctCount ?? 0,
+        answeredCount:     agg?.answeredCount ?? 0,
+        avgScore:          roundOne(agg?.avgScore ?? null),
+      };
+    });
+
+    return {
+      ok: true,
+      data: {
+        sessionId,
+        quizTitle:        head.quizTitle,
+        startedAt:        head.startedAt,
+        participantCount: participantRow?.cnt ?? 0,
+        leaderboard,
+        questions,
+      },
+    };
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return {
+        ok: false,
+        error: err.code === "UNAUTHENTICATED" ? "Нэвтрэх шаардлагатай." : "Хандах эрхгүй.",
+      };
+    }
+    return { ok: false, error: "Уралдааны дэлгэрэнгүй авахад алдаа гарлаа." };
   }
 }

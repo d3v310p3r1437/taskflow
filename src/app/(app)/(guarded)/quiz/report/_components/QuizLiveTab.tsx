@@ -3,14 +3,16 @@
 import { useState, useEffect } from "react";
 import {
   Trophy, Users, Gauge, Target, Crown, Flame, Zap, Timer, Medal, Scale,
-  ChevronLeft, ChevronRight,
+  ChevronLeft, ChevronRight, UserRound, Eye,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { EmptyState } from "@/components/shared";
+import { useHasPermission } from "@/components/providers/permissions-provider";
 import { formatDate, formatNumber } from "@/lib/utils/format";
 import type { LiveReportData, LiveHighlight, LiveLeaderRow } from "@/server/actions/quiz-report";
 import { QuizCategoryChart } from "./QuizCategoryChart";
 import { QuizLiveTrendChart } from "./QuizLiveTrendChart";
+import { LiveSessionDetailDialog } from "./LiveSessionDetailDialog";
 
 const SESSIONS_PAGE_SIZE = 15;
 
@@ -29,6 +31,9 @@ interface Props {
 }
 
 export function QuizLiveTab({ data, isSelf }: Props) {
+  const canManage = useHasPermission("quiz:manage");
+  const [detailSessionId, setDetailSessionId] = useState<string | null>(null);
+
   return (
     <div className="space-y-6">
       <div>
@@ -54,6 +59,9 @@ export function QuizLiveTab({ data, isSelf }: Props) {
         <StatCard icon={Target} color="text-green-500" label="Дундаж зөв хариулт"
           value={data.avgCorrectPct === null ? "—" : `${formatNumber(data.avgCorrectPct)}%`} hint="Бүх хариултаас" />
       </div>
+
+      {/* ── Ажилтны хувийн статистик (сонгосон / self) ─────────── */}
+      <EmployeeStatPanel employees={data.employees} isSelf={isSelf} />
 
       {/* ── Онцлох ажилтан / уралдаан ──────────────────────────── */}
       {!isSelf && (
@@ -112,7 +120,105 @@ export function QuizLiveTab({ data, isSelf }: Props) {
       </div>
 
       {/* ── Уралдаануудын жагсаалт (хуудаслалт) ────────────────── */}
-      <SessionsTable sessions={data.sessions} />
+      <SessionsTable
+        sessions={data.sessions}
+        canManage={canManage}
+        onOpenDetail={setDetailSessionId}
+      />
+
+      {/* Session дэлгэрэнгүй — зөвхөн quiz:manage товч харагдана; action серверт дахин шалгана */}
+      {canManage && (
+        <LiveSessionDetailDialog
+          sessionId={detailSessionId}
+          onClose={() => setDetailSessionId(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Ажилтны хувийн статистик панел ─────────────────────────────
+// org/unit scope: хайлттай combobox → сонгосон ажилтны карт.
+// self scope:     ганц өөрийн мөр → шууд карт (сонгогчгүй).
+// Өгөгдөл: data.employees нь одоо байгаа aggregate query-ийн бүтэн жагсаалт (N+1-гүй).
+
+function EmployeeStatPanel({ employees, isSelf }: { employees: LiveLeaderRow[]; isSelf: boolean }) {
+  const [query, setQuery]           = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [open, setOpen]             = useState(false);
+
+  if (employees.length === 0) return null;
+
+  const selfRow  = isSelf ? (employees[0] ?? null) : null;
+  const selected = isSelf ? selfRow : (employees.find((e) => e.userId === selectedId) ?? null);
+
+  const q = query.trim().toLowerCase();
+  const filtered = q ? employees.filter((e) => e.name.toLowerCase().includes(q)) : employees;
+  // Жагсаалт хэт урт болохоос сэргийлж 50-аар таслаад scroll-той (max-h) харуулна.
+  const visible  = filtered.slice(0, 50);
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-4 shadow-sm space-y-4">
+      <div className="flex items-center gap-2">
+        <UserRound className="h-4 w-4 text-primary" />
+        <h3 className="text-sm font-semibold text-foreground">
+          {isSelf ? "Миний уралдааны статистик" : "Ажилтны статистик"}
+        </h3>
+      </div>
+
+      {!isSelf && (
+        <div className="relative max-w-sm">
+          <input
+            value={selected && !open ? selected.name : query}
+            onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 150)}
+            placeholder="Ажилтан хайх..."
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          {open && (
+            <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-border bg-popover shadow-lg">
+              {visible.length === 0 ? (
+                <li className="px-3 py-2 text-sm text-muted-foreground">Олдсонгүй</li>
+              ) : (
+                visible.map((e) => (
+                  <li key={e.userId}>
+                    <button
+                      type="button"
+                      onMouseDown={(ev) => ev.preventDefault()}
+                      onClick={() => { setSelectedId(e.userId); setQuery(""); setOpen(false); }}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted/60 transition-colors"
+                    >
+                      <span className="truncate text-foreground">{e.name}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">{formatNumber(e.sessionCount)} уралдаан</span>
+                    </button>
+                  </li>
+                ))
+              )}
+              {filtered.length > visible.length && (
+                <li className="px-3 py-2 text-xs text-muted-foreground">
+                  …{formatNumber(filtered.length - visible.length)} илүү — нэрээ нарийсгана уу
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {selected ? (
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <StatCard icon={Trophy} color="text-amber-500" label="Нийт уралдаан"
+            value={`${formatNumber(selected.sessionCount)} ш`} hint="Оролцсон" />
+          <StatCard icon={Gauge} color="text-violet-500" label="Нийт дундаж оноо"
+            value={selected.avgScore === null ? "—" : formatNumber(selected.avgScore)} hint="Уралдаан тутам" />
+          <StatCard icon={Scale} color="text-emerald-500" label="1 асуултын дундаж"
+            value={selected.avgPerQuestion === null ? "—" : formatNumber(selected.avgPerQuestion)} hint="Уртаас хамааралгүй" />
+          <StatCard icon={Zap} color="text-rose-500" label="Нэг уралдааны дээд оноо"
+            value={formatNumber(selected.bestScore)} hint="Хамгийн сайн" />
+        </div>
+      ) : (
+        !isSelf && <p className="text-sm text-muted-foreground">Ажилтан сонгоно уу — хувийн статистик харагдана.</p>
+      )}
     </div>
   );
 }
@@ -160,7 +266,11 @@ function TrendPanel({ monthly, daily }: {
 
 // ── Sessions table with pagination ─────────────────────────────
 
-function SessionsTable({ sessions }: { sessions: LiveReportData["sessions"] }) {
+function SessionsTable({ sessions, canManage, onOpenDetail }: {
+  sessions:     LiveReportData["sessions"];
+  canManage:    boolean;
+  onOpenDetail: (sessionId: string) => void;
+}) {
   const [page, setPage] = useState(1);
   // Огноо/scope шүүлт өөрчлөгдөж жагсаалт шинэчлэгдвэл 1-р хуудас руу буцна.
   useEffect(() => setPage(1), [sessions]);
@@ -194,7 +304,8 @@ function SessionsTable({ sessions }: { sessions: LiveReportData["sessions"] }) {
                   <th className="px-4 py-3 font-medium">Огноо</th>
                   <th className="px-4 py-3 font-medium text-right">Оролцогч</th>
                   <th className="px-4 py-3 font-medium text-right">Дундаж оноо</th>
-                  <th className="px-6 py-3 font-medium text-right">Дээд оноо</th>
+                  <th className={`${canManage ? "px-4" : "px-6"} py-3 font-medium text-right`}>Дээд оноо</th>
+                  {canManage && <th className="px-6 py-3 font-medium text-right w-px"></th>}
                 </tr>
               </thead>
               <tbody>
@@ -204,7 +315,17 @@ function SessionsTable({ sessions }: { sessions: LiveReportData["sessions"] }) {
                     <td className="px-4 py-3 text-muted-foreground">{r.startedAt ? formatDate(r.startedAt) : "—"}</td>
                     <td className="px-4 py-3 text-right text-foreground">{formatNumber(r.participantCount)}</td>
                     <td className="px-4 py-3 text-right text-foreground">{r.avgScore === null ? "—" : formatNumber(r.avgScore)}</td>
-                    <td className="px-6 py-3 text-right font-semibold text-amber-600 dark:text-amber-400">{formatNumber(r.maxScore)}</td>
+                    <td className={`py-3 text-right font-semibold text-amber-600 dark:text-amber-400 ${canManage ? "px-4" : "px-6"}`}>{formatNumber(r.maxScore)}</td>
+                    {canManage && (
+                      <td className="px-6 py-3 text-right">
+                        <button
+                          onClick={() => onOpenDetail(r.sessionId)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors whitespace-nowrap"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> Дэлгэрэнгүй
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

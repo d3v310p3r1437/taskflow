@@ -111,6 +111,7 @@
 - [Live scheduled-start precedence bug](pattern-live-scheduled-start-precedence.md) — tick OR(session.scheduledStartAt, quiz.liveScheduledAt); stale quiz-level force-starts manual session
 - [Live-quiz lobby hard-cap + kick](pattern-live-quiz-lobby-softcap.md) — advisory-lock cap; TOCTOU CLOSED + getLobbyInfo org-filter RESOLVED; host eats slot; kick non-persistent
 - [Quiz Phase 4 report baseline](pattern-quiz-report-baseline.md) — getQuizReport 3-level scope + org-filtered; relies on quizAttempts=standard-only (DiD)
+- [getLiveSessionDetail secure baseline](pattern-live-session-detail-baseline.md) — quiz:manage + org head-guard; getLeaderboard org-less but caller-validated; full leaderboard by design
 - [Compliance access-gate 5B](convention-compliance-access-gate.md) — checkComplianceGate fail-safe/cache/loop-safe; footgun: unpassable quiz=perma-lock
 - [Survey anonymity baseline (Phase 2)](convention-survey-anonymity-baseline.md) — user_id always stored; report never returns it; names only if !isAnonymous
 - [Review 360 Phase 1 baseline](convention-review360-baseline.md) — review:manage, resolveActiveOrgUserIds, self-guard, tx
