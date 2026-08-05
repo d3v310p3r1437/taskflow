@@ -15,6 +15,9 @@ import { getGroupMembers } from "@/server/actions/chat-group";
 import { uploadChatFile, deleteChatFile } from "@/server/actions/chat-upload";
 import type { MessageItem, ConversationListItem, OrgUserForChat, ReplyPreview } from "@/server/actions/chat";
 import type { MessageMention } from "@/db/schema/chat";
+import {
+  type MentionCandidate, getMentionToken, renderMentionContent, formatFileSize,
+} from "./message-utils";
 import { toast } from "sonner";
 import { ReactionBar } from "./ReactionBar";
 import { GroupInfoModal } from "./GroupInfoModal";
@@ -57,12 +60,6 @@ function formatMsgTime(iso: string): string {
   return `${mo}-${d} ${h}:${m}`;
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024)        return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 function highlightText(text: string, query: string): React.ReactNode {
   if (!query) return text;
   const idx = text.toLowerCase().indexOf(query.toLowerCase());
@@ -73,44 +70,6 @@ function highlightText(text: string, query: string): React.ReactNode {
       <mark className="bg-yellow-200 dark:bg-yellow-700 rounded px-0.5">{text.slice(idx, idx + query.length)}</mark>
       {text.slice(idx + query.length)}
     </>
-  );
-}
-
-// ── @mention helpers ──────────────────────────────────────────────────
-
-type MentionCandidate = { id: string; label: string; avatarUrl: string | null };
-
-// Detect the active "@token" immediately before the caret (no spaces inside).
-function getMentionToken(value: string, caret: number): { start: number; query: string } | null {
-  let i = caret - 1;
-  while (i >= 0) {
-    const ch = value[i];
-    if (ch === "@") {
-      const before = i === 0 ? "" : value[i - 1];
-      if (i === 0 || /\s/.test(before)) {
-        const query = value.slice(i + 1, caret);
-        if (/\s/.test(query)) return null;
-        return { start: i, query };
-      }
-      return null;
-    }
-    if (/\s/.test(ch)) return null;
-    i--;
-  }
-  return null;
-}
-
-// Render message content with mentioned "@Label" spans highlighted.
-function renderMentionContent(content: string, mentions: MessageMention[]): React.ReactNode {
-  if (!mentions || mentions.length === 0) return content;
-  const tokens = Array.from(new Set(mentions.map((m) => `@${m.label}`)))
-    .sort((a, b) => b.length - a.length);
-  const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const re = new RegExp(`(${escaped.join("|")})`, "g");
-  return content.split(re).map((part, i) =>
-    tokens.includes(part)
-      ? <span key={i} className="rounded bg-primary/15 px-0.5 font-medium text-primary">{part}</span>
-      : <span key={i}>{part}</span>
   );
 }
 

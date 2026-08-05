@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Minus, X, Send, Smile, Reply, Pencil, Trash2, Users, Check,
+  Paperclip, FileText, Download,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isEmojiOnly, countEmoji } from "@/lib/utils/emoji";
@@ -16,11 +17,17 @@ import {
   sendTyping,
   toggleReaction,
 } from "@/server/actions/chat";
+import { getGroupMembers } from "@/server/actions/chat-group";
+import { uploadChatFile, deleteChatFile } from "@/server/actions/chat-upload";
 import type { MessageItem, ReplyPreview } from "@/server/actions/chat";
+import type { MessageMention } from "@/db/schema/chat";
 import type { ChatSSEPayload } from "@/hooks/use-chat-sse";
 import { toast } from "sonner";
 import { ReactionBar } from "@/app/(app)/(guarded)/chat/_components/ReactionBar";
 import { EMOJI_CATEGORIES } from "@/app/(app)/(guarded)/chat/_components/emoji-categories";
+import {
+  type MentionCandidate, getMentionToken, renderMentionContent, formatFileSize, filterMentions,
+} from "@/app/(app)/(guarded)/chat/_components/message-utils";
 
 const WINDOW_WIDTH = 316;
 const WINDOW_GAP   = 8;
@@ -79,8 +86,20 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
   // Read receipts: tracks other members' lastReadAt timestamps
   const [otherMemberReads,   setOtherMemberReads]   = useState<Record<string, string | null>>({});
 
+  // File attach
+  const [pendingFile,        setPendingFile]        = useState<{ file: File; previewUrl: string | null } | null>(null);
+  const [uploading,          setUploading]          = useState(false);
+  const [lightboxUrl,        setLightboxUrl]        = useState<string | null>(null);
+
+  // @mention autocomplete
+  const [mentionQuery,       setMentionQuery]       = useState<string | null>(null);
+  const [mentionIndex,       setMentionIndex]       = useState(0);
+  const [pendingMentions,    setPendingMentions]    = useState<MessageMention[]>([]);
+  const [groupMembers,       setGroupMembers]       = useState<MentionCandidate[]>([]);
+
   const scrollRef         = useRef<HTMLDivElement>(null);
   const inputRef          = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef      = useRef<HTMLInputElement>(null);
   const isMountedRef      = useRef(true);
   const typingTimers      = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const lastTypingSent    = useRef(0);
@@ -271,6 +290,36 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
     return subscribeSSE(handleSSE);
   }, [subscribeSSE, handleSSE]);
 
+  // Load group members for @mention autocomplete (direct chats use the other user)
+  useEffect(() => {
+    if (conv?.type === "group") {
+      getGroupMembers(conversationId).then((res) => {
+        if (res.ok) {
+          setGroupMembers(
+            res.data
+              .filter((m) => m.userId !== currentUserId)
+              .map((m) => ({ id: m.userId, label: `${m.lastName} ${m.firstName}`, avatarUrl: m.avatarUrl }))
+          );
+        }
+      });
+    } else {
+      setGroupMembers([]);
+    }
+    // Reset composer transient state when switching conversation
+    setPendingMentions([]);
+    setMentionQuery(null);
+    setPendingFile(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId, conv?.type, currentUserId]);
+
+  // Close lightbox on Escape
+  useEffect(() => {
+    if (!lightboxUrl) return;
+    function onKey(e: KeyboardEvent) { if (e.key === "Escape") setLightboxUrl(null); }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [lightboxUrl]);
+
   // ── Mark as read on tab visibility change ──────────────────────────
   useEffect(() => {
     function onVisibility() {
@@ -296,19 +345,95 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
     return result;
   }, [messages, otherMemberReads, conv, currentUserId]);
 
+  // ── @mention + file helpers ─────────────────────────────────────────
+  const mentionCandidates: MentionCandidate[] = useMemo(() => {
+    if (!conv) return [];
+    if (conv.type === "group") {
+      return [{ id: "everyone", label: "бүгд", avatarUrl: null }, ...groupMembers];
+    }
+    if (conv.otherUser) {
+      const o = conv.otherUser;
+      return [{ id: o.id, label: `${o.lastName} ${o.firstName}`, avatarUrl: o.avatarUrl }];
+    }
+    return [];
+  }, [conv, groupMembers]);
+
+  const filteredMentions = useMemo(
+    () => (mentionQuery === null ? [] : filterMentions(mentionCandidates, mentionQuery)),
+    [mentionQuery, mentionCandidates]
+  );
+
+  function insertMention(cand: MentionCandidate) {
+    const textarea = inputRef.current;
+    const caret = textarea?.selectionStart ?? content.length;
+    const token = getMentionToken(content, caret);
+    if (!token) { setMentionQuery(null); return; }
+    const before = content.slice(0, token.start);
+    const after  = content.slice(caret);
+    const insert = `@${cand.label} `;
+    setContent(before + insert + after);
+    setPendingMentions((prev) => prev.some((m) => m.id === cand.id) ? prev : [...prev, { id: cand.id, label: cand.label }]);
+    setMentionQuery(null);
+    const pos = (before + insert).length;
+    requestAnimationFrame(() => { textarea?.focus(); textarea?.setSelectionRange(pos, pos); });
+  }
+
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { toast.error("Файлын хэмжээ 10MB-аас хэтрэхгүй байх ёстой."); return; }
+    const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
+    setPendingFile({ file, previewUrl });
+  }
+
+  function removePendingFile() {
+    if (pendingFile?.previewUrl) URL.revokeObjectURL(pendingFile.previewUrl);
+    setPendingFile(null);
+  }
+
   // ── Send message ────────────────────────────────────────────────────
   async function handleSend() {
+    if (isSending || uploading) return;
     const text = content.trim();
-    if (!text || isSending) return;
-    setIsSending(true);
-    const reply = replyingTo;
-    setReplyingTo(null);
+    if (!text && !pendingFile) return;
+
+    const reply          = replyingTo;
+    const mentionsToSend = pendingMentions.filter((m) => content.includes(`@${m.label}`));
+    const fileToSend     = pendingFile;
+
     setContent("");
-    const result = await sendMessage(conversationId, text, undefined, reply?.id);
+    setReplyingTo(null);
+    setPendingMentions([]);
+    setMentionQuery(null);
+    setPendingFile(null);
+
+    let attachments: Array<{ fileUrl: string; fileName: string; fileType: string; fileSize: number }> | undefined;
+    if (fileToSend) {
+      setUploading(true);
+      const fd = new FormData();
+      fd.append("file", fileToSend.file);
+      const up = await uploadChatFile(fd);
+      setUploading(false);
+      if (!up.ok) {
+        toast.error(up.error);
+        setContent(text);
+        setPendingFile(fileToSend);
+        setPendingMentions(mentionsToSend);
+        return;
+      }
+      attachments = [up.data];
+      if (fileToSend.previewUrl) URL.revokeObjectURL(fileToSend.previewUrl);
+    }
+
+    setIsSending(true);
+    const result = await sendMessage(conversationId, text, attachments, reply?.id, mentionsToSend);
     setIsSending(false);
     if (!result.ok) {
       toast.error(result.error);
       setContent(text);
+      setPendingMentions(mentionsToSend);
+      if (attachments?.[0]) void deleteChatFile(attachments[0].fileUrl);
       return;
     }
     setMessages((prev) => {
@@ -370,6 +495,13 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    // @mention navigation (compose mode only)
+    if (!editingId && mentionQuery !== null && filteredMentions.length > 0) {
+      if (e.key === "ArrowDown") { e.preventDefault(); setMentionIndex((i) => Math.min(i + 1, filteredMentions.length - 1)); return; }
+      if (e.key === "ArrowUp")   { e.preventDefault(); setMentionIndex((i) => Math.max(i - 1, 0)); return; }
+      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); insertMention(filteredMentions[mentionIndex]); return; }
+      if (e.key === "Escape")    { e.preventDefault(); setMentionQuery(null); return; }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (editingId) { void saveEdit(); return; }
@@ -607,7 +739,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
 
                   {/* Message bubble */}
                   {(() => {
-                    const eo = !isDeleted && isEmojiOnly(msg.content ?? "");
+                    const eo = !isDeleted && msg.attachments.length === 0 && isEmojiOnly(msg.content ?? "");
                     const ec = eo ? countEmoji(msg.content!) : 0;
                     return (
                       <div
@@ -625,7 +757,41 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
                               )
                         )}
                       >
-                        {isDeleted ? "🗑 Устгагдсан мессеж" : msg.content}
+                        {isDeleted ? (
+                          "🗑 Устгагдсан мессеж"
+                        ) : (
+                          <>
+                            {msg.content && <span>{renderMentionContent(msg.content, msg.mentions)}</span>}
+                            {msg.attachments.map((a) => (
+                              <div key={a.id} className={msg.content ? "mt-1" : ""}>
+                                {a.fileType.startsWith("image/") ? (
+                                  <button type="button" onClick={() => setLightboxUrl(a.fileUrl)} className="block">
+                                    <img
+                                      src={a.fileUrl}
+                                      alt={a.fileName}
+                                      className="max-w-[170px] max-h-[170px] rounded-lg object-cover cursor-zoom-in hover:opacity-90 transition-opacity"
+                                    />
+                                  </button>
+                                ) : (
+                                  <a
+                                    href={a.fileUrl}
+                                    download={a.fileName}
+                                    className={cn(
+                                      "flex items-center gap-1.5 rounded-lg px-2 py-1.5 border transition-colors",
+                                      isMine
+                                        ? "border-primary-foreground/20 hover:bg-primary-foreground/10"
+                                        : "border-border hover:bg-background/60"
+                                    )}
+                                  >
+                                    <FileText className="h-3.5 w-3.5 shrink-0" />
+                                    <span className="text-[11px] truncate max-w-[110px] flex-1">{a.fileName}</span>
+                                    <Download className="h-3 w-3 shrink-0 opacity-70" />
+                                  </a>
+                                )}
+                              </div>
+                            ))}
+                          </>
+                        )}
                         {msg.editedAt && !isDeleted && !eo && (
                           <span className="ml-1 text-[9px] opacity-60">(засагдсан)</span>
                         )}
@@ -701,8 +867,77 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
         </div>
       )}
 
+      {/* Pending file preview */}
+      {pendingFile && !editingId && (
+        <div className="flex items-center gap-2 px-3 py-1.5 bg-muted/50 border-t border-border shrink-0">
+          {pendingFile.previewUrl ? (
+            <img src={pendingFile.previewUrl} alt="preview" className="h-8 w-8 rounded object-cover shrink-0" />
+          ) : (
+            <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="text-[10px] text-foreground truncate">{pendingFile.file.name}</p>
+            <p className="text-[9px] text-muted-foreground">{formatFileSize(pendingFile.file.size)}</p>
+          </div>
+          <button onClick={removePendingFile} className="text-muted-foreground hover:text-foreground shrink-0">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* ── Input bar ─────────────────────────────────────────────── */}
-      <div className="flex items-end gap-1 px-2 py-2 border-t border-border shrink-0">
+      <div className="relative flex items-end gap-1 px-2 py-2 border-t border-border shrink-0">
+        {/* @mention autocomplete */}
+        {!editingId && mentionQuery !== null && filteredMentions.length > 0 && (
+          <div className="absolute bottom-full left-2 right-2 mb-1 z-50 max-h-44 overflow-y-auto rounded-lg border border-border bg-popover shadow-xl">
+            {filteredMentions.map((c, i) => (
+              <button
+                key={c.id}
+                type="button"
+                onMouseDown={(e) => { e.preventDefault(); insertMention(c); }}
+                onMouseEnter={() => setMentionIndex(i)}
+                className={cn(
+                  "w-full flex items-center gap-2 px-2.5 py-1.5 text-left transition-colors",
+                  i === mentionIndex ? "bg-muted" : "hover:bg-muted/60"
+                )}
+              >
+                <div className={cn(
+                  "h-6 w-6 shrink-0 rounded-full overflow-hidden flex items-center justify-center text-[10px] font-semibold",
+                  c.id === "everyone" ? "bg-primary text-primary-foreground" : "bg-primary/15 text-primary"
+                )}>
+                  {c.id === "everyone"
+                    ? "@"
+                    : c.avatarUrl
+                      ? <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" />
+                      : c.label.charAt(0)}
+                </div>
+                <span className="text-xs text-foreground truncate">
+                  {c.id === "everyone" ? "Бүх гишүүн (@бүгд)" : c.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* File attach */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          className="hidden"
+          accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.docx,.xlsx"
+          onChange={handleFileSelect}
+        />
+        {!editingId && (
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="h-7 w-7 flex items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-40 shrink-0"
+            title="Файл хавсаргах"
+          >
+            <Paperclip className="h-4 w-4" />
+          </button>
+        )}
+
         <div className="relative shrink-0">
           <button
             onClick={() => setEmojiOpen((o) => !o)}
@@ -750,25 +985,56 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
         <textarea
           ref={inputRef}
           value={editingId ? editContent : content}
-          onChange={(e) =>
-            editingId ? setEditContent(e.target.value) : setContent(e.target.value)
-          }
+          onChange={(e) => {
+            if (editingId) { setEditContent(e.target.value); return; }
+            const value = e.target.value;
+            const caret = e.target.selectionStart ?? value.length;
+            setContent(value);
+            const token = getMentionToken(value, caret);
+            if (token) { setMentionQuery(token.query); setMentionIndex(0); }
+            else setMentionQuery(null);
+          }}
           onKeyDown={handleKeyDown}
-          placeholder={editingId ? "Засах..." : "Мессеж бичих..."}
+          placeholder={uploading ? "Файл хуулж байна..." : editingId ? "Засах..." : "Мессеж бичих..."}
           rows={1}
-          className="flex-1 resize-none rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/30 max-h-16 overflow-y-auto"
+          disabled={uploading}
+          className="flex-1 resize-none rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/30 max-h-16 overflow-y-auto disabled:opacity-60"
           style={{ minHeight: "30px" }}
         />
 
         <button
           onClick={() => (editingId ? void saveEdit() : void handleSend())}
-          disabled={editingId ? !editContent.trim() : !content.trim() || isSending}
+          disabled={editingId ? !editContent.trim() : (!content.trim() && !pendingFile) || isSending || uploading}
           className="h-7 w-7 flex items-center justify-center rounded bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
           title={editingId ? "Хадгалах" : "Илгээх"}
         >
-          {editingId ? <Check className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
+          {uploading ? (
+            <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
+          ) : editingId ? <Check className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
         </button>
       </div>
+
+      {/* Image lightbox */}
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <img
+            src={lightboxUrl}
+            alt=""
+            className="max-h-full max-w-full rounded-lg object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <button
+            onClick={() => setLightboxUrl(null)}
+            className="absolute top-4 right-4 rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+            title="Хаах"
+          >
+            <X className="h-6 w-6" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
