@@ -71,7 +71,16 @@
       "Bash(docker exec -e PGPASSWORD=REDACTED taskflow-db psql -U taskflow -d taskflow -tA '-F|' -c ' *)",
       "Bash(git log *)",
       "Bash(DATABASE_URL='postgresql://taskflow:REDACTED@localhost:5432/taskflow' npx tsx scratch_probe.ts)",
-      "Bash(docker exec -e PGPASSWORD=REDACTED taskflow-db psql -U taskflow -d taskflow -tA -c ' *)"
+      "Bash(docker exec -e PGPASSWORD=REDACTED taskflow-db psql -U taskflow -d taskflow -tA -c ' *)",
+      "Bash(npx drizzle-kit *)",
+      "Bash(cat)",
+      "Read(//tmp/**)",
+      "Bash(git checkout *)",
+      "Bash(python3)",
+      "Bash(git --no-pager diff --stat)",
+      "Bash(git --no-pager diff -- src/server/actions/quiz-live.ts src/server/actions/quiz.ts src/lib/validators/quiz.ts src/db/schema/quiz.ts src/lib/live-quiz-tick.ts src/lib/live-quiz-queries.ts)",
+      "Bash(git --no-pager diff -- \"src/app/\\(app\\)/\\(guarded\\)/quiz/live/[sessionId]/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/quiz/live/[sessionId]/_components/LobbyView.tsx\")",
+      "Bash(git --no-pager diff -- \"src/app/\\(app\\)/\\(guarded\\)/quiz/manage/new/_components/QuizForm.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/quiz/manage/live/new/_components/LiveSessionForm.tsx\")"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

@@ -121,10 +121,22 @@ const participantLimitSchema = z.preprocess(
   z.coerce.number().int(m.integer).min(1, m.minNumber(1)).max(500, m.maxNumber(500)).nullable(),
 ).default(null);
 
+// Зохион байгуулагч өөрөө оролцох эсэх (checkbox) — анхны утга ТИЙМ.
+const hostPlaysSchema = z.boolean().default(true);
+
+// Тогтоосон эхлэх цаг (datetime-local string) — хоосон бол автомат эхлэлтгүй.
+// Ирээдүйн цаг эсэхийг серверт (createLiveSession) дахин шалгана.
+const scheduledStartAtSchema = z.preprocess(
+  (v) => (v === "" || v === undefined || v === null ? null : v),
+  z.string().nullable(),
+).default(null);
+
 const manualLiveSessionSchema = z.object({
   quizId:           z.string().uuid(m.uuid),
   selectionMode:    z.literal("manual"),
   participantLimit: participantLimitSchema,
+  hostPlays:        hostPlaysSchema,
+  scheduledStartAt: scheduledStartAtSchema,
   questions:        z.array(liveSessionQuestionRowSchema)
     .min(1, "Хамгийн багадаа 1 асуулт сонгоно уу.")
     .max(50, "Хамгийн ихдээ 50 асуулт оруулж болно."),
@@ -134,6 +146,8 @@ const randomLiveSessionSchema = z.object({
   quizId:           z.string().uuid(m.uuid),
   selectionMode:    z.literal("random"),
   participantLimit: participantLimitSchema,
+  hostPlays:        hostPlaysSchema,
+  scheduledStartAt: scheduledStartAtSchema,
   categoryIds:      z.array(z.string().uuid()).default([]),
   difficulties:     z.array(z.enum(QUIZ_DIFFICULTY))
     .min(1, "Хамгийн багадаа 1 хүндрэл сонгоно уу."),

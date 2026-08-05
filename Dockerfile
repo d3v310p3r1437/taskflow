@@ -36,6 +36,14 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
+# Цагийн бүс — Улаанбаатар (Asia/Ulaanbaatar, UTC+8). Node процесс огноог (new Date(...),
+# scheduled эхлэлт, лог) энэ бүсээр тайлбарлана. Alpine-д ENV TZ ГАНЦААРАА хангалтгүй —
+# tzdata + /etc/localtime симлинк ЗААВАЛ, эс бол date/localtime UTC хэвээр үлдэнэ.
+ENV TZ=Asia/Ulaanbaatar
+RUN apk add --no-cache tzdata \
+ && cp /usr/share/zoneinfo/Asia/Ulaanbaatar /etc/localtime \
+ && echo "Asia/Ulaanbaatar" > /etc/timezone
+
 # su-exec — entrypoint root-оор эзэмшил зассаны дараа nextjs руу эрх бууруулахад.
 RUN apk add --no-cache su-exec
 

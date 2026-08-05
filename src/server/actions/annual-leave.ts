@@ -198,7 +198,7 @@ async function checkEligibility(profileId: string, orgId: string): Promise<Eligi
       return {
         eligible:    false,
         reason:      `Ажилд орсноос хойш 10 сар болоогүй байна.`,
-        eligibleFrom: eligibleFrom.toISOString().slice(0, 10),
+        eligibleFrom: toLocalDateStr(eligibleFrom),
       };
     }
   }
@@ -211,7 +211,7 @@ async function checkEligibility(profileId: string, orgId: string): Promise<Eligi
       return {
         eligible:    false,
         reason:      `Өмнөх амралтаас хойш 6 сар өнгөрөөгүй байна.`,
-        eligibleFrom: nextEligible.toISOString().slice(0, 10),
+        eligibleFrom: toLocalDateStr(nextEligible),
       };
     }
   }
@@ -1268,7 +1268,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
 
   const today     = new Date();
   today.setHours(0, 0, 0, 0);
-  const todayISO  = today.toISOString().slice(0, 10);
+  const todayISO  = toLocalDateStr(today);
   const startDate = new Date(req.startDate + "T00:00:00");
   const endDate   = new Date(req.endDate   + "T00:00:00");
 
@@ -1301,7 +1301,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
     // newEndDate = cancelDate − 1 хуанлийн өдөр
     const cancelD    = new Date(cancelDate + "T00:00:00");
     cancelD.setDate(cancelD.getDate() - 1);
-    const newEndDate = cancelD.toISOString().slice(0, 10);
+    const newEndDate = toLocalDateStr(cancelD);
 
     if (newEndDate >= req.startDate) {
       const orgHolidays = await getOrgHolidaySet(req.organizationId, startDate.getFullYear());

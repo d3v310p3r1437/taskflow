@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, asc, desc, inArray, sql } from "drizzle-orm";
+import { eq, and, or, asc, desc, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   quizzes, quizTargets, liveSessions, liveSessionQuestions,
@@ -14,6 +14,8 @@ import { createLiveSessionSchema, type CreateLiveSessionInput, type LiveSessionQ
 import { ensureLiveQuizTickRunning, doStartSession } from "@/lib/live-quiz-tick";
 import { liveQuizEmitter } from "@/lib/live-quiz-emitter";
 import { getLeaderboard, getLiveSessionStatePayload, type LiveStatePayload } from "@/lib/live-quiz-queries";
+import { getQuizAudienceUserIds, isQuizAudienceMember } from "@/lib/quiz/audience";
+import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 
 // ── Public types ───────────────────────────────────────────────
@@ -62,7 +64,7 @@ export async function createLiveSession(
 
     // Verify quiz belongs to org + is live + published
     const [quiz] = await db
-      .select({ id: quizzes.id, mode: quizzes.mode, status: quizzes.status })
+      .select({ id: quizzes.id, title: quizzes.title, mode: quizzes.mode, status: quizzes.status, audienceType: quizzes.audienceType })
       .from(quizzes)
       .where(and(eq(quizzes.id, quizId), eq(quizzes.organizationId, orgId)))
       .limit(1);
@@ -70,6 +72,19 @@ export async function createLiveSession(
     if (!quiz)                       return { ok: false, error: "Тест олдсонгүй." };
     if (quiz.mode !== "live")        return { ok: false, error: "Зөвхөн уралдааны горимтой тестэд сесс үүсгэнэ." };
     if (quiz.status !== "published") return { ok: false, error: "Тест нийтлэгдсэн байх ёстой." };
+
+    // Тогтоосон эхлэх цаг — ирээдүйд байх ёстой (өнгөрсөн цаг тавьвал шууд эхэлнэ).
+    let scheduledStartAt: Date | null = null;
+    if (parsed.data.scheduledStartAt) {
+      const dt = new Date(parsed.data.scheduledStartAt);
+      if (Number.isNaN(dt.getTime())) {
+        return { ok: false, error: "Эхлэх цаг буруу байна." };
+      }
+      if (dt.getTime() <= Date.now()) {
+        return { ok: false, error: "Тогтоосон эхлэх цаг ирээдүйд байх ёстой." };
+      }
+      scheduledStartAt = dt;
+    }
 
     // Check for already active/lobby session
     const [existingSession] = await db
@@ -132,6 +147,8 @@ export async function createLiveSession(
           organizationId:   orgId,
           status:           "lobby",
           participantLimit: parsed.data.participantLimit,
+          hostPlays:        parsed.data.hostPlays,
+          scheduledStartAt,
           createdBy:        session.user.id,
         })
         .returning({ id: liveSessions.id });
@@ -150,6 +167,31 @@ export async function createLiveSession(
     });
 
     ensureLiveQuizTickRunning();
+
+    // Оролцогчдод лобби нээгдсэнийг мэдэгдэнэ (fire-and-forget). "all" audience динамик —
+    // шинэ ажилтан ч хамрагдана. Актор (host) өөрөө notify-д хасагдана (notify дотор).
+    void (async () => {
+      const audience = await getQuizAudienceUserIds(orgId, quizId, quiz.audienceType);
+      const link = `/quiz/live/${sessionId}`;
+      const title = scheduledStartAt ? "Уралдаан товлогдлоо" : "Уралдаан эхэлж байна";
+      const body = scheduledStartAt
+        ? `"${quiz.title}" уралдаан удахгүй эхэлнэ. Лоббид нэгдээрэй.`
+        : `"${quiz.title}" уралдааны лобби нээгдлээ. Одоо нэгдээрэй.`;
+      await Promise.all(
+        audience.map((uid) =>
+          notify({
+            organizationId: orgId,
+            userId:         uid,
+            actorId:        session.user.id,
+            type:           "quiz_live",
+            title,
+            body,
+            link,
+          }),
+        ),
+      );
+    })();
+
     revalidatePath("/quiz/manage");
     return { ok: true, data: { sessionId } };
   } catch {
@@ -204,18 +246,18 @@ export async function joinLiveSession(
       return { ok: true, data: { participantId: existing.id, alreadyJoined: true } };
     }
 
-    // Host (session creator) bypasses targeting check
+    // Host (session creator) bypasses targeting check. Бусад нь audience-д хамрагдах ёстой —
+    // "all" бол динамик (шинэ ажилтан ч орно), бусад audience snapshot-оор шалгагдана.
     if (liveSession.createdBy !== userId) {
-      const [target] = await db
-        .select({ id: quizTargets.id })
-        .from(quizTargets)
-        .where(and(
-          eq(quizTargets.quizId, liveSession.quizId),
-          eq(quizTargets.userId, userId),
-          eq(quizTargets.organizationId, orgId),
-        ))
+      const [q] = await db
+        .select({ audienceType: quizzes.audienceType })
+        .from(quizzes)
+        .where(and(eq(quizzes.id, liveSession.quizId), eq(quizzes.organizationId, orgId)))
         .limit(1);
-      if (!target) return { ok: false, error: "Энэ уралдаан танд оногдоогүй байна." };
+      const allowed = q
+        ? await isQuizAudienceMember(orgId, liveSession.quizId, userId, q.audienceType)
+        : false;
+      if (!allowed) return { ok: false, error: "Энэ уралдаан танд оногдоогүй байна." };
     }
 
     // Лимит шалгалт нь ЗӨВХӨН шинэ элсэлтэд хамаарна (дээр existing null гэдгийг баталсан).
@@ -706,15 +748,19 @@ export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionIte
     const orgId       = await getSessionOrgId();
     const userId      = authSession.user.id;
 
+    // Snapshot targeting (units/positions/users). "all" audience нь энд байхгүй байж болзошгүй —
+    // доор динамикаар нэмнэ (шинэ ажилтан ч org-wide уралдааныг харна).
     const targeted = await db
       .select({ quizId: quizTargets.quizId })
       .from(quizTargets)
       .where(and(eq(quizTargets.userId, userId), eq(quizTargets.organizationId, orgId)));
+    const targetedQuizIds = targeted.map((r) => r.quizId);
 
-    if (targeted.length === 0) return { ok: true, data: [] };
-    const quizIds = targeted.map((r) => r.quizId);
+    // Надад оногдсон (snapshot) ЭСВЭЛ audienceType="all" бүх published live тест.
+    const audienceCond = targetedQuizIds.length > 0
+      ? or(inArray(quizzes.id, targetedQuizIds), eq(quizzes.audienceType, "all"))
+      : eq(quizzes.audienceType, "all");
 
-    // All published live quizzes assigned to me — shown even before a session exists
     const liveQuizRows = await db
       .select({
         id:              quizzes.id,
@@ -725,10 +771,10 @@ export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionIte
       })
       .from(quizzes)
       .where(and(
-        inArray(quizzes.id, quizIds),
         eq(quizzes.organizationId, orgId),
         eq(quizzes.mode, "live"),
         eq(quizzes.status, "published"),
+        audienceCond,
       ));
 
     if (liveQuizRows.length === 0) return { ok: true, data: [] };

@@ -74,12 +74,16 @@ export type LobbyInfo = {
   categories:       string[]; // ялгаатай ангиллын нэрс
   difficultyCounts: { easy: number; medium: number; hard: number };
   participantLimit: number | null;
+  scheduledStartAt: string | null;   // ISO — lobby countdown ЗӨВХӨН харуулах (сервер эхлүүлнэ)
 };
 
 export async function getLobbyInfo(sessionId: string, orgId: string): Promise<LobbyInfo> {
   const [limitRow, rows] = await Promise.all([
     db
-      .select({ participantLimit: liveSessions.participantLimit })
+      .select({
+        participantLimit: liveSessions.participantLimit,
+        scheduledStartAt: liveSessions.scheduledStartAt,
+      })
       .from(liveSessions)
       .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
       .limit(1),
@@ -115,6 +119,7 @@ export async function getLobbyInfo(sessionId: string, orgId: string): Promise<Lo
     categories,
     difficultyCounts,
     participantLimit: limitRow[0]?.participantLimit ?? null,
+    scheduledStartAt: limitRow[0]?.scheduledStartAt?.toISOString() ?? null,
   };
 }
 

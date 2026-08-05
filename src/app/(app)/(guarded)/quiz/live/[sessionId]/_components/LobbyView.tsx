@@ -1,8 +1,8 @@
 "use client";
 
-import { useTransition, type ReactNode } from "react";
+import { useTransition, useState, useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Users, Zap, Clock, ListChecks, Hourglass, Tag, BarChart3, LogOut, X, CheckCircle2 } from "lucide-react";
+import { Users, Zap, Clock, ListChecks, Hourglass, Tag, BarChart3, LogOut, X, CheckCircle2, CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import { startLiveSession, leaveLiveSession, removeParticipant } from "@/server/actions/quiz-live";
 import type { LiveStatePayload, LobbyInfo } from "@/lib/live-quiz-queries";
@@ -83,6 +83,9 @@ export function LobbyView({ sessionId, state, isHost, userId, lobbyInfo }: Props
         </div>
         <h1 className="text-3xl font-bold text-white">{state.quizTitle}</h1>
         <p className="text-white/60">{lobbyInfo.questionCount} асуулт</p>
+        {lobbyInfo.scheduledStartAt && (
+          <ScheduledCountdown iso={lobbyInfo.scheduledStartAt} />
+        )}
       </div>
 
       <div className="w-full max-w-4xl grid gap-5 lg:grid-cols-2 items-start">
@@ -221,6 +224,41 @@ export function LobbyView({ sessionId, state, isHost, userId, lobbyInfo }: Props
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+// Тогтоосон эхлэх цаг хүртэлх countdown — ЗӨВХӨН ХАРУУЛАХ. Бодит эхлэлтийг сервер (tick)
+// хийж, SSE-ээр бүх оролцогчийг зэрэг шилжүүлнэ. Клиентийн цаг эхлэлтийг жолоодохгүй.
+function ScheduledCountdown({ iso }: { iso: string }) {
+  const target = new Date(iso).getTime();
+  const [remainingMs, setRemainingMs] = useState(() => target - Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setRemainingMs(target - Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [target]);
+
+  if (remainingMs <= 0) {
+    return (
+      <div className="inline-flex items-center gap-2 rounded-full bg-green-500/20 px-4 py-1.5 text-sm font-medium text-green-200">
+        <Zap className="h-4 w-4 animate-pulse" />
+        Эхэлж байна...
+      </div>
+    );
+  }
+
+  const totalSec = Math.floor(remainingMs / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const mm = Math.floor((totalSec % 3600) / 60);
+  const ss = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const label = h > 0 ? `${h}:${pad(mm)}:${pad(ss)}` : `${pad(mm)}:${pad(ss)}`;
+
+  return (
+    <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-sm text-white/80">
+      <CalendarClock className="h-4 w-4 text-amber-300" />
+      Автоматаар эхлэхэд: <span className="font-mono font-semibold text-white tabular-nums">{label}</span>
     </div>
   );
 }

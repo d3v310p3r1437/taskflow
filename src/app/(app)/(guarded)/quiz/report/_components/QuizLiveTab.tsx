@@ -79,15 +79,18 @@ export function QuizLiveTab({ data, isSelf }: Props) {
 
       {/* ── Топ оролцогчид (leaderboard) ───────────────────────── */}
       {!isSelf && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <LeaderboardCard
-            title="Дундаж оноогоор — топ 5"
+            title="Нийт дундаж оноогоор — топ 5"
             rows={data.topByAvg}
             metric={(r) => (r.avgScore === null ? "—" : formatNumber(r.avgScore))}
-            sub={(r) =>
-              `${formatNumber(r.sessionCount)} уралдаан` +
-              (r.avgPerQuestion === null ? "" : ` · ${formatNumber(r.avgPerQuestion)}/асуулт`)
-            }
+            sub={(r) => `${formatNumber(r.sessionCount)} уралдаан`}
+          />
+          <LeaderboardCard
+            title="1 асуултын дундаж оноогоор — топ 5"
+            rows={data.topByPerQ}
+            metric={(r) => (r.avgPerQuestion === null ? "—" : formatNumber(r.avgPerQuestion))}
+            sub={(r) => `${formatNumber(r.sessionCount)} уралдаан`}
           />
           <LeaderboardCard
             title="Дээд оноогоор — топ 5"
@@ -105,15 +108,52 @@ export function QuizLiveTab({ data, isSelf }: Props) {
           <p className="mb-4 text-xs text-muted-foreground">Уралдааны ангилал тус бүрийн зөв хариултын хувь.</p>
           <QuizCategoryChart data={data.categories} />
         </div>
-        <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
-          <h3 className="mb-1 text-sm font-semibold text-foreground">Сарын идэвхжил</h3>
-          <p className="mb-4 text-xs text-muted-foreground">Сар бүр зохион байгуулсан уралдааны тоо.</p>
-          <QuizLiveTrendChart data={data.trend} />
-        </div>
+        <TrendPanel monthly={data.trendMonthly} daily={data.trendDaily} />
       </div>
 
       {/* ── Уралдаануудын жагсаалт (хуудаслалт) ────────────────── */}
       <SessionsTable sessions={data.sessions} />
+    </div>
+  );
+}
+
+// ── Trend panel (өдөр / сар сэлгэлт) ───────────────────────────
+
+function TrendPanel({ monthly, daily }: {
+  monthly: { label: string; count: number }[];
+  daily:   { label: string; count: number }[];
+}) {
+  const [granularity, setGranularity] = useState<"day" | "month">("month");
+  const rows = granularity === "day" ? daily : monthly;
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+      <div className="mb-1 flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">Идэвхжил</h3>
+          <p className="text-xs text-muted-foreground">
+            {granularity === "day" ? "Өдөр бүр" : "Сар бүр"} зохион байгуулсан уралдааны тоо.
+          </p>
+        </div>
+        <div className="inline-flex shrink-0 rounded-lg border border-border p-0.5">
+          {([["day", "Өдөр"], ["month", "Сар"]] as const).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setGranularity(key)}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                granularity === key
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-3">
+        <QuizLiveTrendChart data={rows} />
+      </div>
     </div>
   );
 }

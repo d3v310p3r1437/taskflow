@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { eq, and, lte, inArray, asc, desc } from "drizzle-orm";
 import {
   liveSessions, liveSessionQuestions, liveParticipants, liveAnswers,
-  quizQuestions, quizAnswers, quizzes,
+  quizQuestions, quizAnswers,
 } from "@/db/schema/quiz";
 import { users } from "@/db/schema/users";
 import { liveQuizEmitter } from "./live-quiz-emitter";
@@ -95,14 +95,17 @@ async function runTick() {
 // ── Scheduled auto-start ───────────────────────────────────────
 
 async function checkScheduledStarts(now: Date) {
+  // Session-level scheduled_start_at ганц эх сурвалж (лобби тус бүр өөрийн цагтай). QuizForm
+  // нь quiz-ийн liveScheduledAt-ыг session үүсгэхэд энэ талбар руу дамжуулдаг тул scheduling
+  // санаа бүхэлдээ session дээр төвлөрнө. Ингэснээр тухайн session-д host "гараар" сонгосныг
+  // (scheduledStartAt=NULL) quiz-level хуучин утга дарж, санамсаргүй автомат эхлэлт хийхээс сэргийлнэ.
+  // Цаг хүрвэл СЕРВЕР талаас эхлүүлнэ — клиент countdown зөвхөн харуулах зорилготой.
   const scheduled = await db
     .select({ id: liveSessions.id })
     .from(liveSessions)
-    .innerJoin(quizzes, eq(liveSessions.quizId, quizzes.id))
     .where(and(
       eq(liveSessions.status, "lobby"),
-      eq(quizzes.liveStartType, "scheduled"),
-      lte(quizzes.liveScheduledAt, now),
+      lte(liveSessions.scheduledStartAt, now),
     ));
 
   for (const s of scheduled) {

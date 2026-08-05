@@ -3,7 +3,7 @@
 import { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Search, Plus, X, ChevronUp, ChevronDown, Zap, Shuffle, Users } from "lucide-react";
+import { Search, Plus, X, ChevronUp, ChevronDown, Zap, Shuffle, Users, UserCheck, CalendarClock } from "lucide-react";
 import { createLiveSession } from "@/server/actions/quiz-live";
 import type { LivePickerQuestion } from "@/server/actions/quiz";
 import { QUIZ_DIFFICULTY_LABELS, type QuizDifficulty } from "@/db/schema/quiz";
@@ -51,12 +51,19 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
 
   const [randomCats,     setRandomCats]     = useState<string[]>([]);
   const [randomDiffs,    setRandomDiffs]    = useState<string[]>(["easy", "medium", "hard"]);
-  const [randomCount,    setRandomCount]    = useState(10);
-  const [randomDuration, setRandomDuration] = useState(30);
+  const [randomCount,    setRandomCount]    = useState(30);
+  const [randomDuration, setRandomDuration] = useState(10);
 
   // Оролцогчийн лимит (soft cap) — хоосон бол хязгааргүй
   const [participantLimit, setParticipantLimit] = useState("");
   const limitValue = participantLimit.trim() === "" ? null : Math.min(500, Math.max(1, parseInt(participantLimit) || 1));
+
+  // Зохион байгуулагч өөрөө оролцох эсэх — анхны утга ТИЙМ
+  const [hostPlays, setHostPlays] = useState(true);
+
+  // Тогтоосон цагт автоматаар эхлэх (сервер талаас) — эхлэлт зөвхөн серверийн цагаар
+  const [autoStart,        setAutoStart]        = useState(false);
+  const [scheduledStartAt, setScheduledStartAt] = useState("");
 
   const randomPool = useMemo(() =>
     questions.filter(
@@ -80,7 +87,7 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
   function addQuestion(q: LivePickerQuestion) {
     setSelected((prev) => [
       ...prev,
-      { questionId: q.id, text: q.text, categoryName: q.categoryName, difficulty: q.difficulty, durationSeconds: 30 },
+      { questionId: q.id, text: q.text, categoryName: q.categoryName, difficulty: q.difficulty, durationSeconds: 10 },
     ]);
   }
 
@@ -121,6 +128,16 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
   function handleSubmit() {
     setServerError("");
 
+    // Автомат эхлэлт сонгосон бол цаг заавал + ирээдүйд байх ёстой (сервер бас шалгана)
+    let scheduled: string | null = null;
+    if (autoStart) {
+      if (!scheduledStartAt) { toast.error("Автоматаар эхлэх цагийг сонгоно уу."); return; }
+      if (new Date(scheduledStartAt).getTime() <= Date.now()) {
+        toast.error("Эхлэх цаг ирээдүйд байх ёстой."); return;
+      }
+      scheduled = scheduledStartAt;
+    }
+
     if (selectionMode === "random") {
       if (randomDiffs.length === 0) { toast.error("Хамгийн багадаа 1 хүндрэл сонгоно уу."); return; }
       // Send only criteria — server picks questions randomly (client never sees which ones)
@@ -129,6 +146,8 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
           quizId,
           selectionMode:    "random",
           participantLimit: limitValue,
+          hostPlays,
+          scheduledStartAt: scheduled,
           categoryIds:      randomCats,
           difficulties:     randomDiffs as ("easy" | "medium" | "hard")[],
           count:            randomCount,
@@ -145,6 +164,8 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
           quizId,
           selectionMode:    "manual",
           participantLimit: limitValue,
+          hostPlays,
+          scheduledStartAt: scheduled,
           questions:        selected.map((s, i) => ({
             questionId:      s.questionId,
             sortOrder:       i,
@@ -417,6 +438,58 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
         <p className="mt-1.5 text-xs text-muted-foreground">
           Лимит дүүрсэн ч уралдааныг эхлүүлж болно — зөвхөн шинэ бүртгэл хаагдана.
         </p>
+      </div>
+
+      {/* Зохион байгуулагч оролцох эсэх */}
+      <div className="rounded-xl border border-border bg-card p-4">
+        <label className="flex items-start gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={hostPlays}
+            onChange={(e) => setHostPlays(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-violet-600"
+          />
+          <span>
+            <span className="text-sm font-medium text-foreground flex items-center gap-1.5">
+              <UserCheck className="h-4 w-4 text-muted-foreground" />
+              Би өөрөө оролцоно
+            </span>
+            <span className="mt-1 block text-xs text-muted-foreground">
+              Сонгосон бол та оролцогчоор нэгдэнэ. Сонгоогүй бол зөвхөн зохион байгуулагч
+              (оноогүй, леадербордод харагдахгүй).
+            </span>
+          </span>
+        </label>
+      </div>
+
+      {/* Автомат эхлэлт (сервер талаас) */}
+      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+        <label className="flex items-start gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={autoStart}
+            onChange={(e) => setAutoStart(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-violet-600"
+          />
+          <span>
+            <span className="text-sm font-medium text-foreground flex items-center gap-1.5">
+              <CalendarClock className="h-4 w-4 text-muted-foreground" />
+              Тогтоосон цагт автоматаар эхлэх
+            </span>
+            <span className="mt-1 block text-xs text-muted-foreground">
+              Сонгосон цагт сервер талаас автоматаар эхэлнэ — бүх оролцогч яг нэг мөчид эхэлнэ.
+              Сонгоогүй бол гараар "Уралдаан эхлүүлэх" товчоор эхэлнэ.
+            </span>
+          </span>
+        </label>
+        {autoStart && (
+          <input
+            type="datetime-local"
+            value={scheduledStartAt}
+            onChange={(e) => setScheduledStartAt(e.target.value)}
+            className="w-64 rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        )}
       </div>
 
       {/* Submit */}

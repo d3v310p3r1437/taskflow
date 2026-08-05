@@ -21,25 +21,32 @@ export default async function LiveQuizPage({ params }: Props) {
     redirect("/login");
   }
 
-  // Auto-join (idempotent)
-  const joinResult = await joinLiveSession(sessionId);
-  if (!joinResult.ok) {
-    redirect(`/quiz?error=${encodeURIComponent(joinResult.error)}`);
+  // Determine host + participation preference BEFORE joining
+  const orgId = await getSessionOrgId();
+  const [liveSession] = await db
+    .select({ createdBy: liveSessions.createdBy, hostPlays: liveSessions.hostPlays })
+    .from(liveSessions)
+    .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
+    .limit(1);
+  if (!liveSession) {
+    redirect("/quiz");
+  }
+  const isHost = liveSession.createdBy === session.user.id;
+
+  // Зохион байгуулагч "өөрөө оролцохгүй" сонгосон бол join хийхгүй — зөвхөн ажиглагч
+  // (оноогүй, леадербордод орохгүй). Бусад тохиолдолд idempotent auto-join.
+  const isObserverHost = isHost && !liveSession.hostPlays;
+  if (!isObserverHost) {
+    const joinResult = await joinLiveSession(sessionId);
+    if (!joinResult.ok) {
+      redirect(`/quiz?error=${encodeURIComponent(joinResult.error)}`);
+    }
   }
 
   const stateResult = await getLiveSessionState(sessionId);
   if (!stateResult.ok) {
     redirect("/quiz");
   }
-
-  // Determine if this user is the host
-  const orgId = await getSessionOrgId();
-  const [liveSession] = await db
-    .select({ createdBy: liveSessions.createdBy })
-    .from(liveSessions)
-    .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
-    .limit(1);
-  const isHost = liveSession?.createdBy === session.user.id;
 
   const lobbyInfo = await getLobbyInfo(sessionId, orgId);
 

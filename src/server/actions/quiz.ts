@@ -12,6 +12,8 @@ import {
 import { users, userOrgUnits } from "@/db/schema/users";
 import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
+import { notify } from "@/lib/notify";
+import { getQuizAudienceUserIds } from "@/lib/quiz/audience";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
   quizFormSchema,
@@ -480,7 +482,7 @@ export async function publishQuiz(id: string): Promise<ActionResult> {
     const orgId   = await getSessionOrgId();
 
     const [quiz] = await db
-      .select({ id: quizzes.id, title: quizzes.title, status: quizzes.status, mode: quizzes.mode })
+      .select({ id: quizzes.id, title: quizzes.title, status: quizzes.status, mode: quizzes.mode, audienceType: quizzes.audienceType })
       .from(quizzes)
       .where(and(eq(quizzes.id, id), eq(quizzes.organizationId, orgId)))
       .limit(1);
@@ -534,6 +536,27 @@ export async function publishQuiz(id: string): Promise<ActionResult> {
       targetLabel:    quiz.title,
       summary:        `"${quiz.title}" тест нийтлэгдлээ.`,
     });
+
+    // Хамрагдах ажилтнуудад мэдэгдэнэ (fire-and-forget). "all" audience динамик —
+    // тест нийтэлсний дараа бүртгэгдсэн шинэ ажилтан ч энэ мэдэгдлийг авахгүй ч,
+    // /quiz жагсаалтад динамикаар харагдана.
+    void (async () => {
+      const audience = await getQuizAudienceUserIds(orgId, id, quiz.audienceType);
+      const isLive = quiz.mode === "live";
+      await Promise.all(
+        audience.map((uid) =>
+          notify({
+            organizationId: orgId,
+            userId:         uid,
+            actorId:        session.user.id,
+            type:           isLive ? "quiz_live" : "quiz",
+            title:          isLive ? "Шинэ уралдаан" : "Шинэ тест",
+            body:           `"${quiz.title}" ${isLive ? "уралдаан" : "тест"} нийтлэгдлээ.`,
+            link:           "/quiz",
+          }),
+        ),
+      );
+    })();
 
     revalidatePath("/quiz/manage");
     revalidatePath("/quiz");

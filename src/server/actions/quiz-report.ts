@@ -531,10 +531,12 @@ export type LiveReportData = {
   longestSession:            LiveHighlight;   // хамгийн урт хугацаатай (сек)
   shortestSession:           LiveHighlight;   // хамгийн богино хугацаатай (сек)
   sessions:                  QuizLiveSessionRow[];
-  topByAvg:                  LiveLeaderRow[]; // эхний 5, дундаж оноогоор
+  topByAvg:                  LiveLeaderRow[]; // эхний 5, нийт дундаж оноогоор
+  topByPerQ:                 LiveLeaderRow[]; // эхний 5, 1 асуултын дундаж оноогоор
   topByBest:                 LiveLeaderRow[]; // эхний 5, дээд оноогоор
   categories:                QuizCategoryRow[];
-  trend:                     { month: string; count: number }[];
+  trendMonthly:              { label: string; count: number }[];
+  trendDaily:                { label: string; count: number }[];
 };
 
 function emptyLiveReport(scope: "org" | "unit" | "self"): LiveReportData {
@@ -543,7 +545,7 @@ function emptyLiveReport(scope: "org" | "unit" | "self"): LiveReportData {
     totalSessions: 0, uniqueParticipants: 0, avgParticipantsPerSession: null, avgCorrectPct: null,
     topAvgEmployee: null, topAvgPerQEmployee: null, topSingleScore: null, mostActiveEmployee: null,
     longestSession: null, shortestSession: null,
-    sessions: [], topByAvg: [], topByBest: [], categories: [], trend: [],
+    sessions: [], topByAvg: [], topByPerQ: [], topByBest: [], categories: [], trendMonthly: [], trendDaily: [],
   };
 }
 
@@ -599,7 +601,8 @@ export async function getLiveQuizReport(filters?: {
       correctRow,
       sessionRows,
       categoryRows,
-      trendRows,
+      trendMonthlyRows,
+      trendDailyRows,
     ] = await Promise.all([
       // 1. Нэгдсэн тоон үзүүлэлт
       db
@@ -691,10 +694,10 @@ export async function getLiveQuizReport(filters?: {
         .groupBy(quizCategories.name)
         .orderBy(sql`COUNT(*) DESC`),
 
-      // 7. Сар бүрийн идэвхжил (distinct sessions)
+      // 7a. Сар бүрийн идэвхжил (distinct sessions)
       db
         .select({
-          month: sql<string>`TO_CHAR(COALESCE(${liveSessions.startedAt}, ${liveSessions.createdAt}), 'YYYY-MM')`,
+          label: sql<string>`TO_CHAR(COALESCE(${liveSessions.startedAt}, ${liveSessions.createdAt}), 'YYYY-MM')`,
           cnt:   sql<number>`COUNT(DISTINCT ${liveParticipants.sessionId})::int`,
         })
         .from(liveParticipants)
@@ -702,6 +705,18 @@ export async function getLiveQuizReport(filters?: {
         .where(baseLive)
         .groupBy(sql`TO_CHAR(COALESCE(${liveSessions.startedAt}, ${liveSessions.createdAt}), 'YYYY-MM')`)
         .orderBy(sql`TO_CHAR(COALESCE(${liveSessions.startedAt}, ${liveSessions.createdAt}), 'YYYY-MM')`),
+
+      // 7b. Өдөр бүрийн идэвхжил (distinct sessions)
+      db
+        .select({
+          label: sql<string>`TO_CHAR(COALESCE(${liveSessions.startedAt}, ${liveSessions.createdAt}), 'YYYY-MM-DD')`,
+          cnt:   sql<number>`COUNT(DISTINCT ${liveParticipants.sessionId})::int`,
+        })
+        .from(liveParticipants)
+        .innerJoin(liveSessions, eq(liveParticipants.sessionId, liveSessions.id))
+        .where(baseLive)
+        .groupBy(sql`TO_CHAR(COALESCE(${liveSessions.startedAt}, ${liveSessions.createdAt}), 'YYYY-MM-DD')`)
+        .orderBy(sql`TO_CHAR(COALESCE(${liveSessions.startedAt}, ${liveSessions.createdAt}), 'YYYY-MM-DD')`),
     ]);
 
     // ── Хугацаа (session бүрийн durationSeconds нийлбэр) — scope-той session-ууд дээр
@@ -768,6 +783,10 @@ export async function getLiveQuizReport(filters?: {
       .filter((e) => e.avgScore !== null)
       .sort((a, b) => (b.avgScore ?? 0) - (a.avgScore ?? 0))
       .slice(0, 5);
+    const topByPerQ = [...roundedEmployees]
+      .filter((e) => e.avgPerQuestion !== null)
+      .sort((a, b) => (b.avgPerQuestion ?? 0) - (a.avgPerQuestion ?? 0))
+      .slice(0, 5);
     const topByBest = [...roundedEmployees]
       .sort((a, b) => b.bestScore - a.bestScore)
       .slice(0, 5);
@@ -805,6 +824,7 @@ export async function getLiveQuizReport(filters?: {
           maxScore:         r.maxScore,
         })),
         topByAvg,
+        topByPerQ,
         topByBest,
         categories: categoryRows.map((r) => ({
           category: r.category,
@@ -812,7 +832,8 @@ export async function getLiveQuizReport(filters?: {
           total:    r.total,
           accuracy: r.total > 0 ? Math.round((r.correct / r.total) * 100) : 0,
         })),
-        trend: trendRows.filter((r) => r.month).map((r) => ({ month: r.month, count: r.cnt })),
+        trendMonthly: trendMonthlyRows.filter((r) => r.label).map((r) => ({ label: r.label, count: r.cnt })),
+        trendDaily:   trendDailyRows.filter((r) => r.label).map((r) => ({ label: r.label, count: r.cnt })),
       },
     };
   } catch (err) {

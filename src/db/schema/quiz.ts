@@ -280,6 +280,10 @@ export const liveSessions = pgTable(
       .references(() => organizations.id, { onDelete: "cascade" }),
     status:               varchar("status", { length: 30 }).notNull().default("lobby"),
     participantLimit:     integer("participant_limit"),   // nullable — хоосон бол хязгааргүй (soft cap)
+    // Зохион байгуулагч өөрөө оролцох эсэх. false бол host зөвхөн ажиглагч (оноогүй, леадербордод орохгүй).
+    hostPlays:            boolean("host_plays").notNull().default(true),
+    // Тогтоосон цагт СЕРВЕР талаас автоматаар эхлэх (nullable). tick шалгаж lobby→active болгоно.
+    scheduledStartAt:     timestamp("scheduled_start_at", { withTimezone: true }),
     currentQuestionIndex: integer("current_question_index").notNull().default(0),
     questionStartedAt:    timestamp("question_started_at", { withTimezone: true }),
     startedAt:            timestamp("started_at", { withTimezone: true }),

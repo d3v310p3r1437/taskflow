@@ -8,7 +8,7 @@ import {
 import { EmptyState } from "@/components/shared";
 
 interface Props {
-  data: { month: string; count: number }[];
+  data: { label: string; count: number }[];
 }
 
 export function QuizLiveTrendChart({ data }: Props) {
@@ -32,7 +32,7 @@ export function QuizLiveTrendChart({ data }: Props) {
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={data} margin={{ top: 8, right: 16, left: -16, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
-        <XAxis dataKey="month" tick={{ fill: textColor, fontSize: 11 }} axisLine={false} tickLine={false} />
+        <XAxis dataKey="label" tick={{ fill: textColor, fontSize: 11 }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
         <YAxis allowDecimals={false} tick={{ fill: textColor, fontSize: 11 }} axisLine={false} tickLine={false} />
         <Tooltip
           contentStyle={tooltipStyle}

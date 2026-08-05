@@ -28,6 +28,9 @@ services:
         NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:?}
     container_name: taskflow-app
     restart: unless-stopped
+    # Цагийн бүс — Улаанбаатар (Dockerfile-д ч тавьсан, энэ нь давхар баталгаа).
+    environment:
+      TZ: Asia/Ulaanbaatar
     # Runtime env (DATABASE_URL, BETTER_AUTH_SECRET, гэх мэт)
     env_file:
       - .env.production

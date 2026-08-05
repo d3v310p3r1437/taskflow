@@ -3,7 +3,7 @@
 import { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Search, Plus, X, ChevronUp, ChevronDown, Shuffle, Zap, BookOpen, GraduationCap, ShieldCheck } from "lucide-react";
+import { Search, Plus, X, ChevronUp, ChevronDown, Shuffle, Zap, BookOpen, GraduationCap, ShieldCheck, UserCheck } from "lucide-react";
 import { CompositionBuilder } from "./CompositionBuilder";
 import { QuizAudienceSelector } from "./QuizAudienceSelector";
 import { createQuiz, publishQuiz, updateQuiz } from "@/server/actions/quiz";
@@ -80,10 +80,11 @@ export function QuizForm({ categories, units, positions, users, questions, initi
   const [selected,        setSelected]        = useState<SelectedQuestion[]>([]);
   const [randomCats,      setRandomCats]      = useState<string[]>([]);
   const [randomDiffs,     setRandomDiffs]     = useState<string[]>(["easy", "medium", "hard"]);
-  const [randomCount,     setRandomCount]     = useState(10);
-  const [randomDuration,  setRandomDuration]  = useState(30);
+  const [randomCount,     setRandomCount]     = useState(30);
+  const [randomDuration,  setRandomDuration]  = useState(10);
   // Оролцогчийн лимит (soft cap) — live горимд. Хоосон бол хязгааргүй.
   const [participantLimit, setParticipantLimit] = useState("");
+  const [hostPlays,        setHostPlays]        = useState(true);
 
   const [errors,      setErrors]      = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
@@ -124,7 +125,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
   function addQuestion(q: LivePickerQuestion) {
     setSelected((prev) => [
       ...prev,
-      { questionId: q.id, text: q.text, categoryName: q.categoryName, difficulty: q.difficulty, durationSeconds: 30 },
+      { questionId: q.id, text: q.text, categoryName: q.categoryName, difficulty: q.difficulty, durationSeconds: 10 },
     ]);
   }
 
@@ -293,12 +294,18 @@ export function QuizForm({ categories, units, positions, users, questions, initi
       }
 
       const limitValue = participantLimit.trim() === "" ? null : Math.min(500, Math.max(1, parseInt(participantLimit) || 1));
+      // Автомат эхлэлт: quiz-ийн "Тогтоосон цагт эхлэх" тохиргоог session-ийн scheduledStartAt-д
+      // дамжуулна — сервер (tick) тэр цагт автоматаар эхлүүлнэ. validate() ирээдүйн цаг эсэхийг шалгасан.
+      const sessionScheduledStartAt =
+        liveStartType === "scheduled" && liveScheduledAt ? liveScheduledAt : null;
       const sessionInput =
         selectionMode === "random"
           ? {
               quizId:           quizRes.data.id,
               selectionMode:    "random" as const,
               participantLimit: limitValue,
+              hostPlays,
+              scheduledStartAt: sessionScheduledStartAt,
               categoryIds:      randomCats,
               difficulties:     randomDiffs as ("easy" | "medium" | "hard")[],
               count:            randomCount,
@@ -308,6 +315,8 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               quizId:           quizRes.data.id,
               selectionMode:    "manual" as const,
               participantLimit: limitValue,
+              hostPlays,
+              scheduledStartAt: sessionScheduledStartAt,
               questions:        selected.map((s, i) => ({
                 questionId:      s.questionId,
                 sortOrder:       i,
@@ -755,6 +764,26 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               Лимит дүүрсэн ч уралдааныг эхлүүлж болно — зөвхөн шинэ бүртгэл хаагдана.
             </p>
           </div>
+
+          {/* Зохион байгуулагч оролцох эсэх */}
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={hostPlays}
+              onChange={(e) => setHostPlays(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-violet-600"
+            />
+            <span>
+              <span className="text-sm font-medium text-foreground flex items-center gap-1.5">
+                <UserCheck className="h-4 w-4 text-muted-foreground" />
+                Би өөрөө оролцоно
+              </span>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Сонгосон бол та оролцогчоор нэгдэнэ. Сонгоогүй бол зөвхөн зохион байгуулагч
+                (оноогүй, леадербордод харагдахгүй).
+              </span>
+            </span>
+          </label>
 
           {/* Санамсаргүй горим */}
           {selectionMode === "random" && (
