@@ -190,8 +190,8 @@ export function UsersTable({ data }: { data: UserRow[] }) {
       <DataTable
         columns={columns}
         data={data}
-        searchKey="lastName"
-        searchPlaceholder="Овог нэрээр хайх..."
+        searchKeys={["lastName", "firstName"]}
+        searchPlaceholder="Овог, нэрээр хайх..."
         rowKey="id"
         emptyTitle="Хэрэглэгч олдсонгүй"
         emptyDescription="Шинэ хэрэглэгч нэмнэ үү."

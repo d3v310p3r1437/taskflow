@@ -250,6 +250,51 @@ export async function toggleCategoryActive(id: string): Promise<ActionResult> {
   }
 }
 
+export async function deleteCategory(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("quiz:manage");
+    const orgId = await getSessionOrgId();
+
+    const [cat] = await db
+      .select({ name: quizCategories.name })
+      .from(quizCategories)
+      .where(and(eq(quizCategories.id, id), eq(quizCategories.organizationId, orgId)))
+      .limit(1);
+    if (!cat) return { ok: false, error: "Ангилал олдсонгүй." };
+
+    const [{ cnt }] = await db
+      .select({ cnt: sql<number>`cast(count(*) as integer)` })
+      .from(quizQuestions)
+      .where(and(
+        eq(quizQuestions.organizationId, orgId),
+        eq(quizQuestions.categoryId, id),
+      ));
+    if (Number(cnt) > 0) {
+      return { ok: false, error: `${Number(cnt)} асуулттай тул устгах боломжгүй.` };
+    }
+
+    await db
+      .delete(quizCategories)
+      .where(and(eq(quizCategories.id, id), eq(quizCategories.organizationId, orgId)));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "quiz_category.deleted",
+      targetType:     "quiz_category",
+      targetId:       id,
+      targetLabel:    cat.name,
+      summary:        `"${cat.name}" ангилал устгагдлаа.`,
+    });
+
+    revalidatePath("/quiz/bank");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Ангилал устгахад алдаа гарлаа." };
+  }
+}
+
 export async function reorderCategory(id: string, direction: "up" | "down"): Promise<ActionResult> {
   try {
     await requirePermission("quiz:manage");

@@ -2,11 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, ChevronUp, ChevronDown, Power } from "lucide-react";
+import { Plus, Pencil, ChevronUp, ChevronDown, Power, Trash2 } from "lucide-react";
 import {
   createCategory,
   updateCategory,
   toggleCategoryActive,
+  deleteCategory,
   reorderCategory,
   type CategoryListItem,
 } from "@/server/actions/quiz-questions";
@@ -73,6 +74,14 @@ export function CategoryManager({ categories, onMutated }: Props) {
   const [showAdd, setShowAdd]        = useState(false);
   const [editingId, setEditingId]    = useState<string | null>(null);
   const [toggleTarget, setToggleTarget] = useState<CategoryListItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CategoryListItem | null>(null);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
+
+  const totalPages = Math.max(1, Math.ceil(categories.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = (currentPage - 1) * PAGE_SIZE;
+  const paginated = categories.slice(pageStart, pageStart + PAGE_SIZE);
 
   function handleCreate(data: { name: string; description: string }) {
     startTransition(async () => {
@@ -112,6 +121,16 @@ export function CategoryManager({ categories, onMutated }: Props) {
     });
   }
 
+  function handleDelete(cat: CategoryListItem) {
+    startTransition(async () => {
+      const res = await deleteCategory(cat.id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Ангилал устгагдлаа.");
+      setDeleteTarget(null);
+      await onMutated?.();
+    });
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -139,7 +158,9 @@ export function CategoryManager({ categories, onMutated }: Props) {
       )}
 
       <div className="space-y-1">
-        {categories.map((cat, idx) => (
+        {paginated.map((cat, localIdx) => {
+          const idx = pageStart + localIdx;
+          return (
           <div key={cat.id}>
             {editingId === cat.id ? (
               <CategoryForm
@@ -190,12 +211,46 @@ export function CategoryManager({ categories, onMutated }: Props) {
                   >
                     <Power className="h-3.5 w-3.5" />
                   </button>
+                  <button
+                    onClick={() => setDeleteTarget(cat)}
+                    disabled={cat.questionCount > 0 || isPending}
+                    className="rounded p-1 text-muted-foreground transition-colors hover:text-destructive disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-muted-foreground"
+                    title={cat.questionCount > 0 ? `${cat.questionCount} асуулттай тул устгах боломжгүй` : "Устгах"}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between pt-2 border-t border-border">
+          <span className="text-xs text-muted-foreground">
+            {pageStart + 1}–{Math.min(pageStart + PAGE_SIZE, categories.length)} / {categories.length}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              disabled={currentPage <= 1}
+              onClick={() => setPage(currentPage - 1)}
+              className="rounded px-2.5 py-1 text-xs border border-border hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Өмнөх
+            </button>
+            <span className="text-xs px-2">{currentPage} / {totalPages}</span>
+            <button
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage(currentPage + 1)}
+              className="rounded px-2.5 py-1 text-xs border border-border hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Дараах
+            </button>
+          </div>
+        </div>
+      )}
 
       {toggleTarget && (
         <ConfirmDialog
@@ -206,6 +261,18 @@ export function CategoryManager({ categories, onMutated }: Props) {
           confirmLabel={toggleTarget.isActive ? "Идэвхгүй болгох" : "Идэвхтэй болгох"}
           variant={toggleTarget.isActive ? "destructive" : "default"}
           onConfirm={() => handleToggle(toggleTarget)}
+        />
+      )}
+
+      {deleteTarget && (
+        <ConfirmDialog
+          open
+          onOpenChange={(v) => { if (!v) setDeleteTarget(null); }}
+          title="Ангилал устгах уу?"
+          description={`"${deleteTarget.name}" ангилалыг бүрмөсөн устгана. Буцаах боломжгүй.`}
+          confirmLabel="Устгах"
+          variant="destructive"
+          onConfirm={() => handleDelete(deleteTarget)}
         />
       )}
     </div>

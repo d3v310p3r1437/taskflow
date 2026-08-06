@@ -18,6 +18,8 @@ interface DataTableProps<T> {
   data: T[];
   loading?: boolean;
   searchKey?: keyof T & string;
+  /** Multiple columns to match against (OR). Takes precedence over searchKey. */
+  searchKeys?: (keyof T & string)[];
   searchPlaceholder?: string;
   pageSize?: number;
   emptyTitle?: string;
@@ -35,6 +37,7 @@ export function DataTable<T extends Record<string, unknown>>({
   data,
   loading = false,
   searchKey,
+  searchKeys,
   searchPlaceholder = "Хайх...",
   pageSize = 10,
   emptyTitle = "Өгөгдөл олдсонгүй",
@@ -47,13 +50,16 @@ export function DataTable<T extends Record<string, unknown>>({
   const [sortDir, setSortDir] = useState<SortDir>(null);
   const [page, setPage] = useState(1);
 
+  const activeKeys = searchKeys ?? (searchKey ? [searchKey] : []);
+
   const filtered = useMemo(() => {
-    if (!searchKey || !search.trim()) return data;
+    if (activeKeys.length === 0 || !search.trim()) return data;
     const q = search.toLowerCase();
     return data.filter((row) =>
-      String(row[searchKey] ?? "").toLowerCase().includes(q)
+      activeKeys.some((k) => String(row[k] ?? "").toLowerCase().includes(q))
     );
-  }, [data, search, searchKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, search, searchKeys, searchKey]);
 
   const sorted = useMemo(() => {
     if (!sortKey || !sortDir) return filtered;
@@ -85,7 +91,7 @@ export function DataTable<T extends Record<string, unknown>>({
   return (
     <div className="flex flex-col gap-4">
       {/* Search */}
-      {searchKey && (
+      {activeKeys.length > 0 && (
         <div className="relative w-full max-w-sm">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
           <input

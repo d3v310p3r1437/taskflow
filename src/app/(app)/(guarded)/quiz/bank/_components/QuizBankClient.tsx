@@ -135,6 +135,17 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
     setSearch(searchInput);
     applyFilters(categoryId, difficulty, searchInput, 1);
   }
+
+  // Debounced auto-search: filter as the user types (~300ms). Button/Enter still work.
+  useEffect(() => {
+    if (searchInput === search) return;
+    const t = setTimeout(() => {
+      setSearch(searchInput);
+      applyFilters(categoryId, difficulty, searchInput, 1);
+    }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput]);
   function clearFilters() {
     setCategoryId(""); setDifficulty(""); setSearch(""); setSearchInput("");
     applyFilters("", "", "", 1);
@@ -263,7 +274,7 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
         <div className="flex gap-6">
           {/* Category panel */}
           {showCategories && (
-            <div className="w-64 shrink-0 rounded-xl border border-border bg-card p-4 self-start">
+            <div className="w-[22.4rem] shrink-0 rounded-xl border border-border bg-card p-4 self-start">
               <CategoryManager categories={localCategories} onMutated={refreshCategories} />
             </div>
           )}
