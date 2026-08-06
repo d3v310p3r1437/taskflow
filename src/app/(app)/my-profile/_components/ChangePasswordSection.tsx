@@ -1,0 +1,148 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { KeyRound, Eye, EyeOff, Check } from "lucide-react";
+import { changeMyPassword } from "@/server/actions/change-password";
+
+const inputClass =
+  "w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50";
+
+type Field = "currentPassword" | "newPassword" | "confirmPassword";
+
+export function ChangePasswordSection() {
+  const [isPending, startTransition] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [show, setShow] = useState<Record<Field, boolean>>({
+    currentPassword: false,
+    newPassword: false,
+    confirmPassword: false,
+  });
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+
+  function toggle(f: Field) {
+    setShow((s) => ({ ...s, [f]: !s[f] }));
+  }
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setFieldErrors({});
+    setServerError(null);
+    setSuccess(false);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
+
+    startTransition(async () => {
+      const result = await changeMyPassword(fd);
+      if (!result.ok) {
+        if (result.fieldErrors) setFieldErrors(result.fieldErrors);
+        setServerError(result.error);
+        return;
+      }
+      form.reset();
+      setSuccess(true);
+      setOpen(false);
+    });
+  }
+
+  const fields: { name: Field; label: string; autoComplete: string; placeholder: string }[] = [
+    { name: "currentPassword", label: "Одоогийн нууц үг", autoComplete: "current-password", placeholder: "Одоогийн нууц үг" },
+    { name: "newPassword", label: "Шинэ нууц үг", autoComplete: "new-password", placeholder: "Хамгийн багадаа 8 тэмдэгт" },
+    { name: "confirmPassword", label: "Шинэ нууц үг давтах", autoComplete: "new-password", placeholder: "Шинэ нууц үгийг давтах" },
+  ];
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
+            <KeyRound className="h-4 w-4 text-primary" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Нууц үг</h2>
+            <p className="text-xs text-muted-foreground">Аюулгүй байдлын үүднээс нууц үгээ тогтмол шинэчилж байгаарай.</p>
+          </div>
+        </div>
+        {!open && (
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+              setSuccess(false);
+            }}
+            className="shrink-0 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+          >
+            Нууц үг солих
+          </button>
+        )}
+      </div>
+
+      {success && !open && (
+        <p className="mt-3 flex items-center gap-2 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-700 dark:border-green-800 dark:bg-green-950 dark:text-green-300">
+          <Check className="h-4 w-4" />
+          Нууц үг амжилттай солигдлоо.
+        </p>
+      )}
+
+      {open && (
+        <form onSubmit={handleSubmit} className="mt-4 max-w-sm space-y-4">
+          {serverError && !Object.keys(fieldErrors).length && (
+            <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
+          )}
+
+          {fields.map((f) => (
+            <div key={f.name} className="space-y-1">
+              <label className="text-sm font-medium text-foreground" htmlFor={f.name}>
+                {f.label}
+              </label>
+              <div className="relative">
+                <input
+                  id={f.name}
+                  name={f.name}
+                  type={show[f.name] ? "text" : "password"}
+                  autoComplete={f.autoComplete}
+                  required
+                  disabled={isPending}
+                  placeholder={f.placeholder}
+                  className={inputClass}
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => toggle(f.name)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {show[f.name] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              {fieldErrors[f.name] && <p className="text-xs text-destructive">{fieldErrors[f.name]}</p>}
+            </div>
+          ))}
+
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="submit"
+              disabled={isPending}
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-50"
+            >
+              {isPending ? "Хадгалж байна..." : "Хадгалах"}
+            </button>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => {
+                setOpen(false);
+                setFieldErrors({});
+                setServerError(null);
+              }}
+              className="rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
+            >
+              Цуцлах
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

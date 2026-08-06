@@ -247,7 +247,7 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
         {isEdit && (
           <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>Нууц үг солихыг энд дэмжихгүй. Хэрэглэгч өөрийн профайлаас солих боломжтой.</span>
+            <span>Нууц үг энд засагдахгүй. Доорх «Нууц үг шинэчлэх» хэсгийг ашиглана уу.</span>
           </div>
         )}
 

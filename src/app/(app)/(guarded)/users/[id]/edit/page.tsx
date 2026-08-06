@@ -10,9 +10,11 @@ import { getOrganizationsLight } from "@/server/actions/organizations";
 import { guard, requireSession, isSuperAdmin } from "@/lib/rbac";
 import { db } from "@/db";
 import { employeeProfiles } from "@/db/schema";
+import { PermissionGate } from "@/components/providers/permissions-provider";
 import { UserForm } from "../../_components/UserForm";
 import { AssignmentsSection } from "./_components/AssignmentsSection";
 import { UserRolesSection } from "./_components/UserRolesSection";
+import { PasswordResetSection } from "./_components/PasswordResetSection";
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -50,6 +52,12 @@ export default async function EditUserPage({ params }: Props) {
         ]}
       />
       <UserForm user={user} isSuperAdmin={superAdmin} organizations={orgOptions} />
+      <PermissionGate permission="users:update">
+        <PasswordResetSection
+          userId={id}
+          userName={`${user.lastName} ${user.firstName}`}
+        />
+      </PermissionGate>
       <AssignmentsSection
         userId={id}
         initialAssignments={assignments}

@@ -1,16 +1,47 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { randomInt } from "crypto";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
+import { z } from "zod";
 import { db } from "@/db";
-import { users, accounts, userOrgUnits, userRoles, orgUnits, organizations } from "@/db/schema";
+import { users, accounts, sessions, userOrgUnits, userRoles, orgUnits, organizations } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { storage } from "@/lib/storage";
+import { writeAuditLog } from "@/lib/audit";
 import { userCreateSchema, userUpdateSchema } from "@/lib/validators/users";
 import { m } from "@/lib/validators/messages";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+
+// Админы оруулсан заавал бишь түр нууц үг — хоосон бол сервер үүсгэнэ.
+const resetPasswordSchema = z.object({
+  customPassword: z
+    .string()
+    .trim()
+    .min(8, m.min(8))
+    .optional()
+    .or(z.literal("")),
+});
+
+// Санамсаргүй түр нууц үг — андуурч уншихад хялбар тэмдэгтүүдийг (0/O/1/l/I) хассан.
+// Хамгийн багадаа нэг том/жижиг үсэг + цифр орохыг баталгаажуулна.
+function generateTempPassword(length = 12): string {
+  const lower = "abcdefghijkmnpqrstuvwxyz";
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const digits = "23456789";
+  const all = lower + upper + digits;
+  const pick = (set: string) => set[randomInt(set.length)];
+  const chars = [pick(lower), pick(upper), pick(digits)];
+  for (let i = chars.length; i < length; i++) chars.push(pick(all));
+  // Fisher–Yates холилт (эхний 3 тэмдэгт байрандаа тогтохгүй)
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
 
 // ── Read ────────────────────────────────────────────────────
 
@@ -396,6 +427,97 @@ export async function toggleUserActive(id: string): Promise<ActionResult> {
 
     revalidatePath("/users");
     return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Reset password (admin) ───────────────────────────────────
+// Админ хэрэглэгчийн нууц үгийг шинэчилнэ. customPassword хоосон бол сервер
+// санамсаргүй түр нууц үг үүсгэнэ. Дараагийн нэвтрэлтэд ЗААВАЛ солих (mustChangePassword).
+// Буцаах утга: tempPassword — админд НЭГ УДАА харуулна (audit-д хадгалахгүй).
+export async function resetUserPassword(
+  id: string,
+  customPassword?: string
+): Promise<ActionResult<{ tempPassword: string }>> {
+  try {
+    const session = await requirePermission("users:update");
+    const superAdmin = await isSuperAdmin(session.user.id);
+
+    const [current] = await db
+      .select({
+        id: users.id,
+        organizationId: users.organizationId,
+        lastName: users.lastName,
+        firstName: users.firstName,
+      })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Хэрэглэгч олдсонгүй." };
+
+    // Tenant isolation — RLS дээр нэмэлт хамгаалалт
+    if (!superAdmin) {
+      const orgId = await getSessionOrgId();
+      if (current.organizationId !== orgId) {
+        return { ok: false, error: "Энэ хэрэглэгчийн нууц үгийг шинэчлэх эрх байхгүй." };
+      }
+    }
+
+    // Түр нууц үг тодорхойлох: админ өөрөө оруулсан бол Zod-оор шалгана, эс бол сервер үүсгэнэ.
+    const parsed = resetPasswordSchema.safeParse({ customPassword });
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.",
+        fieldErrors: zodFieldErrors(parsed.error.issues),
+      };
+    }
+    const custom = parsed.data.customPassword?.trim() ?? "";
+    const tempPassword = custom || generateTempPassword();
+
+    // Credential account байгаа эсэхийг шалгах (Better-Auth-ийн нэвтрэх бүртгэл)
+    const [credential] = await db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.userId, id), eq(accounts.providerId, "credential")))
+      .limit(1);
+    if (!credential) {
+      return { ok: false, error: "Энэ хэрэглэгчид нэвтрэх бүртгэл алга байна." };
+    }
+
+    const passwordHash = await hashPassword(tempPassword);
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(accounts)
+        .set({ password: passwordHash, updatedAt: new Date() })
+        .where(and(eq(accounts.userId, id), eq(accounts.providerId, "credential")));
+
+      await tx
+        .update(users)
+        .set({ mustChangePassword: true, updatedAt: new Date() })
+        .where(eq(users.id, id));
+
+      // Идэвхтэй бүх session-ыг цуцлах — reset-ийн дараа хуучин session амьд үлдэхгүй
+      await tx.delete(sessions).where(eq(sessions.userId, id));
+    });
+
+    // Audit — нууц үгийн УТГЫГ хадгалахгүй, зөвхөн үйлдлийн баримт
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "user.password_reset",
+      targetType: "user",
+      targetId: id,
+      targetLabel: `${current.lastName} ${current.firstName}`,
+      summary: `"${current.lastName} ${current.firstName}"-н нууц үгийг шинэчлэв`,
+      metadata: { generated: !custom },
+    });
+
+    revalidatePath(`/users/${id}/edit`);
+    return { ok: true, data: { tempPassword } };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
   }

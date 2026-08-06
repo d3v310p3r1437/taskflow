@@ -12,6 +12,7 @@ import type { LeaveType } from "@/db/schema/employee-employment";
 import { MyPhotoUploadButton } from "./_components/MyPhotoUploadButton";
 import { BirthdayPrivacyToggle } from "./_components/BirthdayPrivacyToggle";
 import { MyBadgesSection } from "./_components/MyBadgesSection";
+import { ChangePasswordSection } from "./_components/ChangePasswordSection";
 
 /** Аватар хүрээнд харуулах featured tier (opt-out/нуусныг хүндэтгэнэ). Нэмэлт query биш. */
 function resolveHeroTier(bd: MyBadgesData | null): { color: string; icon: string | null } | null {
@@ -81,6 +82,8 @@ export default async function MyProfilePage() {
           <p className="text-base font-medium text-foreground">Таны хувийн хэрэг бүртгэгдээгүй байна</p>
           <p className="mt-1 text-sm text-muted-foreground">HR ажилтантай холбогдож хувийн хэрэгээ бүрдүүлнэ үү.</p>
         </div>
+
+        <ChangePasswordSection />
       </div>
     );
   }
@@ -178,6 +181,9 @@ export default async function MyProfilePage() {
           <BirthdayPrivacyToggle initialHide={data.employee.hideBirthday ?? false} />
         </div>
       )}
+
+      {/* Нууц үг солих */}
+      <ChangePasswordSection />
 
       {/* Миний цол */}
       {myBadges && <MyBadgesSection initial={myBadges} />}

@@ -83,7 +83,8 @@
       "Bash(git --no-pager diff -- \"src/app/\\(app\\)/\\(guarded\\)/quiz/manage/new/_components/QuizForm.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/quiz/manage/live/new/_components/LiveSessionForm.tsx\")",
       "Bash(sed -i '401s/error: result\\\\.error/error: result.error as string/' src/server/actions/chat-group.ts)",
       "Bash(sed -i '570s/error: result\\\\.error/error: result.error as string/' src/server/actions/chat-group.ts)",
-      "Bash(echo \"EXIT:$?\")"
+      "Bash(echo \"EXIT:$?\")",
+      "Bash(grep -A6 \"verifyPassword\\\\$1: \\({\" node_modules/better-auth/dist/crypto/password.d.mts)"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

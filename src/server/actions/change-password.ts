@@ -1,11 +1,15 @@
 "use server";
 
-import { eq } from "drizzle-orm";
-import { hashPassword } from "better-auth/crypto";
+import { and, eq, ne } from "drizzle-orm";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { db } from "@/db";
-import { users, accounts } from "@/db/schema";
-import { requireSession } from "@/lib/rbac";
+import { users, accounts, sessions } from "@/db/schema";
+import { revalidatePath } from "next/cache";
+import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { writeAuditLog } from "@/lib/audit";
+import { m } from "@/lib/validators/messages";
 import { z } from "zod";
+import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
 const schema = z
@@ -50,6 +54,105 @@ export async function forceChangePassword(formData: FormData): Promise<ActionRes
       .set({ mustChangePassword: false, updatedAt: new Date() })
       .where(eq(users.id, session.user.id));
 
+    return { ok: true, data: undefined };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+  }
+}
+
+// ── Self-service: хэрэглэгч профайлаасаа нууц үгээ солих ──────────
+// forceChangePassword-оос ялгаатай нь ОДООГИЙН нууц үгийг заавал шалгана.
+const selfSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Одоогийн нууц үгээ оруулна уу."),
+    newPassword: z.string().min(8, m.min(8)),
+    confirmPassword: z.string().min(1, "Нууц үгийг давтан оруулна уу."),
+  })
+  .refine((d) => d.newPassword === d.confirmPassword, {
+    message: "Нууц үг таарахгүй байна.",
+    path: ["confirmPassword"],
+  })
+  .refine((d) => d.newPassword !== d.currentPassword, {
+    message: "Шинэ нууц үг хуучнаасаа өөр байх ёстой.",
+    path: ["newPassword"],
+  });
+
+export async function changeMyPassword(formData: FormData): Promise<ActionResult<void>> {
+  try {
+    const session = await requireSession();
+    const userId = session.user.id;
+
+    const parsed = selfSchema.safeParse({
+      currentPassword: formData.get("currentPassword"),
+      newPassword: formData.get("newPassword"),
+      confirmPassword: formData.get("confirmPassword"),
+    });
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.",
+        fieldErrors: zodFieldErrors(parsed.error.issues),
+      };
+    }
+
+    // Credential бүртгэл ба одоогийн хэшийг авах
+    const [credential] = await db
+      .select({ id: accounts.id, password: accounts.password })
+      .from(accounts)
+      .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")))
+      .limit(1);
+    if (!credential?.password) {
+      return { ok: false, error: "Нэвтрэх бүртгэл олдсонгүй." };
+    }
+
+    // Одоогийн нууц үг зөв эсэхийг шалгах
+    const valid = await verifyPassword({
+      hash: credential.password,
+      password: parsed.data.currentPassword,
+    });
+    if (!valid) {
+      return {
+        ok: false,
+        error: "Одоогийн нууц үг буруу байна.",
+        fieldErrors: { currentPassword: "Одоогийн нууц үг буруу байна." },
+      };
+    }
+
+    const passwordHash = await hashPassword(parsed.data.newPassword);
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(accounts)
+        .set({ password: passwordHash, updatedAt: new Date() })
+        .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")));
+
+      await tx
+        .update(users)
+        .set({ mustChangePassword: false, updatedAt: new Date() })
+        .where(eq(users.id, userId));
+
+      // Аюулгүй байдал — энэ session-оос БУСАД идэвхтэй session-уудыг цуцлах
+      await tx
+        .delete(sessions)
+        .where(and(eq(sessions.userId, userId), ne(sessions.token, session.session.token)));
+    });
+
+    // Audit — нууц үгийн утга хадгалахгүй
+    const organizationId = await getSessionOrgId().catch(() => null);
+    if (organizationId) {
+      void writeAuditLog({
+        organizationId,
+        actorUserId: userId,
+        actorName: session.user.name ?? null,
+        action: "user.password_changed",
+        targetType: "user",
+        targetId: userId,
+        targetLabel: session.user.name ?? null,
+        summary: "Хэрэглэгч өөрийн нууц үгээ сольсон",
+      });
+    }
+
+    revalidatePath("/my-profile");
     return { ok: true, data: undefined };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
