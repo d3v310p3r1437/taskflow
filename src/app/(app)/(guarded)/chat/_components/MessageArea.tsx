@@ -16,7 +16,8 @@ import { uploadChatFile, deleteChatFile } from "@/server/actions/chat-upload";
 import type { MessageItem, ConversationListItem, OrgUserForChat, ReplyPreview } from "@/server/actions/chat";
 import type { MessageMention } from "@/db/schema/chat";
 import {
-  type MentionCandidate, getMentionToken, renderMentionContent, formatFileSize,
+  type MentionCandidate, type PendingChatFile, getMentionToken, renderMentionContent,
+  formatFileSize, prepareChatFile, extractImageFromClipboard,
 } from "./message-utils";
 import { toast } from "sonner";
 import { ReactionBar } from "./ReactionBar";
@@ -24,11 +25,6 @@ import { GroupInfoModal } from "./GroupInfoModal";
 import type { TypingUser } from "./ChatClient";
 import { EMOJI_CATEGORIES } from "./emoji-categories";
 import { useChatContext } from "@/components/chat/ChatProvider";
-
-interface PendingFile {
-  file: File;
-  previewUrl: string | null;
-}
 
 interface Props {
   conversationId: string | null;
@@ -177,7 +173,7 @@ export function MessageArea({
   onConversationDeleted, onGroupNameUpdated,
 }: Props) {
   const [content,           setContent]         = useState("");
-  const [pendingFile,       setPendingFile]      = useState<PendingFile | null>(null);
+  const [pendingFile,       setPendingFile]      = useState<PendingChatFile | null>(null);
   const [uploading,         setUploading]        = useState(false);
   const [groupInfoOpen,     setGroupInfoOpen]    = useState(false);
   const [localMsgs,         setLocalMsgs]        = useState<MessageItem[]>(messages);
@@ -305,10 +301,22 @@ export function MessageArea({
     if (!fileInputRef.current) return;
     fileInputRef.current.value = "";
     if (!file) return;
-    const MAX = 10 * 1024 * 1024;
-    if (file.size > MAX) { toast.error("Файлын хэмжээ 10MB-аас хэтрэхгүй байх ёстой."); return; }
-    const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
-    setPendingFile({ file, previewUrl });
+    const prepared = prepareChatFile(file);
+    if (!prepared.ok) { toast.error(prepared.error); return; }
+    setPendingFile(prepared.pendingFile);
+  }
+
+  // Paste an image from the clipboard (Ctrl+V) → attach as a pending file.
+  function handlePasteImage(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const image = extractImageFromClipboard(e);
+    if (!image) return;
+    e.preventDefault();
+    const prepared = prepareChatFile(image);
+    if (!prepared.ok) { toast.error(prepared.error); return; }
+    setPendingFile((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return prepared.pendingFile;
+    });
   }
 
   function removePendingFile() {
@@ -886,7 +894,7 @@ export function MessageArea({
                           </div>
                         )}
 
-                        {msg.content && <p>{renderMentionContent(msg.content, msg.mentions)}</p>}
+                        {msg.content && <p>{renderMentionContent(msg.content, msg.mentions, isMine)}</p>}
 
                         {/* Attachments */}
                         {msg.attachments.map((a) => (
@@ -1090,6 +1098,7 @@ export function MessageArea({
             value={content}
             onChange={handleContentChange}
             onKeyDown={handleKeyDown}
+            onPaste={handlePasteImage}
             placeholder={uploading ? "Файл хуулж байна..." : "Мессеж бичих... (Enter илгээх, Shift+Enter шинэ мөр)"}
             rows={1}
             disabled={uploading}

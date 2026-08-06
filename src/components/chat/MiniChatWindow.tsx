@@ -26,7 +26,8 @@ import { toast } from "sonner";
 import { ReactionBar } from "@/app/(app)/(guarded)/chat/_components/ReactionBar";
 import { EMOJI_CATEGORIES } from "@/app/(app)/(guarded)/chat/_components/emoji-categories";
 import {
-  type MentionCandidate, getMentionToken, renderMentionContent, formatFileSize, filterMentions,
+  type MentionCandidate, type PendingChatFile, getMentionToken, renderMentionContent,
+  formatFileSize, filterMentions, prepareChatFile, extractImageFromClipboard,
 } from "@/app/(app)/(guarded)/chat/_components/message-utils";
 
 const WINDOW_WIDTH = 316;
@@ -87,7 +88,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
   const [otherMemberReads,   setOtherMemberReads]   = useState<Record<string, string | null>>({});
 
   // File attach
-  const [pendingFile,        setPendingFile]        = useState<{ file: File; previewUrl: string | null } | null>(null);
+  const [pendingFile,        setPendingFile]        = useState<PendingChatFile | null>(null);
   const [uploading,          setUploading]          = useState(false);
   const [lightboxUrl,        setLightboxUrl]        = useState<string | null>(null);
 
@@ -382,9 +383,24 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
     const file = e.target.files?.[0];
     if (fileInputRef.current) fileInputRef.current.value = "";
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) { toast.error("Файлын хэмжээ 10MB-аас хэтрэхгүй байх ёстой."); return; }
-    const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
-    setPendingFile({ file, previewUrl });
+    const prepared = prepareChatFile(file);
+    if (!prepared.ok) { toast.error(prepared.error); return; }
+    setPendingFile(prepared.pendingFile);
+  }
+
+  // Paste an image from the clipboard (Ctrl+V) → attach as a pending file.
+  // Only in compose mode — editing an existing message can't add attachments.
+  function handlePasteImage(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    if (editingId) return;
+    const image = extractImageFromClipboard(e);
+    if (!image) return;
+    e.preventDefault();
+    const prepared = prepareChatFile(image);
+    if (!prepared.ok) { toast.error(prepared.error); return; }
+    setPendingFile((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return prepared.pendingFile;
+    });
   }
 
   function removePendingFile() {
@@ -761,7 +777,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
                           "🗑 Устгагдсан мессеж"
                         ) : (
                           <>
-                            {msg.content && <span>{renderMentionContent(msg.content, msg.mentions)}</span>}
+                            {msg.content && <span>{renderMentionContent(msg.content, msg.mentions, isMine)}</span>}
                             {msg.attachments.map((a) => (
                               <div key={a.id} className={msg.content ? "mt-1" : ""}>
                                 {a.fileType.startsWith("image/") ? (
@@ -995,6 +1011,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
             else setMentionQuery(null);
           }}
           onKeyDown={handleKeyDown}
+          onPaste={handlePasteImage}
           placeholder={uploading ? "Файл хуулж байна..." : editingId ? "Засах..." : "Мессеж бичих..."}
           rows={1}
           disabled={uploading}

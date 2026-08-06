@@ -29,8 +29,14 @@ function lastMsgPreview(c: ConversationListItem, currentUserId: string): string 
   if (!c.lastMessage) return "";
   const prefix = c.lastMessage.senderId === currentUserId ? "Та: " : "";
   if (c.lastMessage.type === "system") return c.lastMessage.content;
-  if (c.lastMessage.type === "image") return `${prefix}🖼️ Зураг`;
-  if (c.lastMessage.type === "file")  return `${prefix}📎 Файл`;
+  // Attachment messages may carry a caption — show it after the icon; the row
+  // <p> is `truncate`, so long captions get an ellipsis automatically.
+  if (c.lastMessage.type === "image") {
+    return c.lastMessage.content ? `${prefix}🖼️ ${c.lastMessage.content}` : `${prefix}🖼️ Зураг`;
+  }
+  if (c.lastMessage.type === "file") {
+    return c.lastMessage.content ? `${prefix}📎 ${c.lastMessage.content}` : `${prefix}📎 Файл`;
+  }
   return `${prefix}${c.lastMessage.content}`;
 }
 

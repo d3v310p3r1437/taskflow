@@ -233,6 +233,51 @@ export function GroupInfoModal({
             </div>
           ) : (
             <>
+              {/* Add member section (admin only) — top of the list */}
+              {isAdmin && (
+                <div className="px-4 py-2 border-b border-border">
+                  {addingMember ? (
+                    <>
+                      <input
+                        autoFocus
+                        value={memberSearch}
+                        onChange={(e) => setMemberSearch(e.target.value)}
+                        placeholder="Хэрэглэгч хайх..."
+                        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary/30 mb-1"
+                      />
+                      <div className="max-h-32 overflow-y-auto">
+                        {nonMembers.length === 0 ? (
+                          <p className="text-xs text-muted-foreground py-1">Нэмэх хэрэглэгч байхгүй.</p>
+                        ) : (
+                          nonMembers.map((u) => (
+                            <button
+                              key={u.id}
+                              onClick={() => handleAddMember(u.id)}
+                              disabled={isPending}
+                              className="w-full flex items-center gap-2 py-1.5 text-left hover:bg-muted rounded-md px-1 transition-colors"
+                            >
+                              <div className="h-6 w-6 shrink-0 rounded-full bg-primary/15 flex items-center justify-center text-xs font-semibold text-primary">
+                                {u.lastName.charAt(0)}
+                              </div>
+                              <span className="text-xs text-foreground">{u.lastName} {u.firstName}</span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                      <button onClick={() => { setAddingMember(false); setMemberSearch(""); }} className="mt-1 text-xs text-muted-foreground hover:text-foreground">Болих</button>
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => setAddingMember(true)}
+                      className="flex items-center gap-2 text-xs text-primary hover:underline py-1"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      Гишүүн нэмэх
+                    </button>
+                  )}
+                </div>
+              )}
+
               {members.map((m) => {
                 const name    = `${m.lastName} ${m.firstName}`;
                 const isSelf  = m.userId === currentUserId;
@@ -290,51 +335,6 @@ export function GroupInfoModal({
                   </div>
                 );
               })}
-
-              {/* Add member section (admin only) */}
-              {isAdmin && (
-                <div className="px-4 py-2 border-t border-border">
-                  {addingMember ? (
-                    <>
-                      <input
-                        autoFocus
-                        value={memberSearch}
-                        onChange={(e) => setMemberSearch(e.target.value)}
-                        placeholder="Хэрэглэгч хайх..."
-                        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary/30 mb-1"
-                      />
-                      <div className="max-h-32 overflow-y-auto">
-                        {nonMembers.length === 0 ? (
-                          <p className="text-xs text-muted-foreground py-1">Нэмэх хэрэглэгч байхгүй.</p>
-                        ) : (
-                          nonMembers.map((u) => (
-                            <button
-                              key={u.id}
-                              onClick={() => handleAddMember(u.id)}
-                              disabled={isPending}
-                              className="w-full flex items-center gap-2 py-1.5 text-left hover:bg-muted rounded-md px-1 transition-colors"
-                            >
-                              <div className="h-6 w-6 shrink-0 rounded-full bg-primary/15 flex items-center justify-center text-xs font-semibold text-primary">
-                                {u.lastName.charAt(0)}
-                              </div>
-                              <span className="text-xs text-foreground">{u.lastName} {u.firstName}</span>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                      <button onClick={() => { setAddingMember(false); setMemberSearch(""); }} className="mt-1 text-xs text-muted-foreground hover:text-foreground">Болих</button>
-                    </>
-                  ) : (
-                    <button
-                      onClick={() => setAddingMember(true)}
-                      className="flex items-center gap-2 text-xs text-primary hover:underline py-1"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                      Гишүүн нэмэх
-                    </button>
-                  )}
-                </div>
-              )}
             </>
           )}
         </div>
