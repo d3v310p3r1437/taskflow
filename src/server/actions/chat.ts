@@ -8,7 +8,6 @@ import {
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { chatEmitter } from "@/lib/chat-emitter";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
-import { notify } from "@/lib/notify";
 import { and, desc, eq, inArray, isNull, ne, count, sql, lt, ilike } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ActionResult } from "./types";
@@ -704,25 +703,8 @@ export async function sendMessage(
       chatEmitter.emit(memberId, payload);
     }
 
-    // Mention notifications — persistent (хонх) only, no extra toast (per product decision)
-    if (validMentions.length > 0) {
-      const everyone = validMentions.some((m) => m.id === "everyone");
-      const recipientIds = everyone
-        ? members.map((m) => m.userId).filter((id) => id !== userId)
-        : validMentions.filter((m) => m.id !== "everyone" && m.id !== userId).map((m) => m.id);
-      const preview = trimmed.slice(0, 80) || "(зураг/файл)";
-      for (const rid of new Set(recipientIds)) {
-        void notify({
-          organizationId: orgId,
-          userId:         rid,
-          actorId:        userId,
-          type:           "chat_mention",
-          title:          "Таныг дурдлаа",
-          body:           (actor) => `${actor} таныг чатад дурдлаа: "${preview}"`,
-          link:           "/chat",
-        });
-      }
-    }
+    // @mention нь зөвхөн highlight + autocomplete + jsonb хадгалалт үлдэнэ.
+    // Мэдэгдэл (хонх/toast) явуулахгүй (бүтээгдэхүүний шийдвэр).
 
     return { ok: true, data: messageItem };
   } catch {
@@ -1008,6 +990,13 @@ export async function markAsRead(conversationId: string): Promise<void> {
         lastReadAt:     now.toISOString(),
       });
     }
+
+    // Self-directed: sync unread badge across the reader's own tabs/sessions
+    // (mini window ↔ full chat page on other tabs). Idempotent for the acting tab.
+    chatEmitter.emit(userId, {
+      type:           "conversation_read",
+      conversationId,
+    });
   } catch {
     // best-effort
   }

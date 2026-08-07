@@ -29,7 +29,7 @@ interface BreakdownItem {
 
 export interface MetricCardProps {
   label: string;
-  value: number;
+  value: number | string;
   icon: React.ElementType;
   colorClass: string;
   bgClass: string;

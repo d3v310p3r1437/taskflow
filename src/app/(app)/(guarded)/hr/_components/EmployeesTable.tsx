@@ -228,8 +228,8 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
       <DataTable
         columns={columns}
         data={filtered}
-        searchKey="lastName"
-        searchPlaceholder="Овог нэрээр хайх..."
+        searchKeys={["lastName", "firstName"]}
+        searchPlaceholder="Овог, нэрээр хайх..."
         rowKey="id"
         emptyTitle="Ажилтан олдсонгүй"
         emptyDescription="Шинэ ажилтан бүртгэнэ үү."

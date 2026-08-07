@@ -11,7 +11,7 @@ import {
   employeeWorks,
   employeeChildren,
   employeeProfiles,
-  employeeAppointments,
+  userOrgUnits,
   orgUnits,
   users,
 } from "@/db/schema";
@@ -559,33 +559,25 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
     effectiveUnitIds = scopeUnitIds;
   }
 
-  // When filtering by unit: use subquery so employees without an active appointment
-  // are NOT silently excluded (LEFT JOIN + WHERE would exclude them).
+  // Unit is resolved via the employee's PRIMARY assignment (user_org_units.is_primary),
+  // the same canonical source used across the system (getUsers, getEmployees, HR dashboard).
+  // This is deterministic and reflects the current/primary post — NOT a nondeterministic
+  // secondary (хавсран/түр орлон) appointment.
   const whereConditions = [eq(employeeChildren.organizationId, orgId)];
   if (effectiveUnitIds) {
     if (effectiveUnitIds.length === 0) return [];
     whereConditions.push(
       inArray(
-        employeeProfiles.id,
-        db.select({ id: employeeAppointments.employeeId })
-          .from(employeeAppointments)
+        employeeProfiles.userId,
+        db.select({ id: userOrgUnits.userId })
+          .from(userOrgUnits)
           .where(and(
-            inArray(employeeAppointments.orgUnitId, effectiveUnitIds),
-            eq(employeeAppointments.isCurrent, true),
+            inArray(userOrgUnits.orgUnitId, effectiveUnitIds),
+            eq(userOrgUnits.isPrimary, true),
           ))
       )
     );
   }
-
-  // For unit name display: pick one appointment per employee via DISTINCT ON
-  const unitSub = db
-    .selectDistinctOn([employeeAppointments.employeeId], {
-      employeeId: employeeAppointments.employeeId,
-      unitId:     employeeAppointments.orgUnitId,
-    })
-    .from(employeeAppointments)
-    .where(eq(employeeAppointments.isCurrent, true))
-    .as("unit_sub");
 
   const rows = await db
     .select({
@@ -599,7 +591,7 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
       employeeUserId: employeeProfiles.userId,
       empLastName:    users.lastName,
       empFirstName:   users.firstName,
-      unitId:         unitSub.unitId,
+      unitId:         userOrgUnits.orgUnitId,
       unitName:       orgUnits.name,
       ageYears: sql<number | null>`
         CASE WHEN ${employeeChildren.birthDate} IS NOT NULL
@@ -611,8 +603,8 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
     .from(employeeChildren)
     .innerJoin(employeeProfiles, eq(employeeChildren.employeeId, employeeProfiles.id))
     .innerJoin(users,            eq(employeeProfiles.userId, users.id))
-    .leftJoin(unitSub, eq(unitSub.employeeId, employeeProfiles.id))
-    .leftJoin(orgUnits, eq(unitSub.unitId, orgUnits.id))
+    .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, employeeProfiles.userId), eq(userOrgUnits.isPrimary, true)))
+    .leftJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
     .where(and(...whereConditions))
     .orderBy(employeeChildren.birthDate, employeeChildren.lastName);
 

@@ -54,10 +54,17 @@ export function DataTable<T extends Record<string, unknown>>({
 
   const filtered = useMemo(() => {
     if (activeKeys.length === 0 || !search.trim()) return data;
-    const q = search.toLowerCase();
-    return data.filter((row) =>
-      activeKeys.some((k) => String(row[k] ?? "").toLowerCase().includes(q))
-    );
+    // Tokenise the query so a whole-name search ("Овог Нэр") matches across
+    // multiple columns: every token must appear somewhere in the row's
+    // concatenated searchable fields (word order independent).
+    const tokens = search.toLowerCase().split(/\s+/).filter(Boolean);
+    return data.filter((row) => {
+      const haystack = activeKeys
+        .map((k) => String(row[k] ?? ""))
+        .join(" ")
+        .toLowerCase();
+      return tokens.every((t) => haystack.includes(t));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, search, searchKeys, searchKey]);
 

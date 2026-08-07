@@ -228,6 +228,14 @@ export function ChatProvider({
             )
           );
           break;
+        case "conversation_read":
+          // Self-directed read sync — another tab/surface marked this read.
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === payload.conversationId ? { ...c, unreadCount: 0 } : c
+            )
+          );
+          break;
         case "presence_update":
           setOnlineUsers(new Set(payload.onlineUserIds));
           break;

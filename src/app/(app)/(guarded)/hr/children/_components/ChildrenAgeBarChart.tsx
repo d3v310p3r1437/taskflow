@@ -20,8 +20,9 @@ export type ChildAgeGroupData = {
   female: number;
 };
 
-const MALE_COLOR   = "#3b82f6"; // blue-500
-const FEMALE_COLOR = "#f43f5e"; // rose-500
+// Дизайн токен (Tailwind v4 палитрын CSS хувьсагч) — inline hex ашиглахгүй.
+const MALE_COLOR   = "var(--color-blue-500)";
+const FEMALE_COLOR = "var(--color-rose-500)";
 
 export function ChildrenAgeBarChart({ data }: { data: ChildAgeGroupData[] }) {
   const { resolvedTheme } = useTheme();
@@ -66,8 +67,9 @@ export function ChildrenAgeBarChart({ data }: { data: ChildAgeGroupData[] }) {
           formatter={(value: string) => value === "male" ? "Эрэгтэй" : "Эмэгтэй"}
           wrapperStyle={{ fontSize: 12, color: textColor, paddingTop: 8 }}
         />
-        <Bar dataKey="male"   name="male"   fill={MALE_COLOR}   radius={[3, 3, 0, 0]} maxBarSize={36} />
-        <Bar dataKey="female" name="female" fill={FEMALE_COLOR} radius={[3, 3, 0, 0]} maxBarSize={36} />
+        {/* Хүйсээр стек: нэг баганад эрэгтэй/эмэгтэй давхарлагдана. Дээд сегментэд л дугуй өнцөг. */}
+        <Bar dataKey="male"   name="male"   stackId="gender" fill={MALE_COLOR}   maxBarSize={44} />
+        <Bar dataKey="female" name="female" stackId="gender" fill={FEMALE_COLOR} radius={[3, 3, 0, 0]} maxBarSize={44} />
       </BarChart>
     </ResponsiveContainer>
   );

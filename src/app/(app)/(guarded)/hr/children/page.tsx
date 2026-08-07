@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Baby, Users, ArrowLeft, User, UserRound } from "lucide-react";
+import { Baby, Users, ArrowLeft, User, UserRound, UsersRound, Cake, CalendarHeart } from "lucide-react";
 import { guard } from "@/lib/rbac";
 import { PageHeader } from "@/components/shared";
 import { getOrgChildrenData, type OrgChildRow } from "@/server/actions/employee-extra";
@@ -150,30 +150,39 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
         {/* Хурдан тоо + Топ ажилтнууд */}
         <div className="space-y-4">
 
-          {/* Mini stats */}
-          <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+          {/* Mini stats — StatCard хэлбэрийн (MetricCard дахин ашиглав) */}
+          <div>
             <h3 className="mb-4 text-sm font-semibold text-foreground">Хурдан тоо</h3>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg bg-muted/40 px-4 py-3">
-                <p className="text-[11px] text-muted-foreground leading-none">Дундаж хүүхэд/ажилтан</p>
-                <p className="mt-2 text-xl font-bold text-foreground">{avgPerEmployee.toFixed(1)}</p>
-              </div>
-              <div className="rounded-lg bg-muted/40 px-4 py-3">
-                <p className="text-[11px] text-muted-foreground leading-none">Хүүхдийн дундаж нас</p>
-                <p className="mt-2 text-xl font-bold text-foreground">
-                  {rowsWithAge.length > 0 ? avgAge.toFixed(1) : "—"}
-                </p>
-              </div>
-              <div className="rounded-lg bg-muted/40 px-4 py-3">
-                <p className="text-[11px] text-muted-foreground leading-none">16- хүүхдийн дундаж нас</p>
-                <p className="mt-2 text-xl font-bold text-foreground">
-                  {under16WithAge.length > 0 ? avgAgeUnder16.toFixed(1) : "—"}
-                </p>
-              </div>
-              <div className="rounded-lg bg-muted/40 px-4 py-3">
-                <p className="text-[11px] text-muted-foreground leading-none">Хүүхэдтэй ажилтан</p>
-                <p className="mt-2 text-xl font-bold text-foreground">{uniqueEmployees}</p>
-              </div>
+            <div className="grid grid-cols-2 gap-4">
+              <MetricCard
+                label="Дундаж хүүхэд/ажилтан"
+                value={avgPerEmployee.toFixed(1)}
+                icon={Baby}
+                colorClass="text-blue-500"
+                bgClass="bg-blue-500/10"
+              />
+              <MetricCard
+                label="Хүүхдийн дундаж нас"
+                value={rowsWithAge.length > 0 ? avgAge.toFixed(1) : "—"}
+                icon={Cake}
+                colorClass="text-violet-500"
+                bgClass="bg-violet-500/10"
+              />
+              <MetricCard
+                label="16- дундаж нас"
+                sublabel="Насанд хүрээгүй"
+                value={under16WithAge.length > 0 ? avgAgeUnder16.toFixed(1) : "—"}
+                icon={CalendarHeart}
+                colorClass="text-amber-500"
+                bgClass="bg-amber-500/10"
+              />
+              <MetricCard
+                label="Хүүхэдтэй ажилтан"
+                value={uniqueEmployees}
+                icon={UsersRound}
+                colorClass="text-emerald-500"
+                bgClass="bg-emerald-500/10"
+              />
             </div>
           </div>
         </div>

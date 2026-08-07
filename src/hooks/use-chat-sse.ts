@@ -83,6 +83,12 @@ export type ChatSSEPayload =
       conversationId: string;
       userId: string;
       lastReadAt: string;
+    }
+  | {
+      // Self-directed: sent to the reader's OWN connections so every tab/surface
+      // (mini window, full chat page) converges its unread badge to 0.
+      type: "conversation_read";
+      conversationId: string;
     };
 
 export function useChatSSE(onEvent: (payload: ChatSSEPayload) => void) {
