@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Baby, Users, ArrowLeft, User, UserRound, UsersRound, Cake, CalendarHeart } from "lucide-react";
+import { Baby, Users, ArrowLeft, User, UserRound, UsersRound, Cake, CalendarHeart, FileDown } from "lucide-react";
 import { guard } from "@/lib/rbac";
 import { PageHeader } from "@/components/shared";
 import { getOrgChildrenData, type OrgChildRow } from "@/server/actions/employee-extra";
@@ -25,11 +25,20 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
   const total   = rows.length;
   const under16 = rows.filter(r => r.isUnder16).length;
   const adult   = total - under16;
-  const male    = rows.filter(r => r.gender === "male").length;
-  const female  = rows.filter(r => r.gender === "female").length;
 
   const under16Rows: OrgChildRow[] = rows.filter(r => r.isUnder16);
   const adultRows:   OrgChildRow[] = rows.filter(r => !r.isUnder16);
+
+  // Хүйсийн задаргаа — насанд хүрээгүй / хүрсэн тус бүрээр
+  const maleUnder16   = under16Rows.filter(r => r.gender === "male").length;
+  const femaleUnder16 = under16Rows.filter(r => r.gender === "female").length;
+  const maleAdult     = adultRows.filter(r => r.gender === "male").length;
+  const femaleAdult   = adultRows.filter(r => r.gender === "female").length;
+
+  // Excel татах холбоос — одоогийн нэгжийн шүүлтийг дамжуулна.
+  const unitQs      = orgUnitId ? `&orgUnitId=${encodeURIComponent(orgUnitId)}` : "";
+  const exportMinor = `/api/hr/children/export?type=minor${unitQs}`;
+  const exportAdult = `/api/hr/children/export?type=adult${unitQs}`;
 
   // ── Age groups for under-16 chart (by gender) ────────────────
   const childAgeGroups: ChildAgeGroupData[] = [
@@ -94,7 +103,7 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
       />
 
       {/* Main stat cards — MetricCard загвартай ижил */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <MetricCard
           label="Нийт хүүхэд"
           value={total}
@@ -118,19 +127,41 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
           colorClass="text-slate-500"
           bgClass="bg-slate-500/10"
         />
+      </div>
+
+      {/* Хүйсийн задаргаа — насанд хүрээгүй / хүрсэн тус бүрээр */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <MetricCard
-          label="Эрэгтэй хүүхэд"
-          value={male}
+          label="Эрэгтэй"
+          sublabel="Насанд хүрээгүй"
+          value={maleUnder16}
           icon={User}
           colorClass="text-sky-500"
           bgClass="bg-sky-500/10"
         />
         <MetricCard
-          label="Эмэгтэй хүүхэд"
-          value={female}
+          label="Эмэгтэй"
+          sublabel="Насанд хүрээгүй"
+          value={femaleUnder16}
           icon={UserRound}
           colorClass="text-rose-500"
           bgClass="bg-rose-500/10"
+        />
+        <MetricCard
+          label="Эрэгтэй"
+          sublabel="Насанд хүрсэн"
+          value={maleAdult}
+          icon={User}
+          colorClass="text-blue-500"
+          bgClass="bg-blue-500/10"
+        />
+        <MetricCard
+          label="Эмэгтэй"
+          sublabel="Насанд хүрсэн"
+          value={femaleAdult}
+          icon={UserRound}
+          colorClass="text-pink-500"
+          bgClass="bg-pink-500/10"
         />
       </div>
 
@@ -238,10 +269,21 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
 
       {/* Under 16 table */}
       <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Baby className="h-4 w-4 text-primary" />
-          <h2 className="font-semibold text-foreground">Насанд хүрээгүй хүүхэд</h2>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{under16}</span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Baby className="h-4 w-4 text-primary" />
+            <h2 className="font-semibold text-foreground">Насанд хүрээгүй хүүхэд</h2>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{under16}</span>
+          </div>
+          {under16Rows.length > 0 && (
+            <a
+              href={exportMinor}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              <FileDown className="h-4 w-4" />
+              Excel татах
+            </a>
+          )}
         </div>
         {under16Rows.length === 0 ? (
           <div className="rounded-xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">
@@ -254,10 +296,21 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
 
       {/* 16+ table */}
       <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Users className="h-4 w-4 text-muted-foreground" />
-          <h2 className="font-semibold text-foreground">Насанд хүрсэн хүүхэд (16+)</h2>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{adult}</span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-muted-foreground" />
+            <h2 className="font-semibold text-foreground">Насанд хүрсэн хүүхэд (16+)</h2>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{adult}</span>
+          </div>
+          {adultRows.length > 0 && (
+            <a
+              href={exportAdult}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              <FileDown className="h-4 w-4" />
+              Excel татах
+            </a>
+          )}
         </div>
         {adultRows.length === 0 ? (
           <div className="rounded-xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">

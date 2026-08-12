@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Pencil, Power } from "lucide-react";
-import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { DataTable, ConfirmDialog, StatusBadge, UnitCombobox, type ColumnDef, type UnitOption } from "@/components/shared";
 import { getUnitColor, getUserColor } from "@/lib/utils/unit-colors";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleEmployeeActive } from "@/server/actions/employees";
@@ -22,6 +22,7 @@ type EmployeeRow = Record<string, unknown> & {
   isActive: boolean;
   profileStatus: string | null;
   gender: string | null;
+  orgUnitId: string | null;
   primaryUnitName: string | null;
   positionName: string | null;
   coversFirstName: string | null;
@@ -47,14 +48,32 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
   const [isPending, startTransition] = useTransition();
   const [toggleTarget, setToggleTarget] = useState<EmployeeRow | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [unitFilter, setUnitFilter] = useState<string | undefined>(undefined);
 
   const perms = usePermissions();
   const canWrite = perms.includes("*") || perms.includes("hr:write");
 
+  // Нэгжүүдийг ачаалагдсан өгөгдлөөс гарган авна (ажилтантай нэгжүүд л, тоотой).
+  const unitOptions = useMemo<UnitOption[]>(() => {
+    const map = new Map<string, { name: string; count: number }>();
+    for (const r of data) {
+      if (!r.orgUnitId || !r.primaryUnitName) continue;
+      const cur = map.get(r.orgUnitId) ?? { name: r.primaryUnitName, count: 0 };
+      cur.count++;
+      map.set(r.orgUnitId, cur);
+    }
+    return [...map.entries()]
+      .map(([id, v]) => ({ id, name: v.name, count: v.count }))
+      .sort((a, b) => a.name.localeCompare(b.name, "mn"));
+  }, [data]);
+
   const filtered = useMemo(() => {
-    if (statusFilter === "all") return data;
-    return data.filter((r) => r.profileStatus === statusFilter);
-  }, [data, statusFilter]);
+    return data.filter(
+      (r) =>
+        (statusFilter === "all" || r.profileStatus === statusFilter) &&
+        (!unitFilter || r.orgUnitId === unitFilter)
+    );
+  }, [data, statusFilter, unitFilter]);
 
   function handleToggleConfirm() {
     if (!toggleTarget) return Promise.resolve();
@@ -241,6 +260,11 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
         rowKey="id"
         emptyTitle="Ажилтан олдсонгүй"
         emptyDescription="Шинэ ажилтан бүртгэнэ үү."
+        toolbar={
+          unitOptions.length > 0 ? (
+            <UnitCombobox units={unitOptions} value={unitFilter} onChange={setUnitFilter} />
+          ) : undefined
+        }
       />
 
       <ConfirmDialog

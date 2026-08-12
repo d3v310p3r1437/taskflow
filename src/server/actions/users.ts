@@ -6,8 +6,9 @@ import { eq, and, inArray, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 import { db } from "@/db";
-import { users, accounts, sessions, userOrgUnits, userRoles, orgUnits, organizations } from "@/db/schema";
+import { users, accounts, sessions, userOrgUnits, userRoles, orgUnits, positions, organizations } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { storage } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
 import { userCreateSchema, userUpdateSchema } from "@/lib/validators/users";
@@ -66,6 +67,7 @@ export async function getUsers() {
       isActive:       users.isActive,
       lastLoginAt:    users.lastLoginAt,
       createdAt:      users.createdAt,
+      orgUnitId:       userOrgUnits.orgUnitId,
       primaryUnitName: orgUnits.name,
     })
     .from(users)
@@ -74,8 +76,9 @@ export async function getUsers() {
       and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true))
     )
     .leftJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
+    .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
     .where(orgId ? eq(users.organizationId, orgId) : undefined)
-    .orderBy(users.lastName, users.firstName);
+    .orderBy(...orgPeopleOrderBy());
 
   if (userList.length === 0) return [];
 

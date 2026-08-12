@@ -13,6 +13,7 @@ import {
   employeeProfiles,
   userOrgUnits,
   orgUnits,
+  positions,
   users,
 } from "@/db/schema";
 import { requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
@@ -27,6 +28,7 @@ import {
   childrenSchema,
 } from "@/lib/validators/employee-extra";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
+import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { collectDescendantUnitIds } from "./tasks";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -540,6 +542,7 @@ export type OrgChildRow = {
   employeeName:   string;
   unitId:         string | null;
   unitName:       string | null;
+  positionName:   string | null;
   ageYears:       number | null;
   isUnder16:      boolean;
 };
@@ -600,6 +603,19 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
       empFirstName:   users.firstName,
       unitId:         userOrgUnits.orgUnitId,
       unitName:       orgUnits.name,
+      // Canonical current-position resolution (employees.ts-тэй ижил):
+      // үндсэн эх сурвалж user_org_units.position_id, дутвал is_current томилгоо.
+      positionName: sql<string | null>`COALESCE(${positions.name}, (
+        SELECT p.name FROM employee_appointments ea
+        JOIN positions p ON p.id = ea.position_id
+        WHERE ea.employee_id = ${employeeProfiles.id}
+          AND ea.is_current = true
+          AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN ('undsen','geree','turshilt'))
+        LIMIT 1
+      ))`,
+      // Эрэмбэлэх түлхүүрүүд: нэгжийн order_index → албан тушаалын sort_order.
+      unitOrder:     orgUnits.orderIndex,
+      positionSort:  positions.sortOrder,
       ageYears: sql<number | null>`
         CASE WHEN ${employeeChildren.birthDate} IS NOT NULL
           THEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, ${employeeChildren.birthDate}::date))::int
@@ -612,8 +628,9 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
     .innerJoin(users,            eq(employeeProfiles.userId, users.id))
     .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, employeeProfiles.userId), eq(userOrgUnits.isPrimary, true)))
     .leftJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
+    .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
     .where(and(...whereConditions))
-    .orderBy(employeeChildren.birthDate, employeeChildren.lastName);
+    .orderBy(...orgPeopleOrderBy(), employeeChildren.birthDate);
 
   return rows.map(r => ({
     childId:        r.childId,
@@ -627,6 +644,7 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
     employeeName:   `${r.empLastName ?? ""} ${r.empFirstName ?? ""}`.trim(),
     unitId:         r.unitId,
     unitName:       r.unitName,
+    positionName:   r.positionName,
     ageYears:       r.ageYears,
     // Null birth_date → isUnder16=false (unknown age goes to 16+ group)
     isUnder16:      r.ageYears !== null && r.ageYears < 16,

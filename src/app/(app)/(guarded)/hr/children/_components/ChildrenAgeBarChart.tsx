@@ -10,6 +10,7 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
+  LabelList,
   ResponsiveContainer,
 } from "recharts";
 import { EmptyState } from "@/components/shared";
@@ -23,6 +24,29 @@ export type ChildAgeGroupData = {
 // Дизайн токен (Tailwind v4 палитрын CSS хувьсагч) — inline hex ашиглахгүй.
 const MALE_COLOR   = "var(--color-blue-500)";
 const FEMALE_COLOR = "var(--color-rose-500)";
+
+// LabelList content — сегментийн доторх тоо (0 бол нуух)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function segmentLabel(props: any) {
+  const { x, y, width, height, value } = props as {
+    x?: number; y?: number; width?: number; height?: number; value?: number;
+  };
+  const n = Number(value ?? 0);
+  if (n === 0) return null;
+  return (
+    <text
+      x={(x ?? 0) + (width ?? 0) / 2}
+      y={(y ?? 0) + (height ?? 0) / 2}
+      textAnchor="middle"
+      dominantBaseline="central"
+      fontSize={11}
+      fontWeight={600}
+      fill="#ffffff"
+    >
+      {n}
+    </text>
+  );
+}
 
 export function ChildrenAgeBarChart({ data }: { data: ChildAgeGroupData[] }) {
   const { resolvedTheme } = useTheme();
@@ -67,9 +91,14 @@ export function ChildrenAgeBarChart({ data }: { data: ChildAgeGroupData[] }) {
           formatter={(value: string) => value === "male" ? "Эрэгтэй" : "Эмэгтэй"}
           wrapperStyle={{ fontSize: 12, color: textColor, paddingTop: 8 }}
         />
-        {/* Хүйсээр стек: нэг баганад эрэгтэй/эмэгтэй давхарлагдана. Дээд сегментэд л дугуй өнцөг. */}
-        <Bar dataKey="male"   name="male"   stackId="gender" fill={MALE_COLOR}   maxBarSize={44} />
-        <Bar dataKey="female" name="female" stackId="gender" fill={FEMALE_COLOR} radius={[3, 3, 0, 0]} maxBarSize={44} />
+        {/* Хүйсээр стек: нэг баганад эрэгтэй/эмэгтэй давхарлагдана. Дээд сегментэд л дугуй өнцөг.
+            Тоон утга сегмент дотор ил харагдана (0-ыг нуух). */}
+        <Bar dataKey="male"   name="male"   stackId="gender" fill={MALE_COLOR}   maxBarSize={44}>
+          <LabelList dataKey="male" content={segmentLabel} />
+        </Bar>
+        <Bar dataKey="female" name="female" stackId="gender" fill={FEMALE_COLOR} radius={[3, 3, 0, 0]} maxBarSize={44}>
+          <LabelList dataKey="female" content={segmentLabel} />
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
   );

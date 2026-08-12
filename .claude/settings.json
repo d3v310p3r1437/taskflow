@@ -90,7 +90,9 @@
       "Bash(git --no-pager diff HEAD -- src/db/schema/employee-profiles.ts src/db/schema/employee-extra.ts src/lib/validators/employees.ts src/lib/validators/employee-extra.ts src/lib/validators/employee-change-requests.ts)",
       "Bash(git --no-pager diff HEAD -- src/server/actions/employees.ts src/server/actions/employee-extra.ts src/server/actions/employee-change-requests.ts src/server/actions/my-profile.ts)",
       "Bash(git --no-pager diff HEAD -- \"src/app/\\(app\\)/\\(guarded\\)/hr/_components/EmployeeForm.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/hr/[id]/_components/FamilyTab.tsx\")",
-      "Bash(git --no-pager diff HEAD -- \"src/app/\\(app\\)/\\(guarded\\)/hr/[id]/_components/BasicInfoTab.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/hr/[id]/page.tsx\" \"src/app/\\(app\\)/my-profile/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/hr/_components/EmployeesTable.tsx\")"
+      "Bash(git --no-pager diff HEAD -- \"src/app/\\(app\\)/\\(guarded\\)/hr/[id]/_components/BasicInfoTab.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/hr/[id]/page.tsx\" \"src/app/\\(app\\)/my-profile/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/hr/_components/EmployeesTable.tsx\")",
+      "Bash(cat /mnt/skills/public/xlsx/SKILL.md 2>/dev/null | head -60; echo \"---PKG---\"; grep -iE '\"\\(exceljs|xlsx|sheetjs\\)\"' d:/taskflow/package.json)",
+      "Read(//mnt/skills/public/xlsx/**)"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

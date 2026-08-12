@@ -16,6 +16,7 @@ import { requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin,
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
+import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { employeeCreateSchema, employeeUpdateSchema } from "@/lib/validators/employees";
 import { m } from "@/lib/validators/messages";
 import { zodFieldErrors } from "./types";
@@ -48,6 +49,7 @@ export async function getEmployees() {
       gender:          employeeProfiles.gender,
       isForeign:       users.isForeign,
       foreignDocumentNumber: users.foreignDocumentNumber,
+      orgUnitId:       userOrgUnits.orgUnitId,
       // Prefer user_org_units (primary); fall back to current primary appointment via
       // correlated subquery so multiple isCurrent rows never multiply output rows.
       primaryUnitName: sql<string | null>`COALESCE(${orgUnits.name}, (
@@ -101,12 +103,7 @@ export async function getEmployees() {
         ? inArray(userOrgUnits.orgUnitId, scopeUnitIds)
         : undefined,
     ))
-    .orderBy(
-      sql`${orgUnits.orderIndex} NULLS LAST`,
-      sql`${positions.sortOrder} NULLS LAST`,
-      users.lastName,
-      users.firstName,
-    );
+    .orderBy(...orgPeopleOrderBy());
 
   return rows;
 }

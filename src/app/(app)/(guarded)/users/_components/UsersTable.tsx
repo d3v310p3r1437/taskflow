@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil, Power } from "lucide-react";
-import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { DataTable, ConfirmDialog, StatusBadge, UnitCombobox, type ColumnDef, type UnitOption } from "@/components/shared";
 import { getUnitColor, getUserColor } from "@/lib/utils/unit-colors";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleUserActive } from "@/server/actions/users";
@@ -23,6 +23,7 @@ type UserRow = Record<string, unknown> & {
   avatarUrl: string | null;
   isActive: boolean;
   lastLoginAt: Date | string | null;
+  orgUnitId: string | null;
   primaryUnitName: string | null;
   assignmentCount: number;
 };
@@ -32,10 +33,30 @@ export function UsersTable({ data }: { data: UserRow[] }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [toggleTarget, setToggleTarget] = useState<UserRow | null>(null);
+  const [unitFilter, setUnitFilter] = useState<string | undefined>(undefined);
 
   const perms = usePermissions();
   const canUpdate = perms.includes("*") || perms.includes("users:update");
   const canToggle = perms.includes("*") || perms.includes("users:toggle");
+
+  // Нэгжүүдийг ачаалагдсан өгөгдлөөс гарган авна (томилгоотой нэгжүүд л, тоотой).
+  const unitOptions = useMemo<UnitOption[]>(() => {
+    const map = new Map<string, { name: string; count: number }>();
+    for (const r of data) {
+      if (!r.orgUnitId || !r.primaryUnitName) continue;
+      const cur = map.get(r.orgUnitId) ?? { name: r.primaryUnitName, count: 0 };
+      cur.count++;
+      map.set(r.orgUnitId, cur);
+    }
+    return [...map.entries()]
+      .map(([id, v]) => ({ id, name: v.name, count: v.count }))
+      .sort((a, b) => a.name.localeCompare(b.name, "mn"));
+  }, [data]);
+
+  const filtered = useMemo(
+    () => (unitFilter ? data.filter((r) => r.orgUnitId === unitFilter) : data),
+    [data, unitFilter]
+  );
 
   function handleToggleConfirm() {
     if (!toggleTarget) return Promise.resolve();
@@ -195,12 +216,17 @@ export function UsersTable({ data }: { data: UserRow[] }) {
     <>
       <DataTable
         columns={columns}
-        data={data}
+        data={filtered}
         searchKeys={["lastName", "firstName"]}
         searchPlaceholder="Овог, нэрээр хайх..."
         rowKey="id"
         emptyTitle="Хэрэглэгч олдсонгүй"
         emptyDescription="Шинэ хэрэглэгч нэмнэ үү."
+        toolbar={
+          unitOptions.length > 0 ? (
+            <UnitCombobox units={unitOptions} value={unitFilter} onChange={setUnitFilter} />
+          ) : undefined
+        }
       />
 
       <ConfirmDialog

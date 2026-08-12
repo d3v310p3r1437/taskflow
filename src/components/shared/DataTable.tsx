@@ -26,6 +26,8 @@ interface DataTableProps<T> {
   emptyDescription?: string;
   rowKey?: keyof T & string;
   renderChildRows?: (row: T) => React.ReactNode;
+  /** Хайлтын хажууд харагдах нэмэлт контрол (ж: нэгжээр шүүх combobox). */
+  toolbar?: React.ReactNode;
 }
 
 type SortDir = "asc" | "desc" | null;
@@ -44,6 +46,7 @@ export function DataTable<T extends Record<string, unknown>>({
   emptyDescription,
   rowKey,
   renderChildRows,
+  toolbar,
 }: DataTableProps<T>) {
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<string | null>(null);
@@ -97,17 +100,22 @@ export function DataTable<T extends Record<string, unknown>>({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Search */}
-      {activeKeys.length > 0 && (
-        <div className="relative w-full max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            placeholder={searchPlaceholder}
-            className="w-full rounded-lg border border-input bg-background py-2.5 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 transition-shadow"
-          />
+      {/* Search + toolbar */}
+      {(activeKeys.length > 0 || toolbar) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {activeKeys.length > 0 && (
+            <div className="relative w-full max-w-sm">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                placeholder={searchPlaceholder}
+                className="w-full rounded-lg border border-input bg-background py-2.5 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 transition-shadow"
+              />
+            </div>
+          )}
+          {toolbar}
         </div>
       )}
 

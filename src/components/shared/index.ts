@@ -13,6 +13,9 @@ export type { StatusVariant } from "./StatusBadge";
 export { UserAvatar } from "./UserAvatar";
 export type { UserAvatarSize } from "./UserAvatar";
 
+export { UnitCombobox } from "./UnitCombobox";
+export type { UnitOption } from "./UnitCombobox";
+
 // Form primitives (custom wrappers only — import react-hook-form directly in forms)
 export { FormField, FormError, FormLabel, inputClass } from "./form/FormField";
 export { FormActions } from "./form/FormActions";
