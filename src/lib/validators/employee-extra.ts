@@ -8,8 +8,16 @@ import {
   WORK_TYPES,
 } from "@/db/schema/employee-extra";
 
+const REGISTER_NO_REGEX = /^[А-ЯӨҮ]{2}[0-9]{8}$/;
+
 const optStr = (max: number) =>
   z.string().max(max, m.max(max)).optional().or(z.literal("")).transform(v => v || undefined);
+
+// FormData/JS-ээс "true"/"false" мөр эсвэл жинхэнэ boolean хоёуланг хүлээж авна. Байхгүй → false.
+const boolFromForm = z.preprocess(
+  (v) => v === true || v === "true" || v === "1",
+  z.boolean(),
+);
 
 const optDate = z
   .string()
@@ -78,12 +86,27 @@ export const workSchema = z.object({
 export type WorkFormValues = z.output<typeof workSchema>;
 
 // ── Children ──────────────────────────────────────────────────
+// Монгол: register-ээс огноо/хүйс. Гадаад: register хоосон, огноо/хүйс заавал.
 export const childrenSchema = z.object({
-  id:             z.string().uuid().optional(),
-  lastName:       z.string().min(1, m.required).max(100, m.max(100)),
-  firstName:      z.string().min(1, m.required).max(100, m.max(100)),
-  registrationNo: optStr(10),
-  birthDate:      optDate,
-  gender:         z.enum(["male", "female"]).optional(),
+  id:                    z.string().uuid().optional(),
+  lastName:              z.string().min(1, m.required).max(100, m.max(100)),
+  firstName:             z.string().min(1, m.required).max(100, m.max(100)),
+  registrationNo:        optStr(10),
+  isForeign:             boolFromForm,
+  foreignDocumentNumber: optStr(50),
+  birthDate:             optDate,
+  gender:                z.enum(["male", "female"]).optional(),
+}).superRefine((d, ctx) => {
+  if (d.isForeign) {
+    if (!d.birthDate) ctx.addIssue({ code: "custom", path: ["birthDate"], message: m.required });
+    if (!d.gender)    ctx.addIssue({ code: "custom", path: ["gender"],    message: m.required });
+  } else {
+    // Монгол: register заавал + формат (эндээс төрсөн огноо/хүйс тодорхойлно)
+    if (!d.registrationNo) {
+      ctx.addIssue({ code: "custom", path: ["registrationNo"], message: m.required });
+    } else if (!REGISTER_NO_REGEX.test(d.registrationNo)) {
+      ctx.addIssue({ code: "custom", path: ["registrationNo"], message: m.registerNo });
+    }
+  }
 });
 export type ChildrenFormValues = z.output<typeof childrenSchema>;

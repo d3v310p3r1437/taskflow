@@ -61,6 +61,8 @@ export async function getMyFullEmployeeData() {
       lastName:        users.lastName,
       firstName:       users.firstName,
       registerNo:      users.registerNo,
+      isForeign:       users.isForeign,
+      foreignDocumentNumber: users.foreignDocumentNumber,
       phone:           users.phone,
       email:           users.email,
       avatarUrl:       users.avatarUrl,

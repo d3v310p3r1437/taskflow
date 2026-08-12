@@ -447,12 +447,12 @@ export async function upsertChild(
     return { ok: false, error: "Оролт буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
   }
 
-  const { id, registrationNo, ...rest } = parsed.data;
+  const { id, registrationNo, isForeign, foreignDocumentNumber, ...rest } = parsed.data;
 
-  // If registrationNo is valid, derive authoritative birth_date + gender
+  // Эцсийн эх сурвалж: Монгол бол register-ээс parse; Гадаад бол формын огноо/хүйс.
   let birthDate = rest.birthDate;
   let gender    = rest.gender;
-  if (registrationNo) {
+  if (!isForeign && registrationNo) {
     const reg = parseRegisterNo(registrationNo);
     if (reg) {
       birthDate = toDateInputValue(reg.birthDate);
@@ -460,7 +460,14 @@ export async function upsertChild(
     }
   }
 
-  const vals = { ...rest, registrationNo, birthDate, gender };
+  const vals = {
+    ...rest,
+    registrationNo:        isForeign ? null : (registrationNo ?? null),
+    isForeign,
+    foreignDocumentNumber: isForeign ? (foreignDocumentNumber ?? null) : null,
+    birthDate,
+    gender,
+  };
 
   if (id) {
     await db

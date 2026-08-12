@@ -46,6 +46,8 @@ export async function getEmployees() {
       isActive:        users.isActive,
       profileStatus:   employeeProfiles.profileStatus,
       gender:          employeeProfiles.gender,
+      isForeign:       users.isForeign,
+      foreignDocumentNumber: users.foreignDocumentNumber,
       // Prefer user_org_units (primary); fall back to current primary appointment via
       // correlated subquery so multiple isCurrent rows never multiply output rows.
       primaryUnitName: sql<string | null>`COALESCE(${orgUnits.name}, (
@@ -125,6 +127,8 @@ export async function getEmployeeById(id: string) {
       avatarUrl:       users.avatarUrl,
       isActive:        users.isActive,
       createdAt:       users.createdAt,
+      isForeign:               users.isForeign,
+      foreignDocumentNumber:   users.foreignDocumentNumber,
       // profile fields
       profileId:               employeeProfiles.id,
       citizenship:             employeeProfiles.citizenship,
@@ -176,6 +180,8 @@ export async function createEmployee(
       lastName:                 formData.get("lastName"),
       firstName:                formData.get("firstName"),
       registerNo:               ((formData.get("registerNo") as string) ?? "").toUpperCase(),
+      isForeign:                formData.get("isForeign") ?? undefined,
+      foreignDocumentNumber:    formData.get("foreignDocumentNumber") || undefined,
       phone:                    formData.get("phone") || undefined,
       email:                    formData.get("email"),
       initialPassword:          formData.get("initialPassword"),
@@ -210,9 +216,13 @@ export async function createEmployee(
 
     const d = parsed.data;
 
-    const regParsed = parseRegisterNo(d.registerNo);
-    const birthDate = regParsed ? toDateInputValue(regParsed.birthDate) : (d.birthDate ?? null);
+    // Эцсийн эх сурвалж: Монгол бол register-ээс parse, Гадаад бол формын огноо/хүйс.
+    // Хоёуланд эцэст нь birth_date/gender багана л бөглөгдөнө.
+    const regParsed = d.isForeign ? null : parseRegisterNo(d.registerNo ?? "");
+    const birthDate = regParsed ? toDateInputValue(regParsed.birthDate) : (d.birthDate || null);
     const gender    = regParsed?.gender ?? d.gender ?? null;
+    const registerNo = d.isForeign ? null : (d.registerNo || null);
+    const foreignDocumentNumber = d.isForeign ? (d.foreignDocumentNumber || null) : null;
 
     // Hash before tx — CPU work, no DB connection needed
     const passwordHash = await hashPassword(d.initialPassword);
@@ -228,12 +238,15 @@ export async function createEmployee(
           .limit(1);
         if (emailExists) throw new Error("DUP_EMAIL");
 
-        const [regExists] = await tx
-          .select({ id: users.id })
-          .from(users)
-          .where(and(eq(users.organizationId, orgId), eq(users.registerNo, d.registerNo)))
-          .limit(1);
-        if (regExists) throw new Error("DUP_REGISTER");
+        // Регистр давхардлыг зөвхөн Монгол (register утгатай) үед шалгана
+        if (registerNo) {
+          const [regExists] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.organizationId, orgId), eq(users.registerNo, registerNo)))
+            .limit(1);
+          if (regExists) throw new Error("DUP_REGISTER");
+        }
 
         const [user] = await tx
           .insert(users)
@@ -241,7 +254,11 @@ export async function createEmployee(
             organizationId: orgId,
             lastName:       d.lastName,
             firstName:      d.firstName,
-            registerNo:     d.registerNo,
+            registerNo:     registerNo,
+            isForeign:      d.isForeign,
+            foreignDocumentNumber,
+            birthDate,
+            gender,
             phone:          d.phone || null,
             email:          d.email,
             name:           `${d.lastName} ${d.firstName}`,
@@ -340,6 +357,8 @@ export async function updateEmployee(
       lastName:                 formData.get("lastName"),
       firstName:                formData.get("firstName"),
       registerNo:               ((formData.get("registerNo") as string) ?? "").toUpperCase(),
+      isForeign:                formData.get("isForeign") ?? undefined,
+      foreignDocumentNumber:    formData.get("foreignDocumentNumber") || undefined,
       phone:                    formData.get("phone") || undefined,
       email:                    formData.get("email"),
       citizenship:              formData.get("citizenship") || undefined,
@@ -373,9 +392,12 @@ export async function updateEmployee(
 
     const d = parsed.data;
 
-    const regParsed = parseRegisterNo(d.registerNo);
-    const birthDate = regParsed ? toDateInputValue(regParsed.birthDate) : (d.birthDate ?? null);
+    // Эцсийн эх сурвалж: Монгол бол register-ээс parse, Гадаад бол формын огноо/хүйс.
+    const regParsed = d.isForeign ? null : parseRegisterNo(d.registerNo ?? "");
+    const birthDate = regParsed ? toDateInputValue(regParsed.birthDate) : (d.birthDate || null);
     const gender    = regParsed?.gender ?? d.gender ?? null;
+    const registerNo = d.isForeign ? null : (d.registerNo || null);
+    const foreignDocumentNumber = d.isForeign ? (d.foreignDocumentNumber || null) : null;
 
     // Email uniqueness (exclude self)
     if (d.email !== current.email) {
@@ -393,15 +415,15 @@ export async function updateEmployee(
       }
     }
 
-    // Register uniqueness within org (exclude self)
-    if (d.registerNo !== current.registerNo) {
+    // Register uniqueness within org (exclude self) — зөвхөн register утгатай (Монгол) үед
+    if (registerNo && registerNo !== current.registerNo) {
       const [taken] = await db
         .select({ id: users.id })
         .from(users)
         .where(
           and(
             eq(users.organizationId, current.organizationId),
-            eq(users.registerNo, d.registerNo)
+            eq(users.registerNo, registerNo)
           )
         )
         .limit(1);
@@ -420,7 +442,11 @@ export async function updateEmployee(
       .set({
         lastName:  d.lastName,
         firstName: d.firstName,
-        registerNo:d.registerNo,
+        registerNo:registerNo,
+        isForeign: d.isForeign,
+        foreignDocumentNumber,
+        birthDate,
+        gender,
         phone:     d.phone || null,
         email:     d.email,
         name:      `${d.lastName} ${d.firstName}`,

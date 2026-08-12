@@ -322,11 +322,13 @@ export async function requestEntityChange(
           .limit(1);
         if (!row) return { ok: false, error: "Хүүхдийн бичлэг олдсонгүй." };
         oldPayload = {
-          lastName:       row.lastName,
-          firstName:      row.firstName,
-          registrationNo: row.registrationNo ?? null,
-          birthDate:      row.birthDate      ?? null,
-          gender:         row.gender         ?? null,
+          lastName:              row.lastName,
+          firstName:             row.firstName,
+          registrationNo:        row.registrationNo ?? null,
+          isForeign:             row.isForeign ? "true" : "false",
+          foreignDocumentNumber: row.foreignDocumentNumber ?? null,
+          birthDate:             row.birthDate      ?? null,
+          gender:                row.gender         ?? null,
         };
         break;
       }
@@ -678,11 +680,14 @@ export async function approveChangeRequest(
       }
 
       case "children": {
-        // If registrationNo present and valid, re-derive authoritative birthDate/gender
+        // Эцсийн эх сурвалж: Монгол бол register-ээс parse; Гадаад бол payload огноо/хүйс.
+        const isForeign = payload.isForeign === "true";
+        const foreignDocumentNumber = isForeign ? (payload.foreignDocumentNumber ?? null) : null;
+        const registrationNo = isForeign ? null : (payload.registrationNo ?? null);
         let birthDate = payload.birthDate ?? undefined;
         let gender    = payload.gender    ?? undefined;
-        if (payload.registrationNo) {
-          const reg = parseRegisterNo(payload.registrationNo);
+        if (!isForeign && registrationNo) {
+          const reg = parseRegisterNo(registrationNo);
           if (reg) {
             birthDate = toDateInputValue(reg.birthDate);
             gender    = reg.gender;
@@ -694,7 +699,9 @@ export async function approveChangeRequest(
             organizationId: request.organizationId,
             lastName:       payload.lastName  ?? "",
             firstName:      payload.firstName ?? "",
-            registrationNo: payload.registrationNo ?? undefined,
+            registrationNo: registrationNo ?? undefined,
+            isForeign,
+            foreignDocumentNumber: foreignDocumentNumber ?? undefined,
             birthDate,
             gender,
           });
@@ -702,7 +709,9 @@ export async function approveChangeRequest(
           await tx.update(employeeChildren).set({
             lastName:       payload.lastName  ?? "",
             firstName:      payload.firstName ?? "",
-            registrationNo: payload.registrationNo ?? null,
+            registrationNo: registrationNo,
+            isForeign,
+            foreignDocumentNumber,
             birthDate:      birthDate ?? null,
             gender:         gender    ?? null,
             updatedAt:      now,

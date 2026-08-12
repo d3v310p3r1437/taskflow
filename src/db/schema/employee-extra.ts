@@ -173,6 +173,9 @@ export const employeeChildren = pgTable("employee_children", {
   registrationNo: varchar("registration_no", { length: 10  }),
   birthDate:      date("birth_date"),
   gender:         varchar("gender",          { length: 10  }),
+  // Гадаад иргэн бол registration_no хоосон; баримт бичгийн дугаарыг энд хадгална
+  isForeign:             boolean("is_foreign").notNull().default(false),
+  foreignDocumentNumber: varchar("foreign_document_number", { length: 50 }),
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

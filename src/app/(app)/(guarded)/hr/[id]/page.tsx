@@ -141,7 +141,11 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
             <h1 className="text-xl font-semibold text-foreground">
               {employee.lastName} {employee.firstName}
             </h1>
-            <p className="mt-0.5 font-mono text-sm text-muted-foreground">{employee.registerNo ?? "—"}</p>
+            <p className="mt-0.5 font-mono text-sm text-muted-foreground">
+              {employee.isForeign
+                ? `Гадаад: ${employee.foreignDocumentNumber ?? "—"}`
+                : (employee.registerNo ?? "—")}
+            </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <StatusBadge
                 variant={employee.isActive ? "success" : "neutral"}

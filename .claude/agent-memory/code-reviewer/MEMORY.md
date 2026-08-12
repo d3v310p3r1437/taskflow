@@ -17,6 +17,7 @@
 - [Annual leave work_days FIXED end_date VAR](convention-leave-workdays-fixed.md) — day-count frozen at request; end_date recalc on holiday
 - [Org-unit filter via LEFT JOIN column](pattern-orgunit-filter-via-leftjoin.md) — HR orgUnitId on left-joined orgUnits.id; drops unassigned + fan-out
 - [Children registrationNo authoritative](convention-child-registerno-rederive.md) — birthDate/gender re-derived; approve skips revalidate
+- [Foreign-citizen nullable register](convention-foreign-citizen-nullable-register.md) — is_foreign→registerNo null; birth_date/gender col single source; /users CRUD still hard-requires register
 - [Announcement targets org-validated](pattern-target-injection-no-validation.md) — validate targetIds; widening edits skip notify
 - [Reaction type no runtime Zod/enum guard](pattern-reaction-no-zod-enum.md) — toggleReaction trusts client reactionType (TS-only)
 - [RichText HTML sanitized via sanitizeHtml](pattern-richtext-html-xss.md) — src/lib/sanitize.ts DOMPurify; sanitize on write AND render

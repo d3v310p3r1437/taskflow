@@ -7,6 +7,12 @@ const REGISTER_NO_REGEX = /^[А-ЯӨҮ]{2}[0-9]{8}$/;
 const optStr = (max: number) =>
   z.string().max(max, m.max(max)).optional().or(z.literal(""));
 
+// FormData sends "true"/"false" strings; also accept real booleans. Missing → false.
+const boolFromForm = z.preprocess(
+  (v) => v === true || v === "true" || v === "1",
+  z.boolean(),
+);
+
 // Optional enum — accepts the enum values OR empty string (treated as undefined)
 function optEnum<T extends string>(vals: readonly [T, ...T[]]) {
   return z
@@ -16,16 +22,19 @@ function optEnum<T extends string>(vals: readonly [T, ...T[]]) {
 }
 
 // ── user fields (authoritative in users table) ───────────────
+// registerNo нь base-д optional — Монгол/Гадаад нөхцөлийг superRefine шалгана.
 export const employeeUserSchema = z.object({
   lastName:   z.string().min(1, m.required).max(100, m.max(100)),
   firstName:  z.string().min(1, m.required).max(100, m.max(100)),
-  registerNo: z.string().min(1, m.required).regex(REGISTER_NO_REGEX, m.registerNo),
+  registerNo: z.string().max(20, m.max(20)).optional().or(z.literal("")),
   phone:      z.string().max(20, m.max(20)).optional().or(z.literal("")),
   email:      z.string().min(1, m.required).email(m.email),
 });
 
 // ── profile-only fields (employee_profiles table) ────────────
 export const employeeProfileSchema = z.object({
+  isForeign:                boolFromForm,
+  foreignDocumentNumber:    optStr(50),
   citizenship:              optStr(100),
   clanName:                 optStr(100),
   gender:                   optEnum(["male", "female"] as const),
@@ -52,12 +61,33 @@ export const employeeProfileSchema = z.object({
   profileStatus:            z.enum(["active", "archive"]).default("active"),
 });
 
+// ── Монгол / Гадаад нөхцөлт шалгалт ──────────────────────────
+// Монгол: register заавал + формат. Гадаад: register хоосон, төрсөн огноо/хүйс заавал.
+function refineCitizenship(
+  d: { isForeign: boolean; registerNo?: string; birthDate?: string; gender?: string },
+  ctx: z.RefinementCtx,
+) {
+  if (d.isForeign) {
+    if (!d.birthDate) ctx.addIssue({ code: "custom", path: ["birthDate"], message: m.required });
+    if (!d.gender)    ctx.addIssue({ code: "custom", path: ["gender"],    message: m.required });
+  } else {
+    if (!d.registerNo) {
+      ctx.addIssue({ code: "custom", path: ["registerNo"], message: m.required });
+    } else if (!REGISTER_NO_REGEX.test(d.registerNo)) {
+      ctx.addIssue({ code: "custom", path: ["registerNo"], message: m.registerNo });
+    }
+  }
+}
+
 // ── combined schemas ─────────────────────────────────────────
 export const employeeCreateSchema = employeeUserSchema
   .merge(employeeProfileSchema)
-  .extend({ initialPassword: z.string().min(8, m.min(8)).max(100, m.max(100)) });
+  .extend({ initialPassword: z.string().min(8, m.min(8)).max(100, m.max(100)) })
+  .superRefine(refineCitizenship);
 
-export const employeeUpdateSchema = employeeUserSchema.merge(employeeProfileSchema);
+export const employeeUpdateSchema = employeeUserSchema
+  .merge(employeeProfileSchema)
+  .superRefine(refineCitizenship);
 
 export type EmployeeCreateValues = z.output<typeof employeeCreateSchema>;
 export type EmployeeUpdateValues = z.output<typeof employeeUpdateSchema>;

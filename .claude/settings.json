@@ -84,7 +84,13 @@
       "Bash(sed -i '401s/error: result\\\\.error/error: result.error as string/' src/server/actions/chat-group.ts)",
       "Bash(sed -i '570s/error: result\\\\.error/error: result.error as string/' src/server/actions/chat-group.ts)",
       "Bash(echo \"EXIT:$?\")",
-      "Bash(grep -A6 \"verifyPassword\\\\$1: \\({\" node_modules/better-auth/dist/crypto/password.d.mts)"
+      "Bash(grep -A6 \"verifyPassword\\\\$1: \\({\" node_modules/better-auth/dist/crypto/password.d.mts)",
+      "Bash(git --no-pager diff HEAD --stat)",
+      "Bash(npx vitest *)",
+      "Bash(git --no-pager diff HEAD -- src/db/schema/employee-profiles.ts src/db/schema/employee-extra.ts src/lib/validators/employees.ts src/lib/validators/employee-extra.ts src/lib/validators/employee-change-requests.ts)",
+      "Bash(git --no-pager diff HEAD -- src/server/actions/employees.ts src/server/actions/employee-extra.ts src/server/actions/employee-change-requests.ts src/server/actions/my-profile.ts)",
+      "Bash(git --no-pager diff HEAD -- \"src/app/\\(app\\)/\\(guarded\\)/hr/_components/EmployeeForm.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/hr/[id]/_components/FamilyTab.tsx\")",
+      "Bash(git --no-pager diff HEAD -- \"src/app/\\(app\\)/\\(guarded\\)/hr/[id]/_components/BasicInfoTab.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/hr/[id]/page.tsx\" \"src/app/\\(app\\)/my-profile/page.tsx\" \"src/app/\\(app\\)/\\(guarded\\)/hr/_components/EmployeesTable.tsx\")"
     ],
     "additionalDirectories": [
       "d:\\taskflow\\.claude\\agent-memory\\code-reviewer",

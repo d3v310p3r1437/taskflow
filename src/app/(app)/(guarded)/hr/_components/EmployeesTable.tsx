@@ -15,6 +15,8 @@ type EmployeeRow = Record<string, unknown> & {
   lastName: string;
   firstName: string;
   registerNo: string | null;
+  isForeign: boolean | null;
+  foreignDocumentNumber: string | null;
   email: string;
   avatarUrl: string | null;
   isActive: boolean;
@@ -113,9 +115,15 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
     {
       key: "registerNo",
       header: "Регистр",
-      render: (row) => (
-        <span className="font-mono text-sm text-muted-foreground">{row.registerNo ?? "—"}</span>
-      ),
+      render: (row) =>
+        row.isForeign ? (
+          <span className="inline-flex items-center gap-1.5">
+            <StatusBadge variant="warning" label="Гадаад" />
+            <span className="font-mono text-sm text-muted-foreground">{row.foreignDocumentNumber ?? "—"}</span>
+          </span>
+        ) : (
+          <span className="font-mono text-sm text-muted-foreground">{row.registerNo ?? "—"}</span>
+        ),
     },
     {
       key: "primaryUnitName",

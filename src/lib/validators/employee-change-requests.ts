@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { m } from "./messages";
 
+const REGISTER_NO_REGEX = /^[А-ЯӨҮ]{2}[0-9]{8}$/;
+
 export const contactAddressSchema = z.object({
   phone2:                   z.string().max(20, m.max(20)).optional(),
   emergencyContactName:     z.string().max(100, m.max(100)).optional(),
@@ -60,11 +62,24 @@ export const workPayloadSchema = z.object({
 });
 
 export const childrenPayloadSchema = z.object({
-  lastName:       z.string().min(1, m.required),
-  firstName:      z.string().min(1, m.required),
-  registrationNo: z.string().nullable().optional(),
-  birthDate:      z.string().nullable().optional(),
-  gender:         z.string().nullable().optional(),
+  lastName:              z.string().min(1, m.required),
+  firstName:             z.string().min(1, m.required),
+  registrationNo:        z.string().nullable().optional(),
+  isForeign:             z.string().nullable().optional(),   // "true" | "false"
+  foreignDocumentNumber: z.string().nullable().optional(),
+  birthDate:             z.string().nullable().optional(),
+  gender:                z.string().nullable().optional(),
+}).superRefine((d, ctx) => {
+  if (d.isForeign === "true") {
+    if (!d.birthDate) ctx.addIssue({ code: "custom", path: ["birthDate"], message: m.required });
+    if (!d.gender)    ctx.addIssue({ code: "custom", path: ["gender"],    message: m.required });
+  } else {
+    if (!d.registrationNo) {
+      ctx.addIssue({ code: "custom", path: ["registrationNo"], message: m.required });
+    } else if (!REGISTER_NO_REGEX.test(d.registrationNo)) {
+      ctx.addIssue({ code: "custom", path: ["registrationNo"], message: m.registerNo });
+    }
+  }
 });
 
 const PAYLOAD_SCHEMAS = {

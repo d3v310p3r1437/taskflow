@@ -22,6 +22,8 @@ function Field({ label, value }: { label: string; value?: string | null }) {
 
 type EmployeeData = {
   clanName?: string | null;
+  isForeign?: boolean | null;
+  foreignDocumentNumber?: string | null;
   citizenship?: string | null;
   gender?: string | null;
   birthDate?: string | null;
@@ -84,6 +86,9 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
           <Field label="Ургийн овог"        value={employee.clanName} />
           <Field label="Иргэншил"           value={employee.citizenship} />
+          {employee.isForeign && (
+            <Field label="Гадаад иргэний баримт" value={employee.foreignDocumentNumber} />
+          )}
           <Field label="Хүйс"               value={employee.gender ? GENDER_LABEL[employee.gender] : null} />
           <Field label="Төрсөн огноо"       value={formatDate(employee.birthDate)} />
           <Field label="Үндэс угсаа"        value={employee.ethnicity} />

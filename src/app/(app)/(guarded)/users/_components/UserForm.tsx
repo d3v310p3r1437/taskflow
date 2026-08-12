@@ -4,19 +4,34 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Upload, X, Info } from "lucide-react";
-import { useForm, FormProvider } from "react-hook-form";
+import { useForm, FormProvider, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FormField, FormActions, inputClass } from "@/components/shared";
+import { Switch } from "@/components/ui/switch";
 import { userFormSchema } from "@/lib/validators/users";
+import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { m } from "@/lib/validators/messages";
 import { createUser, updateUser } from "@/server/actions/users";
 
+const REGISTER_NO_REGEX = /^[А-ЯӨҮ]{2}[0-9]{8}$/;
+
 // UI-д нэгдсэн схем: initialPassword нь create горимд шаардлагатай
-const uiSchema = userFormSchema.extend({
-  initialPassword: z.string().optional(),
-  organizationId: z.string().optional(),
-});
+const uiSchema = userFormSchema
+  .extend({
+    initialPassword: z.string().optional(),
+    organizationId: z.string().optional(),
+  })
+  .superRefine((d, ctx) => {
+    // Монгол: register заавал + формат (эндээс төрсөн огноо/хүйс тодорхойлно)
+    if (!d.isForeign) {
+      if (!d.registerNo) {
+        ctx.addIssue({ code: "custom", path: ["registerNo"], message: m.required });
+      } else if (!REGISTER_NO_REGEX.test(d.registerNo)) {
+        ctx.addIssue({ code: "custom", path: ["registerNo"], message: m.registerNo });
+      }
+    }
+  });
 type UiValues = z.output<typeof uiSchema>;
 
 interface OrgOption {
@@ -30,6 +45,10 @@ interface UserData {
   lastName: string;
   firstName: string;
   registerNo: string | null;
+  isForeign?: boolean | null;
+  foreignDocumentNumber?: string | null;
+  gender?: string | null;
+  birthDate?: string | null;
   phone: string | null;
   email: string;
   avatarUrl: string | null;
@@ -55,11 +74,15 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
   const isEdit = !!user;
 
   const form = useForm<UiValues>({
-    resolver: zodResolver(uiSchema),
+    resolver: zodResolver(uiSchema) as Resolver<UiValues>,
     defaultValues: {
       lastName:        user?.lastName        ?? "",
       firstName:       user?.firstName       ?? "",
+      isForeign:       user?.isForeign       ?? false,
       registerNo:      user?.registerNo      ?? "",
+      foreignDocumentNumber: user?.foreignDocumentNumber ?? "",
+      gender:          (user?.gender as "male" | "female" | undefined) ?? "",
+      birthDate:       user?.birthDate       ?? "",
       phone:           user?.phone           ?? "",
       email:           user?.email           ?? "",
       isActive:        user?.isActive        ?? true,
@@ -67,6 +90,19 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
       organizationId:  user?.organizationId  ?? "",
     },
   });
+
+  const isForeign = form.watch("isForeign");
+
+  // Монгол/Гадаад солих — register/баримтын дугаарыг цэвэрлэнэ
+  function handleCitizenshipSwitch(next: boolean) {
+    form.setValue("isForeign", next, { shouldDirty: true });
+    if (next) {
+      form.setValue("registerNo", "", { shouldDirty: true });
+    } else {
+      form.setValue("foreignDocumentNumber", "", { shouldDirty: true });
+    }
+    form.clearErrors(["registerNo", "foreignDocumentNumber"]);
+  }
 
   function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -84,7 +120,16 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
   }
 
   function handleRegisterNoChange(e: React.ChangeEvent<HTMLInputElement>) {
-    form.setValue("registerNo", e.target.value.toUpperCase(), { shouldValidate: false });
+    const val = e.target.value.toUpperCase();
+    form.setValue("registerNo", val, { shouldValidate: false });
+    // Регистр бүрэн бол хүйс, төрсөн огноог автоматаар бөглөнө
+    if (val.length === 10) {
+      const parsed = parseRegisterNo(val);
+      if (parsed) {
+        form.setValue("gender", parsed.gender, { shouldDirty: true });
+        form.setValue("birthDate", toDateInputValue(parsed.birthDate), { shouldDirty: true });
+      }
+    }
   }
 
   function onSubmit(values: UiValues) {
@@ -103,7 +148,11 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
     const fd = new FormData();
     fd.append("lastName",   values.lastName);
     fd.append("firstName",  values.firstName);
-    fd.append("registerNo", values.registerNo);
+    fd.append("isForeign",  values.isForeign ? "true" : "false");
+    fd.append("registerNo", values.registerNo ?? "");
+    fd.append("foreignDocumentNumber", values.foreignDocumentNumber ?? "");
+    fd.append("gender",     values.gender ?? "");
+    fd.append("birthDate",  values.birthDate ?? "");
     fd.append("email",      values.email);
     fd.append("isActive",   String(values.isActive));
     if (values.phone)            fd.append("phone", values.phone);
@@ -197,23 +246,75 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
           </FormField>
         </div>
 
-        {/* Register No */}
-        <FormField
-          name="registerNo"
-          label="Регистрийн дугаар"
-          required
-          hint="Жишээ: УБ95123456 (2 том кирилл үсэг + 8 цифр)"
-        >
-          <input
-            id="registerNo"
-            value={form.watch("registerNo")}
-            onChange={handleRegisterNoChange}
-            onBlur={() => form.trigger("registerNo")}
-            placeholder="УБ95123456"
-            maxLength={10}
-            className={`${inputClass} font-mono uppercase`}
-          />
-        </FormField>
+        {/* Иргэний төрөл — Монгол / Гадаад */}
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-foreground">Иргэний төрөл</span>
+          <div className="inline-flex items-center gap-2.5">
+            <span className={`text-sm font-medium transition-colors ${!isForeign ? "text-primary" : "text-muted-foreground"}`}>
+              Монгол
+            </span>
+            <Switch id="isForeign" checked={isForeign} onCheckedChange={handleCitizenshipSwitch} />
+            <span className={`text-sm font-medium transition-colors ${isForeign ? "text-primary" : "text-muted-foreground"}`}>
+              Гадаад
+            </span>
+          </div>
+        </div>
+
+        {/* Register No / Foreign document */}
+        {!isForeign ? (
+          <FormField
+            key="registerNo"
+            name="registerNo"
+            label="Регистрийн дугаар"
+            required
+            hint="Жишээ: УБ95123456 (2 том кирилл үсэг + 8 цифр)"
+          >
+            <input
+              id="registerNo"
+              value={form.watch("registerNo") ?? ""}
+              onChange={handleRegisterNoChange}
+              onBlur={() => form.trigger("registerNo")}
+              placeholder="УБ95123456"
+              maxLength={10}
+              className={`${inputClass} font-mono uppercase`}
+            />
+          </FormField>
+        ) : (
+          <FormField
+            key="foreignDocumentNumber"
+            name="foreignDocumentNumber"
+            label="Гадаад иргэний баримт бичгийн дугаар"
+            hint="Паспорт эсвэл бусад баримтын дугаар (заавал биш)."
+          >
+            <input
+              id="foreignDocumentNumber"
+              {...form.register("foreignDocumentNumber")}
+              placeholder="Паспортын дугаар..."
+              className={inputClass}
+            />
+          </FormField>
+        )}
+
+        {/* Гадаад иргэн — регистргүй тул төрсөн огноо/хүйсийг гараар */}
+        {isForeign && (
+          <div className="grid grid-cols-2 gap-4">
+            <FormField name="birthDate" label="Төрсөн огноо" required>
+              <input id="birthDate" type="date" {...form.register("birthDate")} className={inputClass} />
+            </FormField>
+            <FormField name="gender" label="Хүйс" required>
+              <select
+                id="gender"
+                value={form.watch("gender") ?? ""}
+                {...form.register("gender")}
+                className={inputClass}
+              >
+                <option value="">— Сонгох —</option>
+                <option value="male">Эрэгтэй</option>
+                <option value="female">Эмэгтэй</option>
+              </select>
+            </FormField>
+          </div>
+        )}
 
         {/* Phone */}
         <FormField name="phone" label="Утасны дугаар">

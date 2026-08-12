@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog, StatusBadge } from "@/components/shared";
 import { upsertFamily, deleteFamily, upsertChild, deleteChild } from "@/server/actions/employee-extra";
 import { requestEntityChange } from "@/server/actions/employee-change-requests";
@@ -47,10 +48,15 @@ type FamilyForm = {
 
 type ChildForm = {
   id?:            string;
+  isForeign:      boolean;
   lastName:       string;
   firstName:      string;
   registrationNo: string;
-  // derived preview
+  foreignDocumentNumber: string;
+  // manual (гадаад иргэн)
+  birthDate: string;
+  gender:    "male" | "female" | "";
+  // derived preview (Монгол — register-ээс)
   parsedBirthDate: string | null;
   parsedGender:    "male" | "female" | null;
 };
@@ -346,12 +352,15 @@ function ChildrenSection({
                     {item.lastName} {item.firstName}
                   </span>
                   <GenderBadge gender={item.gender} />
+                  {item.isForeign && <StatusBadge variant="warning" label="Гадаад" />}
                   {hasPending(item.id) && <PendingBadge />}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                   {item.birthDate && <span>Нас: {fmtAgeYMD(item.birthDate)}</span>}
                   {item.birthDate && <span>Төрсөн: {item.birthDate}</span>}
-                  {item.registrationNo && <span>Рег: {item.registrationNo}</span>}
+                  {item.isForeign
+                    ? item.foreignDocumentNumber && <span>Гадаад: {item.foreignDocumentNumber}</span>
+                    : item.registrationNo && <span>Рег: {item.registrationNo}</span>}
                 </div>
               </div>
               {showEdit && (
@@ -423,7 +432,21 @@ function ChildDialog({
     }));
   };
 
+  // Монгол/Гадаад солих — register/баримтын дугаарыг цэвэрлэнэ
+  const switchForeign = (next: boolean) => {
+    setForm(f => ({
+      ...f,
+      isForeign: next,
+      ...(next
+        ? { registrationNo: "", parsedBirthDate: null, parsedGender: null }
+        : { foreignDocumentNumber: "" }),
+    }));
+  };
+
   const isEdit = !!initial.id;
+  const foreignMissing = form.isForeign && (!form.birthDate || !form.gender);
+  // Монгол: register заавал бөгөөд зөв (parse амжилттай → parsedBirthDate утгатай)
+  const mongolianRegisterInvalid = !form.isForeign && !form.parsedBirthDate;
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
@@ -431,7 +454,7 @@ function ChildDialog({
         <DialogHeader>
           <DialogTitle>{isEdit ? "Хүүхдийн мэдээлэл засах" : "Хүүхэд нэмэх"}</DialogTitle>
           <DialogDescription>
-            Регистрийн дугаар оруулахад төрсөн огноо болон хүйс автоматаар тодорхойлогдоно.
+            Монгол иргэн бол регистрийн дугаараас төрсөн огноо, хүйс автоматаар тодорхойлогдоно.
           </DialogDescription>
         </DialogHeader>
 
@@ -461,32 +484,83 @@ function ChildDialog({
             </div>
           </div>
 
+          {/* Монгол / Гадаад иргэн сонголт */}
           <div className="space-y-1.5">
-            <Label>Регистрийн дугаар</Label>
-            <Input
-              value={form.registrationNo}
-              onChange={e => handleRegChange(e.target.value)}
-              placeholder="УБ12345678"
-              maxLength={10}
-              className="font-mono uppercase"
-            />
+            <Label>Иргэний төрөл</Label>
+            <div className="flex items-center gap-2.5">
+              <span className={`text-sm font-medium transition-colors ${!form.isForeign ? "text-primary" : "text-muted-foreground"}`}>
+                Монгол
+              </span>
+              <Switch checked={form.isForeign} onCheckedChange={switchForeign} />
+              <span className={`text-sm font-medium transition-colors ${form.isForeign ? "text-primary" : "text-muted-foreground"}`}>
+                Гадаад
+              </span>
+            </div>
           </div>
 
-          {/* Auto-parsed preview */}
-          {(form.parsedBirthDate || form.parsedGender) && (
-            <div className="flex items-center gap-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
-              {form.parsedBirthDate && (
-                <span className="text-muted-foreground">
-                  Төрсөн огноо: <span className="font-medium text-foreground">{form.parsedBirthDate}</span>
-                </span>
+          {!form.isForeign ? (
+            <>
+              <div className="space-y-1.5">
+                <Label>Регистрийн дугаар <span className="text-destructive">*</span></Label>
+                <Input
+                  value={form.registrationNo}
+                  onChange={e => handleRegChange(e.target.value)}
+                  placeholder="УБ12345678"
+                  maxLength={10}
+                  className="font-mono uppercase"
+                />
+              </div>
+
+              {/* Auto-parsed preview */}
+              {(form.parsedBirthDate || form.parsedGender) && (
+                <div className="flex items-center gap-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
+                  {form.parsedBirthDate && (
+                    <span className="text-muted-foreground">
+                      Төрсөн огноо: <span className="font-medium text-foreground">{form.parsedBirthDate}</span>
+                    </span>
+                  )}
+                  {form.parsedGender && (
+                    <GenderBadge gender={form.parsedGender} />
+                  )}
+                </div>
               )}
-              {form.parsedGender && (
-                <GenderBadge gender={form.parsedGender} />
+              {form.registrationNo.length === 10 && !form.parsedBirthDate && (
+                <p className="text-xs text-destructive">Регистрийн дугаар буруу формат байна.</p>
               )}
-            </div>
-          )}
-          {form.registrationNo.length === 10 && !form.parsedBirthDate && (
-            <p className="text-xs text-destructive">Регистрийн дугаар буруу формат байна.</p>
+            </>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <Label>Гадаад иргэний баримт бичгийн дугаар</Label>
+                <Input
+                  value={form.foreignDocumentNumber}
+                  onChange={e => setField("foreignDocumentNumber", e.target.value)}
+                  placeholder="Паспортын дугаар... (заавал биш)"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Төрсөн огноо <span className="text-destructive">*</span></Label>
+                  <Input
+                    type="date"
+                    value={form.birthDate}
+                    onChange={e => setField("birthDate", e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Хүйс <span className="text-destructive">*</span></Label>
+                  <Select value={form.gender} onValueChange={v => setField("gender", v)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Сонгох..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">Эрэгтэй</SelectItem>
+                      <SelectItem value="female">Эмэгтэй</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </>
           )}
         </div>
 
@@ -494,7 +568,7 @@ function ChildDialog({
           <Button variant="outline" onClick={onClose} disabled={pending}>Цуцлах</Button>
           <Button
             onClick={() => start(async () => { await onSave(form); })}
-            disabled={pending || !form.lastName || !form.firstName}
+            disabled={pending || !form.lastName || !form.firstName || foreignMissing || mongolianRegisterInvalid}
           >
             {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {isOwnProfile ? "Хүсэлт илгээх" : "Хадгалах"}
@@ -523,7 +597,8 @@ export function FamilyTab({
   // Children dialog state
   const [childDialogOpen, setChildDialogOpen] = useState(false);
   const [editingChild, setEditingChild] = useState<ChildForm>({
-    lastName: "", firstName: "", registrationNo: "",
+    isForeign: false, lastName: "", firstName: "", registrationNo: "",
+    foreignDocumentNumber: "", birthDate: "", gender: "",
     parsedBirthDate: null, parsedGender: null,
   });
 
@@ -601,7 +676,8 @@ export function FamilyTab({
 
   const openAddChild = () => {
     setEditingChild({
-      lastName: defaultLastName, firstName: "", registrationNo: "",
+      isForeign: false, lastName: defaultLastName, firstName: "", registrationNo: "",
+      foreignDocumentNumber: "", birthDate: "", gender: "",
       parsedBirthDate: null, parsedGender: null,
     });
     setChildDialogOpen(true);
@@ -609,12 +685,16 @@ export function FamilyTab({
 
   const openEditChild = (item: EmployeeChild) => {
     const reg = item.registrationNo ?? "";
-    const parsed = reg.length === 10 ? parseRegisterNo(reg) : null;
+    const parsed = !item.isForeign && reg.length === 10 ? parseRegisterNo(reg) : null;
     setEditingChild({
       id:             item.id,
+      isForeign:      item.isForeign ?? false,
       lastName:       item.lastName,
       firstName:      item.firstName,
       registrationNo: reg,
+      foreignDocumentNumber: item.foreignDocumentNumber ?? "",
+      birthDate:      item.birthDate ?? "",
+      gender:         (item.gender as "male" | "female" | null) ?? "",
       parsedBirthDate: parsed ? toDateInputValue(parsed.birthDate) : (item.birthDate ?? null),
       parsedGender:    parsed ? parsed.gender : (item.gender as "male" | "female" | null ?? null),
     });
@@ -622,17 +702,20 @@ export function FamilyTab({
   };
 
   const handleSaveChild = async (data: ChildForm) => {
-    const birthDate = data.parsedBirthDate ?? undefined;
-    const gender    = data.parsedGender    ?? undefined;
+    // Эцсийн эх сурвалж: Монгол бол register parse; Гадаад бол гараар оруулсан огноо/хүйс
+    const birthDate = data.isForeign ? (data.birthDate || undefined) : (data.parsedBirthDate ?? undefined);
+    const gender    = data.isForeign ? (data.gender    || undefined) : (data.parsedGender    ?? undefined);
 
     if (isOwnProfile) {
       const action = data.id ? "update" : "add";
       const payload: Record<string, string | null> = {
-        lastName:       data.lastName       || null,
-        firstName:      data.firstName      || null,
-        registrationNo: data.registrationNo || null,
-        birthDate:      birthDate           ?? null,
-        gender:         gender              ?? null,
+        lastName:              data.lastName       || null,
+        firstName:             data.firstName      || null,
+        registrationNo:        data.isForeign ? null : (data.registrationNo || null),
+        isForeign:             data.isForeign ? "true" : "false",
+        foreignDocumentNumber: data.isForeign ? (data.foreignDocumentNumber || null) : null,
+        birthDate:             birthDate           ?? null,
+        gender:                gender              ?? null,
       };
       const result = await requestEntityChange("children", action, data.id ?? null, payload);
       if (result.ok) {
@@ -645,9 +728,11 @@ export function FamilyTab({
     } else {
       const result = await upsertChild(profileId, {
         id:             data.id,
+        isForeign:      data.isForeign,
         lastName:       data.lastName,
         firstName:      data.firstName,
-        registrationNo: data.registrationNo || undefined,
+        registrationNo: data.isForeign ? undefined : (data.registrationNo || undefined),
+        foreignDocumentNumber: data.isForeign ? (data.foreignDocumentNumber || undefined) : undefined,
         birthDate,
         gender,
       });

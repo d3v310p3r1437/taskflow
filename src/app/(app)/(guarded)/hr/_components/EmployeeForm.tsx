@@ -2,11 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, FormProvider } from "react-hook-form";
+import { useForm, FormProvider, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Info } from "lucide-react";
 import { FormField, FormActions, inputClass, LocationCombobox, MapLocationPicker } from "@/components/shared";
+import { Switch } from "@/components/ui/switch";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { m } from "@/lib/validators/messages";
 import { createEmployee, updateEmployee } from "@/server/actions/employees";
@@ -18,7 +19,9 @@ const REGISTER_NO_REGEX = /^[А-ЯӨҮ]{2}[0-9]{8}$/;
 const uiSchema = z.object({
   lastName:                 z.string().min(1, m.required),
   firstName:                z.string().min(1, m.required),
-  registerNo:               z.string().min(1, m.required).regex(REGISTER_NO_REGEX, m.registerNo),
+  isForeign:                z.boolean().default(false),
+  registerNo:               z.string().optional().or(z.literal("")),
+  foreignDocumentNumber:    z.string().optional(),
   phone:                    z.string().optional(),
   email:                    z.string().min(1, m.required).email(m.email),
   initialPassword:          z.string().optional(),
@@ -40,6 +43,17 @@ const uiSchema = z.object({
   maritalStatus:            z.string().optional(),
   socialInsuranceNo:        z.string().optional(),
   profileStatus:            z.string(),
+}).superRefine((d, ctx) => {
+  if (d.isForeign) {
+    if (!d.birthDate) ctx.addIssue({ code: "custom", path: ["birthDate"], message: m.required });
+    if (!d.gender)    ctx.addIssue({ code: "custom", path: ["gender"],    message: m.required });
+  } else {
+    if (!d.registerNo) {
+      ctx.addIssue({ code: "custom", path: ["registerNo"], message: m.required });
+    } else if (!REGISTER_NO_REGEX.test(d.registerNo)) {
+      ctx.addIssue({ code: "custom", path: ["registerNo"], message: m.registerNo });
+    }
+  }
 });
 type FormValues = z.output<typeof uiSchema>;
 
@@ -48,6 +62,8 @@ interface EmployeeData {
   lastName: string;
   firstName: string;
   registerNo: string | null;
+  isForeign?: boolean | null;
+  foreignDocumentNumber?: string | null;
   phone: string | null;
   email: string;
   citizenship: string | null;
@@ -109,11 +125,13 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
   }
 
   const form = useForm<FormValues>({
-    resolver: zodResolver(uiSchema),
+    resolver: zodResolver(uiSchema) as Resolver<FormValues>,
     defaultValues: {
       lastName:                 employee?.lastName          ?? "",
       firstName:                employee?.firstName         ?? "",
+      isForeign:                employee?.isForeign         ?? false,
       registerNo:               employee?.registerNo        ?? "",
+      foreignDocumentNumber:    employee?.foreignDocumentNumber ?? "",
       phone:                    employee?.phone             ?? "",
       email:                    employee?.email             ?? "",
       initialPassword:          "",
@@ -137,6 +155,20 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
       profileStatus:            employee?.profileStatus     ?? "active",
     },
   });
+
+  const isForeign = form.watch("isForeign");
+
+  // Монгол/Гадаад солих — register/баримтын дугаарыг цэвэрлэнэ, огноо/хүйс хэвээр
+  function handleCitizenshipSwitch(next: boolean) {
+    if (next === isForeign) return;
+    form.setValue("isForeign", next, { shouldDirty: true });
+    if (next) {
+      form.setValue("registerNo", "", { shouldDirty: true });
+    } else {
+      form.setValue("foreignDocumentNumber", "", { shouldDirty: true });
+    }
+    form.clearErrors(["registerNo", "foreignDocumentNumber", "birthDate", "gender"]);
+  }
 
   // Auto-fill gender + birthDate when register is fully entered
   function handleRegisterChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -165,7 +197,9 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
 
     append("lastName",                 values.lastName);
     append("firstName",                values.firstName);
+    append("isForeign",                values.isForeign ? "true" : "false");
     append("registerNo",               values.registerNo);
+    append("foreignDocumentNumber",    values.foreignDocumentNumber);
     append("phone",                    values.phone);
     append("email",                    values.email);
     append("citizenship",              values.citizenship);
@@ -229,22 +263,76 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
               </FormField>
             </div>
 
-            <FormField
-              name="registerNo"
-              label="Регистрийн дугаар"
-              required
-              hint="Жишээ: УБ95123456 — оруулахад хүйс, төрсөн огноо автоматаар бөглөгдөнө"
-            >
-              <input
-                id="registerNo"
-                value={form.watch("registerNo")}
-                onChange={handleRegisterChange}
-                onBlur={() => form.trigger("registerNo")}
-                placeholder="УБ95123456"
-                maxLength={10}
-                className={`${inputClass} font-mono uppercase`}
-              />
-            </FormField>
+            {/* Монгол / Гадаад иргэн сонголт */}
+            <div>
+              <span className="mb-1.5 block text-sm font-medium text-foreground">Иргэний төрөл</span>
+              <div className="inline-flex items-center gap-2.5">
+                <span className={`text-sm font-medium transition-colors ${!isForeign ? "text-primary" : "text-muted-foreground"}`}>
+                  Монгол
+                </span>
+                <Switch
+                  id="isForeign"
+                  checked={isForeign}
+                  onCheckedChange={handleCitizenshipSwitch}
+                />
+                <span className={`text-sm font-medium transition-colors ${isForeign ? "text-primary" : "text-muted-foreground"}`}>
+                  Гадаад
+                </span>
+              </div>
+            </div>
+
+            {!isForeign ? (
+              <FormField
+                key="registerNo"
+                name="registerNo"
+                label="Регистрийн дугаар"
+                required
+                hint="Жишээ: УБ95123456 — оруулахад хүйс, төрсөн огноо автоматаар бөглөгдөнө"
+              >
+                <input
+                  id="registerNo"
+                  value={form.watch("registerNo") ?? ""}
+                  onChange={handleRegisterChange}
+                  onBlur={() => form.trigger("registerNo")}
+                  placeholder="УБ95123456"
+                  maxLength={10}
+                  className={`${inputClass} font-mono uppercase`}
+                />
+              </FormField>
+            ) : (
+              <>
+                <FormField
+                  name="foreignDocumentNumber"
+                  label="Гадаад иргэний баримт бичгийн дугаар"
+                  hint="Паспорт эсвэл бусад баримтын дугаар (заавал биш)."
+                >
+                  <input
+                    id="foreignDocumentNumber"
+                    {...form.register("foreignDocumentNumber")}
+                    placeholder="Паспортын дугаар..."
+                    className={inputClass}
+                  />
+                </FormField>
+                {/* Гадаад иргэн — регистргүй тул огноо/хүйсийг гараар */}
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField name="birthDate" label="Төрсөн огноо" required>
+                    <input id="birthDate" type="date" {...form.register("birthDate")} className={inputClass} />
+                  </FormField>
+                  <FormField name="gender" label="Хүйс" required>
+                    <select
+                      id="gender"
+                      value={form.watch("gender") ?? ""}
+                      {...form.register("gender")}
+                      className={inputClass}
+                    >
+                      <option value="">— Сонгох —</option>
+                      <option value="male">Эрэгтэй</option>
+                      <option value="female">Эмэгтэй</option>
+                    </select>
+                  </FormField>
+                </div>
+              </>
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               <FormField name="email" label="И-мэйл хаяг" required>
@@ -288,23 +376,27 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
               </FormField>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <FormField name="gender" label="Хүйс">
-                <select
-                  id="gender"
-                  value={form.watch("gender") ?? ""}
-                  {...form.register("gender")}
-                  className={inputClass}
-                >
-                  <option value="">— Сонгох —</option>
-                  <option value="male">Эрэгтэй</option>
-                  <option value="female">Эмэгтэй</option>
-                </select>
-              </FormField>
-              <FormField name="birthDate" label="Төрсөн огноо">
-                <input id="birthDate" type="date" {...form.register("birthDate")} className={inputClass} />
-              </FormField>
-            </div>
+            {/* Монгол үед энд харагдана (регистрээс автоматаар бөглөгдөнө).
+                Гадаад үед дээрх foreign блокт гараар оруулна. */}
+            {!isForeign && (
+              <div className="grid grid-cols-2 gap-4">
+                <FormField name="gender" label="Хүйс">
+                  <select
+                    id="gender"
+                    value={form.watch("gender") ?? ""}
+                    {...form.register("gender")}
+                    className={inputClass}
+                  >
+                    <option value="">— Сонгох —</option>
+                    <option value="male">Эрэгтэй</option>
+                    <option value="female">Эмэгтэй</option>
+                  </select>
+                </FormField>
+                <FormField name="birthDate" label="Төрсөн огноо">
+                  <input id="birthDate" type="date" {...form.register("birthDate")} className={inputClass} />
+                </FormField>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               <FormField name="ethnicity" label="Үндэс угсаа">

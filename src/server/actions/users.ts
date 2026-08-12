@@ -11,6 +11,7 @@ import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { storage } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
 import { userCreateSchema, userUpdateSchema } from "@/lib/validators/users";
+import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { m } from "@/lib/validators/messages";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -57,6 +58,8 @@ export async function getUsers() {
       lastName:       users.lastName,
       firstName:      users.firstName,
       registerNo:     users.registerNo,
+      isForeign:      users.isForeign,
+      foreignDocumentNumber: users.foreignDocumentNumber,
       phone:          users.phone,
       email:          users.email,
       avatarUrl:      users.avatarUrl,
@@ -145,7 +148,11 @@ export async function createUser(
     const raw = {
       lastName:        formData.get("lastName") as string,
       firstName:       formData.get("firstName") as string,
+      isForeign:       formData.get("isForeign") ?? undefined,
       registerNo:      rawRegisterNo,
+      foreignDocumentNumber: (formData.get("foreignDocumentNumber") as string) || undefined,
+      gender:          (formData.get("gender") as string) || undefined,
+      birthDate:       (formData.get("birthDate") as string) || undefined,
       phone:           (formData.get("phone") as string) || undefined,
       email:           formData.get("email") as string,
       isActive:        formData.get("isActive") === "true",
@@ -161,6 +168,10 @@ export async function createUser(
       };
     }
 
+    // Гадаад иргэн бол register хоосон (null); баримт бичгийн дугаарыг хадгална
+    const isForeign = parsed.data.isForeign;
+    const foreignDocumentNumber = isForeign ? (parsed.data.foreignDocumentNumber || null) : null;
+
     // Check email uniqueness globally (Better-Auth requires unique email)
     const [emailExists] = await db
       .select({ id: users.id })
@@ -175,24 +186,32 @@ export async function createUser(
       };
     }
 
-    // Check register_no uniqueness within org
-    const [regExists] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(
-        and(
-          eq(users.organizationId, orgId),
-          eq(users.registerNo, parsed.data.registerNo)
+    // Register хоосон (гадаад иргэн) бол null; давхардлыг зөвхөн утгатай үед шалгана
+    const registerNo = isForeign ? null : (parsed.data.registerNo || null);
+    if (registerNo) {
+      const [regExists] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            eq(users.organizationId, orgId),
+            eq(users.registerNo, registerNo)
+          )
         )
-      )
-      .limit(1);
-    if (regExists) {
-      return {
-        ok: false,
-        error: m.duplicate("Регистрийн дугаар"),
-        fieldErrors: { registerNo: m.duplicate("Регистрийн дугаар") },
-      };
+        .limit(1);
+      if (regExists) {
+        return {
+          ok: false,
+          error: m.duplicate("Регистрийн дугаар"),
+          fieldErrors: { registerNo: m.duplicate("Регистрийн дугаар") },
+        };
+      }
     }
+
+    // Төрсөн огноо/хүйс: Монгол → register-ээс, Гадаад → формоос (эцсийн эх сурвалж багана)
+    const regParsed = registerNo ? parseRegisterNo(registerNo) : null;
+    const birthDate = regParsed ? toDateInputValue(regParsed.birthDate) : (isForeign ? (parsed.data.birthDate || null) : null);
+    const gender    = regParsed ? regParsed.gender : (isForeign ? (parsed.data.gender || null) : null);
 
     // Avatar upload
     let avatarUrl: string | undefined;
@@ -210,7 +229,11 @@ export async function createUser(
         organizationId: orgId,
         lastName: parsed.data.lastName,
         firstName: parsed.data.firstName,
-        registerNo: parsed.data.registerNo,
+        registerNo: registerNo,
+        isForeign,
+        foreignDocumentNumber,
+        birthDate,
+        gender,
         phone: parsed.data.phone || null,
         email: parsed.data.email,
         avatarUrl: avatarUrl ?? null,
@@ -304,7 +327,11 @@ export async function updateUser(
     const raw = {
       lastName:   formData.get("lastName") as string,
       firstName:  formData.get("firstName") as string,
+      isForeign:  formData.get("isForeign") ?? undefined,
       registerNo: rawRegisterNo,
+      foreignDocumentNumber: (formData.get("foreignDocumentNumber") as string) || undefined,
+      gender:     (formData.get("gender") as string) || undefined,
+      birthDate:  (formData.get("birthDate") as string) || undefined,
       phone:      (formData.get("phone") as string) || undefined,
       email:      formData.get("email") as string,
       isActive:   formData.get("isActive") === "true",
@@ -318,6 +345,10 @@ export async function updateUser(
         fieldErrors: zodFieldErrors(parsed.error.issues),
       };
     }
+
+    // Гадаад иргэн бол register хоосон (null); баримт бичгийн дугаарыг хадгална
+    const isForeign = parsed.data.isForeign;
+    const foreignDocumentNumber = isForeign ? (parsed.data.foreignDocumentNumber || null) : null;
 
     // If email changed, check global uniqueness
     if (parsed.data.email !== current.email) {
@@ -335,15 +366,16 @@ export async function updateUser(
       }
     }
 
-    // register_no uniqueness within org (exclude self); use targetOrgId in case org is being changed
-    if (parsed.data.registerNo !== current.registerNo || targetOrgId !== current.organizationId) {
+    // Register хоосон (гадаад иргэн) бол null; давхардлыг зөвхөн утгатай үед шалгана
+    const registerNo = isForeign ? null : (parsed.data.registerNo || null);
+    if (registerNo && (registerNo !== current.registerNo || targetOrgId !== current.organizationId)) {
       const [taken] = await db
         .select({ id: users.id })
         .from(users)
         .where(
           and(
             eq(users.organizationId, targetOrgId),
-            eq(users.registerNo, parsed.data.registerNo)
+            eq(users.registerNo, registerNo)
           )
         )
         .limit(1);
@@ -355,6 +387,11 @@ export async function updateUser(
         };
       }
     }
+
+    // Төрсөн огноо/хүйс: Монгол → register-ээс, Гадаад → формоос
+    const regParsed = registerNo ? parseRegisterNo(registerNo) : null;
+    const birthDate = regParsed ? toDateInputValue(regParsed.birthDate) : (isForeign ? (parsed.data.birthDate || null) : null);
+    const gender    = regParsed ? regParsed.gender : (isForeign ? (parsed.data.gender || null) : null);
 
     // Avatar upload / removal
     let avatarUrl = current.avatarUrl;
@@ -380,7 +417,11 @@ export async function updateUser(
         organizationId: targetOrgId,
         lastName: parsed.data.lastName,
         firstName: parsed.data.firstName,
-        registerNo: parsed.data.registerNo,
+        registerNo: registerNo,
+        isForeign,
+        foreignDocumentNumber,
+        birthDate,
+        gender,
         phone: parsed.data.phone || null,
         email: parsed.data.email,
         isActive: parsed.data.isActive,

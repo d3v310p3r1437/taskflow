@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, boolean, date } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { organizations, orgUnits, positions } from "./organizations";
 
@@ -12,6 +12,12 @@ export const users = pgTable("users", {
   lastName: varchar("last_name", { length: 100 }).notNull().default(""),
   firstName: varchar("first_name", { length: 100 }).notNull().default(""),
   registerNo: varchar("register_no", { length: 20 }),
+  // Гадаад иргэн бол register_no хоосон; баримт бичгийн дугаарыг энд хадгална
+  isForeign: boolean("is_foreign").notNull().default(false),
+  foreignDocumentNumber: varchar("foreign_document_number", { length: 50 }),
+  // Төрсөн огноо/хүйс — Монгол бол register-ээс тодорхойлно, Гадаад бол гараар
+  birthDate: date("birth_date"),
+  gender: varchar("gender", { length: 10 }),
   phone: varchar("phone", { length: 20 }),
   avatarUrl: text("avatar_url"),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
