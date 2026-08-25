@@ -306,6 +306,7 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
                 }}
               />
               <Tooltip
+                cursor={{ fill: "hsl(var(--muted))", fillOpacity: 0.5 }}
                 formatter={(value, name) => [`${value} цаг`, name]}
                 labelFormatter={(label, payload) => {
                   const fullName   = payload?.[0]?.payload?.fullName ?? label;

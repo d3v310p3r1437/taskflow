@@ -4,7 +4,7 @@ import {
   getRotatingPositions,
 } from "@/server/actions/monthly-schedule";
 import { PageHeader } from "@/components/shared";
-import { ScheduleReportClient } from "./_components/ScheduleReportClient";
+import { ScheduleReportTabs } from "./_components/ScheduleReportTabs";
 
 export default async function ScheduleReportPage() {
   const [orgUnits, posResult] = await Promise.all([
@@ -19,7 +19,7 @@ export default async function ScheduleReportPage() {
         title="Цагийн нэгтгэл тайлан"
         description="Ажилтан бүрийн нийт болон шөнийн цагийн нэгтгэл."
       />
-      <ScheduleReportClient
+      <ScheduleReportTabs
         orgUnits={orgUnits}
         rotatingPositions={rotatingPositions}
         initialYear={now.getFullYear()}

@@ -11,6 +11,8 @@ import { users, employeeChangeRequests } from "@/db/schema";
 import { isManagementUser, getProfileStatus } from "@/lib/leave-guard";
 import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
 import { isQuizTakerOnly, isQuizTakerAllowedPath } from "@/lib/quiz-taker-guard";
+import { hasNoAccess } from "@/lib/no-access-guard";
+import { NoAccessScreen } from "@/components/shared/NoAccessScreen";
 import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
 import { checkAutoFeedPosts } from "@/server/actions/feed-auto";
@@ -71,6 +73,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           .then((m) => m.get(session.user.id))
           .catch(() => undefined)
       : undefined;
+
+    // ── 🔴 Эрхгүй хэрэглэгч — ТӨВ ЦЭГ, БҮХ GATE-ЭЭС ӨМНӨ ──
+    // session байгаа ч ямар ч дүр эрх ОГТ оноогоогүй бол sidebar/route бүгдийг
+    // далдалж, ганц "Админтай холбогдоно уу" мессеж харуулна. Энэ шалгалт
+    // quiz-taker / compliance gate-ээс ӨМНӨ ажиллана — эрхгүй хэрэглэгч тэдгээр
+    // логикт орох шаардлагагүй (эрх байхгүй тул). Эрэмбэ: session → hasNoAccess
+    // (шууд зогсоо) → quiz-taker → compliance → бусад. Логик: src/lib/no-access-guard.ts.
+    if (hasNoAccess(permissions)) {
+      return <NoAccessScreen />;
+    }
 
     const restrictedMode =
       profileStatus === "on_leave" && !isManagementUser(permissions);

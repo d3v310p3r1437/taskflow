@@ -1381,8 +1381,8 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
 
 // ── Yearly leave stats (monthly unique employee count) ────────────
 
-export type YearlyLeaveMonth = { month: number; count: number };
-export type YearlyLeaveStats = { months: YearlyLeaveMonth[]; uniqueCount: number; totalEmployees: number };
+export type YearlyLeaveMonth = { month: number; count: number; done: number };
+export type YearlyLeaveStats = { months: YearlyLeaveMonth[]; uniqueCount: number; totalEmployees: number; todayActiveCount: number };
 
 export async function getYearlyLeaveStats(year: number, unitId?: string): Promise<YearlyLeaveStats> {
   if (!Number.isInteger(year) || year < 2000 || year > 2100) {
@@ -1402,8 +1402,9 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
     .where(and(
       orgId ? eq(annualLeaveRequests.organizationId, orgId) : undefined,
       eq(annualLeaveRequests.status, "approved"),
-      gte(annualLeaveRequests.startDate, `${year}-01-01`),
+      // Жилтэй давхцах бүх амралт (жилийн зааг давсаныг ч оруулна)
       lte(annualLeaveRequests.startDate, `${year}-12-31`),
+      gte(annualLeaveRequests.endDate,   `${year}-01-01`),
     ));
 
   // unitId шүүлтүүр: тухайн нэгжийн ажилтнуудыг л тооцно
@@ -1468,19 +1469,35 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
   }
 
   const pad = (n: number) => String(n).padStart(2, "0");
+
+  // Өнөөдрийн огноо (YYYY-MM-DD) — серверийн TZ-ээс үл хамааран Asia/Ulaanbaatar-аар.
+  // Мөр харьцуулалт zero-padded ISO дээр лексикографоор зөв.
+  const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date());
+
   const months = Array.from({ length: 12 }, (_, i) => {
     const m          = i + 1;
     const monthStart = `${year}-${pad(m)}-01`;
     const lastDay    = new Date(year, m, 0).getDate();
     const monthEnd   = `${year}-${pad(m)}-${pad(lastDay)}`;
-    const employees  = new Set(
-      filteredLeaves
-        .filter((r) => r.startDate <= monthEnd && r.endDate >= monthStart)
-        .map((r) => r.employeeId),
+    const overlapping = filteredLeaves.filter(
+      (r) => r.startDate <= monthEnd && r.endDate >= monthStart,
     );
-    return { month: m, count: employees.size };
+    const count = new Set(overlapping.map((r) => r.employeeId)).size;
+    // Дууссан (амарсан): endDate < өнөөдөр
+    const done  = new Set(
+      overlapping.filter((r) => r.endDate < todayStr).map((r) => r.employeeId),
+    ).size;
+    return { month: m, count, done };
   });
-  return { months, uniqueCount, totalEmployees };
+
+  // Өнөөдөр идэвхтэй амарч буй (startDate ≤ өнөөдөр ≤ endDate)
+  const todayActiveCount = new Set(
+    filteredLeaves
+      .filter((r) => r.startDate <= todayStr && r.endDate >= todayStr)
+      .map((r) => r.employeeId),
+  ).size;
+
+  return { months, uniqueCount, totalEmployees, todayActiveCount };
 }
 
 // ── Org units for calendar filter ────────────────────────────────

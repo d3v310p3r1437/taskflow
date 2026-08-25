@@ -114,3 +114,5 @@
 - [Badges Үе 2 baseline](convention-badges-phase2-baseline.md) — opt-out/featured/ring/batch secure; open: announce not-atomic → dup feed posts
 - [Bulk-delete SAVEPOINT+TOCTOU pattern](convention-bulk-delete-savepoint-toctou.md) — org-iso→pre-check→per-row nested tx→deleted-only img cleanup
 - [Session revocation now partial](pattern-no-session-revocation.md) — reset/self-change DELETE sessions; toggleUserActive deactivate still does NOT + layout ignores isActive
+- [No-access central gate](convention-no-access-central-gate.md) — hasNoAccess=perms.length===0 → NoAccessScreen before quiz/compliance gates; warning tokens now exist
+- [getYearlyLeaveStats boundaries](pattern-yearly-leave-stats-boundaries.md) — startDate-only year filter drops cross-year leave; todayStr server-local UTC drift vs client

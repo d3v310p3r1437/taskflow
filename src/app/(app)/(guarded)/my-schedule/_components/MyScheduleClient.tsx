@@ -66,6 +66,10 @@ export function MyScheduleClient({ initialYear, initialMonth }: Props) {
     else setMonth((m) => m + 1);
   }
 
+  // Өнөөдрийн өдөр — workDate (ISO)-той харьцуулна.
+  const now      = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
   return (
     <div className="space-y-5">
       {/* Month navigator */}
@@ -171,7 +175,7 @@ export function MyScheduleClient({ initialYear, initialMonth }: Props) {
             <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
               <div className="space-y-0 divide-y divide-border/50">
                 {data.entries.map((entry) => (
-                  <EntryRow key={entry.workDate} entry={entry} />
+                  <EntryRow key={entry.workDate} entry={entry} isToday={entry.workDate === todayStr} />
                 ))}
               </div>
             </div>
@@ -184,20 +188,24 @@ export function MyScheduleClient({ initialYear, initialMonth }: Props) {
 
 // ── Entry row ─────────────────────────────────────────────────
 
-function EntryRow({ entry }: { entry: MyScheduleEntry }) {
+function EntryRow({ entry, isToday }: { entry: MyScheduleEntry; isToday: boolean }) {
   const [y, m, d] = entry.workDate.split("-").map(Number);
   const dateObj = new Date(y, m - 1, d);
   const weekday = WEEKDAY_LABELS[dateObj.getDay()];
   const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
 
   return (
-    <div className="flex items-center gap-3 px-4 py-3 hover:bg-muted/30 transition-colors">
+    <div
+      className={`flex items-center gap-3 px-4 py-3 transition-colors ${
+        isToday ? "border-l-2 border-primary bg-primary/5" : "hover:bg-muted/30"
+      }`}
+    >
       {/* Date block */}
-      <div className="flex w-16 shrink-0 flex-col items-center rounded-lg bg-muted/50 py-1.5">
-        <span className={`text-[10px] font-medium ${isWeekend ? "text-red-500" : "text-muted-foreground"}`}>
+      <div className={`flex w-16 shrink-0 flex-col items-center rounded-lg py-1.5 ${isToday ? "bg-primary" : "bg-muted/50"}`}>
+        <span className={`text-[10px] font-medium ${isToday ? "text-primary-foreground/80" : isWeekend ? "text-red-500" : "text-muted-foreground"}`}>
           {weekday}
         </span>
-        <span className="text-lg font-bold leading-none text-foreground">{d}</span>
+        <span className={`text-lg font-bold leading-none ${isToday ? "text-primary-foreground" : "text-foreground"}`}>{d}</span>
       </div>
 
       {/* Shift info */}
@@ -240,6 +248,12 @@ function EntryRow({ entry }: { entry: MyScheduleEntry }) {
         </div>
       ) : (
         <span className="text-sm text-muted-foreground">—</span>
+      )}
+
+      {isToday && (
+        <span className="ml-auto shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+          Өнөөдөр
+        </span>
       )}
     </div>
   );

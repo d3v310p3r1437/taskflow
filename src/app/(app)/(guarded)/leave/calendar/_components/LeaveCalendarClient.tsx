@@ -57,15 +57,25 @@ function YearlyOverview({ year, stats, currentMonth }: {
   const tooltipBg  = isDark ? "#1e293b" : "#ffffff";
   const tooltipBdr = isDark ? "#334155" : "#e2e8f0";
 
-  const { months, uniqueCount, totalEmployees } = stats;
+  const { months, uniqueCount, totalEmployees, todayActiveCount } = stats;
   const notOnLeave = Math.max(0, totalEmployees - uniqueCount);
   const maxCount   = Math.max(...months.map((s) => s.count), 1);
   const peakMonth = months.reduce((a, b) => (b.count > a.count ? b : a), months[0]);
+
+  // Сар бүрийн байрлал өнөөдөртэй харьцангуй (Asia/Ulaanbaatar)
+  const todayStr  = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date());
+  const [realYear, realMonth] = todayStr.split("-").map(Number);
+  const isCurrentYear = year === realYear;
+  const posOf = (m: number): "past" | "current" | "future" =>
+    year < realYear || (year === realYear && m < realMonth) ? "past"
+      : year === realYear && m === realMonth ? "current"
+      : "future";
 
   const chartData = months.map((s) => ({
     month: s.month,
     label: `${s.month}с`,
     count: s.count,
+    done:  s.done,
   }));
 
   if (months.every((s) => s.count === 0)) return null;
@@ -102,6 +112,15 @@ function YearlyOverview({ year, stats, currentMonth }: {
             <p className="text-lg font-bold text-foreground leading-none">{notOnLeave}</p>
             <p className="text-muted-foreground text-amber-600 dark:text-amber-400">Амраагүй</p>
           </div>
+          {isCurrentYear && (
+            <>
+              <div className="w-px h-8 bg-border" />
+              <div className="text-center">
+                <p className="text-lg font-bold text-primary leading-none">{todayActiveCount}</p>
+                <p className="text-muted-foreground">Өнөөдөр идэвхтэй</p>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -133,8 +152,18 @@ function YearlyOverview({ year, stats, currentMonth }: {
               labelStyle={{ fontWeight: 600, color: isDark ? "#f1f5f9" : "#0f172a" }}
               itemStyle={{ color: isDark ? "#94a3b8" : "#475569" }}
               cursor={{ fill: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)" }}
-              formatter={(v) => [`${String(v)} ажилтан`, "Амралттай"]}
-              labelFormatter={(label) => String(label)}
+              formatter={(v, _n, item) => {
+                const p   = item?.payload as { month: number; done: number } | undefined;
+                const pos = p ? posOf(p.month) : "future";
+                if (pos === "past") return [`${p!.done} ажилтан амарсан`, "Дууссан"];
+                return [`${String(v)} ажилтан амрах`, "Төлөвлөсөн"];
+              }}
+              labelFormatter={(label, payload) => {
+                const p   = payload?.[0]?.payload as { month: number } | undefined;
+                const pos = p ? posOf(p.month) : "future";
+                const suffix = pos === "current" ? " (одоо)" : "";
+                return `${String(label)}${suffix}`;
+              }}
             />
             <Bar dataKey="count" radius={[3, 3, 0, 0]} maxBarSize={32}>
               {chartData.map((entry) => (
@@ -244,7 +273,32 @@ export function LeaveCalendarClient({
     navigate(year, month, newUnit);
   }
 
-  const onLeaveCount = useMemo(() => new Set(filteredEntries.map(e => e.userId)).size, [filteredEntries]);
+  // Өнөөдөр (YYYY-MM-DD) — сервертэй нийцүүлэн Asia/Ulaanbaatar-аар. Мөр харьцуулалт лексикографоор зөв.
+  const todayStr = useMemo(
+    () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date()),
+    [],
+  );
+
+  // Харагдаж буй сарын байрлал өнөөдөртэй харьцангуй (past / current / future)
+  const monthPos = useMemo<"past" | "current" | "future">(() => {
+    const [ty, tm] = todayStr.split("-").map(Number);
+    if (year < ty || (year === ty && month < tm)) return "past";
+    if (year === ty && month === tm)              return "current";
+    return "future";
+  }, [year, month, todayStr]);
+
+  // Тооллого: төлөвлөсөн (давхцсан) / дууссан (endDate<өнөөдөр) / өнөөдөр идэвхтэй
+  const leaveCounts = useMemo(() => {
+    const planned     = new Set<string>();
+    const done        = new Set<string>();
+    const activeToday = new Set<string>();
+    for (const e of filteredEntries) {
+      planned.add(e.userId);
+      if (e.endDate < todayStr)                              done.add(e.userId);
+      if (e.startDate <= todayStr && todayStr <= e.endDate)  activeToday.add(e.userId);
+    }
+    return { planned: planned.size, done: done.size, activeToday: activeToday.size };
+  }, [filteredEntries, todayStr]);
 
   // Overlap: 2+ employees from same unit on leave same day.
   const hasOverlap = useMemo(() => {
@@ -327,9 +381,22 @@ export function LeaveCalendarClient({
           {isPending && (
             <span className="text-muted-foreground text-xs">Уншиж байна...</span>
           )}
-          <span className="text-muted-foreground">
-            <span className="font-semibold text-foreground">{onLeaveCount}</span> ажилтан амралттай
-          </span>
+          {monthPos === "past" ? (
+            <span className="text-muted-foreground">
+              <span className="font-semibold text-foreground">{leaveCounts.done}</span> ажилтан амарсан
+            </span>
+          ) : monthPos === "current" ? (
+            <span className="text-muted-foreground">
+              <span className="font-semibold text-foreground">{leaveCounts.planned}</span> ажилтан амрах
+              <span className="ml-1 text-xs text-primary">
+                (өнөөдөр {leaveCounts.activeToday} идэвхтэй)
+              </span>
+            </span>
+          ) : (
+            <span className="text-muted-foreground">
+              <span className="font-semibold text-foreground">{leaveCounts.planned}</span> ажилтан амрах
+            </span>
+          )}
           {hasOverlap && (
             <span
               className="flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"

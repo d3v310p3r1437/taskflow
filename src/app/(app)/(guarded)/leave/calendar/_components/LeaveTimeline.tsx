@@ -43,6 +43,12 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
   const days          = Array.from({ length: lastDay }, (_, i) => i + 1);
   const orgHolidaySet = useMemo(() => new Set(orgHolidays), [orgHolidays]);
 
+  // Өнөөдрийн өдөр — зөвхөн харагдаж буй он/сар нь өнөөдрийнхтэй таарвал.
+  const now      = new Date();
+  const todayDay = now.getFullYear() === year && now.getMonth() + 1 === month
+    ? now.getDate()
+    : null;
+
   // Group entries by employee (userId)
   const employees = useMemo(() => {
     const map = new Map<string, { name: string; unitName: string | null; entries: LeaveCalendarEntry[] }>();
@@ -103,18 +109,20 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
               Ажилтан
             </th>
             {days.map((d) => {
-              const dow  = new Date(year, month - 1, d).getDay();
-              const isWe = dow === 0 || dow === 6;
-              const isH  = isHoliday(year, month, d, orgHolidaySet);
-              const over = overlapCount[d] >= 2;
+              const dow     = new Date(year, month - 1, d).getDay();
+              const isWe    = dow === 0 || dow === 6;
+              const isH     = isHoliday(year, month, d, orgHolidaySet);
+              const over    = overlapCount[d] >= 2;
+              const isToday = d === todayDay;
               return (
                 <th
                   key={d}
-                  className={`py-1 text-center border-r border-border last:border-r-0 ${isWe || isH ? "bg-muted/60" : ""}`}
+                  className={`py-1 text-center ${isToday ? "border-x-2 border-primary bg-primary/10" : `border-r border-border last:border-r-0 ${isWe || isH ? "bg-muted/60" : ""}`}`}
                   style={{ width: COL_DAY_W, minWidth: COL_DAY_W }}
+                  title={isToday ? "Өнөөдөр" : undefined}
                 >
-                  <div className={`text-[10px] font-medium leading-none ${isWe || isH ? "text-muted-foreground/60" : "text-muted-foreground"}`}>{d}</div>
-                  <div className={`text-[9px] leading-none mt-0.5 ${isWe || isH ? "text-muted-foreground/40" : "text-muted-foreground/60"}`}>
+                  <div className={`text-[10px] font-medium leading-none ${isToday ? "text-primary font-bold" : isWe || isH ? "text-muted-foreground/60" : "text-muted-foreground"}`}>{d}</div>
+                  <div className={`text-[9px] leading-none mt-0.5 ${isToday ? "text-primary/70" : isWe || isH ? "text-muted-foreground/40" : "text-muted-foreground/60"}`}>
                     {MN_WEEKDAYS[(dow + 6) % 7]}
                   </div>
                   {over && (
@@ -143,10 +151,11 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
 
               {/* Day cells */}
               {days.map((d) => {
-                const cur  = new Date(year, month - 1, d);
-                const dow  = cur.getDay();
-                const isWe = dow === 0 || dow === 6;
-                const isH  = isHoliday(year, month, d, orgHolidaySet);
+                const cur     = new Date(year, month - 1, d);
+                const dow     = cur.getDay();
+                const isWe    = dow === 0 || dow === 6;
+                const isH     = isHoliday(year, month, d, orgHolidaySet);
+                const isToday = d === todayDay;
 
                 // Find which entry covers this day
                 const covering = emp.entries.find(e => {
@@ -173,7 +182,7 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
                   return (
                     <td
                       key={d}
-                      className={`relative border-r border-border last:border-r-0 p-0 ${isWe || isH ? "bg-muted/30" : ""}`}
+                      className={`relative p-0 ${isToday ? "border-x-2 border-primary" : "border-r border-border last:border-r-0"} ${!isToday && (isWe || isH) ? "bg-muted/30" : ""}`}
                       style={{ width: COL_DAY_W }}
                       title={fullTitle}
                     >
@@ -194,7 +203,7 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
                 return (
                   <td
                     key={d}
-                    className={`border-r border-border last:border-r-0 ${isWe || isH ? "bg-muted/30" : ""}`}
+                    className={`${isToday ? "border-x-2 border-primary bg-primary/5" : `border-r border-border last:border-r-0 ${isWe || isH ? "bg-muted/30" : ""}`}`}
                     style={{ width: COL_DAY_W, height: 28 }}
                   />
                 );

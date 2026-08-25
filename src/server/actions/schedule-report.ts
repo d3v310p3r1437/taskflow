@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, gte, lte, isNull, isNotNull, or, asc } from "drizzle-orm";
+import { and, eq, gte, lte, isNull, isNotNull, or, asc, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { requirePermission, requireSession, getSessionOrgId } from "@/lib/rbac";
@@ -12,7 +12,7 @@ import {
   employeeShiftSettings,
   positionShiftTypes,
 } from "@/db/schema";
-import { employeeProfiles } from "@/db/schema";
+import { employeeProfiles, employeeAppointments } from "@/db/schema";
 import { users, userOrgUnits } from "@/db/schema";
 import { positions, orgUnits } from "@/db/schema";
 import { annualLeaveRequests, publicHolidays } from "@/db/schema";
@@ -230,6 +230,301 @@ export async function getScheduleSummary(
   };
 
   return { ok: true, data: { year, month, rows: result, totalStats } };
+}
+
+// ── Employee × Month matrix report ────────────────────────────
+
+export type MatrixMonthCell = {
+  workedHours:     number;  // ажилласан цаг
+  nightHours:      number;  // шөнийн цаг
+  shiftCount:      number;  // ээлжийн тоо
+  annualLeaveDays: number;  // ээлжийн амралтын тоо (ажлын өдөр)
+};
+
+export type MatrixEmployeeRow = {
+  employeeId:  string;
+  lastName:    string;
+  firstName:   string;
+  orgUnitName: string | null;
+  cells:       Record<string, MatrixMonthCell>; // key = "YYYY-M" (schedule year+month)
+  total:       MatrixMonthCell;
+};
+
+export type ScheduleMatrixData = {
+  months: { year: number; month: number }[];
+  rows:   MatrixEmployeeRow[];
+};
+
+const MAX_MATRIX_MONTHS = 12;
+
+function emptyCell(): MatrixMonthCell {
+  return { workedHours: 0, nightHours: 0, shiftCount: 0, annualLeaveDays: 0 };
+}
+
+function monthKey(year: number, month: number): string {
+  return `${year}-${month}`;
+}
+
+/**
+ * Ажилтан × сар матриц: сар бүрээр ажилласан цаг, шөнийн цаг, ээлжийн тоо,
+ * ээлжийн амралтын тоо + нийт багана. Хугацааны муж [from..to], дээд тал нь 12 сар.
+ * Бүх өгөгдлийг 3 batch query-гээр (ээлж + амралт + баяр) авч JS дээр нэгтгэнэ (N+1-гүй).
+ */
+export async function getScheduleMatrixReport(
+  fromYear: number,
+  fromMonth: number,
+  toYear: number,
+  toMonth: number,
+  orgUnitId?: string | null,
+): Promise<ActionResult<ScheduleMatrixData>> {
+  await requirePermission("schedule:manage");
+  const orgId = await getSessionOrgId();
+
+  // ── Build & validate month list (cap at 12) ──
+  if (fromYear > toYear || (fromYear === toYear && fromMonth > toMonth)) {
+    return { ok: false, error: "Эхлэх сар нь дуусах сараас хойш байж болохгүй." };
+  }
+  const months: { year: number; month: number }[] = [];
+  let y = fromYear, m = fromMonth;
+  while (y < toYear || (y === toYear && m <= toMonth)) {
+    months.push({ year: y, month: m });
+    if (++m > 12) { m = 1; y++; }
+    if (months.length >= MAX_MATRIX_MONTHS) break;
+  }
+
+  const first    = months[0];
+  const last     = months[months.length - 1];
+  const firstDay = `${first.year}-${zeroPad(first.month)}-01`;
+  const lastDayN = new Date(last.year, last.month, 0).getDate();
+  const lastDay  = `${last.year}-${zeroPad(last.month)}-${zeroPad(lastDayN)}`;
+
+  const empOrgUnit = alias(orgUnits, "emp_org_unit");
+
+  // ── Query 1: all schedule entries in range (one query) ──
+  const rows = await db
+    .select({
+      employeeId:  scheduleEntries.employeeId,
+      lastName:    users.lastName,
+      firstName:   users.firstName,
+      orgUnitName: empOrgUnit.name,
+      schedYear:   monthlySchedules.year,
+      schedMonth:  monthlySchedules.month,
+      workDate:    scheduleEntries.workDate,
+      shiftTypeId: scheduleEntries.shiftTypeId,
+      startTime:   shiftTypes.startTime,
+      endTime:     shiftTypes.endTime,
+      workHours:   shiftTypes.workHours,
+      isDayOff:    scheduleEntries.isDayOff,
+    })
+    .from(scheduleEntries)
+    .innerJoin(
+      monthlySchedules,
+      and(
+        eq(monthlySchedules.id, scheduleEntries.scheduleId),
+        eq(monthlySchedules.organizationId, orgId),
+        orgUnitId ? eq(monthlySchedules.orgUnitId, orgUnitId) : undefined,
+      ),
+    )
+    .leftJoin(shiftTypes, eq(shiftTypes.id, scheduleEntries.shiftTypeId))
+    .innerJoin(employeeProfiles, eq(employeeProfiles.id, scheduleEntries.employeeId))
+    .innerJoin(users, eq(users.id, employeeProfiles.userId))
+    .leftJoin(
+      userOrgUnits,
+      and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)),
+    )
+    .leftJoin(empOrgUnit, eq(empOrgUnit.id, userOrgUnits.orgUnitId))
+    .where(
+      and(
+        eq(scheduleEntries.organizationId, orgId),
+        gte(scheduleEntries.workDate, firstDay),
+        lte(scheduleEntries.workDate, lastDay),
+      ),
+    )
+    .orderBy(users.lastName, users.firstName);
+
+  const empMap  = new Map<string, MatrixEmployeeRow>();
+  const seenDay = new Set<string>(); // "employeeId|workDate" — org-wide + unit давхардал хамгаална
+
+  const ensureEmp = (r: (typeof rows)[number]): MatrixEmployeeRow => {
+    let emp = empMap.get(r.employeeId);
+    if (!emp) {
+      const cells: Record<string, MatrixMonthCell> = {};
+      for (const mo of months) cells[monthKey(mo.year, mo.month)] = emptyCell();
+      emp = {
+        employeeId:  r.employeeId,
+        lastName:    r.lastName,
+        firstName:   r.firstName,
+        orgUnitName: r.orgUnitName ?? null,
+        cells,
+        total:       emptyCell(),
+      };
+      empMap.set(r.employeeId, emp);
+    }
+    return emp;
+  };
+
+  for (const r of rows) {
+    const emp  = ensureEmp(r);
+    const cell = emp.cells[monthKey(r.schedYear, r.schedMonth)];
+    if (!cell) continue; // schedule month range-аас гадуур бол алгасна (dayKey зарцуулахгүй)
+
+    // Cell хүчинтэй үед л өдрийг "үзсэн" гэж тэмдэглэнэ — spillover мөр зөв өдрийг идэхээс сэргийлнэ
+    const dayKey = `${r.employeeId}|${r.workDate}`;
+    if (seenDay.has(dayKey)) continue;
+    seenDay.add(dayKey);
+
+    if (!r.isDayOff && r.shiftTypeId && r.startTime && r.endTime) {
+      const night = calcNightHours(r.startTime, r.endTime);
+      const hours = r.workHours ?? 0;
+      cell.shiftCount++;
+      cell.workedHours += hours;
+      cell.nightHours  += night;
+      emp.total.shiftCount++;
+      emp.total.workedHours += hours;
+      emp.total.nightHours  += night;
+    }
+  }
+
+  // ── Query 2 + 3: annual leave (org-wide, мужтай давхцах) + holidays (batch) ──
+  const [leaveRows, holidayRows] = await Promise.all([
+    db
+      .select({
+        employeeId: annualLeaveRequests.employeeId,
+        startDate:  annualLeaveRequests.startDate,
+        endDate:    annualLeaveRequests.endDate,
+      })
+      .from(annualLeaveRequests)
+      .where(
+        and(
+          eq(annualLeaveRequests.organizationId, orgId),
+          eq(annualLeaveRequests.status, "approved"),
+          lte(annualLeaveRequests.startDate, lastDay),
+          gte(annualLeaveRequests.endDate, firstDay),
+        ),
+      ),
+    db
+      .select({ holidayDate: publicHolidays.holidayDate })
+      .from(publicHolidays)
+      .where(
+        and(
+          eq(publicHolidays.organizationId, orgId),
+          gte(publicHolidays.holidayDate, firstDay),
+          lte(publicHolidays.holidayDate, lastDay),
+        ),
+      ),
+  ]);
+
+  // ── Query 4/5: ээлжийн бичилтгүй ч амралттай ажилтныг тайланд оруулна (ХН тайлан бүрэн байх) ──
+  const leaveOnlyIds = [
+    ...new Set(leaveRows.map((l) => l.employeeId).filter((id) => !empMap.has(id))),
+  ];
+  if (leaveOnlyIds.length > 0) {
+    const [profileRows, aptRows] = await Promise.all([
+      db
+        .select({
+          id:        employeeProfiles.id,
+          lastName:  users.lastName,
+          firstName: users.firstName,
+        })
+        .from(employeeProfiles)
+        .innerJoin(users, eq(users.id, employeeProfiles.userId))
+        .where(
+          and(
+            eq(employeeProfiles.organizationId, orgId),
+            inArray(employeeProfiles.id, leaveOnlyIds),
+          ),
+        ),
+      db
+        .select({
+          employeeId:         employeeAppointments.employeeId,
+          orgUnitId:          employeeAppointments.orgUnitId,
+          appointmentSubtype: employeeAppointments.appointmentSubtype,
+          unitName:           orgUnits.name,
+        })
+        .from(employeeAppointments)
+        .leftJoin(orgUnits, eq(orgUnits.id, employeeAppointments.orgUnitId))
+        .where(
+          and(
+            inArray(employeeAppointments.employeeId, leaveOnlyIds),
+            eq(employeeAppointments.isCurrent, true),
+          ),
+        ),
+    ]);
+
+    // Одоогийн нэгж (undsen томилгоог тэргүүлж)
+    const unitOf = new Map<string, { unitId: string | null; unitName: string | null }>();
+    for (const apt of aptRows) {
+      const ex = unitOf.get(apt.employeeId);
+      if (!ex || apt.appointmentSubtype === "undsen") {
+        unitOf.set(apt.employeeId, { unitId: apt.orgUnitId ?? null, unitName: apt.unitName ?? null });
+      }
+    }
+
+    for (const p of profileRows) {
+      const unit = unitOf.get(p.id) ?? { unitId: null, unitName: null };
+      // Нэгжийн шүүлт: leave-only ажилтныг одоогийн томилгооны нэгжээр шүүнэ
+      if (orgUnitId && unit.unitId !== orgUnitId) continue;
+      const cells: Record<string, MatrixMonthCell> = {};
+      for (const mo of months) cells[monthKey(mo.year, mo.month)] = emptyCell();
+      empMap.set(p.id, {
+        employeeId:  p.id,
+        lastName:    p.lastName,
+        firstName:   p.firstName,
+        orgUnitName: unit.unitName,
+        cells,
+        total:       emptyCell(),
+      });
+    }
+  }
+
+  const orgHolidays = new Set(holidayRows.map((h) => h.holidayDate));
+  const parseDate = (s: string) => {
+    const [yy, mm, dd] = s.split("-").map(Number);
+    return new Date(yy, mm - 1, dd);
+  };
+
+  for (const lv of leaveRows) {
+    const emp = empMap.get(lv.employeeId);
+    if (!emp) continue; // нэгжийн шүүлтээр хасагдсан эсвэл огт бүртгэлгүй
+    const ls = parseDate(lv.startDate);
+    const le = parseDate(lv.endDate);
+    for (const mo of months) {
+      const mStart = new Date(mo.year, mo.month - 1, 1);
+      const mEnd   = new Date(mo.year, mo.month, 0);
+      const cStart = ls < mStart ? mStart : ls;
+      const cEnd   = le > mEnd   ? mEnd   : le;
+      if (cStart > cEnd) continue;
+      const days = countWorkDays(cStart, cEnd, orgHolidays);
+      if (days <= 0) continue;
+      emp.cells[monthKey(mo.year, mo.month)].annualLeaveDays += days;
+      emp.total.annualLeaveDays += days;
+    }
+  }
+
+  // Round hours; drop all-zero rows (зөвхөн амралтын өдөртэй эсвэл хоосон)
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const roundCell = (c: MatrixMonthCell): MatrixMonthCell => ({
+    workedHours:     round(c.workedHours),
+    nightHours:      round(c.nightHours),
+    shiftCount:      c.shiftCount,
+    annualLeaveDays: c.annualLeaveDays,
+  });
+
+  const result: MatrixEmployeeRow[] = [];
+  for (const emp of empMap.values()) {
+    const t = emp.total;
+    if (t.shiftCount === 0 && t.workedHours === 0 && t.annualLeaveDays === 0) continue;
+    const cells: Record<string, MatrixMonthCell> = {};
+    for (const k of Object.keys(emp.cells)) cells[k] = roundCell(emp.cells[k]);
+    result.push({ ...emp, cells, total: roundCell(t) });
+  }
+
+  // Ээлжийн + leave-only ажилтныг нэгтгэсэн тул эцэст нь нэрээр эрэмбэлнэ
+  result.sort(
+    (a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName),
+  );
+
+  return { ok: true, data: { months, rows: result } };
 }
 
 /**

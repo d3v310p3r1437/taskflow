@@ -146,6 +146,10 @@ export function ScheduleMatrix({
   const days       = buildDays(data.year, data.month, data.daysInMonth);
   const holidaySet = new Set(data.holidays);
 
+  // Өнөөдрийн өдөр — dateStr-ээр харьцуулна (он/сар автоматаар таарна).
+  const now      = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
   // Pre-compute leave day info per employee
   const leaveInfoMap = useMemo(() => {
     const map: Record<string, Record<number, DayLeaveInfo>> = {};
@@ -177,27 +181,36 @@ export function ScheduleMatrix({
             </th>
             {days.map(({ day, dateStr, wdLabel, isWeekend }) => {
               const isHoliday = holidaySet.has(dateStr);
+              const isToday   = dateStr === todayStr;
               return (
                 <th
                   key={day}
+                  title={isToday ? "Өнөөдөр" : undefined}
                   className={cn(
-                    "w-10 min-w-[2.5rem] border-r px-0.5 py-1 text-center font-medium",
-                    isHoliday
-                      ? "bg-amber-100 dark:bg-amber-900/30"
-                      : isWeekend
-                        ? "bg-slate-100 dark:bg-slate-800/50"
-                        : "bg-muted/50",
+                    "w-10 min-w-[2.5rem] px-0.5 py-1 text-center font-medium",
+                    isToday
+                      ? "border-x-2 border-primary bg-primary/10"
+                      : cn(
+                          "border-r",
+                          isHoliday
+                            ? "bg-amber-100 dark:bg-amber-900/30"
+                            : isWeekend
+                              ? "bg-slate-100 dark:bg-slate-800/50"
+                              : "bg-muted/50",
+                        ),
                   )}
                 >
-                  <div className="text-xs">{day}</div>
+                  <div className={cn("text-xs", isToday && "font-bold text-primary")}>{day}</div>
                   <div
                     className={cn(
                       "text-[10px]",
-                      isHoliday
-                        ? "text-amber-600 dark:text-amber-400"
-                        : isWeekend
-                          ? "text-slate-500"
-                          : "text-muted-foreground",
+                      isToday
+                        ? "text-primary/70"
+                        : isHoliday
+                          ? "text-amber-600 dark:text-amber-400"
+                          : isWeekend
+                            ? "text-slate-500"
+                            : "text-muted-foreground",
                     )}
                   >
                     {wdLabel}
@@ -226,6 +239,7 @@ export function ScheduleMatrix({
               if (leaveInfo?.skip) continue;
 
               const isHoliday = holidaySet.has(dateStr);
+              const isToday   = dateStr === todayStr;
               const isPending = pending.has(`${emp.id}_${dateStr}`);
               const entry     = data.entries[emp.id]?.[dateStr];
 
@@ -234,7 +248,12 @@ export function ScheduleMatrix({
                   <td
                     key={day}
                     colSpan={leaveInfo.colspan}
-                    className="border-r p-0 text-center bg-green-200 dark:bg-green-900/60"
+                    className={cn(
+                      "p-0 text-center bg-green-200 dark:bg-green-900/60",
+                      isToday && leaveInfo.colspan === 1
+                        ? "border-x-2 border-primary"
+                        : "border-r",
+                    )}
                   >
                     <div className="flex h-9 w-full items-center justify-center overflow-hidden px-0.5">
                       {leaveInfo.isMerge ? (
@@ -254,12 +273,17 @@ export function ScheduleMatrix({
                   <td
                     key={day}
                     className={cn(
-                      "border-r p-0 text-center",
-                      isHoliday
-                        ? "bg-amber-50 dark:bg-amber-900/10"
-                        : isWeekend
-                          ? "bg-slate-50 dark:bg-slate-800/20"
-                          : undefined,
+                      "p-0 text-center",
+                      isToday
+                        ? "border-x-2 border-primary bg-primary/5"
+                        : cn(
+                            "border-r",
+                            isHoliday
+                              ? "bg-amber-50 dark:bg-amber-900/10"
+                              : isWeekend
+                                ? "bg-slate-50 dark:bg-slate-800/20"
+                                : undefined,
+                          ),
                     )}
                   >
                     <CellPopover
