@@ -12,6 +12,7 @@ import {
   userOrgUnits,
   users,
   employeeProfiles,
+  positions,
 } from "@/db/schema";
 import {
   requirePermission,
@@ -28,6 +29,7 @@ import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { formatDate } from "@/lib/utils/format";
+import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -553,6 +555,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
     ))
     .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
     .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
+    .leftJoin(positions, eq(positions.id, userOrgUnits.positionId))
     .where(
       and(
         eq(users.organizationId, orgId),
@@ -564,7 +567,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
             : undefined,
       )
     )
-    .orderBy(users.lastName, users.firstName);
+    .orderBy(...orgPeopleOrderBy());
 
   // Ack records for these employees in range
   const empIds = empRows.map((e) => e.userId);

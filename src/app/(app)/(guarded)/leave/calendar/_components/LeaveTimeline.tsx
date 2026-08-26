@@ -49,7 +49,8 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
     ? now.getDate()
     : null;
 
-  // Group entries by employee (userId)
+  // Group entries by employee (userId). entries нь серверээс orgPeopleOrderBy-ээр
+  // эрэмбэлэгдсэн ирдэг тул Map insertion order-ыг хадгалахад л хангалттай.
   const employees = useMemo(() => {
     const map = new Map<string, { name: string; unitName: string | null; entries: LeaveCalendarEntry[] }>();
     for (const e of entries) {
@@ -58,11 +59,7 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
       if (!map.has(key)) map.set(key, { name, unitName: e.unitName, entries: [] });
       map.get(key)!.entries.push(e);
     }
-    return [...map.values()].sort((a, b) => {
-      const ua = a.unitName ?? "";
-      const ub = b.unitName ?? "";
-      return ua.localeCompare(ub) || a.name.localeCompare(b.name);
-    });
+    return [...map.values()];
   }, [entries]);
 
   // Count how many employees are on leave per day (for overlap detection)

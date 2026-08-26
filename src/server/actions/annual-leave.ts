@@ -14,11 +14,13 @@ import {
   users,
   orgUnits,
   positions,
+  userOrgUnits,
 } from "@/db/schema";
 import { requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { collectDescendantUnitIds } from "./tasks";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
+import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
 import { calcLeaveEntitlement, countWorkDays, addWorkDays, toLocalDateStr, disabilityOverlapsYear, type WorkCondition } from "@/lib/utils/leave-entitlement";
 import { requestLeaveSchema, rejectLeaveSchema, grantLeaveSchema, cancelLeaveByHrSchema } from "@/lib/validators/annual-leave";
@@ -343,14 +345,21 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
   if (requestRows.length === 0) return [];
 
   // Employee profile → userId mapping-г эхлээд fetch хийж,
-  // requestedBy/reviewedBy + employee userId-г нэгтгэн нэг batch-д татна
+  // requestedBy/reviewedBy + employee userId-г нэгтгэн нэг batch-д татна.
+  // orgPeopleOrderBy-аар эрэмбэлж, эрэмбийн index-ийг эцсийн жагсаалт sort хийхэд ашиглана.
   const profileIds  = [...new Set(requestRows.map((r) => r.employeeId))];
   const profileRows = await db
     .select({ id: employeeProfiles.id, userId: employeeProfiles.userId })
     .from(employeeProfiles)
-    .where(inArray(employeeProfiles.id, profileIds));
+    .innerJoin(users, eq(users.id, employeeProfiles.userId))
+    .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+    .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
+    .leftJoin(positions, eq(positions.id, userOrgUnits.positionId))
+    .where(inArray(employeeProfiles.id, profileIds))
+    .orderBy(...orgPeopleOrderBy());
 
   const profileToUser = new Map(profileRows.map((p) => [p.id, p.userId]));
+  const employeeRank  = new Map(profileRows.map((p, i) => [p.id, i]));
 
   const userIds = new Set<string>();
   for (const r of requestRows) {
@@ -369,29 +378,31 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
 
   const userMap = new Map(userRows.map((u) => [u.id, u]));
 
-  return requestRows.map((r) => {
-    const empUserId = profileToUser.get(r.employeeId);
-    const empUser   = empUserId ? userMap.get(empUserId) : undefined;
-    const reviewer  = r.reviewedBy ? userMap.get(r.reviewedBy) : undefined;
-    return {
-      id:                r.id,
-      startDate:         r.startDate,
-      endDate:           r.endDate,
-      workDays:          r.workDays,
-      reason:            r.reason,
-      status:            r.status,
-      reviewNote:        r.reviewNote,
-      reviewedAt:        r.reviewedAt,
-      createdAt:         r.createdAt,
-      earlyTerminated:   r.earlyTerminated,
-      originalEndDate:   r.originalEndDate,
-      employeeId:        r.employeeId,
-      employeeLastName:  empUser?.lastName ?? null,
-      employeeFirstName: empUser?.firstName ?? null,
-      reviewerLastName:  reviewer?.lastName ?? null,
-      reviewerFirstName: reviewer?.firstName ?? null,
-    };
-  });
+  return requestRows
+    .map((r) => {
+      const empUserId = profileToUser.get(r.employeeId);
+      const empUser   = empUserId ? userMap.get(empUserId) : undefined;
+      const reviewer  = r.reviewedBy ? userMap.get(r.reviewedBy) : undefined;
+      return {
+        id:                r.id,
+        startDate:         r.startDate,
+        endDate:           r.endDate,
+        workDays:          r.workDays,
+        reason:            r.reason,
+        status:            r.status,
+        reviewNote:        r.reviewNote,
+        reviewedAt:        r.reviewedAt,
+        createdAt:         r.createdAt,
+        earlyTerminated:   r.earlyTerminated,
+        originalEndDate:   r.originalEndDate,
+        employeeId:        r.employeeId,
+        employeeLastName:  empUser?.lastName ?? null,
+        employeeFirstName: empUser?.firstName ?? null,
+        reviewerLastName:  reviewer?.lastName ?? null,
+        reviewerFirstName: reviewer?.firstName ?? null,
+      };
+    })
+    .sort((a, b) => (employeeRank.get(a.employeeId) ?? Infinity) - (employeeRank.get(b.employeeId) ?? Infinity));
 }
 
 // ── Write actions ─────────────────────────────────────────────────
@@ -849,7 +860,11 @@ export async function getLeaveCalendarData(params: {
     })
     .from(employeeProfiles)
     .innerJoin(users, eq(employeeProfiles.userId, users.id))
-    .where(inArray(employeeProfiles.id, profileIdArr)),
+    .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+    .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
+    .leftJoin(positions, eq(positions.id, userOrgUnits.positionId))
+    .where(inArray(employeeProfiles.id, profileIdArr))
+    .orderBy(...orgPeopleOrderBy()),
 
     db.select({
       employeeId: employeeAppointments.employeeId,
@@ -862,7 +877,8 @@ export async function getLeaveCalendarData(params: {
     .where(and(inArray(employeeAppointments.employeeId, profileIdArr), eq(employeeAppointments.isCurrent, true))),
   ]);
 
-  const profileMap = new Map(profileRows.map((p) => [p.id, p]));
+  const profileMap  = new Map(profileRows.map((p) => [p.id, p]));
+  const employeeRank = new Map(profileRows.map((p, i) => [p.id, i]));
   const unitMap    = new Map<string, { unitId: string | null; unitName: string | null }>();
   for (const apt of aptRows) {
     const existing = unitMap.get(apt.employeeId);
@@ -898,6 +914,7 @@ export async function getLeaveCalendarData(params: {
       source: "lifecycle", leaveType: r.leaveType ?? undefined,
     });
   }
+  result.sort((a, b) => (employeeRank.get(a.profileId) ?? Infinity) - (employeeRank.get(b.profileId) ?? Infinity));
   return { entries: result, orgHolidays: [...orgHolidaySet] };
 }
 
@@ -953,10 +970,14 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
     })
     .from(employeeProfiles)
     .innerJoin(users, eq(employeeProfiles.userId, users.id))
+    .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+    .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
+    .leftJoin(positions, eq(positions.id, userOrgUnits.positionId))
     .where(and(
       orgId ? eq(employeeProfiles.organizationId, orgId) : undefined,
       eq(employeeProfiles.profileStatus, "active"),
     ))
+    .orderBy(...orgPeopleOrderBy())
     .limit(1000);
 
   if (profileRows.length === 0) return [];
