@@ -14,6 +14,7 @@ import {
   Timer,
   ArrowLeftRight,
   UserCog,
+  Accessibility,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { HrDashboardData } from "@/server/actions/hr-dashboard";
@@ -178,6 +179,17 @@ export function MetricCards({ data }: { data: HrDashboardData }) {
       colorClass: "text-indigo-500",
       bgClass: "bg-indigo-500/10",
     },
+    // 🔴 ХЧА карт — зөвхөн идэвхтэй бичлэгтэй (>0) үед харагдана. 0 бол DOM-д ороохгүй.
+    ...(data.disabilityActiveCount > 0
+      ? [{
+          label: "Хөдөлмөрийн чадвар алдалт",
+          sublabel: "Энэ онд идэвхтэй",
+          value: data.disabilityActiveCount,
+          icon: Accessibility,
+          colorClass: "text-teal-600",
+          bgClass: "bg-teal-500/10",
+        } satisfies MetricCardProps]
+      : []),
   ];
 
   return (

@@ -18,6 +18,7 @@ import { TaskMetricCards } from "./_components/TaskMetricCards";
 import { TopPerformersTable } from "./_components/TopPerformersTable";
 import { UnitTaskComparisonChart } from "./_components/UnitTaskComparisonChart";
 import { LeaveBreakdownCard } from "./_components/LeaveBreakdownCard";
+import { DisabilityBreakdownCard } from "./_components/DisabilityBreakdownCard";
 
 interface PageProps {
   searchParams: Promise<{
@@ -138,6 +139,12 @@ export default async function HrDashboardPage({ searchParams }: PageProps) {
 
       {/* ── Чөлөөтэй ажилтнууд ── */}
       <LeaveBreakdownCard leaveByType={data.leaveByType} activeLeaveList={data.activeLeaveList} />
+
+      {/* ── Хөдөлмөрийн чадвар алдалт (0 бол бүхэлдээ нуугдана) ── */}
+      <DisabilityBreakdownCard
+        disabilityActiveCount={data.disabilityActiveCount}
+        disabilityList={data.disabilityList}
+      />
 
       {/* ── Тэтгэвэрт дөхсөн анхааруулга ── */}
       <RetirementAlertCard data={data.retirementApproaching} />

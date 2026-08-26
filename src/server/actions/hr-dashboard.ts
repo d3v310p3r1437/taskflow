@@ -8,6 +8,7 @@ import {
   employeeAppointments,
   employeeChangeRequests,
   employeeLeaves,
+  employeeDisabilityRecords,
   userOrgUnits,
   orgUnits,
   positions,
@@ -24,9 +25,10 @@ import {
   LEAVE_TYPE_LABELS,
   APPOINTMENT_SUBTYPES,
 } from "@/db/schema";
-import { requireAnyPermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
+import { requireAnyPermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds, getMyPermissions } from "@/lib/rbac";
 import { collectDescendantUnitIds } from "./tasks";
 import { mergeAndSumMonths, monthsBetween } from "@/lib/utils/service-duration";
+import { disabilityOverlapsYear } from "@/lib/utils/leave-entitlement";
 
 // Тэтгэврийн нас: эм=60, эр=65. Анхааруулга босго: 2 жилийн өмнө → 58/63.
 const RETIREMENT_AGE_FEMALE = 60;
@@ -99,6 +101,16 @@ export type HrDashboardData = {
     startDate: string;
     expectedEndDate: string | null;
   }[];
+  // Хөдөлмөрийн чадвар алдалт (идэвхтэй, зөвхөн hr:write — эмнэлгийн онош ХАРУУЛАХГҮЙ)
+  disabilityActiveCount: number;
+  disabilityList: {
+    userId: string;
+    firstName: string;
+    lastName: string;
+    unitName: string | null;
+    percentage: number | null;
+    endDate: string | null;
+  }[];
   // Даалгаврын статистик
   taskStats: {
     assignedInPeriod: number;
@@ -135,6 +147,7 @@ function emptyDashboard(isScopedView: boolean): HrDashboardData & { isScopedView
     ageGroups: [], byUnit: [], educationBreakdown: [], languageBreakdown: [],
     competencyAverages: [], serviceGroups: [], retirementApproaching: [],
     positionTypeBreakdown: [], leaveByType: [], retiredInPeriod: 0, activeLeaveList: [],
+    disabilityActiveCount: 0, disabilityList: [],
     taskStats: { assignedInPeriod: 0, closedInPeriod: 0, cancelledInPeriod: 0, activeNow: 0, inReviewNow: 0, overdueNow: 0, orgAvgStarRating: null },
     topPerformers: [], unitTaskComparison: [], isScopedView,
   };
@@ -147,6 +160,11 @@ export async function getHrDashboardData(
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
   const isScoped = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("hr:read:unit");
+
+  // Хөдөлмөрийн чадвар алдалт нь эмнэлгийн эмзэг мэдээлэл (Бүлэг C-д hr:write-д хаасан)
+  // тул дашбоард дээр зөвхөн hr:write эзэмшигчид харагдана. Бусдад хоосон → карт нуугдана.
+  const myPerms = await getMyPermissions();
+  const canSeeDisability = myPerms.includes("*") || myPerms.includes("hr:write");
 
   // Scope unit IDs for :unit permission
   let scopeUnitIds: string[] | null = null;
@@ -244,6 +262,7 @@ export async function getHrDashboardData(
     leaveByTypeRows,
     retiredRows,
     activeLeaveListRows,
+    disabilityRows,
   ] = await Promise.all([
     // 1. Snapshot: profile status counts (unit+gender filter)
     db
@@ -720,6 +739,35 @@ export async function getHrDashboardData(
       )
       .orderBy(employeeLeaves.startDate)
       .limit(20),
+
+    // 23. Хөдөлмөрийн чадвар алдалт (идэвхтэй бичлэг, зөвхөн hr:write).
+    //     Түүхий бичлэгийг татаж JS-д disabilityOverlapsYear-ээр шүүнэ (нэг эх сурвалж).
+    //     Онош (diseaseName/diseaseCode) СОНГОХГҮЙ — дашбоард дээр харуулахгүй.
+    canSeeDisability
+      ? db
+          .select({
+            userId:     users.id,
+            firstName:  users.firstName,
+            lastName:   users.lastName,
+            unitName:   orgUnits.name,
+            employeeId: employeeProfiles.id,
+            startDate:  employeeDisabilityRecords.startDate,
+            endDate:    employeeDisabilityRecords.endDate,
+            percentage: employeeDisabilityRecords.percentage,
+          })
+          .from(employeeDisabilityRecords)
+          .innerJoin(employeeProfiles, eq(employeeProfiles.id, employeeDisabilityRecords.employeeId))
+          .innerJoin(users, eq(users.id, employeeProfiles.userId))
+          .leftJoin(userOrgUnits, primaryUnitJoin)
+          .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
+          .where(
+            and(
+              orgId ? eq(employeeDisabilityRecords.organizationId, orgId) : undefined,
+              genderFilter,
+              unitFilter,
+            )
+          )
+      : Promise.resolve([]),
   ]);
 
   // ── Snapshot count processing ───────────────────────────────
@@ -1002,6 +1050,30 @@ export async function getHrDashboardData(
     expectedEndDate: r.expectedEndDate ?? null,
   }));
 
+  // ── Хөдөлмөрийн чадвар алдалт (идэвхтэй) ─────────────────────
+  // TZ-safe: одоогийн жилийг Asia/Ulaanbaatar-аар. disabilityOverlapsYear pure функцээр шүүнэ.
+  const disabilityYear = Number(
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date()).slice(0, 4),
+  );
+  // Нэг ажилтанд олон идэвхтэй бичлэг байвал сүүлд эхэлсэн (startDate max)-ыг үзүүлнэ.
+  const disabilityByEmp = new Map<string, (typeof disabilityRows)[number]>();
+  for (const r of disabilityRows) {
+    if (!disabilityOverlapsYear(r.startDate, r.endDate, disabilityYear)) continue;
+    const existing = disabilityByEmp.get(r.employeeId);
+    if (!existing || r.startDate > existing.startDate) disabilityByEmp.set(r.employeeId, r);
+  }
+  const disabilityList = [...disabilityByEmp.values()]
+    .map((r) => ({
+      userId:     r.userId,
+      firstName:  r.firstName,
+      lastName:   r.lastName,
+      unitName:   r.unitName ?? null,
+      percentage: r.percentage ?? null,
+      endDate:    r.endDate ?? null,
+    }))
+    .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, "mn"));
+  const disabilityActiveCount = disabilityList.length;
+
   // Subtype-г тоолно (DISTINCT employee тус бүрийн subtype-д)
   const subtypeCounts: Record<string, number> = {};
   for (const subtype of APPOINTMENT_SUBTYPES) subtypeCounts[subtype] = 0;
@@ -1037,6 +1109,8 @@ export async function getHrDashboardData(
     leaveByType,
     retiredInPeriod: retiredRows[0]?.cnt ?? 0,
     activeLeaveList,
+    disabilityActiveCount,
+    disabilityList,
     taskStats,
     topPerformers,
     unitTaskComparison,
