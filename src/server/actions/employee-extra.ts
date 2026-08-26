@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, max, sql, inArray } from "drizzle-orm";
+import { eq, and, max, sql, inArray, desc } from "drizzle-orm";
 import { db } from "@/db";
 import {
   employeeFamily,
@@ -10,6 +10,7 @@ import {
   employeeLegalRecords,
   employeeWorks,
   employeeChildren,
+  employeeDisabilityRecords,
   employeeProfiles,
   userOrgUnits,
   orgUnits,
@@ -26,6 +27,7 @@ import {
   legalRecordSchema,
   workSchema,
   childrenSchema,
+  disabilityRecordSchema,
 } from "@/lib/validators/employee-extra";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
@@ -277,6 +279,106 @@ export async function deleteAward(
     .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId)));
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны шагналын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
+  return { ok: true, data: undefined };
+}
+
+// ─────────────────────────────────────────────────────────────
+// DISABILITY RECORDS (Хөдөлмөрийн чадвар алдалт — hr:read / hr:write)
+// Идэвхтэй бичлэг → ээлжийн амралтын суурь 15→20 (Хөдөлмөрийн тухай хууль 99.2).
+// Эмнэлгийн/хууль зүйн мэдээлэл тул зөвхөн ХН засварлана (self-service байхгүй).
+// ─────────────────────────────────────────────────────────────
+
+export async function listDisabilityRecords(profileId: string) {
+  // Эмнэлгийн онош (diseaseName/diseaseCode) агуулдаг тул уншихыг бичихтэй адил
+  // hr:write-аар хаана (children:read:unit гэх сул эрхээр хандахаас сэргийлнэ).
+  const { orgId } = await getWriteScope();
+  const profile = await resolveProfile(profileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
+  return db
+    .select()
+    .from(employeeDisabilityRecords)
+    .where(eq(employeeDisabilityRecords.employeeId, profileId))
+    .orderBy(desc(employeeDisabilityRecords.startDate), desc(employeeDisabilityRecords.createdAt));
+}
+
+export async function upsertDisabilityRecord(
+  profileId: string,
+  data: unknown,
+): Promise<ActionResult> {
+  const { orgId, actorId, actorName } = await getWriteScope();
+  const profile = await resolveProfile(profileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) {
+    return { ok: false, error: "Хандах эрхгүй" };
+  }
+
+  const parsed = disabilityRecordSchema.safeParse(data);
+  if (!parsed.success) {
+    return { ok: false, error: "Оролт буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+
+  const { id, ...vals } = parsed.data;
+  const values = {
+    startDate:      vals.startDate,
+    endDate:        vals.endDate ?? null,
+    percentage:     vals.percentage ?? null,
+    documentNumber: vals.documentNumber ?? null,
+    diseaseName:    vals.diseaseName ?? null,
+    diseaseCode:    vals.diseaseCode ?? null,
+  };
+
+  if (id) {
+    await db
+      .update(employeeDisabilityRecords)
+      .set({ ...values, updatedAt: new Date() })
+      .where(and(eq(employeeDisabilityRecords.id, id), eq(employeeDisabilityRecords.employeeId, profileId)));
+  } else {
+    await db.insert(employeeDisabilityRecords).values({
+      ...values,
+      employeeId:     profileId,
+      organizationId: profile.orgId,
+      createdBy:      actorId,
+    });
+  }
+
+  void writeAuditLog({
+    organizationId: profile.orgId,
+    actorUserId: actorId,
+    actorName,
+    action: id ? "disability_record.updated" : "disability_record.created",
+    targetType: "employee_disability_record",
+    targetId: id ?? profileId,
+    summary: id ? "Хөдөлмөрийн чадвар алдалтын бүртгэл шинэчлэгдлээ" : "Хөдөлмөрийн чадвар алдалтын бүртгэл нэмэгдлээ",
+    metadata: { profileId },
+  });
+  revalidate(profileId, profile.userId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хөдөлмөрийн чадвар алдалтын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
+  return { ok: true, data: undefined };
+}
+
+export async function deleteDisabilityRecord(
+  profileId: string,
+  id: string,
+): Promise<ActionResult> {
+  const { orgId, actorId, actorName } = await getWriteScope();
+  const profile = await resolveProfile(profileId);
+  if (!profile || !isAuthorized(profile.orgId, orgId)) {
+    return { ok: false, error: "Хандах эрхгүй" };
+  }
+  await db
+    .delete(employeeDisabilityRecords)
+    .where(and(eq(employeeDisabilityRecords.id, id), eq(employeeDisabilityRecords.employeeId, profileId)));
+  void writeAuditLog({
+    organizationId: profile.orgId,
+    actorUserId: actorId,
+    actorName,
+    action: "disability_record.deleted",
+    targetType: "employee_disability_record",
+    targetId: id,
+    summary: "Хөдөлмөрийн чадвар алдалтын бүртгэл устгагдлаа",
+    metadata: { profileId },
+  });
+  revalidate(profileId, profile.userId);
+  if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хөдөлмөрийн чадвар алдалтын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
 }
 

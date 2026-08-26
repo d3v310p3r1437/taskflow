@@ -3,6 +3,7 @@ import {
   calcLeaveEntitlement,
   countWorkDays,
   addWorkDays,
+  disabilityOverlapsYear,
 } from "./leave-entitlement";
 
 // ── calcLeaveEntitlement ─────────────────────────────────────────────────────
@@ -83,6 +84,55 @@ describe("calcLeaveEntitlement", () => {
       expect(calcLeaveEntitlement(31, "normal", false, 0)).toBe(26);
       expect(calcLeaveEntitlement(32, "normal", false, 0)).toBe(29);
     });
+  });
+});
+
+// ── disabilityOverlapsYear ───────────────────────────────────────────────────
+// Хөдөлмөрийн чадвар алдалтын бичлэг тухайн жилтэй давхцаж байгаа эсэх.
+// Бүлэг B (getYearlyLeaveStats)-ийн cross-year/зааг/NULL edge case-уудтай тууштай.
+
+describe("disabilityOverlapsYear", () => {
+  describe("бүтэн жилийг хамарсан бичлэг", () => {
+    it("жилийн дунд эхэлж дунд дуусах", () =>
+      expect(disabilityOverlapsYear("2026-03-01", "2026-08-01", 2026)).toBe(true));
+    it("жилийг бүтэн хамарсан", () =>
+      expect(disabilityOverlapsYear("2025-01-01", "2027-12-31", 2026)).toBe(true));
+  });
+
+  describe("он дамнасан бичлэг", () => {
+    // start=2025-12-15, end=2026-02-10, year=2026 → true
+    it("өмнөх 12 сард эхэлж 2026 оны 2 сард дуусах → 2026-д true", () =>
+      expect(disabilityOverlapsYear("2025-12-15", "2026-02-10", 2026)).toBe(true));
+    it("мөн ижил бичлэг 2025-д ч true (эхэлсэн жил)", () =>
+      expect(disabilityOverlapsYear("2025-12-15", "2026-02-10", 2025)).toBe(true));
+    it("2026 оны эцэст эхэлж 2027-д үргэлжлэх → 2027-д true", () =>
+      expect(disabilityOverlapsYear("2026-11-01", "2027-03-01", 2027)).toBe(true));
+  });
+
+  describe("NULL end_date (тодорхойгүй хугацаа)", () => {
+    it("аль ч ирээдүйн жилд true", () => {
+      expect(disabilityOverlapsYear("2024-06-01", null, 2026)).toBe(true);
+      expect(disabilityOverlapsYear("2024-06-01", null, 2099)).toBe(true);
+    });
+    it("эхлэхээс өмнөх жилд false", () =>
+      expect(disabilityOverlapsYear("2026-06-01", null, 2025)).toBe(false));
+    it("эхэлсэн яг тэр жилд true", () =>
+      expect(disabilityOverlapsYear("2026-06-01", null, 2026)).toBe(true));
+  });
+
+  describe("яг зааг өдрүүд", () => {
+    it("start = жилийн эхний өдөр → true", () =>
+      expect(disabilityOverlapsYear("2026-01-01", "2026-01-01", 2026)).toBe(true));
+    it("end = жилийн сүүлийн өдөр → true", () =>
+      expect(disabilityOverlapsYear("2026-12-31", "2026-12-31", 2026)).toBe(true));
+    it("end = өмнөх жилийн 12-31, year=2026 → false", () =>
+      expect(disabilityOverlapsYear("2025-01-01", "2025-12-31", 2026)).toBe(false));
+    it("start = дараа жилийн 01-01, year=2026 → false", () =>
+      expect(disabilityOverlapsYear("2027-01-01", null, 2026)).toBe(false));
+    it("end яг жилийн эхэнд (2026-01-01), өмнөх жилээс эхэлсэн → true", () =>
+      expect(disabilityOverlapsYear("2025-11-01", "2026-01-01", 2026)).toBe(true));
+    it("end = 2025-12-31 өмнөх өдөр, year=2026 → false зааг", () =>
+      expect(disabilityOverlapsYear("2025-11-01", "2025-12-31", 2026)).toBe(false));
   });
 });
 

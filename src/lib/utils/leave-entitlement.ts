@@ -91,3 +91,21 @@ export function calcLeaveEntitlement(
 
   return base + additional + (manualExtra ?? 0);
 }
+
+/**
+ * Хөдөлмөрийн чадвар алдалтын бичлэг тухайн календарийн жилтэй давхцаж байгаа эсэх.
+ * Идэвхтэй = start_date <= жилийн эцэс AND (end_date NULL эсвэл end_date >= жилийн эхлэл).
+ *
+ * TZ-safe: startDate/endDate нь PG `date` баганаас ирсэн zero-padded ISO ("YYYY-MM-DD")
+ * мөрүүд тул лексикографоор шууд харьцуулна (getYearlyLeaveStats-ийн overlap хэвтэй ижил).
+ * end_date === null → тодорхойгүй хугацаа → аль ч ирээдүйн жилд давхцана.
+ */
+export function disabilityOverlapsYear(
+  startDate: string,
+  endDate: string | null,
+  year: number,
+): boolean {
+  const yearStart = `${year}-01-01`;
+  const yearEnd   = `${year}-12-31`;
+  return startDate <= yearEnd && (endDate === null || endDate >= yearStart);
+}

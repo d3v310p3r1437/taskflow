@@ -116,3 +116,5 @@
 - [Session revocation now partial](pattern-no-session-revocation.md) — reset/self-change DELETE sessions; toggleUserActive deactivate still does NOT + layout ignores isActive
 - [No-access central gate](convention-no-access-central-gate.md) — hasNoAccess=perms.length===0 → NoAccessScreen before quiz/compliance gates; warning tokens now exist
 - [getYearlyLeaveStats boundaries](pattern-yearly-leave-stats-boundaries.md) — startDate-only year filter drops cross-year leave; todayStr server-local UTC drift vs client
+- [currentYearUB TZ-safe year](convention-currentyear-ub-tz-safe.md) — leave entitlement uses UB TZ not server-local; disabilityOverlapsYear pure fn
+- [Medical data at hr:read not sensitive](pattern-medical-data-non-sensitive-scope.md) — disability disease data via getReadScope; legal uses hr:read-sensitive

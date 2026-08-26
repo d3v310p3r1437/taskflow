@@ -21,6 +21,7 @@ import {
   employeeLegalRecords,
   employeeWorks,
   employeeChildren,
+  employeeDisabilityRecords,
   orgUnits,
   positions,
   COMPETENCY_KEYS,

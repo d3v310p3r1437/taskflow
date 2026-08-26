@@ -6,6 +6,7 @@ import { db } from "@/db";
 import {
   annualLeaveRequests,
   employeeProfiles,
+  employeeDisabilityRecords,
   employmentHistory,
   employeeAppointments,
   employeeLeaves,
@@ -19,7 +20,7 @@ import { collectDescendantUnitIds } from "./tasks";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
-import { calcLeaveEntitlement, countWorkDays, addWorkDays, toLocalDateStr, type WorkCondition } from "@/lib/utils/leave-entitlement";
+import { calcLeaveEntitlement, countWorkDays, addWorkDays, toLocalDateStr, disabilityOverlapsYear, type WorkCondition } from "@/lib/utils/leave-entitlement";
 import { requestLeaveSchema, rejectLeaveSchema, grantLeaveSchema, cancelLeaveByHrSchema } from "@/lib/validators/annual-leave";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -95,6 +96,26 @@ async function calcServiceYears(profileId: string): Promise<number> {
   ]);
   const dur = calcServiceDuration(historyRows, aptRows);
   return Math.floor(dur.totalServiceMonths / 12);
+}
+
+/** Асиа/Улаанбаатар цагийн бүсээр өнөөдрийн он (серверийн TZ-ээс үл хамааран). */
+function currentYearUB(): number {
+  return Number(
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date()).slice(0, 4),
+  );
+}
+
+/**
+ * Тухайн ажилтан тухайн календарийн жилд идэвхтэй хөдөлмөрийн чадвар алдалтын
+ * бичлэгтэй эсэх → байвал суурь амралт 15→20 (calcLeaveEntitlement-ийн 3-р аргумент).
+ * Overlap шийдвэрийг pure disabilityOverlapsYear-аар гаргана (нэг эх сурвалж).
+ */
+async function hasActiveDisabilityInYear(employeeId: string, year: number): Promise<boolean> {
+  const rows = await db
+    .select({ startDate: employeeDisabilityRecords.startDate, endDate: employeeDisabilityRecords.endDate })
+    .from(employeeDisabilityRecords)
+    .where(eq(employeeDisabilityRecords.employeeId, employeeId));
+  return rows.some((r) => disabilityOverlapsYear(r.startDate, r.endDate, year));
 }
 
 /** Тухайн жилийн approved + pending хүсэлтийн ажлын өдрийн нийлбэр. */
@@ -232,17 +253,20 @@ export async function getMyLeaveEntitlement(): Promise<LeaveEntitlementInfo> {
     };
   }
 
-  const [serviceYears, { usedDays, pendingDays }, eligibility, orgHolidaySet] = await Promise.all([
+  const year = currentYearUB();
+  const [serviceYears, { usedDays, pendingDays }, eligibility, orgHolidaySet, disabledInYear] = await Promise.all([
     calcServiceYears(profile.id),
-    getYearUsage(profile.id, new Date().getFullYear()),
+    getYearUsage(profile.id, year),
     checkEligibility(profile.id, profile.organizationId),
-    getOrgHolidaySet(profile.organizationId, new Date().getFullYear()),
+    getOrgHolidaySet(profile.organizationId, year),
+    hasActiveDisabilityInYear(profile.id, year),
   ]);
 
+  const isDisabled = (profile.isDisabledOrMinor ?? false) || disabledInYear;
   const entitlementDays = calcLeaveEntitlement(
     serviceYears,
     (profile.workCondition ?? "normal") as WorkCondition,
-    profile.isDisabledOrMinor ?? false,
+    isDisabled,
     profile.leaveExtraDays ?? 0,
   );
 
@@ -253,7 +277,7 @@ export async function getMyLeaveEntitlement(): Promise<LeaveEntitlementInfo> {
     remainingDays:     Math.max(0, entitlementDays - usedDays - pendingDays),
     serviceYears,
     workCondition:     profile.workCondition ?? "normal",
-    isDisabledOrMinor: profile.isDisabledOrMinor ?? false,
+    isDisabledOrMinor: isDisabled,
     leaveExtraDays:    profile.leaveExtraDays ?? 0,
     eligibilityError:  (eligibility.eligible || usedDays > 0) ? undefined : eligibility.reason,
     eligibleFrom:      (eligibility.eligible || usedDays > 0) ? undefined : eligibility.eligibleFrom,
@@ -433,11 +457,14 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   }
 
   const year = leaveYear;
-  const serviceYears = await calcServiceYears(profile.id);
+  const [serviceYears, disabledInYear] = await Promise.all([
+    calcServiceYears(profile.id),
+    hasActiveDisabilityInYear(profile.id, year),
+  ]);
   const entitlementDays = calcLeaveEntitlement(
     serviceYears,
     (profile.workCondition ?? "normal") as WorkCondition,
-    profile.isDisabledOrMinor ?? false,
+    (profile.isDisabledOrMinor ?? false) || disabledInYear,
     profile.leaveExtraDays ?? 0,
   );
 
@@ -578,19 +605,22 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
       .limit(1)
       .then((r) => r[0]);
 
+    const leaveYear = new Date(req.startDate + "T00:00:00").getFullYear();
     let entitlement: number | null = null;
     if (empProfileRow) {
-      const serviceYears = await calcServiceYears(req.employeeId);
+      const [serviceYears, disabledInYear] = await Promise.all([
+        calcServiceYears(req.employeeId),
+        hasActiveDisabilityInYear(req.employeeId, leaveYear),
+      ]);
       entitlement = calcLeaveEntitlement(
         serviceYears,
         (empProfileRow.workCondition ?? "normal") as WorkCondition,
-        empProfileRow.isDisabledOrMinor ?? false,
+        (empProfileRow.isDisabledOrMinor ?? false) || disabledInYear,
         empProfileRow.leaveExtraDays ?? 0,
       );
     }
 
     if (entitlement !== null) {
-      const leaveYear    = new Date(req.startDate + "T00:00:00").getFullYear();
       const approvedRows = await tx
         .select({ workDays: annualLeaveRequests.workDays })
         .from(annualLeaveRequests)
@@ -931,11 +961,11 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
 
   if (profileRows.length === 0) return [];
   const allProfileIds = profileRows.map((p) => p.id);
-  const currentYear   = new Date().getFullYear();
+  const currentYear   = currentYearUB();
 
   // Unique org IDs to fetch holidays per org
   const uniqueOrgIds = [...new Set(profileRows.map((p) => p.organizationId))];
-  const [allHistory, allApts, usageRows, ...holidaySets] = await Promise.all([
+  const [allHistory, allApts, usageRows, disabilityRows, ...holidaySets] = await Promise.all([
     db.select({
       employeeId: employmentHistory.employeeId,
       startDate: employmentHistory.startDate, endDate: employmentHistory.endDate,
@@ -961,6 +991,13 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
       gte(annualLeaveRequests.startDate, `${currentYear}-01-01`),
       lte(annualLeaveRequests.startDate, `${currentYear}-12-31`),
     )),
+
+    // Бүх ажилтны хөдөлмөрийн чадвар алдалтын бичлэг — НЭГ query (N+1 биш).
+    db.select({
+      employeeId: employeeDisabilityRecords.employeeId,
+      startDate:  employeeDisabilityRecords.startDate,
+      endDate:    employeeDisabilityRecords.endDate,
+    }).from(employeeDisabilityRecords).where(inArray(employeeDisabilityRecords.employeeId, allProfileIds)),
 
     ...uniqueOrgIds.map((oid) => getOrgHolidaySet(oid)),
   ]);
@@ -1001,6 +1038,12 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
     usageByProfile.set(u.employeeId, cur);
   }
 
+  // Тухайн жилд идэвхтэй хөдөлмөрийн чадвар алдалттай ажилтнууд (нэг эх сурвалж: pure overlap).
+  const disabledSet = new Set<string>();
+  for (const d of disabilityRows) {
+    if (disabilityOverlapsYear(d.startDate, d.endDate, currentYear)) disabledSet.add(d.employeeId);
+  }
+
   const result: LeaveBalanceRow[] = [];
   for (const p of profileRows) {
     const apts = aptsByProfile.get(p.id) ?? [];
@@ -1018,7 +1061,7 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
     const serviceYears    = Math.floor(totalServiceMonths / 12);
     const entitlementDays = calcLeaveEntitlement(
       serviceYears, (p.workCondition ?? "normal") as WorkCondition,
-      p.isDisabledOrMinor ?? false, p.leaveExtraDays ?? 0,
+      (p.isDisabledOrMinor ?? false) || disabledSet.has(p.id), p.leaveExtraDays ?? 0,
     );
     const usage = usageByProfile.get(p.id) ?? { usedDays: 0, pendingDays: 0 };
 
@@ -1115,10 +1158,13 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     return { ok: false, error: "Амралт он дамнаж байна. Хоногоо багасгана уу." };
   }
 
-  const serviceYears    = await calcServiceYears(profile.id);
+  const [serviceYears, disabledInYear] = await Promise.all([
+    calcServiceYears(profile.id),
+    hasActiveDisabilityInYear(profile.id, year),
+  ]);
   const entitlementDays = calcLeaveEntitlement(
     serviceYears, (profile.workCondition ?? "normal") as WorkCondition,
-    profile.isDisabledOrMinor ?? false, profile.leaveExtraDays ?? 0,
+    (profile.isDisabledOrMinor ?? false) || disabledInYear, profile.leaveExtraDays ?? 0,
   );
 
   try {

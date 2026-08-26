@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Shield, Medal, BookOpen, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Shield, Medal, BookOpen, Loader2, Accessibility } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -20,23 +20,26 @@ import {
   upsertMilitary,
   upsertAward, deleteAward,
   upsertWork, deleteWork,
+  upsertDisabilityRecord, deleteDisabilityRecord,
 } from "@/server/actions/employee-extra";
+import { formatDate } from "@/lib/utils/format";
 import { requestEntityChange } from "@/server/actions/employee-change-requests";
 import type { PendingRequestRef } from "@/server/actions/employee-change-requests";
 import {
   AWARD_TYPES, AWARD_TYPE_LABELS,
   WORK_TYPES,  WORK_TYPE_LABELS,
 } from "@/db/schema/employee-extra";
-import type { EmployeeMilitary, EmployeeAward, EmployeeWork } from "@/db/schema";
+import type { EmployeeMilitary, EmployeeAward, EmployeeWork, EmployeeDisabilityRecord } from "@/db/schema";
 
 interface Props {
-  profileId:        string;
-  canWrite:         boolean;
-  military:         EmployeeMilitary | null;
-  awards:           EmployeeAward[];
-  works:            EmployeeWork[];
-  isOwnProfile?:    boolean;
-  pendingRequests?: PendingRequestRef[];
+  profileId:          string;
+  canWrite:           boolean;
+  military:           EmployeeMilitary | null;
+  awards:             EmployeeAward[];
+  works:              EmployeeWork[];
+  disabilityRecords?: EmployeeDisabilityRecord[];
+  isOwnProfile?:      boolean;
+  pendingRequests?:   PendingRequestRef[];
 }
 
 // ── Pending badge ─────────────────────────────────────────────
@@ -592,11 +595,229 @@ function WorksSection({
   );
 }
 
+// ── Disability records section (Хөдөлмөрийн чадвар алдалт) ─────
+// Зөвхөн ХН (canWrite). Идэвхтэй бичлэг → ээлжийн амралтын суурь 15→20.
+
+type DisabilityForm = {
+  id?: string;
+  startDate: string;
+  endDate: string;
+  indefinite: boolean;
+  percentage: string;
+  documentNumber: string;
+  diseaseName: string;
+  diseaseCode: string;
+};
+const DISABILITY_EMPTY: DisabilityForm = {
+  startDate: "", endDate: "", indefinite: false,
+  percentage: "", documentNumber: "", diseaseName: "", diseaseCode: "",
+};
+
+function DisabilitySection({
+  profileId, canWrite, records,
+}: {
+  profileId: string;
+  canWrite:  boolean;
+  records:   EmployeeDisabilityRecord[];
+}) {
+  const router = useRouter();
+  const [open, setOpen]         = useState(false);
+  const [form, setForm]         = useState<DisabilityForm>(DISABILITY_EMPTY);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [pending, start]        = useTransition();
+
+  const openAdd  = () => { setForm(DISABILITY_EMPTY); setOpen(true); };
+  const openEdit = (r: EmployeeDisabilityRecord) => {
+    setForm({
+      id:             r.id,
+      startDate:      r.startDate,
+      endDate:        r.endDate ?? "",
+      indefinite:     r.endDate === null,
+      percentage:     r.percentage != null ? String(r.percentage) : "",
+      documentNumber: r.documentNumber ?? "",
+      diseaseName:    r.diseaseName ?? "",
+      diseaseCode:    r.diseaseCode ?? "",
+    });
+    setOpen(true);
+  };
+
+  const handleSave = () => {
+    start(async () => {
+      const payload = {
+        id:             form.id,
+        startDate:      form.startDate,
+        endDate:        form.indefinite ? "" : form.endDate,
+        percentage:     form.percentage,
+        documentNumber: form.documentNumber,
+        diseaseName:    form.diseaseName,
+        diseaseCode:    form.diseaseCode,
+      };
+      const r = await upsertDisabilityRecord(profileId, payload);
+      if (r.ok) { toast.success("Хадгалагдлаа"); setOpen(false); router.refresh(); }
+      else toast.error(r.error);
+    });
+  };
+
+  const handleDelete = (id: string) => {
+    start(async () => {
+      const r = await deleteDisabilityRecord(profileId, id);
+      if (r.ok) { toast.success("Устгагдлаа"); setDeleteId(null); router.refresh(); }
+      else toast.error(r.error);
+    });
+  };
+
+  return (
+    <div className="rounded-xl border border-border bg-card">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+        <div className="flex items-center gap-2 font-medium text-foreground">
+          <Accessibility className="h-4 w-4 text-primary" />
+          Хөдөлмөрийн чадвар алдалт
+          <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{records.length}</span>
+        </div>
+        {canWrite && (
+          <Button size="sm" variant="outline" onClick={openAdd} className="gap-1.5">
+            <Plus className="h-3.5 w-3.5" />
+            Нэмэх
+          </Button>
+        )}
+      </div>
+
+      <div className="px-5 py-3 border-b border-border bg-muted/30">
+        <p className="text-xs text-muted-foreground">
+          Идэвхтэй бүртгэлтэй бол тухайн жилийн ээлжийн амралтын суурь хугацаа автоматаар 15 → 20 хоног болно
+          (Хөдөлмөрийн тухай хууль 99.2).
+        </p>
+      </div>
+
+      {records.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-muted-foreground text-center">Бүртгэл байхгүй</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {records.map(r => (
+            <li key={r.id} className="flex items-start justify-between gap-4 px-5 py-3.5">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2 flex-wrap text-sm">
+                  <span className="font-medium text-foreground">
+                    {formatDate(r.startDate)} — {r.endDate ? formatDate(r.endDate) : "Тодорхойгүй хугацаагаар"}
+                  </span>
+                  {r.percentage != null && (
+                    <StatusBadge variant="info" label={`${r.percentage}%`} />
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+                  {r.diseaseName    && <span>Өвчин: {r.diseaseName}</span>}
+                  {r.diseaseCode    && <span>Код: {r.diseaseCode}</span>}
+                  {r.documentNumber && <span>Дугаар: {r.documentNumber}</span>}
+                </div>
+              </div>
+              {canWrite && (
+                <div className="flex shrink-0 gap-1">
+                  <button onClick={() => openEdit(r)} className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button onClick={() => setDeleteId(r.id)} className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog open={open} onOpenChange={v => { if (!v) setOpen(false); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{form.id ? "Бүртгэл засах" : "Бүртгэл нэмэх"}</DialogTitle>
+            <DialogDescription>Хөдөлмөрийн чадвар алдалтын шийдвэрийн мэдээлэл</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Эхлэх огноо <span className="text-destructive">*</span></Label>
+                <Input type="date" value={form.startDate} onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Дуусах огноо</Label>
+                <Input
+                  type="date"
+                  value={form.endDate}
+                  disabled={form.indefinite}
+                  onChange={e => setForm(f => ({ ...f, endDate: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="indefinite"
+                checked={form.indefinite}
+                onCheckedChange={v => setForm(f => ({ ...f, indefinite: !!v, endDate: v ? "" : f.endDate }))}
+              />
+              <Label htmlFor="indefinite" className="text-sm font-normal">
+                Тодорхойгүй хугацаагаар (дуусах огноогүй)
+              </Label>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Чадвар алдалтын хувь</Label>
+                <Input
+                  type="number" min={1} max={100}
+                  value={form.percentage}
+                  onChange={e => setForm(f => ({ ...f, percentage: e.target.value }))}
+                  placeholder="1–100"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Шийдвэрийн дугаар</Label>
+                <Input value={form.documentNumber} onChange={e => setForm(f => ({ ...f, documentNumber: e.target.value }))} placeholder="Дугаар" className="font-mono" />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Өвчний нэр</Label>
+              <Input value={form.diseaseName} onChange={e => setForm(f => ({ ...f, diseaseName: e.target.value }))} placeholder="Өвчний нэр (санал болгомол)" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Онош / өвчний код</Label>
+              <Input value={form.diseaseCode} onChange={e => setForm(f => ({ ...f, diseaseCode: e.target.value }))} placeholder="ХӨСҮТ-ийн код (санал болгомол)" className="font-mono" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>Цуцлах</Button>
+            <Button onClick={handleSave} disabled={pending || !form.startDate}>
+              {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Хадгалах
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!deleteId}
+        onOpenChange={v => { if (!v) setDeleteId(null); }}
+        title="Устгах уу?"
+        description="Энэ хөдөлмөрийн чадвар алдалтын бүртгэлийг устгах уу?"
+        confirmLabel="Устгах"
+        variant="destructive"
+        onConfirm={async () => { if (deleteId) { await handleDelete(deleteId); } }}
+      />
+    </div>
+  );
+}
+
 // ── Main ExtraTab ─────────────────────────────────────────────
 
-export function ExtraTab({ profileId, canWrite, military, awards, works, isOwnProfile, pendingRequests = [] }: Props) {
+export function ExtraTab({ profileId, canWrite, military, awards, works, disabilityRecords = [], isOwnProfile, pendingRequests = [] }: Props) {
   return (
     <div className="space-y-5">
+      {/* Хөдөлмөрийн чадвар алдалт — зөвхөн ХН (эмнэлгийн мэдээлэл, self-service байхгүй) */}
+      {canWrite && (
+        <DisabilitySection
+          profileId={profileId}
+          canWrite={canWrite}
+          records={disabilityRecords}
+        />
+      )}
       <MilitarySection
         profileId={profileId}
         canWrite={canWrite}

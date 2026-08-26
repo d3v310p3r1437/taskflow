@@ -15,6 +15,7 @@ import type { LeaveType } from "@/db/schema/employee-employment";
 import { LEAVE_TYPE_LABELS } from "@/db/schema/employee-employment";
 import {
   listFamily, getMilitary, listAwards, listLegalRecords, listWorks, listChildren,
+  listDisabilityRecords,
 } from "@/server/actions/employee-extra";
 import {
   getEmployeeEffectiveShift, getEmployeeShiftSetting, listActiveShiftTypes,
@@ -46,7 +47,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     employmentHistory, appointments, activeLeave, activeSubstitutes,
     orgUnits, positionList,
     familyItems, children, military, awards, works,
-    legalRecords,
+    legalRecords, disabilityRecords,
     effectiveShiftResult, rawShiftSettingResult, activeShiftTypesResult,
     orgName,
   ] = await Promise.all([
@@ -66,6 +67,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     profileId ? listAwards(profileId)            : Promise.resolve([]),
     profileId ? listWorks(profileId)             : Promise.resolve([]),
     profileId && canReadSensitive ? listLegalRecords(profileId) : Promise.resolve([]),
+    profileId && canWrite ? listDisabilityRecords(profileId) : Promise.resolve([]),
     profileId && canScheduleManage ? getEmployeeEffectiveShift(profileId) : Promise.resolve({ ok: true as const, data: null }),
     profileId && canScheduleManage ? getEmployeeShiftSetting(profileId)   : Promise.resolve({ ok: true as const, data: null }),
     canScheduleManage ? listActiveShiftTypes() : Promise.resolve({ ok: true as const, data: [] }),
@@ -197,6 +199,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
         awards={awards}
         legalRecords={legalRecords}
         works={works}
+        disabilityRecords={disabilityRecords}
       canScheduleManage={canScheduleManage && !!profileId}
       effectiveShift={effectiveShiftResult.ok ? effectiveShiftResult.data : null}
       rawShiftSetting={rawShiftSettingResult.ok ? rawShiftSettingResult.data : null}

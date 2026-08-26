@@ -85,6 +85,32 @@ export const workSchema = z.object({
 });
 export type WorkFormValues = z.output<typeof workSchema>;
 
+// ── Disability record (Хөдөлмөрийн чадвар алдалт) ─────────────
+// endDate хоосон = тодорхойгүй хугацаа. percentage 1-100 (заавал биш).
+const optPercentage = z.coerce
+  .number()
+  .int(m.integer)
+  .min(1, "1-100 хооронд байх ёстой")
+  .max(100, "1-100 хооронд байх ёстой")
+  .optional()
+  .or(z.literal(""))
+  .transform(v => (v === "" || v === undefined ? undefined : Number(v)));
+
+export const disabilityRecordSchema = z.object({
+  id:             z.string().uuid().optional(),
+  startDate:      z.string().min(1, m.required),
+  endDate:        optDate,
+  percentage:     optPercentage,
+  documentNumber: optStr(100),
+  diseaseName:    optStr(300),
+  diseaseCode:    optStr(100),
+}).superRefine((d, ctx) => {
+  if (d.endDate && d.endDate < d.startDate) {
+    ctx.addIssue({ code: "custom", path: ["endDate"], message: "Дуусах огноо эхлэх огнооноос өмнө байж болохгүй." });
+  }
+});
+export type DisabilityRecordFormValues = z.output<typeof disabilityRecordSchema>;
+
 // ── Children ──────────────────────────────────────────────────
 // Монгол: register-ээс огноо/хүйс. Гадаад: register хоосон, огноо/хүйс заавал.
 export const childrenSchema = z.object({

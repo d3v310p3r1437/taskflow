@@ -17,7 +17,7 @@ import type {
   EmployeeEducation, EmployeeTraining, EmployeeLanguage,
   EmploymentHistory, EmployeeLeave,
   EmployeeFamily, EmployeeMilitary, EmployeeAward,
-  EmployeeLegalRecord, EmployeeWork, EmployeeChild,
+  EmployeeLegalRecord, EmployeeWork, EmployeeChild, EmployeeDisabilityRecord,
 } from "@/db/schema";
 
 type EmployeeData = {
@@ -71,6 +71,7 @@ interface Props {
   awards: EmployeeAward[];
   legalRecords: EmployeeLegalRecord[];
   works: EmployeeWork[];
+  disabilityRecords?: EmployeeDisabilityRecord[];
   canScheduleManage?: boolean;
   effectiveShift?: EffectiveShift | null;
   rawShiftSetting?: EmployeeShiftSettingData | null;
@@ -82,7 +83,7 @@ export function EmployeeDetailTabs({
   isOwnProfile, pendingCount, pendingRequests = [],
   educations, trainings, competencies, languages,
   employmentHistory, appointments, activeLeave, activeSubstitutes, orgUnits, positionList, orgName,
-  familyItems, children, military, awards, legalRecords, works,
+  familyItems, children, military, awards, legalRecords, works, disabilityRecords,
   canScheduleManage, effectiveShift, rawShiftSetting, activeShiftTypes = [],
 }: Props) {
   const legalCanWrite = canWriteSensitive ?? canReadSensitive;
@@ -178,6 +179,7 @@ export function EmployeeDetailTabs({
           military={military}
           awards={awards}
           works={works}
+          disabilityRecords={disabilityRecords}
           isOwnProfile={isOwnProfile}
           pendingRequests={pendingRequests}
         />

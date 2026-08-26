@@ -55,6 +55,30 @@ export const annualLeaveRequests = pgTable("annual_leave_requests", {
 export type AnnualLeaveRequest    = typeof annualLeaveRequests.$inferSelect;
 export type NewAnnualLeaveRequest = typeof annualLeaveRequests.$inferInsert;
 
+// ── Disability records (Хөдөлмөрийн чадвар алдалт) ─────────────────
+// Ажилтанд идэвхтэй бичлэг байвал ээлжийн амралтын суурь хугацаа 15→20
+// (Хөдөлмөрийн тухай хууль 99.2). Олон бичлэг байж болно (сунгалт/шинэчлэл).
+// end_date NULL = тодорхойгүй хугацаа.
+export const employeeDisabilityRecords = pgTable("employee_disability_records", {
+  id:             uuid("id").defaultRandom().primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  employeeId:     uuid("employee_id").notNull().references(() => employeeProfiles.id, { onDelete: "cascade" }),
+
+  startDate:      date("start_date").notNull(),
+  endDate:        date("end_date"),                          // NULL = тодорхойгүй хугацаагаар
+  percentage:     integer("percentage"),                     // хөдөлмөрийн чадвар алдалтын хувь (1-100)
+  documentNumber: varchar("document_number", { length: 100 }),
+  diseaseName:    varchar("disease_name", { length: 300 }),  // өвчний нэр
+  diseaseCode:    varchar("disease_code", { length: 100 }),  // онош/өвчний код
+
+  createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type EmployeeDisabilityRecord    = typeof employeeDisabilityRecords.$inferSelect;
+export type NewEmployeeDisabilityRecord = typeof employeeDisabilityRecords.$inferInsert;
+
 // ── Overlap rules (one row per org unit) ─────────────────────────
 export const leaveOverlapRules = pgTable("leave_overlap_rules", {
   id:             uuid("id").defaultRandom().primaryKey(),

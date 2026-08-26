@@ -220,6 +220,7 @@ export default async function MyProfilePage() {
         awards={awards}
         legalRecords={legalRecords}
         works={works}
+        disabilityRecords={[]}
       />
     </div>
   );
