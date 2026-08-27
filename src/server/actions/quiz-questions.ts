@@ -9,6 +9,7 @@ import {
   QUIZ_DIFFICULTY_POINTS,
   type QuizDifficulty,
 } from "@/db/schema/quiz";
+import { crosswordQuestions } from "@/db/schema/crossword";
 import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { privateStorage } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
@@ -271,6 +272,19 @@ export async function deleteCategory(id: string): Promise<ActionResult> {
       ));
     if (Number(cnt) > 0) {
       return { ok: false, error: `${Number(cnt)} асуулттай тул устгах боломжгүй.` };
+    }
+
+    // Crossword модуль (тусдаа хүснэгт) энэ ангиллыг ашиглаж болно — устгахад
+    // category_id нь чимээгүйхэн null болохоос сэргийлж давхар шалгана.
+    const [{ cnt: cwCnt }] = await db
+      .select({ cnt: sql<number>`cast(count(*) as integer)` })
+      .from(crosswordQuestions)
+      .where(and(
+        eq(crosswordQuestions.organizationId, orgId),
+        eq(crosswordQuestions.categoryId, id),
+      ));
+    if (Number(cwCnt) > 0) {
+      return { ok: false, error: `${Number(cwCnt)} үгийн сүлжээний асуулттай тул устгах боломжгүй.` };
     }
 
     await db

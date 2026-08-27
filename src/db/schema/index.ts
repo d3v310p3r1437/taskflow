@@ -21,6 +21,7 @@ export * from "./files";
 export * from "./service-requests";
 export * from "./feed";
 export * from "./quiz";
+export * from "./crossword";
 export * from "./survey";
 export * from "./review360";
 export * from "./kpi";

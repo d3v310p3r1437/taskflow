@@ -43,6 +43,7 @@ import {
   GraduationCap,
   Settings2,
   Sparkles,
+  Puzzle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -137,6 +138,12 @@ const navGroups: NavGroup[] = [
       { href: "/quiz",        label: "Миний тест",    icon: GraduationCap },
       { href: "/quiz/manage", label: "Тест удирдах",  icon: Settings2,  permission: "quiz:manage" },
       { href: "/quiz/bank",   label: "Асуултын сан",  icon: BookOpen,   permission: "quiz:manage" },
+    ],
+  },
+  {
+    label: "ҮГИЙН СҮЛЖЭЭ",
+    items: [
+      { href: "/crossword/bank", label: "Асуултын сан", icon: Puzzle, permission: "crossword:manage" },
     ],
   },
   {

@@ -82,6 +82,13 @@ export const AUDIT_LABELS: Record<string, string> = {
   "schedule.position_shift_cleared":  "Албан тушаалын ээлж цэвэрлэсэн",
   "schedule.employee_shift_set":      "Ажилтны ээлж тохируулсан",
   "schedule.bulk_entries_set":        "Сарын хуваарь нэгэн зэрэг бүртгэсэн",
+
+  // Crossword (Үгийн сүлжээ)
+  "crossword_question.created":    "Үгийн сүлжээний асуулт үүсгэсэн",
+  "crossword_question.updated":    "Үгийн сүлжээний асуулт зассан",
+  "crossword_question.toggled":    "Үгийн сүлжээний асуултын төлөв өөрчилсөн",
+  "crossword_question.deleted":    "Үгийн сүлжээний асуулт устгасан",
+  "crossword_question.imported":   "Үгийн сүлжээний асуулт Excel-ээс импортолсон",
 };
 
 export function getAuditLabel(action: string): string {
@@ -111,6 +118,7 @@ export const TARGET_TYPE_LABELS: Record<string, string> = {
   employee_child:    "Хүүхдийн бүртгэл",
   child:             "Хүүхдийн бүртгэл",
   auth:              "Нэвтрэлт",
+  crossword_question:"Үгийн сүлжээний асуулт",
 };
 
 export function getTargetTypeLabel(targetType: string | null): string {

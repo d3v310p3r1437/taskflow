@@ -68,6 +68,7 @@ const PERM_DEFS = [
   { key: "schedule:manage",           description: "Цагийн хуваарийн тохиргоо (цагийн төрөл, тохируулга)" },
   { key: "audit:read",                description: "Үйлдлийн лог (audit log) харах" },
   { key: "quiz:manage",              description: "Асуултын сан, ангилал, тест удирдах" },
+  { key: "crossword:manage",         description: "Үгийн сүлжээний асуултын сан удирдах" },
   { key: "survey:manage",            description: "Судалгаа үүсгэх, удирдах" },
   { key: "review:manage",            description: "360° санал — мөчлөг, ур чадвар, үнэлэгч томилох" },
   { key: "review:manage:unit",       description: "360° санал — зөвхөн өөрийн нэгж + удам дахь ажилтны мөчлөг удирдах" },
@@ -93,7 +94,7 @@ const ORG_ADMIN_KEYS = [
   "evaluation-config:read", "evaluation-config:update",
   "tasks:assign", "leave:manage", "announcement:manage", "safety:manage",
   "meeting:manage", "meeting:evaluate", "evaluation:manage", "schedule:manage",
-  "audit:read", "quiz:manage", "survey:manage", "review:manage", "kpi:manage",
+  "audit:read", "quiz:manage", "crossword:manage", "survey:manage", "review:manage", "kpi:manage",
   "okr:manage", "badge:manage",
 ];
 
