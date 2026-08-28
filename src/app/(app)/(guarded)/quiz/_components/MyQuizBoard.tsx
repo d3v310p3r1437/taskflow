@@ -1,17 +1,19 @@
 "use client";
 
 import { useState, useMemo, type ReactNode } from "react";
-import { Search, Zap, ShieldCheck, ShieldAlert, GraduationCap, FileText, type LucideIcon } from "lucide-react";
+import { Search, Zap, ShieldCheck, ShieldAlert, GraduationCap, FileText, Puzzle, type LucideIcon } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { LiveSessionCard } from "./MyLiveSessionList";
 import { QuizCard } from "./MyQuizList";
 import { PracticeCard } from "./MyPracticeList";
 import { ComplianceCard } from "./MyComplianceList";
+import { CrosswordCard } from "./MyCrosswordList";
 import type { MyLiveSessionItem } from "@/server/actions/quiz-live";
 import type { MyQuizItem, MyComplianceItem } from "@/server/actions/quiz-take";
 import type { MyPracticeItem } from "@/server/actions/quiz-practice";
+import type { MyCrosswordItem } from "@/server/actions/crossword-play";
 
-type TypeKey   = "live" | "compliance" | "standard" | "practice";
+type TypeKey   = "live" | "compliance" | "standard" | "practice" | "crossword";
 type StatusKey = "active" | "completed";
 type DateKey   = "all" | "today" | "7d" | "30d";
 
@@ -25,12 +27,13 @@ interface Entry {
 }
 
 const TYPE_META: Record<TypeKey, { label: string; Icon: LucideIcon }> = {
-  live:       { label: "Уралдаан", Icon: Zap },
-  compliance: { label: "Заавал",   Icon: ShieldCheck },
-  standard:   { label: "Энгийн",   Icon: FileText },
-  practice:   { label: "Дадлага",  Icon: GraduationCap },
+  live:       { label: "Уралдаан",      Icon: Zap },
+  compliance: { label: "Заавал",        Icon: ShieldCheck },
+  standard:   { label: "Энгийн",        Icon: FileText },
+  practice:   { label: "Дадлага",       Icon: GraduationCap },
+  crossword:  { label: "Үгийн сүлжээ",  Icon: Puzzle },
 };
-const TYPE_ORDER: TypeKey[] = ["live", "compliance", "standard", "practice"];
+const TYPE_ORDER: TypeKey[] = ["live", "compliance", "standard", "practice", "crossword"];
 
 const DATE_OPTIONS: { key: DateKey; label: string }[] = [
   { key: "all",   label: "Бүх хугацаа" },
@@ -65,9 +68,10 @@ interface Props {
   liveSessions:      MyLiveSessionItem[];
   practiceQuizzes:   MyPracticeItem[];
   complianceQuizzes: MyComplianceItem[];
+  crosswords:        MyCrosswordItem[];
 }
 
-export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, complianceQuizzes }: Props) {
+export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, complianceQuizzes, crosswords }: Props) {
   const [typeFilter,   setTypeFilter]   = useState<TypeKey | "all">("all");
   const [statusFilter, setStatusFilter] = useState<StatusKey | "all">("all");
   const [search,       setSearch]       = useState("");
@@ -116,8 +120,18 @@ export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, compliance
         node:   <PracticeCard quiz={p} />,
       });
     }
+    for (const c of crosswords) {
+      list.push({
+        key:    `cw-${c.id}`,
+        type:   "crossword",
+        status: c.myStatus === "submitted" ? "completed" : "active",
+        title:  c.title,
+        date:   null,
+        node:   <CrosswordCard crossword={c} />,
+      });
+    }
     return list;
-  }, [quizzes, liveSessions, practiceQuizzes, complianceQuizzes]);
+  }, [quizzes, liveSessions, practiceQuizzes, complianceQuizzes, crosswords]);
 
   // Аль төрөл бодит өгөгдөлтэй вэ — хоосон табыг нуухад
   const availableTypes = useMemo(() => {

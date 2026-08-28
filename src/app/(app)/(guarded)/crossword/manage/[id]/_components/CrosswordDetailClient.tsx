@@ -3,12 +3,13 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { RefreshCw, Globe, Lock, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import { RefreshCw, Globe, Lock, Trash2, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { regenerateCrossword, publishCrossword, unpublishCrossword, deleteCrossword } from "@/server/actions/crossword";
 import type { CrosswordDetail } from "@/server/actions/crossword";
+import { QUIZ_AUDIENCE_LABELS } from "@/db/schema/quiz";
 import { CrosswordPreview } from "./CrosswordPreview";
 
 interface Props {
@@ -103,6 +104,12 @@ export function CrosswordDetailClient({ crossword }: Props) {
       <div className="rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
         Нийт <strong>{crossword.placements.length}</strong> асуултаас <strong>{placed.length}</strong> байрлалаа
         {skipped.length > 0 && <>, <strong>{skipped.length}</strong> алгассан</>}.
+      </div>
+
+      <div className="flex items-center gap-2 rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
+        <Users className="h-4 w-4 text-muted-foreground shrink-0" />
+        Хамрагдах хүрээ: <strong>{QUIZ_AUDIENCE_LABELS[crossword.audienceType]}</strong>
+        <span className="text-muted-foreground">({crossword.targetCount} ажилтан)</span>
       </div>
 
       {staleCount > 0 && (

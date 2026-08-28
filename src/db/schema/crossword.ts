@@ -1,7 +1,19 @@
 import { pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
-import { quizCategories } from "./quiz";
+import { quizCategories, QUIZ_AUDIENCE_TYPE, type QuizAudienceType } from "./quiz";
 import { users } from "./users";
+
+// audienceType утга/лэйбл quiz-ээс давхардуулахгүй, шууд дахин ашиглана
+// (QUIZ_AUDIENCE_LABELS-ийг UI компонент — AudienceSelector — импортолж ашиглана).
+export { QUIZ_AUDIENCE_TYPE as CROSSWORD_AUDIENCE_TYPE };
+export type CrosswordAudienceType = QuizAudienceType;
+
+/** DB-ээс уншсан түүхий утгыг аюулгүй нарийвчлана (CHECK constraint байхгүй тул). */
+export function normalizeCrosswordAudienceType(value: string): CrosswordAudienceType {
+  return (QUIZ_AUDIENCE_TYPE as readonly string[]).includes(value)
+    ? (value as CrosswordAudienceType)
+    : "all";
+}
 
 // ── crossword_questions ──────────────────────────────────────────
 // Асуулт (clue) + хариултын сан — Үгийн сүлжээ модуль. quiz_questions-ээс бүрэн тусдаа.
@@ -48,6 +60,9 @@ export const crosswords = pgTable(
     gridRows:   integer("grid_rows").notNull(),
     gridCols:   integer("grid_cols").notNull(),
     status:     varchar("status", { length: 20 }).notNull().default("draft"),
+    // Оролцогчийн зорилт (targeting) — quiz_targets-ийн загвартай ижил. Одоо байгаа
+    // мөрүүд DEFAULT 'all'-аар автоматаар "Бүх ажилтан" болно (өмнөх зан төлөвтэй тэнцүү).
+    audienceType: varchar("audience_type", { length: 20 }).notNull().default("all"),
     createdBy:  uuid("created_by").notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -60,6 +75,31 @@ export const crosswords = pgTable(
 
 export type Crossword    = typeof crosswords.$inferSelect;
 export type NewCrossword = typeof crosswords.$inferInsert;
+
+// ── crossword_targets — pre-expanded user snapshot ────────────────
+// quiz_targets-ийн бүтцийг яг дахин ашигласан. audienceType="all" үед энэ хүснэгтэд
+// мөр ХАДГАЛАГДАХГҮЙ — src/lib/crossword/audience.ts "all"-ийг ДИНАМИКААР
+// (org-ийн бүх идэвхтэй хэрэглэгч) тооцоолно, snapshot-ын статик асуудлаас сэргийлнэ.
+
+export const crosswordTargets = pgTable(
+  "crossword_targets",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    crosswordId:    uuid("crossword_id").notNull()
+      .references(() => crosswords.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    index("crossword_targets_crossword_user_idx").on(t.crosswordId, t.userId),
+    unique("crossword_targets_crossword_user_uniq").on(t.crosswordId, t.userId),
+  ],
+);
+
+export type CrosswordTarget    = typeof crosswordTargets.$inferSelect;
+export type NewCrosswordTarget = typeof crosswordTargets.$inferInsert;
 
 // ── crossword_placements ─────────────────────────────────────────
 // Тухайн crossword-д сонгогдсон АСУУЛТ БҮРИЙН мөр — байрласан (placed=true, row/col/
@@ -93,3 +133,66 @@ export const crosswordPlacements = pgTable(
 
 export type CrosswordPlacement    = typeof crosswordPlacements.$inferSelect;
 export type NewCrosswordPlacement = typeof crosswordPlacements.$inferInsert;
+
+// ── crossword_attempts ───────────────────────────────────────────
+// Тоглогчийн 1 удаагийн оролдлого — Үе 3 (тоглох). UNIQUE(crosswordId, userId):
+// хэрэглэгч тухайн crossword-ийг зөвхөн НЭГ УДАА тоглоно.
+
+export const CROSSWORD_ATTEMPT_STATUS = ["in_progress", "submitted"] as const;
+export type CrosswordAttemptStatus = (typeof CROSSWORD_ATTEMPT_STATUS)[number];
+
+export const crosswordAttempts = pgTable(
+  "crossword_attempts",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    crosswordId:    uuid("crossword_id").notNull()
+      .references(() => crosswords.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    startedAt:            timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    submittedAt:          timestamp("submitted_at", { withTimezone: true }),
+    score:                integer("score").notNull().default(0),
+    baseScore:            integer("base_score").notNull().default(0),
+    timeBonus:            integer("time_bonus").notNull().default(0),
+    correctLettersCount:  integer("correct_letters_count").notNull().default(0),
+    totalLettersCount:    integer("total_letters_count").notNull().default(0),
+    status:               varchar("status", { length: 20 }).notNull().default("in_progress"),
+  },
+  (t) => [
+    unique("crossword_attempts_crossword_user_uniq").on(t.crosswordId, t.userId),
+    index("crossword_attempts_org_user_idx").on(t.organizationId, t.userId),
+  ],
+);
+
+export type CrosswordAttempt    = typeof crosswordAttempts.$inferSelect;
+export type NewCrosswordAttempt = typeof crosswordAttempts.$inferInsert;
+
+// ── crossword_answers ────────────────────────────────────────────
+// Оролдлого тус бүрийн байрласан үг бүрийн хариулт (бүтэн зөв эсэхийг л хадгална —
+// хагас зөв үгэнд кредит өгөхгүй).
+
+export const crosswordAnswers = pgTable(
+  "crossword_answers",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    attemptId:      uuid("attempt_id").notNull()
+      .references(() => crosswordAttempts.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    placementId:    uuid("placement_id").notNull()
+      .references(() => crosswordPlacements.id, { onDelete: "restrict" }),
+    submittedWord:  varchar("submitted_word", { length: 255 }).notNull(),
+    isCorrect:      boolean("is_correct").notNull(),
+  },
+  (t) => [
+    // Давхар submit (race) нэг placement-д хоёр мөр бичихээс DB талаас хамгаална —
+    // submitCrosswordAnswers дотор "нөхцөлт UPDATE claim" логиктой хосолж ажиллана.
+    unique("crossword_answers_attempt_placement_uniq").on(t.attemptId, t.placementId),
+    index("crossword_answers_placement_idx").on(t.placementId),
+  ],
+);
+
+export type CrosswordAnswer    = typeof crosswordAnswers.$inferSelect;
+export type NewCrosswordAnswer = typeof crosswordAnswers.$inferInsert;

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requirePermission } from "@/lib/rbac";
+import { getCrosswordTargetOptions } from "@/server/actions/crossword";
 import { CrosswordForm } from "./_components/CrosswordForm";
 
 export const metadata = { title: "Шинэ тор үүсгэх" };
@@ -12,6 +13,9 @@ export default async function NewCrosswordPage() {
     redirect("/forbidden");
   }
 
+  const optionsRes = await getCrosswordTargetOptions();
+  const options = optionsRes.ok ? optionsRes.data : { units: [], positions: [], users: [] };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -22,7 +26,7 @@ export default async function NewCrosswordPage() {
           { label: "Шинэ тор" },
         ]}
       />
-      <CrosswordForm />
+      <CrosswordForm units={options.units} positions={options.positions} users={options.users} />
     </div>
   );
 }

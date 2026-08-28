@@ -120,4 +120,5 @@
 - [Medical data at hr:read not sensitive](pattern-medical-data-non-sensitive-scope.md) — disability disease data via getReadScope; legal uses hr:read-sensitive
 - [Crossword Үе 1+2 baseline](convention-crossword-module-baseline.md) — bank + grid-gen; algo/org-iso/tx verified; open: word-drift, status-gate, DiD
 - [ID array not deduped → UNIQUE violation](pattern-id-array-not-deduped-unique-violation.md) — client id arrays lack dedupe/max cap; generic error on collision
+- [Insert-based idempotency race](pattern-insert-based-idempotency-race.md) — status re-check outside tx; safe for UPDATE-finalize, duplicates for INSERT-finalize
 - [Shared-parent delete guard blind to new child](pattern-shared-parent-delete-guard-blind-to-new-child.md) — new module FKs into shared table; owner's in-use count not updated

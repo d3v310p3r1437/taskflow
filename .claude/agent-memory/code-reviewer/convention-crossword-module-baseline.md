@@ -1,6 +1,6 @@
 ---
 name: convention-crossword-module-baseline
-description: Crossword (Үгийн сүлжээ) Үе 1 question-bank + Үе 2 grid-generation baseline — what is verified-safe (do NOT re-flag) and what stays open
+description: Crossword (Үгийн сүлжээ) Үе 1 bank + Үе 2 grid-gen + Үе 3 play/attempt baseline — what is verified-safe (do NOT re-flag) and what stays open
 metadata:
   type: convention
 ---
@@ -71,11 +71,47 @@ Built as a near-copy of the quiz bank — see [[convention-quiz-excel-import-bas
   read, and the UPDATE/DELETE in publish/unpublish/delete). All are preceded by an
   org-verified parent lookup, so not exploitable. Same shape as
   [[pattern-feed-media-no-org-guard-on-read]].
-- `regenerateCrossword` / `deleteCrossword` are not status-gated — a published crossword's
-  grid can be silently reshuffled or removed. Harmless in Үе 2 (no play data yet); becomes
-  a real problem once a play/attempt table exists.
+- ~~`regenerateCrossword` / `deleteCrossword` are not status-gated~~ RESOLVED — both now
+  reject `status === "published"`. BUT `unpublishCrossword` has NO attempt check, so
+  publish → play → unpublish → regenerate/delete is still reachable (see Үе 3 below).
 - Quiz `deleteCategory` does not count crossword rows — see
   [[pattern-shared-parent-delete-guard-blind-to-new-child]].
+## Үе 3 — play (crossword_attempts + crossword_answers, src/server/actions/crossword-play.ts)
+
+**Verified secure — do NOT re-flag:**
+- Answer letters NEVER leak while in_progress: `PlayPlacement` carries only
+  `length` (via SQL `length(word)`), no `word`. Result page requires
+  `status === "submitted"`. Grid/clue client components confirmed clean.
+- Scoring/compare always uses the `crosswordPlacements.word` snapshot, never the live
+  `crosswordQuestions.answer/answerNormalized` — immune to the Үе 2 word-drift issue.
+- `requireSession()` (not requirePermission) by design — any org employee may play; every
+  attempt/answer read+write additionally checks `attempt.userId === session.user.id`.
+- Advisory lock in `startCrosswordAttempt` is byte-identical to quiz-take/quiz-practice
+  (`hashtext(id + ":" + userId)::bigint`, acquired BEFORE the existing-attempt SELECT,
+  inside `db.transaction`) — race-free, UNIQUE(crossword_id,user_id) cannot be violated.
+- `submitCrosswordAnswers` deliberately does NOT re-check `crosswords.status` — in-flight
+  players are not punished by an unpublish. Intentional.
+
+**Open / known (as of 2026-08-28):**
+- Play routes live OUTSIDE /quiz/** → quiz-taker allowlist dead-end. See
+  [[convention-quiz-taker-gate]].
+- Resubmit idempotency is read-outside-tx → concurrent submits duplicate crossword_answers.
+  See [[pattern-insert-based-idempotency-race]].
+- `crossword_answers.placement_id` is ON DELETE **RESTRICT** while attempts/placements
+  cascade from `crosswords` → once anyone has played, unpublish+regenerate (and probably
+  unpublish+delete) fail with a raw FK error behind a generic Mongolian message.
+- `submitCrosswordAnswers` takes raw positional params, no Zod, no array/length cap
+  ([[pattern-server-action-no-zod-validate]]); a long `value` overflows varchar(255).
+- `/crossword/[id]/play/page.tsx` calls the mutating `startCrosswordAttempt` during RSC
+  render (Link prefetch / speculative render can start the clock).
+- baseScore/timeBonus are not persisted; the result page RE-computes them from
+  `submittedAt - startedAt`, which is later than the `Date.now()` used at submit →
+  displayed "base + bonus" can disagree with the stored `score`.
+- DiD gaps in getCrosswordAttemptResult: the `crosswords` title lookup and the
+  `crosswordAnswers` read have no organizationId filter; the questions LEFT JOIN has no
+  org predicate. Parent is org-verified first, so not exploitable.
+- `getMyCrosswords` returns EVERY published crossword — no targeting/audience, no
+  pagination (unlike quizzes' quiz_targets).
 - Palette drift `text-green-600` / `text-amber-600` / `bg-amber-50` instead of the
   `--success` / `--warning` tokens that now exist in globals.css. See [[pattern-status-colors]].
 - Bank list filters (page/pageSize/search) not Zod-validated; `getCrosswords` and

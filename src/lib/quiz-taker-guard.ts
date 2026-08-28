@@ -32,16 +32,26 @@ export function isQuizTakerOnly(permissions: string[]): boolean {
  *                           Хуудас нь өөрийн session-аар хамгаалагдсан, зөвхөн ӨӨРИЙН
  *                           дата харуулна, ямар ч нэмэлт дата эрх олгодоггүй.
  *  - /forbidden           → gate-ийн алдаанаас хэрэглэгч гацахгүй, ойлгомжтой мессеж харна.
+ *  - /crossword/[id]/play, /crossword/attempts/[id] → "Миний тест"-эд нэгтгэсэн үгийн
+ *                           сүлжээ тоглох/үр дүн (Crossword Үе 3). ЗОРИУДААР НАРИЙН
+ *                           pattern — /crossword/manage, /crossword/bank (admin) руу
+ *                           энэ хэрэглэгч ХЭЗЭЭ Ч нэвтрэх ёсгүй тул `/crossword/`-г бүхэлд
+ *                           нь зөвшөөрөхгүй.
  *
  * ТЭМДЭГЛЭЛ: /change-password нь (app)-аас ГАДНА, тусдаа (change-password) route бүлэгт
  * байрладаг тул аль ч gate хүрдэггүй (үргэлж нээлттэй) — энд бичих шаардлагагүй.
  */
+const CROSSWORD_PLAY_PATH_RE = /^\/crossword\/[^/]+\/play(\/.*)?$/;
+const CROSSWORD_ATTEMPT_PATH_RE = /^\/crossword\/attempts\/[^/]+$/;
+
 export function isQuizTakerAllowedPath(pathname: string): boolean {
   return (
     pathname === "/quiz" ||
     pathname.startsWith("/quiz/") ||
     pathname === "/notifications" ||
     pathname === "/my-profile" ||
-    pathname === "/forbidden"
+    pathname === "/forbidden" ||
+    CROSSWORD_PLAY_PATH_RE.test(pathname) ||
+    CROSSWORD_ATTEMPT_PATH_RE.test(pathname)
   );
 }

@@ -1,16 +1,33 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, sql, asc, desc } from "drizzle-orm";
+import { eq, and, inArray, sql, asc, desc } from "drizzle-orm";
 import { db } from "@/db";
-import { crosswords, crosswordPlacements, crosswordQuestions } from "@/db/schema/crossword";
+import {
+  crosswords, crosswordPlacements, crosswordQuestions, crosswordAttempts, crosswordTargets,
+  normalizeCrosswordAudienceType, type CrosswordAudienceType,
+} from "@/db/schema/crossword";
+import { users, userOrgUnits } from "@/db/schema/users";
 import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
+import { notify } from "@/lib/notify";
+import { getCrosswordAudienceUserIds } from "@/lib/crossword/audience";
 import { generateCrossword, computeAutoSelectionParams, type GenerateWord } from "@/lib/crossword/generate";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { crosswordFormSchema, type CrosswordFormInput } from "@/lib/validators/crossword";
 
 const MIN_WORDS_REQUIRED = 2;
+
+// Тоглосон хүнтэй эсэхийг шалгах — Үе 3 (crossword_attempts). Тоглосон crossword-ийн
+// placement-ийг (regenerate/delete) устгавал crossword_answers.placement_id (RESTRICT)
+// зөрчигдөнө — тиймээс ойлгомжтой монгол мессежээр эрт хориглоно.
+async function crosswordHasAttempts(crosswordId: string, orgId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(crosswordAttempts)
+    .where(and(eq(crosswordAttempts.crosswordId, crosswordId), eq(crosswordAttempts.organizationId, orgId)));
+  return (row?.n ?? 0) > 0;
+}
 
 // ── Public types for UI ────────────────────────────────────────
 
@@ -48,7 +65,64 @@ export type CrosswordDetail = {
   status: string;
   createdAt: Date;
   placements: PlacementItem[];
+  audienceType: CrosswordAudienceType;
+  /** "all" бол org-ийн идэвхтэй хэрэглэгчийн тоо (dynamic), бусад бол snapshot тоо. */
+  targetCount: number;
 };
+
+export type CrosswordTargetOption = { id: string; label: string };
+
+// ── Targeting resolution helper ─────────────────────────────────
+// quiz.ts-ийн resolveTargetUserIds-тэй ижил, гэхдээ "all" ХООСОН массив буцаана —
+// crossword_targets-д "all" snapshot ХАДГАЛАХГҮЙ (src/lib/crossword/audience.ts
+// уншихдаа "all"-ийг ДИНАМИКААР тооцоолдог тул).
+
+async function resolveCrosswordTargetUserIds(
+  orgId: string,
+  audienceType: CrosswordAudienceType,
+  targetIds: string[],
+): Promise<string[]> {
+  if (audienceType === "all") return [];
+  const ids = [...new Set(targetIds)];
+  if (ids.length === 0) return [];
+
+  if (audienceType === "users") {
+    const rows = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(
+        eq(users.organizationId, orgId),
+        eq(users.isActive, true),
+        inArray(users.id, ids),
+      ));
+    return rows.map((r) => r.id);
+  }
+
+  if (audienceType === "units") {
+    const rows = await db
+      .selectDistinct({ userId: userOrgUnits.userId })
+      .from(userOrgUnits)
+      .innerJoin(users, eq(userOrgUnits.userId, users.id))
+      .where(and(
+        eq(users.organizationId, orgId),
+        eq(users.isActive, true),
+        inArray(userOrgUnits.orgUnitId, ids),
+      ));
+    return rows.map((r) => r.userId);
+  }
+
+  // positions
+  const rows = await db
+    .selectDistinct({ userId: userOrgUnits.userId })
+    .from(userOrgUnits)
+    .innerJoin(users, eq(userOrgUnits.userId, users.id))
+    .where(and(
+      eq(users.organizationId, orgId),
+      eq(users.isActive, true),
+      inArray(userOrgUnits.positionId, ids),
+    ));
+  return rows.map((r) => r.userId);
+}
 
 // ── Internal helper: автоматаар асуулт сонгох ─────────────────────
 // Хэрэглэгч гараар сонгохгүй — сангаас идэвхтэй, тор хэмжээнд БАГТАХ БОЛОМЖТОЙ
@@ -109,7 +183,7 @@ export async function createCrossword(
     const parsed = crosswordFormSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
 
-    const { title, gridRows, gridCols } = parsed.data;
+    const { title, gridRows, gridCols, audienceType, targetIds } = parsed.data;
 
     const selected = await autoSelectWords(orgId, gridRows, gridCols);
     if (!selected.ok) return { ok: false, error: selected.error };
@@ -119,11 +193,30 @@ export async function createCrossword(
     const generated = generateCrossword(words, gridRows, gridCols, seed);
     const wordById = new Map(words.map((w) => [w.questionId, w.word]));
 
+    const targetUserIds = await resolveCrosswordTargetUserIds(orgId, audienceType, targetIds);
+    if (audienceType !== "all" && targetUserIds.length === 0) {
+      return {
+        ok: false,
+        error: "Сонгосон хүрээнд идэвхтэй ажилтан олдсонгүй.",
+        fieldErrors: { targetIds: "Идэвхтэй ажилтан агуулаагүй байна." },
+      };
+    }
+
     const id = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(crosswords)
-        .values({ organizationId: orgId, title, gridRows, gridCols, status: "draft", createdBy: session.user.id })
+        .values({ organizationId: orgId, title, gridRows, gridCols, status: "draft", audienceType, createdBy: session.user.id })
         .returning({ id: crosswords.id });
+
+      if (targetUserIds.length > 0) {
+        await tx.insert(crosswordTargets).values(
+          targetUserIds.map((uid) => ({
+            crosswordId:    row.id,
+            organizationId: orgId,
+            userId:         uid,
+          })),
+        ).onConflictDoNothing();
+      }
 
       const placementRows = [
         ...generated.placements.map((p) => ({
@@ -192,6 +285,9 @@ export async function regenerateCrossword(
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
     if (cw.status === "published") {
       return { ok: false, error: "Нийтлэгдсэн торыг эхлээд ноорог руу буцаана уу." };
+    }
+    if (await crosswordHasAttempts(crosswordId, orgId)) {
+      return { ok: false, error: "Аль хэдийн тоглосон хүн байгаа тул дахин үүсгэх боломжгүй." };
     }
 
     // Дахин үүсгэхэд сангаас ШИНЭЭР санамсаргүй сонголт хийнэ (сангийн өөрчлөлт —
@@ -325,11 +421,32 @@ export async function getCrosswordDetail(id: string): Promise<ActionResult<Cross
         gridCols: crosswords.gridCols,
         status: crosswords.status,
         createdAt: crosswords.createdAt,
+        audienceType: crosswords.audienceType,
       })
       .from(crosswords)
       .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
+
+    const audienceType = normalizeCrosswordAudienceType(cw.audienceType);
+    // Хоёр салаа адил дүрмээр тоолно: одоо ИДЭВХТЭЙ хэрэглэгчийн тоо. Snapshot салаа
+    // (units/positions/users) crossword_targets-ийг users-тэй join хийж, дараа
+    // идэвхгүй болсон ажилтныг тооноос хасна — "all" салаатай ижил семантик.
+    const [targetCountRow] = audienceType === "all"
+      ? await db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(users)
+          .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
+      : await db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(crosswordTargets)
+          .innerJoin(users, eq(crosswordTargets.userId, users.id))
+          .where(and(
+            eq(crosswordTargets.crosswordId, id),
+            eq(crosswordTargets.organizationId, orgId),
+            eq(users.isActive, true),
+          ));
+    const targetCount = targetCountRow?.n ?? 0;
 
     const placements = await db
       .select({
@@ -354,6 +471,8 @@ export async function getCrosswordDetail(id: string): Promise<ActionResult<Cross
       ok: true,
       data: {
         ...cw,
+        audienceType,
+        targetCount,
         placements: placements.map((p) => ({
           questionId: p.questionId,
           question: p.question ?? "(асуулт устгагдсан)",
@@ -382,7 +501,7 @@ export async function publishCrossword(id: string): Promise<ActionResult> {
     const orgId = await getSessionOrgId();
 
     const [cw] = await db
-      .select({ id: crosswords.id, title: crosswords.title })
+      .select({ id: crosswords.id, title: crosswords.title, audienceType: crosswords.audienceType })
       .from(crosswords)
       .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
       .limit(1);
@@ -410,8 +529,29 @@ export async function publishCrossword(id: string): Promise<ActionResult> {
       summary: `"${cw.title}" нийтлэгдлээ.`,
     });
 
+    // Хамрагдах ажилтнуудад мэдэгдэнэ (fire-and-forget). "all" audience динамик —
+    // нийтэлсний дараа бүртгэгдсэн шинэ ажилтан ч мэдэгдэл авахгүй ч, /quiz
+    // жагсаалтад динамикаар харагдана (quiz.ts-ийн publishQuiz-тэй ижил хэв маяг).
+    void (async () => {
+      const audience = await getCrosswordAudienceUserIds(orgId, id, cw.audienceType);
+      await Promise.all(
+        audience.map((uid) =>
+          notify({
+            organizationId: orgId,
+            userId:         uid,
+            actorId:        session.user.id,
+            type:           "crossword",
+            title:          "Шинэ үгийн сүлжээ",
+            body:           `"${cw.title}" үгийн сүлжээ нийтлэгдлээ.`,
+            link:           "/quiz",
+          }),
+        ),
+      );
+    })();
+
     revalidatePath("/crossword/manage");
     revalidatePath(`/crossword/manage/${id}`);
+    revalidatePath("/quiz");
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Нийтлэхэд алдаа гарлаа." };
@@ -466,6 +606,9 @@ export async function deleteCrossword(id: string): Promise<ActionResult> {
     if (cw.status === "published") {
       return { ok: false, error: "Нийтлэгдсэн торыг эхлээд ноорог руу буцаана уу." };
     }
+    if (await crosswordHasAttempts(id, orgId)) {
+      return { ok: false, error: "Аль хэдийн тоглосон хүн байгаа тул устгах боломжгүй." };
+    }
 
     await db.delete(crosswords).where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId))); // cascade → placements ч устана
 
@@ -484,5 +627,47 @@ export async function deleteCrossword(id: string): Promise<ActionResult> {
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Устгахад алдаа гарлаа." };
+  }
+}
+
+// ── getCrosswordTargetOptions ───────────────────────────────────
+// quiz.ts-ийн getTargetOptions()-той ижил query, гэхдээ эрхийн шалгалт өөр
+// (crossword:manage) тул тусдаа функц — self-contained зарчимд нийцнэ.
+
+export async function getCrosswordTargetOptions(): Promise<ActionResult<{
+  units:     CrosswordTargetOption[];
+  positions: CrosswordTargetOption[];
+  users:     CrosswordTargetOption[];
+}>> {
+  try {
+    await requirePermission("crossword:manage");
+    const orgId = await getSessionOrgId();
+
+    const { orgUnits, positions } = await import("@/db/schema/organizations");
+
+    const [unitRows, posRows, userRows] = await Promise.all([
+      db
+        .select({ id: orgUnits.id, label: orgUnits.name })
+        .from(orgUnits)
+        .where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true)))
+        .orderBy(asc(orgUnits.name)),
+      db
+        .select({ id: positions.id, label: positions.name })
+        .from(positions)
+        .where(eq(positions.organizationId, orgId))
+        .orderBy(asc(positions.name)),
+      db
+        .select({
+          id:    users.id,
+          label: sql<string>`concat(${users.lastName}, ' ', ${users.firstName})`.as("label"),
+        })
+        .from(users)
+        .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
+        .orderBy(asc(users.lastName), asc(users.firstName)),
+    ]);
+
+    return { ok: true, data: { units: unitRows, positions: posRows, users: userRows } };
+  } catch {
+    return { ok: false, error: "Өгөгдөл татахад алдаа гарлаа." };
   }
 }

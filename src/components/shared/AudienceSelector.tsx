@@ -4,14 +4,15 @@ import { useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QUIZ_AUDIENCE_TYPE, QUIZ_AUDIENCE_LABELS, type QuizAudienceType } from "@/db/schema/quiz";
-import type { QuizTargetOption } from "@/server/actions/quiz";
+
+export type AudienceOption = { id: string; label: string };
 
 interface Props {
   audienceType:    QuizAudienceType;
   targetIds:       string[];
-  units:           QuizTargetOption[];
-  positions:       QuizTargetOption[];
-  users:           QuizTargetOption[];
+  units:           AudienceOption[];
+  positions:       AudienceOption[];
+  users:           AudienceOption[];
   onAudienceChange: (v: QuizAudienceType) => void;
   onTargetIdsChange: (ids: string[]) => void;
   error?: string;
@@ -23,7 +24,7 @@ function MultiSelect({
   onChange,
   placeholder,
 }: {
-  options:     QuizTargetOption[];
+  options:     AudienceOption[];
   value:       string[];
   onChange:    (ids: string[]) => void;
   placeholder: string;
@@ -96,7 +97,7 @@ function MultiSelect({
   );
 }
 
-export function QuizAudienceSelector({
+export function AudienceSelector({
   audienceType, targetIds, units, positions, users,
   onAudienceChange, onTargetIdsChange, error,
 }: Props) {

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Search, Plus, X, ChevronUp, ChevronDown, Shuffle, Zap, BookOpen, GraduationCap, ShieldCheck, UserCheck } from "lucide-react";
 import { CompositionBuilder } from "./CompositionBuilder";
-import { QuizAudienceSelector } from "./QuizAudienceSelector";
+import { AudienceSelector } from "@/components/shared/AudienceSelector";
 import { createQuiz, publishQuiz, updateQuiz } from "@/server/actions/quiz";
 import { createLiveSession } from "@/server/actions/quiz-live";
 import type { QuizEditData } from "@/server/actions/quiz";
@@ -663,7 +663,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
       {/* 4. Хамрагдах хүрээ */}
       <section className="rounded-xl border border-border bg-card p-6 space-y-4">
         <h2 className="text-sm font-semibold text-foreground">Хамрагдах хүрээ</h2>
-        <QuizAudienceSelector
+        <AudienceSelector
           audienceType={audienceType}
           targetIds={targetIds}
           units={units}

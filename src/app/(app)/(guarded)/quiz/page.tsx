@@ -4,21 +4,24 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { getMyQuizzes, getMyComplianceQuizzes } from "@/server/actions/quiz-take";
 import { getMyLiveSessions } from "@/server/actions/quiz-live";
 import { getMyPracticeQuizzes } from "@/server/actions/quiz-practice";
+import { getMyCrosswords } from "@/server/actions/crossword-play";
 import { MyQuizBoard } from "./_components/MyQuizBoard";
 
 export const metadata = { title: "Миний тест" };
 
 export default async function MyQuizPage() {
-  const [quizResult, liveResult, practiceResult, complianceResult] = await Promise.all([
+  const [quizResult, liveResult, practiceResult, complianceResult, crosswordResult] = await Promise.all([
     getMyQuizzes(),
     getMyLiveSessions(),
     getMyPracticeQuizzes(),
     getMyComplianceQuizzes(),
+    getMyCrosswords(),
   ]);
   const quizzes           = quizResult.ok       ? quizResult.data       : [];
   const liveSessions      = liveResult.ok       ? liveResult.data       : [];
   const practiceQuizzes   = practiceResult.ok   ? practiceResult.data   : [];
   const complianceQuizzes = complianceResult.ok ? complianceResult.data : [];
+  const crosswords        = crosswordResult.ok  ? crosswordResult.data  : [];
 
   return (
     <div className="space-y-6">
@@ -40,6 +43,7 @@ export default async function MyQuizPage() {
         liveSessions={liveSessions}
         practiceQuizzes={practiceQuizzes}
         complianceQuizzes={complianceQuizzes}
+        crosswords={crosswords}
       />
     </div>
   );

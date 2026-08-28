@@ -3,15 +3,25 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { AudienceSelector, type AudienceOption } from "@/components/shared/AudienceSelector";
 import { createCrossword } from "@/server/actions/crossword";
+import type { QuizAudienceType } from "@/db/schema/quiz";
 
-export function CrosswordForm() {
+interface Props {
+  units:     AudienceOption[];
+  positions: AudienceOption[];
+  users:     AudienceOption[];
+}
+
+export function CrosswordForm({ units, positions, users }: Props) {
   const router = useRouter();
   const [isPending, start] = useTransition();
 
   const [title, setTitle] = useState("");
   const [gridRows, setGridRows] = useState(15);
   const [gridCols, setGridCols] = useState(15);
+  const [audienceType, setAudienceType] = useState<QuizAudienceType>("all");
+  const [targetIds, setTargetIds] = useState<string[]>([]);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
@@ -20,7 +30,7 @@ export function CrosswordForm() {
     setErrors({});
     setServerError("");
     start(async () => {
-      const res = await createCrossword({ title, gridRows, gridCols });
+      const res = await createCrossword({ title, gridRows, gridCols, audienceType, targetIds });
       if (!res.ok) {
         if (res.fieldErrors) setErrors(res.fieldErrors);
         setServerError(res.error);
@@ -75,6 +85,25 @@ export function CrosswordForm() {
 
         <p className="text-xs text-muted-foreground">
           Асуултыг сангаас автоматаар санамсаргүй сонгож, тор хэмжээнд хамгийн олныг багтаана. Тор үүссэний дараа "Дахин үүсгэх" товчоор шинэ сонголт/байрлалаар дахин турших боломжтой.
+        </p>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
+        <h2 className="text-sm font-semibold text-foreground">Хамрагдах хүрээ</h2>
+        <AudienceSelector
+          audienceType={audienceType}
+          targetIds={targetIds}
+          units={units}
+          positions={positions}
+          users={users}
+          onAudienceChange={setAudienceType}
+          onTargetIdsChange={setTargetIds}
+          error={errors.targetIds}
+        />
+        <p className="text-xs text-muted-foreground">
+          {audienceType === "all"
+            ? "Бүх ажилтанд харагдана — дараа нэмэгдсэн ажилтанд ч автоматаар оногдоно."
+            : "Үүсгэх агшинд хамрагдах ажилтны жагсаалт тогтоогдоно (snapshot). Дараа нэмэгдсэн ажилтнуудад автоматаар оногдохгүй."}
         </p>
       </div>
 
