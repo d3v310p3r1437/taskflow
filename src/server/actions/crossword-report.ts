@@ -142,3 +142,59 @@ export async function getCrosswordReport(filters?: {
     return { ok: false, error: "Тайлан авахад алдаа гарлаа." };
   }
 }
+
+// ── getCrosswordLeaderboard ───────────────────────────────────────
+// Тухайн НЭГ crossword-ийн бүх дуусгасан оролдлогыг оноогоор (буурахаар),
+// тэнцвэл хугацаагаар (багасгаараар — хурдан давуу) эрэмбэлнэ. 1 дуудалт =
+// 1 query (N+1 биш) — тайлангийн мөр дарахад lazy ачаална.
+
+export type CrosswordLeaderboardRow = {
+  userId:              string;
+  lastName:            string;
+  firstName:           string;
+  score:               number;
+  correctLettersCount: number;
+  totalLettersCount:   number;
+  elapsedSeconds:       number;
+  submittedAt:          Date;
+};
+
+export async function getCrosswordLeaderboard(crosswordId: string): Promise<ActionResult<CrosswordLeaderboardRow[]>> {
+  try {
+    await requirePermission("crossword:manage");
+    const orgId = await getSessionOrgId();
+
+    const rows = await db
+      .select({
+        userId:              crosswordAttempts.userId,
+        lastName:            users.lastName,
+        firstName:           users.firstName,
+        score:               crosswordAttempts.score,
+        correctLettersCount: crosswordAttempts.correctLettersCount,
+        totalLettersCount:   crosswordAttempts.totalLettersCount,
+        startedAt:           crosswordAttempts.startedAt,
+        submittedAt:         crosswordAttempts.submittedAt,
+      })
+      .from(crosswordAttempts)
+      .innerJoin(users, and(eq(users.id, crosswordAttempts.userId), eq(users.organizationId, orgId)))
+      .where(and(
+        eq(crosswordAttempts.crosswordId, crosswordId),
+        eq(crosswordAttempts.organizationId, orgId),
+        eq(crosswordAttempts.status, "submitted"),
+      ));
+
+    const ranked = rows
+      .map((r) => ({
+        userId: r.userId, lastName: r.lastName, firstName: r.firstName,
+        score: r.score, correctLettersCount: r.correctLettersCount, totalLettersCount: r.totalLettersCount,
+        elapsedSeconds: r.submittedAt ? Math.max(0, Math.round((r.submittedAt.getTime() - r.startedAt.getTime()) / 1000)) : 0,
+        submittedAt: r.submittedAt ?? r.startedAt,
+      }))
+      .sort((a, b) => b.score - a.score || a.elapsedSeconds - b.elapsedSeconds);
+
+    return { ok: true, data: ranked };
+  } catch (err) {
+    console.error("getCrosswordLeaderboard error:", err);
+    return { ok: false, error: "Тэргүүлэгчдийн жагсаалт татахад алдаа гарлаа." };
+  }
+}

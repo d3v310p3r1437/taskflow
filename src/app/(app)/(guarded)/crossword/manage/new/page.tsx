@@ -4,7 +4,7 @@ import { requirePermission } from "@/lib/rbac";
 import { getCrosswordTargetOptions } from "@/server/actions/crossword";
 import { CrosswordForm } from "./_components/CrosswordForm";
 
-export const metadata = { title: "Шинэ тор үүсгэх" };
+export const metadata = { title: "Шинэ үгийн сүлжээ үүсгэх" };
 
 export default async function NewCrosswordPage() {
   try {
@@ -19,11 +19,11 @@ export default async function NewCrosswordPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Шинэ тор үүсгэх"
-        description="Гарчиг, тор хэмжээ өгнө үү — асуултыг сангаас автоматаар сонгоно."
+        title="Шинэ үгийн сүлжээ үүсгэх"
+        description="Гарчиг, хэмжээ өгнө үү — асуултыг сангаас автоматаар сонгоно."
         breadcrumbs={[
-          { label: "Тор удирдах", href: "/crossword/manage" },
-          { label: "Шинэ тор" },
+          { label: "Үгийн сүлжээ удирдах", href: "/crossword/manage" },
+          { label: "Шинэ үгийн сүлжээ" },
         ]}
       />
       <CrosswordForm units={options.units} positions={options.positions} users={options.users} />

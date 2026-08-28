@@ -340,7 +340,7 @@ export async function getCrosswordPlayGrid(attemptId: string): Promise<ActionRes
     };
   } catch (err) {
     console.error("getCrosswordPlayGrid error:", err);
-    return { ok: false, error: "Тор татахад алдаа гарлаа." };
+    return { ok: false, error: "Үгийн сүлжээ татахад алдаа гарлаа." };
   }
 }
 

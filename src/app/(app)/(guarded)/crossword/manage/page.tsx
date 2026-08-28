@@ -6,7 +6,7 @@ import { requirePermission } from "@/lib/rbac";
 import { getCrosswords } from "@/server/actions/crossword";
 import { CrosswordManageClient } from "./_components/CrosswordManageClient";
 
-export const metadata = { title: "Тор үүсгэх" };
+export const metadata = { title: "Үгийн сүлжээ үүсгэх" };
 
 export default async function CrosswordManagePage() {
   try {
@@ -21,15 +21,15 @@ export default async function CrosswordManagePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Үгийн сүлжээ — тор үүсгэх"
-        description="Асуултын сангаас сонгож crossword тор автоматаар үүсгэх"
+        title="Үгийн сүлжээ үүсгэх"
+        description="Асуултын сангаас сонгож үгийн сүлжээ автоматаар үүсгэх"
         actions={
           <Link
             href="/crossword/manage/new"
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 shadow-sm"
           >
             <Plus className="h-4 w-4" />
-            Шинэ тор
+            Шинэ үгийн сүлжээ
           </Link>
         }
       />

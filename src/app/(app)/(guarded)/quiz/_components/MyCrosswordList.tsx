@@ -69,7 +69,7 @@ export function CrosswordCard({ crossword }: { crossword: MyCrosswordItem }) {
         </span>
         <span className="flex items-center gap-1.5">
           <Puzzle className="h-3.5 w-3.5" />
-          {crossword.gridRows}×{crossword.gridCols} тор
+          {crossword.gridRows}×{crossword.gridCols}
         </span>
       </div>
 

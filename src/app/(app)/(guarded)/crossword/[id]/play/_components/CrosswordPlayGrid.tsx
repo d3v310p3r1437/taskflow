@@ -201,7 +201,7 @@ export function CrosswordPlayGrid({ grid }: Props) {
     <div className="space-y-6">
       <PageHeader
         title={grid.title}
-        description="Тор дэх нүднүүдийг бөглөж, доорх асуултуудад тулгуурлан хариулна уу. Илгээсний дараа засах боломжгүй, ганцхан удаа оролдлого өгнө."
+        description="Доорх нүднүүдийг бөглөж, асуултуудад тулгуурлан хариулна уу. Илгээсний дараа засах боломжгүй, ганцхан удаа оролдлого өгнө."
       />
 
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -222,13 +222,13 @@ export function CrosswordPlayGrid({ grid }: Props) {
             {previewCell.across && (
               <p className="flex items-start gap-1.5">
                 <ArrowRight className="h-3.5 w-3.5 shrink-0 mt-0.5 text-muted-foreground" />
-                <span>{previewCell.across.question}</span>
+                <span><span className="font-medium text-foreground">{previewCell.across.clueNumber}.</span> {previewCell.across.question}</span>
               </p>
             )}
             {previewCell.down && (
               <p className="flex items-start gap-1.5">
                 <ArrowDown className="h-3.5 w-3.5 shrink-0 mt-0.5 text-muted-foreground" />
-                <span>{previewCell.down.question}</span>
+                <span><span className="font-medium text-foreground">{previewCell.down.clueNumber}.</span> {previewCell.down.question}</span>
               </p>
             )}
           </div>

@@ -3,7 +3,7 @@ import { requirePermission } from "@/lib/rbac";
 import { getCrosswordDetail } from "@/server/actions/crossword";
 import { CrosswordDetailClient } from "./_components/CrosswordDetailClient";
 
-export const metadata = { title: "Тор дэлгэрэнгүй" };
+export const metadata = { title: "Үгийн сүлжээ дэлгэрэнгүй" };
 
 interface Props {
   params: Promise<{ id: string }>;

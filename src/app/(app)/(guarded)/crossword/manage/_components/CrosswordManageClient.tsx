@@ -81,7 +81,7 @@ export function CrosswordManageClient({ crosswords }: Props) {
     return (
       <EmptyState
         title="Үгийн сүлжээ байхгүй байна"
-        description="Шинэ тор үүсгэж эхэлнэ үү."
+        description="Шинэ үгийн сүлжээ үүсгэж эхэлнэ үү."
       />
     );
   }
@@ -93,7 +93,7 @@ export function CrosswordManageClient({ crosswords }: Props) {
           <thead>
             <tr className="border-b border-border bg-muted/30">
               <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Гарчиг</th>
-              <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Тор</th>
+              <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Хэмжээ</th>
               <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Байрласан үг</th>
               <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Төлөв</th>
               <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">Үйлдэл</th>
@@ -196,7 +196,7 @@ export function CrosswordManageClient({ crosswords }: Props) {
         open={!!confirmUnpublish}
         onOpenChange={(v) => !v && setConfirmUnpublish(null)}
         title="Ноорог руу буцаах уу?"
-        description="Тор дахин ноорог төлөвт орно."
+        description="Үгийн сүлжээ дахин ноорог төлөвт орно."
         confirmLabel="Буцаах"
         onConfirm={() => { if (confirmUnpublish) handleUnpublish(confirmUnpublish); }}
       />

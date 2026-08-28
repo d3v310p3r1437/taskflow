@@ -290,7 +290,7 @@ export async function regenerateCrossword(
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
     if (cw.status !== "draft") {
-      return { ok: false, error: "Зөвхөн ноорог төлөвт байгаа торыг дахин үүсгэх боломжтой. Эхлээд ноорог руу буцаана уу." };
+      return { ok: false, error: "Зөвхөн ноорог төлөвт байгаа үгийн сүлжээг дахин үүсгэх боломжтой. Эхлээд ноорог руу буцаана уу." };
     }
     if (await crosswordHasAttempts(crosswordId, orgId)) {
       return { ok: false, error: "Аль хэдийн тоглосон хүн байгаа тул дахин үүсгэх боломжгүй." };
@@ -515,7 +515,7 @@ export async function publishCrossword(id: string): Promise<ActionResult> {
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
     if (cw.status === "closed") {
-      return { ok: false, error: "Хаагдсан торыг \"Дахин нээх\"-ээр сэргээнэ үү." };
+      return { ok: false, error: "Хаагдсан үгийн сүлжээг \"Дахин нээх\"-ээр сэргээнэ үү." };
     }
     if (cw.status === "published") {
       return { ok: true, data: undefined };
@@ -584,7 +584,7 @@ export async function unpublishCrossword(id: string): Promise<ActionResult> {
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
     if (cw.status !== "published") {
-      return { ok: false, error: "Зөвхөн нийтлэгдсэн торыг ноорог руу буцаана." };
+      return { ok: false, error: "Зөвхөн нийтлэгдсэн үгийн сүлжээг ноорог руу буцаана." };
     }
 
     await db.update(crosswords).set({ status: "draft", updatedAt: new Date() })
@@ -621,7 +621,7 @@ export async function closeCrossword(id: string): Promise<ActionResult> {
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
     if (cw.status === "closed") return { ok: false, error: "Үгийн сүлжээ аль хэдийн хаагдсан байна." };
-    if (cw.status === "draft") return { ok: false, error: "Ноорог төлөвт байгаа торыг хаах шаардлагагүй." };
+    if (cw.status === "draft") return { ok: false, error: "Ноорог төлөвт байгаа үгийн сүлжээг хаах шаардлагагүй." };
 
     await db.update(crosswords).set({ status: "closed", updatedAt: new Date() })
       .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "published")));
@@ -657,7 +657,7 @@ export async function reopenCrossword(id: string): Promise<ActionResult> {
       .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
-    if (cw.status !== "closed") return { ok: false, error: "Зөвхөн хаагдсан торыг дахин нээх боломжтой." };
+    if (cw.status !== "closed") return { ok: false, error: "Зөвхөн хаагдсан үгийн сүлжээг дахин нээх боломжтой." };
 
     await db.update(crosswords).set({ status: "published", updatedAt: new Date() })
       .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "closed")));
@@ -694,7 +694,7 @@ export async function deleteCrossword(id: string): Promise<ActionResult> {
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
     if (cw.status !== "draft") {
-      return { ok: false, error: "Зөвхөн ноорог төлөвт байгаа торыг устгах боломжтой. Эхлээд ноорог руу буцаана уу." };
+      return { ok: false, error: "Зөвхөн ноорог төлөвт байгаа үгийн сүлжээг устгах боломжтой. Эхлээд ноорог руу буцаана уу." };
     }
     if (await crosswordHasAttempts(id, orgId)) {
       return { ok: false, error: "Аль хэдийн тоглосон хүн байгаа тул устгах боломжгүй." };

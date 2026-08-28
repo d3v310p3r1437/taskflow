@@ -87,9 +87,9 @@ export function CrosswordDetailClient({ crossword }: Props) {
     <div className="space-y-6">
       <PageHeader
         title={crossword.title}
-        description={`${crossword.gridRows} × ${crossword.gridCols} тор`}
+        description={`${crossword.gridRows} × ${crossword.gridCols}`}
         breadcrumbs={[
-          { label: "Тор удирдах", href: "/crossword/manage" },
+          { label: "Үгийн сүлжээ удирдах", href: "/crossword/manage" },
           { label: crossword.title },
         ]}
         actions={
@@ -173,7 +173,7 @@ export function CrosswordDetailClient({ crossword }: Props) {
 
       {staleCount > 0 && (
         <div className="rounded-lg bg-warning/10 border border-warning/30 px-4 py-3 text-sm text-warning">
-          <strong>{staleCount}</strong> асуултын хариулт тор үүссэний дараа өөрчлөгдсөн тул тор дээрх үсэгтэй зөрж болзошгүй.
+          <strong>{staleCount}</strong> асуултын хариулт үгийн сүлжээ үүссэний дараа өөрчлөгдсөн тул тор дээрх үсэгтэй зөрж болзошгүй.
           Шинэчлэхийн тулд "Дахин үүсгэх" дарна уу.
         </div>
       )}
