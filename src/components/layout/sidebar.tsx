@@ -143,7 +143,8 @@ const navGroups: NavGroup[] = [
   {
     label: "ҮГИЙН СҮЛЖЭЭ",
     items: [
-      { href: "/crossword/bank", label: "Асуултын сан", icon: Puzzle, permission: "crossword:manage" },
+      { href: "/crossword/bank",   label: "Асуултын сан", icon: Puzzle,     permission: "crossword:manage" },
+      { href: "/crossword/manage", label: "Тор үүсгэх",   icon: LayoutGrid, permission: "crossword:manage" },
     ],
   },
   {

@@ -269,9 +269,18 @@ export async function deleteCrosswordQuestion(id: string): Promise<ActionResult>
       .limit(1);
     if (!q) return { ok: false, error: "Асуулт олдсонгүй." };
 
-    await db
-      .delete(crosswordQuestions)
-      .where(and(eq(crosswordQuestions.id, id), eq(crosswordQuestions.organizationId, orgId)));
+    try {
+      await db
+        .delete(crosswordQuestions)
+        .where(and(eq(crosswordQuestions.id, id), eq(crosswordQuestions.organizationId, orgId)));
+    } catch (err) {
+      // 23503 = foreign key violation — асуулт нэг буюу хэд хэдэн үгийн сүлжээнд
+      // (crossword_placements, идэвхтэй болон алгассан аль алинд нь) ашиглагдсан.
+      if ((err as { code?: string })?.code === "23503") {
+        return { ok: false, error: "Энэ асуулт нэг буюу хэд хэдэн үгийн сүлжээнд ашиглагдсан тул устгах боломжгүй. Оронд нь идэвхгүй болгоно уу." };
+      }
+      throw err;
+    }
 
     void writeAuditLog({
       organizationId: orgId,

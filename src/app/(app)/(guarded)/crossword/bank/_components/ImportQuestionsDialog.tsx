@@ -152,10 +152,16 @@ export function ImportQuestionsDialog({ open, onOpenChange, onImported }: Props)
                   )}
                 </div>
 
-                {preview.duplicateCount > 0 && (
+                {preview.duplicateInBankCount > 0 && (
                   <p className="inline-flex items-center gap-1 text-xs text-amber-600">
                     <AlertTriangle className="h-3.5 w-3.5" />
-                    Анхаар: {preview.duplicateCount} хариулт санд аль хэдийн байна (оруулна).
+                    Анхаар: {preview.duplicateInBankCount} хариулт САНД АЛЬ ХЭДИЙН БАЙНА (оруулна).
+                  </p>
+                )}
+                {preview.duplicateInFileCount > 0 && (
+                  <p className="inline-flex items-center gap-1 text-xs text-amber-600">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    Анхаар: {preview.duplicateInFileCount} хариулт ФАЙЛ ДОТРОО давхацсан байна (оруулна — crossword-д ижил хариулттай хэд хэдэн асуулт байх нь асуудалгүй).
                   </p>
                 )}
 

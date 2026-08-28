@@ -62,11 +62,12 @@ async function readAndParse(formData: FormData, orgId: string): Promise<ReadResu
 // ── Preview ────────────────────────────────────────────────────────
 
 export type ImportPreview = {
-  totalRows:      number;
-  validCount:     number;
-  errorCount:     number;
-  errors:         RowError[]; // capped to IMPORT_MAX_ERRORS
-  duplicateCount: number;
+  totalRows:            number;
+  validCount:           number;
+  errorCount:           number;
+  errors:               RowError[]; // capped to IMPORT_MAX_ERRORS
+  duplicateInBankCount: number;
+  duplicateInFileCount: number;
 };
 
 export async function previewCrosswordImport(formData: FormData): Promise<ActionResult<ImportPreview>> {
@@ -88,8 +89,9 @@ export async function previewCrosswordImport(formData: FormData): Promise<Action
         totalRows:      parse.totalRows,
         validCount:     parse.rows.length,
         errorCount:     parse.errors.length,
-        errors:         parse.errors.slice(0, IMPORT_MAX_ERRORS),
-        duplicateCount: parse.duplicateCount,
+        errors:               parse.errors.slice(0, IMPORT_MAX_ERRORS),
+        duplicateInBankCount: parse.duplicateInBankCount,
+        duplicateInFileCount: parse.duplicateInFileCount,
       },
     };
   } catch (err) {

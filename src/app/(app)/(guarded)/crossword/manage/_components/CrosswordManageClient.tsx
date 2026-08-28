@@ -1,0 +1,168 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Eye, Globe, Lock, Trash2 } from "lucide-react";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { publishCrossword, unpublishCrossword, deleteCrossword } from "@/server/actions/crossword";
+import type { CrosswordListItem } from "@/server/actions/crossword";
+import { formatDate } from "@/lib/utils/format";
+
+interface Props {
+  crosswords: CrosswordListItem[];
+}
+
+export function CrosswordManageClient({ crosswords }: Props) {
+  const router = useRouter();
+  const [isPending, start] = useTransition();
+  const [confirmPublish, setConfirmPublish] = useState<string | null>(null);
+  const [confirmUnpublish, setConfirmUnpublish] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  function refresh() { router.refresh(); }
+
+  function handlePublish(id: string) {
+    start(async () => {
+      const res = await publishCrossword(id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Нийтлэгдлээ.");
+      setConfirmPublish(null);
+      refresh();
+    });
+  }
+
+  function handleUnpublish(id: string) {
+    start(async () => {
+      const res = await unpublishCrossword(id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Ноорог руу буцлаа.");
+      setConfirmUnpublish(null);
+      refresh();
+    });
+  }
+
+  function handleDelete(id: string) {
+    start(async () => {
+      const res = await deleteCrossword(id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Устгагдлаа.");
+      setConfirmDelete(null);
+      refresh();
+    });
+  }
+
+  if (crosswords.length === 0) {
+    return (
+      <EmptyState
+        title="Үгийн сүлжээ байхгүй байна"
+        description="Шинэ тор үүсгэж эхэлнэ үү."
+      />
+    );
+  }
+
+  return (
+    <>
+      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border bg-muted/30">
+              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Гарчиг</th>
+              <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Тор</th>
+              <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Байрласан үг</th>
+              <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Төлөв</th>
+              <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">Үйлдэл</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {crosswords.map((c) => (
+              <tr key={c.id} className="hover:bg-muted/20 transition-colors">
+                <td className="px-4 py-3 max-w-xs">
+                  <Link href={`/crossword/manage/${c.id}`} className="font-medium text-foreground hover:text-primary transition-colors">
+                    {c.title}
+                  </Link>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(c.createdAt)}</p>
+                </td>
+                <td className="px-4 py-3 text-center text-muted-foreground">{c.gridRows} × {c.gridCols}</td>
+                <td className="px-4 py-3 text-center text-muted-foreground">{c.placedCount} / {c.totalCount}</td>
+                <td className="px-4 py-3 text-center">
+                  <StatusBadge
+                    variant={c.status === "published" ? "success" : "neutral"}
+                    label={c.status === "published" ? "Нийтлэгдсэн" : "Ноорог"}
+                    dot
+                  />
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex items-center justify-end gap-1.5">
+                    <Link
+                      href={`/crossword/manage/${c.id}`}
+                      className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                      title="Дэлгэрэнгүй"
+                    >
+                      <Eye className="h-4 w-4" />
+                    </Link>
+                    {c.status === "draft" ? (
+                      <button
+                        onClick={() => setConfirmPublish(c.id)}
+                        disabled={isPending}
+                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-success transition-colors"
+                        title="Нийтлэх"
+                      >
+                        <Globe className="h-4 w-4" />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmUnpublish(c.id)}
+                        disabled={isPending}
+                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-warning transition-colors"
+                        title="Ноорог руу буцаах"
+                      >
+                        <Lock className="h-4 w-4" />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setConfirmDelete(c.id)}
+                      disabled={isPending}
+                      className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+                      title="Устгах"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <ConfirmDialog
+        open={!!confirmPublish}
+        onOpenChange={(v) => !v && setConfirmPublish(null)}
+        title="Нийтлэх үү?"
+        description="Нийтлэгдсэний дараа тоглох боломжтой болно."
+        confirmLabel="Нийтлэх"
+        onConfirm={() => { if (confirmPublish) handlePublish(confirmPublish); }}
+      />
+      <ConfirmDialog
+        open={!!confirmUnpublish}
+        onOpenChange={(v) => !v && setConfirmUnpublish(null)}
+        title="Ноорог руу буцаах уу?"
+        description="Тор дахин ноорог төлөвт орно."
+        confirmLabel="Буцаах"
+        onConfirm={() => { if (confirmUnpublish) handleUnpublish(confirmUnpublish); }}
+      />
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onOpenChange={(v) => !v && setConfirmDelete(null)}
+        title="Устгах уу?"
+        description="Энэ үйлдлийг буцааж болохгүй."
+        variant="destructive"
+        onConfirm={() => { if (confirmDelete) handleDelete(confirmDelete); }}
+      />
+    </>
+  );
+}

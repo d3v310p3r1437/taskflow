@@ -22,11 +22,12 @@ export type ParsedRow = {
 export type RowError = { rowNo: number; reason: string };
 
 export type ParseResult = {
-  totalRows:      number;      // non-empty data rows encountered
-  rows:           ParsedRow[]; // valid rows ready to insert
-  errors:         RowError[];
-  duplicateCount: number;      // valid rows whose answerNormalized already exists in the bank (warning only)
-  fileError?:     string;      // header/structure problem — nothing can be parsed
+  totalRows:            number;      // non-empty data rows encountered
+  rows:                 ParsedRow[]; // valid rows ready to insert
+  errors:               RowError[];
+  duplicateInBankCount: number;      // valid rows whose answerNormalized already exists in the org's bank (warning only)
+  duplicateInFileCount: number;      // valid rows whose answerNormalized repeats an earlier row IN THIS FILE (warning only)
+  fileError?:           string;      // header/structure problem — nothing can be parsed
 };
 
 export type ParseOptions = {
@@ -84,13 +85,14 @@ function parseRow(row: unknown[], rowNo: number, cols: ColumnMap): ParsedRow | {
 export function parseCrosswordWorkbook(aoa: unknown[][], opts: ParseOptions): ParseResult {
   const rows:   ParsedRow[] = [];
   const errors: RowError[]  = [];
-  let totalRows      = 0;
-  let duplicateCount = 0;
+  let totalRows            = 0;
+  let duplicateInBankCount = 0;
+  let duplicateInFileCount = 0;
 
   // Find header row (first non-empty row).
   const headerIdx = aoa.findIndex((r) => r.some((c) => c !== null && c !== undefined && String(c).trim() !== ""));
   if (headerIdx === -1)
-    return { totalRows: 0, rows, errors, duplicateCount: 0, fileError: "Файл хоосон байна." };
+    return { totalRows: 0, rows, errors, duplicateInBankCount: 0, duplicateInFileCount: 0, fileError: "Файл хоосон байна." };
 
   const cols = buildColumnMap(aoa[headerIdx]);
   const missing: string[] = [];
@@ -98,13 +100,13 @@ export function parseCrosswordWorkbook(aoa: unknown[][], opts: ParseOptions): Pa
   if (cols.answer === undefined)   missing.push("Хариулт");
   if (missing.length > 0)
     return {
-      totalRows: 0, rows, errors, duplicateCount: 0,
+      totalRows: 0, rows, errors, duplicateInBankCount: 0, duplicateInFileCount: 0,
       fileError: `Толгойн багана дутуу байна: ${missing.join(", ")}. Загвар файлыг ашиглана уу.`,
     };
 
-  // Clone so within-file duplicates (мөр хоорондын давхардал) are also caught,
-  // not only duplicates against the existing bank.
-  const seenNormalizedAnswers = new Set(opts.existingNormalizedAnswers);
+  // Файл доторх давхардлыг санд аль хэдийн байгаагаас ЯЛГАЖ тоолохын тулд хоёр
+  // тусдаа багц ашиглана (opts.existingNormalizedAnswers-ийг өөрчлөхгүй).
+  const seenInFile = new Set<string>();
 
   for (let i = headerIdx + 1; i < aoa.length; i++) {
     const row = aoa[i];
@@ -125,13 +127,15 @@ export function parseCrosswordWorkbook(aoa: unknown[][], opts: ParseOptions): Pa
       errors.push({ rowNo, reason: res.reason });
       continue;
     }
-    if (seenNormalizedAnswers.has(res.answerNormalized)) {
-      duplicateCount++;
+    if (opts.existingNormalizedAnswers.has(res.answerNormalized)) {
+      duplicateInBankCount++;
+    } else if (seenInFile.has(res.answerNormalized)) {
+      duplicateInFileCount++;
     } else {
-      seenNormalizedAnswers.add(res.answerNormalized);
+      seenInFile.add(res.answerNormalized);
     }
     rows.push(res);
   }
 
-  return { totalRows, rows, errors, duplicateCount };
+  return { totalRows, rows, errors, duplicateInBankCount, duplicateInFileCount };
 }

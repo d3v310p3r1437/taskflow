@@ -118,5 +118,6 @@
 - [getYearlyLeaveStats boundaries](pattern-yearly-leave-stats-boundaries.md) — startDate-only year filter drops cross-year leave; todayStr server-local UTC drift vs client
 - [currentYearUB TZ-safe year](convention-currentyear-ub-tz-safe.md) — leave entitlement uses UB TZ not server-local; disabilityOverlapsYear pure fn
 - [Medical data at hr:read not sensitive](pattern-medical-data-non-sensitive-scope.md) — disability disease data via getReadScope; legal uses hr:read-sensitive
-- [Crossword Үе 1 baseline](convention-crossword-module-baseline.md) — org-iso/perm/normalize always server-side/import mirrors quiz; open: no UNIQUE on answer
+- [Crossword Үе 1+2 baseline](convention-crossword-module-baseline.md) — bank + grid-gen; algo/org-iso/tx verified; open: word-drift, status-gate, DiD
+- [ID array not deduped → UNIQUE violation](pattern-id-array-not-deduped-unique-violation.md) — client id arrays lack dedupe/max cap; generic error on collision
 - [Shared-parent delete guard blind to new child](pattern-shared-parent-delete-guard-blind-to-new-child.md) — new module FKs into shared table; owner's in-use count not updated

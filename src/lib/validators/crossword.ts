@@ -14,3 +14,11 @@ export const questionFormSchema = z.object({
 });
 
 export type QuestionFormInput = z.output<typeof questionFormSchema>;
+
+export const crosswordFormSchema = z.object({
+  title:    z.string().min(1, m.required).max(255, m.max(255)),
+  gridRows: z.coerce.number().int(m.integer).min(5, m.minNumber(5)).max(30, m.maxNumber(30)),
+  gridCols: z.coerce.number().int(m.integer).min(5, m.minNumber(5)).max(30, m.maxNumber(30)),
+});
+
+export type CrosswordFormInput = z.output<typeof crosswordFormSchema>;
