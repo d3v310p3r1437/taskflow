@@ -4,11 +4,12 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Puzzle, Type, Trophy, PlayCircle, Hourglass } from "lucide-react";
+import { Puzzle, Type, Trophy, PlayCircle, Hourglass, CalendarClock } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { startCrosswordAttempt } from "@/server/actions/crossword-play";
 import type { MyCrosswordItem } from "@/server/actions/crossword-play";
+import { formatDateTime } from "@/lib/utils/format";
 
 interface Props {
   crosswords: MyCrosswordItem[];
@@ -18,6 +19,22 @@ function statusBadge(c: MyCrosswordItem) {
   if (c.myStatus === "submitted") return <StatusBadge variant="success" label={`Дууссан · ${c.myScore} оноо`} dot />;
   if (c.myStatus === "in_progress") return <StatusBadge variant="info" label="Үргэлжилж байна" dot />;
   return <StatusBadge variant="neutral" label="Тоглоогүй" />;
+}
+
+function isPlayable(c: MyCrosswordItem): boolean {
+  if (c.status !== "published") return false;
+  const now = new Date();
+  if (c.availableFrom && now < new Date(c.availableFrom)) return false;
+  if (c.availableTo && now > new Date(c.availableTo)) return false;
+  return true;
+}
+
+function notPlayableReason(c: MyCrosswordItem): string {
+  if (c.status === "closed") return "Хаагдсан";
+  const now = new Date();
+  if (c.availableFrom && now < new Date(c.availableFrom)) return "Эхлээгүй";
+  if (c.availableTo && now > new Date(c.availableTo)) return "Хугацаа дууссан";
+  return "Хаагдсан";
 }
 
 export function CrosswordCard({ crossword }: { crossword: MyCrosswordItem }) {
@@ -63,8 +80,18 @@ export function CrosswordCard({ crossword }: { crossword: MyCrosswordItem }) {
         </div>
       )}
 
+      {crossword.myStatus !== "submitted" && crossword.availableTo && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <CalendarClock className="h-3.5 w-3.5" />
+          {formatDateTime(crossword.availableTo)} хүртэл
+        </div>
+      )}
+
       <div className="flex gap-2 mt-auto">
-        {crossword.myStatus === "not_started" && (
+        {crossword.myStatus === "not_started" && !isPlayable(crossword) && (
+          <StatusBadge variant="neutral" label={notPlayableReason(crossword)} />
+        )}
+        {crossword.myStatus === "not_started" && isPlayable(crossword) && (
           <button
             type="button"
             onClick={handleStart}

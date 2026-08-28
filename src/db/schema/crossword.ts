@@ -47,8 +47,14 @@ export type NewCrosswordQuestion = typeof crosswordQuestions.$inferInsert;
 // ── crosswords ────────────────────────────────────────────────────
 // Grid generation (Үе 2). Асуултын сангаас сонгосон үгсийг тор дээр байрлуулна.
 
-export const CROSSWORD_STATUS = ["draft", "published"] as const;
+export const CROSSWORD_STATUS = ["draft", "published", "closed"] as const;
 export type CrosswordStatus = (typeof CROSSWORD_STATUS)[number];
+
+export const CROSSWORD_STATUS_LABELS: Record<CrosswordStatus, string> = {
+  draft:     "Ноорог",
+  published: "Нийтлэгдсэн",
+  closed:    "Хаагдсан",
+};
 
 export const crosswords = pgTable(
   "crosswords",
@@ -63,6 +69,10 @@ export const crosswords = pgTable(
     // Оролцогчийн зорилт (targeting) — quiz_targets-ийн загвартай ижил. Одоо байгаа
     // мөрүүд DEFAULT 'all'-аар автоматаар "Бүх ажилтан" болно (өмнөх зан төлөвтэй тэнцүү).
     audienceType: varchar("audience_type", { length: 20 }).notNull().default("all"),
+    // Дуусах хугацааны цонх — quiz-ээс ЯЛГААТАЙГААР nullable: хугацаа сонгохгүйгээр
+    // зөвхөн гараар (status="closed") түгжих боломжтой байх ёстой тул.
+    availableFrom: timestamp("available_from", { withTimezone: true }),
+    availableTo:   timestamp("available_to",   { withTimezone: true }),
     createdBy:  uuid("created_by").notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -70,6 +80,7 @@ export const crosswords = pgTable(
   },
   (t) => [
     index("crosswords_org_idx").on(t.organizationId),
+    index("crosswords_org_status_idx").on(t.organizationId, t.status),
   ],
 );
 

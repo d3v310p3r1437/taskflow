@@ -145,6 +145,7 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/crossword/bank",   label: "Асуултын сан", icon: Puzzle,     permission: "crossword:manage" },
       { href: "/crossword/manage", label: "Тор үүсгэх",   icon: LayoutGrid, permission: "crossword:manage" },
+      { href: "/crossword/report", label: "Тайлан",       icon: BarChart3,  permission: "crossword:manage" },
     ],
   },
   {

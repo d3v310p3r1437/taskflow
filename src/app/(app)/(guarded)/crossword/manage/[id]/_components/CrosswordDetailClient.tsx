@@ -3,13 +3,18 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { RefreshCw, Globe, Lock, Trash2, ChevronDown, ChevronRight, Users } from "lucide-react";
+import { RefreshCw, Globe, Lock, Ban, Unlock, Trash2, ChevronDown, ChevronRight, Users, CalendarClock } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { regenerateCrossword, publishCrossword, unpublishCrossword, deleteCrossword } from "@/server/actions/crossword";
+import {
+  regenerateCrossword, publishCrossword, unpublishCrossword, closeCrossword, reopenCrossword, deleteCrossword,
+} from "@/server/actions/crossword";
 import type { CrosswordDetail } from "@/server/actions/crossword";
 import { QUIZ_AUDIENCE_LABELS } from "@/db/schema/quiz";
+import { CROSSWORD_STATUS_LABELS } from "@/db/schema/crossword";
+import { normalizeCrosswordStatus, CROSSWORD_STATUS_VARIANT } from "@/lib/crossword/status";
+import { formatDateTime } from "@/lib/utils/format";
 import { CrosswordPreview } from "./CrosswordPreview";
 
 interface Props {
@@ -17,10 +22,12 @@ interface Props {
 }
 
 export function CrosswordDetailClient({ crossword }: Props) {
+  const status = normalizeCrosswordStatus(crossword.status);
   const router = useRouter();
   const [isPending, start] = useTransition();
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
 
   const placed = crossword.placements.filter((p) => p.placed);
@@ -57,6 +64,25 @@ export function CrosswordDetailClient({ crossword }: Props) {
     });
   }
 
+  function handleClose() {
+    start(async () => {
+      const res = await closeCrossword(crossword.id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Хаагдлаа.");
+      setConfirmClose(false);
+      router.refresh();
+    });
+  }
+
+  function handleReopen() {
+    start(async () => {
+      const res = await reopenCrossword(crossword.id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Дахин нээгдлээ.");
+      router.refresh();
+    });
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -69,34 +95,60 @@ export function CrosswordDetailClient({ crossword }: Props) {
         actions={
           <div className="flex items-center gap-2">
             <StatusBadge
-              variant={crossword.status === "published" ? "success" : "neutral"}
-              label={crossword.status === "published" ? "Нийтлэгдсэн" : "Ноорог"}
+              variant={CROSSWORD_STATUS_VARIANT[status]}
+              label={CROSSWORD_STATUS_LABELS[status]}
               dot
             />
-            <button
-              onClick={() => setConfirmRegenerate(true)}
-              disabled={isPending}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Дахин үүсгэх
-            </button>
-            <button
-              onClick={handlePublish}
-              disabled={isPending}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-            >
-              {crossword.status === "draft" ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-              {crossword.status === "draft" ? "Нийтлэх" : "Ноорог руу буцаах"}
-            </button>
-            <button
-              onClick={() => setConfirmDelete(true)}
-              disabled={isPending}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Устгах
-            </button>
+            {crossword.status === "draft" && (
+              <button
+                onClick={() => setConfirmRegenerate(true)}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Дахин үүсгэх
+              </button>
+            )}
+            {crossword.status !== "closed" && (
+              <button
+                onClick={handlePublish}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                {crossword.status === "draft" ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                {crossword.status === "draft" ? "Нийтлэх" : "Ноорог руу буцаах"}
+              </button>
+            )}
+            {crossword.status === "published" && (
+              <button
+                onClick={() => setConfirmClose(true)}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
+              >
+                <Ban className="h-3.5 w-3.5" />
+                Хаах
+              </button>
+            )}
+            {crossword.status === "closed" && (
+              <button
+                onClick={handleReopen}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                <Unlock className="h-3.5 w-3.5" />
+                Дахин нээх
+              </button>
+            )}
+            {crossword.status === "draft" && (
+              <button
+                onClick={() => setConfirmDelete(true)}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Устгах
+              </button>
+            )}
           </div>
         }
       />
@@ -111,6 +163,13 @@ export function CrosswordDetailClient({ crossword }: Props) {
         Хамрагдах хүрээ: <strong>{QUIZ_AUDIENCE_LABELS[crossword.audienceType]}</strong>
         <span className="text-muted-foreground">({crossword.targetCount} ажилтан)</span>
       </div>
+
+      {(crossword.availableFrom || crossword.availableTo) && (
+        <div className="flex items-center gap-2 rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
+          <CalendarClock className="h-4 w-4 text-muted-foreground shrink-0" />
+          Хугацаа: {crossword.availableFrom ? formatDateTime(crossword.availableFrom) : "—"} – {crossword.availableTo ? formatDateTime(crossword.availableTo) : "—"}
+        </div>
+      )}
 
       {staleCount > 0 && (
         <div className="rounded-lg bg-warning/10 border border-warning/30 px-4 py-3 text-sm text-warning">
@@ -190,6 +249,15 @@ export function CrosswordDetailClient({ crossword }: Props) {
         description="Энэ үйлдлийг буцааж болохгүй."
         variant="destructive"
         onConfirm={handleDelete}
+      />
+      <ConfirmDialog
+        open={confirmClose}
+        onOpenChange={setConfirmClose}
+        title="Хаах уу?"
+        description="Хаасны дараа ажилтнууд шинээр эхлүүлж чадахгүй болно (эхэлсэн оролдлогыг дуусгах боломжтой хэвээр)."
+        confirmLabel="Хаах"
+        variant="destructive"
+        onConfirm={handleClose}
       />
     </div>
   );

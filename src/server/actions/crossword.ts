@@ -68,6 +68,8 @@ export type CrosswordDetail = {
   audienceType: CrosswordAudienceType;
   /** "all" бол org-ийн идэвхтэй хэрэглэгчийн тоо (dynamic), бусад бол snapshot тоо. */
   targetCount: number;
+  availableFrom: Date | null;
+  availableTo: Date | null;
 };
 
 export type CrosswordTargetOption = { id: string; label: string };
@@ -183,7 +185,7 @@ export async function createCrossword(
     const parsed = crosswordFormSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
 
-    const { title, gridRows, gridCols, audienceType, targetIds } = parsed.data;
+    const { title, gridRows, gridCols, audienceType, targetIds, availableFrom, availableTo } = parsed.data;
 
     const selected = await autoSelectWords(orgId, gridRows, gridCols);
     if (!selected.ok) return { ok: false, error: selected.error };
@@ -205,7 +207,11 @@ export async function createCrossword(
     const id = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(crosswords)
-        .values({ organizationId: orgId, title, gridRows, gridCols, status: "draft", audienceType, createdBy: session.user.id })
+        .values({
+          organizationId: orgId, title, gridRows, gridCols, status: "draft", audienceType, createdBy: session.user.id,
+          availableFrom: availableFrom ? new Date(availableFrom) : null,
+          availableTo:   availableTo   ? new Date(availableTo)   : null,
+        })
         .returning({ id: crosswords.id });
 
       if (targetUserIds.length > 0) {
@@ -283,8 +289,8 @@ export async function regenerateCrossword(
       .where(and(eq(crosswords.id, crosswordId), eq(crosswords.organizationId, orgId)))
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
-    if (cw.status === "published") {
-      return { ok: false, error: "Нийтлэгдсэн торыг эхлээд ноорог руу буцаана уу." };
+    if (cw.status !== "draft") {
+      return { ok: false, error: "Зөвхөн ноорог төлөвт байгаа торыг дахин үүсгэх боломжтой. Эхлээд ноорог руу буцаана уу." };
     }
     if (await crosswordHasAttempts(crosswordId, orgId)) {
       return { ok: false, error: "Аль хэдийн тоглосон хүн байгаа тул дахин үүсгэх боломжгүй." };
@@ -422,6 +428,8 @@ export async function getCrosswordDetail(id: string): Promise<ActionResult<Cross
         status: crosswords.status,
         createdAt: crosswords.createdAt,
         audienceType: crosswords.audienceType,
+        availableFrom: crosswords.availableFrom,
+        availableTo: crosswords.availableTo,
       })
       .from(crosswords)
       .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
@@ -501,11 +509,17 @@ export async function publishCrossword(id: string): Promise<ActionResult> {
     const orgId = await getSessionOrgId();
 
     const [cw] = await db
-      .select({ id: crosswords.id, title: crosswords.title, audienceType: crosswords.audienceType })
+      .select({ id: crosswords.id, title: crosswords.title, audienceType: crosswords.audienceType, status: crosswords.status })
       .from(crosswords)
       .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
+    if (cw.status === "closed") {
+      return { ok: false, error: "Хаагдсан торыг \"Дахин нээх\"-ээр сэргээнэ үү." };
+    }
+    if (cw.status === "published") {
+      return { ok: true, data: undefined };
+    }
 
     const [placedRow] = await db
       .select({ n: sql<number>`count(*) filter (where ${crosswordPlacements.placed} = true)::int` })
@@ -516,7 +530,7 @@ export async function publishCrossword(id: string): Promise<ActionResult> {
     }
 
     await db.update(crosswords).set({ status: "published", updatedAt: new Date() })
-      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)));
+      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "draft")));
 
     void writeAuditLog({
       organizationId: orgId,
@@ -564,14 +578,17 @@ export async function unpublishCrossword(id: string): Promise<ActionResult> {
     const orgId = await getSessionOrgId();
 
     const [cw] = await db
-      .select({ id: crosswords.id, title: crosswords.title })
+      .select({ id: crosswords.id, title: crosswords.title, status: crosswords.status })
       .from(crosswords)
       .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
+    if (cw.status !== "published") {
+      return { ok: false, error: "Зөвхөн нийтлэгдсэн торыг ноорог руу буцаана." };
+    }
 
     await db.update(crosswords).set({ status: "draft", updatedAt: new Date() })
-      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)));
+      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "published")));
 
     void writeAuditLog({
       organizationId: orgId,
@@ -592,6 +609,79 @@ export async function unpublishCrossword(id: string): Promise<ActionResult> {
   }
 }
 
+export async function closeCrossword(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("crossword:manage");
+    const orgId = await getSessionOrgId();
+
+    const [cw] = await db
+      .select({ id: crosswords.id, title: crosswords.title, status: crosswords.status })
+      .from(crosswords)
+      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
+      .limit(1);
+    if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
+    if (cw.status === "closed") return { ok: false, error: "Үгийн сүлжээ аль хэдийн хаагдсан байна." };
+    if (cw.status === "draft") return { ok: false, error: "Ноорог төлөвт байгаа торыг хаах шаардлагагүй." };
+
+    await db.update(crosswords).set({ status: "closed", updatedAt: new Date() })
+      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "published")));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "crossword.closed",
+      targetType: "crossword",
+      targetId: id,
+      targetLabel: cw.title,
+      summary: `"${cw.title}" үгийн сүлжээ хаагдлаа.`,
+    });
+
+    revalidatePath("/crossword/manage");
+    revalidatePath(`/crossword/manage/${id}`);
+    revalidatePath("/quiz");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Хаахад алдаа гарлаа." };
+  }
+}
+
+export async function reopenCrossword(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("crossword:manage");
+    const orgId = await getSessionOrgId();
+
+    const [cw] = await db
+      .select({ id: crosswords.id, title: crosswords.title, status: crosswords.status })
+      .from(crosswords)
+      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
+      .limit(1);
+    if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
+    if (cw.status !== "closed") return { ok: false, error: "Зөвхөн хаагдсан торыг дахин нээх боломжтой." };
+
+    await db.update(crosswords).set({ status: "published", updatedAt: new Date() })
+      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "closed")));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "crossword.reopened",
+      targetType: "crossword",
+      targetId: id,
+      targetLabel: cw.title,
+      summary: `"${cw.title}" үгийн сүлжээ дахин нээгдлээ.`,
+    });
+
+    revalidatePath("/crossword/manage");
+    revalidatePath(`/crossword/manage/${id}`);
+    revalidatePath("/quiz");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Дахин нээхэд алдаа гарлаа." };
+  }
+}
+
 export async function deleteCrossword(id: string): Promise<ActionResult> {
   try {
     const session = await requirePermission("crossword:manage");
@@ -603,8 +693,8 @@ export async function deleteCrossword(id: string): Promise<ActionResult> {
       .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
-    if (cw.status === "published") {
-      return { ok: false, error: "Нийтлэгдсэн торыг эхлээд ноорог руу буцаана уу." };
+    if (cw.status !== "draft") {
+      return { ok: false, error: "Зөвхөн ноорог төлөвт байгаа торыг устгах боломжтой. Эхлээд ноорог руу буцаана уу." };
     }
     if (await crosswordHasAttempts(id, orgId)) {
       return { ok: false, error: "Аль хэдийн тоглосон хүн байгаа тул устгах боломжгүй." };

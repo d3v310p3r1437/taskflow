@@ -4,12 +4,14 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Eye, Globe, Lock, Trash2 } from "lucide-react";
+import { Eye, Globe, Lock, Ban, Unlock, Trash2 } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { publishCrossword, unpublishCrossword, deleteCrossword } from "@/server/actions/crossword";
+import { publishCrossword, unpublishCrossword, closeCrossword, reopenCrossword, deleteCrossword } from "@/server/actions/crossword";
 import type { CrosswordListItem } from "@/server/actions/crossword";
+import { CROSSWORD_STATUS_LABELS } from "@/db/schema/crossword";
+import { normalizeCrosswordStatus, CROSSWORD_STATUS_VARIANT } from "@/lib/crossword/status";
 import { formatDate } from "@/lib/utils/format";
 
 interface Props {
@@ -21,6 +23,7 @@ export function CrosswordManageClient({ crosswords }: Props) {
   const [isPending, start] = useTransition();
   const [confirmPublish, setConfirmPublish] = useState<string | null>(null);
   const [confirmUnpublish, setConfirmUnpublish] = useState<string | null>(null);
+  const [confirmClose, setConfirmClose] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   function refresh() { router.refresh(); }
@@ -51,6 +54,25 @@ export function CrosswordManageClient({ crosswords }: Props) {
       if (!res.ok) { toast.error(res.error); return; }
       toast.success("Устгагдлаа.");
       setConfirmDelete(null);
+      refresh();
+    });
+  }
+
+  function handleClose(id: string) {
+    start(async () => {
+      const res = await closeCrossword(id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Хаагдлаа.");
+      setConfirmClose(null);
+      refresh();
+    });
+  }
+
+  function handleReopen(id: string) {
+    start(async () => {
+      const res = await reopenCrossword(id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Дахин нээгдлээ.");
       refresh();
     });
   }
@@ -90,8 +112,8 @@ export function CrosswordManageClient({ crosswords }: Props) {
                 <td className="px-4 py-3 text-center text-muted-foreground">{c.placedCount} / {c.totalCount}</td>
                 <td className="px-4 py-3 text-center">
                   <StatusBadge
-                    variant={c.status === "published" ? "success" : "neutral"}
-                    label={c.status === "published" ? "Нийтлэгдсэн" : "Ноорог"}
+                    variant={CROSSWORD_STATUS_VARIANT[normalizeCrosswordStatus(c.status)]}
+                    label={CROSSWORD_STATUS_LABELS[normalizeCrosswordStatus(c.status)]}
                     dot
                   />
                 </td>
@@ -104,7 +126,7 @@ export function CrosswordManageClient({ crosswords }: Props) {
                     >
                       <Eye className="h-4 w-4" />
                     </Link>
-                    {c.status === "draft" ? (
+                    {c.status === "draft" && (
                       <button
                         onClick={() => setConfirmPublish(c.id)}
                         disabled={isPending}
@@ -113,16 +135,38 @@ export function CrosswordManageClient({ crosswords }: Props) {
                       >
                         <Globe className="h-4 w-4" />
                       </button>
-                    ) : (
+                    )}
+                    {c.status === "published" && (
+                      <>
+                        <button
+                          onClick={() => setConfirmUnpublish(c.id)}
+                          disabled={isPending}
+                          className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-warning transition-colors"
+                          title="Ноорог руу буцаах"
+                        >
+                          <Lock className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => setConfirmClose(c.id)}
+                          disabled={isPending}
+                          className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+                          title="Хаах"
+                        >
+                          <Ban className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
+                    {c.status === "closed" && (
                       <button
-                        onClick={() => setConfirmUnpublish(c.id)}
+                        onClick={() => handleReopen(c.id)}
                         disabled={isPending}
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-warning transition-colors"
-                        title="Ноорог руу буцаах"
+                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-success transition-colors"
+                        title="Дахин нээх"
                       >
-                        <Lock className="h-4 w-4" />
+                        <Unlock className="h-4 w-4" />
                       </button>
                     )}
+                    {c.status === "draft" && (
                     <button
                       onClick={() => setConfirmDelete(c.id)}
                       disabled={isPending}
@@ -131,6 +175,7 @@ export function CrosswordManageClient({ crosswords }: Props) {
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
+                    )}
                   </div>
                 </td>
               </tr>
