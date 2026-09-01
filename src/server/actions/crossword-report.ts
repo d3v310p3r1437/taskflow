@@ -1,9 +1,9 @@
 "use server";
 
 import { db } from "@/db";
-import { crosswords, crosswordAttempts } from "@/db/schema/crossword";
+import { crosswords, crosswordAttempts, crosswordAnswers } from "@/db/schema/crossword";
 import { users } from "@/db/schema/users";
-import { requirePermission, getSessionOrgId } from "@/lib/rbac";
+import { requirePermission, getSessionOrgId, getMyPermissions } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import { eq, and, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -16,11 +16,15 @@ export type CrosswordReportMetrics = {
 };
 
 export type CrosswordByItemRow = {
-  crosswordId:    string;
-  title:          string;
-  takerCount:     number;
-  avgScorePct:    number | null;
-  avgTimeSeconds: number | null;
+  crosswordId:      string;
+  title:            string;
+  takerCount:       number;
+  avgScorePct:      number | null;
+  avgTimeSeconds:   number | null;
+  /** Тухайн crossword-д таах ёстой нийт үгийн тоо (placements). Оролдлого байхгүй бол 0. */
+  totalWords:       number;
+  /** Оролдлого тус бүрийн зөв таасан үгийн тооны дундаж (нийт бус — attempt-ийн дундаж). */
+  avgCorrectWords:  number | null;
 };
 
 export type CrosswordByEmployeeRow = {
@@ -51,6 +55,29 @@ const AVG_SCORE_EXPR = sql<number | null>`ROUND(AVG(${crosswordAttempts.correctL
 // дундаж хугацааны тооцооноос хасна — гэхдээ AVG_SCORE-д хамруулна (оноо өөрөө бодит утга).
 const AVG_TIME_EXPR = sql<number | null>`ROUND(AVG(EXTRACT(EPOCH FROM (${crosswordAttempts.submittedAt} - ${crosswordAttempts.startedAt}))) FILTER (WHERE NOT ${crosswordAttempts.autoFinished}), 0)`;
 
+// ── getCrosswordTabAvailability ───────────────────────────────────
+// /quiz/report-ийн "Үгийн сүлжээ" таб харагдах эсэхийг шалгана. crossword:manage
+// эрхгүй бол (мөн алдаа гарвал) false буцаана — таб зүгээр нуугдана, алдаа харуулахгүй.
+// Эрхтэй бол org-д submitted attempt байгаа эсэхийг шалгана (огнооны шүүлтээс хамаарахгүй).
+
+export async function getCrosswordTabAvailability(): Promise<boolean> {
+  try {
+    const perms = await getMyPermissions();
+    if (!perms.includes("*") && !perms.includes("crossword:manage")) return false;
+
+    const orgId = await getSessionOrgId();
+    const row = await db
+      .select({ cnt: sql<number>`COUNT(*)::int` })
+      .from(crosswordAttempts)
+      .where(and(eq(crosswordAttempts.organizationId, orgId), eq(crosswordAttempts.status, "submitted")))
+      .then((r) => r[0]);
+
+    return (row?.cnt ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
 // ── getCrosswordReport ───────────────────────────────────────────
 // Зөвхөн crossword:manage эрхтэй (org-admin/супер-админ) үзнэ — scope-based
 // (quiz-report.ts-ийн resolveReportScope()) шаардлагагүй, org-ийн бүх өгөгдөл.
@@ -78,7 +105,23 @@ export async function getCrosswordReport(filters?: {
 
     const empAlias = alias(users, "emp");
 
-    const [metricsRow, byCrosswordRows, byEmployeeRows] = await Promise.all([
+    // Оролдлого тус бүрийн таах ёстой/зөв таасан ҮГИЙН тоо (crossword_answers-аас — үсэг биш
+    // үг бүрээр, submitCrosswordAnswers ЗАЛГАМЖЛАЛТАЙГААР placement бүрд 1 мөр бичдэг тул
+    // COUNT(*) = тухайн attempt-ийн таах ёстой нийт үг). crosswordId-аар дундажлана.
+    const attemptWordStats = db
+      .select({
+        crosswordId:  crosswordAttempts.crosswordId,
+        attemptId:    crosswordAttempts.id,
+        correctWords: sql<number>`COUNT(*) FILTER (WHERE ${crosswordAnswers.isCorrect})`.as("correct_words"),
+        totalWords:   sql<number>`COUNT(*)`.as("total_words"),
+      })
+      .from(crosswordAttempts)
+      .innerJoin(crosswordAnswers, eq(crosswordAnswers.attemptId, crosswordAttempts.id))
+      .where(base)
+      .groupBy(crosswordAttempts.crosswordId, crosswordAttempts.id)
+      .as("attempt_word_stats");
+
+    const [metricsRow, byCrosswordRows, byEmployeeRows, wordStatsRows] = await Promise.all([
       db
         .select({
           attempts:          sql<number>`COUNT(*)::int`,
@@ -117,7 +160,18 @@ export async function getCrosswordReport(filters?: {
         .where(base)
         .groupBy(crosswordAttempts.userId, empAlias.lastName, empAlias.firstName)
         .orderBy(sql`AVG(${crosswordAttempts.correctLettersCount}::numeric / NULLIF(${crosswordAttempts.totalLettersCount}, 0)) DESC NULLS LAST`),
+
+      db
+        .select({
+          crosswordId:     attemptWordStats.crosswordId,
+          avgCorrectWords: sql<number>`ROUND(AVG(${attemptWordStats.correctWords}), 1)`,
+          totalWords:      sql<number>`MAX(${attemptWordStats.totalWords})::int`,
+        })
+        .from(attemptWordStats)
+        .groupBy(attemptWordStats.crosswordId),
     ]);
+
+    const wordStatsByCrossword = new Map(wordStatsRows.map((r) => [r.crosswordId, r]));
 
     return {
       ok: true,
@@ -128,11 +182,16 @@ export async function getCrosswordReport(filters?: {
           avgScorePct:     roundOne(metricsRow?.avgScorePct),
           avgTimeSeconds:  metricsRow?.avgTimeSeconds != null ? Number(metricsRow.avgTimeSeconds) : null,
         },
-        byCrossword: byCrosswordRows.map((r) => ({
-          ...r,
-          avgScorePct: roundOne(r.avgScorePct),
-          avgTimeSeconds: r.avgTimeSeconds != null ? Number(r.avgTimeSeconds) : null,
-        })),
+        byCrossword: byCrosswordRows.map((r) => {
+          const ws = wordStatsByCrossword.get(r.crosswordId);
+          return {
+            ...r,
+            avgScorePct: roundOne(r.avgScorePct),
+            avgTimeSeconds: r.avgTimeSeconds != null ? Number(r.avgTimeSeconds) : null,
+            totalWords: ws ? Number(ws.totalWords) : 0,
+            avgCorrectWords: ws ? roundOne(ws.avgCorrectWords) : null,
+          };
+        }),
         byEmployee: byEmployeeRows.map((r) => ({
           ...r,
           avgScorePct: roundOne(r.avgScorePct),
@@ -158,6 +217,10 @@ export type CrosswordLeaderboardRow = {
   score:               number;
   correctLettersCount: number;
   totalLettersCount:   number;
+  /** Тухайн хүний энэ оролдлого дахь зөв таасан ҮГИЙН тоо (crossword_answers-аас). */
+  correctWordsCount:   number;
+  /** Тухайн crossword-д таах ёстой нийт ҮГИЙН тоо. */
+  totalWordsCount:     number;
   elapsedSeconds:       number;
   submittedAt:          Date;
 };
@@ -175,21 +238,30 @@ export async function getCrosswordLeaderboard(crosswordId: string): Promise<Acti
         score:               crosswordAttempts.score,
         correctLettersCount: crosswordAttempts.correctLettersCount,
         totalLettersCount:   crosswordAttempts.totalLettersCount,
+        correctWordsCount:   sql<number>`COUNT(${crosswordAnswers.id}) FILTER (WHERE ${crosswordAnswers.isCorrect})::int`,
+        totalWordsCount:     sql<number>`COUNT(${crosswordAnswers.id})::int`,
         startedAt:           crosswordAttempts.startedAt,
         submittedAt:         crosswordAttempts.submittedAt,
       })
       .from(crosswordAttempts)
       .innerJoin(users, and(eq(users.id, crosswordAttempts.userId), eq(users.organizationId, orgId)))
+      .leftJoin(crosswordAnswers, eq(crosswordAnswers.attemptId, crosswordAttempts.id))
       .where(and(
         eq(crosswordAttempts.crosswordId, crosswordId),
         eq(crosswordAttempts.organizationId, orgId),
         eq(crosswordAttempts.status, "submitted"),
-      ));
+      ))
+      .groupBy(
+        crosswordAttempts.id, crosswordAttempts.userId, users.lastName, users.firstName,
+        crosswordAttempts.score, crosswordAttempts.correctLettersCount, crosswordAttempts.totalLettersCount,
+        crosswordAttempts.startedAt, crosswordAttempts.submittedAt,
+      );
 
     const ranked = rows
       .map((r) => ({
         userId: r.userId, lastName: r.lastName, firstName: r.firstName,
         score: r.score, correctLettersCount: r.correctLettersCount, totalLettersCount: r.totalLettersCount,
+        correctWordsCount: r.correctWordsCount, totalWordsCount: r.totalWordsCount,
         elapsedSeconds: r.submittedAt ? Math.max(0, Math.round((r.submittedAt.getTime() - r.startedAt.getTime()) / 1000)) : 0,
         submittedAt: r.submittedAt ?? r.startedAt,
       }))

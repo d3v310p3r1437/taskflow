@@ -24,12 +24,25 @@ export function CrosswordResultClient({ result }: Props) {
   const minutes = Math.floor(elapsedSeconds / 60);
   const seconds = elapsedSeconds % 60;
 
-  const { cells, gridRows, gridCols } = useMemo(() => {
-    const cells = new Map<string, { letter: string; status: "correct" | "wrong" }>();
+  const { cells, numbers, gridRows, gridCols } = useMemo(() => {
+    type CellStatus = "correct" | "wrong" | "empty";
+    const cells = new Map<string, { letter: string; status: CellStatus }>();
+    // Үг бүрийн эхлэх нүдэнд (i===0) clueNumber-ийг тэмдэглэнэ — play grid-ийн
+    // дугаарлалттай ижил (хэвтээ/босоо хоёр үг нэг цэгээс эхэлбэл ижил дугаар давхацна).
+    const numbers = new Map<string, number>();
+    // Зөрчилдсөн (огтлолцлын) нүдэнд аль статусыг илүү харуулахыг тодорхойлно —
+    // "зөв" хамгийн илэрхий (аль нэг үг тухайн нүдийг зөв бөглөсөн бол харуулна),
+    // дараа нь "буруу", "хоосон" хамгийн бага.
+    const priority: Record<CellStatus, number> = { empty: 0, wrong: 1, correct: 2 };
     let maxRow = 0;
     let maxCol = 0;
     for (const w of result.words) {
       const [dr, dc] = delta(w.direction as Direction);
+      if (w.clueNumber !== null) numbers.set(`${w.row},${w.col}`, w.clueNumber);
+      // "Хоосон" — энэ үгийг огт оролдоогүй (crossword_answers мөргүй → submittedWord
+      // null, эсвэл хоосон мөр). Ийм үед бүх нүдийг өнгөгүй, энгийн харуулна.
+      const isEmpty = !w.submittedWord || w.submittedWord.length === 0;
+      const status: CellStatus = isEmpty ? "empty" : w.isCorrect ? "correct" : "wrong";
       for (let i = 0; i < w.word.length; i++) {
         const r = w.row + dr * i;
         const c = w.col + dc * i;
@@ -37,17 +50,16 @@ export function CrosswordResultClient({ result }: Props) {
         maxCol = Math.max(maxCol, c);
         const key = `${r},${c}`;
         const existing = cells.get(key);
-        // Алдаа илэрсэн эсэхийг илүү харуулах — аль нэг үг буруу бол улаанаар.
-        // Буруу үгийн хувьд ХЭРЭГЛЭГЧИЙН БОДИТ бичсэн үсгийг (w.submittedWord) харуулна —
-        // зөв хариултын үсгийг (w.word) биш, эс бол улаанаар тэмдэглэсэн ч зөв үсэг
-        // харагдаад хэрэглэгчийг андуурдаг байсан.
-        if (!w.isCorrect || !existing) {
-          const letter = w.isCorrect ? w.word[i] : (w.submittedWord?.[i] ?? "");
-          cells.set(key, { letter, status: w.isCorrect ? "correct" : "wrong" });
+        if (!existing || priority[status] >= priority[existing.status]) {
+          // Буруу үгийн хувьд ХЭРЭГЛЭГЧИЙН БОДИТ бичсэн үсгийг (w.submittedWord) харуулна —
+          // зөв хариултын үсгийг (w.word) биш, эс бол улаанаар тэмдэглэсэн ч зөв үсэг
+          // харагдаад хэрэглэгчийг андуурдаг байсан. Хоосон нүдэнд ямар ч үсэг харуулахгүй.
+          const letter = status === "empty" ? "" : status === "correct" ? w.word[i] : (w.submittedWord?.[i] ?? "");
+          cells.set(key, { letter, status });
         }
       }
     }
-    return { cells, gridRows: maxRow + 1, gridCols: maxCol + 1 };
+    return { cells, numbers, gridRows: maxRow + 1, gridCols: maxCol + 1 };
   }, [result.words]);
 
   const correctWordCount = result.words.filter((w) => w.isCorrect).length;
@@ -118,17 +130,23 @@ export function CrosswordResultClient({ result }: Props) {
                 const key = `${r},${c}`;
                 const cell = cells.get(key);
                 if (!cell) return null;
+                const number = numbers.get(key);
+                const statusClass =
+                  cell.status === "correct"
+                    ? "border-success/40 bg-success/15 text-success"
+                    : cell.status === "wrong"
+                      ? "border-destructive/40 bg-destructive/15 text-destructive"
+                      : "border-border bg-background text-muted-foreground";
                 return (
-                  <div
-                    key={key}
-                    style={{ gridColumn: c + 1, gridRow: r + 1 }}
-                    className={`flex items-center justify-center rounded-sm border text-sm font-semibold ${
-                      cell.status === "correct"
-                        ? "border-green-300 bg-green-100 text-green-900 dark:border-green-800 dark:bg-green-900/40 dark:text-green-300"
-                        : "border-red-300 bg-red-100 text-red-900 dark:border-red-800 dark:bg-red-900/40 dark:text-red-300"
-                    }`}
-                  >
-                    {cell.letter}
+                  <div key={key} className="relative" style={{ gridColumn: c + 1, gridRow: r + 1 }}>
+                    {number !== undefined && (
+                      <span className="pointer-events-none absolute left-0.5 top-0 z-10 text-[9px] font-medium text-muted-foreground">
+                        {number}
+                      </span>
+                    )}
+                    <div className={`flex h-full w-full items-center justify-center rounded-sm border text-sm font-semibold ${statusClass}`}>
+                      {cell.letter}
+                    </div>
                   </div>
                 );
               }),
