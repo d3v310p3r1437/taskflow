@@ -37,9 +37,13 @@ export function CrosswordResultClient({ result }: Props) {
         maxCol = Math.max(maxCol, c);
         const key = `${r},${c}`;
         const existing = cells.get(key);
-        // Алдаа илэрсэн эсэхийг илүү харуулах — аль нэг үг буруу бол улаанаар
+        // Алдаа илэрсэн эсэхийг илүү харуулах — аль нэг үг буруу бол улаанаар.
+        // Буруу үгийн хувьд ХЭРЭГЛЭГЧИЙН БОДИТ бичсэн үсгийг (w.submittedWord) харуулна —
+        // зөв хариултын үсгийг (w.word) биш, эс бол улаанаар тэмдэглэсэн ч зөв үсэг
+        // харагдаад хэрэглэгчийг андуурдаг байсан.
         if (!w.isCorrect || !existing) {
-          cells.set(key, { letter: w.word[i], status: w.isCorrect ? "correct" : "wrong" });
+          const letter = w.isCorrect ? w.word[i] : (w.submittedWord?.[i] ?? "");
+          cells.set(key, { letter, status: w.isCorrect ? "correct" : "wrong" });
         }
       }
     }

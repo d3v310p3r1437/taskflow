@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ArrowRight, ArrowDown, CheckCircle2, AlertCircle, Check } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { submitCrosswordAnswers } from "@/server/actions/crossword-play";
+import { autosaveCrosswordAnswers, submitCrosswordAnswers } from "@/server/actions/crossword-play";
 import type { PlayGrid, PlayPlacement } from "@/server/actions/crossword-play";
 
 interface Props {
@@ -30,6 +30,10 @@ function delta(direction: Direction): [number, number] {
 function draftKey(attemptId: string): string {
   return `crossword_draft_${attemptId}`;
 }
+
+const AUTOSAVE_DEBOUNCE_MS = 7000;
+const AUTOSAVE_MAX_WAIT_MS = 15000; // тасралтгүй бичиж байсан ч 15 сек тутам заавал 1 удаа autosave хийнэ
+const AUTOSAVE_RETRY_THROTTLE_MS = 3000; // maxWait идэвхжсэний дараа сервер тасралтгүй унавал ч дор хаяж энэ хугацаагаар зайлуулна
 
 export function CrosswordPlayGrid({ grid }: Props) {
   const router = useRouter();
@@ -173,15 +177,82 @@ export function CrosswordPlayGrid({ grid }: Props) {
     else if (cell.downId) setActiveDirection("down");
   }
 
-  function handleSubmit() {
-    const answers = grid.placements.map((p) => {
+  function buildAnswers(fromValues: Record<string, string> = values) {
+    return grid.placements.map((p) => {
       const [dr, dc] = delta(p.direction as Direction);
       let value = "";
       for (let i = 0; i < p.length; i++) {
-        value += values[`${p.row + dr * i},${p.col + dc * i}`] ?? "";
+        value += fromValues[`${p.row + dr * i},${p.col + dc * i}`] ?? "";
       }
       return { placementId: p.placementId, value };
     });
+  }
+
+  // values-ийг үргэлж хамгийн сүүлийн утгаар барина — event listener-үүд (flush)
+  // ганц удаа mount дээр бүртгэгдэх тул closure-ийн хуучирсан values-ээс сэргийлнэ.
+  const valuesRef = useRef(values);
+  useEffect(() => { valuesRef.current = values; }, [values]);
+  const lastSavedAtRef = useRef(Date.now());
+  // Сервер тасралтгүй унавал ч (res.ok хэзээ ч true болохгүй бол lastSavedAtRef
+  // хэзээ ч ахихгүй) delay=0 болж товшилт/өөрчлөлт бүрд шинэ хүсэлт бөмбөгдөхөөс
+  // сэргийлнэ — хамгийн сүүлд ХҮСЭЛТ ЯВУУЛСАН (амжилттай эсэхээс үл хамааран) цагийг
+  // тусад нь барьж, доод хязгаартай (throttle) болгоно.
+  const lastAttemptAtRef = useRef(0);
+
+  function fireAutosave(fromValues: Record<string, string>) {
+    lastAttemptAtRef.current = Date.now();
+    // lastSavedAtRef-ийг ЗӨВХӨН амжилттай хариу ирсний дараа шинэчилнэ — хүсэлт
+    // унавал дараагийн maxWait-аар албадан хадгалалт дахин 15 сек хүлээх ёсгүй.
+    autosaveCrosswordAnswers(grid.attemptId, buildAnswers(fromValues))
+      .then((res) => {
+        if (res.ok) lastSavedAtRef.current = Date.now();
+        else console.error("autosave алдаа:", res.error);
+      })
+      .catch((err) => console.error("autosave алдаа:", err));
+  }
+
+  // Autosave — 7 секундын debounce (values тогтворжсоны дараа), чимээгүй (toast
+  // харуулахгүй, зөвхөн console.error). Submit явж байх үед (isPending) алгасна —
+  // race-ээс сэргийлнэ. localStorage draft хэвээр (offline/reload-ийн эсрэг найдвартай
+  // fallback). maxWait: тасралтгүй бичсэн ч сүүлийн АМЖИЛТТАЙ autosave-аас 15 сек
+  // өнгөрвөл debounce-ийг хүлээхгүй шууд дуудна (7 сек-ээс богино завсартай бичих
+  // хэрэглэгч ч хэзээ ч удаан хугацаагаар автосэйвгүй үлдэхгүй) — гэхдээ 3 секундын
+  // доод хязгаартай (throttle), ингэснээр сервер тасралтгүй унаж байвал ч товшилт/
+  // өөрчлөлт бүрд шинэ хүсэлт бөмбөгдөхгүй.
+  useEffect(() => {
+    if (isPending) return;
+    const elapsedSinceLastSave = Date.now() - lastSavedAtRef.current;
+    const delay = elapsedSinceLastSave >= AUTOSAVE_MAX_WAIT_MS
+      ? Math.max(0, AUTOSAVE_RETRY_THROTTLE_MS - (Date.now() - lastAttemptAtRef.current))
+      : AUTOSAVE_DEBOUNCE_MS;
+    const timer = setTimeout(() => fireAutosave(values), delay);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [values, grid.attemptId, isPending]);
+
+  // Хуудас нуугдах (tab солих) / хаагдах үед сүүлийн autosave-ийг заавал явуулна —
+  // pending debounce timer-ийг хүлээхгүй шууд flush хийнэ ("best effort": хуудас
+  // шууд force-close хийгдвэл хүсэлт дуусахгүй ч байж болно, гэхдээ ихэнх тохиолдолд
+  // (tab солих, navigate away) хүрнэ).
+  useEffect(() => {
+    function flush() {
+      if (isPending) return;
+      fireAutosave(valuesRef.current);
+    }
+    function handleVisibilityChange() {
+      if (document.visibilityState === "hidden") flush();
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pagehide", flush);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grid.attemptId, isPending]);
+
+  function handleSubmit() {
+    const answers = buildAnswers();
 
     start(async () => {
       const res = await submitCrosswordAnswers(grid.attemptId, answers);

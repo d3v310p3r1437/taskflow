@@ -46,7 +46,10 @@ function roundOne(v: number | string | null | undefined): number | null {
 }
 
 const AVG_SCORE_EXPR = sql<number | null>`ROUND(AVG(${crosswordAttempts.correctLettersCount}::numeric / NULLIF(${crosswordAttempts.totalLettersCount}, 0) * 100), 1)`;
-const AVG_TIME_EXPR = sql<number | null>`ROUND(AVG(EXTRACT(EPOCH FROM (${crosswordAttempts.submittedAt} - ${crosswordAttempts.startedAt}))), 0)`;
+// auto_finished (admin "Хаах" дарахад draft snapshot-оор албадан дуусгасан) attempt-ийн
+// хугацаа = хаасан цаг - эхэлсэн цаг (бодит тоглосон хугацаа биш, ихэвчлэн хэт урт) тул
+// дундаж хугацааны тооцооноос хасна — гэхдээ AVG_SCORE-д хамруулна (оноо өөрөө бодит утга).
+const AVG_TIME_EXPR = sql<number | null>`ROUND(AVG(EXTRACT(EPOCH FROM (${crosswordAttempts.submittedAt} - ${crosswordAttempts.startedAt}))) FILTER (WHERE NOT ${crosswordAttempts.autoFinished}), 0)`;
 
 // ── getCrosswordReport ───────────────────────────────────────────
 // Зөвхөн crossword:manage эрхтэй (org-admin/супер-админ) үзнэ — scope-based

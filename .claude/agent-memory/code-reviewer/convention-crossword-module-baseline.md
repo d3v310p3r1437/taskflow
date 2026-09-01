@@ -119,3 +119,43 @@ Built as a near-copy of the quiz bank — see [[convention-quiz-excel-import-bas
 - Page guards use inline `try { requirePermission() } catch { redirect("/forbidden") }`
   in /crossword/manage/**, while /crossword/bank uses `getMyPermissions()` + `includes("*")`.
   Two shapes, neither is the documented `guard()` helper.
+
+## Үе 4 — autosave (draft_answers) + closeCrossword auto-finish sweep
+
+`src/lib/crossword/grading.ts` (`gradeCrosswordAnswers`, MAX_SUBMITTED_WORD_LENGTH=255)
+is now the single grader shared by `submitCrosswordAnswers` and `closeCrossword`.
+`crossword_attempts.draft_answers` (jsonb `{placementId: value}`) is written by
+`autosaveCrosswordAnswers` and consumed by the close sweep.
+
+**Verified correct — do NOT re-flag:**
+- The tx boundary in `closeCrossword` is right: pre-check SELECT outside; ONE
+  `db.transaction` containing the `WHERE status='published'` close-claim + placements
+  read + attempts read + the whole per-attempt loop; `writeAuditLog` (void) and
+  `revalidatePath` AFTER the tx. Mid-loop throw rolls back the close-claim too — no
+  half-swept state.
+- The "conditional UPDATE = claim" pattern is race-correct under READ COMMITTED
+  (postgres-js default, no isolation override in src/db/index.ts): EvalPlanQual
+  re-checks `status` after the blocking writer commits, so exactly one of
+  {close sweep, user's own submitCrosswordAnswers} claims an attempt and the loser
+  writes no `crossword_answers` rows and does not count. Two concurrent closes:
+  the loser gets 0 rows on the crosswords row, returns autoFinishedCount 0, commits empty.
+- `onConflictDoNothing({target:[attemptId, placementId]})` is belt-and-braces here;
+  no reachable path leaves `crossword_answers` rows on an `in_progress` attempt
+  (`reopenCrossword` does NOT reset attempts back to in_progress).
+- `gradeCrosswordAnswers` is byte-equivalent to the old inline loop in
+  `submitCrosswordAnswers` (normalizeAnswer, whole-word-or-0, slice(0,255)).
+
+**Open / known (as of 2026-08-28):**
+- Sweep grades `draftAnswers ?? {}` as all-wrong → score 0, permanent
+  (UNIQUE(crossword_id,user_id) blocks a retry, `reopenCrossword` does not
+  un-submit). Bites every attempt that predates the column and every user whose
+  debounced autosave never fired — see [[pattern-debounce-autosave-no-maxwait]].
+- `startCrosswordAttempt` reads `crosswords.status` OUTSIDE its advisory-lock tx →
+  an attempt started during the close commit lands `in_progress` on a closed
+  crossword and can never be swept again (re-close is rejected by the status guard).
+- Sweep is per-row UPDATE+INSERT in a serial loop holding the crosswords row lock,
+  unbounded attempt count — see [[pattern-batch-read-serial-write]]. Concurrent
+  player submits block behind it.
+- `submittedAt` = close time for auto-finished attempts, which skews
+  crossword-report AVG_TIME/AVG_SCORE; no `auto_finished` flag distinguishes them,
+  and the player gets no notification of the auto-finish.

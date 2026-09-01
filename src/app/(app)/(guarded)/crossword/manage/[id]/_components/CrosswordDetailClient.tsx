@@ -36,50 +36,80 @@ export function CrosswordDetailClient({ crossword }: Props) {
   const down = placed.filter((p) => p.direction === "down").sort((a, b) => (a.clueNumber ?? 0) - (b.clueNumber ?? 0));
   const staleCount = placed.filter((p) => p.isStale).length;
 
-  function handleRegenerate() {
-    start(async () => {
+  // ConfirmDialog "await onConfirm()"-оор бодит хүсэлт дуустал хүлээж, дараа нь
+  // ӨӨРӨӨ хаагддаг (loading spinner-тэй) — startTransition-ий start(...) нь Promise
+  // буцаадаггүй тул ЭНД ашиглавал dialog хүсэлт дуусахаас өмнө шууд хаагдана
+  // ("юу ч болоогүй мэт" харагдах шалтгаан байсан). Тиймээс ConfirmDialog-оор
+  // дуудагдах handler-ууд шууд async байх ёстой, start()-оор ороож болохгүй.
+  async function handleRegenerate() {
+    try {
       const res = await regenerateCrossword(crossword.id);
       if (!res.ok) { toast.error(res.error); return; }
       toast.success(`Дахин үүслээ: ${res.data.placedCount} асуулттай сүлжээ болов.`);
-      setConfirmRegenerate(false);
       router.refresh();
-    });
+    } catch (err) {
+      // Сервер дээр action амжилттай гүйцэтгэгдсэн ч (жишээ: өөр товчны router.refresh()
+      // явж байх зуур энэ хүсэлт цуцлагдах, эсвэл dev hot-reload үед action reference
+      // хуучрах зэрэг ТЭЭВРИЙН зөрчлөөр) энд throw хийж болно — ConfirmDialog-д catch
+      // байхгүй тул мессежгүйгээр алга болохоос сэргийлж энд заавал барина.
+      console.error("handleRegenerate error:", err);
+      toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+    }
   }
 
   function handlePublish() {
     start(async () => {
-      const res = crossword.status === "draft" ? await publishCrossword(crossword.id) : await unpublishCrossword(crossword.id);
-      if (!res.ok) { toast.error(res.error); return; }
-      toast.success(crossword.status === "draft" ? "Нийтлэгдлээ." : "Ноорог руу буцлаа.");
-      router.refresh();
+      try {
+        const res = crossword.status === "draft" ? await publishCrossword(crossword.id) : await unpublishCrossword(crossword.id);
+        if (!res.ok) { toast.error(res.error); return; }
+        toast.success(crossword.status === "draft" ? "Нийтлэгдлээ." : "Ноорог руу буцлаа.");
+        router.refresh();
+      } catch (err) {
+        console.error("handlePublish error:", err);
+        toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+      }
     });
   }
 
-  function handleDelete() {
-    start(async () => {
+  async function handleDelete() {
+    try {
       const res = await deleteCrossword(crossword.id);
       if (!res.ok) { toast.error(res.error); return; }
       toast.success("Устгагдлаа.");
       router.push("/crossword/manage");
-    });
+    } catch (err) {
+      console.error("handleDelete error:", err);
+      toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+    }
   }
 
-  function handleClose() {
-    start(async () => {
+  async function handleClose() {
+    try {
       const res = await closeCrossword(crossword.id);
       if (!res.ok) { toast.error(res.error); return; }
-      toast.success("Хаагдлаа.");
-      setConfirmClose(false);
+      const { autoFinishedCount, skippedCount } = res.data;
+      const parts: string[] = ["Хаагдлаа."];
+      if (autoFinishedCount > 0) parts.push(`${autoFinishedCount} хэрэглэгчийн явц автоматаар дуусгагдлаа.`);
+      if (skippedCount > 0) parts.push(`${skippedCount} оролдлого хадгалсан хариултгүй тул дуусгагдаагүй (тухайн хэрэглэгч өөрөө илгээх боломжтой хэвээр).`);
+      toast.success(parts.join(" "));
       router.refresh();
-    });
+    } catch (err) {
+      console.error("handleClose error:", err);
+      toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+    }
   }
 
   function handleReopen() {
     start(async () => {
-      const res = await reopenCrossword(crossword.id);
-      if (!res.ok) { toast.error(res.error); return; }
-      toast.success("Дахин нээгдлээ.");
-      router.refresh();
+      try {
+        const res = await reopenCrossword(crossword.id);
+        if (!res.ok) { toast.error(res.error); return; }
+        toast.success("Дахин нээгдлээ.");
+        router.refresh();
+      } catch (err) {
+        console.error("handleReopen error:", err);
+        toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+      }
     });
   }
 
@@ -254,7 +284,7 @@ export function CrosswordDetailClient({ crossword }: Props) {
         open={confirmClose}
         onOpenChange={setConfirmClose}
         title="Хаах уу?"
-        description="Хаасны дараа ажилтнууд шинээр эхлүүлж чадахгүй болно (эхэлсэн оролдлогыг дуусгах боломжтой хэвээр)."
+        description="Хаасны дараа ажилтнууд шинээр эхлүүлж чадахгүй. Одоо тоглож байгаа ажилтнуудаас хариулт хадгалсан оролдлогууд автоматаар дуусгагдаж, хамгийн сүүлд хадгалагдсан хариултаар оноо тогтоно (буцаагдахгүй) — огт хадгалаагүй оролдлого дуусгагдахгүй, тухайн хэрэглэгч өөрөө илгээх боломжтой хэвээр үлдэнэ."
         confirmLabel="Хаах"
         variant="destructive"
         onConfirm={handleClose}

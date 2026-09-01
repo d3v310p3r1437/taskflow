@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { eq, and, or, inArray, asc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -8,12 +9,27 @@ import {
   crosswordTargets, normalizeCrosswordAudienceType,
 } from "@/db/schema/crossword";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
-import { normalizeAnswer } from "@/lib/crossword/normalize";
 import { computeCrosswordScore } from "@/lib/crossword/scoring";
 import { isCrosswordAudienceMember } from "@/lib/crossword/audience";
+import { gradeCrosswordAnswers, MAX_SUBMITTED_WORD_LENGTH } from "@/lib/crossword/grading";
 import { type ActionResult } from "./types";
 
-const MAX_SUBMITTED_WORD_LENGTH = 255; // crosswordAnswers.submittedWord column cap
+// startCrosswordAttempt-ийн шинэ attempt үүсгэх замд tx доторх FOR UPDATE дахин
+// шалгалт унавал энэ алдаагаар transaction rollback хийгдэж, гадна catch нь Монгол
+// мессежийг шууд буцаана.
+class CrosswordGuardError extends Error {
+  constructor(message: string) { super(message); this.name = "CrosswordGuardError"; }
+}
+
+// submitCrosswordAnswers болон autosaveCrosswordAnswers хоёулаа ЯГ ижил хэлбэрийн
+// оролт хүлээж авдаг тул нэг схем хуваалцана.
+const crosswordAnswersInputSchema = z.object({
+  attemptId: z.string().uuid(),
+  answers: z.array(z.object({
+    placementId: z.string().uuid(),
+    value: z.string().max(MAX_SUBMITTED_WORD_LENGTH),
+  })).max(500),
+});
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -107,8 +123,12 @@ export async function getMyCrosswords(): Promise<ActionResult<MyCrosswordItem[]>
       .from(crosswords)
       .where(and(
         eq(crosswords.organizationId, orgId),
+        // "published" — хэн ч (шинээр эхлэх боломжтой хүн) харна. Бусад төлөв
+        // (closed/draft) — зөвхөн ӨӨРИЙН ATTEMPT-тэй бол харна (дуусгах/үр дүн
+        // харах орох цэгээ алдахгүй), эс бол ЖАГСААЛТААС БҮРЭН ХАСАГДАНА
+        // (тоглоогүй хэрэглэгчид хаагдсан торыг харах шаардлагагүй).
         or(
-          inArray(crosswords.status, ["published", "closed"]),
+          eq(crosswords.status, "published"),
           myAttemptCrosswordIds.length > 0 ? inArray(crosswords.id, myAttemptCrosswordIds) : sql`false`,
         ),
       ));
@@ -204,6 +224,13 @@ export async function startCrosswordAttempt(crosswordId: string): Promise<Action
     // Аюулгүй, учир нь crossword_targets snapshot хэзээ ч засагддаггүй (update/delete
     // action байхгүй) — attempt үүссэн үед аудиенс гишүүн байсан бол одоо ч гишүүн.
     // Ирээдүйд targeting-ийг засах action нэмвэл энэ таамаглалыг дахин харах хэрэгтэй.
+    //
+    // ЭНД зөвхөн ХУРДАН UX fail-fast — эрх мэдэлтэй шалгалт биш! Энгийн SELECT
+    // (READ COMMITTED) closeCrossword-ийн зэрэгцээ COMMIT хийгдээгүй байгаа UPDATE-ийг
+    // харахгүй өнгөрч болзошгүй тул (admin яг энэ мөчид хааж байхад шинэ attempt
+    // "published" гэж андуурч үүсчихвэл, sweep аль хэдийн дууссан тул энэ attempt
+    // мөнхөд in_progress хэвээр үлдэнэ). Жинхэнэ эрх мэдэлтэй шалгалт tx доторх
+    // FOR UPDATE дахин уншилт (доор) — closeCrossword-той mutual exclusion үүсгэнэ.
     const [existingPreCheck] = await db
       .select({ id: crosswordAttempts.id })
       .from(crosswordAttempts)
@@ -257,9 +284,43 @@ export async function startCrosswordAttempt(crosswordId: string): Promise<Action
         return { kind: "resume" as const, attemptId: existing.id };
       }
 
+      // Шинэ attempt үүсгэхээс өмнө crosswords мөрийг FOR UPDATE-ээр ЭРХ МЭДЭЛТЭЙГЭЭР
+      // дахин уншина. closeCrossword-ийн transaction яг энэ мөрийг UPDATE-ээр
+      // түгждэг тул: аль нэг нь өмнө хүрсэн бол нөгөө нь мөрийг чөлөөлөгдөх хүртэл
+      // хүлээгээд ЭЦСИЙН committed төлөвийг харна — цоорхойгүй mutual exclusion.
+      //
+      // Аудиенс (crossword_targets) ЭНД ДАХИН ШАЛГАХГҮЙ — targets snapshot хэзээ ч
+      // засагддаггүй (update/delete action байхгүй) тул tx-ээс ГАДНАХ шалгалт (дээр)
+      // хангалттай. Энд дахин шалгавал (isCrosswordAudienceMember нь global db pool
+      // ашигладаг тул) FOR UPDATE цоожийг барьсан хэвээр НЭМЭЛТ pool холболт гуйж,
+      // олон хэрэглэгч зэрэг "Тоглох" дархад pool шавхагдах эрсдэлтэй.
+      const freshRows = await tx.execute(sql`
+        SELECT status, available_from AS "availableFrom", available_to AS "availableTo"
+        FROM crosswords
+        WHERE id = ${crosswordId} AND organization_id = ${orgId}
+        FOR UPDATE
+      `);
+      const freshCw = (freshRows as unknown as {
+        status: string; availableFrom: Date | null; availableTo: Date | null;
+      }[])[0];
+
+      // FOR UPDATE-ийн цоожийг хүлээх хугацаанд (closeCrossword-ийн sweep удаж болзошгүй)
+      // "now" хуучирч болохгүй тул цоож авсны дараа шинээр авна.
+      const txNow = new Date();
+
+      if (!freshCw) throw new CrosswordGuardError("Үгийн сүлжээ олдсонгүй.");
+      if (freshCw.status === "closed") throw new CrosswordGuardError("Энэ үгийн сүлжээ хаагдсан байна.");
+      if (freshCw.status !== "published") throw new CrosswordGuardError("Үгийн сүлжээ нийтлэгдээгүй байна.");
+      if (freshCw.availableFrom && txNow < freshCw.availableFrom) {
+        throw new CrosswordGuardError("Энэ үгийн сүлжээ эхлэх хугацаа хараахан болоогүй байна.");
+      }
+      if (freshCw.availableTo && txNow > freshCw.availableTo) {
+        throw new CrosswordGuardError("Энэ үгийн сүлжээний хугацаа дууссан байна.");
+      }
+
       const [newAttempt] = await tx
         .insert(crosswordAttempts)
-        .values({ crosswordId, organizationId: orgId, userId, startedAt: now, status: "in_progress" })
+        .values({ crosswordId, organizationId: orgId, userId, startedAt: txNow, status: "in_progress" })
         .returning({ id: crosswordAttempts.id });
 
       return { kind: "new" as const, attemptId: newAttempt.id };
@@ -268,6 +329,7 @@ export async function startCrosswordAttempt(crosswordId: string): Promise<Action
     revalidatePath("/quiz");
     return { ok: true, data: { attemptId: txResult.attemptId, alreadyPlayed: txResult.kind === "already" } };
   } catch (err) {
+    if (err instanceof CrosswordGuardError) return { ok: false, error: err.message };
     console.error("startCrosswordAttempt error:", err);
     return { ok: false, error: "Тоглоом эхлүүлэхэд алдаа гарлаа." };
   }
@@ -351,6 +413,10 @@ export async function submitCrosswordAnswers(
   answers: { placementId: string; value: string }[],
 ): Promise<ActionResult<{ score: number; baseScore: number; timeBonus: number }>> {
   try {
+    const parsed = crosswordAnswersInputSchema.safeParse({ attemptId, answers });
+    if (!parsed.success) return { ok: false, error: "Илгээх өгөгдөл буруу." };
+    attemptId = parsed.data.attemptId; // цаашид ЗӨВХӨН валидацилагдсан утгыг ашиглана
+
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -387,27 +453,9 @@ export async function submitCrosswordAnswers(
         eq(crosswordPlacements.placed, true),
       ));
 
-    const valueByPlacement = new Map(answers.map((a) => [a.placementId, a.value]));
-
-    let correctLettersCount = 0;
-    let totalLettersCount = 0;
-    const answerRows: { attemptId: string; organizationId: string; placementId: string; submittedWord: string; isCorrect: boolean }[] = [];
-
-    for (const p of placements) {
-      totalLettersCount += p.word.length;
-      const raw = valueByPlacement.get(p.id) ?? "";
-      const normalized = normalizeAnswer(raw);
-      // Урт зөрвөл (дутуу/илүү бөглөсөн) автоматаар буруу — алдаа шидэхгүй
-      const isCorrect = normalized.length === p.word.length && normalized === p.word;
-      if (isCorrect) correctLettersCount += p.word.length;
-      answerRows.push({
-        attemptId,
-        organizationId: orgId,
-        placementId: p.id,
-        submittedWord: normalized.slice(0, MAX_SUBMITTED_WORD_LENGTH),
-        isCorrect,
-      });
-    }
+    const valueByPlacement = new Map(parsed.data.answers.map((a) => [a.placementId, a.value]));
+    const { correctLettersCount, totalLettersCount, answers: graded } = gradeCrosswordAnswers(placements, valueByPlacement);
+    const answerRows = graded.map((g) => ({ attemptId, organizationId: orgId, ...g }));
 
     const elapsedSeconds = Math.max(0, (Date.now() - attempt.startedAt.getTime()) / 1000);
     const { score, baseScore, timeBonus } = computeCrosswordScore({
@@ -452,6 +500,47 @@ export async function submitCrosswordAnswers(
   } catch (err) {
     console.error("submitCrosswordAnswers error:", err);
     return { ok: false, error: "Хариулт илгээхэд алдаа гарлаа." };
+  }
+}
+
+// ── autosaveCrosswordAnswers ──────────────────────────────────────
+// Клиент 5-10 секунд тутам чимээгүй дуудна — зөв эсэхийг ШАЛГАХГҮЙ, зөвхөн тухайн
+// үеийн бичсэн утгыг attempt мөр дээрх jsonb снапшотод хадгална (admin гараар хаах
+// үед сервер бодит "тухайн үеийн" байдлыг мэдэх зорилготой). submitCrosswordAnswers-ийн
+// race-safe onConflictDoNothing логикт огт хүрэхгүй.
+
+export async function autosaveCrosswordAnswers(
+  attemptId: string,
+  answers: { placementId: string; value: string }[],
+): Promise<ActionResult<{ saved: boolean }>> {
+  try {
+    const parsed = crosswordAnswersInputSchema.safeParse({ attemptId, answers });
+    if (!parsed.success) return { ok: false, error: "Autosave өгөгдөл буруу." };
+
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const snapshot = Object.fromEntries(parsed.data.answers.map((a) => [a.placementId, a.value]));
+
+    // Ганц нөхцөлт UPDATE — эзэмшигч + "in_progress" төлөвийг WHERE-д шууд шалгана.
+    // 0 мөр шинэчлэгдвэл (submit хийгдсэн/олдохгүй/эзэмшигч биш) чимээгүй saved:false
+    // буцаана — алдаа биш.
+    const updated = await db
+      .update(crosswordAttempts)
+      .set({ draftAnswers: snapshot })
+      .where(and(
+        eq(crosswordAttempts.id, parsed.data.attemptId),
+        eq(crosswordAttempts.organizationId, orgId),
+        eq(crosswordAttempts.userId, userId),
+        eq(crosswordAttempts.status, "in_progress"),
+      ))
+      .returning({ id: crosswordAttempts.id });
+
+    return { ok: true, data: { saved: updated.length > 0 } };
+  } catch (err) {
+    console.error("autosaveCrosswordAnswers error:", err);
+    return { ok: false, error: "Autosave алдаа." };
   }
 }
 

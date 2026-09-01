@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique, jsonb } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { quizCategories, QUIZ_AUDIENCE_TYPE, type QuizAudienceType } from "./quiz";
 import { users } from "./users";
@@ -170,6 +170,13 @@ export const crosswordAttempts = pgTable(
     correctLettersCount:  integer("correct_letters_count").notNull().default(0),
     totalLettersCount:    integer("total_letters_count").notNull().default(0),
     status:               varchar("status", { length: 20 }).notNull().default("in_progress"),
+    // 5-10 секунд тутам клиентээс autosave-ддэг {placementId: value} снапшот — зөв эсэхийг
+    // шалгахгүй, зөвхөн тухайн үеийн бичсэн утгыг хадгална (submit хийх мөчид л бодно).
+    draftAnswers:         jsonb("draft_answers").$type<Record<string, string>>(),
+    // Хэрэглэгч ӨӨРӨӨ илгээгээгүй, admin "Хаах" дарахад draft_answers snapshot-оор
+    // сервер албадан дуусгасан эсэх — тайланд (хугацааны дундаж гажуудуулахгүй) ялгах,
+    // мэдэгдэл илгээхэд ашиглана.
+    autoFinished:         boolean("auto_finished").notNull().default(false),
   },
   (t) => [
     unique("crossword_attempts_crossword_user_uniq").on(t.crosswordId, t.userId),

@@ -122,5 +122,9 @@
 - [ID array not deduped → UNIQUE violation](pattern-id-array-not-deduped-unique-violation.md) — client id arrays lack dedupe/max cap; generic error on collision
 - [Insert-based idempotency race](pattern-insert-based-idempotency-race.md) — status re-check outside tx; safe for UPDATE-finalize, duplicates for INSERT-finalize
 - [Shared-parent delete guard blind to new child](pattern-shared-parent-delete-guard-blind-to-new-child.md) — new module FKs into shared table; owner's in-use count not updated
+- [Debounce autosave without maxWait](pattern-debounce-autosave-no-maxwait.md) — continuous typing = never saves; server grading the snapshot scores 0
 - [Crossword close/expiry model](convention-crossword-close-expiry.md) — 3-state; existing attempt bypasses gates BY DESIGN; targets immutable; report org-wide
 - [New status blinds sibling guards](pattern-new-status-blind-sibling-guards.md) — `status === "published"` deny-checks admit the newly added value; use allow-lists
+- [Global db inside db.transaction](pattern-global-db-inside-transaction.md) — helper using pool `db` inside tx → 2nd conn while holding one; pool-starvation deadlock
+- [Batch insert 65535 param ceiling](pattern-unbounded-batch-insert-param-limit.md) — loop→batch refactor; rows×cols when rows = users×items; chunk it
+- [Success-only timestamp kills throttle](pattern-success-only-timestamp-kills-throttle.md) — maxWait==0 fast path + ok-only ref = request-per-keystroke on failure

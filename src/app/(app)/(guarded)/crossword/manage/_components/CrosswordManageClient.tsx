@@ -62,7 +62,11 @@ export function CrosswordManageClient({ crosswords }: Props) {
     start(async () => {
       const res = await closeCrossword(id);
       if (!res.ok) { toast.error(res.error); return; }
-      toast.success("Хаагдлаа.");
+      const { autoFinishedCount, skippedCount } = res.data;
+      const parts: string[] = ["Хаагдлаа."];
+      if (autoFinishedCount > 0) parts.push(`${autoFinishedCount} хэрэглэгчийн явц автоматаар дуусгагдлаа.`);
+      if (skippedCount > 0) parts.push(`${skippedCount} оролдлого хадгалсан хариултгүй тул дуусгагдаагүй (тухайн хэрэглэгч өөрөө илгээх боломжтой хэвээр).`);
+      toast.success(parts.join(" "));
       setConfirmClose(null);
       refresh();
     });
@@ -207,6 +211,15 @@ export function CrosswordManageClient({ crosswords }: Props) {
         description="Энэ үйлдлийг буцааж болохгүй."
         variant="destructive"
         onConfirm={() => { if (confirmDelete) handleDelete(confirmDelete); }}
+      />
+      <ConfirmDialog
+        open={!!confirmClose}
+        onOpenChange={(v) => !v && setConfirmClose(null)}
+        title="Хаах уу?"
+        description="Хаасны дараа ажилтнууд шинээр эхлүүлж чадахгүй. Одоо тоглож байгаа ажилтнуудаас хариулт хадгалсан оролдлогууд автоматаар дуусгагдаж, хамгийн сүүлд хадгалагдсан хариултаар оноо тогтоно (буцаагдахгүй) — огт хадгалаагүй оролдлого дуусгагдахгүй, тухайн хэрэглэгч өөрөө илгээх боломжтой хэвээр үлдэнэ."
+        confirmLabel="Хаах"
+        variant="destructive"
+        onConfirm={() => { if (confirmClose) handleClose(confirmClose); }}
       />
     </>
   );
