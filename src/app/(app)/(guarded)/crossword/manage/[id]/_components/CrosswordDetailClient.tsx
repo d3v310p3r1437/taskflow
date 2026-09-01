@@ -3,17 +3,19 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { RefreshCw, Globe, Lock, Ban, Unlock, Trash2, ChevronDown, ChevronRight, Users, CalendarClock } from "lucide-react";
+import { RefreshCw, Globe, Lock, Ban, Unlock, Trash2, ChevronDown, ChevronRight, Users, CalendarClock, PlayCircle } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import {
   regenerateCrossword, publishCrossword, unpublishCrossword, closeCrossword, reopenCrossword, deleteCrossword,
+  startCrosswordPlay,
 } from "@/server/actions/crossword";
 import type { CrosswordDetail } from "@/server/actions/crossword";
 import { QUIZ_AUDIENCE_LABELS } from "@/db/schema/quiz";
 import { CROSSWORD_STATUS_LABELS } from "@/db/schema/crossword";
 import { normalizeCrosswordStatus, CROSSWORD_STATUS_VARIANT } from "@/lib/crossword/status";
+import { computeCrosswordPhase } from "@/lib/crossword/phase";
 import { formatDateTime } from "@/lib/utils/format";
 import { CrosswordPreview } from "./CrosswordPreview";
 
@@ -23,12 +25,15 @@ interface Props {
 
 export function CrosswordDetailClient({ crossword }: Props) {
   const status = normalizeCrosswordStatus(crossword.status);
+  const phase = computeCrosswordPhase(crossword.status, crossword.registrationOpensAt, crossword.registrationClosesAt);
   const router = useRouter();
   const [isPending, start] = useTransition();
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [confirmStartPlay, setConfirmStartPlay] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
+  const [showParticipants, setShowParticipants] = useState(false);
 
   const placed = crossword.placements.filter((p) => p.placed);
   const skipped = crossword.placements.filter((p) => !p.placed);
@@ -99,6 +104,18 @@ export function CrosswordDetailClient({ crossword }: Props) {
     }
   }
 
+  async function handleStartPlay() {
+    try {
+      const res = await startCrosswordPlay(crossword.id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Тоглолт эхэллээ.");
+      router.refresh();
+    } catch (err) {
+      console.error("handleStartPlay error:", err);
+      toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+    }
+  }
+
   function handleReopen() {
     start(async () => {
       try {
@@ -149,6 +166,16 @@ export function CrosswordDetailClient({ crossword }: Props) {
                 {crossword.status === "draft" ? "Нийтлэх" : "Ноорог руу буцаах"}
               </button>
             )}
+            {crossword.status === "published" && phase === "registration" && (
+              <button
+                onClick={() => setConfirmStartPlay(true)}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                <PlayCircle className="h-3.5 w-3.5" />
+                Тоглолт эхлүүлэх
+              </button>
+            )}
             {crossword.status === "published" && (
               <button
                 onClick={() => setConfirmClose(true)}
@@ -194,12 +221,35 @@ export function CrosswordDetailClient({ crossword }: Props) {
         <span className="text-muted-foreground">({crossword.targetCount} ажилтан)</span>
       </div>
 
-      {(crossword.availableFrom || crossword.availableTo) && (
+      {(crossword.registrationOpensAt || crossword.registrationClosesAt) && (
         <div className="flex items-center gap-2 rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
           <CalendarClock className="h-4 w-4 text-muted-foreground shrink-0" />
-          Хугацаа: {crossword.availableFrom ? formatDateTime(crossword.availableFrom) : "—"} – {crossword.availableTo ? formatDateTime(crossword.availableTo) : "—"}
+          Бүртгэлийн хугацаа: {crossword.registrationOpensAt ? formatDateTime(crossword.registrationOpensAt) : "—"} – {crossword.registrationClosesAt ? formatDateTime(crossword.registrationClosesAt) : "—"}
+          {phase === "playing" ? (
+            <StatusBadge variant="success" label="Тоглолт эхэлсэн" dot />
+          ) : phase !== "draft" && (
+            <StatusBadge variant="info" label="Бүртгэл явагдаж байна" dot />
+          )}
         </div>
       )}
+
+      <div className="rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
+        <button
+          type="button"
+          onClick={() => setShowParticipants((v) => !v)}
+          disabled={crossword.participantCount === 0}
+          className="flex items-center gap-2 disabled:cursor-default"
+        >
+          <Users className="h-4 w-4 text-muted-foreground shrink-0" />
+          Нэгдсэн: <strong>{crossword.participantCount}</strong> ажилтан
+          {crossword.participantCount > 0 && (
+            showParticipants ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />
+          )}
+        </button>
+        {showParticipants && crossword.participantCount > 0 && (
+          <p className="mt-2 text-muted-foreground">{crossword.participants.map((p) => p.name).join(", ")}</p>
+        )}
+      </div>
 
       {staleCount > 0 && (
         <div className="rounded-lg bg-warning/10 border border-warning/30 px-4 py-3 text-sm text-warning">
@@ -279,6 +329,14 @@ export function CrosswordDetailClient({ crossword }: Props) {
         description="Энэ үйлдлийг буцааж болохгүй."
         variant="destructive"
         onConfirm={handleDelete}
+      />
+      <ConfirmDialog
+        open={confirmStartPlay}
+        onOpenChange={setConfirmStartPlay}
+        title="Тоглолт эхлүүлэх үү?"
+        description="Бүртгэл яг одоо хаагдаж, зөвхөн нэгдсэн ажилтнууд тоглож эхэлнэ. Нэгдээгүй ажилтнууд цаашид нэгдэх боломжгүй болно."
+        confirmLabel="Эхлүүлэх"
+        onConfirm={handleStartPlay}
       />
       <ConfirmDialog
         open={confirmClose}

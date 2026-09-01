@@ -7,8 +7,10 @@ metadata:
 
 Үгийн сүлжээ хаах/хугацаа (2026-08 diff) design decisions, so future reviews do not re-litigate them:
 
-- `crosswords.status = draft | published | closed`; `availableFrom/availableTo` are **nullable**
-  (unlike quizzes, where availableFrom is NOT NULL) — a crossword may be open-ended and closed manually.
+- `crosswords.status = draft | published | closed`. The two nullable timestamp columns were RENAMED
+  2026-09-01: `available_from/available_to` → `registration_opens_at/registration_closes_at`, with the
+  OPPOSITE meaning (registration window, not play window). Quiz still uses `available_from/to` NOT NULL —
+  never conflate the two modules.
 - `startCrosswordAttempt` pre-selects the user's `crossword_attempts` row BEFORE validating
   status/window/audience. An EXISTING attempt skips all of them **on purpose** so a player can finish
   after close/expiry. This is safe because the only writer of `crossword_attempts` is that same action,
@@ -56,6 +58,30 @@ metadata:
 - `skippedCount = activeAttempts.length - toFinalize.length` counts ONLY empty/NULL-draft attempts;
   attempts that lost the race to a concurrent `submitCrosswordAnswers` are in neither counter —
   intentional, the three numbers do not sum.
+
+### Үе 5 — Join/registration flow (2026-09-01)
+
+- `src/lib/crossword/phase.ts` `computeCrosswordPhase(status, opensAt, closesAt, now)` is the single
+  source of the phase; computed SERVER-side (getMyCrosswords / start / join / startCrosswordPlay).
+  `CrosswordDetailClient` also calls it client-side for button visibility (client clock) — server still
+  authoritative, do not flag.
+- **`registrationClosesAt = null` ⇒ phase never leaves `registration` ⇒ nobody can ever play** until an
+  admin presses "Тоглолт эхлүүлэх" (`startCrosswordPlay`, which just sets `registrationClosesAt = now()`).
+  Every pre-existing published crossword has NULL in both columns, so the rename flipped them all from
+  "always playable" to "registration, waiting for admin". Intentional, but it is a live-data behavior flip.
+- There is NO automatic end of play anymore (the old `availableTo` was the only auto-expiry).
+  `closeCrossword` is now the ONLY terminator; abandoned attempts linger until an admin closes.
+- `crossword_participants` (UNIQUE(crossword_id,user_id)) is INSERT-ONLY, written only by
+  `joinCrossword`, which checks `isCrosswordAudienceMember` first. Verified repo-wide: no update/delete,
+  no unjoin action. So "participant row exists ⇒ audience was checked" holds, and
+  `startCrosswordAttempt` legitimately dropped its audience check in favour of a participant lookup —
+  strictly STRONGER than before (for `audienceType="all"` the old check was `return true`).
+  **If a "Гарах/unjoin" or audience-edit action is ever added, both the pre-check AND the tx-internal
+  skip break.** Same clause as the crossword_targets one above.
+- `joinCrossword` uses plain INSERT + `onConflictDoNothing` with no lock — CORRECT: the only race it
+  creates is a duplicate row, which UNIQUE settles. Residual is the same ms-wide TOCTOU already accepted
+  for `startCrosswordAttempt` (join committing just after `startCrosswordPlay`) — benign, do not
+  re-litigate as a race.
 
 **How to apply:** when reviewing crossword changes, the above are accepted baseline — do not re-flag.
 Open gaps worth flagging instead: the time window is not exposed in `MyCrosswordItem`, so /quiz shows a

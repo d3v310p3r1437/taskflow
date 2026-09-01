@@ -22,8 +22,8 @@ export function CrosswordForm({ units, positions, users }: Props) {
   const [gridCols, setGridCols] = useState(15);
   const [audienceType, setAudienceType] = useState<QuizAudienceType>("all");
   const [targetIds, setTargetIds] = useState<string[]>([]);
-  const [availableFrom, setAvailableFrom] = useState("");
-  const [availableTo, setAvailableTo] = useState("");
+  const [registrationOpensAt, setRegistrationOpensAt] = useState("");
+  const [registrationClosesAt, setRegistrationClosesAt] = useState("");
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
@@ -32,7 +32,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
     setErrors({});
     setServerError("");
     start(async () => {
-      const res = await createCrossword({ title, gridRows, gridCols, audienceType, targetIds, availableFrom, availableTo });
+      const res = await createCrossword({ title, gridRows, gridCols, audienceType, targetIds, registrationOpensAt, registrationClosesAt });
       if (!res.ok) {
         if (res.fieldErrors) setErrors(res.fieldErrors);
         setServerError(res.error);
@@ -91,31 +91,32 @@ export function CrosswordForm({ units, positions, users }: Props) {
       </div>
 
       <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
-        <h2 className="text-sm font-semibold text-foreground">Хугацаа (заавал биш)</h2>
+        <h2 className="text-sm font-semibold text-foreground">Бүртгэлийн хугацаа (заавал биш)</h2>
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">Эхлэх хугацаа</label>
+            <label className="text-sm font-medium text-foreground">Бүртгэл эхлэх хугацаа</label>
             <input
               type="datetime-local"
-              value={availableFrom}
-              onChange={(e) => setAvailableFrom(e.target.value)}
+              value={registrationOpensAt}
+              onChange={(e) => setRegistrationOpensAt(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {errors.availableFrom && <p className="text-xs text-destructive">{errors.availableFrom}</p>}
+            {errors.registrationOpensAt && <p className="text-xs text-destructive">{errors.registrationOpensAt}</p>}
           </div>
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">Дуусах хугацаа</label>
+            <label className="text-sm font-medium text-foreground">Бүртгэл дуусах хугацаа</label>
             <input
               type="datetime-local"
-              value={availableTo}
-              onChange={(e) => setAvailableTo(e.target.value)}
+              value={registrationClosesAt}
+              onChange={(e) => setRegistrationClosesAt(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {errors.availableTo && <p className="text-xs text-destructive">{errors.availableTo}</p>}
+            {errors.registrationClosesAt && <p className="text-xs text-destructive">{errors.registrationClosesAt}</p>}
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          Хугацаа сонгоогүй бол үгийн сүлжээ хугацаагүй нээлттэй байна. Дараа нь дэлгэрэнгүй хуудаснаас гараар хаах боломжтой.
+          Энэ хугацаанд ажилтан зөвхөн мэдээлэл үзэж "Нэгдэх" боломжтой (тор харагдахгүй). Бүртгэл дуусахад зөвхөн нэгдсэн ажилтнууд тоглож эхэлнэ.
+          Дуусах хугацаа сонгоогүй бол дэлгэрэнгүй хуудаснаас "Тоглолт эхлүүлэх" товчоор гараар эхлүүлнэ.
         </p>
       </div>
 

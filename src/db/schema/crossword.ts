@@ -69,10 +69,14 @@ export const crosswords = pgTable(
     // Оролцогчийн зорилт (targeting) — quiz_targets-ийн загвартай ижил. Одоо байгаа
     // мөрүүд DEFAULT 'all'-аар автоматаар "Бүх ажилтан" болно (өмнөх зан төлөвтэй тэнцүү).
     audienceType: varchar("audience_type", { length: 20 }).notNull().default("all"),
-    // Дуусах хугацааны цонх — quiz-ээс ЯЛГААТАЙГААР nullable: хугацаа сонгохгүйгээр
-    // зөвхөн гараар (status="closed") түгжих боломжтой байх ёстой тул.
-    availableFrom: timestamp("available_from", { withTimezone: true }),
-    availableTo:   timestamp("available_to",   { withTimezone: true }),
+    // БҮРТГЭЛИЙН цонх (тоглох цонх БИШ!) — энэ хугацаанд хэрэглэгч зөвхөн мэдээлэл үзэж
+    // "Нэгдэх" хийнэ (crossword_participants), тор ХАРАГДАХГҮЙ. registrationClosesAt
+    // өнгөрсний дараа (эсвэл админ "Тоглолт эхлүүлэх" дарж гараар өнөөдрийн цаг руу
+    // шилжүүлсний дараа) л ЗӨВХӨН нэгдсэн хэрэглэгчид тоглож эхэлнэ (src/lib/crossword/phase.ts).
+    // Хоёулаа nullable — quiz-ээс ЯЛГААТАЙГААР: хугацаа сонгохгүйгээр зөвхөн гараар
+    // ("Тоглолт эхлүүлэх" / status="closed") удирдах боломжтой байх ёстой тул.
+    registrationOpensAt:  timestamp("registration_opens_at",  { withTimezone: true }),
+    registrationClosesAt: timestamp("registration_closes_at", { withTimezone: true }),
     createdBy:  uuid("created_by").notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -111,6 +115,32 @@ export const crosswordTargets = pgTable(
 
 export type CrosswordTarget    = typeof crosswordTargets.$inferSelect;
 export type NewCrosswordTarget = typeof crosswordTargets.$inferInsert;
+
+// ── crossword_participants — бүртгэлийн үе шатанд "Нэгдэх" дарсан хэрэглэгч ──────
+// Зөвхөн INSERT (onConflictDoNothing) — update/delete action байхгүй, crossword_targets-
+// тэй адил write-once (тиймээс startCrosswordAttempt үүнийг дахин join хийхэд ашиглахдаа
+// isCrosswordAudienceMember-ийг ДАВХАР шалгахгүй — join хийх мөчид аль хэдийн батлагдсан).
+
+export const crosswordParticipants = pgTable(
+  "crossword_participants",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    crosswordId:    uuid("crossword_id").notNull()
+      .references(() => crosswords.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("crossword_participants_crossword_idx").on(t.crosswordId),
+    unique("crossword_participants_crossword_user_uniq").on(t.crosswordId, t.userId),
+  ],
+);
+
+export type CrosswordParticipant    = typeof crosswordParticipants.$inferSelect;
+export type NewCrosswordParticipant = typeof crosswordParticipants.$inferInsert;
 
 // ── crossword_placements ─────────────────────────────────────────
 // Тухайн crossword-д сонгогдсон АСУУЛТ БҮРИЙН мөр — байрласан (placed=true, row/col/

@@ -4,10 +4,10 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Puzzle, Type, Trophy, PlayCircle, Hourglass, CalendarClock } from "lucide-react";
+import { Puzzle, Type, Trophy, PlayCircle, Hourglass, CalendarClock, Users, UserCheck } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { startCrosswordAttempt } from "@/server/actions/crossword-play";
+import { startCrosswordAttempt, joinCrossword } from "@/server/actions/crossword-play";
 import type { MyCrosswordItem } from "@/server/actions/crossword-play";
 import { formatDateTime } from "@/lib/utils/format";
 
@@ -18,41 +18,13 @@ interface Props {
 function statusBadge(c: MyCrosswordItem) {
   if (c.myStatus === "submitted") return <StatusBadge variant="success" label={`Дууссан · ${c.myScore} оноо`} dot />;
   if (c.myStatus === "in_progress") return <StatusBadge variant="info" label="Үргэлжилж байна" dot />;
+  if (c.status === "closed") return <StatusBadge variant="neutral" label="Хаагдсан" />;
+  if (c.phase === "registration_not_started") return <StatusBadge variant="neutral" label="Бүртгэл эхлээгүй" />;
+  if (c.phase === "registration") return <StatusBadge variant="info" label="Бүртгэл явагдаж байна" dot />;
   return <StatusBadge variant="neutral" label="Тоглоогүй" />;
 }
 
-function isPlayable(c: MyCrosswordItem): boolean {
-  if (c.status !== "published") return false;
-  const now = new Date();
-  if (c.availableFrom && now < new Date(c.availableFrom)) return false;
-  if (c.availableTo && now > new Date(c.availableTo)) return false;
-  return true;
-}
-
-function notPlayableReason(c: MyCrosswordItem): string {
-  if (c.status === "closed") return "Хаагдсан";
-  const now = new Date();
-  if (c.availableFrom && now < new Date(c.availableFrom)) return "Эхлээгүй";
-  if (c.availableTo && now > new Date(c.availableTo)) return "Хугацаа дууссан";
-  return "Хаагдсан";
-}
-
-export function CrosswordCard({ crossword }: { crossword: MyCrosswordItem }) {
-  const router = useRouter();
-  const [isPending, start] = useTransition();
-
-  function handleStart() {
-    start(async () => {
-      const res = await startCrosswordAttempt(crossword.id);
-      if (!res.ok) { toast.error(res.error); return; }
-      if (res.data.alreadyPlayed) {
-        router.push(`/crossword/attempts/${res.data.attemptId}`);
-        return;
-      }
-      router.push(`/crossword/${crossword.id}/play?a=${res.data.attemptId}`);
-    });
-  }
-
+function CardShell({ crossword, children }: { crossword: MyCrosswordItem; children: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-border bg-card shadow-sm hover:shadow-md transition-shadow p-5 flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
@@ -61,7 +33,16 @@ export function CrosswordCard({ crossword }: { crossword: MyCrosswordItem }) {
         </div>
         {statusBadge(crossword)}
       </div>
+      {children}
+    </div>
+  );
+}
 
+// Хэдийн эхэлсэн/дуусгасан оролдлоготой карт — эх логик өөрчлөгдөөгүй (attempt орж
+// байгаа тул фаз/join шалгах шаардлагагүй, "орох цэгээ хэзээ ч алдахгүй" зарчим).
+function ActiveAttemptCard({ crossword }: { crossword: MyCrosswordItem }) {
+  return (
+    <CardShell crossword={crossword}>
       <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <Type className="h-3.5 w-3.5" />
@@ -80,28 +61,7 @@ export function CrosswordCard({ crossword }: { crossword: MyCrosswordItem }) {
         </div>
       )}
 
-      {crossword.myStatus !== "submitted" && crossword.availableTo && (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <CalendarClock className="h-3.5 w-3.5" />
-          {formatDateTime(crossword.availableTo)} хүртэл
-        </div>
-      )}
-
       <div className="flex gap-2 mt-auto">
-        {crossword.myStatus === "not_started" && !isPlayable(crossword) && (
-          <StatusBadge variant="neutral" label={notPlayableReason(crossword)} />
-        )}
-        {crossword.myStatus === "not_started" && isPlayable(crossword) && (
-          <button
-            type="button"
-            onClick={handleStart}
-            disabled={isPending}
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
-          >
-            <PlayCircle className="h-4 w-4" />
-            {isPending ? "Эхлүүлж байна..." : "Тоглох"}
-          </button>
-        )}
         {crossword.myStatus === "in_progress" && crossword.myAttemptId && (
           <Link
             href={`/crossword/${crossword.id}/play?a=${crossword.myAttemptId}`}
@@ -119,8 +79,157 @@ export function CrosswordCard({ crossword }: { crossword: MyCrosswordItem }) {
           </Link>
         )}
       </div>
-    </div>
+    </CardShell>
   );
+}
+
+// Бүртгэл хараахан эхлээгүй — зөвхөн мэдээлэл.
+function RegistrationNotStartedCard({ crossword }: { crossword: MyCrosswordItem }) {
+  return (
+    <CardShell crossword={crossword}>
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5"><Type className="h-3.5 w-3.5" />Хэвтээ {crossword.acrossCount} / Босоо {crossword.downCount}</span>
+      </div>
+      {crossword.registrationOpensAt && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <CalendarClock className="h-3.5 w-3.5" />
+          {formatDateTime(crossword.registrationOpensAt)}-с бүртгэл эхэлнэ
+        </div>
+      )}
+    </CardShell>
+  );
+}
+
+// Бүртгэлийн фаз — мэдээлэл + Нэгдэх товч (тор ХАРАГДАХГҮЙ).
+function RegistrationCard({ crossword }: { crossword: MyCrosswordItem }) {
+  const router = useRouter();
+  const [isPending, start] = useTransition();
+
+  function handleJoin() {
+    start(async () => {
+      const res = await joinCrossword(crossword.id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Нэгдлээ.");
+      router.refresh();
+    });
+  }
+
+  return (
+    <CardShell crossword={crossword}>
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5"><Type className="h-3.5 w-3.5" />Хэвтээ {crossword.acrossCount} / Босоо {crossword.downCount}</span>
+        <span className="flex items-center gap-1.5"><Puzzle className="h-3.5 w-3.5" />{crossword.gridRows}×{crossword.gridCols}</span>
+      </div>
+
+      <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+        <Users className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+        <span className="line-clamp-2">
+          {crossword.participantCount > 0
+            ? `${crossword.participantCount} ажилтан нэгдсэн: ${crossword.participantNames.join(", ")}`
+            : "Одоогоор хэн ч нэгдээгүй байна"}
+        </span>
+      </div>
+
+      {crossword.registrationClosesAt && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <CalendarClock className="h-3.5 w-3.5" />
+          {formatDateTime(crossword.registrationClosesAt)} хүртэл бүртгэнэ
+        </div>
+      )}
+
+      <div className="flex gap-2 mt-auto">
+        {crossword.isJoined ? (
+          <StatusBadge variant="success" label="Та нэгдсэн" dot />
+        ) : (
+          <button
+            type="button"
+            onClick={handleJoin}
+            disabled={isPending}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
+          >
+            <UserCheck className="h-4 w-4" />
+            {isPending ? "Нэгдэж байна..." : "Нэгдэх"}
+          </button>
+        )}
+      </div>
+    </CardShell>
+  );
+}
+
+// Хамгаалалт (defense-in-depth) карт — "published" биш ("closed"/"draft") + attempt-гүй
+// combo одоогоор серверээс хэзээ ч ирдэггүй ч, товчгүй энгийн мэдээллийн карт байхад
+// зориулав (боломжгүй "Тоглох" товч санамсаргүй харагдахаас урьдчилан сэргийлнэ).
+function UnavailableCard({ crossword }: { crossword: MyCrosswordItem }) {
+  return (
+    <CardShell crossword={crossword}>
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5"><Type className="h-3.5 w-3.5" />Хэвтээ {crossword.acrossCount} / Босоо {crossword.downCount}</span>
+      </div>
+    </CardShell>
+  );
+}
+
+// Тоглолт эхэлсэн, гэвч тухайн хэрэглэгч нэгдээгүй — идэвхгүй мэдээлэл, тор харагдахгүй.
+function NotJoinedPlayingCard({ crossword }: { crossword: MyCrosswordItem }) {
+  return (
+    <CardShell crossword={crossword}>
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5"><Type className="h-3.5 w-3.5" />Хэвтээ {crossword.acrossCount} / Босоо {crossword.downCount}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">Та энэ үгийн сүлжээнд нэгдээгүй байна.</p>
+    </CardShell>
+  );
+}
+
+// Тоглолтын фаз, нэгдсэн (эсвэл attempt-тэй) хэрэглэгч — одоогийн "Тоглох" урсгал.
+function PlayableCard({ crossword }: { crossword: MyCrosswordItem }) {
+  const router = useRouter();
+  const [isPending, start] = useTransition();
+
+  function handleStart() {
+    start(async () => {
+      const res = await startCrosswordAttempt(crossword.id);
+      if (!res.ok) { toast.error(res.error); return; }
+      if (res.data.alreadyPlayed) {
+        router.push(`/crossword/attempts/${res.data.attemptId}`);
+        return;
+      }
+      router.push(`/crossword/${crossword.id}/play?a=${res.data.attemptId}`);
+    });
+  }
+
+  return (
+    <CardShell crossword={crossword}>
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5"><Type className="h-3.5 w-3.5" />{crossword.wordCount} үг</span>
+        <span className="flex items-center gap-1.5"><Puzzle className="h-3.5 w-3.5" />{crossword.gridRows}×{crossword.gridCols}</span>
+      </div>
+
+      <div className="flex gap-2 mt-auto">
+        <button
+          type="button"
+          onClick={handleStart}
+          disabled={isPending}
+          className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
+        >
+          <PlayCircle className="h-4 w-4" />
+          {isPending ? "Эхлүүлж байна..." : "Тоглох"}
+        </button>
+      </div>
+    </CardShell>
+  );
+}
+
+export function CrosswordCard({ crossword }: { crossword: MyCrosswordItem }) {
+  if (crossword.myStatus !== "not_started") return <ActiveAttemptCard crossword={crossword} />;
+  // Хамгаалалт (defense-in-depth) — серверийн шүүлт (getMyCrosswords: "published" OR
+  // миний attempt-тэй) энэ combo-г одоогоор хэзээ ч буцаадаггүй ч, товчгүй мэдээллийн
+  // карт харуулж, боломжгүй "Тоглох" товч гарахаас урьдчилан сэргийлнэ.
+  if (crossword.status !== "published") return <UnavailableCard crossword={crossword} />;
+  if (crossword.phase === "registration_not_started") return <RegistrationNotStartedCard crossword={crossword} />;
+  if (crossword.phase === "registration") return <RegistrationCard crossword={crossword} />;
+  if (!crossword.isJoined) return <NotJoinedPlayingCard crossword={crossword} />;
+  return <PlayableCard crossword={crossword} />;
 }
 
 export function MyCrosswordList({ crosswords }: Props) {

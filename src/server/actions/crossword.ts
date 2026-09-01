@@ -5,6 +5,7 @@ import { eq, and, inArray, sql, asc, desc } from "drizzle-orm";
 import { db } from "@/db";
 import {
   crosswords, crosswordPlacements, crosswordQuestions, crosswordAttempts, crosswordAnswers, crosswordTargets,
+  crosswordParticipants,
   normalizeCrosswordAudienceType, type CrosswordAudienceType,
 } from "@/db/schema/crossword";
 import { users, userOrgUnits } from "@/db/schema/users";
@@ -12,6 +13,7 @@ import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { getCrosswordAudienceUserIds } from "@/lib/crossword/audience";
+import { computeCrosswordPhase } from "@/lib/crossword/phase";
 import { generateCrossword, computeAutoSelectionParams, type GenerateWord } from "@/lib/crossword/generate";
 import { computeCrosswordScore } from "@/lib/crossword/scoring";
 import { gradeCrosswordAnswers } from "@/lib/crossword/grading";
@@ -76,8 +78,10 @@ export type CrosswordDetail = {
   audienceType: CrosswordAudienceType;
   /** "all" бол org-ийн идэвхтэй хэрэглэгчийн тоо (dynamic), бусад бол snapshot тоо. */
   targetCount: number;
-  availableFrom: Date | null;
-  availableTo: Date | null;
+  registrationOpensAt: Date | null;
+  registrationClosesAt: Date | null;
+  participantCount: number;
+  participants: { userId: string; name: string }[];
 };
 
 export type CrosswordTargetOption = { id: string; label: string };
@@ -193,7 +197,7 @@ export async function createCrossword(
     const parsed = crosswordFormSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
 
-    const { title, gridRows, gridCols, audienceType, targetIds, availableFrom, availableTo } = parsed.data;
+    const { title, gridRows, gridCols, audienceType, targetIds, registrationOpensAt, registrationClosesAt } = parsed.data;
 
     const selected = await autoSelectWords(orgId, gridRows, gridCols);
     if (!selected.ok) return { ok: false, error: selected.error };
@@ -217,8 +221,8 @@ export async function createCrossword(
         .insert(crosswords)
         .values({
           organizationId: orgId, title, gridRows, gridCols, status: "draft", audienceType, createdBy: session.user.id,
-          availableFrom: availableFrom ? new Date(availableFrom) : null,
-          availableTo:   availableTo   ? new Date(availableTo)   : null,
+          registrationOpensAt:  registrationOpensAt  ? new Date(registrationOpensAt)  : null,
+          registrationClosesAt: registrationClosesAt ? new Date(registrationClosesAt) : null,
         })
         .returning({ id: crosswords.id });
 
@@ -436,13 +440,24 @@ export async function getCrosswordDetail(id: string): Promise<ActionResult<Cross
         status: crosswords.status,
         createdAt: crosswords.createdAt,
         audienceType: crosswords.audienceType,
-        availableFrom: crosswords.availableFrom,
-        availableTo: crosswords.availableTo,
+        registrationOpensAt: crosswords.registrationOpensAt,
+        registrationClosesAt: crosswords.registrationClosesAt,
       })
       .from(crosswords)
       .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
       .limit(1);
     if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
+
+    const participantRows = await db
+      .select({
+        userId: crosswordParticipants.userId,
+        lastName: users.lastName,
+        firstName: users.firstName,
+      })
+      .from(crosswordParticipants)
+      .innerJoin(users, eq(crosswordParticipants.userId, users.id))
+      .where(and(eq(crosswordParticipants.crosswordId, id), eq(crosswordParticipants.organizationId, orgId)));
+    const participants = participantRows.map((p) => ({ userId: p.userId, name: `${p.lastName} ${p.firstName}` }));
 
     const audienceType = normalizeCrosswordAudienceType(cw.audienceType);
     // Хоёр салаа адил дүрмээр тоолно: одоо ИДЭВХТЭЙ хэрэглэгчийн тоо. Snapshot салаа
@@ -489,6 +504,8 @@ export async function getCrosswordDetail(id: string): Promise<ActionResult<Cross
         ...cw,
         audienceType,
         targetCount,
+        participantCount: participants.length,
+        participants,
         placements: placements.map((p) => ({
           questionId: p.questionId,
           question: p.question ?? "(асуулт устгагдсан)",
@@ -614,6 +631,90 @@ export async function unpublishCrossword(id: string): Promise<ActionResult> {
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Ноорог руу буцаахад алдаа гарлаа." };
+  }
+}
+
+// ── startCrosswordPlay ──────────────────────────────────────────
+// Бүртгэлийн хугацааг (registrationClosesAt) ГАРААР одоо-цаг руу шилжүүлж, тоглолтын
+// фазыг эхлүүлнэ — registrationClosesAt сонгоогүй (эсвэл хараахан өнгөрөөгүй) crossword-д
+// админ шаардлагатай үед л тоглолтыг нээх боломж олгоно. Зөвхөн UPDATE — шинэ
+// статус/багана шаардахгүй (computeCrosswordPhase() registrationClosesAt өнгөрсөн эсэхээр
+// "playing" фазыг тодорхойлдог тул).
+
+export async function startCrosswordPlay(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("crossword:manage");
+    const orgId = await getSessionOrgId();
+
+    const [cw] = await db
+      .select({
+        id: crosswords.id, title: crosswords.title, status: crosswords.status,
+        registrationOpensAt: crosswords.registrationOpensAt, registrationClosesAt: crosswords.registrationClosesAt,
+      })
+      .from(crosswords)
+      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId)))
+      .limit(1);
+    if (!cw) return { ok: false, error: "Үгийн сүлжээ олдсонгүй." };
+    if (cw.status !== "published") {
+      return { ok: false, error: "Зөвхөн нийтлэгдсэн үгийн сүлжээнд тоглолт эхлүүлэх боломжтой." };
+    }
+    // ЗӨВХӨН "registration" фазаас "playing" рүү шилжинэ (allow-list, "playing"-ээс биш
+    // deny-list) — "registration_not_started" фазаас (registrationOpensAt ирээдүйд байгаа
+    // үед) шууд эхлүүлбэл registrationClosesAt=now() нь registrationOpensAt-аас өмнө болж,
+    // бүртгэлийн фаз хэзээ ч бодитоор ажиллахгүй "үхсэн" crossword үүсгэнэ (хэн ч нэгдэх
+    // боломжгүй байсаар playing рүү шилжинэ).
+    const phase = computeCrosswordPhase(cw.status, cw.registrationOpensAt, cw.registrationClosesAt);
+    if (phase !== "registration") {
+      return {
+        ok: false,
+        error: phase === "playing" ? "Тоглолт аль хэдийн эхэлсэн байна." : "Бүртгэл хараахан эхлээгүй байна.",
+      };
+    }
+
+    const now = new Date();
+    await db.update(crosswords).set({ registrationClosesAt: now, updatedAt: now })
+      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "published")));
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "crossword.play_started",
+      targetType: "crossword",
+      targetId: id,
+      targetLabel: cw.title,
+      summary: `"${cw.title}" бүртгэл хаагдаж, тоглолт гараар эхэллээ.`,
+    });
+
+    // Зөвхөн НЭГДСЭН хэрэглэгчдэд мэдэгдэнэ (org-ийн бүх audience биш) — тэд л одоо тоглож
+    // эхлэх боломжтой болсон.
+    void (async () => {
+      const joined = await db
+        .select({ userId: crosswordParticipants.userId })
+        .from(crosswordParticipants)
+        .where(and(eq(crosswordParticipants.crosswordId, id), eq(crosswordParticipants.organizationId, orgId)));
+      await Promise.all(
+        joined.map((p) =>
+          notify({
+            organizationId: orgId,
+            userId:         p.userId,
+            actorId:        session.user.id,
+            type:           "crossword",
+            title:          "Тоглолт эхэллээ",
+            body:           `"${cw.title}" үгийн сүлжээний тоглолт эхэллээ.`,
+            link:           "/quiz",
+          }),
+        ),
+      );
+    })();
+
+    revalidatePath("/crossword/manage");
+    revalidatePath(`/crossword/manage/${id}`);
+    revalidatePath("/quiz");
+    return { ok: true, data: undefined };
+  } catch (err) {
+    console.error("startCrosswordPlay error:", err);
+    return { ok: false, error: "Тоглолт эхлүүлэхэд алдаа гарлаа." };
   }
 }
 
