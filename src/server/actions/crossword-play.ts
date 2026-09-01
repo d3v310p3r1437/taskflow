@@ -351,9 +351,20 @@ export async function startCrosswordAttempt(crosswordId: string): Promise<Action
         WHERE id = ${crosswordId} AND organization_id = ${orgId}
         FOR UPDATE
       `);
-      const freshCw = (freshRows as unknown as {
-        status: string; registrationOpensAt: Date | null; registrationClosesAt: Date | null;
+      // ЧУХАЛ: raw tx.execute() нь Drizzle-ийн typed select-ээс ЯЛГААТАЙГААР timestamptz-ийг
+      // Date ОБЪЕКТ БИШ, STRING хэлбэрээр буцаадаг (жишээ "2026-09-01 15:20:22.831+00").
+      // computeCrosswordPhase() дотор "now >= registrationClosesAt" харьцуулалт хийхэд Date
+      // (тоо болж coerce хийгддэг) ба string (ToNumber → NaN) хоёрыг харьцуулбал ҮРГЭЛЖ FALSE
+      // гардаг (NaN-тай ямар ч харьцуулалт false) — фаз хэзээ ч "playing" болж чадахгүй
+      // "чимээгүй" алдаа үүсгэдэг байсан. Тиймээс ЗААВАЛ Date-рүү хөрвүүлнэ.
+      const rawFreshCw = (freshRows as unknown as {
+        status: string; registrationOpensAt: string | null; registrationClosesAt: string | null;
       }[])[0];
+      const freshCw = rawFreshCw && {
+        status: rawFreshCw.status,
+        registrationOpensAt: rawFreshCw.registrationOpensAt ? new Date(rawFreshCw.registrationOpensAt) : null,
+        registrationClosesAt: rawFreshCw.registrationClosesAt ? new Date(rawFreshCw.registrationClosesAt) : null,
+      };
 
       // FOR UPDATE-ийн цоожийг хүлээх хугацаанд (closeCrossword-ийн sweep удаж болзошгүй)
       // "now" хуучирч болохгүй тул цоож авсны дараа шинээр авна.

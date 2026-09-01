@@ -236,6 +236,14 @@ export async function createCrossword(
         ).onConflictDoNothing();
       }
 
+      // Үүсгэгчийг автоматаар "нэгдсэн" болгоно — эс бол зорилтот хүрээнд өөрөө
+      // ороогүй (эсвэл дараа админ "Тоглолт эхлүүлэх"-ийг гараар дарж бүртгэлийг эрт
+      // хаачихвал) тохиолдолд ӨӨРИЙН crossword-оо ХЭЗЭЭ Ч тоглож үзэх боломжгүй болно
+      // (join зөвхөн "registration" фазад л ажилладаг тул).
+      await tx.insert(crosswordParticipants)
+        .values({ crosswordId: row.id, organizationId: orgId, userId: session.user.id })
+        .onConflictDoNothing({ target: [crosswordParticipants.crosswordId, crosswordParticipants.userId] });
+
       const placementRows = [
         ...generated.placements.map((p) => ({
           organizationId: orgId,
