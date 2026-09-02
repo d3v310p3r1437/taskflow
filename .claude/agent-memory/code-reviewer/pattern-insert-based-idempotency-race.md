@@ -30,3 +30,10 @@ INSERT or UPDATE?". If it INSERTs, require at least one of:
 guard as the first statement in the tx, or the module's usual
 `pg_advisory_xact_lock` ([[convention-leave-advisory-lock]]).
 Related: [[convention-crossword-module-baseline]], [[pattern-approve-no-recheck]].
+
+**Follow-up gotcha (seen in wordsearch `findWord`, 2026-09-02):** once the in-tx
+`SELECT ... FOR UPDATE` + status re-check IS added, the guard usually `return`s early from
+the tx callback while the outer action still returns its optimistic success payload
+(`{ found: true }`). The race is now data-safe but the CLIENT is told the write happened.
+Always propagate the skip out of the tx (`return false` → outer `ok:false` / `found:false`)
+so the UI does not diverge from the persisted state.

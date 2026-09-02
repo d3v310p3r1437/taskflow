@@ -17,4 +17,8 @@ metadata:
 - API routes (/api/*), /uploads нь layout-ийг тойрдог — тэдгээр өөрсдийн permission шалгалтад тулгуурлана.
 - Sidebar-д quizTakerMode-ийг complianceLocked-оос ӨМНӨ шалгах ёстой (хоёулаа /quiz заадаг тул зөрчилгүй).
 - ⚠️ ДАВТАГДАХ ЦООРХОЙ: `isQuizTakerAllowedPath` бол path-prefix allowlist (`/quiz`, `/quiz/`, `/notifications`, `/my-profile`, `/forbidden`). /quiz самбар дээр ГАРЧ ИРДЭГ но /quiz/**-аас ГАДНА амьдардаг шинэ контент нэмэгдэх бүрд quiz-taker дуугүй /quiz руу буцаж, dead-end үүснэ. Анхны тохиолдол: Үе 3 crossword play (`/crossword/[id]/play`, `/crossword/attempts/[id]`) — MyQuizBoard-д "Үгийн сүлжээ" таб гарсан ч тоглож чадахгүй. Шинэ "Миний тест" таб хянах бүрд allowlist-ыг ЗААВАЛ шалга (нарийн pattern-аар нэм, `/crossword/` бүхэлд нь БИШ — /crossword/manage, /crossword/bank нээгдэх эрсдэлтэй).
+  2 дахь тохиолдол (2026-09-02, Word Search Үе 3): `/wordsearch/[id]/play`, `/wordsearch/attempts/[id]`
+  дахин мартагдсан. Энэ удаад зөвхөн dead-end БИШ — `startWordSearchAttempt` UNIQUE(puzzle_id,user_id)
+  attempt-ыг redirect болохоос ӨМНӨ үүсгэчихдэг тул хэрэглэгчийн ганц оролдлого шатаж, "Үргэлжлүүлэх"
+  ч мөн /quiz руу буцаад бүрмөсөн гацдаг. Тоглох/үр дүнгийн route нэмсэн PR бүрд энэ файлыг шалга.
 - Seed 3 газар (seed.ts/backfill/default-roles): "Тест өгөгч" role, зөвхөн quiz:take, org-admin/super-admin-ийн key массивт quiz:take ОРУУЛАХГҮЙ. default-roles нь константыг [[convention-audit-log]]-тэй адил guard файлаас импортолдог; scripts хоёр string-ийг hardcode хийдэг (drift эрсдэл).

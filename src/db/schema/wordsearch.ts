@@ -91,6 +91,11 @@ export const wordsearchPuzzles = pgTable(
     // Бүрэн дүүргэсэн matrix (үгийн үсэг + filler хоёуланг агуулна) — crossword-оос ялгаатай
     // нь word search-д ямагт бүрэн дүүргэгддэг тул NOT NULL.
     gridLetters: jsonb("grid_letters").$type<string[][]>().notNull(),
+    // БҮРТГЭЛИЙН цонх (тоглох цонх БИШ!) — crossword-ийн registration_opens_at/closes_at-тай
+    // ЯГ ижил семантик (src/lib/wordsearch/phase.ts). Хоёулаа nullable — хугацаа сонгохгүйгээр
+    // зөвхөн гараар ("Тоглолт эхлүүлэх"/"Хаах") удирдах боломжтой байх ёстой тул.
+    registrationOpensAt:  timestamp("registration_opens_at",  { withTimezone: true }),
+    registrationClosesAt: timestamp("registration_closes_at", { withTimezone: true }),
     createdBy: uuid("created_by").notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -135,3 +140,93 @@ export const wordsearchPlacements = pgTable(
 
 export type WordSearchPlacement    = typeof wordsearchPlacements.$inferSelect;
 export type NewWordSearchPlacement = typeof wordsearchPlacements.$inferInsert;
+
+// ── wordsearch_participants — бүртгэлийн үе шатанд "Нэгдэх" дарсан хэрэглэгч ──────
+// Зөвхөн INSERT (onConflictDoNothing) — crossword_participants-тай адил write-once
+// (update/delete action байхгүй), тиймээс startWordSearchAttempt дахин join шалгахгүй.
+
+export const wordsearchParticipants = pgTable(
+  "wordsearch_participants",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    puzzleId:       uuid("puzzle_id").notNull()
+      .references(() => wordsearchPuzzles.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("wordsearch_participants_puzzle_idx").on(t.puzzleId),
+    unique("wordsearch_participants_puzzle_user_uniq").on(t.puzzleId, t.userId),
+  ],
+);
+
+export type WordSearchParticipant    = typeof wordsearchParticipants.$inferSelect;
+export type NewWordSearchParticipant = typeof wordsearchParticipants.$inferInsert;
+
+// ── wordsearch_attempts ───────────────────────────────────────────
+// Тоглогчийн 1 удаагийн оролдлого. UNIQUE(puzzleId, userId): хэрэглэгч тухайн puzzle-ийг
+// зөвхөн НЭГ УДАА тоглоно. Crossword-оос ялгаатай: found_words_count нь findWord дуудагдах
+// БҮР шууд DB-д бичигдэж явдаг тул (progress хэзээ ч алдагдахгүй) draft/autosave snapshot
+// огт хэрэггүй.
+
+export const WORDSEARCH_ATTEMPT_STATUS = ["in_progress", "submitted"] as const;
+export type WordSearchAttemptStatus = (typeof WORDSEARCH_ATTEMPT_STATUS)[number];
+
+export const wordsearchAttempts = pgTable(
+  "wordsearch_attempts",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    puzzleId:       uuid("puzzle_id").notNull()
+      .references(() => wordsearchPuzzles.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    startedAt:       timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    submittedAt:     timestamp("submitted_at", { withTimezone: true }),
+    score:           integer("score").notNull().default(0),
+    foundWordsCount: integer("found_words_count").notNull().default(0),
+    totalWordsCount: integer("total_words_count").notNull().default(0),
+    status:          varchar("status", { length: 20 }).notNull().default("in_progress"),
+    // Хэрэглэгч ӨӨРӨӨ илгээгээгүй, admin "Хаах" дарахад одоо байгаа found_words_count-оор
+    // сервер албадан дуусгасан эсэх — тайланд (хугацааны дундаж гажуудуулахгүй) ялгах,
+    // мэдэгдэл илгээхэд ашиглана (crossword-ийн auto_finished-тэй ижил зорилготой).
+    autoFinished:    boolean("auto_finished").notNull().default(false),
+  },
+  (t) => [
+    unique("wordsearch_attempts_puzzle_user_uniq").on(t.puzzleId, t.userId),
+    index("wordsearch_attempts_org_user_idx").on(t.organizationId, t.userId),
+  ],
+);
+
+export type WordSearchAttempt    = typeof wordsearchAttempts.$inferSelect;
+export type NewWordSearchAttempt = typeof wordsearchAttempts.$inferInsert;
+
+// ── wordsearch_found_words ────────────────────────────────────────
+// Оролдлого тус бүрийн ОЛСОН үг бүрийн мөр — findWord match олоход шууд бичигдэнэ.
+// UNIQUE(attemptId, placementId): "аль хэдийн олдсон" давхардлаас DB талаас хамгаална
+// (findWord-ийн onConflictDoNothing + нөхцөлт found_words_count+1 логиктой хосолж ажиллана).
+
+export const wordsearchFoundWords = pgTable(
+  "wordsearch_found_words",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    attemptId:      uuid("attempt_id").notNull()
+      .references(() => wordsearchAttempts.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    placementId:    uuid("placement_id").notNull()
+      .references(() => wordsearchPlacements.id, { onDelete: "restrict" }),
+    foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("wordsearch_found_words_attempt_placement_uniq").on(t.attemptId, t.placementId),
+    index("wordsearch_found_words_placement_idx").on(t.placementId),
+  ],
+);
+
+export type WordSearchFoundWord    = typeof wordsearchFoundWords.$inferSelect;
+export type NewWordSearchFoundWord = typeof wordsearchFoundWords.$inferInsert;

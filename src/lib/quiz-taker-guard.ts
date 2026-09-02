@@ -37,12 +37,16 @@ export function isQuizTakerOnly(permissions: string[]): boolean {
  *                           pattern — /crossword/manage, /crossword/bank (admin) руу
  *                           энэ хэрэглэгч ХЭЗЭЭ Ч нэвтрэх ёсгүй тул `/crossword/`-г бүхэлд
  *                           нь зөвшөөрөхгүй.
+ *  - /wordsearch/[id]/play, /wordsearch/attempts/[id] → адил зарчим (Word Search Үе 3) —
+ *                           /wordsearch/manage, /wordsearch/bank (admin) хумигдсан хэвээр.
  *
  * ТЭМДЭГЛЭЛ: /change-password нь (app)-аас ГАДНА, тусдаа (change-password) route бүлэгт
  * байрладаг тул аль ч gate хүрдэггүй (үргэлж нээлттэй) — энд бичих шаардлагагүй.
  */
 const CROSSWORD_PLAY_PATH_RE = /^\/crossword\/[^/]+\/play(\/.*)?$/;
 const CROSSWORD_ATTEMPT_PATH_RE = /^\/crossword\/attempts\/[^/]+$/;
+const WORDSEARCH_PLAY_PATH_RE = /^\/wordsearch\/[^/]+\/play(\/.*)?$/;
+const WORDSEARCH_ATTEMPT_PATH_RE = /^\/wordsearch\/attempts\/[^/]+$/;
 
 export function isQuizTakerAllowedPath(pathname: string): boolean {
   return (
@@ -52,6 +56,8 @@ export function isQuizTakerAllowedPath(pathname: string): boolean {
     pathname === "/my-profile" ||
     pathname === "/forbidden" ||
     CROSSWORD_PLAY_PATH_RE.test(pathname) ||
-    CROSSWORD_ATTEMPT_PATH_RE.test(pathname)
+    CROSSWORD_ATTEMPT_PATH_RE.test(pathname) ||
+    WORDSEARCH_PLAY_PATH_RE.test(pathname) ||
+    WORDSEARCH_ATTEMPT_PATH_RE.test(pathname)
   );
 }

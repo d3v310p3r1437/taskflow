@@ -1,6 +1,6 @@
 ---
 name: convention-wordsearch-module-baseline
-description: Word Search (Үг олдог) Үе 1 word-bank + Үе 2 grid-gen baseline — deliberate deviations from crossword, what is verified-safe (do NOT re-flag) and what stays open
+description: Word Search (Үг олдог) Үе 1 word-bank + Үе 2 grid-gen + Үе 3 play/score baseline — deliberate deviations from crossword, what is verified-safe (do NOT re-flag) and what stays open
 metadata:
   type: convention
 ---
@@ -128,3 +128,70 @@ Near-copy of crossword Үе 2 — see [[convention-crossword-module-baseline]].
   in JS. All fine at current scale, revisit in Үе 3 (play/attempts).
 - Bank words duplicated across categories are counted by the `available.length < wordCount`
   pre-check but then dropped as REASON_DUPLICATE → user can get fewer words than requested.
+
+## Үе 3 — registration / play / score (reviewed 2026-09-02)
+
+Files: src/lib/wordsearch/{phase,grading,scoring,leaderboard,colors}.ts,
+src/server/actions/wordsearch-play.ts, wordsearch-report.ts, wordsearch.ts (start/close/reopen),
+src/app/(app)/(guarded)/wordsearch/{[id]/play,attempts/[id],report}/**,
+quiz/_components/MyWordSearchList.tsx. Straight port of crossword Үе 3–5 — see
+[[convention-crossword-close-expiry]]; the three crossword race rounds' lessons ARE applied.
+
+**Race/concurrency verified correct — do NOT re-litigate:**
+- `startWordSearchAttempt`: advisory `pg_advisory_xact_lock(hashtext(puzzleId+":"+userId))` +
+  in-tx re-select + raw `SELECT ... FROM wordsearch_puzzles ... FOR UPDATE`. `closeWordSearch`'s
+  conditional `UPDATE wordsearch_puzzles ... WHERE status='published'` takes FOR NO KEY UPDATE on
+  the same row → real mutual exclusion. Lock order is puzzles → attempts in BOTH writers, no cycle.
+- The raw `tx.execute` FOR UPDATE row IS converted with `new Date(...)` before
+  `computeWordSearchPhase` (the crossword string-vs-Date silent bug is NOT repeated). `txNow`/`now`
+  are re-taken AFTER the lock/claim so a long lock wait cannot stale the phase or elapsedSeconds.
+- `closeWordSearch`'s `UPDATE ... FROM (VALUES ...)` uses `sql.join` with `${r.attemptId}::uuid` /
+  `${r.score}::int` bind params — parameterised, byte-identical shape to closeCrossword. 2 params/row
+  so the 65535 ceiling is unreachable; `WHERE ... status='in_progress'` is the per-row claim.
+- Anti-cheat: `getWordSearchPlayGrid` returns ONLY `{placementId, word}` + the (already visible)
+  full letter matrix — never startRow/startCol/dr/dc. `findWord` ignores any client placementId and
+  derives the match server-side from the drawn coords via `computeSelectionMatch`. Coordinates are
+  revealed only by `getWordSearchAttemptResult`, which requires status='submitted'.
+- `findWord` idempotency: `onConflictDoNothing` on UNIQUE(attempt_id, placement_id) + `+1` only when
+  `inserted.length > 0`. Re-drawing a found word cannot double-count.
+- Org isolation: every attempt/participant/placement/puzzle query filters `organizationId` from the
+  session; leaderboard/report join `users` ON `users.organization_id = orgId`. The only DiD gaps are
+  child-table reads already reached via an org-verified parent (found_words by attemptId, the
+  post-claim score re-select in submit).
+- `wordsearchHasAttempts` guard on regenerate/delete closes the
+  [[pattern-shared-parent-delete-guard-blind-to-new-child]] hole that found_words RESTRICT opened.
+
+**Үе 3 round-2 fixes VERIFIED correct (2026-09-02) — do NOT re-flag:**
+- `isQuizTakerAllowedPath` now has `WORDSEARCH_PLAY_PATH_RE` + `WORDSEARCH_ATTEMPT_PATH_RE`
+  (same narrow shape as crossword; /wordsearch/manage + /bank stay blocked) — see
+  [[convention-quiz-taker-gate]].
+- `findWord` opens a tx, `SELECT status ... FOR UPDATE` on the ONE attempts row, re-checks
+  `in_progress`, then INSERT+`+1`. `submitWordSearchAttempt` reads found/total/startedAt INSIDE
+  the same FOR UPDATE tx (claim-then-compute). Deadlock analysis: findWord/submit lock ONLY
+  wordsearch_attempts; close locks puzzles→attempts; start locks advisory→puzzles→attempts;
+  regenerate/delete touch placements but are pre-blocked by `wordsearchHasAttempts` → no cycle.
+- `getWordSearchPlayGrid` returns `foundWords[{placementId,word,startRow,startCol,dr,dc}]` built
+  ONLY from `wordsearch_found_words` rows of that attempt; `words[]` stays `{placementId,word}`.
+  Coordinates of an UNfound word are still never sent — anti-cheat core intact. Client rebuilds
+  cell colours with `cellsAlongPath(start, start+dr*(len-1), …)` — correct.
+- AuthError rethrown in closeWordSearch / reopenWordSearch / startWordSearchPlay /
+  getWordSearchReport / getWordSearchLeaderboard.
+- `isValidUuid` moved to src/lib/wordsearch/util.ts, imported by all 3 action files (no duplicate
+  local copy), applied in every public action; findWord uses `z.string().uuid()` in its schema.
+- sidebar /wordsearch/report added; `unpublishPuzzle` guarded by `wordsearchHasAttempts`;
+  play page redirects a finished attempt to /wordsearch/attempts/[id]; miss-flash uses
+  `missTimerRef` + unmount-cleanup useEffect (no stale timer).
+
+**Open (as of 2026-09-02, post round-2):**
+- 🟡→🔵 `findWord` (wordsearch-play.ts ~line 525-544): when the in-tx FOR UPDATE guard sees a
+  non-`in_progress` status it `return`s from the tx callback, but the action still returns
+  `{ found: true, placementId, word }` → the grid paints the word green while nothing was
+  persisted. Propagate the skip out of the tx. See the follow-up gotcha in
+  [[pattern-insert-based-idempotency-race]].
+- 🔵 Submit button is still only `disabled={isPending}`, not `|| checking` — harmless now that the
+  lock serialises the two txs, but it is what makes the skip above reachable.
+- 🔵 `getWordSearchPlayGrid`'s `placementById.get(placementId)!` non-null assertion would throw
+  (generic error toast) if a found_words row ever pointed at a `placed=false` placement.
+- 🔵 `unpublishPuzzle` / `deletePuzzle` / `regeneratePuzzle` block on ANY attempt (incl. submitted),
+  not just in_progress — deliberate, matches crossword.
+- 🔵 Reverse-direction drag still never matches (grading requires exact startRow/startCol/dr/dc).

@@ -16,6 +16,7 @@ import {
 } from "@/lib/rbac";
 import { getLeaderboard, type LeaderboardEntry } from "@/lib/live-quiz-queries";
 import { getCrosswordTabAvailability } from "./crossword-report";
+import { getWordSearchTabAvailability } from "./wordsearch-report";
 import { type ActionResult } from "./types";
 import { eq, and, inArray, asc, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -458,6 +459,7 @@ export async function getQuizReport(filters?: {
 export type QuizTabAvailability = {
   live:       boolean;
   crossword:  boolean;
+  wordsearch: boolean;
   standard:   boolean;
   compliance: boolean;
   practice:   boolean;
@@ -466,7 +468,7 @@ export type QuizTabAvailability = {
 export async function getQuizTabAvailability(): Promise<ActionResult<QuizTabAvailability>> {
   try {
     const { orgId, scopeUserIds } = await resolveReportScope();
-    const empty: QuizTabAvailability = { live: false, crossword: false, standard: false, compliance: false, practice: false };
+    const empty: QuizTabAvailability = { live: false, crossword: false, wordsearch: false, standard: false, compliance: false, practice: false };
     if (scopeUserIds !== null && scopeUserIds.length === 0) {
       return { ok: true, data: empty };
     }
@@ -474,7 +476,7 @@ export async function getQuizTabAvailability(): Promise<ActionResult<QuizTabAvai
     const stdUserCond  = scopeUserIds ? inArray(quizAttempts.userId, scopeUserIds) : undefined;
     const liveUserCond = scopeUserIds ? inArray(liveParticipants.userId, scopeUserIds) : undefined;
 
-    const [modeRows, liveRow, crosswordAvailable] = await Promise.all([
+    const [modeRows, liveRow, crosswordAvailable, wordsearchAvailable] = await Promise.all([
       db
         .select({ mode: quizzes.mode, cnt: sql<number>`COUNT(*)::int` })
         .from(quizAttempts)
@@ -491,6 +493,7 @@ export async function getQuizTabAvailability(): Promise<ActionResult<QuizTabAvai
         .where(and(eq(liveParticipants.organizationId, orgId), liveUserCond))
         .then((r) => r[0]),
       getCrosswordTabAvailability(),
+      getWordSearchTabAvailability(),
     ]);
 
     const byMode = new Map(modeRows.map((r) => [r.mode, r.cnt]));
@@ -499,6 +502,7 @@ export async function getQuizTabAvailability(): Promise<ActionResult<QuizTabAvai
       data: {
         live:       (liveRow?.cnt ?? 0) > 0,
         crossword:  crosswordAvailable,
+        wordsearch: wordsearchAvailable,
         standard:   (byMode.get("standard")   ?? 0) > 0,
         compliance: (byMode.get("compliance") ?? 0) > 0,
         practice:   (byMode.get("practice")   ?? 0) > 0,

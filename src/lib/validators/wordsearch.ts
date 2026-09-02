@@ -27,7 +27,7 @@ export const wordFiltersSchema = z.object({
 
 export type WordFiltersInput = z.output<typeof wordFiltersSchema>;
 
-// ── wordsearch_puzzles (Үе 2 — grid generation) ─────────────────
+// ── wordsearch_puzzles (Үе 2 — grid generation, Үе 3 — бүртгэлийн хугацаа) ─────
 export const puzzleFormSchema = z.object({
   title:     z.string().trim().min(1, m.required).max(255, m.max(255)),
   gridRows:  z.coerce.number().int(m.integer).min(5, m.minNumber(5)).max(30, m.maxNumber(30)),
@@ -36,6 +36,15 @@ export const puzzleFormSchema = z.object({
   // Хоосон/undefined = "Бүх ангилал" (идэвхтэй бүх үгээс хэлээр нь шүүж санамсаргүй сонгоно).
   category:  z.string().max(100, m.max(100)).optional(),
   wordCount: z.coerce.number().int(m.integer).min(3, m.minNumber(3)).max(100, m.maxNumber(100)),
-});
+  // Бүртгэлийн хугацаа — заавал биш (crosswordFormSchema-тай ижил дүрэм). Хоосон "" ирвэл
+  // "сонгоогүй" гэж үзнэ (datetime-local input бөглөгдөөгүй үед "" ирнэ).
+  registrationOpensAt:  z.string().optional().refine((v) => !v || !isNaN(new Date(v).getTime()), m.dateInvalid),
+  registrationClosesAt: z.string().optional().refine((v) => !v || !isNaN(new Date(v).getTime()), m.dateInvalid),
+}).refine(
+  (d) => !d.registrationOpensAt || !d.registrationClosesAt
+    || isNaN(new Date(d.registrationOpensAt).getTime()) || isNaN(new Date(d.registrationClosesAt).getTime())
+    || new Date(d.registrationClosesAt) > new Date(d.registrationOpensAt),
+  { message: "Бүртгэл дуусах хугацаа эхлэх хугацаанаас хойш байх ёстой.", path: ["registrationClosesAt"] },
+);
 
 export type PuzzleFormInput = z.output<typeof puzzleFormSchema>;

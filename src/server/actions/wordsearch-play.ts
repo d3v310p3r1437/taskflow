@@ -1,0 +1,736 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { eq, and, or, inArray, sql } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  wordsearchPuzzles, wordsearchPlacements, wordsearchAttempts, wordsearchParticipants, wordsearchFoundWords,
+  normalizeWordSearchLanguage, type WordSearchLanguage,
+} from "@/db/schema/wordsearch";
+import { users } from "@/db/schema/users";
+import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { computeWordSearchPhase, type WordSearchPhase } from "@/lib/wordsearch/phase";
+import { computeSelectionMatch, type WordSearchGradePlacement } from "@/lib/wordsearch/grading";
+import { computeWordSearchScore } from "@/lib/wordsearch/scoring";
+import { getWordSearchLeaderboardRows } from "@/lib/wordsearch/leaderboard";
+import { isValidUuid } from "@/lib/wordsearch/util";
+import { type ActionResult } from "./types";
+
+// startWordSearchAttempt-ийн шинэ attempt үүсгэх замд tx доторх FOR UPDATE дахин шалгалт
+// унавал энэ алдаагаар transaction rollback хийгдэж, гадна catch нь Монгол мессежийг буцаана.
+class WordSearchGuardError extends Error {
+  constructor(message: string) { super(message); this.name = "WordSearchGuardError"; }
+}
+
+const MAX_GRID_INDEX = 29; // puzzleFormSchema-ийн gridRows/gridCols дээд хязгаар 30 (index 0..29)
+
+const findWordInputSchema = z.object({
+  attemptId: z.string().uuid(),
+  startRow:  z.number().int().min(0).max(MAX_GRID_INDEX),
+  startCol:  z.number().int().min(0).max(MAX_GRID_INDEX),
+  endRow:    z.number().int().min(0).max(MAX_GRID_INDEX),
+  endCol:    z.number().int().min(0).max(MAX_GRID_INDEX),
+});
+
+// ── Public types ───────────────────────────────────────────────
+
+export type MyWordSearchItem = {
+  id: string;
+  title: string;
+  gridRows: number;
+  gridCols: number;
+  language: WordSearchLanguage;
+  wordCount: number;
+  status: "draft" | "published" | "closed";
+  phase: WordSearchPhase;
+  registrationOpensAt: Date | null;
+  registrationClosesAt: Date | null;
+  isJoined: boolean;
+  participantCount: number;
+  participantNames: string[];
+  myStatus: "not_started" | "in_progress" | "submitted";
+  myAttemptId: string | null;
+  myScore: number | null;
+};
+
+export type PlayWord = {
+  placementId: string;
+  word: string;
+};
+
+// Аль хэдийн олдсон үгийн координат — ЭНЭ хэсэгт л координат илгээнэ (тухайн үг аль хэдийн
+// шийдэгдсэн тул ил гарсан ч cheat-ийн ач холбогдолгүй) — reload хийхэд явцаа сэргээхэд
+// ашиглана (getWordSearchAttemptResult-той адил зарчим, зөвхөн "олдсон" дэд хэсэгт нь).
+export type PlayFoundWord = {
+  placementId: string;
+  word: string;
+  startRow: number;
+  startCol: number;
+  dr: number;
+  dc: number;
+};
+
+export type PlayGrid = {
+  attemptId: string;
+  puzzleId: string;
+  title: string;
+  gridRows: number;
+  gridCols: number;
+  gridLetters: string[][];
+  words: PlayWord[];
+  foundWords: PlayFoundWord[];
+};
+
+export type WordSearchAttemptResult = {
+  attemptId: string;
+  puzzleId: string;
+  title: string;
+  gridRows: number;
+  gridCols: number;
+  gridLetters: string[][];
+  startedAt: Date;
+  submittedAt: Date | null;
+  score: number;
+  foundWordsCount: number;
+  totalWordsCount: number;
+  words: {
+    placementId: string;
+    word: string;
+    startRow: number;
+    startCol: number;
+    dr: number;
+    dc: number;
+    found: boolean;
+  }[];
+};
+
+export type WordSearchAttemptLeaderboardEntry = {
+  userId:          string;
+  name:            string;
+  avatarUrl:       string | null;
+  score:           number;
+  foundWordsCount: number;
+  totalWordsCount: number;
+  elapsedSeconds:  number;
+  rank:            number;
+  isMe:            boolean;
+};
+
+// ── getMyWordSearches ──────────────────────────────────────────────
+// Targeting байхгүй тул crossword-ийн getMyCrosswords-оос ХЯЛБАРХАН — org-ийн бүх
+// "published" puzzle харагдана (өөрийн attempt-тэй бол status-аас үл хамааран ч харагдана,
+// "орох цэгээ хэзээ ч алдахгүй" зарчим).
+
+export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem[]>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const myAttempts = await db
+      .select({
+        puzzleId: wordsearchAttempts.puzzleId,
+        id:       wordsearchAttempts.id,
+        status:   wordsearchAttempts.status,
+        score:    wordsearchAttempts.score,
+      })
+      .from(wordsearchAttempts)
+      .where(and(eq(wordsearchAttempts.organizationId, orgId), eq(wordsearchAttempts.userId, userId)));
+    const attemptMap = new Map(myAttempts.map((a) => [a.puzzleId, a]));
+    const myAttemptPuzzleIds = myAttempts.map((a) => a.puzzleId);
+
+    const rows = await db
+      .select({
+        id: wordsearchPuzzles.id, title: wordsearchPuzzles.title,
+        gridRows: wordsearchPuzzles.gridRows, gridCols: wordsearchPuzzles.gridCols,
+        language: wordsearchPuzzles.language, status: wordsearchPuzzles.status,
+        registrationOpensAt: wordsearchPuzzles.registrationOpensAt, registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
+      })
+      .from(wordsearchPuzzles)
+      .where(and(
+        eq(wordsearchPuzzles.organizationId, orgId),
+        or(
+          eq(wordsearchPuzzles.status, "published"),
+          myAttemptPuzzleIds.length > 0 ? inArray(wordsearchPuzzles.id, myAttemptPuzzleIds) : sql`false`,
+        ),
+      ));
+
+    if (rows.length === 0) return { ok: true, data: [] };
+    const puzzleIds = rows.map((r) => r.id);
+
+    const counts = await db
+      .select({
+        puzzleId: wordsearchPlacements.puzzleId,
+        wordCount: sql<number>`count(*) filter (where ${wordsearchPlacements.placed} = true)::int`,
+      })
+      .from(wordsearchPlacements)
+      .where(and(inArray(wordsearchPlacements.puzzleId, puzzleIds), eq(wordsearchPlacements.organizationId, orgId)))
+      .groupBy(wordsearchPlacements.puzzleId);
+    const countMap = new Map(counts.map((c) => [c.puzzleId, c.wordCount]));
+
+    const participantRows = await db
+      .select({
+        puzzleId: wordsearchParticipants.puzzleId,
+        userId: wordsearchParticipants.userId,
+        lastName: users.lastName,
+        firstName: users.firstName,
+      })
+      .from(wordsearchParticipants)
+      .innerJoin(users, eq(wordsearchParticipants.userId, users.id))
+      .where(and(inArray(wordsearchParticipants.puzzleId, puzzleIds), eq(wordsearchParticipants.organizationId, orgId)));
+    const participantsByPuzzle = new Map<string, { userId: string; name: string }[]>();
+    for (const p of participantRows) {
+      const list = participantsByPuzzle.get(p.puzzleId) ?? [];
+      list.push({ userId: p.userId, name: `${p.lastName} ${p.firstName}` });
+      participantsByPuzzle.set(p.puzzleId, list);
+    }
+
+    return {
+      ok: true,
+      data: rows.map((r) => {
+        const attempt = attemptMap.get(r.id);
+        const participants = participantsByPuzzle.get(r.id) ?? [];
+        return {
+          id: r.id,
+          title: r.title,
+          gridRows: r.gridRows,
+          gridCols: r.gridCols,
+          language: normalizeWordSearchLanguage(r.language),
+          wordCount: countMap.get(r.id) ?? 0,
+          status: r.status as "draft" | "published" | "closed",
+          phase: computeWordSearchPhase(r.status, r.registrationOpensAt, r.registrationClosesAt),
+          registrationOpensAt: r.registrationOpensAt,
+          registrationClosesAt: r.registrationClosesAt,
+          isJoined: participants.some((p) => p.userId === userId),
+          participantCount: participants.length,
+          participantNames: participants.map((p) => p.name),
+          myStatus: attempt ? (attempt.status as "in_progress" | "submitted") : "not_started",
+          myAttemptId: attempt?.id ?? null,
+          myScore: attempt?.status === "submitted" ? attempt.score : null,
+        };
+      }),
+    };
+  } catch (err) {
+    console.error("getMyWordSearches error:", err);
+    return { ok: false, error: "Үг олдог татахад алдаа гарлаа." };
+  }
+}
+
+// ── joinWordSearch ─────────────────────────────────────────────────
+// Бүртгэлийн фазад "Нэгдэх" товчоор дуудагдана. Targeting байхгүй (org-ийн бүх идэвхтэй
+// хэрэглэгч join хийж болно) — crossword-ийн audience шалгалт ЭНД ХЭРЭГГҮЙ.
+
+export async function joinWordSearch(puzzleId: string): Promise<ActionResult<{ joined: boolean }>> {
+  try {
+    if (!isValidUuid(puzzleId)) return { ok: false, error: "Үг олдог олдсонгүй." };
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [puzzle] = await db
+      .select({
+        id: wordsearchPuzzles.id, status: wordsearchPuzzles.status,
+        registrationOpensAt: wordsearchPuzzles.registrationOpensAt, registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
+      })
+      .from(wordsearchPuzzles)
+      .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
+      .limit(1);
+    if (!puzzle) return { ok: false, error: "Үг олдог олдсонгүй." };
+    if (puzzle.status === "closed") return { ok: false, error: "Энэ үг олдог хаагдсан байна." };
+    if (puzzle.status !== "published") return { ok: false, error: "Үг олдог нийтлэгдээгүй байна." };
+
+    const phase = computeWordSearchPhase(puzzle.status, puzzle.registrationOpensAt, puzzle.registrationClosesAt);
+    if (phase === "registration_not_started") return { ok: false, error: "Бүртгэл хараахан эхлээгүй байна." };
+    if (phase === "playing") return { ok: false, error: "Бүртгэлийн хугацаа дууссан байна." };
+
+    await db.insert(wordsearchParticipants)
+      .values({ puzzleId, organizationId: orgId, userId })
+      .onConflictDoNothing({ target: [wordsearchParticipants.puzzleId, wordsearchParticipants.userId] });
+
+    revalidatePath("/quiz");
+    return { ok: true, data: { joined: true } };
+  } catch (err) {
+    console.error("joinWordSearch error:", err);
+    return { ok: false, error: "Нэгдэхэд алдаа гарлаа." };
+  }
+}
+
+// ── startWordSearchAttempt ───────────────────────────────────────
+// ЗӨВХӨН mutation (attempt мөр claim/үүсгэх) — crossword-ийн startCrosswordAttempt-тай ЯГ
+// ижил бүтэц (advisory lock, tx доторх FOR UPDATE дахин уншилт, timestamptz→Date гар
+// хөрвүүлэлт). Тоглох хуудас (RSC) ЭНЭ функцийг ХЭЗЭЭ Ч дуудахгүй — зөвхөн "Тоглох" товчийн
+// click event-ээс дуудна.
+
+export async function startWordSearchAttempt(puzzleId: string): Promise<ActionResult<
+  { attemptId: string; alreadyPlayed: boolean }
+>> {
+  try {
+    if (!isValidUuid(puzzleId)) return { ok: false, error: "Үг олдог олдсонгүй." };
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+    const now     = new Date();
+
+    const [puzzle] = await db
+      .select({
+        id: wordsearchPuzzles.id, status: wordsearchPuzzles.status,
+        registrationOpensAt: wordsearchPuzzles.registrationOpensAt, registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
+      })
+      .from(wordsearchPuzzles)
+      .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
+      .limit(1);
+    if (!puzzle) return { ok: false, error: "Үг олдог олдсонгүй." };
+
+    // Аль хэдийн эхэлсэн/дуусгасан attempt-тэй хэрэглэгчид status/фаз/join шалгалтыг
+    // БҮХЭЛД нь алгасна — crossword-ийн ижил "орох цэгээ хэзээ ч алдахгүй" зарчим.
+    const [existingPreCheck] = await db
+      .select({ id: wordsearchAttempts.id })
+      .from(wordsearchAttempts)
+      .where(and(
+        eq(wordsearchAttempts.puzzleId, puzzleId),
+        eq(wordsearchAttempts.userId, userId),
+        eq(wordsearchAttempts.organizationId, orgId),
+      ))
+      .limit(1);
+
+    if (!existingPreCheck) {
+      if (puzzle.status === "closed") return { ok: false, error: "Энэ үг олдог хаагдсан байна." };
+      if (puzzle.status !== "published") return { ok: false, error: "Үг олдог нийтлэгдээгүй байна." };
+      const phase = computeWordSearchPhase(puzzle.status, puzzle.registrationOpensAt, puzzle.registrationClosesAt, now);
+      if (phase !== "playing") {
+        return { ok: false, error: "Тоглолт хараахан эхлээгүй байна. Эхлээд бүртгүүлнэ үү." };
+      }
+
+      // Join (wordsearch_participants) write-once тул tx-ээс ГАДНАХ шалгалт хангалттай —
+      // crossword-ийн ижил зарчим (нэмэлт pool холболт/цоож шаардлагагүй).
+      const [participant] = await db
+        .select({ id: wordsearchParticipants.id })
+        .from(wordsearchParticipants)
+        .where(and(
+          eq(wordsearchParticipants.puzzleId, puzzleId),
+          eq(wordsearchParticipants.userId, userId),
+          eq(wordsearchParticipants.organizationId, orgId),
+        ))
+        .limit(1);
+      if (!participant) return { ok: false, error: "Та энэ үг олдогт нэгдээгүй байна." };
+    }
+
+    type TxResult =
+      | { kind: "already"; attemptId: string }
+      | { kind: "resume"; attemptId: string }
+      | { kind: "new"; attemptId: string };
+
+    const txResult: TxResult = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${puzzleId + ":" + userId})::bigint)`,
+      );
+
+      const [existing] = await tx
+        .select({ id: wordsearchAttempts.id, status: wordsearchAttempts.status })
+        .from(wordsearchAttempts)
+        .where(and(
+          eq(wordsearchAttempts.puzzleId, puzzleId),
+          eq(wordsearchAttempts.userId, userId),
+          eq(wordsearchAttempts.organizationId, orgId),
+        ))
+        .limit(1);
+
+      if (existing) {
+        if (existing.status === "submitted") {
+          return { kind: "already" as const, attemptId: existing.id };
+        }
+        return { kind: "resume" as const, attemptId: existing.id };
+      }
+
+      // Шинэ attempt үүсгэхээс өмнө wordsearch_puzzles мөрийг FOR UPDATE-ээр ЭРХ
+      // МЭДЭЛТЭЙГЭЭР дахин уншина — closeWordSearch-ийн transaction яг энэ мөрийг
+      // UPDATE-ээр түгждэг тул mutual exclusion цоорхойгүй болно.
+      const freshRows = await tx.execute(sql`
+        SELECT status, registration_opens_at AS "registrationOpensAt", registration_closes_at AS "registrationClosesAt"
+        FROM wordsearch_puzzles
+        WHERE id = ${puzzleId} AND organization_id = ${orgId}
+        FOR UPDATE
+      `);
+      // ЧУХАЛ: raw tx.execute() нь Drizzle-ийн typed select-ээс ЯЛГААТАЙГААР timestamptz-ийг
+      // Date ОБЪЕКТ БИШ, STRING хэлбэрээр буцаадаг (crossword-ийн startCrosswordAttempt-д
+      // олдсон яг ижил алдаа) — Date/string харьцуулбал ҮРГЭЛЖ FALSE гарч фаз хэзээ ч
+      // "playing" болж чадахгүй "чимээгүй" алдаа үүсгэдэг тул ЗААВАЛ Date-рүү хөрвүүлнэ.
+      const rawFreshPuzzle = (freshRows as unknown as {
+        status: string; registrationOpensAt: string | null; registrationClosesAt: string | null;
+      }[])[0];
+      const freshPuzzle = rawFreshPuzzle && {
+        status: rawFreshPuzzle.status,
+        registrationOpensAt: rawFreshPuzzle.registrationOpensAt ? new Date(rawFreshPuzzle.registrationOpensAt) : null,
+        registrationClosesAt: rawFreshPuzzle.registrationClosesAt ? new Date(rawFreshPuzzle.registrationClosesAt) : null,
+      };
+
+      // FOR UPDATE-ийн цоожийг хүлээх хугацаанд (closeWordSearch-ийн sweep удаж болзошгүй)
+      // "now" хуучирч болохгүй тул цоож авсны дараа шинээр авна.
+      const txNow = new Date();
+
+      if (!freshPuzzle) throw new WordSearchGuardError("Үг олдог олдсонгүй.");
+      if (freshPuzzle.status === "closed") throw new WordSearchGuardError("Энэ үг олдог хаагдсан байна.");
+      if (freshPuzzle.status !== "published") throw new WordSearchGuardError("Үг олдог нийтлэгдээгүй байна.");
+      if (computeWordSearchPhase(freshPuzzle.status, freshPuzzle.registrationOpensAt, freshPuzzle.registrationClosesAt, txNow) !== "playing") {
+        throw new WordSearchGuardError("Тоглолт хараахан эхлээгүй байна. Эхлээд бүртгүүлнэ үү.");
+      }
+
+      const [{ n: totalWordsCount }] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(wordsearchPlacements)
+        .where(and(
+          eq(wordsearchPlacements.puzzleId, puzzleId),
+          eq(wordsearchPlacements.organizationId, orgId),
+          eq(wordsearchPlacements.placed, true),
+        ));
+
+      const [newAttempt] = await tx
+        .insert(wordsearchAttempts)
+        .values({ puzzleId, organizationId: orgId, userId, startedAt: txNow, status: "in_progress", totalWordsCount })
+        .returning({ id: wordsearchAttempts.id });
+
+      return { kind: "new" as const, attemptId: newAttempt.id };
+    });
+
+    revalidatePath("/quiz");
+    return { ok: true, data: { attemptId: txResult.attemptId, alreadyPlayed: txResult.kind === "already" } };
+  } catch (err) {
+    if (err instanceof WordSearchGuardError) return { ok: false, error: err.message };
+    console.error("startWordSearchAttempt error:", err);
+    return { ok: false, error: "Тоглоом эхлүүлэхэд алдаа гарлаа." };
+  }
+}
+
+// ── getWordSearchPlayGrid ──────────────────────────────────────────
+// ЗӨВХӨН унших — тоглох хуудас (RSC) энэ функцийг дуудна. Бүтэн gridLetters матриц
+// (үсэг бүр ил тул нуух шаардлагагүй) БУЦААНА, ГЭХДЭЭ placement-ийн координатыг (startRow/
+// startCol/dr/dc) ХЭЗЭЭ Ч ИЛГЭЭХГҮЙ — эс бол network inspector-оор шууд бодуулж cheat хийх
+// боломжтой болно (crossword-ийн "үсэг илгээхгүй" зарчмын эсрэг тал: энд координат нуугдана).
+
+export async function getWordSearchPlayGrid(attemptId: string): Promise<ActionResult<PlayGrid>> {
+  try {
+    if (!isValidUuid(attemptId)) return { ok: false, error: "Оролдлого олдсонгүй." };
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [attempt] = await db
+      .select({ id: wordsearchAttempts.id, puzzleId: wordsearchAttempts.puzzleId, userId: wordsearchAttempts.userId, status: wordsearchAttempts.status })
+      .from(wordsearchAttempts)
+      .where(and(eq(wordsearchAttempts.id, attemptId), eq(wordsearchAttempts.organizationId, orgId)))
+      .limit(1);
+
+    if (!attempt) return { ok: false, error: "Оролдлого олдсонгүй." };
+    if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
+    if (attempt.status !== "in_progress") return { ok: false, error: "Оролдлого дууссан байна." };
+
+    const [puzzle] = await db
+      .select({ title: wordsearchPuzzles.title, gridRows: wordsearchPuzzles.gridRows, gridCols: wordsearchPuzzles.gridCols, gridLetters: wordsearchPuzzles.gridLetters })
+      .from(wordsearchPuzzles)
+      .where(and(eq(wordsearchPuzzles.id, attempt.puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
+      .limit(1);
+    if (!puzzle) return { ok: false, error: "Үг олдог олдсонгүй." };
+
+    const placementRows = await db
+      .select({ id: wordsearchPlacements.id, word: wordsearchPlacements.word, startRow: wordsearchPlacements.startRow, startCol: wordsearchPlacements.startCol, dr: wordsearchPlacements.dr, dc: wordsearchPlacements.dc })
+      .from(wordsearchPlacements)
+      .where(and(
+        eq(wordsearchPlacements.puzzleId, attempt.puzzleId),
+        eq(wordsearchPlacements.organizationId, orgId),
+        eq(wordsearchPlacements.placed, true),
+      ));
+
+    // Аль хэдийн олдсон үгс — reload хийхэд явцаа сэргээхэд ашиглана (тухайн үг аль хэдийн
+    // шийдэгдсэн тул координатыг нь ил гаргах нь cheat-ийн ач холбогдолгүй).
+    const foundRows = await db
+      .select({ placementId: wordsearchFoundWords.placementId })
+      .from(wordsearchFoundWords)
+      .where(and(eq(wordsearchFoundWords.attemptId, attempt.id), eq(wordsearchFoundWords.organizationId, orgId)));
+    const foundSet = new Set(foundRows.map((f) => f.placementId));
+    const placementById = new Map(placementRows.map((p) => [p.id, p]));
+
+    return {
+      ok: true,
+      data: {
+        attemptId: attempt.id,
+        puzzleId: attempt.puzzleId,
+        title: puzzle.title,
+        gridRows: puzzle.gridRows,
+        gridCols: puzzle.gridCols,
+        gridLetters: puzzle.gridLetters,
+        words: placementRows.map((p) => ({ placementId: p.id, word: p.word })),
+        foundWords: [...foundSet]
+          .map((placementId) => placementById.get(placementId))
+          // placed=true шүүлтэд байхгүй (онолын хувьд боломжгүй ч хамгаалалт) placement-ийг
+          // алгасна — non-null assertion-оор ерөнхий алдаанд унахаас сэргийлнэ.
+          .filter((p): p is NonNullable<typeof p> => p !== undefined)
+          .map((p) => ({ placementId: p.id, word: p.word, startRow: p.startRow!, startCol: p.startCol!, dr: p.dr!, dc: p.dc! })),
+      },
+    };
+  } catch (err) {
+    console.error("getWordSearchPlayGrid error:", err);
+    return { ok: false, error: "Үг олдог татахад алдаа гарлаа." };
+  }
+}
+
+// ── findWord ───────────────────────────────────────────────────────
+// Тоглогчийн зурсан эхлэх/төгсгөх нүд аль нэг placement-тэй тохирч байгаа эсэхийг серверт
+// (placement координатыг клиентэд ХЭЗЭЭ Ч илгээгээгүй тул) шалгана. Олдвол ганц tx дотор
+// found_words INSERT (onConflictDoNothing) + зөвхөн ШИНЭЭР ОЛДСОН үед found_words_count+1 —
+// аль хэдийн олдсон үгийг дахин зурахад давхар нэмэгдэхгүй (идэмпотент).
+
+export async function findWord(
+  attemptId: string,
+  startRow: number,
+  startCol: number,
+  endRow: number,
+  endCol: number,
+): Promise<ActionResult<{ found: boolean; placementId?: string; word?: string }>> {
+  try {
+    const parsed = findWordInputSchema.safeParse({ attemptId, startRow, startCol, endRow, endCol });
+    if (!parsed.success) return { ok: false, error: "Сонголт буруу." };
+
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [attempt] = await db
+      .select({ id: wordsearchAttempts.id, puzzleId: wordsearchAttempts.puzzleId, userId: wordsearchAttempts.userId, status: wordsearchAttempts.status })
+      .from(wordsearchAttempts)
+      .where(and(eq(wordsearchAttempts.id, parsed.data.attemptId), eq(wordsearchAttempts.organizationId, orgId)))
+      .limit(1);
+    if (!attempt) return { ok: false, error: "Оролдлого олдсонгүй." };
+    if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
+    if (attempt.status !== "in_progress") return { ok: true, data: { found: false } };
+
+    const placementRows = await db
+      .select({ id: wordsearchPlacements.id, startRow: wordsearchPlacements.startRow, startCol: wordsearchPlacements.startCol, dr: wordsearchPlacements.dr, dc: wordsearchPlacements.dc, word: wordsearchPlacements.word })
+      .from(wordsearchPlacements)
+      .where(and(
+        eq(wordsearchPlacements.puzzleId, attempt.puzzleId),
+        eq(wordsearchPlacements.organizationId, orgId),
+        eq(wordsearchPlacements.placed, true),
+      ));
+    const gradePlacements: WordSearchGradePlacement[] = placementRows.map((p) => ({
+      id: p.id, startRow: p.startRow!, startCol: p.startCol!, dr: p.dr!, dc: p.dc!, word: p.word,
+    }));
+
+    const matchedId = computeSelectionMatch(parsed.data.startRow, parsed.data.startCol, parsed.data.endRow, parsed.data.endCol, gradePlacements);
+    if (!matchedId) return { ok: true, data: { found: false } };
+    const matched = placementRows.find((p) => p.id === matchedId)!;
+
+    // Attempt мөрийг FOR UPDATE-ээр цоожилж ДАХИН ШАЛГАСНЫ дараа л бичнэ — closeWordSearch/
+    // submitWordSearchAttempt яг энэ мөчид "in_progress"→"submitted" claim хийсэн бол
+    // found_words INSERT хийгдэхээс өмнө блоклогдож, commit хийгдсэний дараа "submitted"
+    // харагдаад чимээгүй skip хийнэ (эс бол оноонд ороогүй "found" мөр үлдэх race байсан).
+    const persisted = await db.transaction(async (tx) => {
+      const lockedRows = await tx.execute(sql`
+        SELECT status FROM wordsearch_attempts WHERE id = ${attempt.id} AND organization_id = ${orgId} FOR UPDATE
+      `);
+      const lockedStatus = (lockedRows as unknown as { status: string }[])[0]?.status;
+      if (lockedStatus !== "in_progress") return false;
+
+      const inserted = await tx.insert(wordsearchFoundWords)
+        .values({ attemptId: attempt.id, organizationId: orgId, placementId: matchedId })
+        .onConflictDoNothing({ target: [wordsearchFoundWords.attemptId, wordsearchFoundWords.placementId] })
+        .returning({ id: wordsearchFoundWords.id });
+
+      if (inserted.length > 0) {
+        await tx.update(wordsearchAttempts)
+          .set({ foundWordsCount: sql`${wordsearchAttempts.foundWordsCount} + 1` })
+          .where(eq(wordsearchAttempts.id, attempt.id));
+      }
+      return true;
+    });
+
+    // Тоглолт яг энэ мөчид (findWord-ийн эхний шалгалт ба FOR UPDATE lock хооронд) хаагдсан
+    // бол бичигдээгүй тул "олдсонгүй" гэж буцаана — клиент дээр "олдсон" гэж ногоон болоод,
+    // үр дүнгийн хуудсанд "олдоогүй" гэж харагдах зөрүүнээс сэргийлнэ.
+    if (!persisted) return { ok: true, data: { found: false } };
+
+    return { ok: true, data: { found: true, placementId: matchedId, word: matched.word } };
+  } catch (err) {
+    console.error("findWord error:", err);
+    return { ok: false, error: "Үг шалгахад алдаа гарлаа." };
+  }
+}
+
+// ── submitWordSearchAttempt ────────────────────────────────────────
+// Хэрэглэгч гараар "Дуусгах" дарахад дуудагдана (бүх үг олоогүй ч дуусгаж болно). Прогресс
+// (found_words_count) аль хэдийн найдвартай хадгалагдсан тул зөвхөн хугацаа/оноог эцэслэнэ.
+
+export async function submitWordSearchAttempt(attemptId: string): Promise<ActionResult<{ score: number }>> {
+  try {
+    if (!isValidUuid(attemptId)) return { ok: false, error: "Оролдлого олдсонгүй." };
+
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [attemptPreCheck] = await db
+      .select({ id: wordsearchAttempts.id, status: wordsearchAttempts.status, userId: wordsearchAttempts.userId, score: wordsearchAttempts.score })
+      .from(wordsearchAttempts)
+      .where(and(eq(wordsearchAttempts.id, attemptId), eq(wordsearchAttempts.organizationId, orgId)))
+      .limit(1);
+    if (!attemptPreCheck) return { ok: false, error: "Оролдлого олдсонгүй." };
+    if (attemptPreCheck.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
+
+    if (attemptPreCheck.status !== "in_progress") {
+      // Идэмпотент — дахин бодохгүй, өмнөх хадгалсан үр дүнг буцаана (жишээ: admin аль
+      // хэдийн "Хаах" дараад автоматаар дуусгасан байж болно).
+      return { ok: true, data: { score: attemptPreCheck.score } };
+    }
+
+    // found_words_count-ыг ЗААВАЛ claim-тай НЭГ tx дотор, FOR UPDATE-ээр цоожилсны дараа
+    // унших ёстой — эс бол хэрэглэгчийн сүүлийн findWord (found_words_count+1) commit
+    // хийгдэхээс өмнө "Дуусгах" дарвал тэр үг оноонд ороогүй үлдэнэ (stale read race).
+    const result = await db.transaction(async (tx) => {
+      const lockedRows = await tx.execute(sql`
+        SELECT status, started_at AS "startedAt", found_words_count AS "foundWordsCount",
+               total_words_count AS "totalWordsCount", score
+        FROM wordsearch_attempts
+        WHERE id = ${attemptId} AND organization_id = ${orgId}
+        FOR UPDATE
+      `);
+      const raw = (lockedRows as unknown as {
+        status: string; startedAt: string; foundWordsCount: number; totalWordsCount: number; score: number;
+      }[])[0];
+      if (!raw || raw.status !== "in_progress") {
+        return { score: raw?.score ?? 0 };
+      }
+
+      const elapsedSeconds = Math.max(0, (Date.now() - new Date(raw.startedAt).getTime()) / 1000);
+      const { score } = computeWordSearchScore({
+        foundWordsCount: raw.foundWordsCount, totalWordsCount: raw.totalWordsCount, elapsedSeconds,
+      });
+
+      await tx.update(wordsearchAttempts)
+        .set({ submittedAt: new Date(), status: "submitted", score })
+        .where(eq(wordsearchAttempts.id, attemptId));
+
+      return { score };
+    });
+
+    revalidatePath("/quiz");
+    return { ok: true, data: { score: result.score } };
+  } catch (err) {
+    console.error("submitWordSearchAttempt error:", err);
+    return { ok: false, error: "Хариулт илгээхэд алдаа гарлаа." };
+  }
+}
+
+// ── getWordSearchAttemptResult ─────────────────────────────────────
+
+export async function getWordSearchAttemptResult(attemptId: string): Promise<ActionResult<WordSearchAttemptResult>> {
+  try {
+    if (!isValidUuid(attemptId)) return { ok: false, error: "Оролдлого олдсонгүй." };
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [attempt] = await db
+      .select({
+        id: wordsearchAttempts.id, puzzleId: wordsearchAttempts.puzzleId, userId: wordsearchAttempts.userId,
+        startedAt: wordsearchAttempts.startedAt, submittedAt: wordsearchAttempts.submittedAt,
+        status: wordsearchAttempts.status, score: wordsearchAttempts.score,
+        foundWordsCount: wordsearchAttempts.foundWordsCount, totalWordsCount: wordsearchAttempts.totalWordsCount,
+      })
+      .from(wordsearchAttempts)
+      .where(and(eq(wordsearchAttempts.id, attemptId), eq(wordsearchAttempts.organizationId, orgId)))
+      .limit(1);
+
+    if (!attempt) return { ok: false, error: "Оролдлого олдсонгүй." };
+    if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
+    if (attempt.status !== "submitted") return { ok: false, error: "Тоглоом дуусаагүй байна." };
+
+    const [puzzle] = await db
+      .select({ title: wordsearchPuzzles.title, gridRows: wordsearchPuzzles.gridRows, gridCols: wordsearchPuzzles.gridCols, gridLetters: wordsearchPuzzles.gridLetters })
+      .from(wordsearchPuzzles)
+      .where(and(eq(wordsearchPuzzles.id, attempt.puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
+      .limit(1);
+
+    const placements = await db
+      .select({ id: wordsearchPlacements.id, word: wordsearchPlacements.word, startRow: wordsearchPlacements.startRow, startCol: wordsearchPlacements.startCol, dr: wordsearchPlacements.dr, dc: wordsearchPlacements.dc })
+      .from(wordsearchPlacements)
+      .where(and(
+        eq(wordsearchPlacements.puzzleId, attempt.puzzleId),
+        eq(wordsearchPlacements.organizationId, orgId),
+        eq(wordsearchPlacements.placed, true),
+      ));
+
+    const foundRows = await db
+      .select({ placementId: wordsearchFoundWords.placementId })
+      .from(wordsearchFoundWords)
+      .where(and(eq(wordsearchFoundWords.attemptId, attemptId), eq(wordsearchFoundWords.organizationId, orgId)));
+    const foundSet = new Set(foundRows.map((f) => f.placementId));
+
+    return {
+      ok: true,
+      data: {
+        attemptId: attempt.id,
+        puzzleId: attempt.puzzleId,
+        title: puzzle?.title ?? "",
+        gridRows: puzzle?.gridRows ?? 0,
+        gridCols: puzzle?.gridCols ?? 0,
+        gridLetters: puzzle?.gridLetters ?? [],
+        startedAt: attempt.startedAt,
+        submittedAt: attempt.submittedAt,
+        score: attempt.score,
+        foundWordsCount: attempt.foundWordsCount,
+        totalWordsCount: attempt.totalWordsCount,
+        words: placements.map((p) => ({
+          placementId: p.id, word: p.word, startRow: p.startRow!, startCol: p.startCol!, dr: p.dr!, dc: p.dc!,
+          found: foundSet.has(p.id),
+        })),
+      },
+    };
+  } catch (err) {
+    console.error("getWordSearchAttemptResult error:", err);
+    return { ok: false, error: "Үр дүн татахад алдаа гарлаа." };
+  }
+}
+
+// ── getWordSearchAttemptLeaderboard ────────────────────────────────
+// Тоглогчийн ӨӨРИЙН үр дүнгийн хуудсанд зориулсан leaderboard — crossword-ийн ижил зарчим
+// (зөвхөн ӨӨРИЙН ХЭДИЙНЭ ДУУСГАСАН puzzle-ийн leaderboard-ыг л буцаана).
+
+export async function getWordSearchAttemptLeaderboard(attemptId: string): Promise<ActionResult<WordSearchAttemptLeaderboardEntry[]>> {
+  try {
+    if (!isValidUuid(attemptId)) return { ok: false, error: "Оролдлого олдсонгүй." };
+
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [attempt] = await db
+      .select({ puzzleId: wordsearchAttempts.puzzleId, userId: wordsearchAttempts.userId, status: wordsearchAttempts.status })
+      .from(wordsearchAttempts)
+      .where(and(eq(wordsearchAttempts.id, attemptId), eq(wordsearchAttempts.organizationId, orgId)))
+      .limit(1);
+
+    if (!attempt) return { ok: false, error: "Оролдлого олдсонгүй." };
+    if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
+    if (attempt.status !== "submitted") return { ok: false, error: "Тоглоом дуусаагүй байна." };
+
+    const rows = await getWordSearchLeaderboardRows(orgId, attempt.puzzleId);
+
+    return {
+      ok: true,
+      data: rows.map((r, i) => ({
+        userId: r.userId,
+        name: `${r.lastName} ${r.firstName}`,
+        avatarUrl: r.avatarUrl,
+        score: r.score,
+        foundWordsCount: r.foundWordsCount,
+        totalWordsCount: r.totalWordsCount,
+        elapsedSeconds: r.elapsedSeconds,
+        rank: i + 1,
+        isMe: r.userId === userId,
+      })),
+    };
+  } catch (err) {
+    console.error("getWordSearchAttemptLeaderboard error:", err);
+    return { ok: false, error: "Тэргүүлэгчдийн жагсаалт татахад алдаа гарлаа." };
+  }
+}

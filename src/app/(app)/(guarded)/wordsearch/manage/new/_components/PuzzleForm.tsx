@@ -25,6 +25,8 @@ export function PuzzleForm({ categories }: Props) {
   const [language, setLanguage] = useState<WordSearchLanguage>("mn");
   const [category, setCategory] = useState("");
   const [wordCount, setWordCount] = useState(15);
+  const [registrationOpensAt, setRegistrationOpensAt] = useState("");
+  const [registrationClosesAt, setRegistrationClosesAt] = useState("");
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
@@ -38,7 +40,10 @@ export function PuzzleForm({ categories }: Props) {
     setErrors({});
     setServerError("");
     start(async () => {
-      const res = await createPuzzle({ title, gridRows, gridCols, language, category: category || undefined, wordCount });
+      const res = await createPuzzle({
+        title, gridRows, gridCols, language, category: category || undefined, wordCount,
+        registrationOpensAt, registrationClosesAt,
+      });
       if (!res.ok) {
         if (res.fieldErrors) setErrors(res.fieldErrors);
         setServerError(res.error);
@@ -134,6 +139,36 @@ export function PuzzleForm({ categories }: Props) {
         <p className="text-xs text-muted-foreground">
           Энэ хэмжээнд ойролцоогоор <strong>{recommendedMax}</strong> үг хүртэл сайн байрлана (дундаж
           7 үсэгтэй үгээр тооцов). Илүү сонговол зарим үг байрлуулах зай олдохгүй алгасагдаж болно.
+        </p>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
+        <h2 className="text-sm font-semibold text-foreground">Бүртгэлийн хугацаа (заавал биш)</h2>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-foreground">Бүртгэл эхлэх хугацаа</label>
+            <input
+              type="datetime-local"
+              value={registrationOpensAt}
+              onChange={(e) => setRegistrationOpensAt(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            {errors.registrationOpensAt && <p className="text-xs text-destructive">{errors.registrationOpensAt}</p>}
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-foreground">Бүртгэл дуусах хугацаа</label>
+            <input
+              type="datetime-local"
+              value={registrationClosesAt}
+              onChange={(e) => setRegistrationClosesAt(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            {errors.registrationClosesAt && <p className="text-xs text-destructive">{errors.registrationClosesAt}</p>}
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Энэ хугацаанд ажилтан зөвхөн мэдээлэл үзэж "Нэгдэх" боломжтой (тор харагдахгүй). Бүртгэл дуусахад зөвхөн нэгдсэн ажилтнууд тоглож эхэлнэ.
+          Дуусах хугацаа сонгоогүй бол дэлгэрэнгүй хуудаснаас "Тоглолт эхлүүлэх" товчоор гараар эхлүүлнэ.
         </p>
       </div>
 

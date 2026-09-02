@@ -154,6 +154,7 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/wordsearch/bank", label: "Үгийн сан", icon: SpellCheck, permission: "wordsearch:manage" },
       { href: "/wordsearch/manage", label: "Үг олдог үүсгэх", icon: LayoutGrid, permission: "wordsearch:manage" },
+      { href: "/wordsearch/report", label: "Тайлан", icon: BarChart3, permission: "wordsearch:manage" },
     ],
   },
   {

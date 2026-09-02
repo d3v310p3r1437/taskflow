@@ -1,19 +1,21 @@
 "use client";
 
 import { useState, useMemo, type ReactNode } from "react";
-import { Search, Zap, ShieldCheck, ShieldAlert, GraduationCap, FileText, Puzzle, type LucideIcon } from "lucide-react";
+import { Search, Zap, ShieldCheck, ShieldAlert, GraduationCap, FileText, Puzzle, Grid3x3, type LucideIcon } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { LiveSessionCard } from "./MyLiveSessionList";
 import { QuizCard } from "./MyQuizList";
 import { PracticeCard } from "./MyPracticeList";
 import { ComplianceCard } from "./MyComplianceList";
 import { CrosswordCard } from "./MyCrosswordList";
+import { WordSearchCard } from "./MyWordSearchList";
 import type { MyLiveSessionItem } from "@/server/actions/quiz-live";
 import type { MyQuizItem, MyComplianceItem } from "@/server/actions/quiz-take";
 import type { MyPracticeItem } from "@/server/actions/quiz-practice";
 import type { MyCrosswordItem } from "@/server/actions/crossword-play";
+import type { MyWordSearchItem } from "@/server/actions/wordsearch-play";
 
-type TypeKey   = "live" | "compliance" | "standard" | "practice" | "crossword";
+type TypeKey   = "live" | "compliance" | "standard" | "practice" | "crossword" | "wordsearch";
 type StatusKey = "active" | "completed";
 type DateKey   = "all" | "today" | "7d" | "30d";
 
@@ -32,8 +34,9 @@ const TYPE_META: Record<TypeKey, { label: string; Icon: LucideIcon }> = {
   standard:   { label: "Энгийн",        Icon: FileText },
   practice:   { label: "Дадлага",       Icon: GraduationCap },
   crossword:  { label: "Үгийн сүлжээ",  Icon: Puzzle },
+  wordsearch: { label: "Үг олдог",      Icon: Grid3x3 },
 };
-const TYPE_ORDER: TypeKey[] = ["live", "compliance", "standard", "practice", "crossword"];
+const TYPE_ORDER: TypeKey[] = ["live", "compliance", "standard", "practice", "crossword", "wordsearch"];
 
 const DATE_OPTIONS: { key: DateKey; label: string }[] = [
   { key: "all",   label: "Бүх хугацаа" },
@@ -69,9 +72,10 @@ interface Props {
   practiceQuizzes:   MyPracticeItem[];
   complianceQuizzes: MyComplianceItem[];
   crosswords:        MyCrosswordItem[];
+  wordsearches:      MyWordSearchItem[];
 }
 
-export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, complianceQuizzes, crosswords }: Props) {
+export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, complianceQuizzes, crosswords, wordsearches }: Props) {
   const [typeFilter,   setTypeFilter]   = useState<TypeKey | "all">("all");
   const [statusFilter, setStatusFilter] = useState<StatusKey | "all">("all");
   const [search,       setSearch]       = useState("");
@@ -130,8 +134,18 @@ export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, compliance
         node:   <CrosswordCard crossword={c} />,
       });
     }
+    for (const w of wordsearches) {
+      list.push({
+        key:    `ws-${w.id}`,
+        type:   "wordsearch",
+        status: w.myStatus === "submitted" ? "completed" : "active",
+        title:  w.title,
+        date:   null,
+        node:   <WordSearchCard puzzle={w} />,
+      });
+    }
     return list;
-  }, [quizzes, liveSessions, practiceQuizzes, complianceQuizzes, crosswords]);
+  }, [quizzes, liveSessions, practiceQuizzes, complianceQuizzes, crosswords, wordsearches]);
 
   // Аль төрөл бодит өгөгдөлтэй вэ — хоосон табыг нуухад
   const availableTypes = useMemo(() => {

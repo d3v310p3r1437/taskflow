@@ -3,14 +3,21 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { RefreshCw, Globe, Lock, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import {
+  RefreshCw, Globe, Lock, Trash2, ChevronDown, ChevronRight, Users, CalendarClock, PlayCircle, Ban, Unlock,
+} from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { regeneratePuzzle, publishPuzzle, unpublishPuzzle, deletePuzzle } from "@/server/actions/wordsearch";
+import {
+  regeneratePuzzle, publishPuzzle, unpublishPuzzle, deletePuzzle,
+  startWordSearchPlay, closeWordSearch, reopenWordSearch,
+} from "@/server/actions/wordsearch";
 import type { PuzzleDetail } from "@/server/actions/wordsearch";
 import { WORDSEARCH_STATUS_LABELS, WORDSEARCH_LANGUAGE_LABELS } from "@/db/schema/wordsearch";
 import { WORDSEARCH_STATUS_VARIANT } from "@/lib/wordsearch/status";
+import { computeWordSearchPhase } from "@/lib/wordsearch/phase";
+import { formatDateTime } from "@/lib/utils/format";
 import { WordSearchPreview } from "./WordSearchPreview";
 
 interface Props {
@@ -18,11 +25,15 @@ interface Props {
 }
 
 export function PuzzleDetailClient({ puzzle }: Props) {
+  const phase = computeWordSearchPhase(puzzle.status, puzzle.registrationOpensAt, puzzle.registrationClosesAt);
   const router = useRouter();
   const [isPending, start] = useTransition();
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [confirmStartPlay, setConfirmStartPlay] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
+  const [showParticipants, setShowParticipants] = useState(false);
 
   const placed = puzzle.placements.filter((p) => p.placed).sort((a, b) => a.word.localeCompare(b.word));
   const skipped = puzzle.placements.filter((p) => !p.placed);
@@ -69,6 +80,45 @@ export function PuzzleDetailClient({ puzzle }: Props) {
     }
   }
 
+  async function handleClose() {
+    try {
+      const res = await closeWordSearch(puzzle.id);
+      if (!res.ok) { toast.error(res.error); return; }
+      const { autoFinishedCount } = res.data;
+      toast.success(autoFinishedCount > 0 ? `Хаагдлаа. ${autoFinishedCount} хэрэглэгчийн явц автоматаар дуусгагдлаа.` : "Хаагдлаа.");
+      router.refresh();
+    } catch (err) {
+      console.error("handleClose error:", err);
+      toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+    }
+  }
+
+  async function handleStartPlay() {
+    try {
+      const res = await startWordSearchPlay(puzzle.id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Тоглолт эхэллээ.");
+      router.refresh();
+    } catch (err) {
+      console.error("handleStartPlay error:", err);
+      toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+    }
+  }
+
+  function handleReopen() {
+    start(async () => {
+      try {
+        const res = await reopenWordSearch(puzzle.id);
+        if (!res.ok) { toast.error(res.error); return; }
+        toast.success("Дахин нээгдлээ.");
+        router.refresh();
+      } catch (err) {
+        console.error("handleReopen error:", err);
+        toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+      }
+    });
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -105,6 +155,36 @@ export function PuzzleDetailClient({ puzzle }: Props) {
                 {puzzle.status === "draft" ? "Нийтлэх" : "Ноорог руу буцаах"}
               </button>
             )}
+            {puzzle.status === "published" && phase === "registration" && (
+              <button
+                onClick={() => setConfirmStartPlay(true)}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                <PlayCircle className="h-3.5 w-3.5" />
+                Тоглолт эхлүүлэх
+              </button>
+            )}
+            {puzzle.status === "published" && (
+              <button
+                onClick={() => setConfirmClose(true)}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
+              >
+                <Ban className="h-3.5 w-3.5" />
+                Хаах
+              </button>
+            )}
+            {puzzle.status === "closed" && (
+              <button
+                onClick={handleReopen}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                <Unlock className="h-3.5 w-3.5" />
+                Дахин нээх
+              </button>
+            )}
             {puzzle.status === "draft" && (
               <button
                 onClick={() => setConfirmDelete(true)}
@@ -122,6 +202,36 @@ export function PuzzleDetailClient({ puzzle }: Props) {
       <div className="rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
         Нийт <strong>{puzzle.placements.length}</strong> үгээс <strong>{placed.length}</strong> байрлалаа
         {skipped.length > 0 && <>, <strong>{skipped.length}</strong> алгассан</>}.
+      </div>
+
+      {(puzzle.registrationOpensAt || puzzle.registrationClosesAt) && (
+        <div className="flex items-center gap-2 rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
+          <CalendarClock className="h-4 w-4 text-muted-foreground shrink-0" />
+          Бүртгэлийн хугацаа: {puzzle.registrationOpensAt ? formatDateTime(puzzle.registrationOpensAt) : "—"} – {puzzle.registrationClosesAt ? formatDateTime(puzzle.registrationClosesAt) : "—"}
+          {phase === "playing" ? (
+            <StatusBadge variant="success" label="Тоглолт эхэлсэн" dot />
+          ) : phase !== "draft" && (
+            <StatusBadge variant="info" label="Бүртгэл явагдаж байна" dot />
+          )}
+        </div>
+      )}
+
+      <div className="rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
+        <button
+          type="button"
+          onClick={() => setShowParticipants((v) => !v)}
+          disabled={puzzle.participantCount === 0}
+          className="flex items-center gap-2 disabled:cursor-default"
+        >
+          <Users className="h-4 w-4 text-muted-foreground shrink-0" />
+          Нэгдсэн: <strong>{puzzle.participantCount}</strong> ажилтан
+          {puzzle.participantCount > 0 && (
+            showParticipants ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />
+          )}
+        </button>
+        {showParticipants && puzzle.participantCount > 0 && (
+          <p className="mt-2 text-muted-foreground">{puzzle.participants.map((p) => p.name).join(", ")}</p>
+        )}
       </div>
 
       {staleCount > 0 && (
@@ -195,6 +305,23 @@ export function PuzzleDetailClient({ puzzle }: Props) {
         description="Энэ үйлдлийг буцааж болохгүй."
         variant="destructive"
         onConfirm={handleDelete}
+      />
+      <ConfirmDialog
+        open={confirmStartPlay}
+        onOpenChange={setConfirmStartPlay}
+        title="Тоглолт эхлүүлэх үү?"
+        description="Бүртгэл яг одоо хаагдаж, зөвхөн нэгдсэн ажилтнууд тоглож эхэлнэ. Нэгдээгүй ажилтнууд цаашид нэгдэх боломжгүй болно."
+        confirmLabel="Эхлүүлэх"
+        onConfirm={handleStartPlay}
+      />
+      <ConfirmDialog
+        open={confirmClose}
+        onOpenChange={setConfirmClose}
+        title="Хаах уу?"
+        description="Хаасны дараа ажилтнууд шинээр эхлүүлж чадахгүй. Одоо тоглож байгаа ажилтнуудын явц (одоо хүртэл олсон үгээр) автоматаар дуусгагдаж, оноо тогтоно (буцаагдахгүй)."
+        confirmLabel="Хаах"
+        variant="destructive"
+        onConfirm={handleClose}
       />
     </div>
   );

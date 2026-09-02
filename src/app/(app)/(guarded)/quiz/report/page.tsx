@@ -22,7 +22,7 @@ export default async function QuizReportPage() {
 
   const availability = availabilityResult.ok
     ? availabilityResult.data
-    : { live: false, crossword: false, standard: false, compliance: false, practice: false };
+    : { live: false, crossword: false, wordsearch: false, standard: false, compliance: false, practice: false };
 
   const { title, description } = SCOPE_TITLE[result.data.scope];
 
