@@ -106,5 +106,5 @@
 - [Success-only timestamp kills throttle](pattern-success-only-timestamp-kills-throttle.md) — maxWait==0 fast path + ok-only ref = request-per-keystroke on failure
 - [Self-attempt ownership gate](convention-self-attempt-ownership-gate.md) — requireSession-only OK if org+own userId+terminal status; shared helper takes orgId
 - [Route-param uuid not Zod-validated](pattern-route-param-uuid-not-validated.md) — bad [id] URL → PG 22P02 + console spam; 🟡 one-line safeParse fix
-- [Word Search Үе 1 baseline](convention-wordsearch-module-baseline.md) — round-2 UNIQUE/onConflict/23505/filters verified; open: empty category, stale import copy
+- [Word Search Үе 1+2 baseline](convention-wordsearch-module-baseline.md) — bank + grid-gen; org-iso/tx/SVG verified; open: stale-banner vs snapshot regen, deleteWord 23503
 - [Free-text key no canonicalization](pattern-freetext-key-no-canonicalization.md) — case/space variants split bank; canonicalize-after-Zod turns "   " into empty key

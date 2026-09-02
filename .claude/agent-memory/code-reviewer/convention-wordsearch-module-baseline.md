@@ -1,6 +1,6 @@
 ---
 name: convention-wordsearch-module-baseline
-description: Word Search (Үг олдог) Үе 1 word-bank baseline — deliberate deviations from crossword, what is verified-safe (do NOT re-flag) and what stays open
+description: Word Search (Үг олдог) Үе 1 word-bank + Үе 2 grid-gen baseline — deliberate deviations from crossword, what is verified-safe (do NOT re-flag) and what stays open
 metadata:
   type: convention
 ---
@@ -74,3 +74,57 @@ Built as a near-copy of the crossword bank — see [[convention-crossword-module
   (category, language, word_normalized) test rows — dedup first.
 - `WordFormDialog`'s `onOpenChange(false)` fires `applyFilters()` + `router.refresh()` on
   Cancel/X too, not just on a successful save (two wasted round-trips).
+
+## Үе 2 — grid generation (wordsearch_puzzles + wordsearch_placements), reviewed 2026-09-02
+
+Files: src/lib/wordsearch/{generate.ts,generate.test.ts,status.ts},
+src/server/actions/wordsearch.ts, src/app/(app)/(guarded)/wordsearch/manage/**.
+Near-copy of crossword Үе 2 — see [[convention-crossword-module-baseline]].
+
+**Deliberate design decisions — do NOT flag as bugs:**
+- `regeneratePuzzle` reuses the ORIGINAL word set read back from `wordsearch_placements.word`
+  (snapshot) instead of re-sampling the bank like `regenerateCrossword` does. Stated intent:
+  stable regeneration of the same word list, only the layout changes.
+- No new permission key: reuses `wordsearch:manage` (same as crossword Үе 2 reusing
+  `crossword:manage`). Sidebar item declares it.
+- `canPlaceWord` is deliberately weaker than crossword's: no adjacency/perpendicular rule, no
+  intersection requirement — only bounds + matching-letter overlap. Parallel touching words are
+  legal in a word search.
+- Grid is ALWAYS fully filled (`grid_letters` jsonb NOT NULL) — fillers from an mn/en alphabet.
+
+**Verified secure/correct — do NOT re-flag:**
+- Org isolation is stronger than crossword's: EVERY placement read/delete/count also filters
+  `organizationId`, and no action takes a client wordId/orgId at all (word ids come only from an
+  org-scoped bank query or from org-scoped placements). No [[convention-org-isolation-fk]] gap.
+- `requirePermission("wordsearch:manage")` + `getSessionOrgId()` in all 7 actions, org-verified
+  parent lookup before every mutate, `AuthError` rethrown in every catch.
+- create/regenerate multi-step writes are inside `db.transaction`; regenerate's DELETE is awaited
+  BEFORE the INSERT, so UNIQUE(puzzle_id, word_id) cannot be violated. Audit `void writeAuditLog`
+  outside the tx, org from session, `wordsearch_puzzle.{created,regenerated,published,unpublished,deleted}`.
+- SVG preview renders letters as JSX children of `<text>` — React-escaped, no
+  dangerouslySetInnerHTML anywhere. Not an XSS surface.
+- `canPlaceWord` bounds math and the per-direction rowMin/rowMax/colMin/colMax start-cell window
+  are correct (no out-of-grid start is ever sampled; canPlaceWord re-checks anyway).
+- Design tokens used throughout (`bg-warning/10`, `text-success`), no palette/HSL drift.
+- `npx tsc --noEmit` clean; `vitest run src/lib/wordsearch/generate.test.ts` 16/16 pass in ~1s.
+
+**Open / known (as of 2026-09-02):**
+- The stale-word banner in PuzzleDetailClient ("Шинэчлэхийн тулд 'Дахин үүсгэх' дарна уу") was
+  copied verbatim from crossword, where regenerate re-queries the bank. With the snapshot-reuse
+  divergence above, regenerate can NEVER clear `isStale` → the advice is wrong and there is no
+  recovery path short of delete+recreate. Fix: re-read current `wordNormalized` for the SAME
+  wordIds (keeps the word set stable AND refreshes the text).
+- `deleteWord` still has no 23503 catch, now that placements RESTRICT it — see
+  [[pattern-shared-parent-delete-guard-blind-to-new-child]].
+- id params (`regenerate/publish/unpublish/delete/getPuzzleDetail`) are raw strings, no uuid Zod —
+  [[pattern-route-param-uuid-not-validated]]. Same as crossword.
+- `"closed"` is declared in WORDSEARCH_STATUS with label+variant but NO action ever sets it, and
+  if it were set the puzzle would be stuck (unpublish needs `published`, delete/regenerate need
+  `draft`; no `reopen`) — [[pattern-orphan-status-in-state-machine]].
+- The "8 чиглэл" unit test builds 20 words that are all the literal string `"AB"`, so 19 are
+  deduped away — it really tests 40 single-word runs, not "many short words".
+- No targeting/audience table and no notify on publish (crossword has crossword_targets +
+  notify); `getPuzzles` has no pagination; createPuzzle loads the whole matching bank to shuffle
+  in JS. All fine at current scale, revisit in Үе 3 (play/attempts).
+- Bank words duplicated across categories are counted by the `available.length < wordCount`
+  pre-check but then dropped as REASON_DUPLICATE → user can get fewer words than requested.

@@ -274,9 +274,18 @@ export async function deleteWord(id: string): Promise<ActionResult> {
       .limit(1);
     if (!w) return { ok: false, error: "Үг олдсонгүй." };
 
-    await db
-      .delete(wordsearchWords)
-      .where(and(eq(wordsearchWords.id, id), eq(wordsearchWords.organizationId, orgId)));
+    try {
+      await db
+        .delete(wordsearchWords)
+        .where(and(eq(wordsearchWords.id, id), eq(wordsearchWords.organizationId, orgId)));
+    } catch (err) {
+      // 23503 = foreign key violation — үг нэг буюу хэд хэдэн үг олдогт (wordsearch_placements,
+      // идэвхтэй болон алгассан аль алинд нь) ашиглагдсан (wordId → restrict).
+      if ((err as { code?: string })?.code === "23503") {
+        return { ok: false, error: "Энэ үг нэг буюу хэд хэдэн үг олдогт ашиглагдсан тул устгах боломжгүй. Оронд нь идэвхгүй болгоно уу." };
+      }
+      throw err;
+    }
 
     void writeAuditLog({
       organizationId: orgId,

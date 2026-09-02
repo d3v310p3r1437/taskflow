@@ -26,3 +26,16 @@ export const wordFiltersSchema = z.object({
 });
 
 export type WordFiltersInput = z.output<typeof wordFiltersSchema>;
+
+// ── wordsearch_puzzles (Үе 2 — grid generation) ─────────────────
+export const puzzleFormSchema = z.object({
+  title:     z.string().trim().min(1, m.required).max(255, m.max(255)),
+  gridRows:  z.coerce.number().int(m.integer).min(5, m.minNumber(5)).max(30, m.maxNumber(30)),
+  gridCols:  z.coerce.number().int(m.integer).min(5, m.minNumber(5)).max(30, m.maxNumber(30)),
+  language:  z.enum(WORDSEARCH_LANGUAGE, { message: m.enum }),
+  // Хоосон/undefined = "Бүх ангилал" (идэвхтэй бүх үгээс хэлээр нь шүүж санамсаргүй сонгоно).
+  category:  z.string().max(100, m.max(100)).optional(),
+  wordCount: z.coerce.number().int(m.integer).min(3, m.minNumber(3)).max(100, m.maxNumber(100)),
+});
+
+export type PuzzleFormInput = z.output<typeof puzzleFormSchema>;

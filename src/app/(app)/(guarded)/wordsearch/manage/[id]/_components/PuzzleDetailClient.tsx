@@ -1,0 +1,201 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { RefreshCw, Globe, Lock, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { regeneratePuzzle, publishPuzzle, unpublishPuzzle, deletePuzzle } from "@/server/actions/wordsearch";
+import type { PuzzleDetail } from "@/server/actions/wordsearch";
+import { WORDSEARCH_STATUS_LABELS, WORDSEARCH_LANGUAGE_LABELS } from "@/db/schema/wordsearch";
+import { WORDSEARCH_STATUS_VARIANT } from "@/lib/wordsearch/status";
+import { WordSearchPreview } from "./WordSearchPreview";
+
+interface Props {
+  puzzle: PuzzleDetail;
+}
+
+export function PuzzleDetailClient({ puzzle }: Props) {
+  const router = useRouter();
+  const [isPending, start] = useTransition();
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showSkipped, setShowSkipped] = useState(false);
+
+  const placed = puzzle.placements.filter((p) => p.placed).sort((a, b) => a.word.localeCompare(b.word));
+  const skipped = puzzle.placements.filter((p) => !p.placed);
+  const staleCount = placed.filter((p) => p.isStale).length;
+
+  // ConfirmDialog "await onConfirm()"-оор бодит хүсэлт дуустал хүлээж, дараа нь ӨӨРӨӨ
+  // хаагддаг (loading spinner-тэй) — start()-ийн Promise буцаадаггүй тул handler-ууд
+  // шууд async байх ёстой, start()-оор ороож болохгүй (crossword-ийн адил зарчим).
+  async function handleRegenerate() {
+    try {
+      const res = await regeneratePuzzle(puzzle.id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success(`Дахин үүслээ: ${res.data.placedCount}/${res.data.totalWords} үг багтлаа.`);
+      router.refresh();
+    } catch (err) {
+      console.error("handleRegenerate error:", err);
+      toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+    }
+  }
+
+  function handlePublish() {
+    start(async () => {
+      try {
+        const res = puzzle.status === "draft" ? await publishPuzzle(puzzle.id) : await unpublishPuzzle(puzzle.id);
+        if (!res.ok) { toast.error(res.error); return; }
+        toast.success(puzzle.status === "draft" ? "Нийтлэгдлээ." : "Ноорог руу буцлаа.");
+        router.refresh();
+      } catch (err) {
+        console.error("handlePublish error:", err);
+        toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+      }
+    });
+  }
+
+  async function handleDelete() {
+    try {
+      const res = await deletePuzzle(puzzle.id);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success("Устгагдлаа.");
+      router.push("/wordsearch/manage");
+    } catch (err) {
+      console.error("handleDelete error:", err);
+      toast.error("Холболтын алдаа гарлаа. Хуудсыг дахин ачаалж шалгана уу.");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={puzzle.title}
+        description={`${puzzle.gridRows} × ${puzzle.gridCols} — ${WORDSEARCH_LANGUAGE_LABELS[puzzle.language]}`}
+        breadcrumbs={[
+          { label: "Үг олдог удирдах", href: "/wordsearch/manage" },
+          { label: puzzle.title },
+        ]}
+        actions={
+          <div className="flex items-center gap-2">
+            <StatusBadge
+              variant={WORDSEARCH_STATUS_VARIANT[puzzle.status]}
+              label={WORDSEARCH_STATUS_LABELS[puzzle.status]}
+              dot
+            />
+            {puzzle.status === "draft" && (
+              <button
+                onClick={() => setConfirmRegenerate(true)}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Дахин үүсгэх
+              </button>
+            )}
+            {puzzle.status !== "closed" && (
+              <button
+                onClick={handlePublish}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+              >
+                {puzzle.status === "draft" ? <Globe className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                {puzzle.status === "draft" ? "Нийтлэх" : "Ноорог руу буцаах"}
+              </button>
+            )}
+            {puzzle.status === "draft" && (
+              <button
+                onClick={() => setConfirmDelete(true)}
+                disabled={isPending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Устгах
+              </button>
+            )}
+          </div>
+        }
+      />
+
+      <div className="rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
+        Нийт <strong>{puzzle.placements.length}</strong> үгээс <strong>{placed.length}</strong> байрлалаа
+        {skipped.length > 0 && <>, <strong>{skipped.length}</strong> алгассан</>}.
+      </div>
+
+      {staleCount > 0 && (
+        <div className="rounded-lg bg-warning/10 border border-warning/30 px-4 py-3 text-sm text-warning">
+          <strong>{staleCount}</strong> үг сангийн бичлэг тор үүссэний дараа өөрчлөгдсөн тул торон дээрх үсэгтэй зөрж болзошгүй.
+          Шинэчлэхийн тулд "Дахин үүсгэх" дарна уу.
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2">
+          <WordSearchPreview
+            gridRows={puzzle.gridRows}
+            gridCols={puzzle.gridCols}
+            gridLetters={puzzle.gridLetters}
+            placements={puzzle.placements}
+          />
+        </div>
+
+        <div className="space-y-5">
+          <div>
+            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Байрласан үг ({placed.length})</h3>
+            <ul className="space-y-1 text-sm">
+              {placed.map((p) => (
+                <li key={p.wordId} className="flex items-center gap-2">
+                  <span className="text-foreground">{p.word}</span>
+                  {p.category && <span className="text-xs text-muted-foreground">({p.category})</span>}
+                  {p.isStale && <span className="text-xs text-warning shrink-0" title="Сангийн бичлэг өөрчлөгдсөн">⚠</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {skipped.length > 0 && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowSkipped((v) => !v)}
+                className="flex w-full items-center gap-1.5 text-xs font-semibold text-warning uppercase tracking-wide mb-2"
+              >
+                {showSkipped ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                Алгассан ({skipped.length})
+              </button>
+              {showSkipped && (
+                <ul className="space-y-1.5 text-sm">
+                  {skipped.map((p) => (
+                    <li key={p.wordId} className="rounded-lg bg-warning/10 border border-warning/30 px-3 py-2">
+                      <p className="text-foreground">{p.word}</p>
+                      <p className="text-xs text-warning mt-0.5">{p.skipReason}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={confirmRegenerate}
+        onOpenChange={setConfirmRegenerate}
+        title="Дахин үүсгэх үү?"
+        description="Одоогийн байрлал устаж, санамсаргүй шинэ байрлал үүснэ (ижил үгийн жагсаалтаар)."
+        confirmLabel="Дахин үүсгэх"
+        onConfirm={handleRegenerate}
+      />
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="Устгах уу?"
+        description="Энэ үйлдлийг буцааж болохгүй."
+        variant="destructive"
+        onConfirm={handleDelete}
+      />
+    </div>
+  );
+}
