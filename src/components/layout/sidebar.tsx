@@ -44,6 +44,7 @@ import {
   Settings2,
   Sparkles,
   Puzzle,
+  SpellCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -146,6 +147,12 @@ const navGroups: NavGroup[] = [
       { href: "/crossword/bank",   label: "Асуултын сан", icon: Puzzle,     permission: "crossword:manage" },
       { href: "/crossword/manage", label: "Үгийн сүлжээ үүсгэх", icon: LayoutGrid, permission: "crossword:manage" },
       { href: "/crossword/report", label: "Тайлан",       icon: BarChart3,  permission: "crossword:manage" },
+    ],
+  },
+  {
+    label: "ҮГ ОЛДОГ",
+    items: [
+      { href: "/wordsearch/bank", label: "Үгийн сан", icon: SpellCheck, permission: "wordsearch:manage" },
     ],
   },
   {

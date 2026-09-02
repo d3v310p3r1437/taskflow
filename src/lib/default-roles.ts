@@ -20,6 +20,7 @@ const ORG_ADMIN_PERMISSION_KEYS = [
   "values:manage",
   "quiz:manage",
   "crossword:manage",
+  "wordsearch:manage",
   "survey:manage",
   "review:manage",
   "kpi:manage",

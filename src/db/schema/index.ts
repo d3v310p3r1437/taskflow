@@ -27,3 +27,4 @@ export * from "./review360";
 export * from "./kpi";
 export * from "./okr";
 export * from "./badges";
+export * from "./wordsearch";

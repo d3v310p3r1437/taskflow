@@ -29,3 +29,29 @@ These were moved out of the MEMORY.md index to keep it under the read limit. Eac
 - [[pattern-letters-loadmore-tab-desync]] — offset=items.length ok w/ fetch-all-slice; client filter over paged leaks
 - [[pattern-bulk-optimistic-no-pending]] — RESOLVED auto-cycle pending; row-level race still open
 - [[pattern-inline-image-org-level-vs-body-perparty]] — RichText inline imgs served org-only while body per-party; obscurity gap
+
+## Batch 2 — pulled from the index 2026-09-02 (narrow scope / low severity)
+- [[pattern-export-route-duplicates-action-filter]] — /api/*/export re-copies where-building; drift
+- [[pattern-calendar-overlap-scope]] — leave overlap badge org-wide, not per-unit
+- [[convention-child-registerno-rederive]] — child registerNo authoritative; approve skips revalidate
+- [[pattern-version-tracking-shouldshow]] — daily-briefing ack.version<current; acks both at once by design
+- [[pattern-position-snapshot-no-primary]] — position→user snapshot ignores isPrimary; dedup masks fan-out
+- [[pattern-leave-recalc-unbounded]] — recalcLeaveEndDate Promise.all per active leave (see [[pattern-batch-read-serial-write]])
+- [[pattern-recharts-hsl-var-broken]] — inline hsl(var(--token)) needs raw HSL triplet tokens
+- [[pattern-rotating-filter-ignores-override]] — getRotatingPositions ignores per-shift override
+- [[pattern-schedule-autocycle-race]] — two quick 24h clicks read stale matrix
+- [[pattern-leavegroup-admin-promotion-nondeterministic]] — last-admin race + successor no admin check
+- [[pattern-chat-edit-delete-skips-conversation-deletedat]] — 🟡 parent conv soft-delete not checked
+- [[pattern-chat-emoji-no-server-allowlist]] — 🟡 len<=20 but col varchar(16); no allowlist
+- [[pattern-chat-provider-missing-nosession-shell]] — no-session Header without ChatProvider throws
+- [[pattern-directkey-unique-ignores-soft-delete]] — soft-deleted direct conv blocks re-create
+- [[pattern-chat-loadmore-no-cancel-flag]] — cross-conversation prepend contamination
+- [[pattern-chat-loadmore-cursor-empty-batch]] — empty-batch leaves loadMore stuck
+- [[pattern-recipient-check-missing-org-filter]] — 🟡 getLetterById recipient subqueries omit organizationId
+- [[pattern-getfeed-child-query-no-org-filter]] — 🔵 poll options/votes DiD only (kudos RESOLVED)
+- [[pattern-feed-pin-over-limit-disappears]] — 🟡 pin count+update not atomic
+- [[pattern-live-quiz-watchdog-signature-no-ordering]] — equality-diff not monotonic; UI can move backward
+- [[pattern-live-scheduled-start-precedence]] — stale quiz-level scheduledStartAt force-starts
+- [[pattern-review360-count-leak-selfview]] — 🟡 per-group submitted count visible to subject
+- [[pattern-yearly-leave-stats-boundaries]] — startDate-only year filter drops cross-year leave
+- [[pattern-medical-data-non-sensitive-scope]] — disability data at hr:read, not hr:read-sensitive
