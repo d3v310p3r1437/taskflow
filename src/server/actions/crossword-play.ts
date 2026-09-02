@@ -14,6 +14,7 @@ import { computeCrosswordScore } from "@/lib/crossword/scoring";
 import { isCrosswordAudienceMember } from "@/lib/crossword/audience";
 import { computeCrosswordPhase, type CrosswordPhase } from "@/lib/crossword/phase";
 import { gradeCrosswordAnswers, MAX_SUBMITTED_WORD_LENGTH } from "@/lib/crossword/grading";
+import { getCrosswordLeaderboardRows } from "@/lib/crossword/leaderboard";
 import { type ActionResult } from "./types";
 
 // startCrosswordAttempt-ийн шинэ attempt үүсгэх замд tx доторх FOR UPDATE дахин
@@ -97,6 +98,18 @@ export type CrosswordAttemptResult = {
     submittedWord: string | null;
     isCorrect: boolean;
   }[];
+};
+
+export type CrosswordAttemptLeaderboardEntry = {
+  userId:            string;
+  name:              string;
+  avatarUrl:         string | null;
+  score:             number;
+  correctWordsCount: number;
+  totalWordsCount:   number;
+  elapsedSeconds:    number;
+  rank:              number;
+  isMe:              boolean;
 };
 
 // ── getMyCrosswords ──────────────────────────────────────────────
@@ -739,5 +752,58 @@ export async function getCrosswordAttemptResult(attemptId: string): Promise<Acti
   } catch (err) {
     console.error("getCrosswordAttemptResult error:", err);
     return { ok: false, error: "Үр дүн татахад алдаа гарлаа." };
+  }
+}
+
+// ── getCrosswordAttemptLeaderboard ────────────────────────────────
+// Тоглогчийн ӨӨРИЙН үр дүнгийн хуудсанд зориулсан leaderboard — crossword:manage
+// ШААРДАХГҮЙ (requireSession л хангалттай), учир нь зөвхөн энэ хэрэглэгчийн
+// ӨӨРИЙН ХЭДИЙНЭ ДУУСГАСАН crossword-ийн (attemptId-аар баталгаажсан) leaderboard-ыг
+// л буцаана. attemptId-г өөр хэрэглэгчийн attempt рүү сольж өгвөл (org доторх ч гэсэн)
+// "Хандах эрхгүй" — ингэснээр хэн ч санамсаргүй/зориудаар оролцоогүй crossword-ийнхаа
+// leaderboard-ыг харах боломжгүй. Query логик admin-ийн getCrosswordLeaderboard-той
+// ХУВААЛЦДАГ (src/lib/crossword/leaderboard.ts).
+
+export async function getCrosswordAttemptLeaderboard(attemptId: string): Promise<ActionResult<CrosswordAttemptLeaderboardEntry[]>> {
+  try {
+    if (!z.string().uuid().safeParse(attemptId).success) return { ok: false, error: "Оролдлого олдсонгүй." };
+
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const [attempt] = await db
+      .select({
+        crosswordId: crosswordAttempts.crosswordId,
+        userId:      crosswordAttempts.userId,
+        status:      crosswordAttempts.status,
+      })
+      .from(crosswordAttempts)
+      .where(and(eq(crosswordAttempts.id, attemptId), eq(crosswordAttempts.organizationId, orgId)))
+      .limit(1);
+
+    if (!attempt) return { ok: false, error: "Оролдлого олдсонгүй." };
+    if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
+    if (attempt.status !== "submitted") return { ok: false, error: "Тоглоом дуусаагүй байна." };
+
+    const rows = await getCrosswordLeaderboardRows(orgId, attempt.crosswordId);
+
+    return {
+      ok: true,
+      data: rows.map((r, i) => ({
+        userId:            r.userId,
+        name:              `${r.lastName} ${r.firstName}`,
+        avatarUrl:         r.avatarUrl,
+        score:             r.score,
+        correctWordsCount: r.correctWordsCount,
+        totalWordsCount:   r.totalWordsCount,
+        elapsedSeconds:    r.elapsedSeconds,
+        rank:              i + 1,
+        isMe:              r.userId === userId,
+      })),
+    };
+  } catch (err) {
+    console.error("getCrosswordAttemptLeaderboard error:", err);
+    return { ok: false, error: "Тэргүүлэгчдийн жагсаалт татахад алдаа гарлаа." };
   }
 }

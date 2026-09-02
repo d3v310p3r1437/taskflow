@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { crosswords, crosswordAttempts, crosswordAnswers } from "@/db/schema/crossword";
 import { users } from "@/db/schema/users";
 import { requirePermission, getSessionOrgId, getMyPermissions } from "@/lib/rbac";
+import { getCrosswordLeaderboardRows, type CrosswordLeaderboardRow } from "@/lib/crossword/leaderboard";
 import { type ActionResult } from "./types";
 import { eq, and, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -207,66 +208,15 @@ export async function getCrosswordReport(filters?: {
 
 // ── getCrosswordLeaderboard ───────────────────────────────────────
 // Тухайн НЭГ crossword-ийн бүх дуусгасан оролдлогыг оноогоор (буурахаар),
-// тэнцвэл хугацаагаар (багасгаараар — хурдан давуу) эрэмбэлнэ. 1 дуудалт =
-// 1 query (N+1 биш) — тайлангийн мөр дарахад lazy ачаална.
-
-export type CrosswordLeaderboardRow = {
-  userId:              string;
-  lastName:            string;
-  firstName:           string;
-  score:               number;
-  correctLettersCount: number;
-  totalLettersCount:   number;
-  /** Тухайн хүний энэ оролдлого дахь зөв таасан ҮГИЙН тоо (crossword_answers-аас). */
-  correctWordsCount:   number;
-  /** Тухайн crossword-д таах ёстой нийт ҮГИЙН тоо. */
-  totalWordsCount:     number;
-  elapsedSeconds:       number;
-  submittedAt:          Date;
-};
+// тэнцвэл хугацаагаар (багасгаараар — хурдан давуу) эрэмбэлнэ. Query логик
+// src/lib/crossword/leaderboard.ts-д — тоглогчийн (crossword-play.ts) үр дүнгийн
+// хуудасны leaderboard-той ХУВААЛЦДАГ (давхардуулахгүй).
 
 export async function getCrosswordLeaderboard(crosswordId: string): Promise<ActionResult<CrosswordLeaderboardRow[]>> {
   try {
     await requirePermission("crossword:manage");
     const orgId = await getSessionOrgId();
-
-    const rows = await db
-      .select({
-        userId:              crosswordAttempts.userId,
-        lastName:            users.lastName,
-        firstName:           users.firstName,
-        score:               crosswordAttempts.score,
-        correctLettersCount: crosswordAttempts.correctLettersCount,
-        totalLettersCount:   crosswordAttempts.totalLettersCount,
-        correctWordsCount:   sql<number>`COUNT(${crosswordAnswers.id}) FILTER (WHERE ${crosswordAnswers.isCorrect})::int`,
-        totalWordsCount:     sql<number>`COUNT(${crosswordAnswers.id})::int`,
-        startedAt:           crosswordAttempts.startedAt,
-        submittedAt:         crosswordAttempts.submittedAt,
-      })
-      .from(crosswordAttempts)
-      .innerJoin(users, and(eq(users.id, crosswordAttempts.userId), eq(users.organizationId, orgId)))
-      .leftJoin(crosswordAnswers, eq(crosswordAnswers.attemptId, crosswordAttempts.id))
-      .where(and(
-        eq(crosswordAttempts.crosswordId, crosswordId),
-        eq(crosswordAttempts.organizationId, orgId),
-        eq(crosswordAttempts.status, "submitted"),
-      ))
-      .groupBy(
-        crosswordAttempts.id, crosswordAttempts.userId, users.lastName, users.firstName,
-        crosswordAttempts.score, crosswordAttempts.correctLettersCount, crosswordAttempts.totalLettersCount,
-        crosswordAttempts.startedAt, crosswordAttempts.submittedAt,
-      );
-
-    const ranked = rows
-      .map((r) => ({
-        userId: r.userId, lastName: r.lastName, firstName: r.firstName,
-        score: r.score, correctLettersCount: r.correctLettersCount, totalLettersCount: r.totalLettersCount,
-        correctWordsCount: r.correctWordsCount, totalWordsCount: r.totalWordsCount,
-        elapsedSeconds: r.submittedAt ? Math.max(0, Math.round((r.submittedAt.getTime() - r.startedAt.getTime()) / 1000)) : 0,
-        submittedAt: r.submittedAt ?? r.startedAt,
-      }))
-      .sort((a, b) => b.score - a.score || a.elapsedSeconds - b.elapsedSeconds);
-
+    const ranked = await getCrosswordLeaderboardRows(orgId, crosswordId);
     return { ok: true, data: ranked };
   } catch (err) {
     console.error("getCrosswordLeaderboard error:", err);

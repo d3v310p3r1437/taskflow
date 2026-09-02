@@ -128,3 +128,5 @@
 - [Global db inside db.transaction](pattern-global-db-inside-transaction.md) — helper using pool `db` inside tx → 2nd conn while holding one; pool-starvation deadlock
 - [Batch insert 65535 param ceiling](pattern-unbounded-batch-insert-param-limit.md) — loop→batch refactor; rows×cols when rows = users×items; chunk it
 - [Success-only timestamp kills throttle](pattern-success-only-timestamp-kills-throttle.md) — maxWait==0 fast path + ok-only ref = request-per-keystroke on failure
+- [Self-attempt ownership gate](convention-self-attempt-ownership-gate.md) — requireSession-only OK if org+own userId+terminal status; shared helper takes orgId
+- [Route-param uuid not Zod-validated](pattern-route-param-uuid-not-validated.md) — bad [id] URL → PG 22P02 + console spam; 🟡 one-line safeParse fix

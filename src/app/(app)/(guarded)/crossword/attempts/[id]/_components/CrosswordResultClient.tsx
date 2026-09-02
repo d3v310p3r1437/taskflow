@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { Trophy, Clock, CheckCircle2, XCircle, ArrowRight, ArrowDown } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { formatDateTime } from "@/lib/utils/format";
-import type { CrosswordAttemptResult } from "@/server/actions/crossword-play";
+import { UserAvatar } from "@/components/shared/UserAvatar";
+import { formatDateTime, formatNumber } from "@/lib/utils/format";
+import type { CrosswordAttemptResult, CrosswordAttemptLeaderboardEntry } from "@/server/actions/crossword-play";
 
 interface Props {
-  result: CrosswordAttemptResult;
+  result:      CrosswordAttemptResult;
+  leaderboard: CrosswordAttemptLeaderboardEntry[];
 }
 
 type Direction = "across" | "down";
@@ -17,7 +19,20 @@ function delta(direction: Direction): [number, number] {
   return direction === "down" ? [1, 0] : [0, 1];
 }
 
-export function CrosswordResultClient({ result }: Props) {
+function rankColor(rank: number): string {
+  if (rank === 1) return "text-amber-500";
+  if (rank === 2) return "text-slate-400";
+  if (rank === 3) return "text-orange-600";
+  return "text-muted-foreground";
+}
+
+function formatMinSec(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function CrosswordResultClient({ result, leaderboard }: Props) {
   const elapsedSeconds = result.submittedAt
     ? Math.round((new Date(result.submittedAt).getTime() - new Date(result.startedAt).getTime()) / 1000)
     : 0;
@@ -185,6 +200,41 @@ export function CrosswordResultClient({ result }: Props) {
           ))}
         </div>
       </div>
+
+      {/* Тэргүүлэгчид */}
+      {leaderboard.length > 0 && (
+        <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-border flex items-center gap-2">
+            <Trophy className="h-4 w-4 text-amber-500" />
+            <h3 className="text-sm font-semibold text-foreground">Тэргүүлэгчид</h3>
+          </div>
+          <div className={leaderboard.length > 8 ? "max-h-96 overflow-y-auto" : ""}>
+            <ul className="divide-y divide-border/50">
+              {leaderboard.map((entry) => (
+                <li
+                  key={entry.userId}
+                  className={`flex items-center gap-3 px-6 py-3 ${entry.isMe ? "bg-primary/5" : ""}`}
+                >
+                  <span className={`flex w-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap text-sm font-semibold ${rankColor(entry.rank)}`}>
+                    {entry.rank <= 3 && <Trophy className="h-3.5 w-3.5 shrink-0" />}{entry.rank}
+                  </span>
+                  <UserAvatar src={entry.avatarUrl} name={entry.name} size="sm" colorSeed={entry.userId} />
+                  <span className={`flex-1 min-w-0 truncate text-sm ${entry.isMe ? "font-semibold text-foreground" : "text-foreground"}`}>
+                    {entry.name}{entry.isMe && <span className="ml-1 text-xs text-primary">(Та)</span>}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {formatNumber(entry.correctWordsCount)}/{formatNumber(entry.totalWordsCount)}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatMinSec(entry.elapsedSeconds)}</span>
+                  <span className="w-14 shrink-0 text-right text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                    {formatNumber(entry.score)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

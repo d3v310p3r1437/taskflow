@@ -6,8 +6,9 @@ import { EmptyState } from "@/components/shared";
 import { formatNumber, formatDateTime } from "@/lib/utils/format";
 import {
   getCrosswordLeaderboard,
-  type CrosswordByItemRow, type CrosswordByEmployeeRow, type CrosswordLeaderboardRow,
+  type CrosswordByItemRow, type CrosswordByEmployeeRow,
 } from "@/server/actions/crossword-report";
+import { type CrosswordLeaderboardRow } from "@/lib/crossword/leaderboard";
 
 export function pctClass(v: number | null): string {
   if (v === null) return "text-muted-foreground";
