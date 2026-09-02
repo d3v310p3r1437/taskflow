@@ -4,11 +4,11 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Eye, Globe, Lock, Trash2 } from "lucide-react";
+import { Eye, Globe, Lock, Trash2, Ban } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { publishPuzzle, unpublishPuzzle, deletePuzzle } from "@/server/actions/wordsearch";
+import { publishPuzzle, unpublishPuzzle, deletePuzzle, closeWordSearch } from "@/server/actions/wordsearch";
 import type { PuzzleListItem } from "@/server/actions/wordsearch";
 import { WORDSEARCH_STATUS_LABELS, WORDSEARCH_LANGUAGE_LABELS } from "@/db/schema/wordsearch";
 import { WORDSEARCH_STATUS_VARIANT } from "@/lib/wordsearch/status";
@@ -24,6 +24,7 @@ export function WordSearchManageClient({ puzzles }: Props) {
   const [confirmPublish, setConfirmPublish] = useState<string | null>(null);
   const [confirmUnpublish, setConfirmUnpublish] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirmClose, setConfirmClose] = useState<string | null>(null);
 
   function refresh() { router.refresh(); }
 
@@ -43,6 +44,17 @@ export function WordSearchManageClient({ puzzles }: Props) {
       if (!res.ok) { toast.error(res.error); return; }
       toast.success("Ноорог руу буцлаа.");
       setConfirmUnpublish(null);
+      refresh();
+    });
+  }
+
+  function handleClose(id: string) {
+    start(async () => {
+      const res = await closeWordSearch(id);
+      if (!res.ok) { toast.error(res.error); return; }
+      const { autoFinishedCount } = res.data;
+      toast.success(autoFinishedCount > 0 ? `Хаагдлаа. ${autoFinishedCount} хэрэглэгчийн явц автоматаар дуусгагдлаа.` : "Хаагдлаа.");
+      setConfirmClose(null);
       refresh();
     });
   }
@@ -128,6 +140,16 @@ export function WordSearchManageClient({ puzzles }: Props) {
                         <Lock className="h-4 w-4" />
                       </button>
                     )}
+                    {p.status === "published" && (
+                      <button
+                        onClick={() => setConfirmClose(p.id)}
+                        disabled={isPending}
+                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+                        title="Хаах"
+                      >
+                        <Ban className="h-4 w-4" />
+                      </button>
+                    )}
                     {p.status === "draft" && (
                       <button
                         onClick={() => setConfirmDelete(p.id)}
@@ -161,6 +183,15 @@ export function WordSearchManageClient({ puzzles }: Props) {
         description="Үг олдог дахин ноорог төлөвт орно."
         confirmLabel="Буцаах"
         onConfirm={() => { if (confirmUnpublish) handleUnpublish(confirmUnpublish); }}
+      />
+      <ConfirmDialog
+        open={!!confirmClose}
+        onOpenChange={(v) => !v && setConfirmClose(null)}
+        title="Хаах уу?"
+        description="Хаасны дараа ажилтнууд шинээр эхлүүлж чадахгүй. Одоо тоглож байгаа ажилтнуудын явц (одоо хүртэл олсон үгээр) автоматаар дуусгагдаж, оноо тогтоно (буцаагдахгүй)."
+        confirmLabel="Хаах"
+        variant="destructive"
+        onConfirm={() => { if (confirmClose) handleClose(confirmClose); }}
       />
       <ConfirmDialog
         open={!!confirmDelete}

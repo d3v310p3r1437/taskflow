@@ -102,15 +102,15 @@ export async function createPuzzle(
     const parsed = puzzleFormSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
 
-    const { title, gridRows, gridCols, language, wordCount, registrationOpensAt, registrationClosesAt } = parsed.data;
-    const category = parsed.data.category ? canonicalizeCategory(parsed.data.category) : undefined;
+    const { title, gridRows, gridCols, language, wordCount, registrationOpensAt, registrationClosesAt, joinAsParticipant } = parsed.data;
+    const categories = [...new Set(parsed.data.categories.map(canonicalizeCategory).filter(Boolean))];
 
     const conditions = [
       eq(wordsearchWords.organizationId, orgId),
       eq(wordsearchWords.language, language),
       eq(wordsearchWords.isActive, true),
     ];
-    if (category) conditions.push(eq(wordsearchWords.category, category));
+    if (categories.length > 0) conditions.push(inArray(wordsearchWords.category, categories));
 
     const availableRows = await db
       .select({ id: wordsearchWords.id, word: wordsearchWords.wordNormalized })
@@ -155,12 +155,14 @@ export async function createPuzzle(
         })
         .returning({ id: wordsearchPuzzles.id });
 
-      // Үүсгэгчийг автоматаар "нэгдсэн" болгоно — эс бол (дараа админ "Тоглолт эхлүүлэх"-ийг
-      // гараар дарж бүртгэлийг эрт хаачихвал) ӨӨРИЙН puzzle-ээ ХЭЗЭЭ Ч тоглож үзэх боломжгүй
-      // болно (join зөвхөн "registration" фазад л ажилладаг тул) — crossword-ийн ижил зарчим.
-      await tx.insert(wordsearchParticipants)
-        .values({ puzzleId: row.id, organizationId: orgId, userId: session.user.id })
-        .onConflictDoNothing({ target: [wordsearchParticipants.puzzleId, wordsearchParticipants.userId] });
+      // Үүсгэгч админ ЭНЭ тэмцээнд өөрөө оролцохыг сонгосон бол (анхны утга — сонгосон)
+      // автоматаар "нэгдсэн" болгоно — эс бол join зөвхөн "registration" фазад л ажилладаг
+      // тул дараа санаа өөрчлөгдвөл гараар "Нэгдэх" дарж болно (registration хаагдаагүй бол).
+      if (joinAsParticipant) {
+        await tx.insert(wordsearchParticipants)
+          .values({ puzzleId: row.id, organizationId: orgId, userId: session.user.id })
+          .onConflictDoNothing({ target: [wordsearchParticipants.puzzleId, wordsearchParticipants.userId] });
+      }
 
       const placementRows = [
         ...generated.placements.map((p) => ({

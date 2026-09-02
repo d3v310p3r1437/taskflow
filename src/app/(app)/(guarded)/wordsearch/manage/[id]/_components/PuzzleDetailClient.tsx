@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   RefreshCw, Globe, Lock, Trash2, ChevronDown, ChevronRight, Users, CalendarClock, PlayCircle, Ban, Unlock,
+  Eye, EyeOff,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -34,6 +35,9 @@ export function PuzzleDetailClient({ puzzle }: Props) {
   const [confirmStartPlay, setConfirmStartPlay] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
   const [showParticipants, setShowParticipants] = useState(false);
+  // Админ ч гэсэн тоглогч байж болох тул хариултыг (тор дэх тэмдэглэгээ + байрласан үгийн
+  // жагсаалт) АНХ НУУСАН — шаардлагатай үед л нүдний айкон дарж харна.
+  const [revealed, setRevealed] = useState(false);
 
   const placed = puzzle.placements.filter((p) => p.placed).sort((a, b) => a.word.localeCompare(b.word));
   const skipped = puzzle.placements.filter((p) => !p.placed);
@@ -208,11 +212,12 @@ export function PuzzleDetailClient({ puzzle }: Props) {
         <div className="flex items-center gap-2 rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
           <CalendarClock className="h-4 w-4 text-muted-foreground shrink-0" />
           Бүртгэлийн хугацаа: {puzzle.registrationOpensAt ? formatDateTime(puzzle.registrationOpensAt) : "—"} – {puzzle.registrationClosesAt ? formatDateTime(puzzle.registrationClosesAt) : "—"}
-          {phase === "playing" ? (
-            <StatusBadge variant="success" label="Тоглолт эхэлсэн" dot />
-          ) : phase !== "draft" && (
-            <StatusBadge variant="info" label="Бүртгэл явагдаж байна" dot />
-          )}
+          {/* "closed"/"draft" фазад энд ямар ч badge харуулахгүй — дээрх ерөнхий төлөвийн
+              badge (Хаагдсан/Ноорог) аль хэдийн ойлгомжтой, "Бүртгэл явагдаж байна" гэж
+              давхар (буруу) харуулахаас сэргийлнэ. */}
+          {phase === "playing" && <StatusBadge variant="success" label="Тоглолт эхэлсэн" dot />}
+          {phase === "registration_not_started" && <StatusBadge variant="neutral" label="Бүртгэл эхлээгүй" />}
+          {phase === "registration" && <StatusBadge variant="info" label="Бүртгэл явагдаж байна" dot />}
         </div>
       )}
 
@@ -241,54 +246,73 @@ export function PuzzleDetailClient({ puzzle }: Props) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <WordSearchPreview
-            gridRows={puzzle.gridRows}
-            gridCols={puzzle.gridCols}
-            gridLetters={puzzle.gridLetters}
-            placements={puzzle.placements}
-          />
-        </div>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-foreground">Тор ба хариултууд</h2>
+        <button
+          type="button"
+          onClick={() => setRevealed((v) => !v)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+        >
+          {revealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          {revealed ? "Нуух" : "Харах"}
+        </button>
+      </div>
 
-        <div className="space-y-5">
-          <div>
-            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Байрласан үг ({placed.length})</h3>
-            <ul className="space-y-1 text-sm">
-              {placed.map((p) => (
-                <li key={p.wordId} className="flex items-center gap-2">
-                  <span className="text-foreground">{p.word}</span>
-                  {p.category && <span className="text-xs text-muted-foreground">({p.category})</span>}
-                  {p.isStale && <span className="text-xs text-warning shrink-0" title="Сангийн бичлэг өөрчлөгдсөн">⚠</span>}
-                </li>
-              ))}
-            </ul>
+      {!revealed ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/20 px-4 py-10 text-sm text-muted-foreground">
+          <EyeOff className="h-5 w-5" />
+          Хариулт нуугдсан байна — та ч гэсэн тоглогч байж болох тул анхандаа харагдахгүй.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2">
+            <WordSearchPreview
+              gridRows={puzzle.gridRows}
+              gridCols={puzzle.gridCols}
+              gridLetters={puzzle.gridLetters}
+              placements={puzzle.placements}
+            />
           </div>
 
-          {skipped.length > 0 && (
+          <div className="space-y-5">
             <div>
-              <button
-                type="button"
-                onClick={() => setShowSkipped((v) => !v)}
-                className="flex w-full items-center gap-1.5 text-xs font-semibold text-warning uppercase tracking-wide mb-2"
-              >
-                {showSkipped ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                Алгассан ({skipped.length})
-              </button>
-              {showSkipped && (
-                <ul className="space-y-1.5 text-sm">
-                  {skipped.map((p) => (
-                    <li key={p.wordId} className="rounded-lg bg-warning/10 border border-warning/30 px-3 py-2">
-                      <p className="text-foreground">{p.word}</p>
-                      <p className="text-xs text-warning mt-0.5">{p.skipReason}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Байрласан үг ({placed.length})</h3>
+              <ul className="space-y-1 text-sm">
+                {placed.map((p) => (
+                  <li key={p.wordId} className="flex items-center gap-2">
+                    <span className="text-foreground">{p.word}</span>
+                    {p.category && <span className="text-xs text-muted-foreground">({p.category})</span>}
+                    {p.isStale && <span className="text-xs text-warning shrink-0" title="Сангийн бичлэг өөрчлөгдсөн">⚠</span>}
+                  </li>
+                ))}
+              </ul>
             </div>
-          )}
+
+            {skipped.length > 0 && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowSkipped((v) => !v)}
+                  className="flex w-full items-center gap-1.5 text-xs font-semibold text-warning uppercase tracking-wide mb-2"
+                >
+                  {showSkipped ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                  Алгассан ({skipped.length})
+                </button>
+                {showSkipped && (
+                  <ul className="space-y-1.5 text-sm">
+                    {skipped.map((p) => (
+                      <li key={p.wordId} className="rounded-lg bg-warning/10 border border-warning/30 px-3 py-2">
+                        <p className="text-foreground">{p.word}</p>
+                        <p className="text-xs text-warning mt-0.5">{p.skipReason}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <ConfirmDialog
         open={confirmRegenerate}

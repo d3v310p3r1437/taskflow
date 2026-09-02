@@ -33,13 +33,16 @@ export const puzzleFormSchema = z.object({
   gridRows:  z.coerce.number().int(m.integer).min(5, m.minNumber(5)).max(30, m.maxNumber(30)),
   gridCols:  z.coerce.number().int(m.integer).min(5, m.minNumber(5)).max(30, m.maxNumber(30)),
   language:  z.enum(WORDSEARCH_LANGUAGE, { message: m.enum }),
-  // Хоосон/undefined = "Бүх ангилал" (идэвхтэй бүх үгээс хэлээр нь шүүж санамсаргүй сонгоно).
-  category:  z.string().max(100, m.max(100)).optional(),
+  // Хоосон массив = "Бүх ангилал" (идэвхтэй бүх үгээс хэлээр нь шүүж санамсаргүй сонгоно).
+  // Checkbox жагсаалт тул олон ангилал зэрэг сонгож болно.
+  categories: z.array(z.string().max(100, m.max(100))).max(200, m.max(200)).default([]),
   wordCount: z.coerce.number().int(m.integer).min(3, m.minNumber(3)).max(100, m.maxNumber(100)),
   // Бүртгэлийн хугацаа — заавал биш (crosswordFormSchema-тай ижил дүрэм). Хоосон "" ирвэл
   // "сонгоогүй" гэж үзнэ (datetime-local input бөглөгдөөгүй үед "" ирнэ).
   registrationOpensAt:  z.string().optional().refine((v) => !v || !isNaN(new Date(v).getTime()), m.dateInvalid),
   registrationClosesAt: z.string().optional().refine((v) => !v || !isNaN(new Date(v).getTime()), m.dateInvalid),
+  // Үүсгэгч админ ЭНЭ тэмцээнд өөрөө оролцох эсэх — анхны утга оролцохоор (checked).
+  joinAsParticipant: z.boolean().default(true),
 }).refine(
   (d) => !d.registrationOpensAt || !d.registrationClosesAt
     || isNaN(new Date(d.registrationOpensAt).getTime()) || isNaN(new Date(d.registrationClosesAt).getTime())

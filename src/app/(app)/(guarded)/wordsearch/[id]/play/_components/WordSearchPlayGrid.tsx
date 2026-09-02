@@ -74,11 +74,23 @@ export function WordSearchPlayGrid({ grid }: Props) {
   const [checking, setChecking] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const missTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoSubmittedRef = useRef(false);
 
   useEffect(() => () => { if (missTimerRef.current) clearTimeout(missTimerRef.current); }, []);
 
   const foundCount = Object.keys(foundColorByPlacement).length;
   const totalCount = grid.words.length;
+
+  // Бүх үг олдмогц хэрэглэгч "Дуусгах" дарахыг хүлээхгүйгээр автоматаар илгээнэ — бүгдийг
+  // олоод атлаа "Дуусгах" даралгүй хугацаа алдах эрсдэлээс сэргийлнэ.
+  useEffect(() => {
+    if (totalCount > 0 && foundCount === totalCount && !autoSubmittedRef.current) {
+      autoSubmittedRef.current = true;
+      toast.success("Бүх үг олдлоо! Автоматаар илгээж байна...");
+      handleSubmit();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foundCount, totalCount]);
   const cellSize = grid.gridCols > 20 || grid.gridRows > 20 ? 28 : 34;
 
   const selectionCells = useMemo(() => {
