@@ -5,10 +5,12 @@ import { eq, and, inArray, sql, asc, desc } from "drizzle-orm";
 import { db } from "@/db";
 import {
   wordsearchPuzzles, wordsearchPlacements, wordsearchWords, wordsearchAttempts, wordsearchParticipants,
-  normalizeWordSearchStatus, normalizeWordSearchLanguage,
-  type WordSearchLanguage, type WordSearchStatus,
+  wordsearchTargets, normalizeWordSearchStatus, normalizeWordSearchLanguage, normalizeWordSearchAudienceType,
+  type WordSearchLanguage, type WordSearchStatus, type WordSearchAudienceType,
 } from "@/db/schema/wordsearch";
-import { users } from "@/db/schema/users";
+import { orgUnits, positions } from "@/db/schema/organizations";
+import { users, userOrgUnits } from "@/db/schema/users";
+import { getWordSearchAudienceUserIds } from "@/lib/wordsearch/audience";
 import { requirePermission, getSessionOrgId, AuthError } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
@@ -36,6 +38,58 @@ async function wordsearchHasAttempts(puzzleId: string, orgId: string): Promise<b
     .from(wordsearchAttempts)
     .where(and(eq(wordsearchAttempts.puzzleId, puzzleId), eq(wordsearchAttempts.organizationId, orgId)));
   return (row?.n ?? 0) > 0;
+}
+
+// ── Targeting resolution helper ─────────────────────────────────
+// crossword.ts-ийн resolveCrosswordTargetUserIds-тэй ижил, "all" ХООСОН массив буцаана —
+// wordsearch_targets-д "all" snapshot ХАДГАЛАХГҮЙ (src/lib/wordsearch/audience.ts уншихдаа
+// "all"-ийг ДИНАМИКААР тооцоолдог тул).
+
+async function resolveWordSearchTargetUserIds(
+  orgId: string,
+  audienceType: WordSearchAudienceType,
+  targetIds: string[],
+): Promise<string[]> {
+  if (audienceType === "all") return [];
+  const ids = [...new Set(targetIds)];
+  if (ids.length === 0) return [];
+
+  if (audienceType === "users") {
+    const rows = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(
+        eq(users.organizationId, orgId),
+        eq(users.isActive, true),
+        inArray(users.id, ids),
+      ));
+    return rows.map((r) => r.id);
+  }
+
+  if (audienceType === "units") {
+    const rows = await db
+      .selectDistinct({ userId: userOrgUnits.userId })
+      .from(userOrgUnits)
+      .innerJoin(users, eq(userOrgUnits.userId, users.id))
+      .where(and(
+        eq(users.organizationId, orgId),
+        eq(users.isActive, true),
+        inArray(userOrgUnits.orgUnitId, ids),
+      ));
+    return rows.map((r) => r.userId);
+  }
+
+  // positions
+  const rows = await db
+    .selectDistinct({ userId: userOrgUnits.userId })
+    .from(userOrgUnits)
+    .innerJoin(users, eq(userOrgUnits.userId, users.id))
+    .where(and(
+      eq(users.organizationId, orgId),
+      eq(users.isActive, true),
+      inArray(userOrgUnits.positionId, ids),
+    ));
+  return rows.map((r) => r.userId);
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -89,7 +143,12 @@ export type PuzzleDetail = {
   registrationClosesAt: Date | null;
   participantCount: number;
   participants: { userId: string; name: string }[];
+  audienceType: WordSearchAudienceType;
+  /** "all" бол org-ийн идэвхтэй хэрэглэгчийн тоо (dynamic), бусад бол snapshot тоо. */
+  targetCount: number;
 };
+
+export type WordSearchTargetOption = { id: string; label: string };
 
 // ── createPuzzle ──────────────────────────────────────────────
 
@@ -102,7 +161,10 @@ export async function createPuzzle(
     const parsed = puzzleFormSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
 
-    const { title, gridRows, gridCols, language, wordCount, registrationOpensAt, registrationClosesAt, joinAsParticipant } = parsed.data;
+    const {
+      title, gridRows, gridCols, language, wordCount, registrationOpensAt, registrationClosesAt,
+      joinAsParticipant, audienceType, targetIds,
+    } = parsed.data;
     const categories = [...new Set(parsed.data.categories.map(canonicalizeCategory).filter(Boolean))];
 
     const conditions = [
@@ -144,21 +206,44 @@ export async function createPuzzle(
     const generated = generateWordSearch(words, gridRows, gridCols, language, seed);
     const wordById = new Map(words.map((w) => [w.wordId, w.word]));
 
+    const targetUserIds = await resolveWordSearchTargetUserIds(orgId, audienceType, targetIds);
+    if (audienceType !== "all" && targetUserIds.length === 0) {
+      return {
+        ok: false,
+        error: "Сонгосон хүрээнд идэвхтэй ажилтан олдсонгүй.",
+        fieldErrors: { targetIds: "Идэвхтэй ажилтан агуулаагүй байна." },
+      };
+    }
+
     const id = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(wordsearchPuzzles)
         .values({
           organizationId: orgId, title, gridRows, gridCols, language, status: "draft",
-          gridLetters: generated.grid, createdBy: session.user.id,
+          gridLetters: generated.grid, createdBy: session.user.id, audienceType,
           registrationOpensAt:  registrationOpensAt  ? new Date(registrationOpensAt)  : null,
           registrationClosesAt: registrationClosesAt ? new Date(registrationClosesAt) : null,
         })
         .returning({ id: wordsearchPuzzles.id });
 
+      if (targetUserIds.length > 0) {
+        await tx.insert(wordsearchTargets).values(
+          targetUserIds.map((uid) => ({
+            puzzleId:       row.id,
+            organizationId: orgId,
+            userId:         uid,
+          })),
+        ).onConflictDoNothing();
+      }
+
       // Үүсгэгч админ ЭНЭ тэмцээнд өөрөө оролцохыг сонгосон бол (анхны утга — сонгосон)
       // автоматаар "нэгдсэн" болгоно — эс бол join зөвхөн "registration" фазад л ажилладаг
       // тул дараа санаа өөрчлөгдвөл гараар "Нэгдэх" дарж болно (registration хаагдаагүй бол).
-      if (joinAsParticipant) {
+      // ЗӨВХӨН зорилтот хүрээнд багтсан бол — эс бол getMyWordSearches (targeting scoping)
+      // тухайн puzzle-ийг харуулахгүй атал wordsearch_participants мөр үлдэж, "оролцогч" тоо
+      // болон "Танд оногдоогүй" join-гуард хооронд зөрүү үүсгэнэ.
+      const creatorInAudience = audienceType === "all" || targetUserIds.includes(session.user.id);
+      if (joinAsParticipant && creatorInAudience) {
         await tx.insert(wordsearchParticipants)
           .values({ puzzleId: row.id, organizationId: orgId, userId: session.user.id })
           .onConflictDoNothing({ target: [wordsearchParticipants.puzzleId, wordsearchParticipants.userId] });
@@ -402,11 +487,32 @@ export async function getPuzzleDetail(id: string): Promise<ActionResult<PuzzleDe
         gridLetters: wordsearchPuzzles.gridLetters,
         registrationOpensAt: wordsearchPuzzles.registrationOpensAt,
         registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
+        audienceType: wordsearchPuzzles.audienceType,
       })
       .from(wordsearchPuzzles)
       .where(and(eq(wordsearchPuzzles.id, id), eq(wordsearchPuzzles.organizationId, orgId)))
       .limit(1);
     if (!puzzle) return { ok: false, error: "Үг олдог олдсонгүй." };
+
+    const audienceType = normalizeWordSearchAudienceType(puzzle.audienceType);
+    // Хоёр салаа адил дүрмээр тоолно: одоо ИДЭВХТЭЙ хэрэглэгчийн тоо. Snapshot салаа
+    // (units/positions/users) wordsearch_targets-ийг users-тэй join хийж, дараа
+    // идэвхгүй болсон ажилтныг тооноос хасна — "all" салаатай ижил семантик.
+    const [targetCountRow] = audienceType === "all"
+      ? await db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(users)
+          .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
+      : await db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(wordsearchTargets)
+          .innerJoin(users, eq(wordsearchTargets.userId, users.id))
+          .where(and(
+            eq(wordsearchTargets.puzzleId, id),
+            eq(wordsearchTargets.organizationId, orgId),
+            eq(users.isActive, true),
+          ));
+    const targetCount = targetCountRow?.n ?? 0;
 
     const participantRows = await db
       .select({
@@ -444,6 +550,8 @@ export async function getPuzzleDetail(id: string): Promise<ActionResult<PuzzleDe
         language: normalizeWordSearchLanguage(puzzle.language),
         status: normalizeWordSearchStatus(puzzle.status),
         gridLetters: puzzle.gridLetters,
+        audienceType,
+        targetCount,
         participantCount: participants.length,
         participants,
         placements: placements.map((p) => ({
@@ -475,7 +583,7 @@ export async function publishPuzzle(id: string): Promise<ActionResult> {
     if (!isValidUuid(id)) return { ok: false, error: "Үг олдог олдсонгүй." };
 
     const [puzzle] = await db
-      .select({ id: wordsearchPuzzles.id, title: wordsearchPuzzles.title, status: wordsearchPuzzles.status })
+      .select({ id: wordsearchPuzzles.id, title: wordsearchPuzzles.title, status: wordsearchPuzzles.status, audienceType: wordsearchPuzzles.audienceType })
       .from(wordsearchPuzzles)
       .where(and(eq(wordsearchPuzzles.id, id), eq(wordsearchPuzzles.organizationId, orgId)))
       .limit(1);
@@ -507,18 +615,16 @@ export async function publishPuzzle(id: string): Promise<ActionResult> {
       summary: `"${puzzle.title}" нийтлэгдлээ.`,
     });
 
-    // Org-ийн бүх идэвхтэй ажилтанд мэдэгдэнэ (fire-and-forget) — targeting байхгүй тул
-    // audience тооцоолол шаардлагагүй (crossword-ийн ижил хэв маяг, зөвхөн "all" салаа).
+    // Хамрагдах ажилтнуудад мэдэгдэнэ (fire-and-forget). "all" audience динамик —
+    // нийтэлсний дараа бүртгэгдсэн шинэ ажилтан ч мэдэгдэл авахгүй ч, /quiz жагсаалтад
+    // динамикаар харагдана (crossword-ийн publishCrossword-той ижил хэв маяг).
     void (async () => {
-      const audience = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)));
+      const audience = await getWordSearchAudienceUserIds(orgId, id, puzzle.audienceType);
       await Promise.all(
-        audience.map((u) =>
+        audience.map((uid) =>
           notify({
             organizationId: orgId,
-            userId:         u.id,
+            userId:         uid,
             actorId:        session.user.id,
             type:           "wordsearch",
             title:          "Шинэ үг олдог",
@@ -873,5 +979,46 @@ export async function reopenWordSearch(id: string): Promise<ActionResult> {
     if (err instanceof AuthError) throw err;
     console.error("reopenWordSearch error:", err);
     return { ok: false, error: "Дахин нээхэд алдаа гарлаа." };
+  }
+}
+
+// ── getWordSearchTargetOptions ───────────────────────────────────
+// crossword.ts-ийн getCrosswordTargetOptions()-той ижил query, гэхдээ эрхийн шалгалт өөр
+// (wordsearch:manage) тул тусдаа функц — self-contained зарчимд нийцнэ.
+
+export async function getWordSearchTargetOptions(): Promise<ActionResult<{
+  units:     WordSearchTargetOption[];
+  positions: WordSearchTargetOption[];
+  users:     WordSearchTargetOption[];
+}>> {
+  try {
+    await requirePermission("wordsearch:manage");
+    const orgId = await getSessionOrgId();
+
+    const [unitRows, posRows, userRows] = await Promise.all([
+      db
+        .select({ id: orgUnits.id, label: orgUnits.name })
+        .from(orgUnits)
+        .where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true)))
+        .orderBy(asc(orgUnits.name)),
+      db
+        .select({ id: positions.id, label: positions.name })
+        .from(positions)
+        .where(eq(positions.organizationId, orgId))
+        .orderBy(asc(positions.name)),
+      db
+        .select({
+          id:    users.id,
+          label: sql<string>`concat(${users.lastName}, ' ', ${users.firstName})`.as("label"),
+        })
+        .from(users)
+        .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
+        .orderBy(asc(users.lastName), asc(users.firstName)),
+    ]);
+
+    return { ok: true, data: { units: unitRows, positions: posRows, users: userRows } };
+  } catch (err) {
+    if (err instanceof AuthError) throw err;
+    return { ok: false, error: "Өгөгдөл татахад алдаа гарлаа." };
   }
 }

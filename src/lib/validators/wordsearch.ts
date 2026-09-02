@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { m } from "./messages";
 import { validateWord } from "@/lib/wordsearch/normalize";
-import { WORDSEARCH_LANGUAGE } from "@/db/schema/wordsearch";
+import { WORDSEARCH_LANGUAGE, WORDSEARCH_AUDIENCE_TYPE } from "@/db/schema/wordsearch";
 
 export const wordFormSchema = z.object({
   category: z.string().trim().min(1, m.required).max(100, m.max(100)),
@@ -43,7 +43,13 @@ export const puzzleFormSchema = z.object({
   registrationClosesAt: z.string().optional().refine((v) => !v || !isNaN(new Date(v).getTime()), m.dateInvalid),
   // Үүсгэгч админ ЭНЭ тэмцээнд өөрөө оролцох эсэх — анхны утга оролцохоор (checked).
   joinAsParticipant: z.boolean().default(true),
+  // Оролцогчийн зорилт (targeting) — crosswordFormSchema-тай ижил дүрэм.
+  audienceType: z.enum(WORDSEARCH_AUDIENCE_TYPE, { message: m.enum }).default("all"),
+  targetIds: z.array(z.string().uuid(m.uuid)).max(2000, "Хамгийн ихдээ 2000 сонголт хийнэ үү.").default([]),
 }).refine(
+  (d) => d.audienceType === "all" || d.targetIds.length > 0,
+  { message: "Зорилтот хүрээ сонгоно уу.", path: ["targetIds"] },
+).refine(
   (d) => !d.registrationOpensAt || !d.registrationClosesAt
     || isNaN(new Date(d.registrationOpensAt).getTime()) || isNaN(new Date(d.registrationClosesAt).getTime())
     || new Date(d.registrationClosesAt) > new Date(d.registrationOpensAt),

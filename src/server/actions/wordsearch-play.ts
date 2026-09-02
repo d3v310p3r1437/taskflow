@@ -6,10 +6,11 @@ import { eq, and, or, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   wordsearchPuzzles, wordsearchPlacements, wordsearchAttempts, wordsearchParticipants, wordsearchFoundWords,
-  normalizeWordSearchLanguage, type WordSearchLanguage,
+  wordsearchTargets, normalizeWordSearchLanguage, normalizeWordSearchAudienceType, type WordSearchLanguage,
 } from "@/db/schema/wordsearch";
 import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { isWordSearchAudienceMember } from "@/lib/wordsearch/audience";
 import { computeWordSearchPhase, type WordSearchPhase } from "@/lib/wordsearch/phase";
 import { computeSelectionMatch, type WordSearchGradePlacement } from "@/lib/wordsearch/grading";
 import { computeWordSearchScore } from "@/lib/wordsearch/scoring";
@@ -118,9 +119,10 @@ export type WordSearchAttemptLeaderboardEntry = {
 };
 
 // ── getMyWordSearches ──────────────────────────────────────────────
-// Targeting байхгүй тул crossword-ийн getMyCrosswords-оос ХЯЛБАРХАН — org-ийн бүх
-// "published" puzzle харагдана (өөрийн attempt-тэй бол status-аас үл хамааран ч харагдана,
-// "орох цэгээ хэзээ ч алдахгүй" зарчим).
+// crossword-ийн getMyCrosswords-той ЯГ ижил targeting scoping (org-ийн бүх "published"
+// puzzle-аас "all" audience-тай эсвэл wordsearch_targets snapshot-д орсон мөрийг л
+// үлдээнэ). Өөрийн attempt-тэй бол status-аас үл хамааран ч харагдана ("орох цэгээ
+// хэзээ ч алдахгүй" зарчим).
 
 export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem[]>> {
   try {
@@ -140,11 +142,12 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
     const attemptMap = new Map(myAttempts.map((a) => [a.puzzleId, a]));
     const myAttemptPuzzleIds = myAttempts.map((a) => a.puzzleId);
 
-    const rows = await db
+    const allRows = await db
       .select({
         id: wordsearchPuzzles.id, title: wordsearchPuzzles.title,
         gridRows: wordsearchPuzzles.gridRows, gridCols: wordsearchPuzzles.gridCols,
         language: wordsearchPuzzles.language, status: wordsearchPuzzles.status,
+        audienceType: wordsearchPuzzles.audienceType,
         registrationOpensAt: wordsearchPuzzles.registrationOpensAt, registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
       })
       .from(wordsearchPuzzles)
@@ -156,6 +159,26 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
         ),
       ));
 
+    if (allRows.length === 0) return { ok: true, data: [] };
+
+    // "all" — dynamic, шалгах шаардлагагүй (org гишүүн бол харагдана). Бусад
+    // audienceType-той puzzle-ыг wordsearch_targets snapshot-оор шүүнэ.
+    const scopedIds = allRows.filter((r) => r.audienceType !== "all").map((r) => r.id);
+    const myTargetedIds = scopedIds.length === 0
+      ? new Set<string>()
+      : new Set(
+          (await db
+            .select({ puzzleId: wordsearchTargets.puzzleId })
+            .from(wordsearchTargets)
+            .where(and(
+              inArray(wordsearchTargets.puzzleId, scopedIds),
+              eq(wordsearchTargets.userId, userId),
+              eq(wordsearchTargets.organizationId, orgId),
+            ))
+          ).map((t) => t.puzzleId),
+        );
+
+    const rows = allRows.filter((r) => r.audienceType === "all" || myTargetedIds.has(r.id));
     if (rows.length === 0) return { ok: true, data: [] };
     const puzzleIds = rows.map((r) => r.id);
 
@@ -218,8 +241,9 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
 }
 
 // ── joinWordSearch ─────────────────────────────────────────────────
-// Бүртгэлийн фазад "Нэгдэх" товчоор дуудагдана. Targeting байхгүй (org-ийн бүх идэвхтэй
-// хэрэглэгч join хийж болно) — crossword-ийн audience шалгалт ЭНД ХЭРЭГГҮЙ.
+// Бүртгэлийн фазад "Нэгдэх" товчоор дуудагдана. crossword-ийн joinCrossword-той ижил
+// isWordSearchAudienceMember шалгалттай — зорилтот хүрээнд ороогүй хэрэглэгч join хийж
+// чадахгүй.
 
 export async function joinWordSearch(puzzleId: string): Promise<ActionResult<{ joined: boolean }>> {
   try {
@@ -230,7 +254,7 @@ export async function joinWordSearch(puzzleId: string): Promise<ActionResult<{ j
 
     const [puzzle] = await db
       .select({
-        id: wordsearchPuzzles.id, status: wordsearchPuzzles.status,
+        id: wordsearchPuzzles.id, status: wordsearchPuzzles.status, audienceType: wordsearchPuzzles.audienceType,
         registrationOpensAt: wordsearchPuzzles.registrationOpensAt, registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
       })
       .from(wordsearchPuzzles)
@@ -243,6 +267,9 @@ export async function joinWordSearch(puzzleId: string): Promise<ActionResult<{ j
     const phase = computeWordSearchPhase(puzzle.status, puzzle.registrationOpensAt, puzzle.registrationClosesAt);
     if (phase === "registration_not_started") return { ok: false, error: "Бүртгэл хараахан эхлээгүй байна." };
     if (phase === "playing") return { ok: false, error: "Бүртгэлийн хугацаа дууссан байна." };
+
+    const isMember = await isWordSearchAudienceMember(orgId, puzzleId, userId, normalizeWordSearchAudienceType(puzzle.audienceType));
+    if (!isMember) return { ok: false, error: "Танд оногдоогүй." };
 
     await db.insert(wordsearchParticipants)
       .values({ puzzleId, organizationId: orgId, userId })

@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { createPuzzle } from "@/server/actions/wordsearch";
 import { WORDSEARCH_LANGUAGE, WORDSEARCH_LANGUAGE_LABELS, type WordSearchLanguage } from "@/db/schema/wordsearch";
 import { estimateMaxWordCount } from "@/lib/wordsearch/generate";
+import { AudienceSelector, type AudienceOption } from "@/components/shared/AudienceSelector";
+import type { QuizAudienceType } from "@/db/schema/quiz";
 
 // Зөвлөмжийн hint зөвхөн ерөнхий чиглэл өгнө — бодит дундаж үгийн урт сангаас
 // шалтгаалдаг тул энд ойролцоо тогтмол (7 үсэг) ашиглав.
@@ -13,6 +15,9 @@ const ASSUMED_AVG_WORD_LENGTH = 7;
 
 interface Props {
   categories: string[];
+  units:      AudienceOption[];
+  positions:  AudienceOption[];
+  users:      AudienceOption[];
 }
 
 // Бичих явцад ХЭЗЭЭ Ч клампдахгүй (эс бол жишээ нь "15" бичихэд эхний "1" шууд 5 рүү
@@ -58,7 +63,7 @@ function NumberField({ label, value, onChange, onBlurClamp, error }: NumberField
   );
 }
 
-export function PuzzleForm({ categories }: Props) {
+export function PuzzleForm({ categories, units, positions, users }: Props) {
   const router = useRouter();
   const [isPending, start] = useTransition();
 
@@ -71,6 +76,8 @@ export function PuzzleForm({ categories }: Props) {
   const [registrationOpensAt, setRegistrationOpensAt] = useState("");
   const [registrationClosesAt, setRegistrationClosesAt] = useState("");
   const [joinAsParticipant, setJoinAsParticipant] = useState(true);
+  const [audienceType, setAudienceType] = useState<QuizAudienceType>("all");
+  const [targetIds, setTargetIds] = useState<string[]>([]);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
@@ -97,7 +104,7 @@ export function PuzzleForm({ categories }: Props) {
     start(async () => {
       const res = await createPuzzle({
         title, gridRows, gridCols, language, categories: selectedCategories, wordCount,
-        registrationOpensAt, registrationClosesAt, joinAsParticipant,
+        registrationOpensAt, registrationClosesAt, joinAsParticipant, audienceType, targetIds,
       });
       if (!res.ok) {
         if (res.fieldErrors) setErrors(res.fieldErrors);
@@ -220,6 +227,25 @@ export function PuzzleForm({ categories }: Props) {
         <p className="text-xs text-muted-foreground">
           Энэ хугацаанд ажилтан зөвхөн мэдээлэл үзэж "Нэгдэх" боломжтой (тор харагдахгүй). Бүртгэл дуусахад зөвхөн нэгдсэн ажилтнууд тоглож эхэлнэ.
           Дуусах хугацаа сонгоогүй бол дэлгэрэнгүй хуудаснаас "Тоглолт эхлүүлэх" товчоор гараар эхлүүлнэ.
+        </p>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
+        <h2 className="text-sm font-semibold text-foreground">Хамрагдах хүрээ</h2>
+        <AudienceSelector
+          audienceType={audienceType}
+          targetIds={targetIds}
+          units={units}
+          positions={positions}
+          users={users}
+          onAudienceChange={setAudienceType}
+          onTargetIdsChange={setTargetIds}
+          error={errors.targetIds}
+        />
+        <p className="text-xs text-muted-foreground">
+          {audienceType === "all"
+            ? "Бүх ажилтанд харагдана — дараа нэмэгдсэн ажилтанд ч автоматаар оногдоно."
+            : "Үүсгэх агшинд хамрагдах ажилтны жагсаалт тогтоогдоно (snapshot). Дараа нэмэгдсэн ажилтнуудад автоматаар оногдохгүй."}
         </p>
       </div>
 

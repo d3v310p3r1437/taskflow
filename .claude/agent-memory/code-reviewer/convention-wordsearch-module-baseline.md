@@ -195,3 +195,45 @@ quiz/_components/MyWordSearchList.tsx. Straight port of crossword Үе 3–5 —
 - 🔵 `unpublishPuzzle` / `deletePuzzle` / `regeneratePuzzle` block on ANY attempt (incl. submitted),
   not just in_progress — deliberate, matches crossword.
 - 🔵 Reverse-direction drag still never matches (grading requires exact startRow/startCol/dr/dc).
+
+## Үе 4 — targeting / audience (reviewed 2026-09-03)
+
+Files: src/db/schema/wordsearch.ts (`audience_type` col + `wordsearch_targets`),
+src/lib/wordsearch/audience.ts, src/lib/validators/wordsearch.ts, wordsearch.ts
+(resolveWordSearchTargetUserIds / createPuzzle / getPuzzleDetail / publishPuzzle /
+getWordSearchTargetOptions), wordsearch-play.ts (getMyWordSearches / joinWordSearch),
+PuzzleForm + AudienceSelector + PuzzleDetailClient.
+Line-by-line port of crossword targeting — see [[convention-quiz-audience-dynamic-all]].
+
+**Verified correct — do NOT re-flag:**
+- The snapshot-vs-dynamic "all" split is faithful in ALL five paths: getMyWordSearches
+  builds `scopedIds = rows.filter(audienceType !== "all")` and never queries targets for
+  "all"; isWordSearchAudienceMember returns true immediately for "all"; createPuzzle's
+  resolve returns `[]` for "all" so no snapshot row is ever written; getPuzzleDetail's
+  targetCount branches "all"=live active users vs snapshot INNER JOIN users isActive
+  (inactive excluded in BOTH branches); publishPuzzle notifies via
+  getWordSearchAudienceUserIds, the old "all active users" query is gone.
+- Org isolation present in every new query (targets always filtered by organizationId;
+  resolve* joins users on organizationId+isActive). getWordSearchTargetOptions guards with
+  `requirePermission("wordsearch:manage")`. createPuzzle keeps the DiD "audience != all but
+  resolved set empty" reject before the tx, targets INSERT is inside the tx.
+- `npx tsc --noEmit` clean.
+
+**Open (as of 2026-09-03):**
+- 🟡 createPuzzle's `joinAsParticipant` (wordsearch-only, crossword has no such option,
+  checkbox defaults TRUE) inserts the creator into wordsearch_participants regardless of
+  audience → see [[pattern-copied-gate-misses-local-extra]].
+- 🟡 Stale comments in wordsearch-play.ts headers of getMyWordSearches / joinWordSearch
+  still claim "Targeting байхгүй … audience шалгалт ЭНД ХЭРЭГГҮЙ" directly above the new
+  audience code — exactly the snapshot/dynamic confusion source to keep clean.
+- 🔵 publishPuzzle passes the RAW `puzzle.audienceType` to the audience helper while
+  join/detail pass `normalizeWordSearchAudienceType(...)`; getMyWordSearches compares raw.
+  Unknown column value would be fail-closed in the list, fail-open in join. Inert (only
+  writer is a Zod enum), but normalize at every read boundary. Crossword has the same.
+- 🔵 audience.ts snapshot branch does NOT filter `users.isActive`, so publish notify reaches
+  deactivated employees while targetCount excludes them (counts disagree). Inherited from
+  crossword/quiz audience.ts.
+- 🔵 `targetIds` cap is 500 here vs 2000 in crosswordFormSchema, and `m.max(n)` renders
+  "…тэмдэгт оруулна уу" (characters) for an array-length rule.
+- 🔵 `wordsearch_targets_puzzle_user_idx` duplicates the `…_uniq` UNIQUE on the same two
+  columns — droppable before the first db:push (same redundancy as crossword_targets).

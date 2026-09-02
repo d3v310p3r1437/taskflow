@@ -16,6 +16,7 @@ import {
 } from "@/server/actions/wordsearch";
 import type { PuzzleDetail } from "@/server/actions/wordsearch";
 import { WORDSEARCH_STATUS_LABELS, WORDSEARCH_LANGUAGE_LABELS } from "@/db/schema/wordsearch";
+import { QUIZ_AUDIENCE_LABELS } from "@/db/schema/quiz";
 import { WORDSEARCH_STATUS_VARIANT } from "@/lib/wordsearch/status";
 import { computeWordSearchPhase } from "@/lib/wordsearch/phase";
 import { formatDateTime } from "@/lib/utils/format";
@@ -220,6 +221,12 @@ export function PuzzleDetailClient({ puzzle }: Props) {
           {phase === "registration" && <StatusBadge variant="info" label="Бүртгэл явагдаж байна" dot />}
         </div>
       )}
+
+      <div className="flex items-center gap-2 rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
+        <Users className="h-4 w-4 text-muted-foreground shrink-0" />
+        Хамрагдах хүрээ: <strong>{QUIZ_AUDIENCE_LABELS[puzzle.audienceType]}</strong>
+        <span className="text-muted-foreground">({puzzle.targetCount} ажилтан)</span>
+      </div>
 
       <div className="rounded-lg bg-muted/40 border border-border px-4 py-3 text-sm text-foreground">
         <button

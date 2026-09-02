@@ -1,6 +1,19 @@
 import { pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique, jsonb } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
+import { QUIZ_AUDIENCE_TYPE, type QuizAudienceType } from "./quiz";
 import { users } from "./users";
+
+// audienceType утга/лэйбл quiz-ээс давхардуулахгүй, шууд дахин ашиглана (crossword.ts-ийн
+// ижил зарчим — AudienceSelector UI компонент QUIZ_AUDIENCE_LABELS-ийг шууд импортолж ашиглана).
+export { QUIZ_AUDIENCE_TYPE as WORDSEARCH_AUDIENCE_TYPE };
+export type WordSearchAudienceType = QuizAudienceType;
+
+/** DB-ээс уншсан түүхий утгыг аюулгүй нарийвчлана (CHECK constraint байхгүй тул). */
+export function normalizeWordSearchAudienceType(value: string): WordSearchAudienceType {
+  return (QUIZ_AUDIENCE_TYPE as readonly string[]).includes(value)
+    ? (value as WordSearchAudienceType)
+    : "all";
+}
 
 // ── Хэл ──────────────────────────────────────────────────────────
 // Crossword-оос ялгаатай: Үг олдог модуль олон хэлтэй (mn/en). Хариулт баталгаажуулалт
@@ -88,6 +101,9 @@ export const wordsearchPuzzles = pgTable(
     gridCols: integer("grid_cols").notNull(),
     language: varchar("language", { length: 2 }).notNull(),
     status:   varchar("status", { length: 20 }).notNull().default("draft"),
+    // Оролцогчийн зорилт (targeting) — crossword_targets-ийн загвартай ижил. Одоо байгаа
+    // мөрүүд DEFAULT 'all'-аар автоматаар "Бүх ажилтан" болно (өмнөх зан төлөвтэй тэнцүү).
+    audienceType: varchar("audience_type", { length: 20 }).notNull().default("all"),
     // Бүрэн дүүргэсэн matrix (үгийн үсэг + filler хоёуланг агуулна) — crossword-оос ялгаатай
     // нь word search-д ямагт бүрэн дүүргэгддэг тул NOT NULL.
     gridLetters: jsonb("grid_letters").$type<string[][]>().notNull(),
@@ -140,6 +156,32 @@ export const wordsearchPlacements = pgTable(
 
 export type WordSearchPlacement    = typeof wordsearchPlacements.$inferSelect;
 export type NewWordSearchPlacement = typeof wordsearchPlacements.$inferInsert;
+
+// ── wordsearch_targets — pre-expanded user snapshot ───────────────
+// crossword_targets-ийн бүтцийг яг дахин ашигласан. audienceType="all" үед энэ хүснэгтэд
+// мөр ХАДГАЛАГДАХГҮЙ — src/lib/wordsearch/audience.ts "all"-ийг ДИНАМИКААР (org-ийн бүх
+// идэвхтэй хэрэглэгч) тооцоолно, snapshot-ын статик асуудлаас сэргийлнэ.
+
+export const wordsearchTargets = pgTable(
+  "wordsearch_targets",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    puzzleId:       uuid("puzzle_id").notNull()
+      .references(() => wordsearchPuzzles.id, { onDelete: "cascade" }),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId:         uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    // Тусдаа index шаардлагагүй — доорх UNIQUE (puzzleId, userId) аль хэдийн энэ
+    // хосолмолын индексийг агуулна.
+    unique("wordsearch_targets_puzzle_user_uniq").on(t.puzzleId, t.userId),
+  ],
+);
+
+export type WordSearchTarget    = typeof wordsearchTargets.$inferSelect;
+export type NewWordSearchTarget = typeof wordsearchTargets.$inferInsert;
 
 // ── wordsearch_participants — бүртгэлийн үе шатанд "Нэгдэх" дарсан хэрэглэгч ──────
 // Зөвхөн INSERT (onConflictDoNothing) — crossword_participants-тай адил write-once
