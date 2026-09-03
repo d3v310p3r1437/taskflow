@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { signOut, useSession } from "@/lib/auth/client";
-import { LogOut, MessageSquare } from "lucide-react";
+import { LogOut, MessageSquare, Menu } from "lucide-react";
 import { UserAvatar } from "@/components/shared";
 import { useTotalUnread } from "@/components/chat/ChatProvider";
 
@@ -15,9 +15,11 @@ interface HeaderProps {
   userName?:  string | null;
   tierColor?: string | null; // featured цолны tier өнгө (аватар хүрээ)
   tierIcon?:  string | null;
+  /** md:-с доош харагдах hamburger товч дарахад mobile drawer нээнэ. */
+  onMenuClick?: () => void;
 }
 
-export function Header({ photoUrl, userId, userName, tierColor, tierIcon }: HeaderProps) {
+export function Header({ photoUrl, userId, userName, tierColor, tierIcon, onMenuClick }: HeaderProps) {
   const { data: session } = useSession();
   const router = useRouter();
 
@@ -39,9 +41,16 @@ export function Header({ photoUrl, userId, userName, tierColor, tierIcon }: Head
   const chatBadge = totalUnread > 99 ? "99+" : totalUnread > 0 ? String(totalUnread) : null;
 
   return (
-    <header className="flex h-16 items-center justify-between border-b border-border bg-card px-6">
-      <div />
-      <div className="flex items-center gap-2">
+    <header className="flex h-16 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
+      <button
+        onClick={onMenuClick}
+        className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
+        aria-label="Цэс нээх"
+        title="Цэс"
+      >
+        <Menu className="h-5 w-5" />
+      </button>
+      <div className="flex items-center gap-1.5 sm:gap-2">
         <Link
           href="/chat"
           className="relative flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

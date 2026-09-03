@@ -1,8 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq, and, count } from "drizzle-orm";
-import { Sidebar } from "@/components/layout/sidebar";
-import { Header } from "@/components/layout/header";
+import { AppShell } from "@/components/layout/app-shell";
 import { PermissionsProvider } from "@/components/providers/permissions-provider";
 import { getMyPermissions } from "@/lib/rbac";
 import { auth } from "@/lib/auth/server";
@@ -142,29 +141,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 : undefined
             }
           >
-            <div className="flex h-screen overflow-hidden bg-background">
-              <Sidebar
-                orgName={branding?.name ?? null}
-                orgLogoUrl={branding?.logoUrl ?? null}
-                hrPendingCount={hrPendingCount}
-                unreadAnnouncementCount={unreadAnnouncementCount ?? 0}
-                unreadLetterCount={unreadLetterCount}
-                unreadRequestCount={unreadRequestCount}
-                restrictedMode={restrictedMode}
-                complianceLocked={complianceLocked}
-                quizTakerMode={quizTakerMode}
-              />
-              <div className="flex flex-1 flex-col overflow-hidden">
-                <Header
-                  photoUrl={userRow?.avatarUrl ?? null}
-                  userId={session.user.id}
-                  userName={session.user.name ?? null}
-                  tierColor={headerTier?.color ?? null}
-                  tierIcon={headerTier?.icon ?? null}
-                />
-                <main className="flex-1 overflow-auto p-6">{children}</main>
-              </div>
-            </div>
+            <AppShell
+              orgName={branding?.name ?? null}
+              orgLogoUrl={branding?.logoUrl ?? null}
+              hrPendingCount={hrPendingCount}
+              unreadAnnouncementCount={unreadAnnouncementCount ?? 0}
+              unreadLetterCount={unreadLetterCount}
+              unreadRequestCount={unreadRequestCount}
+              restrictedMode={restrictedMode}
+              complianceLocked={complianceLocked}
+              quizTakerMode={quizTakerMode}
+              photoUrl={userRow?.avatarUrl ?? null}
+              userId={session.user.id}
+              userName={session.user.name ?? null}
+              tierColor={headerTier?.color ?? null}
+              tierIcon={headerTier?.icon ?? null}
+            >
+              {children}
+            </AppShell>
             <GlobalChatUI />
             {!quizTakerMode && <OverdueModal overdueTasks={overdueTasks} />}
             {briefingData && !quizTakerMode && (
@@ -187,13 +181,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <PermissionsProvider permissions={permissions}>
-      <div className="flex h-screen overflow-hidden bg-background">
-        <Sidebar orgName={null} orgLogoUrl={null} />
-        <div className="flex flex-1 flex-col overflow-hidden">
-          <Header />
-          <main className="flex-1 overflow-auto p-6">{children}</main>
-        </div>
-      </div>
+      <AppShell orgName={null} orgLogoUrl={null}>
+        {children}
+      </AppShell>
     </PermissionsProvider>
   );
 }

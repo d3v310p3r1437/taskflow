@@ -208,10 +208,16 @@ interface SidebarProps {
   restrictedMode?: boolean;
   complianceLocked?: boolean;
   quizTakerMode?: boolean;
+  /** "desktop" (анхны, ханан дэх суурин самбар) эсвэл "drawer" (mobile Sheet дотор). */
+  variant?: "desktop" | "drawer";
+  /** drawer variant дээр Link дарахад drawer-г хаах callback. */
+  onNavigate?: () => void;
 }
 
-export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnouncementCount = 0, unreadLetterCount = 0, unreadRequestCount = 0, restrictedMode = false, complianceLocked = false, quizTakerMode = false }: SidebarProps) {
-  const [collapsed, setCollapsed] = useState(false);
+export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnouncementCount = 0, unreadLetterCount = 0, unreadRequestCount = 0, restrictedMode = false, complianceLocked = false, quizTakerMode = false, variant = "desktop", onNavigate }: SidebarProps) {
+  const isDrawer = variant === "drawer";
+  const [collapsedState, setCollapsed] = useState(false);
+  const collapsed = isDrawer ? false : collapsedState;
   const pathname = usePathname();
   const perms = usePermissions();
 
@@ -254,6 +260,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
         key={item.href}
         href={item.href}
         title={collapsed ? item.label : undefined}
+        onClick={onNavigate}
         className={cn(
           "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-150",
           active
@@ -289,8 +296,13 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
   return (
     <aside
       className={cn(
-        "relative flex h-full flex-col border-r border-border bg-card transition-all duration-300",
-        collapsed ? "w-[72px]" : "w-64"
+        "relative flex h-full flex-col bg-card",
+        isDrawer
+          ? "w-full"
+          : cn(
+              "hidden md:flex border-r border-border transition-all duration-300",
+              collapsed ? "w-[72px]" : "w-64"
+            )
       )}
     >
       {/* Org identity */}
@@ -355,18 +367,20 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
         </div>
       )}
 
-      {/* Collapse toggle */}
-      <button
-        onClick={() => setCollapsed((c) => !c)}
-        className="absolute -right-3 top-[72px] flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm hover:text-foreground hover:bg-muted transition-colors"
-        aria-label={collapsed ? "Дэлгэх" : "Хураах"}
-      >
-        {collapsed ? (
-          <ChevronRight className="h-3 w-3" />
-        ) : (
-          <ChevronLeft className="h-3 w-3" />
-        )}
-      </button>
+      {/* Collapse toggle — зөвхөн desktop суурин самбарт */}
+      {!isDrawer && (
+        <button
+          onClick={() => setCollapsed((c) => !c)}
+          className="absolute -right-3 top-[72px] flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm hover:text-foreground hover:bg-muted transition-colors"
+          aria-label={collapsed ? "Дэлгэх" : "Хураах"}
+        >
+          {collapsed ? (
+            <ChevronRight className="h-3 w-3" />
+          ) : (
+            <ChevronLeft className="h-3 w-3" />
+          )}
+        </button>
+      )}
     </aside>
   );
 }
