@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Search, BarChart2 } from "lucide-react";
-import { EmptyState } from "@/components/shared";
+import { EmptyState, DataCardField } from "@/components/shared";
 import { GrantLeaveDialog } from "./GrantLeaveDialog";
 import type { LeaveBalanceRow, CalendarUnitOption } from "@/server/actions/annual-leave";
 
@@ -99,8 +99,63 @@ export function LeaveBalancesClient({ rows, units, orgHolidays }: Props) {
         </span>
       </div>
 
+      {/* Mobile: карт хэлбэр (<md) */}
+      <div className="flex flex-col gap-3 md:hidden">
+        {filtered.length === 0 ? (
+          <div className="rounded-xl border border-border bg-card p-4 text-center text-sm text-muted-foreground">
+            Тохирох ажилтан олдсонгүй.
+          </div>
+        ) : filtered.map((row) => {
+          const name      = `${row.lastName.charAt(0)}.${row.firstName}`;
+          const usedPct   = row.entitlementDays > 0
+            ? Math.round(((row.usedDays + row.pendingDays) / row.entitlementDays) * 100)
+            : 0;
+          const isHighRem = row.remainingDays > 10 && row.entitlementDays > 0;
+          const isLow     = row.remainingDays <= 3 && row.entitlementDays > 0;
+
+          return (
+            <div
+              key={row.profileId}
+              className="rounded-xl border border-border bg-card p-4"
+              style={{ boxShadow: "var(--shadow-sm)" }}
+            >
+              <p className="font-semibold text-foreground">{name}</p>
+              <div className="mt-3 border-t border-border pt-1">
+                <DataCardField label="Нэгж">{row.unitName ?? "—"}</DataCardField>
+                <DataCardField label="Албан тушаал">{row.positionName ?? "—"}</DataCardField>
+                <DataCardField label="Ажл. жил">{row.serviceYears} жил</DataCardField>
+                <DataCardField label="Нийт эрх">
+                  <span className="font-semibold text-foreground">{row.entitlementDays}</span>
+                </DataCardField>
+                <DataCardField label="Ашигласан">
+                  <span className="font-medium text-foreground">{row.usedDays}</span>
+                  {usedPct > 0 && (
+                    <span className="ml-1 text-[10px] text-muted-foreground">({usedPct}%)</span>
+                  )}
+                </DataCardField>
+                <DataCardField label="Хүлээгдэж буй">
+                  {row.pendingDays > 0 ? (
+                    <span className="font-medium text-amber-600 dark:text-amber-400">{row.pendingDays}</span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </DataCardField>
+                <DataCardField label="Үлдэгдэл">
+                  <span className={`font-semibold ${isLow ? "text-destructive" : isHighRem ? "text-amber-600 dark:text-amber-400" : "text-green-600 dark:text-green-400"}`}>
+                    {row.remainingDays}
+                  </span>
+                </DataCardField>
+              </div>
+              <div className="mt-2 flex justify-end border-t border-border pt-2">
+                <GrantLeaveDialog employee={row} onSuccess={refresh} orgHolidays={orgHolidays} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
       {/* Table */}
-      <div className="overflow-x-auto rounded-xl border border-border">
+      <div className="hidden md:block overflow-x-auto rounded-xl border border-border">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/40">

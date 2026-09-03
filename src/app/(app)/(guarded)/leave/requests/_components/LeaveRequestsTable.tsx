@@ -7,7 +7,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { StatusBadge, EmptyState, FormField, FormActions, inputClass } from "@/components/shared";
+import { StatusBadge, EmptyState, FormField, FormActions, inputClass, DataCardField } from "@/components/shared";
 import { ANNUAL_LEAVE_STATUS_LABELS } from "@/db/schema/annual-leave";
 import { approveLeaveRequest, rejectLeaveRequest, cancelLeaveByHr } from "@/server/actions/annual-leave";
 import { checkLeaveConflictsForProfile } from "@/server/actions/leave-rules";
@@ -404,6 +404,26 @@ function HrCancelDialog({ row, onDone, orgHolidaysByYear }: { row: LeaveRequestR
   );
 }
 
+// ── Shared cells ──────────────────────────────────────────────────
+
+function renderStatusCell(row: LeaveRequestRow) {
+  const isEarlyTerminated = row.earlyTerminated && row.status === "approved";
+  return (
+    <div className="flex flex-col items-end gap-1 md:items-start">
+      <StatusBadge
+        variant={STATUS_VARIANT[row.status] ?? "neutral"}
+        label={ANNUAL_LEAVE_STATUS_LABELS[row.status as keyof typeof ANNUAL_LEAVE_STATUS_LABELS] ?? row.status}
+        dot
+      />
+      {isEarlyTerminated && (
+        <span className="inline-flex items-center rounded-md bg-amber-200 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-900/30 dark:text-amber-400">
+          Хэсэгчилэн цуцлагдсан
+        </span>
+      )}
+    </div>
+  );
+}
+
 // ── Main table ────────────────────────────────────────────────────
 
 interface Props {
@@ -416,6 +436,22 @@ export function LeaveRequestsTable({ rows, orgHolidaysByYear }: Props) {
 
   function refresh() { router.refresh(); }
 
+  function renderActions(row: LeaveRequestRow) {
+    return (
+      <div className="flex items-center gap-2 flex-wrap">
+        {row.status === "pending" && (
+          <>
+            <ApproveButton row={row} onDone={refresh} />
+            <RejectDialog requestId={row.id} onDone={refresh} />
+          </>
+        )}
+        {(row.status === "pending" || row.status === "approved") && (
+          <HrCancelDialog row={row} onDone={refresh} orgHolidaysByYear={orgHolidaysByYear} />
+        )}
+      </div>
+    );
+  }
+
   if (rows.length === 0) {
     return (
       <EmptyState
@@ -427,75 +463,96 @@ export function LeaveRequestsTable({ rows, orgHolidaysByYear }: Props) {
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-border bg-muted/40">
-            <th className="px-4 py-3 text-left font-medium text-muted-foreground">Ажилтан</th>
-            <th className="px-4 py-3 text-left font-medium text-muted-foreground">Огноо</th>
-            <th className="px-4 py-3 text-left font-medium text-muted-foreground">Ажлын өдөр</th>
-            <th className="px-4 py-3 text-left font-medium text-muted-foreground">Шалтгаан</th>
-            <th className="px-4 py-3 text-left font-medium text-muted-foreground">Төлөв</th>
-            <th className="px-4 py-3 text-left font-medium text-muted-foreground">Илгээсэн</th>
-            <th className="px-4 py-3" />
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {rows.map((row) => {
-            const empName = row.employeeLastName
-              ? `${row.employeeLastName.charAt(0)}.${row.employeeFirstName}`
-              : "—";
+    <>
+      {/* Mobile: карт хэлбэр (<md) */}
+      <div className="flex flex-col gap-3 md:hidden">
+        {rows.map((row) => {
+          const empName = row.employeeLastName
+            ? `${row.employeeLastName.charAt(0)}.${row.employeeFirstName}`
+            : "—";
+          const isEarlyTerminated = row.earlyTerminated && row.status === "approved";
 
-            const isEarlyTerminated = row.earlyTerminated && row.status === "approved";
-
-            return (
-              <tr key={row.id} className={`hover:bg-muted/30 transition-colors ${row.status === "cancelled" ? "opacity-60" : ""}`}>
-                <td className="px-4 py-3 font-medium text-foreground whitespace-nowrap">{empName}</td>
-                <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
-                  {fmtDate(row.startDate)} — {fmtDate(row.endDate)}
+          return (
+            <div
+              key={row.id}
+              className={`rounded-xl border border-border bg-card p-4 ${row.status === "cancelled" ? "opacity-60" : ""}`}
+              style={{ boxShadow: "var(--shadow-sm)" }}
+            >
+              <p className="font-semibold text-foreground">{empName}</p>
+              <div className="mt-3 border-t border-border pt-1">
+                <DataCardField label="Огноо">
+                  <span className="whitespace-nowrap">{fmtDate(row.startDate)} — {fmtDate(row.endDate)}</span>
                   {isEarlyTerminated && row.originalEndDate && (
                     <div className="text-xs text-muted-foreground/70 mt-0.5">
                       (анх: {fmtDate(row.originalEndDate)} хүртэл)
                     </div>
                   )}
-                </td>
-                <td className="px-4 py-3 font-semibold text-foreground">{row.workDays} өдөр</td>
-                <td className="px-4 py-3 text-muted-foreground max-w-[160px] truncate">{row.reason ?? "—"}</td>
-                <td className="px-4 py-3">
-                  <div className="flex flex-col gap-1">
-                    <StatusBadge
-                      variant={STATUS_VARIANT[row.status] ?? "neutral"}
-                      label={ANNUAL_LEAVE_STATUS_LABELS[row.status as keyof typeof ANNUAL_LEAVE_STATUS_LABELS] ?? row.status}
-                      dot
-                    />
-                    {isEarlyTerminated && (
-                      <span className="inline-flex items-center rounded-md bg-amber-200 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-900/30 dark:text-amber-400">
-                        Хэсэгчилэн цуцлагдсан
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                </DataCardField>
+                <DataCardField label="Ажлын өдөр">
+                  <span className="font-semibold text-foreground">{row.workDays} өдөр</span>
+                </DataCardField>
+                <DataCardField label="Шалтгаан">{row.reason ?? "—"}</DataCardField>
+                <DataCardField label="Төлөв">{renderStatusCell(row)}</DataCardField>
+                <DataCardField label="Илгээсэн">
                   {new Date(row.createdAt).toLocaleDateString("mn-MN")}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {row.status === "pending" && (
-                      <>
-                        <ApproveButton row={row} onDone={refresh} />
-                        <RejectDialog requestId={row.id} onDone={refresh} />
-                      </>
+                </DataCardField>
+              </div>
+              {(row.status === "pending" || row.status === "approved") && (
+                <div className="mt-2 flex flex-wrap justify-end gap-2 border-t border-border pt-2">
+                  {renderActions(row)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Table (md-с дээш) */}
+      <div className="hidden md:block overflow-x-auto rounded-xl border border-border">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border bg-muted/40">
+              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Ажилтан</th>
+              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Огноо</th>
+              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Ажлын өдөр</th>
+              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Шалтгаан</th>
+              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Төлөв</th>
+              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Илгээсэн</th>
+              <th className="px-4 py-3" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {rows.map((row) => {
+              const empName = row.employeeLastName
+                ? `${row.employeeLastName.charAt(0)}.${row.employeeFirstName}`
+                : "—";
+
+              const isEarlyTerminated = row.earlyTerminated && row.status === "approved";
+
+              return (
+                <tr key={row.id} className={`hover:bg-muted/30 transition-colors ${row.status === "cancelled" ? "opacity-60" : ""}`}>
+                  <td className="px-4 py-3 font-medium text-foreground whitespace-nowrap">{empName}</td>
+                  <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                    {fmtDate(row.startDate)} — {fmtDate(row.endDate)}
+                    {isEarlyTerminated && row.originalEndDate && (
+                      <div className="text-xs text-muted-foreground/70 mt-0.5">
+                        (анх: {fmtDate(row.originalEndDate)} хүртэл)
+                      </div>
                     )}
-                    {(row.status === "pending" || row.status === "approved") && (
-                      <HrCancelDialog row={row} onDone={refresh} orgHolidaysByYear={orgHolidaysByYear} />
-                    )}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                  </td>
+                  <td className="px-4 py-3 font-semibold text-foreground">{row.workDays} өдөр</td>
+                  <td className="px-4 py-3 text-muted-foreground max-w-[160px] truncate">{row.reason ?? "—"}</td>
+                  <td className="px-4 py-3">{renderStatusCell(row)}</td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                    {new Date(row.createdAt).toLocaleDateString("mn-MN")}
+                  </td>
+                  <td className="px-4 py-3">{renderActions(row)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
