@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pencil, Power } from "lucide-react";
-import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { DataTable, DataCardField, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleOrganizationActive } from "@/server/actions/organizations";
 import { formatDate } from "@/lib/utils";
@@ -14,6 +14,32 @@ import type { Organization } from "@/types";
 interface OrganizationsTableProps {
   data: Organization[];
   canToggle: boolean;
+}
+
+/** Лого — хүснэгт (sm) болон mobile карт (lg) хоёул ашиглана. */
+function renderLogo(row: Organization, size: "sm" | "lg" = "sm") {
+  const box = size === "lg" ? "h-11 w-11 text-sm" : "h-9 w-9 text-xs";
+  return row.logoUrl ? (
+    <div className={`relative ${box} shrink-0 overflow-hidden rounded-xl border border-border`}>
+      <Image src={row.logoUrl} alt={row.name} fill className="object-cover" unoptimized />
+    </div>
+  ) : (
+    <div className={`flex ${box} shrink-0 items-center justify-center rounded-xl border border-border bg-muted font-bold text-muted-foreground`}>
+      {row.name.charAt(0).toUpperCase()}
+    </div>
+  );
+}
+
+/** Брэнд өнгө — swatch + hex. */
+function renderBrandColor(row: Organization) {
+  return row.brandColor ? (
+    <div className="flex items-center gap-2">
+      <span className="h-5 w-5 rounded-full border border-border" style={{ background: row.brandColor }} />
+      <span className="font-mono text-xs text-muted-foreground">{row.brandColor}</span>
+    </div>
+  ) : (
+    <span className="text-muted-foreground">—</span>
+  );
 }
 
 export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps) {
@@ -35,21 +61,39 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
     });
   }
 
+  function renderActions(row: Organization) {
+    if (!canUpdate && !canToggle) return null;
+    return (
+      <div className="flex items-center gap-1">
+        {canUpdate && (
+          <Link
+            href={`/organizations/${row.id}/edit`}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="Засах"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Link>
+        )}
+        {canToggle && (
+          <button
+            onClick={() => setToggleTarget(row)}
+            disabled={isPending}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+            title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
+          >
+            <Power className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
   const columns: ColumnDef<Organization>[] = [
     {
       key: "logoUrl",
       header: "Лого",
       width: "64px",
-      render: (row) =>
-        row.logoUrl ? (
-          <div className="relative h-9 w-9 overflow-hidden rounded-xl border border-border">
-            <Image src={row.logoUrl} alt={row.name} fill className="object-cover" unoptimized />
-          </div>
-        ) : (
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-muted text-xs font-bold text-muted-foreground">
-            {row.name.charAt(0).toUpperCase()}
-          </div>
-        ),
+      render: (row) => renderLogo(row),
     },
     {
       key: "name",
@@ -69,18 +113,7 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
     {
       key: "brandColor",
       header: "Өнгө",
-      render: (row) =>
-        row.brandColor ? (
-          <div className="flex items-center gap-2">
-            <span
-              className="h-5 w-5 rounded-full border border-border"
-              style={{ background: row.brandColor }}
-            />
-            <span className="font-mono text-xs text-muted-foreground">{row.brandColor}</span>
-          </div>
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        ),
+      render: (row) => renderBrandColor(row),
     },
     {
       key: "isActive",
@@ -107,29 +140,7 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
       key: "id",
       header: "Үйлдэл",
       width: "100px",
-      render: (row) => (
-        <div className="flex items-center gap-1">
-          {canUpdate && (
-            <Link
-              href={`/organizations/${row.id}/edit`}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title="Засах"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </Link>
-          )}
-          {canToggle && (
-            <button
-              onClick={() => setToggleTarget(row)}
-              disabled={isPending}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-              title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
-            >
-              <Power className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      ),
+      render: (row) => renderActions(row),
     },
   ];
 
@@ -143,6 +154,34 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
         rowKey="id"
         emptyTitle="Байгууллага олдсонгүй"
         emptyDescription="Дээрх хайлтаа өөрчилж үзнэ үү."
+        renderMobileCard={(row) => {
+          const actions = renderActions(row);
+          return (
+            <>
+              <div className="flex items-start gap-3">
+                {renderLogo(row, "lg")}
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-foreground">{row.name}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Регистр: {row.registerNo ?? "—"}</p>
+                </div>
+              </div>
+              <div className="mt-3 border-t border-border pt-1">
+                <DataCardField label="Өнгө">{renderBrandColor(row)}</DataCardField>
+                <DataCardField label="Төлөв">
+                  <StatusBadge
+                    variant={row.isActive ? "success" : "neutral"}
+                    label={row.isActive ? "Идэвхтэй" : "Идэвхгүй"}
+                    dot
+                  />
+                </DataCardField>
+                <DataCardField label="Үүсгэсэн огноо">{formatDate(row.createdAt)}</DataCardField>
+              </div>
+              {actions && (
+                <div className="mt-2 flex justify-end border-t border-border pt-2">{actions}</div>
+              )}
+            </>
+          );
+        }}
       />
 
       <ConfirmDialog

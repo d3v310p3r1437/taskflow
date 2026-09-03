@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Pencil, Power } from "lucide-react";
-import { DataTable, ConfirmDialog, StatusBadge, UnitCombobox, type ColumnDef, type UnitOption } from "@/components/shared";
+import { DataTable, DataCardField, ConfirmDialog, StatusBadge, UnitCombobox, type ColumnDef, type UnitOption } from "@/components/shared";
 import { getUnitColor, getUserColor } from "@/lib/utils/unit-colors";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleEmployeeActive } from "@/server/actions/employees";
@@ -42,6 +42,56 @@ const GENDER_LABEL: Record<string, string> = { male: "Эрэгтэй", female: "
 const MARITAL_LABEL: Record<string, string> = { single: "Гэрлээгүй", married: "Гэрлэсэн", other: "Бусад" };
 
 export { GENDER_LABEL, MARITAL_LABEL };
+
+/** Avatar — хүснэгт (sm) болон mobile карт (lg) хоёул ашиглана. */
+function renderAvatar(row: EmployeeRow, size: "sm" | "lg" = "sm") {
+  const initials = `${row.lastName.charAt(0)}${row.firstName.charAt(0)}`.toUpperCase();
+  const box = size === "lg" ? "h-11 w-11 text-sm" : "h-9 w-9 text-xs";
+  if (row.avatarUrl) {
+    return (
+      <div className={`relative ${box} shrink-0 overflow-hidden rounded-full border border-border`}>
+        <Image src={row.avatarUrl} alt={initials} fill className="object-cover" unoptimized />
+      </div>
+    );
+  }
+  const color = row.primaryUnitName ? getUnitColor(row.primaryUnitName) : getUserColor(row.id);
+  return (
+    <div
+      className={`flex ${box} shrink-0 items-center justify-center rounded-full font-bold`}
+      style={{ backgroundColor: color.bg, color: color.text, outline: `2px solid ${color.ring}`, outlineOffset: "1px" }}
+    >
+      {initials}
+    </div>
+  );
+}
+
+/** Бүртгэлийн төлвийн badge — хүснэгт болон карт хоёул ашиглана. */
+function renderProfileStatus(row: EmployeeRow) {
+  if (!row.profileStatus) {
+    return <StatusBadge variant="neutral" label="Профайлгүй" />;
+  }
+  const variant =
+    row.profileStatus === "active" ? "success"
+    : row.profileStatus === "on_leave" ? "warning"
+    : "neutral";
+  const label =
+    row.profileStatus === "active" ? "Идэвхтэй"
+    : row.profileStatus === "on_leave" ? "Чөлөөтэй"
+    : "Архив";
+  return <StatusBadge variant={variant} label={label} dot />;
+}
+
+/** Регистр / гадаад бичиг баримтын дугаар. */
+function renderRegister(row: EmployeeRow) {
+  return row.isForeign ? (
+    <span className="inline-flex items-center gap-1.5">
+      <StatusBadge variant="warning" label="Гадаад" />
+      <span className="font-mono text-sm text-muted-foreground">{row.foreignDocumentNumber ?? "—"}</span>
+    </span>
+  ) : (
+    <span className="font-mono text-sm text-muted-foreground">{row.registerNo ?? "—"}</span>
+  );
+}
 
 export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
   const router = useRouter();
@@ -86,32 +136,45 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
     });
   }
 
+  function renderActions(row: EmployeeRow) {
+    return (
+      <div className="flex items-center gap-1">
+        <Link
+          href={`/hr/${row.id}`}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          title="Харах"
+        >
+          <Eye className="h-3.5 w-3.5" />
+        </Link>
+        {canWrite && (
+          <Link
+            href={`/hr/${row.id}/edit`}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="Засах"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Link>
+        )}
+        {canWrite && (
+          <button
+            onClick={() => setToggleTarget(row)}
+            disabled={isPending}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+            title={row.isActive ? "Хандалт хаах" : "Хандалт нээх"}
+          >
+            <Power className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
   const columns: ColumnDef<EmployeeRow>[] = [
     {
       key: "avatarUrl",
       header: "",
       width: "48px",
-      render: (row) => {
-        const initials = `${row.lastName.charAt(0)}${row.firstName.charAt(0)}`.toUpperCase();
-        if (row.avatarUrl) {
-          return (
-            <div className="relative h-9 w-9 overflow-hidden rounded-full border border-border">
-              <Image src={row.avatarUrl} alt={initials} fill className="object-cover" unoptimized />
-            </div>
-          );
-        }
-        const color = row.primaryUnitName
-          ? getUnitColor(row.primaryUnitName)
-          : getUserColor(row.id);
-        return (
-          <div
-            className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold"
-            style={{ backgroundColor: color.bg, color: color.text, outline: `2px solid ${color.ring}`, outlineOffset: "1px" }}
-          >
-            {initials}
-          </div>
-        );
-      },
+      render: (row) => renderAvatar(row),
     },
     {
       key: "lastName",
@@ -134,15 +197,7 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
     {
       key: "registerNo",
       header: "Регистр",
-      render: (row) =>
-        row.isForeign ? (
-          <span className="inline-flex items-center gap-1.5">
-            <StatusBadge variant="warning" label="Гадаад" />
-            <span className="font-mono text-sm text-muted-foreground">{row.foreignDocumentNumber ?? "—"}</span>
-          </span>
-        ) : (
-          <span className="font-mono text-sm text-muted-foreground">{row.registerNo ?? "—"}</span>
-        ),
+      render: (row) => renderRegister(row),
     },
     {
       key: "primaryUnitName",
@@ -163,20 +218,7 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
     {
       key: "profileStatus",
       header: "Бүртгэлийн төлөв",
-      render: (row) => {
-        if (!row.profileStatus) {
-          return <StatusBadge variant="neutral" label="Профайлгүй" />;
-        }
-        const variant =
-          row.profileStatus === "active" ? "success"
-          : row.profileStatus === "on_leave" ? "warning"
-          : "neutral";
-        const label =
-          row.profileStatus === "active" ? "Идэвхтэй"
-          : row.profileStatus === "on_leave" ? "Чөлөөтэй"
-          : "Архив";
-        return <StatusBadge variant={variant} label={label} dot />;
-      },
+      render: (row) => renderProfileStatus(row),
     },
     {
       key: "isActive",
@@ -193,36 +235,7 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
       key: "id",
       header: "Үйлдэл",
       width: "100px",
-      render: (row) => (
-        <div className="flex items-center gap-1">
-          <Link
-            href={`/hr/${row.id}`}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="Харах"
-          >
-            <Eye className="h-3.5 w-3.5" />
-          </Link>
-          {canWrite && (
-            <Link
-              href={`/hr/${row.id}/edit`}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title="Засах"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </Link>
-          )}
-          {canWrite && (
-            <button
-              onClick={() => setToggleTarget(row)}
-              disabled={isPending}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-              title={row.isActive ? "Хандалт хаах" : "Хандалт нээх"}
-            >
-              <Power className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      ),
+      render: (row) => renderActions(row),
     },
   ];
 
@@ -265,6 +278,42 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
             <UnitCombobox units={unitOptions} value={unitFilter} onChange={setUnitFilter} />
           ) : undefined
         }
+        renderMobileCard={(row) => (
+          <>
+            <div className="flex items-start gap-3">
+              {renderAvatar(row, "lg")}
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-foreground">{row.lastName} {row.firstName}</p>
+                {row.positionName && (
+                  <p className="mt-0.5 text-xs text-muted-foreground">{row.positionName}</p>
+                )}
+                {row.coversFirstName && (
+                  <p className="mt-0.5 text-[10px] text-purple-600 dark:text-purple-400">
+                    ↳ {row.coversLastName} {row.coversFirstName}-ийн оронд
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="mt-3 border-t border-border pt-1">
+              <DataCardField label="Регистр">{renderRegister(row)}</DataCardField>
+              <DataCardField label="Нэгж">{row.primaryUnitName ?? "—"}</DataCardField>
+              <DataCardField label="Хүйс">
+                {row.gender ? GENDER_LABEL[row.gender] ?? "—" : "—"}
+              </DataCardField>
+              <DataCardField label="Бүртгэлийн төлөв">{renderProfileStatus(row)}</DataCardField>
+              <DataCardField label="Хандалт">
+                <StatusBadge
+                  variant={row.isActive ? "success" : "neutral"}
+                  label={row.isActive ? "Нэвтрэх боломжтой" : "Хаалттай"}
+                  dot
+                />
+              </DataCardField>
+            </div>
+            <div className="mt-2 flex justify-end border-t border-border pt-2">
+              {renderActions(row)}
+            </div>
+          </>
+        )}
       />
 
       <ConfirmDialog

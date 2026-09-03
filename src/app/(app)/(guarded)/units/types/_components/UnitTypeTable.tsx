@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
-import { DataTable, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
+import { DataTable, DataCardField, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleUnitTypeActive, deleteUnitType, moveUnitType } from "@/server/actions/unit-types";
 import type { UnitType } from "@/types";
@@ -17,6 +17,19 @@ import type { UnitType } from "@/types";
 const ICON_MAP: Record<string, LucideIcon> = {
   Building2, LayoutGrid, Layers, DoorOpen, Users, Briefcase, FolderOpen, Globe,
 };
+
+/** Нэгжийн төрлийн дүрс — хүснэгт (sm) болон mobile карт (lg) хоёул ашиглана. */
+function renderIcon(row: UnitType, size: "sm" | "lg" = "sm") {
+  const Icon: LucideIcon = row.icon ? (ICON_MAP[row.icon] ?? Building2) : Building2;
+  if (size === "lg") {
+    return (
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-muted">
+        <Icon className="h-5 w-5 text-muted-foreground" />
+      </div>
+    );
+  }
+  return <Icon className="h-4 w-4 text-muted-foreground" />;
+}
 
 interface UnitTypeTableProps {
   data: UnitType[];
@@ -74,15 +87,68 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
     });
   }
 
+  function renderActions(row: UnitType) {
+    if (!canUpdate && !canDelete) return null;
+    const pos = sortedIds.indexOf(row.id);
+    const isFirst = pos === 0;
+    const isLast = pos === sortedIds.length - 1;
+    return (
+      <div className="flex items-center gap-1">
+        {canUpdate && (
+          <>
+            <button
+              onClick={() => handleMove(row.id, "up")}
+              disabled={isPending || isFirst}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+              title="Дээш зөөх"
+            >
+              <ChevronUp className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => handleMove(row.id, "down")}
+              disabled={isPending || isLast}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+              title="Доош зөөх"
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+            <Link
+              href={`/units/types/${row.id}/edit?org=${orgId}`}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Засах"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Link>
+            <button
+              onClick={() => setToggleTarget(row)}
+              disabled={isPending}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+              title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
+            >
+              <Power className="h-3.5 w-3.5" />
+            </button>
+          </>
+        )}
+        {canDelete && (
+          <button
+            onClick={() => setDeleteTarget(row)}
+            disabled={isPending}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+            title="Устгах"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
   const columns: ColumnDef<UnitType>[] = [
     {
       key: "icon",
       header: "Дүрс",
       width: "56px",
-      render: (row) => {
-        const Icon: LucideIcon = row.icon ? (ICON_MAP[row.icon] ?? Building2) : Building2;
-        return <Icon className="h-4 w-4 text-muted-foreground" />;
-      },
+      render: (row) => renderIcon(row),
     },
     {
       key: "name",
@@ -113,60 +179,7 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
       key: "id",
       header: "Үйлдэл",
       width: "140px",
-      render: (row) => {
-        const pos = sortedIds.indexOf(row.id);
-        const isFirst = pos === 0;
-        const isLast = pos === sortedIds.length - 1;
-        return (
-          <div className="flex items-center gap-1">
-            {canUpdate && (
-              <>
-                <button
-                  onClick={() => handleMove(row.id, "up")}
-                  disabled={isPending || isFirst}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
-                  title="Дээш зөөх"
-                >
-                  <ChevronUp className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  onClick={() => handleMove(row.id, "down")}
-                  disabled={isPending || isLast}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
-                  title="Доош зөөх"
-                >
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </button>
-                <Link
-                  href={`/units/types/${row.id}/edit?org=${orgId}`}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  title="Засах"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </Link>
-                <button
-                  onClick={() => setToggleTarget(row)}
-                  disabled={isPending}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                  title={row.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
-                >
-                  <Power className="h-3.5 w-3.5" />
-                </button>
-              </>
-            )}
-            {canDelete && (
-              <button
-                onClick={() => setDeleteTarget(row)}
-                disabled={isPending}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-                title="Устгах"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        );
-      },
+      render: (row) => renderActions(row),
     },
   ];
 
@@ -180,6 +193,32 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
         rowKey="id"
         emptyTitle="Нэгжийн төрөл олдсонгүй"
         emptyDescription="Шинэ нэгжийн төрөл нэмнэ үү."
+        renderMobileCard={(row) => {
+          const actions = renderActions(row);
+          return (
+            <>
+              <div className="flex items-start gap-3">
+                {renderIcon(row, "lg")}
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-foreground">{row.name}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Эрэмбэ: {row.orderIndex}</p>
+                </div>
+              </div>
+              <div className="mt-3 border-t border-border pt-1">
+                <DataCardField label="Төлөв">
+                  <StatusBadge
+                    variant={row.isActive ? "success" : "neutral"}
+                    label={row.isActive ? "Идэвхтэй" : "Идэвхгүй"}
+                    dot
+                  />
+                </DataCardField>
+              </div>
+              {actions && (
+                <div className="mt-2 flex justify-end border-t border-border pt-2">{actions}</div>
+              )}
+            </>
+          );
+        }}
       />
 
       <ConfirmDialog

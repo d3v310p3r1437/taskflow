@@ -28,6 +28,14 @@ interface DataTableProps<T> {
   renderChildRows?: (row: T) => React.ReactNode;
   /** Хайлтын хажууд харагдах нэмэлт контрол (ж: нэгжээр шүүх combobox). */
   toolbar?: React.ReactNode;
+  /**
+   * Mobile (<md) картын агуулга. Өгвөл <md дэлгэцэд хэвтээ scroll-тэй хүснэгтийн
+   * оронд карт бүрийн жагсаалт харуулна (хайлт/pagination хэвээр). Өгөхгүй бол
+   * одоогийн зан төлөв бүрэн хэвээр — хүснэгт mobile дээр ч хэвээр харагдана.
+   * Картын гадна бүрхүүл (хүрээ, padding, tap highlight) DataTable-аас ирнэ;
+   * дуудагч зөвхөн дотор агуулгаа өгнө. label:value мөрөнд `DataCardField` ашигла.
+   */
+  renderMobileCard?: (row: T) => React.ReactNode;
 }
 
 type SortDir = "asc" | "desc" | null;
@@ -47,6 +55,7 @@ export function DataTable<T extends Record<string, unknown>>({
   rowKey,
   renderChildRows,
   toolbar,
+  renderMobileCard,
 }: DataTableProps<T>) {
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<string | null>(null);
@@ -119,8 +128,55 @@ export function DataTable<T extends Record<string, unknown>>({
         </div>
       )}
 
+      {/* Mobile: карт хэлбэр (<md). renderMobileCard өгсөн үед л render хийнэ. */}
+      {renderMobileCard && (
+        <div className="flex flex-col gap-3 md:hidden">
+          {loading ? (
+            Array.from({ length: SKELETON_ROWS }).map((_, ri) => (
+              <div
+                key={ri}
+                className="rounded-xl border border-border bg-card p-4"
+                style={{ boxShadow: "var(--shadow-sm)" }}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="h-11 w-11 shrink-0 animate-shimmer rounded-full" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-4 w-1/2 animate-shimmer rounded-md" />
+                    <div className="h-3 w-1/3 animate-shimmer rounded-md" />
+                  </div>
+                </div>
+                <div className="mt-3 space-y-2">
+                  <div className="h-3 w-full animate-shimmer rounded-md" />
+                  <div className="h-3 w-4/5 animate-shimmer rounded-md" />
+                </div>
+              </div>
+            ))
+          ) : paginated.length === 0 ? (
+            <div className="rounded-xl border border-border bg-card py-12" style={{ boxShadow: "var(--shadow-sm)" }}>
+              <EmptyState title={emptyTitle} description={emptyDescription} />
+            </div>
+          ) : (
+            paginated.map((row, ri) => (
+              <div
+                key={rowKey ? String(row[rowKey]) : ri}
+                className="rounded-xl border border-border bg-card p-4 transition-colors active:bg-muted/50"
+                style={{ boxShadow: "var(--shadow-sm)" }}
+              >
+                {renderMobileCard(row)}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
       {/* Table */}
-      <div className="overflow-x-auto rounded-xl border border-border bg-card" style={{ boxShadow: "var(--shadow-sm)" }}>
+      <div
+        className={cn(
+          "overflow-x-auto rounded-xl border border-border bg-card",
+          renderMobileCard && "hidden md:block"
+        )}
+        style={{ boxShadow: "var(--shadow-sm)" }}
+      >
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/40">
@@ -243,5 +299,24 @@ function PaginationButton({
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * Mobile картын дотор нэг мөр: зүүн талд label, баруун талд утга.
+ * `renderMobileCard`-ийн дотор ашиглана — бүх хүснэгтийн карт ижил харагдана.
+ */
+export function DataCardField({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3 py-1 text-sm">
+      <span className="shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="min-w-0 text-right text-foreground">{children}</span>
+    </div>
   );
 }

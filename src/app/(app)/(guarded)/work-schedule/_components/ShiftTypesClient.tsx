@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Pencil, PowerOff, Power } from "lucide-react";
 import { toast } from "sonner";
-import { DataTable, ConfirmDialog, type ColumnDef } from "@/components/shared";
+import { DataTable, DataCardField, ConfirmDialog, type ColumnDef } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { toggleShiftType } from "@/server/actions/work-schedule";
 import type { ShiftTypeItem } from "@/server/actions/work-schedule";
@@ -16,6 +16,41 @@ interface Props {
 
 function formatTime(t: string) {
   return t.slice(0, 5);
+}
+
+/** Нэр — өнгөт цэг + нэр + Ротаци таг. Хүснэгт болон карт хоёул ашиглана. */
+function renderName(row: ShiftTypeItem) {
+  return (
+    <div className="flex items-center gap-2">
+      {row.color && (
+        <span
+          className="inline-block h-3 w-3 shrink-0 rounded-full"
+          style={{ backgroundColor: row.color }}
+        />
+      )}
+      <span className="font-medium text-foreground">{row.name}</span>
+      {row.isRotating && (
+        <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-900/30 dark:text-amber-400">
+          Ротаци
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Төлвийн таг. Хүснэгт болон карт хоёул ашиглана. */
+function renderStatus(row: ShiftTypeItem) {
+  return (
+    <span
+      className={
+        row.isActive
+          ? "inline-flex items-center gap-1 rounded-full bg-green-200 px-2.5 py-0.5 text-xs font-semibold text-green-900 dark:bg-green-900/30 dark:text-green-400"
+          : "inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground"
+      }
+    >
+      {row.isActive ? "Идэвхтэй" : "Хаасан"}
+    </span>
+  );
 }
 
 export function ShiftTypesClient({ data }: Props) {
@@ -58,27 +93,37 @@ export function ShiftTypesClient({ data }: Props) {
 
   type Row = ShiftTypeItem & Record<string, unknown>;
 
+  function renderActions(row: Row) {
+    return (
+      <div className="flex items-center gap-1">
+        <button
+          onClick={() => openEdit(row)}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          title="Засах"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={() => setToggleTarget(row)}
+          disabled={isPending}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+          title={row.isActive ? "Хаах" : "Идэвхжүүлэх"}
+        >
+          {row.isActive
+            ? <PowerOff className="h-3.5 w-3.5" />
+            : <Power    className="h-3.5 w-3.5" />
+          }
+        </button>
+      </div>
+    );
+  }
+
   const columns: ColumnDef<Row>[] = [
     {
       key:      "name",
       header:   "Нэр",
       sortable: true,
-      render:   (row) => (
-        <div className="flex items-center gap-2">
-          {row.color && (
-            <span
-              className="inline-block h-3 w-3 rounded-full shrink-0"
-              style={{ backgroundColor: row.color }}
-            />
-          )}
-          <span className="font-medium text-foreground">{row.name}</span>
-          {row.isRotating && (
-            <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-900/30 dark:text-amber-400">
-              Ротаци
-            </span>
-          )}
-        </div>
-      ),
+      render:   (row) => renderName(row),
     },
     {
       key:    "startTime",
@@ -109,44 +154,13 @@ export function ShiftTypesClient({ data }: Props) {
     {
       key:    "isActive",
       header: "Төлөв",
-      render: (row) => (
-        <span
-          className={
-            row.isActive
-              ? "inline-flex items-center gap-1 rounded-full bg-green-200 px-2.5 py-0.5 text-xs font-semibold text-green-900 dark:bg-green-900/30 dark:text-green-400"
-              : "inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground"
-          }
-        >
-          {row.isActive ? "Идэвхтэй" : "Хаасан"}
-        </span>
-      ),
+      render: (row) => renderStatus(row),
     },
     {
       key:    "id",
       header: "Үйлдэл",
       width:  "80px",
-      render: (row) => (
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => openEdit(row)}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="Засах"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </button>
-          <button
-            onClick={() => setToggleTarget(row)}
-            disabled={isPending}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-            title={row.isActive ? "Хаах" : "Идэвхжүүлэх"}
-          >
-            {row.isActive
-              ? <PowerOff className="h-3.5 w-3.5" />
-              : <Power    className="h-3.5 w-3.5" />
-            }
-          </button>
-        </div>
-      ),
+      render: (row) => renderActions(row),
     },
   ];
 
@@ -167,6 +181,38 @@ export function ShiftTypesClient({ data }: Props) {
         rowKey="id"
         emptyTitle="Цагийн төрөл байхгүй"
         emptyDescription="Байгууллагын ажилтнуудад хэрэглэгдэх цагийн хуваарийн шаблон нэмнэ үү."
+        renderMobileCard={(raw) => {
+          const row = raw as Row;
+          return (
+            <>
+              <div className="flex items-start gap-3">
+                <span
+                  className="h-11 w-11 shrink-0 rounded-xl border border-border bg-muted"
+                  style={row.color ? { backgroundColor: row.color } : undefined}
+                />
+                <div className="min-w-0 flex-1 pt-0.5">{renderName(row)}</div>
+              </div>
+              <div className="mt-3 border-t border-border pt-1">
+                <DataCardField label="Эхлэх">
+                  <span className="tabular-nums">{formatTime(row.startTime)}</span>
+                </DataCardField>
+                <DataCardField label="Дуусах">
+                  <span className="tabular-nums">{formatTime(row.endTime)}</span>
+                </DataCardField>
+                <DataCardField label="Завсарлага">
+                  {row.breakMinutes > 0 ? `${row.breakMinutes} мин` : "—"}
+                </DataCardField>
+                <DataCardField label="Ажлын цаг">
+                  <span className="tabular-nums font-medium">{Number(row.workHours).toFixed(2)} ц</span>
+                </DataCardField>
+                <DataCardField label="Төлөв">{renderStatus(row)}</DataCardField>
+              </div>
+              <div className="mt-2 flex justify-end border-t border-border pt-2">
+                {renderActions(row)}
+              </div>
+            </>
+          );
+        }}
       />
 
       <ShiftTypeDialog

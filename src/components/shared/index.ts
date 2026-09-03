@@ -2,7 +2,7 @@
 export { PageHeader } from "./PageHeader";
 export type { Breadcrumb } from "./PageHeader";
 
-export { DataTable } from "./DataTable";
+export { DataTable, DataCardField } from "./DataTable";
 export type { ColumnDef } from "./DataTable";
 
 export { EmptyState } from "./EmptyState";
