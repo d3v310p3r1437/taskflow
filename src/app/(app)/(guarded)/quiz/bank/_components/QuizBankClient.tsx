@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Plus, Pencil, Power, Search, Filter, X, BarChart3, FileSpreadsheet, Trash2 } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { DataCardField } from "@/components/shared";
 import {
   toggleQuestionActive,
   getQuestionDetail,
@@ -30,6 +31,25 @@ const DIFFICULTY_VARIANT: Record<QuizDifficulty, "success" | "warning" | "danger
 };
 
 const POINTS_LABEL: Record<string, string> = { easy: "1", medium: "2", hard: "3" };
+
+function renderDifficultyBadge(q: QuestionListItem) {
+  return (
+    <StatusBadge
+      variant={DIFFICULTY_VARIANT[q.difficulty as QuizDifficulty]}
+      label={QUIZ_DIFFICULTY_LABELS[q.difficulty as QuizDifficulty]}
+    />
+  );
+}
+
+function renderStatusBadge(q: QuestionListItem) {
+  return (
+    <StatusBadge
+      variant={q.isActive ? "success" : "neutral"}
+      label={q.isActive ? "Идэвхтэй" : "Идэвхгүй"}
+      dot
+    />
+  );
+}
 
 interface Props {
   categories:       CategoryListItem[];
@@ -187,6 +207,30 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
     }
   }, [someOnPageSelected, allOnPageSelected]);
 
+  function renderActions(q: QuestionListItem) {
+    return (
+      <>
+        <button
+          onClick={() => openEdit(q.id)}
+          disabled={isPending}
+          className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+          title="Засах"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={() => handleToggle(q)}
+          disabled={isPending}
+          className={`rounded p-1.5 transition-colors disabled:opacity-50 ${q.isActive ? "text-muted-foreground hover:text-amber-600" : "text-amber-600 hover:text-foreground"}`}
+          title={q.isActive ? "Идэвхгүй болгох" : "Идэвхтэй болгох"}
+        >
+          <Power className="h-3.5 w-3.5" />
+        </button>
+        <DeleteQuestionButton id={q.id} text={q.text} />
+      </>
+    );
+  }
+
   return (
     <>
       <div className="flex flex-col gap-6">
@@ -327,7 +371,47 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
                   )}
                 </div>
               ) : (
-                <table className="w-full text-sm">
+                <>
+                {/* Mobile: карт хэлбэр (<md) */}
+                <div className="md:hidden divide-y divide-border">
+                  {questions.map((q) => (
+                    <div
+                      key={q.id}
+                      className={`p-4 ${!q.isActive ? "opacity-50" : ""} ${selected.has(q.id) ? "bg-primary/5" : ""}`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(q.id)}
+                          onChange={() => toggleOne(q.id)}
+                          className="mt-1 h-4 w-4 shrink-0 rounded border-input accent-primary cursor-pointer"
+                          aria-label="Асуулт сонгох"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 text-sm font-semibold text-foreground leading-snug">{q.text}</p>
+                          {q.imageUrl && (
+                            <span className="text-xs text-muted-foreground mt-0.5">📷 зураг</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="mt-3 border-t border-border pt-1">
+                        <DataCardField label="Ангилал">{q.categoryName}</DataCardField>
+                        <DataCardField label="Хүндрэл">{renderDifficultyBadge(q)}</DataCardField>
+                        <DataCardField label="Оноо">
+                          <span className="font-semibold">{q.points}</span>
+                        </DataCardField>
+                        <DataCardField label="Хариулт">{q.answerCount}</DataCardField>
+                        <DataCardField label="Төлөв">{renderStatusBadge(q)}</DataCardField>
+                      </div>
+                      <div className="mt-2 flex flex-wrap justify-end gap-1 border-t border-border pt-2">
+                        {renderActions(q)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Table (md-с дээш) */}
+                <table className="hidden md:table w-full text-sm">
                   <thead>
                     <tr className="border-b border-border">
                       <th className="px-4 py-3 w-10">
@@ -371,50 +455,24 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
                         <td className="px-4 py-3 hidden md:table-cell">
                           <span className="text-xs text-muted-foreground">{q.categoryName}</span>
                         </td>
-                        <td className="px-4 py-3 text-center">
-                          <StatusBadge
-                            variant={DIFFICULTY_VARIANT[q.difficulty as QuizDifficulty]}
-                            label={QUIZ_DIFFICULTY_LABELS[q.difficulty as QuizDifficulty]}
-                          />
-                        </td>
+                        <td className="px-4 py-3 text-center">{renderDifficultyBadge(q)}</td>
                         <td className="px-4 py-3 text-center">
                           <span className="text-xs font-semibold text-foreground">{q.points}</span>
                         </td>
                         <td className="px-4 py-3 text-center hidden sm:table-cell">
                           <span className="text-xs text-muted-foreground">{q.answerCount}</span>
                         </td>
-                        <td className="px-4 py-3 text-center">
-                          <StatusBadge
-                            variant={q.isActive ? "success" : "neutral"}
-                            label={q.isActive ? "Идэвхтэй" : "Идэвхгүй"}
-                            dot
-                          />
-                        </td>
+                        <td className="px-4 py-3 text-center">{renderStatusBadge(q)}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => openEdit(q.id)}
-                              disabled={isPending}
-                              className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-                              title="Засах"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleToggle(q)}
-                              disabled={isPending}
-                              className={`rounded p-1.5 transition-colors disabled:opacity-50 ${q.isActive ? "text-muted-foreground hover:text-amber-600" : "text-amber-600 hover:text-foreground"}`}
-                              title={q.isActive ? "Идэвхгүй болгох" : "Идэвхтэй болгох"}
-                            >
-                              <Power className="h-3.5 w-3.5" />
-                            </button>
-                            <DeleteQuestionButton id={q.id} text={q.text} />
+                            {renderActions(q)}
                           </div>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                </>
               )}
 
               {/* Pagination */}

@@ -4,6 +4,7 @@ import { useState, useTransition, useEffect } from "react";
 import { toast } from "sonner";
 import { Plus, Pencil, Power, Search, X, BarChart3, FileSpreadsheet } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { DataCardField } from "@/components/shared";
 import {
   getCrosswordQuestions,
   toggleCrosswordQuestionActive,
@@ -18,6 +19,16 @@ interface Props {
   initialQuestions: QuestionListItem[];
   initialTotal:     number;
   categories:       CategoryOption[];
+}
+
+function renderStatusBadge(q: QuestionListItem) {
+  return (
+    <StatusBadge
+      variant={q.isActive ? "success" : "neutral"}
+      label={q.isActive ? "Идэвхтэй" : "Идэвхгүй"}
+      dot
+    />
+  );
 }
 
 export function CrosswordBankClient({ initialQuestions, initialTotal, categories }: Props) {
@@ -98,6 +109,34 @@ export function CrosswordBankClient({ initialQuestions, initialTotal, categories
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasFilters = !!(activeFilter || search);
+
+  function renderActions(q: QuestionListItem) {
+    return (
+      <>
+        <button
+          onClick={() => openEdit(q)}
+          disabled={isPending}
+          className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+          title="Засах"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={() => handleToggle(q)}
+          disabled={isPending}
+          className={`rounded p-1.5 transition-colors disabled:opacity-50 ${q.isActive ? "text-muted-foreground hover:text-amber-600" : "text-amber-600 hover:text-foreground"}`}
+          title={q.isActive ? "Идэвхгүй болгох" : "Идэвхтэй болгох"}
+        >
+          <Power className="h-3.5 w-3.5" />
+        </button>
+        <DeleteQuestionButton
+          id={q.id}
+          question={q.question}
+          onDeleted={() => applyFilters(activeFilter, search, page)}
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -187,64 +226,58 @@ export function CrosswordBankClient({ initialQuestions, initialTotal, categories
               )}
             </div>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Асуулт</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground hidden md:table-cell">Ангилал</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Хариулт</th>
-                  <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Төлөв</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">Үйлдэл</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+            <>
+              {/* Mobile: карт хэлбэр (<md) */}
+              <div className="md:hidden divide-y divide-border">
                 {questions.map((q) => (
-                  <tr key={q.id} className={`hover:bg-muted/30 transition-colors ${!q.isActive ? "opacity-50" : ""}`}>
-                    <td className="px-4 py-3 max-w-sm">
-                      <p className="line-clamp-2 text-sm text-foreground leading-snug">{q.question}</p>
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell">
-                      <span className="text-xs text-muted-foreground">{q.categoryName ?? "—"}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="text-sm text-foreground">{q.answer}</span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <StatusBadge
-                        variant={q.isActive ? "success" : "neutral"}
-                        label={q.isActive ? "Идэвхтэй" : "Идэвхгүй"}
-                        dot
-                      />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => openEdit(q)}
-                          disabled={isPending}
-                          className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-                          title="Засах"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleToggle(q)}
-                          disabled={isPending}
-                          className={`rounded p-1.5 transition-colors disabled:opacity-50 ${q.isActive ? "text-muted-foreground hover:text-amber-600" : "text-amber-600 hover:text-foreground"}`}
-                          title={q.isActive ? "Идэвхгүй болгох" : "Идэвхтэй болгох"}
-                        >
-                          <Power className="h-3.5 w-3.5" />
-                        </button>
-                        <DeleteQuestionButton
-                          id={q.id}
-                          question={q.question}
-                          onDeleted={() => applyFilters(activeFilter, search, page)}
-                        />
-                      </div>
-                    </td>
-                  </tr>
+                  <div key={q.id} className={`p-4 ${!q.isActive ? "opacity-50" : ""}`}>
+                    <p className="line-clamp-2 text-sm font-semibold text-foreground leading-snug">{q.question}</p>
+                    <div className="mt-3 border-t border-border pt-1">
+                      <DataCardField label="Ангилал">{q.categoryName ?? "—"}</DataCardField>
+                      <DataCardField label="Хариулт">{q.answer}</DataCardField>
+                      <DataCardField label="Төлөв">{renderStatusBadge(q)}</DataCardField>
+                    </div>
+                    <div className="mt-2 flex flex-wrap justify-end gap-1 border-t border-border pt-2">
+                      {renderActions(q)}
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+
+              {/* Table (md-с дээш) */}
+              <table className="hidden md:table w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Асуулт</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground hidden md:table-cell">Ангилал</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Хариулт</th>
+                    <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Төлөв</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">Үйлдэл</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {questions.map((q) => (
+                    <tr key={q.id} className={`hover:bg-muted/30 transition-colors ${!q.isActive ? "opacity-50" : ""}`}>
+                      <td className="px-4 py-3 max-w-sm">
+                        <p className="line-clamp-2 text-sm text-foreground leading-snug">{q.question}</p>
+                      </td>
+                      <td className="px-4 py-3 hidden md:table-cell">
+                        <span className="text-xs text-muted-foreground">{q.categoryName ?? "—"}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="text-sm text-foreground">{q.answer}</span>
+                      </td>
+                      <td className="px-4 py-3 text-center">{renderStatusBadge(q)}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          {renderActions(q)}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
 
           {/* Pagination */}

@@ -8,6 +8,7 @@ import { Eye, Globe, Lock, Trash2, Ban } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { DataCardField } from "@/components/shared";
 import { publishPuzzle, unpublishPuzzle, deletePuzzle, closeWordSearch } from "@/server/actions/wordsearch";
 import type { PuzzleListItem } from "@/server/actions/wordsearch";
 import { WORDSEARCH_STATUS_LABELS, WORDSEARCH_LANGUAGE_LABELS } from "@/db/schema/wordsearch";
@@ -16,6 +17,16 @@ import { formatDate } from "@/lib/utils/format";
 
 interface Props {
   puzzles: PuzzleListItem[];
+}
+
+function renderStatusBadge(p: PuzzleListItem) {
+  return (
+    <StatusBadge
+      variant={WORDSEARCH_STATUS_VARIANT[p.status]}
+      label={WORDSEARCH_STATUS_LABELS[p.status]}
+      dot
+    />
+  );
 }
 
 export function WordSearchManageClient({ puzzles }: Props) {
@@ -69,6 +80,60 @@ export function WordSearchManageClient({ puzzles }: Props) {
     });
   }
 
+  function renderActions(p: PuzzleListItem) {
+    return (
+      <>
+        <Link
+          href={`/wordsearch/manage/${p.id}`}
+          className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          title="Дэлгэрэнгүй"
+        >
+          <Eye className="h-4 w-4" />
+        </Link>
+        {p.status === "draft" && (
+          <button
+            onClick={() => setConfirmPublish(p.id)}
+            disabled={isPending}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-success transition-colors"
+            title="Нийтлэх"
+          >
+            <Globe className="h-4 w-4" />
+          </button>
+        )}
+        {p.status === "published" && (
+          <button
+            onClick={() => setConfirmUnpublish(p.id)}
+            disabled={isPending}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-warning transition-colors"
+            title="Ноорог руу буцаах"
+          >
+            <Lock className="h-4 w-4" />
+          </button>
+        )}
+        {p.status === "published" && (
+          <button
+            onClick={() => setConfirmClose(p.id)}
+            disabled={isPending}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+            title="Хаах"
+          >
+            <Ban className="h-4 w-4" />
+          </button>
+        )}
+        {p.status === "draft" && (
+          <button
+            onClick={() => setConfirmDelete(p.id)}
+            disabled={isPending}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+            title="Устгах"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+      </>
+    );
+  }
+
   if (puzzles.length === 0) {
     return (
       <EmptyState
@@ -80,7 +145,36 @@ export function WordSearchManageClient({ puzzles }: Props) {
 
   return (
     <>
-      <div className="rounded-xl border border-border bg-card overflow-x-auto shadow-sm">
+      {/* Mobile: карт хэлбэр (<md) */}
+      <div className="flex flex-col gap-3 md:hidden">
+        {puzzles.map((p) => (
+          <div
+            key={p.id}
+            className="rounded-xl border border-border bg-card p-4"
+            style={{ boxShadow: "var(--shadow-sm)" }}
+          >
+            <Link
+              href={`/wordsearch/manage/${p.id}`}
+              className="font-semibold text-foreground hover:text-primary transition-colors"
+            >
+              {p.title}
+            </Link>
+            <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(p.createdAt)}</p>
+            <div className="mt-3 border-t border-border pt-1">
+              <DataCardField label="Хэл">{WORDSEARCH_LANGUAGE_LABELS[p.language]}</DataCardField>
+              <DataCardField label="Хэмжээ">{p.gridRows} × {p.gridCols}</DataCardField>
+              <DataCardField label="Байрласан үг">{p.placedCount} / {p.totalCount}</DataCardField>
+              <DataCardField label="Төлөв">{renderStatusBadge(p)}</DataCardField>
+            </div>
+            <div className="mt-2 flex flex-wrap justify-end gap-1.5 border-t border-border pt-2">
+              {renderActions(p)}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Table (md-с дээш) */}
+      <div className="hidden md:block rounded-xl border border-border bg-card overflow-x-auto shadow-sm">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/30">
@@ -104,62 +198,10 @@ export function WordSearchManageClient({ puzzles }: Props) {
                 <td className="px-4 py-3 text-center text-muted-foreground">{WORDSEARCH_LANGUAGE_LABELS[p.language]}</td>
                 <td className="px-4 py-3 text-center text-muted-foreground">{p.gridRows} × {p.gridCols}</td>
                 <td className="px-4 py-3 text-center text-muted-foreground">{p.placedCount} / {p.totalCount}</td>
-                <td className="px-4 py-3 text-center">
-                  <StatusBadge
-                    variant={WORDSEARCH_STATUS_VARIANT[p.status]}
-                    label={WORDSEARCH_STATUS_LABELS[p.status]}
-                    dot
-                  />
-                </td>
+                <td className="px-4 py-3 text-center">{renderStatusBadge(p)}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1.5">
-                    <Link
-                      href={`/wordsearch/manage/${p.id}`}
-                      className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                      title="Дэлгэрэнгүй"
-                    >
-                      <Eye className="h-4 w-4" />
-                    </Link>
-                    {p.status === "draft" && (
-                      <button
-                        onClick={() => setConfirmPublish(p.id)}
-                        disabled={isPending}
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-success transition-colors"
-                        title="Нийтлэх"
-                      >
-                        <Globe className="h-4 w-4" />
-                      </button>
-                    )}
-                    {p.status === "published" && (
-                      <button
-                        onClick={() => setConfirmUnpublish(p.id)}
-                        disabled={isPending}
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-warning transition-colors"
-                        title="Ноорог руу буцаах"
-                      >
-                        <Lock className="h-4 w-4" />
-                      </button>
-                    )}
-                    {p.status === "published" && (
-                      <button
-                        onClick={() => setConfirmClose(p.id)}
-                        disabled={isPending}
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
-                        title="Хаах"
-                      >
-                        <Ban className="h-4 w-4" />
-                      </button>
-                    )}
-                    {p.status === "draft" && (
-                      <button
-                        onClick={() => setConfirmDelete(p.id)}
-                        disabled={isPending}
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
-                        title="Устгах"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
+                    {renderActions(p)}
                   </div>
                 </td>
               </tr>

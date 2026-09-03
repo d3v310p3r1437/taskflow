@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus, Pencil, Power, Search, X, BarChart3, FileSpreadsheet } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { DataCardField } from "@/components/shared";
 import { WORDSEARCH_LANGUAGE, WORDSEARCH_LANGUAGE_LABELS, type WordSearchLanguage } from "@/db/schema/wordsearch";
 import {
   getWordSearchWords,
@@ -19,6 +20,16 @@ interface Props {
   initialWords: WordListItem[];
   initialTotal: number;
   categories:   string[];
+}
+
+function renderStatusBadge(w: WordListItem) {
+  return (
+    <StatusBadge
+      variant={w.isActive ? "success" : "neutral"}
+      label={w.isActive ? "Идэвхтэй" : "Идэвхгүй"}
+      dot
+    />
+  );
 }
 
 export function WordSearchBankClient({ initialWords, initialTotal, categories }: Props) {
@@ -118,6 +129,34 @@ export function WordSearchBankClient({ initialWords, initialTotal, categories }:
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasFilters = !!(activeFilter || categoryFilter || languageFilter || search);
+
+  function renderActions(w: WordListItem) {
+    return (
+      <>
+        <button
+          onClick={() => openEdit(w)}
+          disabled={isPending}
+          className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+          title="Засах"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={() => handleToggle(w)}
+          disabled={isPending}
+          className={`rounded p-1.5 transition-colors disabled:opacity-50 ${w.isActive ? "text-muted-foreground hover:text-amber-600" : "text-amber-600 hover:text-foreground"}`}
+          title={w.isActive ? "Идэвхгүй болгох" : "Идэвхтэй болгох"}
+        >
+          <Power className="h-3.5 w-3.5" />
+        </button>
+        <DeleteWordButton
+          id={w.id}
+          word={w.word}
+          onDeleted={() => applyFilters(activeFilter, categoryFilter, languageFilter, search, page)}
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -229,64 +268,58 @@ export function WordSearchBankClient({ initialWords, initialTotal, categories }:
               )}
             </div>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Үг</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground hidden md:table-cell">Ангилал</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Хэл</th>
-                  <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Төлөв</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">Үйлдэл</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+            <>
+              {/* Mobile: карт хэлбэр (<md) */}
+              <div className="md:hidden divide-y divide-border">
                 {words.map((w) => (
-                  <tr key={w.id} className={`hover:bg-muted/30 transition-colors ${!w.isActive ? "opacity-50" : ""}`}>
-                    <td className="px-4 py-3">
-                      <p className="text-sm text-foreground leading-snug">{w.word}</p>
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell">
-                      <span className="text-xs text-muted-foreground">{w.category}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="text-xs text-muted-foreground">{WORDSEARCH_LANGUAGE_LABELS[w.language]}</span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <StatusBadge
-                        variant={w.isActive ? "success" : "neutral"}
-                        label={w.isActive ? "Идэвхтэй" : "Идэвхгүй"}
-                        dot
-                      />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => openEdit(w)}
-                          disabled={isPending}
-                          className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-                          title="Засах"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleToggle(w)}
-                          disabled={isPending}
-                          className={`rounded p-1.5 transition-colors disabled:opacity-50 ${w.isActive ? "text-muted-foreground hover:text-amber-600" : "text-amber-600 hover:text-foreground"}`}
-                          title={w.isActive ? "Идэвхгүй болгох" : "Идэвхтэй болгох"}
-                        >
-                          <Power className="h-3.5 w-3.5" />
-                        </button>
-                        <DeleteWordButton
-                          id={w.id}
-                          word={w.word}
-                          onDeleted={() => applyFilters(activeFilter, categoryFilter, languageFilter, search, page)}
-                        />
-                      </div>
-                    </td>
-                  </tr>
+                  <div key={w.id} className={`p-4 ${!w.isActive ? "opacity-50" : ""}`}>
+                    <p className="text-sm font-semibold text-foreground leading-snug">{w.word}</p>
+                    <div className="mt-3 border-t border-border pt-1">
+                      <DataCardField label="Ангилал">{w.category}</DataCardField>
+                      <DataCardField label="Хэл">{WORDSEARCH_LANGUAGE_LABELS[w.language]}</DataCardField>
+                      <DataCardField label="Төлөв">{renderStatusBadge(w)}</DataCardField>
+                    </div>
+                    <div className="mt-2 flex flex-wrap justify-end gap-1 border-t border-border pt-2">
+                      {renderActions(w)}
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+
+              {/* Table (md-с дээш) */}
+              <table className="hidden md:table w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Үг</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground hidden md:table-cell">Ангилал</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Хэл</th>
+                    <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Төлөв</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground">Үйлдэл</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {words.map((w) => (
+                    <tr key={w.id} className={`hover:bg-muted/30 transition-colors ${!w.isActive ? "opacity-50" : ""}`}>
+                      <td className="px-4 py-3">
+                        <p className="text-sm text-foreground leading-snug">{w.word}</p>
+                      </td>
+                      <td className="px-4 py-3 hidden md:table-cell">
+                        <span className="text-xs text-muted-foreground">{w.category}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="text-xs text-muted-foreground">{WORDSEARCH_LANGUAGE_LABELS[w.language]}</span>
+                      </td>
+                      <td className="px-4 py-3 text-center">{renderStatusBadge(w)}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          {renderActions(w)}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
 
           {/* Pagination */}

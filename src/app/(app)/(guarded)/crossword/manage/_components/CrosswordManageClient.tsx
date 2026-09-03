@@ -8,6 +8,7 @@ import { Eye, Globe, Lock, Ban, Unlock, Trash2 } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { DataCardField } from "@/components/shared";
 import { publishCrossword, unpublishCrossword, closeCrossword, reopenCrossword, deleteCrossword } from "@/server/actions/crossword";
 import type { CrosswordListItem } from "@/server/actions/crossword";
 import { CROSSWORD_STATUS_LABELS } from "@/db/schema/crossword";
@@ -16,6 +17,16 @@ import { formatDate } from "@/lib/utils/format";
 
 interface Props {
   crosswords: CrosswordListItem[];
+}
+
+function renderStatusBadge(c: CrosswordListItem) {
+  return (
+    <StatusBadge
+      variant={CROSSWORD_STATUS_VARIANT[normalizeCrosswordStatus(c.status)]}
+      label={CROSSWORD_STATUS_LABELS[normalizeCrosswordStatus(c.status)]}
+      dot
+    />
+  );
 }
 
 export function CrosswordManageClient({ crosswords }: Props) {
@@ -81,6 +92,70 @@ export function CrosswordManageClient({ crosswords }: Props) {
     });
   }
 
+  function renderActions(c: CrosswordListItem) {
+    return (
+      <>
+        <Link
+          href={`/crossword/manage/${c.id}`}
+          className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          title="Дэлгэрэнгүй"
+        >
+          <Eye className="h-4 w-4" />
+        </Link>
+        {c.status === "draft" && (
+          <button
+            onClick={() => setConfirmPublish(c.id)}
+            disabled={isPending}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-success transition-colors"
+            title="Нийтлэх"
+          >
+            <Globe className="h-4 w-4" />
+          </button>
+        )}
+        {c.status === "published" && (
+          <>
+            <button
+              onClick={() => setConfirmUnpublish(c.id)}
+              disabled={isPending}
+              className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-warning transition-colors"
+              title="Ноорог руу буцаах"
+            >
+              <Lock className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => setConfirmClose(c.id)}
+              disabled={isPending}
+              className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+              title="Хаах"
+            >
+              <Ban className="h-4 w-4" />
+            </button>
+          </>
+        )}
+        {c.status === "closed" && (
+          <button
+            onClick={() => handleReopen(c.id)}
+            disabled={isPending}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-success transition-colors"
+            title="Дахин нээх"
+          >
+            <Unlock className="h-4 w-4" />
+          </button>
+        )}
+        {c.status === "draft" && (
+          <button
+            onClick={() => setConfirmDelete(c.id)}
+            disabled={isPending}
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+            title="Устгах"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+      </>
+    );
+  }
+
   if (crosswords.length === 0) {
     return (
       <EmptyState
@@ -92,7 +167,35 @@ export function CrosswordManageClient({ crosswords }: Props) {
 
   return (
     <>
-      <div className="rounded-xl border border-border bg-card overflow-x-auto shadow-sm">
+      {/* Mobile: карт хэлбэр (<md) */}
+      <div className="flex flex-col gap-3 md:hidden">
+        {crosswords.map((c) => (
+          <div
+            key={c.id}
+            className="rounded-xl border border-border bg-card p-4"
+            style={{ boxShadow: "var(--shadow-sm)" }}
+          >
+            <Link
+              href={`/crossword/manage/${c.id}`}
+              className="font-semibold text-foreground hover:text-primary transition-colors"
+            >
+              {c.title}
+            </Link>
+            <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(c.createdAt)}</p>
+            <div className="mt-3 border-t border-border pt-1">
+              <DataCardField label="Хэмжээ">{c.gridRows} × {c.gridCols}</DataCardField>
+              <DataCardField label="Байрласан үг">{c.placedCount} / {c.totalCount}</DataCardField>
+              <DataCardField label="Төлөв">{renderStatusBadge(c)}</DataCardField>
+            </div>
+            <div className="mt-2 flex flex-wrap justify-end gap-1.5 border-t border-border pt-2">
+              {renderActions(c)}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Table (md-с дээш) */}
+      <div className="hidden md:block rounded-xl border border-border bg-card overflow-x-auto shadow-sm">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/30">
@@ -114,72 +217,10 @@ export function CrosswordManageClient({ crosswords }: Props) {
                 </td>
                 <td className="px-4 py-3 text-center text-muted-foreground">{c.gridRows} × {c.gridCols}</td>
                 <td className="px-4 py-3 text-center text-muted-foreground">{c.placedCount} / {c.totalCount}</td>
-                <td className="px-4 py-3 text-center">
-                  <StatusBadge
-                    variant={CROSSWORD_STATUS_VARIANT[normalizeCrosswordStatus(c.status)]}
-                    label={CROSSWORD_STATUS_LABELS[normalizeCrosswordStatus(c.status)]}
-                    dot
-                  />
-                </td>
+                <td className="px-4 py-3 text-center">{renderStatusBadge(c)}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1.5">
-                    <Link
-                      href={`/crossword/manage/${c.id}`}
-                      className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                      title="Дэлгэрэнгүй"
-                    >
-                      <Eye className="h-4 w-4" />
-                    </Link>
-                    {c.status === "draft" && (
-                      <button
-                        onClick={() => setConfirmPublish(c.id)}
-                        disabled={isPending}
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-success transition-colors"
-                        title="Нийтлэх"
-                      >
-                        <Globe className="h-4 w-4" />
-                      </button>
-                    )}
-                    {c.status === "published" && (
-                      <>
-                        <button
-                          onClick={() => setConfirmUnpublish(c.id)}
-                          disabled={isPending}
-                          className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-warning transition-colors"
-                          title="Ноорог руу буцаах"
-                        >
-                          <Lock className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => setConfirmClose(c.id)}
-                          disabled={isPending}
-                          className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
-                          title="Хаах"
-                        >
-                          <Ban className="h-4 w-4" />
-                        </button>
-                      </>
-                    )}
-                    {c.status === "closed" && (
-                      <button
-                        onClick={() => handleReopen(c.id)}
-                        disabled={isPending}
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-success transition-colors"
-                        title="Дахин нээх"
-                      >
-                        <Unlock className="h-4 w-4" />
-                      </button>
-                    )}
-                    {c.status === "draft" && (
-                    <button
-                      onClick={() => setConfirmDelete(c.id)}
-                      disabled={isPending}
-                      className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
-                      title="Устгах"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                    )}
+                    {renderActions(c)}
                   </div>
                 </td>
               </tr>
