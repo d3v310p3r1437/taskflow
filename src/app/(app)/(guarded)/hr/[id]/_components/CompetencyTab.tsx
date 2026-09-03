@@ -121,7 +121,7 @@ function CompetencyScoreDialog({
         <div className="space-y-4 py-2">
           <div className="space-y-2">
             <Label>Оноо (1–4)</Label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[1, 2, 3, 4].map(n => (
                 <button
                   key={n}
@@ -296,7 +296,7 @@ function LanguageDialog({
 
           <div>
             <p className="text-xs font-medium text-muted-foreground mb-2">Эзэмшлийн түвшин</p>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {levelSelect("listening", "Сонсох")}
               {levelSelect("speaking", "Ярих")}
               {levelSelect("reading", "Унших")}
@@ -306,7 +306,7 @@ function LanguageDialog({
 
           <div className="border-t border-border pt-4">
             <p className="text-xs font-medium text-muted-foreground mb-3">Шалгалтын мэдээлэл (заавал биш)</p>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs">Шалгалтын нэр</Label>
                 <Input value={fields.examName} onChange={e => set("examName", e.target.value)} placeholder="IELTS, TOEFL..." className="h-9" />

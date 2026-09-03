@@ -350,7 +350,7 @@ function HistoryDialog({
           </div>
 
           {/* Ангилал / Төрөл */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Ангилал</Label>
               {fields.isInternal ? (
@@ -414,7 +414,7 @@ function HistoryDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Эхлэх огноо <span className="text-destructive">*</span></Label>
               <Input type="date" value={fields.startDate} onChange={e => set("startDate", e.target.value)} />
@@ -666,7 +666,7 @@ function AppointmentDialog({
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Нэгж</Label>
               <Select value={fields.orgUnitId || "__none__"} onValueChange={handleUnitChange}>
@@ -732,7 +732,7 @@ function AppointmentDialog({
             <Input value={fields.rankOrTitle} onChange={e => set("rankOrTitle", e.target.value)} placeholder="Жишээ: II зэрэг, Дэслэгч..." />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Тушаалын огноо <span className="text-destructive">*</span></Label>
               <Input type="date" value={fields.appointedDate} onChange={e => set("appointedDate", e.target.value)} />
@@ -1034,7 +1034,7 @@ function TerminateDialog({
           <p className="text-xs text-muted-foreground bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-md px-3 py-2">
             Энэ үйлдэл ажилтаны профайлыг <strong>Архив</strong> төлөвт шилжүүлнэ.
           </p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Огноо <span className="text-destructive">*</span></Label>
               <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
@@ -1125,7 +1125,7 @@ function StartLeaveDialog({
           <p className="text-xs text-muted-foreground bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-md px-3 py-2">
             Ажилтаны томилгоо хэвээр хадгалагдана. Профайл <strong>Чөлөөтэй</strong> төлөвт шилжинэ.
           </p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Чөлөө эхлэх огноо <span className="text-destructive">*</span></Label>
               <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
@@ -1136,7 +1136,7 @@ function StartLeaveDialog({
               <Input type="date" value={expectedEndDate} onChange={e => setExpectedEndDate(e.target.value)} />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Тушаалын дугаар</Label>
               <Input value={orderNo} onChange={e => setOrderNo(e.target.value)} placeholder="№" />
@@ -1255,7 +1255,7 @@ function ReturnFromLeaveDialog({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Буцах огноо <span className="text-destructive">*</span></Label>
               <Input type="date" value={actualEndDate} onChange={e => setActualEndDate(e.target.value)} />
@@ -1346,7 +1346,7 @@ function TransferDialog({
 
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Хуучин томилгоо хаах</p>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Хаах огноо <span className="text-destructive">*</span></Label>
                 <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
@@ -1362,7 +1362,7 @@ function TransferDialog({
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Шинэ томилгоо</p>
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Шинэ нэгж</Label>
                   <Select value={newOrgUnitId || "__none__"} onValueChange={v => {
@@ -1387,7 +1387,7 @@ function TransferDialog({
                   </Select>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Томилгооны огноо <span className="text-destructive">*</span></Label>
                   <Input type="date" value={newAppointedDate} onChange={e => setNewAppointedDate(e.target.value)} />
@@ -1483,7 +1483,7 @@ function ChangePositionDialog({
             <p className="font-medium text-foreground">{appointment.positionName ?? "Томилгоо"}</p>
             {appointment.unitName && <p className="mt-0.5 text-muted-foreground">{appointment.unitName}</p>}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Хүчин төгөлдөр огноо <span className="text-destructive">*</span></Label>
               <Input type="date" value={appointedDate} onChange={e => setAppointedDate(e.target.value)} />
@@ -1504,7 +1504,7 @@ function ChangePositionDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Шинэ тушаалын дугаар</Label>
               <Input value={newOrderNo} onChange={e => setNewOrderNo(e.target.value)} placeholder="№" />

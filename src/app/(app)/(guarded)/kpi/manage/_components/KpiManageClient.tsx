@@ -209,7 +209,7 @@ function DefinitionDialog({
             <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Заавал биш" />
           </Field>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Эх сурвалж" error={fe.source}>
               <Select value={source} onValueChange={(v) => setSource(v as KpiSource)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -250,7 +250,7 @@ function DefinitionDialog({
             </p>
           )}
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label={`Зорилт (${effectiveUnit === "percent" ? "%" : "ш"})`} error={fe.targetValue}>
               <Input type="number" value={targetValue} onChange={(e) => setTargetValue(e.target.value)} min={0} />
             </Field>
@@ -268,7 +268,7 @@ function DefinitionDialog({
             </p>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Хамрах хүрээ" error={fe.scopeType}>
               <Select value={scopeType} onValueChange={(v) => { setScopeType(v as KpiScopeType); setScopeId(""); }}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
@@ -397,7 +397,7 @@ function ManualValueDialog({
             </Select>
           </Field>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Эхлэх огноо" error={fe.periodStart}>
               <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
             </Field>

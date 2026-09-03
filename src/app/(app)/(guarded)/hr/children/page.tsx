@@ -184,7 +184,7 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
           {/* Mini stats — StatCard хэлбэрийн (MetricCard дахин ашиглав) */}
           <div>
             <h3 className="mb-4 text-sm font-semibold text-foreground">Хурдан тоо</h3>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <MetricCard
                 label="Дундаж хүүхэд/ажилтан"
                 value={avgPerEmployee.toFixed(1)}

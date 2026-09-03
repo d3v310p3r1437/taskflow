@@ -216,7 +216,7 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
                 <p className="text-xs text-muted-foreground">Нэгжид хамгийн багадаа 2 ажилтан байх ёстой.</p>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs text-muted-foreground mb-1">Ажилтан 1</label>
                       <select

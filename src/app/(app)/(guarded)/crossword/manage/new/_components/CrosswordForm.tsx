@@ -58,7 +58,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
           {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Мөрийн тоо</label>
             <input
@@ -92,7 +92,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
 
       <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
         <h2 className="text-sm font-semibold text-foreground">Бүртгэлийн хугацаа (заавал биш)</h2>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Бүртгэл эхлэх хугацаа</label>
             <input

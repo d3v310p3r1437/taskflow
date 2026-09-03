@@ -18,6 +18,7 @@ import { canonicalizeCategory } from "@/lib/wordsearch/normalize";
 import { generateWordSearch, type GenerateWord } from "@/lib/wordsearch/generate";
 import { computeWordSearchPhase } from "@/lib/wordsearch/phase";
 import { computeWordSearchScore } from "@/lib/wordsearch/scoring";
+import { wordsearchEmitter } from "@/lib/wordsearch-emitter";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { puzzleFormSchema, type PuzzleFormInput } from "@/lib/validators/wordsearch";
 import { isValidUuid } from "@/lib/wordsearch/util";
@@ -979,6 +980,66 @@ export async function reopenWordSearch(id: string): Promise<ActionResult> {
     if (err instanceof AuthError) throw err;
     console.error("reopenWordSearch error:", err);
     return { ok: false, error: "Дахин нээхэд алдаа гарлаа." };
+  }
+}
+
+// ── removeParticipant ───────────────────────────────────────────
+// Admin-д бүртгэлийн ФАЗАД (registration) ЛЭВХЭН зөвшөөрнө — тоглолт эхэлсний дараа
+// (playing/closed) хасахыг хориглоно, учир нь тухайн хэрэглэгч аль хэдийн attempt
+// эхлүүлсэн байж болзошгүй (дунд нь хасах нь found_words/attempts өгөгдлийн зөрчил
+// үүсгэнэ — live-quiz-ийн removeParticipant "lobby" фазын хамгаалалттай ижил зарчим).
+// Hard delete — ban БИШ, wordsearch_participants write-once boлохоор дахин "Нэгдэх"
+// дарж болно (live-quiz lobby kick-ийн "non-persistent" зарчимтай нийцнэ).
+
+export async function removeParticipant(puzzleId: string, userId: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("wordsearch:manage");
+    const orgId = await getSessionOrgId();
+    if (!isValidUuid(puzzleId) || !isValidUuid(userId)) return { ok: false, error: "Буруу сонголт." };
+
+    const [puzzle] = await db
+      .select({
+        id: wordsearchPuzzles.id, title: wordsearchPuzzles.title, status: wordsearchPuzzles.status,
+        registrationOpensAt: wordsearchPuzzles.registrationOpensAt, registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
+      })
+      .from(wordsearchPuzzles)
+      .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
+      .limit(1);
+    if (!puzzle) return { ok: false, error: "Үг олдог олдсонгүй." };
+
+    const phase = computeWordSearchPhase(puzzle.status, puzzle.registrationOpensAt, puzzle.registrationClosesAt);
+    if (phase !== "registration") {
+      return { ok: false, error: "Зөвхөн бүртгэлийн үед оролцогчийг хасах боломжтой." };
+    }
+
+    const deleted = await db.delete(wordsearchParticipants)
+      .where(and(
+        eq(wordsearchParticipants.puzzleId, puzzleId),
+        eq(wordsearchParticipants.userId, userId),
+        eq(wordsearchParticipants.organizationId, orgId),
+      ))
+      .returning({ id: wordsearchParticipants.id });
+    if (deleted.length === 0) return { ok: false, error: "Оролцогч олдсонгүй." };
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "wordsearch_puzzle.participant_removed",
+      targetType: "wordsearch_puzzle",
+      targetId: puzzleId,
+      targetLabel: puzzle.title,
+      summary: `"${puzzle.title}"-с 1 оролцогч хасагдлаа.`,
+    });
+
+    wordsearchEmitter.emitToPuzzle(puzzleId, { type: "participant_removed", userId });
+
+    revalidatePath(`/wordsearch/manage/${puzzleId}`);
+    return { ok: true, data: undefined };
+  } catch (err) {
+    if (err instanceof AuthError) throw err;
+    console.error("removeParticipant error:", err);
+    return { ok: false, error: "Хасахад алдаа гарлаа." };
   }
 }
 

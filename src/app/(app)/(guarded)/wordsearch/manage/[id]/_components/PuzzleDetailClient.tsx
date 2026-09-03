@@ -1,18 +1,18 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   RefreshCw, Globe, Lock, Trash2, ChevronDown, ChevronRight, Users, CalendarClock, PlayCircle, Ban, Unlock,
-  Eye, EyeOff,
+  Eye, EyeOff, UserMinus,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import {
   regeneratePuzzle, publishPuzzle, unpublishPuzzle, deletePuzzle,
-  startWordSearchPlay, closeWordSearch, reopenWordSearch,
+  startWordSearchPlay, closeWordSearch, reopenWordSearch, removeParticipant,
 } from "@/server/actions/wordsearch";
 import type { PuzzleDetail } from "@/server/actions/wordsearch";
 import { WORDSEARCH_STATUS_LABELS, WORDSEARCH_LANGUAGE_LABELS } from "@/db/schema/wordsearch";
@@ -39,6 +39,37 @@ export function PuzzleDetailClient({ puzzle }: Props) {
   // Админ ч гэсэн тоглогч байж болох тул хариултыг (тор дэх тэмдэглэгээ + байрласан үгийн
   // жагсаалт) АНХ НУУСАН — шаардлагатай үед л нүдний айкон дарж харна.
   const [revealed, setRevealed] = useState(false);
+  // Server-ээс ирсэн эхний утгаас эхэлж, SSE-ээр (нэгдэх/хасах) real-time шинэчлэгдэнэ.
+  const [participants, setParticipants] = useState(puzzle.participants);
+  const [removeTarget, setRemoveTarget] = useState<{ userId: string; name: string } | null>(null);
+
+  // "draft" фазад оролцогч байх боломжгүй (нийтлэгдээгүй) тул холболт нээх шаардлагагүй.
+  useEffect(() => {
+    if (phase === "draft") return;
+    const es = new EventSource(`/api/wordsearch/${puzzle.id}/stream`);
+    es.onmessage = (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        if (payload.type === "participant_joined") {
+          setParticipants((prev) => (
+            prev.some((p) => p.userId === payload.userId) ? prev : [...prev, { userId: payload.userId, name: payload.name }]
+          ));
+        } else if (payload.type === "participant_removed") {
+          setParticipants((prev) => prev.filter((p) => p.userId !== payload.userId));
+        }
+      } catch { /* keepalive comment эсвэл leaderboard payload — үл хамаарна */ }
+    };
+    return () => es.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [puzzle.id, phase]);
+
+  async function handleRemoveParticipant() {
+    if (!removeTarget) return;
+    const res = await removeParticipant(puzzle.id, removeTarget.userId);
+    if (!res.ok) { toast.error(res.error); return; }
+    setParticipants((prev) => prev.filter((p) => p.userId !== removeTarget.userId));
+    toast.success("Оролцогч хасагдлаа.");
+  }
 
   const placed = puzzle.placements.filter((p) => p.placed).sort((a, b) => a.word.localeCompare(b.word));
   const skipped = puzzle.placements.filter((p) => !p.placed);
@@ -134,7 +165,7 @@ export function PuzzleDetailClient({ puzzle }: Props) {
           { label: puzzle.title },
         ]}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <StatusBadge
               variant={WORDSEARCH_STATUS_VARIANT[puzzle.status]}
               label={WORDSEARCH_STATUS_LABELS[puzzle.status]}
@@ -232,17 +263,33 @@ export function PuzzleDetailClient({ puzzle }: Props) {
         <button
           type="button"
           onClick={() => setShowParticipants((v) => !v)}
-          disabled={puzzle.participantCount === 0}
+          disabled={participants.length === 0}
           className="flex items-center gap-2 disabled:cursor-default"
         >
           <Users className="h-4 w-4 text-muted-foreground shrink-0" />
-          Нэгдсэн: <strong>{puzzle.participantCount}</strong> ажилтан
-          {puzzle.participantCount > 0 && (
+          Нэгдсэн: <strong>{participants.length}</strong> ажилтан
+          {participants.length > 0 && (
             showParticipants ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />
           )}
         </button>
-        {showParticipants && puzzle.participantCount > 0 && (
-          <p className="mt-2 text-muted-foreground">{puzzle.participants.map((p) => p.name).join(", ")}</p>
+        {showParticipants && participants.length > 0 && (
+          <ul className="mt-2 space-y-1">
+            {participants.map((p) => (
+              <li key={p.userId} className="flex items-center justify-between gap-2 text-muted-foreground">
+                <span>{p.name}</span>
+                {phase === "registration" && (
+                  <button
+                    type="button"
+                    onClick={() => setRemoveTarget(p)}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+                  >
+                    <UserMinus className="h-3 w-3" />
+                    Хасах
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
@@ -353,6 +400,15 @@ export function PuzzleDetailClient({ puzzle }: Props) {
         confirmLabel="Хаах"
         variant="destructive"
         onConfirm={handleClose}
+      />
+      <ConfirmDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => { if (!open) setRemoveTarget(null); }}
+        title="Оролцогчийг хасах уу?"
+        description={`"${removeTarget?.name ?? ""}" бүртгэлээс хасагдана. Дараа дахин "Нэгдэх" дарж болно.`}
+        confirmLabel="Хасах"
+        variant="destructive"
+        onConfirm={handleRemoveParticipant}
       />
     </div>
   );

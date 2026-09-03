@@ -134,7 +134,7 @@ function EducationDialog({
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Сургуулийн нэр <span className="text-destructive">*</span></Label>
               <Input value={fields.schoolName} onChange={e => set("schoolName", e.target.value)} placeholder="Сургуулийн нэр" />
@@ -150,7 +150,7 @@ function EducationDialog({
             <Input value={fields.major} onChange={e => set("major", e.target.value)} placeholder="Мэргэжил" />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Элссэн он</Label>
               <Input type="number" value={fields.enrolledYear} onChange={e => set("enrolledYear", e.target.value)} placeholder="2010" />
@@ -299,7 +299,7 @@ function TrainingDialog({
             <Input value={fields.trainingName} onChange={e => set("trainingName", e.target.value)} placeholder="Сургалтын нэр" />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Байгуулга</Label>
               <Input value={fields.institution} onChange={e => set("institution", e.target.value)} placeholder="Байгуулгын нэр" />
@@ -310,7 +310,7 @@ function TrainingDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Хугацаа</Label>
               <Input value={fields.duration} onChange={e => set("duration", e.target.value)} placeholder="3 сар, 40 цаг..." />

@@ -131,7 +131,7 @@ function CycleDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label className="text-xs">Эхлэх огноо</Label>
               <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />

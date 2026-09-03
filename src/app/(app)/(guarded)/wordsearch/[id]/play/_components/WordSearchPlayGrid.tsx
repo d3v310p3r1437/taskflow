@@ -9,9 +9,12 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { findWord, submitWordSearchAttempt } from "@/server/actions/wordsearch-play";
 import type { PlayGrid } from "@/server/actions/wordsearch-play";
 import { WORDSEARCH_FOUND_COLORS } from "@/lib/wordsearch/colors";
+import { WordSearchLeaderboardPanel, type WordSearchLiveRow } from "./WordSearchLeaderboardPanel";
+import { WordFoundToastStack, type WordFoundToastItem } from "./WordFoundToast";
 
 interface Props {
   grid: PlayGrid;
+  meUserId: string;
 }
 
 function cellKey(row: number, col: number): string {
@@ -50,7 +53,7 @@ function cellsAlongPath(startRow: number, startCol: number, endRow: number, endC
 
 interface Selection { startRow: number; startCol: number; endRow: number; endCol: number }
 
-export function WordSearchPlayGrid({ grid }: Props) {
+export function WordSearchPlayGrid({ grid, meUserId }: Props) {
   const router = useRouter();
   const [isPending, start] = useTransition();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -72,11 +75,34 @@ export function WordSearchPlayGrid({ grid }: Props) {
   });
   const [missCells, setMissCells] = useState<Set<string>>(new Set());
   const [checking, setChecking] = useState(false);
+  const [leaderboardRows, setLeaderboardRows] = useState<WordSearchLiveRow[]>([]);
+  const [toasts, setToasts] = useState<WordFoundToastItem[]>([]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const missTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoSubmittedRef = useRef(false);
 
   useEffect(() => () => { if (missTimerRef.current) clearTimeout(missTimerRef.current); }, []);
+
+  // Нэг л SSE холболт — leaderboard snapshot ба "бусад тоглогч +1" хөвөгч мэдэгдэл хоёрыг
+  // ХОЁУЛАНГ энэ нэг stream дамжуулна (2 тусдаа EventSource нээхээс зайлсхийнэ).
+  useEffect(() => {
+    const es = new EventSource(`/api/wordsearch/${grid.puzzleId}/stream`);
+    es.onmessage = (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        if (payload.type === "leaderboard") {
+          setLeaderboardRows(payload.rows);
+        } else if (payload.type === "word_found" && payload.userId !== meUserId) {
+          setToasts((prev) => [...prev, { id: crypto.randomUUID(), name: payload.name || "Тоглогч" }]);
+        }
+      } catch { /* keepalive comment эсвэл танигдаагүй payload — алгасна */ }
+    };
+    return () => es.close();
+  }, [grid.puzzleId, meUserId]);
+
+  function removeToast(id: string) {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }
 
   const foundCount = Object.keys(foundColorByPlacement).length;
   const totalCount = grid.words.length;
@@ -92,6 +118,9 @@ export function WordSearchPlayGrid({ grid }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foundCount, totalCount]);
   const cellSize = grid.gridCols > 20 || grid.gridRows > 20 ? 28 : 34;
+  // Үсгэн матрицын бодит өндөр (px) — олох үгсийн жагсаалтыг ЭНЭ өндөрт багтааж, доош
+  // сунгахын оронд олон баганад хуваана (grid-ийн gap-тай ЯГ тааруулсан: gap:2 доор).
+  const gridHeightPx = grid.gridRows * cellSize + (grid.gridRows - 1) * 2;
 
   const selectionCells = useMemo(() => {
     if (!selecting) return new Set<string>();
@@ -229,14 +258,19 @@ export function WordSearchPlayGrid({ grid }: Props) {
             </div>
           </div>
 
-          {/* Word checklist */}
-          <div>
+          {/* Word checklist — торны өндрөөс ХЭТРЭЛГҮЙ, олон баганад хуваана (CSS multi-column,
+              browser-ийн auto column-count-оор хэрэгжинэ, шинэ config шаардлагагүй). */}
+          <div className="overflow-x-auto">
             <h2 className="mb-2 text-sm font-semibold text-foreground">Олох үгс ({grid.words.length})</h2>
-            <ul className="space-y-1.5 text-sm">
+            <ul className="text-sm" style={{ height: gridHeightPx, columnWidth: "9rem", columnGap: "1.5rem" }}>
               {grid.words.map((w) => {
                 const found = w.placementId in foundColorByPlacement;
                 return (
-                  <li key={w.placementId} className="flex items-center gap-1.5">
+                  <li
+                    key={w.placementId}
+                    className="mb-1.5 flex items-center gap-1.5"
+                    style={{ breakInside: "avoid" }}
+                  >
                     {found && <Check className="h-3.5 w-3.5 shrink-0 text-green-600 dark:text-green-400" />}
                     <span className={found ? "text-muted-foreground/50 line-through" : "text-foreground"}>{w.word}</span>
                   </li>
@@ -246,6 +280,9 @@ export function WordSearchPlayGrid({ grid }: Props) {
           </div>
         </div>
       </div>
+
+      <WordSearchLeaderboardPanel rows={leaderboardRows} meUserId={meUserId} />
+      <WordFoundToastStack toasts={toasts} onExpire={removeToast} />
 
       <div className="flex justify-end">
         <button

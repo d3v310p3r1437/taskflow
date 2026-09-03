@@ -83,7 +83,7 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
         <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">
           Хувийн мэдээлэл
         </h2>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
           <Field label="Ургийн овог"        value={employee.clanName} />
           <Field label="Иргэншил"           value={employee.citizenship} />
           {employee.isForeign && (
@@ -232,7 +232,7 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
           <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 pt-2">
             Яаралтай холбоо
           </h2>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
             <Field label="Нэр"      value={employee.emergencyContactName} />
             <Field label="Хамаарал" value={employee.emergencyContactRelation} />
             <Field label="Утас"     value={employee.emergencyContactPhone} />
@@ -246,7 +246,7 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
           <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">
             Хаяг
           </h2>
-          <div className="grid grid-cols-2 gap-x-8 gap-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
             <Field label="Төрсөн аймаг/хот"         value={employee.birthProvince} />
             <Field label="Төрсөн сум/дүүрэг"         value={employee.birthSum} />
             <Field label="Байнгын оршин суух хаяг"   value={employee.permanentAddress} />

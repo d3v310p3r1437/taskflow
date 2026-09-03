@@ -92,7 +92,7 @@ function YearlyOverview({ year, stats, currentMonth }: {
             Сар бүрийн амралттай ажилтны тоо (зэрэгцэн амарч буй нийт)
           </p>
         </div>
-        <div className="flex items-center gap-4 text-xs">
+        <div className="flex flex-wrap items-center gap-4 text-xs">
           <div className="text-center">
             <p className="text-lg font-bold text-foreground leading-none">{peakMonth?.count ?? 0}</p>
             <p className="text-muted-foreground">{peakMonth ? MN_MONTHS[peakMonth.month - 1] : "–"} (оргил)</p>

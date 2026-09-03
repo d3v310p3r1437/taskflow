@@ -5,7 +5,11 @@
 
 export const WORDSEARCH_SCORE_MAX_BASE = 1000;
 export const WORDSEARCH_SCORE_MAX_BONUS = 200;
-export const WORDSEARCH_PAR_SECONDS_PER_WORD = 15;
+// Бодит тоглолтод торон дотроос үг хайхад бичихээс (crossword) хамаагүй удаан ordoo тул
+// 15 сек/үг хэт хатуу байсан — бараг хэн ч бонус аваагүй (жишээ: 10 үг = 150 сек нийт
+// хугацаанд БҮХ үгийг олж ИЛГЭЭХ ёстой байсан). 30 сек/үг болгож 2 дахин сунгав (15 үгтэй
+// бол 7:30 хүртэл хугацаанд илгээвэл бонус тооцогдоно).
+export const WORDSEARCH_PAR_SECONDS_PER_WORD = 30;
 
 export function computeWordSearchParSeconds(totalWordsCount: number): number {
   return totalWordsCount * WORDSEARCH_PAR_SECONDS_PER_WORD;

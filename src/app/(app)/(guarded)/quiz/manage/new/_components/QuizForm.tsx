@@ -489,7 +489,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             </div>
           </label>
           {practiceLimited && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-foreground">Эхлэх огноо <span className="text-destructive">*</span></label>
                 <input
@@ -523,7 +523,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             Тэнцэх эцсийн хугацаа хэтэрсэн ба тэнцээгүй ажилтан системд хандах боломжгүй болж,
             зөвхөн энэ тестийг өгөх боломжтой болно. Тэнцтэл дахин өгөх боломж нээлттэй (хязгааргүй).
           </p>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Тэнцэх эцсийн хугацаа <span className="text-destructive">*</span></label>
               <input
@@ -555,7 +555,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
         <section className="rounded-xl border border-border bg-card p-6 space-y-5">
           <h2 className="text-sm font-semibold text-foreground">Хугацааны тохиргоо</h2>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Эхлэх огноо <span className="text-destructive">*</span></label>
               <input
@@ -599,7 +599,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
         <section className="rounded-xl border border-border bg-card p-6 space-y-5">
           <h2 className="text-sm font-semibold text-foreground">Тестийн тохиргоо</h2>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Тэнцэх босго (%)</label>
               <input
@@ -840,7 +840,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               </div>
 
               {/* Тоо + Хугацаа */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-foreground">
                     Асуултын тоо

@@ -140,7 +140,7 @@ export function CrosswordDetailClient({ crossword }: Props) {
           { label: crossword.title },
         ]}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <StatusBadge
               variant={CROSSWORD_STATUS_VARIANT[status]}
               label={CROSSWORD_STATUS_LABELS[status]}

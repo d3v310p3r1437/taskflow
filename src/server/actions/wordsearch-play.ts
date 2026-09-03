@@ -15,7 +15,9 @@ import { computeWordSearchPhase, type WordSearchPhase } from "@/lib/wordsearch/p
 import { computeSelectionMatch, type WordSearchGradePlacement } from "@/lib/wordsearch/grading";
 import { computeWordSearchScore } from "@/lib/wordsearch/scoring";
 import { getWordSearchLeaderboardRows } from "@/lib/wordsearch/leaderboard";
+import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
 import { isValidUuid } from "@/lib/wordsearch/util";
+import { wordsearchEmitter } from "@/lib/wordsearch-emitter";
 import { type ActionResult } from "./types";
 
 // startWordSearchAttempt-ийн шинэ attempt үүсгэх замд tx доторх FOR UPDATE дахин шалгалт
@@ -271,9 +273,20 @@ export async function joinWordSearch(puzzleId: string): Promise<ActionResult<{ j
     const isMember = await isWordSearchAudienceMember(orgId, puzzleId, userId, normalizeWordSearchAudienceType(puzzle.audienceType));
     if (!isMember) return { ok: false, error: "Танд оногдоогүй." };
 
-    await db.insert(wordsearchParticipants)
+    const inserted = await db.insert(wordsearchParticipants)
       .values({ puzzleId, organizationId: orgId, userId })
-      .onConflictDoNothing({ target: [wordsearchParticipants.puzzleId, wordsearchParticipants.userId] });
+      .onConflictDoNothing({ target: [wordsearchParticipants.puzzleId, wordsearchParticipants.userId] })
+      .returning({ id: wordsearchParticipants.id });
+
+    // Зөвхөн ШИНЭЭР нэгдсэн үед broadcast хийнэ (аль хэдийн нэгдсэн хэрэглэгч дахин
+    // "Нэгдэх" дарвал onConflictDoNothing чимээгүй skip хийнэ — давхар эвент илгээхгүй).
+    if (inserted.length > 0) {
+      wordsearchEmitter.emitToPuzzle(puzzleId, {
+        type: "participant_joined",
+        userId,
+        name: session.user.name ?? "",
+      });
+    }
 
     revalidatePath("/quiz");
     return { ok: true, data: { joined: true } };
@@ -551,12 +564,12 @@ export async function findWord(
     // submitWordSearchAttempt яг энэ мөчид "in_progress"→"submitted" claim хийсэн бол
     // found_words INSERT хийгдэхээс өмнө блоклогдож, commit хийгдсэний дараа "submitted"
     // харагдаад чимээгүй skip хийнэ (эс бол оноонд ороогүй "found" мөр үлдэх race байсан).
-    const persisted = await db.transaction(async (tx) => {
+    const txResult = await db.transaction(async (tx) => {
       const lockedRows = await tx.execute(sql`
         SELECT status FROM wordsearch_attempts WHERE id = ${attempt.id} AND organization_id = ${orgId} FOR UPDATE
       `);
       const lockedStatus = (lockedRows as unknown as { status: string }[])[0]?.status;
-      if (lockedStatus !== "in_progress") return false;
+      if (lockedStatus !== "in_progress") return { committed: false, newlyFound: false };
 
       const inserted = await tx.insert(wordsearchFoundWords)
         .values({ attemptId: attempt.id, organizationId: orgId, placementId: matchedId })
@@ -568,13 +581,29 @@ export async function findWord(
           .set({ foundWordsCount: sql`${wordsearchAttempts.foundWordsCount} + 1` })
           .where(eq(wordsearchAttempts.id, attempt.id));
       }
-      return true;
+      return { committed: true, newlyFound: inserted.length > 0 };
     });
 
     // Тоглолт яг энэ мөчид (findWord-ийн эхний шалгалт ба FOR UPDATE lock хооронд) хаагдсан
     // бол бичигдээгүй тул "олдсонгүй" гэж буцаана — клиент дээр "олдсон" гэж ногоон болоод,
     // үр дүнгийн хуудсанд "олдоогүй" гэж харагдах зөрүүнээс сэргийлнэ.
-    if (!persisted) return { ok: true, data: { found: false } };
+    if (!txResult.committed) return { ok: true, data: { found: false } };
+
+    // Зөвхөн ШИНЭЭР олдсон үед л broadcast хийнэ (аль хэдийн олдсон үгийг дахин зурахад
+    // leaderboard өөрчлөгдөхгүй тул дэмий эвент явуулахгүй). "word_found" нь бусад
+    // тоглогчийн дэлгэц дээрх богино хөвөгч "нэр +1" мэдэгдэлд зориулагдсан хөнгөн эвент —
+    // клиент ӨӨРИЙН userId-тай тааруулж шүүнэ (өөрийнхөө олсон үгэнд давхар мэдэгдэл харахгүй).
+    if (txResult.newlyFound) {
+      wordsearchEmitter.emitToPuzzle(attempt.puzzleId, {
+        type: "word_found",
+        userId,
+        name: session.user.name ?? "",
+      });
+      void (async () => {
+        const rows = await getWordSearchLiveLeaderboardRows(orgId, attempt.puzzleId);
+        wordsearchEmitter.emitToPuzzle(attempt.puzzleId, { type: "leaderboard", rows });
+      })();
+    }
 
     return { ok: true, data: { found: true, placementId: matchedId, word: matched.word } };
   } catch (err) {

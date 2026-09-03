@@ -363,7 +363,7 @@ function AwardsSection({
               <Label>Шагналын нэр <span className="text-destructive">*</span></Label>
               <Input value={form.awardName} onChange={e => setForm(f => ({ ...f, awardName: e.target.value }))} placeholder="Шагналын нэр" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Тушаалын дугаар</Label>
                 <Input value={form.orderNo} onChange={e => setForm(f => ({ ...f, orderNo: e.target.value }))} placeholder="А/123" />
@@ -550,7 +550,7 @@ function WorksSection({
               <Label>Гарчиг <span className="text-destructive">*</span></Label>
               <Input value={form.workTitle} onChange={e => setForm(f => ({ ...f, workTitle: e.target.value }))} placeholder="Бүтээлийн гарчиг" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Төрөл <span className="text-destructive">*</span></Label>
                 <Select value={form.workType} onValueChange={v => setForm(f => ({ ...f, workType: v }))}>
@@ -733,7 +733,7 @@ function DisabilitySection({
           </DialogHeader>
 
           <div className="space-y-4 py-1">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Эхлэх огноо <span className="text-destructive">*</span></Label>
                 <Input type="date" value={form.startDate} onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))} />
@@ -758,7 +758,7 @@ function DisabilitySection({
                 Тодорхойгүй хугацаагаар (дуусах огноогүй)
               </Label>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Чадвар алдалтын хувь</Label>
                 <Input

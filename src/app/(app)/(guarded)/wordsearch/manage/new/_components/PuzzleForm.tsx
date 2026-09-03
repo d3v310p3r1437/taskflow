@@ -170,7 +170,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <NumberField
             label="Мөрийн тоо"
             value={gridRowsStr}
@@ -202,7 +202,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
 
       <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
         <h2 className="text-sm font-semibold text-foreground">Бүртгэлийн хугацаа (заавал биш)</h2>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Бүртгэл эхлэх хугацаа</label>
             <input

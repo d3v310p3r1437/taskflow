@@ -253,7 +253,7 @@ function FamilyDialog({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Төрсөн он</Label>
               <Input
@@ -465,7 +465,7 @@ function ChildDialog({
         )}
 
         <div className="space-y-4 py-1">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Овог <span className="text-destructive">*</span></Label>
               <Input
@@ -538,7 +538,7 @@ function ChildDialog({
                   placeholder="Паспортын дугаар... (заавал биш)"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Төрсөн огноо <span className="text-destructive">*</span></Label>
                   <Input

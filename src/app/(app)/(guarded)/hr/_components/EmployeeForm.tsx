@@ -254,7 +254,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
         <section>
           <SectionTitle>Үндсэн мэдээлэл</SectionTitle>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField name="lastName" label="Овог (эцэг/эхийн нэр)" required>
                 <input id="lastName" {...form.register("lastName")} placeholder="Дорж" className={inputClass} />
               </FormField>
@@ -314,7 +314,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
                   />
                 </FormField>
                 {/* Гадаад иргэн — регистргүй тул огноо/хүйсийг гараар */}
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <FormField name="birthDate" label="Төрсөн огноо" required>
                     <input id="birthDate" type="date" {...form.register("birthDate")} className={inputClass} />
                   </FormField>
@@ -334,7 +334,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
               </>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField name="email" label="И-мэйл хаяг" required>
                 <input id="email" type="email" {...form.register("email")} placeholder="example@mail.com" className={inputClass} />
               </FormField>
@@ -367,7 +367,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
         <section>
           <SectionTitle>Хувийн мэдээлэл</SectionTitle>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField name="clanName" label="Ургийн овог">
                 <input id="clanName" {...form.register("clanName")} placeholder="Боржигон" className={inputClass} />
               </FormField>
@@ -379,7 +379,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
             {/* Монгол үед энд харагдана (регистрээс автоматаар бөглөгдөнө).
                 Гадаад үед дээрх foreign блокт гараар оруулна. */}
             {!isForeign && (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField name="gender" label="Хүйс">
                   <select
                     id="gender"
@@ -398,7 +398,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField name="ethnicity" label="Үндэс угсаа">
                 <input id="ethnicity" {...form.register("ethnicity")} placeholder="Халх" className={inputClass} />
               </FormField>
@@ -412,7 +412,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
               </FormField>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField name="socialInsuranceNo" label="НДД дугаар">
                 <input id="socialInsuranceNo" {...form.register("socialInsuranceNo")} className={inputClass} />
               </FormField>
@@ -432,7 +432,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
         <section>
           <SectionTitle>Хаяг</SectionTitle>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField name="birthProvince" label="Төрсөн аймаг/хот">
                 <LocationCombobox
                   id="birthProvince"
@@ -491,7 +491,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
         <section>
           <SectionTitle>Яаралтай холбоо барих</SectionTitle>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField name="emergencyContactName" label="Холбоо барих хүний нэр">
                 <input id="emergencyContactName" {...form.register("emergencyContactName")} className={inputClass} />
               </FormField>

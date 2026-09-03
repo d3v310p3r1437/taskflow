@@ -237,7 +237,7 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
         )}
 
         {/* Name row */}
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <FormField name="lastName" label="Овог" required>
             <input id="lastName" {...form.register("lastName")} placeholder="Дорж" className={inputClass} />
           </FormField>
@@ -297,7 +297,7 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
 
         {/* Гадаад иргэн — регистргүй тул төрсөн огноо/хүйсийг гараар */}
         {isForeign && (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField name="birthDate" label="Төрсөн огноо" required>
               <input id="birthDate" type="date" {...form.register("birthDate")} className={inputClass} />
             </FormField>

@@ -1,0 +1,89 @@
+import { NextRequest } from "next/server";
+import { auth } from "@/lib/auth/server";
+import { db } from "@/db";
+import { eq, and } from "drizzle-orm";
+import { wordsearchPuzzles, wordsearchParticipants } from "@/db/schema/wordsearch";
+import { users } from "@/db/schema/users";
+import { getMyPermissions } from "@/lib/rbac";
+import { wordsearchEmitter } from "@/lib/wordsearch-emitter";
+import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
+
+interface Params {
+  params: Promise<{ id: string }>;
+}
+
+export async function GET(req: NextRequest, { params }: Params) {
+  const { id: puzzleId } = await params;
+
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session?.user) {
+    return new Response("Нэвтрэх шаардлагатай.", { status: 401 });
+  }
+  const userId = session.user.id;
+
+  const [userRow] = await db
+    .select({ organizationId: users.organizationId })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!userRow) return new Response("Хэрэглэгч олдсонгүй.", { status: 404 });
+  const orgId = userRow.organizationId;
+
+  const [puzzle] = await db
+    .select({ id: wordsearchPuzzles.id })
+    .from(wordsearchPuzzles)
+    .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
+    .limit(1);
+  if (!puzzle) return new Response("Үг олдог олдсонгүй.", { status: 404 });
+
+  // Энэ route хоёр хэрэглэгчийн ангилалд нэгэн зэрэг үйлчилнэ: admin (тоглогчийн
+  // жагсаалт харах) ЭСВЭЛ тухайн puzzle-д нэгдсэн тоглогч (leaderboard харах).
+  const permissions = await getMyPermissions();
+  const isAdmin = permissions.includes("*") || permissions.includes("wordsearch:manage");
+
+  if (!isAdmin) {
+    const [participant] = await db
+      .select({ id: wordsearchParticipants.id })
+      .from(wordsearchParticipants)
+      .where(and(
+        eq(wordsearchParticipants.puzzleId, puzzleId),
+        eq(wordsearchParticipants.userId, userId),
+      ))
+      .limit(1);
+    if (!participant) return new Response("Хандах эрхгүй.", { status: 403 });
+  }
+
+  const initialRows = await getWordSearchLiveLeaderboardRows(orgId, puzzleId);
+
+  const enc = new TextEncoder();
+  // `ctrl` is always assigned in `start` before `cancel` can fire
+  let ctrl!: ReadableStreamDefaultController<Uint8Array>;
+  let keepAlive: ReturnType<typeof setInterval> | null = null;
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      ctrl = c;
+      c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "leaderboard", rows: initialRows })}\n\n`));
+      wordsearchEmitter.subscribe(puzzleId, c);
+      // Keepalive comment — удаан завсарлагаанд идэвхгүй холболт тасрахаас сэргийлнэ
+      // (live-quiz-ийн stream/route.ts-тэй ижил 15 сек интервал).
+      keepAlive = setInterval(() => {
+        try { c.enqueue(enc.encode(`: ping\n\n`)); }
+        catch { if (keepAlive) clearInterval(keepAlive); }
+      }, 15_000);
+    },
+    cancel() {
+      if (keepAlive) clearInterval(keepAlive);
+      wordsearchEmitter.unsubscribe(puzzleId, ctrl);
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type":  "text/event-stream",
+      "Cache-Control": "no-cache",
+      "Connection":    "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

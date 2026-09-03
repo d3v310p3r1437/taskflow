@@ -174,7 +174,7 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
               </FormField>
 
               {/* Ажлын өдрийн тоо + дуусах огноо хоёр чиглэлт */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FormField name="workDays" label="Ажлын өдөр" required>
                   <input
                     type="number"

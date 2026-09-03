@@ -198,7 +198,7 @@ export function EmployeeShiftTab({
                 </select>
               </FormField>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FormField name="customStartTime" label="Эхлэх цаг (override)" hint="Цагийн төрлийг дарна">
                   <input
                     id="customStartTime"

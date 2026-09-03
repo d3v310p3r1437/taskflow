@@ -268,7 +268,7 @@ export function KeyResultDialog({
           )}
 
           {!isBinary && (
-            <div className={`grid gap-3 ${isAuto ? "grid-cols-2" : "grid-cols-3"}`}>
+            <div className={`grid gap-3 ${isAuto ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 sm:grid-cols-3"}`}>
               <Field label="Эхлэл" error={fe.startValue}>
                 <Input type="number" value={start} onChange={(e) => setStart(e.target.value)} />
               </Field>

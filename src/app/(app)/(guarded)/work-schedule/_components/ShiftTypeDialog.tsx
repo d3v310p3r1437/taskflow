@@ -129,7 +129,7 @@ export function ShiftTypeDialog({ open, onOpenChange, editing, onSuccess }: Prop
               />
             </FormField>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField name="startTime" label="Эхлэх цаг" required>
                 <input
                   id="startTime"
@@ -156,7 +156,7 @@ export function ShiftTypeDialog({ open, onOpenChange, editing, onSuccess }: Prop
               </FormField>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField name="breakMinutes" label="Завсарлага (мин)">
                 <input
                   id="breakMinutes"
@@ -187,7 +187,7 @@ export function ShiftTypeDialog({ open, onOpenChange, editing, onSuccess }: Prop
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField name="color" label="Өнгө (заавал биш)">
                 <div className="flex items-center gap-2">
                   <label className="relative cursor-pointer shrink-0">

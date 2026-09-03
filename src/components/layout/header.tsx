@@ -50,7 +50,7 @@ export function Header({ photoUrl, userId, userName, tierColor, tierIcon, onMenu
       >
         <Menu className="h-5 w-5" />
       </button>
-      <div className="flex items-center gap-1.5 sm:gap-2">
+      <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         <Link
           href="/chat"
           className="relative flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

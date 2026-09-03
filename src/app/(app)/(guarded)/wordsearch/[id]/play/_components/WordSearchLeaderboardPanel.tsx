@@ -1,0 +1,69 @@
+"use client";
+
+import { Trophy } from "lucide-react";
+import { UserAvatar } from "@/components/shared/UserAvatar";
+import { formatNumber } from "@/lib/utils/format";
+
+export type WordSearchLiveRow = {
+  userId:          string;
+  name:            string;
+  avatarUrl:       string | null;
+  score:           number;
+  foundWordsCount: number;
+  totalWordsCount: number;
+};
+
+interface Props {
+  rows: WordSearchLiveRow[];
+  meUserId: string;
+}
+
+function rankColor(rank: number): string {
+  if (rank === 1) return "text-amber-500";
+  if (rank === 2) return "text-slate-400";
+  if (rank === 3) return "text-orange-600";
+  return "text-muted-foreground";
+}
+
+// Тоглож байх үеийн бодит цагийн тэргүүлэгчид — цэвэр харагдац компонент, `rows`-ыг
+// эцэг (WordSearchPlayGrid) EventSource-оор дамжуулна (нэг SSE холболт хуваалцахын тулд,
+// word_found toast-той хамт). Оноо ЗАВСРЫН (provisional) — Дуусгах дарахад ижил
+// томьёогоор эцэслэгдэнэ.
+export function WordSearchLeaderboardPanel({ rows, meUserId }: Props) {
+  if (rows.length === 0) return null;
+
+  return (
+    <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+      <div className="px-4 py-3 border-b border-border flex items-center gap-2">
+        <Trophy className="h-4 w-4 text-amber-500" />
+        <h3 className="text-sm font-semibold text-foreground">Тэргүүлэгчид</h3>
+      </div>
+      <ul className="divide-y divide-border/50 max-h-96 overflow-y-auto">
+        {rows.map((entry, i) => {
+          const rank = i + 1;
+          const isMe = entry.userId === meUserId;
+          return (
+            <li
+              key={entry.userId}
+              className={`flex items-center gap-2 px-4 py-2.5 ${isMe ? "bg-primary/5" : ""}`}
+            >
+              <span className={`flex w-6 shrink-0 items-center justify-center text-sm font-semibold ${rankColor(rank)}`}>
+                {rank}
+              </span>
+              <UserAvatar src={entry.avatarUrl} name={entry.name} size="sm" colorSeed={entry.userId} />
+              <span className={`flex-1 min-w-0 truncate text-sm ${isMe ? "font-semibold text-foreground" : "text-foreground"}`}>
+                {entry.name}{isMe && <span className="ml-1 text-xs text-primary">(Та)</span>}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                {formatNumber(entry.foundWordsCount)}/{formatNumber(entry.totalWordsCount)}
+              </span>
+              <span className="w-12 shrink-0 text-right text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                {formatNumber(entry.score)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

@@ -271,7 +271,7 @@ export function InitiateEvaluationDialog({ employees }: Props) {
 
             {/* Custom огноо */}
             {periodType === "custom" && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label>Эхлэх огноо</Label>
                   <Input

@@ -120,7 +120,7 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
         title={quiz.title}
         description={quiz.description ?? undefined}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {quiz.status === "draft" && (
               <>
                 <Link

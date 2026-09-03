@@ -306,7 +306,7 @@ export function EvaluationReferenceCards({ refs }: Props) {
           </p>
         ) : (
           <>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               <div className="rounded-lg bg-muted/50 p-3 space-y-0.5">
                 <div className="text-xs text-muted-foreground">Зорилго</div>
                 <div className="text-lg font-bold text-foreground">{okr.objectiveCount} ш</div>
