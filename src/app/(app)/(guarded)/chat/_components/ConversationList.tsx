@@ -16,6 +16,8 @@ interface Props {
   orgUsers: OrgUserForChat[];
   onStartDirect: (otherUserId: string) => void;
   onGroupCreated: (conversationId: string) => void;
+  /** md:-с доош чат сонгогдсон үед list pane-г нуух (message pane харагдана). */
+  hiddenOnMobile?: boolean;
 }
 
 function convDisplayName(c: ConversationListItem) {
@@ -54,6 +56,7 @@ function shortTime(iso: string) {
 
 export function ConversationList({
   conversations, selectedId, onSelect, currentUserId, orgUsers, onStartDirect, onGroupCreated,
+  hiddenOnMobile = false,
 }: Props) {
   const { onlineUsers } = useChatContext();
   const [search,       setSearch]       = useState("");
@@ -66,7 +69,12 @@ export function ConversationList({
   });
 
   return (
-    <div className="flex w-72 shrink-0 flex-col border-r border-border bg-card">
+    <div
+      className={cn(
+        "w-full shrink-0 flex-col border-r border-border bg-card md:flex md:w-72",
+        hiddenOnMobile ? "hidden" : "flex"
+      )}
+    >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-foreground">Чат</h2>

@@ -164,7 +164,7 @@ export function CrosswordBankClient({ initialQuestions, initialTotal, categories
         </div>
 
         {/* Questions table */}
-        <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
+        <div className="rounded-xl border border-border bg-card overflow-x-auto shadow-sm">
           <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-muted/30">
             <BarChart3 className="h-3.5 w-3.5 text-muted-foreground" />
             <span className="text-xs text-muted-foreground">

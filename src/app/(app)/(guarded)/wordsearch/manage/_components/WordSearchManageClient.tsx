@@ -80,7 +80,7 @@ export function WordSearchManageClient({ puzzles }: Props) {
 
   return (
     <>
-      <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
+      <div className="rounded-xl border border-border bg-card overflow-x-auto shadow-sm">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/30">

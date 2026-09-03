@@ -271,10 +271,10 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
           </div>
         </div>
 
-        <div className="flex gap-6">
+        <div className="flex flex-col gap-6 md:flex-row">
           {/* Category panel */}
           {showCategories && (
-            <div className="w-[22.4rem] shrink-0 rounded-xl border border-border bg-card p-4 self-start">
+            <div className="w-full shrink-0 rounded-xl border border-border bg-card p-4 self-start md:w-[22.4rem]">
               <CategoryManager categories={localCategories} onMutated={refreshCategories} />
             </div>
           )}

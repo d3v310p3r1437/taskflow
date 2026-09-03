@@ -347,7 +347,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
 
       {/* 0. Горим сонгох */}
       <section className="rounded-xl border border-border bg-card p-4">
-        <div className="flex gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <button
             type="button"
             onClick={() => setMode("standard")}

@@ -325,6 +325,7 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
         orgUsers={orgUsers}
         onStartDirect={openDirect}
         onGroupCreated={onGroupCreated}
+        hiddenOnMobile={!!selectedId}
       />
       <MessageArea
         conversationId={selectedId}
@@ -342,6 +343,7 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
         onConversationLeft={onConversationRemoved}
         onConversationDeleted={onConversationRemoved}
         onGroupNameUpdated={onGroupNameUpdated}
+        onBack={() => setSelectedId(null)}
       />
     </div>
   );

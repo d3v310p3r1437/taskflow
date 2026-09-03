@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   Send, MessageSquare, Paperclip, X, FileText, Download, Info,
-  Pencil, Trash2, Reply, Search, Check, Smile,
+  Pencil, Trash2, Reply, Search, Check, Smile, ArrowLeft,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isEmojiOnly, countEmoji } from "@/lib/utils/emoji";
@@ -42,6 +42,8 @@ interface Props {
   onConversationLeft: () => void;
   onConversationDeleted: () => void;
   onGroupNameUpdated: (conversationId: string, name: string) => void;
+  /** md:-с доош "буцах" товч дарахад дуудагдана (жагсаалт руу буцах). */
+  onBack?: () => void;
 }
 
 function formatMsgTime(iso: string): string {
@@ -170,7 +172,7 @@ function EmojiInsertPicker({ open, onSelect, onClose }: EmojiInsertPickerProps) 
 export function MessageArea({
   conversationId, conversation, messages, loading, hasMore, loadingMore, onLoadMore,
   currentUserId, orgUsers, typingUsers, otherMemberReads, onMessageSent, onConversationLeft,
-  onConversationDeleted, onGroupNameUpdated,
+  onConversationDeleted, onGroupNameUpdated, onBack,
 }: Props) {
   const [content,           setContent]         = useState("");
   const [pendingFile,       setPendingFile]      = useState<PendingChatFile | null>(null);
@@ -609,7 +611,7 @@ export function MessageArea({
 
   if (!conversationId) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-muted/10 text-center">
+      <div className="hidden flex-1 flex-col items-center justify-center gap-3 bg-muted/10 text-center md:flex">
         <MessageSquare className="h-10 w-10 text-muted-foreground/25" />
         <p className="text-sm text-muted-foreground">Чат сонгоно уу</p>
         <p className="text-xs text-muted-foreground/60">эсвэл шинэ чат эхлүүлнэ үү</p>
@@ -622,6 +624,16 @@ export function MessageArea({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-2.5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
+          {/* Буцах — зөвхөн mobile дээр (2-pane chat нэг pane болж хумигдана) */}
+          {onBack && (
+            <button
+              onClick={onBack}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors md:hidden"
+              aria-label="Буцах"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          )}
           {/* Avatar with online dot */}
           <div className="relative h-8 w-8 shrink-0">
             <div className={cn(
