@@ -29,6 +29,7 @@ export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: 
       status:          wordsearchAttempts.status,
       score:           wordsearchAttempts.score,
       startedAt:       wordsearchAttempts.startedAt,
+      submittedAt:     wordsearchAttempts.submittedAt,
       foundWordsCount: wordsearchAttempts.foundWordsCount,
       totalWordsCount: wordsearchAttempts.totalWordsCount,
     })
@@ -44,12 +45,15 @@ export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: 
 
   return rows
     .map((r) => {
+      // leaderboard.ts (эцсийн тайлан)-той ИЖИЛ tie-break семантик: "эрт эхэлсэн" биш
+      // "хурдан дуусгасан" (бага elapsed) нь давуу — эс бол live/эцсийн эрэмбэ зөрнө.
+      const elapsedSeconds = Math.max(0, ((r.submittedAt ?? new Date(now)).getTime() - r.startedAt.getTime()) / 1000);
       const score = r.status === "submitted"
         ? r.score
         : computeWordSearchScore({
             foundWordsCount: r.foundWordsCount,
             totalWordsCount: r.totalWordsCount,
-            elapsedSeconds: Math.max(0, (now - r.startedAt.getTime()) / 1000),
+            elapsedSeconds,
           }).score;
       return {
         userId: r.userId,
@@ -58,13 +62,13 @@ export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: 
         score,
         foundWordsCount: r.foundWordsCount,
         totalWordsCount: r.totalWordsCount,
-        startedAt: r.startedAt,
+        elapsedSeconds,
       };
     })
     .sort((a, b) =>
       b.score - a.score ||
       b.foundWordsCount - a.foundWordsCount ||
-      a.startedAt.getTime() - b.startedAt.getTime(),
+      a.elapsedSeconds - b.elapsedSeconds,
     )
-    .map(({ startedAt: _startedAt, ...row }) => row);
+    .map(({ elapsedSeconds: _elapsedSeconds, ...row }) => row);
 }

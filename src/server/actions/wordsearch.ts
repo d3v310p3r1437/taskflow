@@ -18,7 +18,8 @@ import { canonicalizeCategory } from "@/lib/wordsearch/normalize";
 import { generateWordSearch, type GenerateWord } from "@/lib/wordsearch/generate";
 import { computeWordSearchPhase } from "@/lib/wordsearch/phase";
 import { computeWordSearchScore } from "@/lib/wordsearch/scoring";
-import { wordsearchEmitter } from "@/lib/wordsearch-emitter";
+import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
+import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { puzzleFormSchema, type PuzzleFormInput } from "@/lib/validators/wordsearch";
 import { isValidUuid } from "@/lib/wordsearch/util";
@@ -929,7 +930,15 @@ export async function closeWordSearch(id: string): Promise<ActionResult<{ autoFi
             }),
           ),
         );
-      })();
+      })().catch((err) => console.error("wordsearch close notify алдаа:", err));
+
+      // Автоматаар дуусгагдсан оролцогчдын эцсийн оноо бусдын нээлттэй leaderboard панельд
+      // шууд хүрэх ёстой (эс бол дараагийн хэн нэгний findWord хүртэл хуучин provisional
+      // дүн царцаж үлдэнэ).
+      void (async () => {
+        const rows = await getWordSearchLiveLeaderboardRows(orgId, id);
+        wordsearchEmitter.emitToPuzzle(id, { type: "leaderboard", rows });
+      })().catch((err) => console.error("wordsearch close leaderboard broadcast алдаа:", err));
     }
 
     revalidatePath("/wordsearch/manage");
@@ -998,28 +1007,46 @@ export async function removeParticipant(puzzleId: string, userId: string): Promi
     if (!isValidUuid(puzzleId) || !isValidUuid(userId)) return { ok: false, error: "Буруу сонголт." };
 
     const [puzzle] = await db
-      .select({
-        id: wordsearchPuzzles.id, title: wordsearchPuzzles.title, status: wordsearchPuzzles.status,
-        registrationOpensAt: wordsearchPuzzles.registrationOpensAt, registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
-      })
+      .select({ id: wordsearchPuzzles.id, title: wordsearchPuzzles.title })
       .from(wordsearchPuzzles)
       .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
       .limit(1);
     if (!puzzle) return { ok: false, error: "Үг олдог олдсонгүй." };
 
-    const phase = computeWordSearchPhase(puzzle.status, puzzle.registrationOpensAt, puzzle.registrationClosesAt);
-    if (phase !== "registration") {
-      return { ok: false, error: "Зөвхөн бүртгэлийн үед оролцогчийг хасах боломжтой." };
-    }
+    // Фазыг унших/шалгах, дараа нь болзолгүй DELETE хийх хоёр алхам ХООРОНД
+    // startWordSearchPlay зэрэгцээ ажиллаж болзошгүй (TOCTOU) — closeWordSearch-ийн
+    // "conditional UPDATE...WHERE status=" claim хэв маягтай адилаар, computeWordSearchPhase-ийн
+    // "registration" тодорхойлолтыг НЭГ атомик DELETE...WHERE EXISTS query-д шингээв.
+    const deletedRes = await db.execute(sql`
+      DELETE FROM wordsearch_participants p
+      WHERE p.puzzle_id = ${puzzleId} AND p.user_id = ${userId} AND p.organization_id = ${orgId}
+        AND EXISTS (
+          SELECT 1 FROM wordsearch_puzzles q
+          WHERE q.id = ${puzzleId} AND q.organization_id = ${orgId} AND q.status = 'published'
+            AND (q.registration_opens_at IS NULL OR q.registration_opens_at <= now())
+            AND (q.registration_closes_at IS NULL OR q.registration_closes_at > now())
+        )
+      RETURNING p.id
+    `);
+    const deleted = deletedRes as unknown as { id: string }[];
 
-    const deleted = await db.delete(wordsearchParticipants)
-      .where(and(
-        eq(wordsearchParticipants.puzzleId, puzzleId),
-        eq(wordsearchParticipants.userId, userId),
-        eq(wordsearchParticipants.organizationId, orgId),
-      ))
-      .returning({ id: wordsearchParticipants.id });
-    if (deleted.length === 0) return { ok: false, error: "Оролцогч олдсонгүй." };
+    if (deleted.length === 0) {
+      // Атомик DELETE 0 мөр буцаасан — аюулгүй байдлын шийдвэр аль хэдийн дээрх нэг
+      // query-д гарсан, ЭНД зөвхөн ОЙЛГОМЖТОЙ монгол алдааны мессеж сонгохын тулд
+      // (участник байхгүй юу, эсвэл фаз тохирохгүй байна уу) informational дахин унана.
+      const [stillParticipant] = await db
+        .select({ id: wordsearchParticipants.id })
+        .from(wordsearchParticipants)
+        .where(and(
+          eq(wordsearchParticipants.puzzleId, puzzleId),
+          eq(wordsearchParticipants.userId, userId),
+          eq(wordsearchParticipants.organizationId, orgId),
+        ))
+        .limit(1);
+      return stillParticipant
+        ? { ok: false, error: "Зөвхөн бүртгэлийн үед оролцогчийг хасах боломжтой." }
+        : { ok: false, error: "Оролцогч олдсонгүй." };
+    }
 
     void writeAuditLog({
       organizationId: orgId,
@@ -1035,6 +1062,7 @@ export async function removeParticipant(puzzleId: string, userId: string): Promi
     wordsearchEmitter.emitToPuzzle(puzzleId, { type: "participant_removed", userId });
 
     revalidatePath(`/wordsearch/manage/${puzzleId}`);
+    revalidatePath("/quiz");
     return { ok: true, data: undefined };
   } catch (err) {
     if (err instanceof AuthError) throw err;

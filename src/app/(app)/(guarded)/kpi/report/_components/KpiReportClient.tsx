@@ -6,11 +6,20 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, LabelList, ResponsiveContainer,
 } from "recharts";
 import { Loader2 } from "lucide-react";
-import { EmptyState } from "@/components/shared";
+import { EmptyState, DataCardField } from "@/components/shared";
 import { getKpiReport, type KpiReportData } from "@/server/actions/kpi";
 import { PeriodPicker } from "../../_components/PeriodPicker";
 import { gradeTextClass } from "../../_components/grade";
 import type { KpiGrade } from "@/db/schema/kpi";
+
+// Биелэлтийн оноо — хүснэгт ба картад ижил (grade өнгөт).
+function renderScore(r: KpiReportData["rows"][number]) {
+  return (
+    <span className={`font-semibold ${gradeTextClass(r.grade)}`}>
+      {r.totalScore === null ? "—" : `${r.totalScore}%`}
+    </span>
+  );
+}
 
 const SCOPE_LABELS: Record<KpiReportData["scope"], string> = {
   org:  "Байгууллага даяар",
@@ -79,7 +88,21 @@ export function KpiReportClient() {
                 <EmptyState title="Өгөгдөл алга" description="Хамрах ажилтан олдсонгүй." />
               ) : (
                 <div className="max-h-[280px] overflow-y-auto">
-                  <table className="w-full text-sm">
+                  {/* Mobile: карт (<md) */}
+                  <div className="md:hidden divide-y divide-border">
+                    {data.rows.map((r) => (
+                      <div key={r.userId} className="py-3">
+                        <p className="text-sm font-semibold text-foreground">{r.lastName} {r.firstName}</p>
+                        <div className="mt-1 border-t border-border pt-1">
+                          <DataCardField label="KPI">{r.kpiCount}</DataCardField>
+                          <DataCardField label="Биелэлт">{renderScore(r)}</DataCardField>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Хүснэгт (md-с дээш) */}
+                  <table className="hidden md:table w-full text-sm">
                     <thead className="sticky top-0 bg-card text-muted-foreground">
                       <tr className="text-left">
                         <th className="px-2 py-1.5 font-medium">Ажилтан</th>
@@ -92,9 +115,7 @@ export function KpiReportClient() {
                         <tr key={r.userId} className="border-t border-border">
                           <td className="px-2 py-1.5 text-foreground">{r.lastName} {r.firstName}</td>
                           <td className="px-2 py-1.5 text-center text-muted-foreground">{r.kpiCount}</td>
-                          <td className={`px-2 py-1.5 text-right font-semibold ${gradeTextClass(r.grade)}`}>
-                            {r.totalScore === null ? "—" : `${r.totalScore}%`}
-                          </td>
+                          <td className="px-2 py-1.5 text-right">{renderScore(r)}</td>
                         </tr>
                       ))}
                     </tbody>

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { EmptyState } from "@/components/shared";
+import { EmptyState, DataCardField } from "@/components/shared";
 import {
   createKpiDefinition, updateKpiDefinition, setKpiDefinitionActive, enterKpiValue,
   type KpiDefinitionRow, type KpiScopeOptions,
@@ -46,6 +46,31 @@ export function KpiManageClient({ definitions, scope }: Props) {
     });
   }
 
+  // Төлөв toggle / засах товч — хүснэгт ба картад ижил.
+  function renderActiveToggle(d: KpiDefinitionRow) {
+    return (
+      <button
+        onClick={() => toggleActive(d)}
+        disabled={isPending}
+        className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+          d.isActive
+            ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
+            : "bg-muted text-muted-foreground"
+        }`}
+      >
+        {d.isActive ? "Идэвхтэй" : "Идэвхгүй"}
+      </button>
+    );
+  }
+
+  function renderEditButton(d: KpiDefinitionRow) {
+    return (
+      <button onClick={() => openEdit(d)} className="text-muted-foreground hover:text-foreground">
+        <Pencil className="h-4 w-4" />
+      </button>
+    );
+  }
+
   const manualDefs = definitions.filter((d) => d.source === "manual");
 
   return (
@@ -64,62 +89,78 @@ export function KpiManageClient({ definitions, scope }: Props) {
       {definitions.length === 0 ? (
         <EmptyState title="KPI алга" description="Эхний KPI зорилтоо тодорхойлно уу." />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-muted-foreground">
-              <tr className="text-left">
-                <th className="px-4 py-2 font-medium">Нэр</th>
-                <th className="px-4 py-2 font-medium">Эх сурвалж</th>
-                <th className="px-4 py-2 font-medium">Зорилт</th>
-                <th className="px-4 py-2 font-medium">Жин</th>
-                <th className="px-4 py-2 font-medium">Хамрах хүрээ</th>
-                <th className="px-4 py-2 font-medium">Төлөв</th>
-                <th className="px-4 py-2"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {definitions.map((d) => (
-                <tr key={d.id} className="border-t border-border">
-                  <td className="px-4 py-2">
-                    <div className="font-medium text-foreground">{d.name}</div>
-                    {d.source === "auto" && d.autoMetric && (
-                      <div className="text-xs text-muted-foreground">
-                        {getAutoMetricDef(d.autoMetric)?.label ?? d.autoMetric}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-2 text-muted-foreground">{SOURCE_LABELS[d.source as KpiSource]}</td>
-                  <td className="px-4 py-2 text-foreground">{formatKpiValue(Number(d.targetValue), d.unit as KpiUnit)}</td>
-                  <td className="px-4 py-2 text-foreground">
+        <>
+          {/* Mobile: карт (<md) */}
+          <div className="md:hidden divide-y divide-border rounded-xl border border-border">
+            {definitions.map((d) => (
+              <div key={d.id} className="p-4">
+                <p className="text-sm font-semibold text-foreground">{d.name}</p>
+                {d.source === "auto" && d.autoMetric && (
+                  <p className="text-xs text-muted-foreground">
+                    {getAutoMetricDef(d.autoMetric)?.label ?? d.autoMetric}
+                  </p>
+                )}
+                <div className="mt-2 border-t border-border pt-1">
+                  <DataCardField label="Эх сурвалж">{SOURCE_LABELS[d.source as KpiSource]}</DataCardField>
+                  <DataCardField label="Зорилт">{formatKpiValue(Number(d.targetValue), d.unit as KpiUnit)}</DataCardField>
+                  <DataCardField label="Жин">
                     {d.weight}
                     {d.weight === 0 && (
-                      <div className="text-xs text-amber-600 dark:text-amber-500">Жин 0 — тооцоонд орохгүй</div>
+                      <span className="ml-1 text-xs text-amber-600 dark:text-amber-500">(тооцоонд орохгүй)</span>
                     )}
-                  </td>
-                  <td className="px-4 py-2 text-muted-foreground">{d.scopeLabel}</td>
-                  <td className="px-4 py-2">
-                    <button
-                      onClick={() => toggleActive(d)}
-                      disabled={isPending}
-                      className={`rounded-md px-2 py-0.5 text-xs font-medium ${
-                        d.isActive
-                          ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
-                          : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {d.isActive ? "Идэвхтэй" : "Идэвхгүй"}
-                    </button>
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <button onClick={() => openEdit(d)} className="text-muted-foreground hover:text-foreground">
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                  </td>
+                  </DataCardField>
+                  <DataCardField label="Хамрах хүрээ">{d.scopeLabel}</DataCardField>
+                  <DataCardField label="Төлөв">{renderActiveToggle(d)}</DataCardField>
+                </div>
+                <div className="mt-2 flex justify-end border-t border-border pt-2">
+                  {renderEditButton(d)}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Хүснэгт (md-с дээш) */}
+          <div className="hidden md:block overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-muted-foreground">
+                <tr className="text-left">
+                  <th className="px-4 py-2 font-medium">Нэр</th>
+                  <th className="px-4 py-2 font-medium">Эх сурвалж</th>
+                  <th className="px-4 py-2 font-medium">Зорилт</th>
+                  <th className="px-4 py-2 font-medium">Жин</th>
+                  <th className="px-4 py-2 font-medium">Хамрах хүрээ</th>
+                  <th className="px-4 py-2 font-medium">Төлөв</th>
+                  <th className="px-4 py-2"></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {definitions.map((d) => (
+                  <tr key={d.id} className="border-t border-border">
+                    <td className="px-4 py-2">
+                      <div className="font-medium text-foreground">{d.name}</div>
+                      {d.source === "auto" && d.autoMetric && (
+                        <div className="text-xs text-muted-foreground">
+                          {getAutoMetricDef(d.autoMetric)?.label ?? d.autoMetric}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-2 text-muted-foreground">{SOURCE_LABELS[d.source as KpiSource]}</td>
+                    <td className="px-4 py-2 text-foreground">{formatKpiValue(Number(d.targetValue), d.unit as KpiUnit)}</td>
+                    <td className="px-4 py-2 text-foreground">
+                      {d.weight}
+                      {d.weight === 0 && (
+                        <div className="text-xs text-amber-600 dark:text-amber-500">Жин 0 — тооцоонд орохгүй</div>
+                      )}
+                    </td>
+                    <td className="px-4 py-2 text-muted-foreground">{d.scopeLabel}</td>
+                    <td className="px-4 py-2">{renderActiveToggle(d)}</td>
+                    <td className="px-4 py-2 text-right">{renderEditButton(d)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {formOpen && (

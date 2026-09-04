@@ -109,3 +109,4 @@
 - [Word Search Үе 1+2+3 baseline](convention-wordsearch-module-baseline.md) — bank/grid/play/targeting; Үе 4 audience port verified; open: creator auto-join, stale comments
 - [Ported gate misses destination-only path](pattern-copied-gate-misses-local-extra.md) — wordsearch joinAsParticipant auto-join skips ported audience gate
 - [Free-text key no canonicalization](pattern-freetext-key-no-canonicalization.md) — case/space variants split bank; canonicalize-after-Zod turns "   " into empty key
+- [void async IIFE without .catch](pattern-void-async-iife-no-catch.md) — fire-and-forget db query outside notify()/writeAuditLog → unhandled rejection can crash Node

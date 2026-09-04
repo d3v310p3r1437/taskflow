@@ -5,7 +5,7 @@ import { eq, and } from "drizzle-orm";
 import { wordsearchPuzzles, wordsearchParticipants } from "@/db/schema/wordsearch";
 import { users } from "@/db/schema/users";
 import { getMyPermissions } from "@/lib/rbac";
-import { wordsearchEmitter } from "@/lib/wordsearch-emitter";
+import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
 
 interface Params {
@@ -48,6 +48,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       .where(and(
         eq(wordsearchParticipants.puzzleId, puzzleId),
         eq(wordsearchParticipants.userId, userId),
+        eq(wordsearchParticipants.organizationId, orgId),
       ))
       .limit(1);
     if (!participant) return new Response("Хандах эрхгүй.", { status: 403 });
@@ -69,7 +70,13 @@ export async function GET(req: NextRequest, { params }: Params) {
       // (live-quiz-ийн stream/route.ts-тэй ижил 15 сек интервал).
       keepAlive = setInterval(() => {
         try { c.enqueue(enc.encode(`: ping\n\n`)); }
-        catch { if (keepAlive) clearInterval(keepAlive); }
+        catch {
+          // `cancel()` заримдаа дуудагдахгүй өнгөрдөг (жишээ: сүлжээ гэнэт тасрах) —
+          // enqueue амжилтгүй болсон энд ч unsubscribe хийж, орхигдсон controller/Map
+          // entry-г цэвэрлэнэ (эс бол emitter-т үхсэн холболт мөнхөд үлдэнэ).
+          if (keepAlive) clearInterval(keepAlive);
+          wordsearchEmitter.unsubscribe(puzzleId, c);
+        }
       }, 15_000);
     },
     cancel() {

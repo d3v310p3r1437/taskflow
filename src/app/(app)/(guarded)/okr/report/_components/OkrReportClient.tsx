@@ -6,7 +6,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, LabelList, ResponsiveContainer,
 } from "recharts";
 import { Loader2 } from "lucide-react";
-import { EmptyState } from "@/components/shared";
+import { EmptyState, DataCardField } from "@/components/shared";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -24,6 +24,15 @@ function progressHex(p: number | null): string {
   if (p >= 70) return "#22c55e";
   if (p >= 40) return "#eab308";
   return "#ef4444";
+}
+
+// Дундаж ахицын талбар — хүснэгт ба картад ижил (өнгөт).
+function renderProgress(v: number | null) {
+  return (
+    <span className="font-semibold" style={{ color: progressHex(v) }}>
+      {v === null ? "—" : `${v}%`}
+    </span>
+  );
 }
 
 export function OkrReportClient({
@@ -126,7 +135,21 @@ export function OkrReportClient({
               <EmptyState title="Өгөгдөл алга" description="Ажилтны зорилго олдсонгүй." />
             ) : (
               <div className="max-h-[320px] overflow-y-auto">
-                <table className="w-full text-sm">
+                {/* Mobile: карт (<md) */}
+                <div className="md:hidden divide-y divide-border">
+                  {data.byUser.map((u) => (
+                    <div key={u.userId} className="py-3">
+                      <p className="text-sm font-semibold text-foreground">{u.userName}</p>
+                      <div className="mt-1 border-t border-border pt-1">
+                        <DataCardField label="Зорилго">{u.count}</DataCardField>
+                        <DataCardField label="Дундаж ахиц">{renderProgress(u.avgProgress)}</DataCardField>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Хүснэгт (md-с дээш) */}
+                <table className="hidden md:table w-full text-sm">
                   <thead className="sticky top-0 bg-card text-muted-foreground">
                     <tr className="text-left">
                       <th className="px-2 py-1.5 font-medium">Ажилтан</th>
@@ -139,9 +162,7 @@ export function OkrReportClient({
                       <tr key={u.userId} className="border-t border-border">
                         <td className="px-2 py-1.5 text-foreground">{u.userName}</td>
                         <td className="px-2 py-1.5 text-center text-muted-foreground">{u.count}</td>
-                        <td className="px-2 py-1.5 text-right font-semibold" style={{ color: progressHex(u.avgProgress) }}>
-                          {u.avgProgress === null ? "—" : `${u.avgProgress}%`}
-                        </td>
+                        <td className="px-2 py-1.5 text-right">{renderProgress(u.avgProgress)}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -9,8 +9,9 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { findWord, submitWordSearchAttempt } from "@/server/actions/wordsearch-play";
 import type { PlayGrid } from "@/server/actions/wordsearch-play";
 import { WORDSEARCH_FOUND_COLORS } from "@/lib/wordsearch/colors";
-import { WordSearchLeaderboardPanel, type WordSearchLiveRow } from "./WordSearchLeaderboardPanel";
+import { WordSearchLeaderboardPanel } from "./WordSearchLeaderboardPanel";
 import { WordFoundToastStack, type WordFoundToastItem } from "./WordFoundToast";
+import type { WordSearchLiveLeaderboardRow } from "@/lib/wordsearch/live-leaderboard";
 
 interface Props {
   grid: PlayGrid;
@@ -75,11 +76,14 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
   });
   const [missCells, setMissCells] = useState<Set<string>>(new Set());
   const [checking, setChecking] = useState(false);
-  const [leaderboardRows, setLeaderboardRows] = useState<WordSearchLiveRow[]>([]);
+  const [leaderboardRows, setLeaderboardRows] = useState<WordSearchLiveLeaderboardRow[]>([]);
   const [toasts, setToasts] = useState<WordFoundToastItem[]>([]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const missTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoSubmittedRef = useRef(false);
+  // crypto.randomUUID() HTTPS/localhost зэрэг secure context шаарддаг (HTTP LAN дээр
+  // undefined шиднэ) — жижиг харагдацын toast id-д хэт хүнд тул энгийн counter хангалттай.
+  const toastIdRef = useRef(0);
 
   useEffect(() => () => { if (missTimerRef.current) clearTimeout(missTimerRef.current); }, []);
 
@@ -93,10 +97,12 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
         if (payload.type === "leaderboard") {
           setLeaderboardRows(payload.rows);
         } else if (payload.type === "word_found" && payload.userId !== meUserId) {
-          setToasts((prev) => [...prev, { id: crypto.randomUUID(), name: payload.name || "Тоглогч" }]);
+          toastIdRef.current += 1;
+          setToasts((prev) => [...prev, { id: String(toastIdRef.current), name: payload.name || "Тоглогч" }]);
         }
       } catch { /* keepalive comment эсвэл танигдаагүй payload — алгасна */ }
     };
+    es.onerror = () => console.debug("wordsearch leaderboard stream алдаа/тасарлаа");
     return () => es.close();
   }, [grid.puzzleId, meUserId]);
 
@@ -213,7 +219,7 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
       <div className="@container">
         <div className="grid gap-6 @3xl:grid-cols-[auto_1fr]">
           {/* Grid */}
-          <div className="overflow-x-auto rounded-lg border border-border bg-muted p-3">
+          <div className="min-w-0 overflow-x-auto rounded-lg border border-border bg-muted p-3">
             <div
               ref={containerRef}
               className="relative select-none"
@@ -260,7 +266,7 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
 
           {/* Word checklist — торны өндрөөс ХЭТРЭЛГҮЙ, олон баганад хуваана (CSS multi-column,
               browser-ийн auto column-count-оор хэрэгжинэ, шинэ config шаардлагагүй). */}
-          <div className="overflow-x-auto">
+          <div className="min-w-0 overflow-x-auto">
             <h2 className="mb-2 text-sm font-semibold text-foreground">Олох үгс ({grid.words.length})</h2>
             <ul className="text-sm" style={{ height: gridHeightPx, columnWidth: "9rem", columnGap: "1.5rem" }}>
               {grid.words.map((w) => {

@@ -8,9 +8,12 @@ type PuzzleEntry = Set<ReadableStreamDefaultController<Uint8Array>>;
 
 const g = global as typeof global & {
   _wordsearchControllers?: Map<string, PuzzleEntry>;
+  _wordsearchBroadcastTimers?: Map<string, ReturnType<typeof setTimeout>>;
 };
 if (!g._wordsearchControllers) g._wordsearchControllers = new Map();
+if (!g._wordsearchBroadcastTimers) g._wordsearchBroadcastTimers = new Map();
 const store = g._wordsearchControllers;
+const debounceTimers = g._wordsearchBroadcastTimers;
 
 const enc = new TextEncoder();
 
@@ -34,5 +37,20 @@ export const wordsearchEmitter = {
     for (const ctrl of entry) {
       try { ctrl.enqueue(data); } catch { /* stream already closed */ }
     }
+  },
+
+  // Найман тоглогч зэрэг үг олох мэт "burst" үед puzzle бүрд ganц trailing debounce-оор
+  // leaderboard дахин тооцоолол+broadcast хийнэ (findWord тутамд ганцаарчлан явуулахаас
+  // 200 concurrent user хэмжээнд хэт олон query/мессеж үүсэхээс сэргийлнэ). `fn` дотроо
+  // алдаа шидвэл энд catch хийж зуучилна (findWord нь эндээс алдаа гарсныг мэдэхгүй ч,
+  // unhandled rejection-оор процесс унахаас сэргийлэх нь чухал).
+  scheduleBroadcast(puzzleId: string, fn: () => Promise<void>, delayMs = 1500) {
+    const existing = debounceTimers.get(puzzleId);
+    if (existing) clearTimeout(existing);
+    const timer = setTimeout(() => {
+      debounceTimers.delete(puzzleId);
+      void fn().catch((err) => console.error("wordsearch broadcast алдаа:", err));
+    }, delayMs);
+    debounceTimers.set(puzzleId, timer);
   },
 };

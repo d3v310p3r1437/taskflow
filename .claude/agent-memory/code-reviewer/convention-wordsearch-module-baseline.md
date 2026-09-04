@@ -237,3 +237,68 @@ Line-by-line port of crossword targeting — see [[convention-quiz-audience-dyna
   "…тэмдэгт оруулна уу" (characters) for an array-length rule.
 - 🔵 `wordsearch_targets_puzzle_user_idx` duplicates the `…_uniq` UNIQUE on the same two
   columns — droppable before the first db:push (same redundancy as crossword_targets).
+
+## Үе 5 — realtime SSE (live leaderboard + participant presence), reviewed 2026-09-04
+
+Files: src/lib/wordsearch-emitter.ts, src/lib/wordsearch/live-leaderboard.ts,
+src/app/api/wordsearch/[id]/stream/route.ts, play/_components/{WordSearchLeaderboardPanel,
+WordFoundToast}.tsx, WordSearchPlayGrid.tsx, play/page.tsx, manage/[id]/…/PuzzleDetailClient.tsx,
+wordsearch-play.ts (findWord/joinWordSearch), wordsearch.ts (removeParticipant),
+wordsearch/scoring.ts (par 15→30). Port of [[convention-chat-per-user-emitter-broadcast]]-style
+live-quiz emitter — see project-live-quiz-* memories.
+NOTE: this work landed inside commit 6805143 ("Mobile: responsive form grids"), NOT its own
+commit — `git diff` shows nothing; review from the working tree.
+
+**Verified correct — do NOT re-flag:**
+- SSE route auth chain is airtight: session → orgId from `users.organizationId` → puzzle row
+  re-read AND(id, organizationId) → then admin (`getMyPermissions()` includes "*" or
+  "wordsearch:manage" — key spelled right, wildcard handled) OR a `wordsearch_participants`
+  row for (puzzleId, userId). 403 otherwise. The participants lookup omits organizationId but
+  puzzleId is already org-verified → DiD-only, identical to the live-quiz route it copies.
+- Emitter is puzzleId-keyed with no orgId layer; that is SAFE because org scoping happens at
+  the only two doors (the route before `subscribe`, and each org-scoped action before `emit`).
+  A cross-tenant subscriber can never be added to the Set, so a broadcast can never leak.
+- `findWord`'s `word_found` + `leaderboard` emits sit AFTER `await db.transaction(...)`
+  resolves and behind `txResult.newlyFound` → post-commit, no dirty read, no double-count.
+  `joinWordSearch` emits only when `.onConflictDoNothing().returning()` returned a row.
+- No user-supplied data reaches a query from the SSE payloads; client `EventSource` cleanup
+  (`return () => es.close()`) and `WordFoundToastStack`'s three `clearTimeout`s are correct.
+- No attempt can exist without a participant row (startWordSearchAttempt pre-checks it and
+  removeParticipant is registration-only) → the SSE participant gate never locks out a live
+  player. This coupling breaks the moment removeParticipant is allowed in `playing`.
+- `WORDSEARCH_PAR_SECONDS_PER_WORD` 15→30: no wordsearch scoring test exists, `parSeconds` is
+  never rendered, no stale "15 сек" copy anywhere. Only stored historical scores differ.
+- `npx tsc --noEmit` clean.
+
+**Open (as of 2026-09-04):**
+- 🔴 findWord's `void (async () => { … })()` leaderboard broadcast has no `.catch` and calls a
+  bare `db` query (unlike `notify`, which swallows internally) → unhandled rejection can take
+  the whole Node process down. Same shape pre-exists in startWordSearchPlay's notify IIFE
+  (the `db.select` there is also unguarded) → [[pattern-void-async-iife-no-catch]].
+- 🟡 Leaderboard fan-out: EVERY word found by ANY player runs a full leaderboard query and
+  broadcasts the whole N-row array to EVERY connection (incl. admin pages that ignore it).
+  200 players × 15 words ≈ 3k queries / 600k messages. Needs a per-puzzle trailing debounce.
+- 🟡 `submitWordSearchAttempt` and `closeWordSearch` emit nothing → the last actor's final
+  score never reaches other panels.
+- 🟡 live-leaderboard tie-break is `startedAt` ASC (earlier start = slower player wins the tie)
+  while the final leaderboard uses `elapsedSeconds` ASC → live rank can contradict the result.
+- 🟡 `removeParticipant` phase-check → DELETE is a TOCTOU against `startWordSearchPlay`
+  (which just moves `registrationClosesAt`): a participant can be deleted microseconds after
+  the game starts and can never rejoin (join is blocked in `playing`). Fix = single conditional
+  DELETE with an `EXISTS (… registration_closes_at > now())` subquery, mirroring
+  closeWordSearch's claim UPDATE. It also omits `revalidatePath("/quiz")` that every sibling has.
+- 🟡 `min-w-0` missing on both children of `@3xl:grid-cols-[auto_1fr]` in WordSearchPlayGrid →
+  the wide letter grid + the fixed-height multi-column `<ul>` can blow the page out
+  horizontally; `overflow-x-auto` alone does not contain a grid item (default min-width:auto).
+- 🔵 stream route's keepalive `catch` clears the interval but never `unsubscribe`s → a dead
+  controller (and its puzzle Map entry) can leak if `cancel()` never fires. Same in live-quiz.
+- 🔵 `gridHeightPx = rows*cell + (rows-1)*2` matches the grid track math exactly but ignores the
+  wrapper's `p-3` + border and the `<h2 class="mb-2">` above the list → list ends ~40px short.
+- 🔵 emitter/live-leaderboard lack `import "server-only"`; `WordSearchLiveLeaderboardRow` is
+  hand-duplicated as `WordSearchLiveRow` in the client panel (drift risk).
+- 🔵 client-side `crypto.randomUUID()` (first use in the repo) needs a secure context — silently
+  swallowed by the surrounding `catch {}` on plain-HTTP LAN deployments. Both `onmessage`
+  handlers use a bare `catch {}` and neither sets `es.onerror` → all failures are silent.
+- 🔵 PuzzleDetailClient `useState(puzzle.participants)` never resyncs after `router.refresh()`,
+  and `phase` is computed once per render so the "Хасах" button survives registration close
+  (server rejects — fail-closed).

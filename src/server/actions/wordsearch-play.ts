@@ -17,7 +17,7 @@ import { computeWordSearchScore } from "@/lib/wordsearch/scoring";
 import { getWordSearchLeaderboardRows } from "@/lib/wordsearch/leaderboard";
 import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
 import { isValidUuid } from "@/lib/wordsearch/util";
-import { wordsearchEmitter } from "@/lib/wordsearch-emitter";
+import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { type ActionResult } from "./types";
 
 // startWordSearchAttempt-ийн шинэ attempt үүсгэх замд tx доторх FOR UPDATE дахин шалгалт
@@ -599,10 +599,13 @@ export async function findWord(
         userId,
         name: session.user.name ?? "",
       });
-      void (async () => {
+      // puzzle тус бүрд trailing debounce-той — олон тоглогч зэрэг үг олоход (burst) leaderboard
+      // query/broadcast-ыг нэгтгэнэ (scheduleBroadcast дотроо алдаа барьдаг тул unhandled
+      // rejection-оор процесс унахгүй).
+      wordsearchEmitter.scheduleBroadcast(attempt.puzzleId, async () => {
         const rows = await getWordSearchLiveLeaderboardRows(orgId, attempt.puzzleId);
         wordsearchEmitter.emitToPuzzle(attempt.puzzleId, { type: "leaderboard", rows });
-      })();
+      });
     }
 
     return { ok: true, data: { found: true, placementId: matchedId, word: matched.word } };
@@ -625,7 +628,7 @@ export async function submitWordSearchAttempt(attemptId: string): Promise<Action
     const userId  = session.user.id;
 
     const [attemptPreCheck] = await db
-      .select({ id: wordsearchAttempts.id, status: wordsearchAttempts.status, userId: wordsearchAttempts.userId, score: wordsearchAttempts.score })
+      .select({ id: wordsearchAttempts.id, puzzleId: wordsearchAttempts.puzzleId, status: wordsearchAttempts.status, userId: wordsearchAttempts.userId, score: wordsearchAttempts.score })
       .from(wordsearchAttempts)
       .where(and(eq(wordsearchAttempts.id, attemptId), eq(wordsearchAttempts.organizationId, orgId)))
       .limit(1);
@@ -653,7 +656,7 @@ export async function submitWordSearchAttempt(attemptId: string): Promise<Action
         status: string; startedAt: string; foundWordsCount: number; totalWordsCount: number; score: number;
       }[])[0];
       if (!raw || raw.status !== "in_progress") {
-        return { score: raw?.score ?? 0 };
+        return { score: raw?.score ?? 0, changed: false };
       }
 
       const elapsedSeconds = Math.max(0, (Date.now() - new Date(raw.startedAt).getTime()) / 1000);
@@ -665,10 +668,21 @@ export async function submitWordSearchAttempt(attemptId: string): Promise<Action
         .set({ submittedAt: new Date(), status: "submitted", score })
         .where(eq(wordsearchAttempts.id, attemptId));
 
-      return { score };
+      return { score, changed: true };
     });
 
     revalidatePath("/quiz");
+
+    // Эцсийн оноо тогтоомогц бусад тоглогч/admin-ийн leaderboard панель шинэчлэгдэх ёстой —
+    // findWord-оос ялгаатай, ЭНЭ нь ховор (тоглогч бүрд 1 удаа) эвент тул debounce ХЭРЭГГҮЙ,
+    // шууд broadcast хийнэ.
+    if (result.changed) {
+      void (async () => {
+        const rows = await getWordSearchLiveLeaderboardRows(orgId, attemptPreCheck.puzzleId);
+        wordsearchEmitter.emitToPuzzle(attemptPreCheck.puzzleId, { type: "leaderboard", rows });
+      })().catch((err) => console.error("wordsearch submit leaderboard broadcast алдаа:", err));
+    }
+
     return { ok: true, data: { score: result.score } };
   } catch (err) {
     console.error("submitWordSearchAttempt error:", err);

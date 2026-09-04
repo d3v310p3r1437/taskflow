@@ -6,7 +6,7 @@ import {
   ChevronLeft, ChevronRight, UserRound, Eye,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { EmptyState } from "@/components/shared";
+import { EmptyState, DataCardField } from "@/components/shared";
 import { useHasPermission } from "@/components/providers/permissions-provider";
 import { formatDate, formatNumber } from "@/lib/utils/format";
 import type { LiveReportData, LiveHighlight, LiveLeaderRow } from "@/server/actions/quiz-report";
@@ -281,6 +281,18 @@ function SessionsTable({ sessions, canManage, onOpenDetail }: {
   const start      = (current - 1) * SESSIONS_PAGE_SIZE;
   const pageRows   = sessions.slice(start, start + SESSIONS_PAGE_SIZE);
 
+  // "Дэлгэрэнгүй" товч — хүснэгт ба картад ижил (зөвхөн quiz:manage).
+  function renderDetailButton(sessionId: string) {
+    return (
+      <button
+        onClick={() => onOpenDetail(sessionId)}
+        className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors whitespace-nowrap"
+      >
+        <Eye className="h-3.5 w-3.5" /> Дэлгэрэнгүй
+      </button>
+    );
+  }
+
   return (
     <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
       <div className="px-6 py-4 border-b border-border flex items-center justify-between gap-3">
@@ -296,7 +308,30 @@ function SessionsTable({ sessions, canManage, onOpenDetail }: {
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto">
+          {/* Mobile: карт (<md) */}
+          <div className="md:hidden divide-y divide-border">
+            {pageRows.map((r) => (
+              <div key={r.sessionId} className="p-4">
+                <p className="text-sm font-semibold text-foreground">{r.quizTitle}</p>
+                <div className="mt-2 border-t border-border pt-1">
+                  <DataCardField label="Огноо">{r.startedAt ? formatDate(r.startedAt) : "—"}</DataCardField>
+                  <DataCardField label="Оролцогч">{formatNumber(r.participantCount)}</DataCardField>
+                  <DataCardField label="Дундаж оноо">{r.avgScore === null ? "—" : formatNumber(r.avgScore)}</DataCardField>
+                  <DataCardField label="Дээд оноо">
+                    <span className="font-semibold text-amber-600 dark:text-amber-400">{formatNumber(r.maxScore)}</span>
+                  </DataCardField>
+                </div>
+                {canManage && (
+                  <div className="mt-2 flex justify-end border-t border-border pt-2">
+                    {renderDetailButton(r.sessionId)}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Хүснэгт (md-с дээш) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -318,12 +353,7 @@ function SessionsTable({ sessions, canManage, onOpenDetail }: {
                     <td className={`py-3 text-right font-semibold text-amber-600 dark:text-amber-400 ${canManage ? "px-4" : "px-6"}`}>{formatNumber(r.maxScore)}</td>
                     {canManage && (
                       <td className="px-6 py-3 text-right">
-                        <button
-                          onClick={() => onOpenDetail(r.sessionId)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors whitespace-nowrap"
-                        >
-                          <Eye className="h-3.5 w-3.5" /> Дэлгэрэнгүй
-                        </button>
+                        {renderDetailButton(r.sessionId)}
                       </td>
                     )}
                   </tr>

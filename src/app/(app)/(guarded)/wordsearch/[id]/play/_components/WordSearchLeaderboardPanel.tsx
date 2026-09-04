@@ -3,18 +3,12 @@
 import { Trophy } from "lucide-react";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { formatNumber } from "@/lib/utils/format";
-
-export type WordSearchLiveRow = {
-  userId:          string;
-  name:            string;
-  avatarUrl:       string | null;
-  score:           number;
-  foundWordsCount: number;
-  totalWordsCount: number;
-};
+// `import type` — compile-time-д бүрэн арилдаг тул live-leaderboard.ts-ийн db-хамааралтай
+// runtime код client bundle-д ОРОХГҮЙ (зөвхөн төрлийг дахин ашиглана, тип давхардуулахгүй).
+import type { WordSearchLiveLeaderboardRow } from "@/lib/wordsearch/live-leaderboard";
 
 interface Props {
-  rows: WordSearchLiveRow[];
+  rows: WordSearchLiveLeaderboardRow[];
   meUserId: string;
 }
 

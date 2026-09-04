@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { StatusBadge, EmptyState } from "@/components/shared";
+import { StatusBadge, EmptyState, DataCardField } from "@/components/shared";
 import {
   OKR_PERIOD_TYPE, OKR_PERIOD_TYPE_LABELS, OKR_CYCLE_STATUS_LABELS, type OkrCycleStatus, type OkrPeriodType,
 } from "@/db/schema/okr";
@@ -34,6 +34,25 @@ export function OkrCycleManager({ cycles }: { cycles: Cycle[] }) {
     startTr(async () => { await fn(); router.refresh(); });
   }
 
+  // Мөчлөгийн үйлдэл — хүснэгт ба картад ижил.
+  function renderCycleActions(c: Cycle) {
+    if (c.status === "draft") {
+      return (
+        <Button size="sm" variant="outline" disabled={isPending} onClick={() => transition(() => activateOkrCycle(c.id))}>
+          <Play className="h-3.5 w-3.5 mr-1" /> Идэвхжүүлэх
+        </Button>
+      );
+    }
+    if (c.status === "active") {
+      return (
+        <Button size="sm" variant="outline" disabled={isPending} onClick={() => transition(() => closeOkrCycle(c.id))}>
+          <Lock className="h-3.5 w-3.5 mr-1" /> Хаах
+        </Button>
+      );
+    }
+    return null;
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -46,41 +65,55 @@ export function OkrCycleManager({ cycles }: { cycles: Cycle[] }) {
       {cycles.length === 0 ? (
         <EmptyState title="Мөчлөг алга" description="Эхний OKR мөчлөгөө үүсгэнэ үү." />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-muted-foreground">
-              <tr className="text-left">
-                <th className="px-4 py-2 font-medium">Нэр</th>
-                <th className="px-4 py-2 font-medium">Төрөл</th>
-                <th className="px-4 py-2 font-medium">Хугацаа</th>
-                <th className="px-4 py-2 font-medium">Төлөв</th>
-                <th className="px-4 py-2"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {cycles.map((c) => (
-                <tr key={c.id} className="border-t border-border">
-                  <td className="px-4 py-2 font-medium text-foreground">{c.title}</td>
-                  <td className="px-4 py-2 text-muted-foreground">{OKR_PERIOD_TYPE_LABELS[c.periodType as OkrPeriodType]}</td>
-                  <td className="px-4 py-2 text-muted-foreground">{formatDate(c.periodStart)} — {formatDate(c.periodEnd)}</td>
-                  <td className="px-4 py-2"><StatusBadge variant={STATUS_VARIANT[c.status]} label={OKR_CYCLE_STATUS_LABELS[c.status]} /></td>
-                  <td className="px-4 py-2 text-right">
-                    {c.status === "draft" && (
-                      <Button size="sm" variant="outline" disabled={isPending} onClick={() => transition(() => activateOkrCycle(c.id))}>
-                        <Play className="h-3.5 w-3.5 mr-1" /> Идэвхжүүлэх
-                      </Button>
-                    )}
-                    {c.status === "active" && (
-                      <Button size="sm" variant="outline" disabled={isPending} onClick={() => transition(() => closeOkrCycle(c.id))}>
-                        <Lock className="h-3.5 w-3.5 mr-1" /> Хаах
-                      </Button>
-                    )}
-                  </td>
+        <>
+          {/* Mobile: карт (<md) */}
+          <div className="md:hidden divide-y divide-border rounded-xl border border-border">
+            {cycles.map((c) => {
+              const actions = renderCycleActions(c);
+              return (
+                <div key={c.id} className="p-4">
+                  <p className="text-sm font-semibold text-foreground">{c.title}</p>
+                  <div className="mt-2 border-t border-border pt-1">
+                    <DataCardField label="Төрөл">{OKR_PERIOD_TYPE_LABELS[c.periodType as OkrPeriodType]}</DataCardField>
+                    <DataCardField label="Хугацаа">{formatDate(c.periodStart)} — {formatDate(c.periodEnd)}</DataCardField>
+                    <DataCardField label="Төлөв">
+                      <StatusBadge variant={STATUS_VARIANT[c.status]} label={OKR_CYCLE_STATUS_LABELS[c.status]} />
+                    </DataCardField>
+                  </div>
+                  {actions && (
+                    <div className="mt-2 flex justify-end border-t border-border pt-2">{actions}</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Хүснэгт (md-с дээш) */}
+          <div className="hidden md:block overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-muted-foreground">
+                <tr className="text-left">
+                  <th className="px-4 py-2 font-medium">Нэр</th>
+                  <th className="px-4 py-2 font-medium">Төрөл</th>
+                  <th className="px-4 py-2 font-medium">Хугацаа</th>
+                  <th className="px-4 py-2 font-medium">Төлөв</th>
+                  <th className="px-4 py-2"></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {cycles.map((c) => (
+                  <tr key={c.id} className="border-t border-border">
+                    <td className="px-4 py-2 font-medium text-foreground">{c.title}</td>
+                    <td className="px-4 py-2 text-muted-foreground">{OKR_PERIOD_TYPE_LABELS[c.periodType as OkrPeriodType]}</td>
+                    <td className="px-4 py-2 text-muted-foreground">{formatDate(c.periodStart)} — {formatDate(c.periodEnd)}</td>
+                    <td className="px-4 py-2"><StatusBadge variant={STATUS_VARIANT[c.status]} label={OKR_CYCLE_STATUS_LABELS[c.status]} /></td>
+                    <td className="px-4 py-2 text-right">{renderCycleActions(c)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {open && <CycleDialog onClose={() => setOpen(false)} onSaved={() => { setOpen(false); router.refresh(); }} />}
