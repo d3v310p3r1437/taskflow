@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Plus, Calendar, Hash, Users, ClipboardList } from "lucide-react";
-import { PageHeader, EmptyState } from "@/components/shared";
+import { PageHeader, EmptyState, DataCardField } from "@/components/shared";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import { getMeetings } from "@/server/actions/meetings";
 import { formatDate } from "@/lib/utils/format";
@@ -52,6 +52,31 @@ export default async function MeetingsPage() {
         />
       ) : (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+          {/* Mobile: карт (<md) */}
+          <div className="md:hidden divide-y divide-border">
+            {meetingList.map((m) => (
+              <div key={m.id} className="p-4">
+                <Link
+                  href={`/meetings/${m.id}`}
+                  className="line-clamp-2 text-sm font-semibold text-foreground transition-colors hover:text-primary"
+                >
+                  {m.title}
+                </Link>
+                <div className="mt-2 border-t border-border pt-1">
+                  <DataCardField label="Огноо">{formatDate(m.meetingDate)}</DataCardField>
+                  <DataCardField label="Дугаар">{m.meetingNo || "—"}</DataCardField>
+                  <DataCardField label="Үүрэг">{m.assignmentCount}</DataCardField>
+                  <DataCardField label="Хариуцагч">{m.targetCount}</DataCardField>
+                  <DataCardField label="Дундаж үнэлгээ">
+                    {m.avgScore !== null ? <AvgScoreBadge score={m.avgScore} /> : "—"}
+                  </DataCardField>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Хүснэгт (md-с дээш) */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/40">
@@ -88,19 +113,6 @@ export default async function MeetingsPage() {
                     >
                       {m.title}
                     </Link>
-                    {/* Mobile: show date below title */}
-                    <div className="flex items-center gap-3 mt-1 sm:hidden text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />
-                        {formatDate(m.meetingDate)}
-                      </span>
-                      {m.meetingNo && (
-                        <span className="flex items-center gap-1">
-                          <Hash className="h-3 w-3" />
-                          {m.meetingNo}
-                        </span>
-                      )}
-                    </div>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell whitespace-nowrap">
                     <span className="flex items-center gap-1.5">
@@ -141,6 +153,7 @@ export default async function MeetingsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>

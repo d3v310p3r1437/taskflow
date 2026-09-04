@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Pencil, Pin, Users, Calendar, ClipboardList } from "lucide-react";
-import { PageHeader, StatusBadge } from "@/components/shared";
+import { PageHeader, StatusBadge, DataCardField } from "@/components/shared";
 import type { StatusVariant } from "@/components/shared";
 import { requirePermission } from "@/lib/rbac";
 import { guard } from "@/lib/rbac";
@@ -17,6 +17,12 @@ const PRIORITY_VARIANT: Record<AnnouncementPriority, StatusVariant> = {
   important: "warning",
   urgent:    "danger",
 };
+
+function fmtAnnouncementDate(value: Date | string) {
+  return new Intl.DateTimeFormat("mn-MN", {
+    year: "numeric", month: "short", day: "numeric",
+  }).format(new Date(value));
+}
 
 export default async function ManageAnnouncementsPage() {
   await guard(requirePermission("announcement:manage"));
@@ -50,6 +56,46 @@ export default async function ManageAnnouncementsPage() {
         </div>
       ) : (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+          {/* Mobile: карт (<md) */}
+          <div className="md:hidden divide-y divide-border">
+            {rows.map((row) => {
+              const priorityKey = row.priority as AnnouncementPriority;
+              const audienceKey = row.audienceType as AnnouncementAudience;
+              const isExpired   = row.expiresAt ? new Date(row.expiresAt) < new Date() : false;
+              return (
+                <div key={row.id} className="p-4">
+                  <div className="flex items-start gap-2">
+                    {row.isPinned && <Pin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />}
+                    <p className="min-w-0 flex-1 text-sm font-semibold text-foreground">{row.title}</p>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <StatusBadge
+                      variant={PRIORITY_VARIANT[priorityKey]}
+                      label={ANNOUNCEMENT_PRIORITY_LABELS[priorityKey]}
+                    />
+                    {isExpired && <StatusBadge variant="neutral" label="Дууссан" />}
+                  </div>
+                  <div className="mt-2 border-t border-border pt-1">
+                    <DataCardField label="Хүлээн авагч">{ANNOUNCEMENT_AUDIENCE_LABELS[audienceKey]}</DataCardField>
+                    <DataCardField label="Огноо">{fmtAnnouncementDate(row.createdAt)}</DataCardField>
+                    <DataCardField label="Уншсан">{row.readCount} уншсан</DataCardField>
+                  </div>
+                  <div className="mt-2 flex justify-end border-t border-border pt-2">
+                    <Link
+                      href={`/announcements/${row.id}/edit`}
+                      className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Засах
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Хүснэгт (md-с дээш) */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/30 text-left">
@@ -106,9 +152,7 @@ export default async function ManageAnnouncementsPage() {
                     <td className="hidden px-4 py-3 md:table-cell">
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                         <Calendar className="h-3.5 w-3.5" />
-                        {new Intl.DateTimeFormat("mn-MN", {
-                          year: "numeric", month: "short", day: "numeric",
-                        }).format(new Date(row.createdAt))}
+                        {fmtAnnouncementDate(row.createdAt)}
                       </span>
                     </td>
 
@@ -134,6 +178,7 @@ export default async function ManageAnnouncementsPage() {
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>

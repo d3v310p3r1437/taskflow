@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, CalendarRange, UserCheck, ArrowUpDown } from "lucide-react";
-import { PageHeader, EmptyState, StatusBadge } from "@/components/shared";
+import { PageHeader, EmptyState, StatusBadge, DataCardField } from "@/components/shared";
 import type { StatusVariant } from "@/components/shared";
 import { requireSession } from "@/lib/rbac";
 import { getMyEvaluationHistory } from "@/server/actions/performance-evaluations";
@@ -150,6 +150,52 @@ export default async function MyEvaluationsPage() {
 
           {/* Дэлгэрэнгүй жагсаалт */}
           <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+            {/* Mobile: карт (<md) */}
+            <div className="md:hidden divide-y divide-border">
+              {evals.map((ev) => (
+                <Link
+                  key={ev.id}
+                  href={`/evaluations/${ev.id}`}
+                  className="block p-4 transition-colors hover:bg-muted/20"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground">{ev.periodLabel}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDate(ev.periodStart)} — {formatDate(ev.periodEnd)}
+                      </p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </div>
+                  <div className="mt-2 border-t border-border pt-1">
+                    <DataCardField label="Төлөв">
+                      <StatusBadge
+                        variant={STATUS_VARIANT[ev.status] ?? "neutral"}
+                        label={PERF_EVAL_STATUS_LABELS[ev.status as keyof typeof PERF_EVAL_STATUS_LABELS] ?? ev.status}
+                      />
+                    </DataCardField>
+                    <DataCardField label="Өөрийн оноо">
+                      {ev.selfScore != null
+                        ? <span className={`font-semibold ${scoreColor(ev.selfScore)}`}>{ev.selfScore}</span>
+                        : "—"}
+                    </DataCardField>
+                    <DataCardField label="Эцсийн оноо">
+                      {ev.finalScore != null
+                        ? <span className={`font-bold ${scoreColor(ev.finalScore)}`}>{ev.finalScore}</span>
+                        : "—"}
+                    </DataCardField>
+                    <DataCardField label="Үнэлсэн">
+                      {ev.evaluatedByLastName && ev.evaluatedByFirstName
+                        ? <>{ev.evaluatedByLastName.charAt(0)}.{ev.evaluatedByFirstName}{ev.evaluatedAt && ` · ${formatDateTime(ev.evaluatedAt)}`}</>
+                        : "—"}
+                    </DataCardField>
+                  </div>
+                </Link>
+              ))}
+            </div>
+
+            {/* Хүснэгт (md-с дээш) */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/40">
@@ -231,6 +277,7 @@ export default async function MyEvaluationsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         </>
       )}

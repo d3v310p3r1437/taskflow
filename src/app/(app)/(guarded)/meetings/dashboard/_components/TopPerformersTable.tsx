@@ -1,5 +1,6 @@
 import type { MeetingDashboardData } from "@/server/actions/meetings";
 import { cn } from "@/lib/utils";
+import { DataCardField } from "@/components/shared";
 
 interface Props {
   performers: MeetingDashboardData["topPerformers"];
@@ -29,7 +30,34 @@ export function TopPerformersTable({ performers }: Props) {
   }
 
   return (
-    <div className="overflow-x-auto">
+    <>
+    {/* Mobile: карт (<md) */}
+    <div className="md:hidden divide-y divide-border">
+      {performers.map((p, i) => {
+        const g = gradeInfo(p.avgScore);
+        return (
+          <div key={p.userId} className="py-3">
+            <p className="text-sm font-semibold text-foreground">
+              <span className="text-muted-foreground">{i + 1}.</span> {p.name}
+            </p>
+            <div className="mt-1 border-t border-border pt-1">
+              <DataCardField label="Үүрэг тоо">{p.targetCount}</DataCardField>
+              <DataCardField label="Дундаж оноо">
+                <span className={cn("font-semibold", scoreColor(p.avgScore))}>
+                  {p.avgScore !== null ? p.avgScore : "—"}
+                </span>
+              </DataCardField>
+              <DataCardField label="Зэрэг">
+                <span className={cn("font-bold", g.color)}>{g.label}</span>
+              </DataCardField>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+
+    {/* Хүснэгт (md-с дээш) */}
+    <div className="hidden md:block overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-left">
@@ -60,5 +88,6 @@ export function TopPerformersTable({ performers }: Props) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }

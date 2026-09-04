@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { Inbox, Send, Search, X, BarChart2 } from "lucide-react";
-import { StatusBadge } from "@/components/shared";
+import { StatusBadge, DataCardField } from "@/components/shared";
 import { formatDateTime } from "@/lib/utils/format";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import type { RequestListItem } from "@/server/actions/service-requests";
@@ -67,7 +67,49 @@ function RequestTable({ items, showRequester }: { items: RequestListItem[]; show
   }
 
   return (
-    <div className="overflow-x-auto">
+    <>
+    {/* Mobile: карт (<md) */}
+    <div className="md:hidden divide-y divide-border">
+      {items.map((item) => {
+        const statusKey = item.status as ServiceRequestStatus;
+        const prioKey   = item.priority as ServiceRequestPriority;
+        const isNew     = item.status === "new";
+        return (
+          <div key={item.id} className="p-4">
+            <Link href={`/requests/${item.id}`} className="transition-colors hover:text-primary">
+              <span className={`text-sm text-foreground ${isNew ? "font-bold" : "font-semibold"}`}>{item.title}</span>
+              {isNew && <span className="ml-2 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" />}
+            </Link>
+            <div className="mt-2 border-t border-border pt-1">
+              <DataCardField label={showRequester ? "Илгээгч" : "Хүлээн авагч"}>
+                {showRequester ? (
+                  <PersonInfo lastName={item.requesterLastName} firstName={item.requesterFirstName} avatar={item.requesterAvatar} />
+                ) : (
+                  <PersonInfo lastName={item.assigneeLastName} firstName={item.assigneeFirstName} avatar={item.assigneeAvatar} />
+                )}
+              </DataCardField>
+              <DataCardField label="Ач холбогдол">
+                <StatusBadge
+                  variant={PRIORITY_VARIANT[prioKey] ?? "neutral"}
+                  label={SERVICE_REQUEST_PRIORITY_LABELS[prioKey] ?? item.priority}
+                />
+              </DataCardField>
+              <DataCardField label="Төлөв">
+                <StatusBadge
+                  variant={STATUS_VARIANT[statusKey] ?? "neutral"}
+                  label={SERVICE_REQUEST_STATUS_LABELS[statusKey] ?? item.status}
+                  dot={isNew}
+                />
+              </DataCardField>
+              <DataCardField label="Огноо">{formatDateTime(item.createdAt)}</DataCardField>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+
+    {/* Хүснэгт (md-с дээш) */}
+    <div className="hidden md:block overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border bg-muted/40">
@@ -132,6 +174,7 @@ function RequestTable({ items, showRequester }: { items: RequestListItem[]; show
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 

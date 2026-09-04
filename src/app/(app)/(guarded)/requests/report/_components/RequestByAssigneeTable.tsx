@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ArrowUpDown } from "lucide-react";
-import { EmptyState } from "@/components/shared";
+import { EmptyState, DataCardField } from "@/components/shared";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import type { RequestReportAssigneeRow } from "@/server/actions/service-requests";
 
@@ -14,6 +14,30 @@ function msToHours(ms: number): string {
   if (h < 24) return `${h.toFixed(1)} ц`;
   const d = h / 24;
   return `${d.toFixed(1)} өдөр`;
+}
+
+// Тоо / гүйцэтгэлийн хувь — хүснэгт ба картад ижил.
+function renderCount(n: number, colorClass: string) {
+  return n > 0
+    ? <span className={colorClass}>{n}</span>
+    : <span className="text-muted-foreground">—</span>;
+}
+
+function renderRate(rate: number | null) {
+  if (rate === null) return <span className="text-muted-foreground text-xs">—</span>;
+  return (
+    <span
+      className={`font-semibold ${
+        rate >= 90
+          ? "text-green-600 dark:text-green-400"
+          : rate >= 70
+          ? "text-amber-600 dark:text-amber-400"
+          : "text-red-600 dark:text-red-400"
+      }`}
+    >
+      {rate.toFixed(1)}%
+    </span>
+  );
 }
 
 interface Props {
@@ -61,7 +85,28 @@ export function RequestByAssigneeTable({ rows }: Props) {
   }
 
   return (
-    <div className="overflow-x-auto">
+    <>
+    {/* Mobile: карт (<md) — идэвхтэй эрэмбийн дарааллаар */}
+    <div className="md:hidden divide-y divide-border">
+      {sorted.map((row) => (
+        <div key={row.assigneeId} className="p-4">
+          <p className="text-sm font-semibold text-foreground">{formatShortName(row.lastName, row.firstName)}</p>
+          <div className="mt-2 border-t border-border pt-1">
+            <DataCardField label="Ирсэн">{row.receivedCount}</DataCardField>
+            <DataCardField label="Гүйцэтгэсэн">
+              <span className="font-semibold text-green-600 dark:text-green-400">{row.completedCount}</span>
+            </DataCardField>
+            <DataCardField label="Татгалзсан">{renderCount(row.rejectedCount, "text-red-600 dark:text-red-400")}</DataCardField>
+            <DataCardField label="Дуусаагүй">{renderCount(row.inProgressCount, "text-amber-600 dark:text-amber-400")}</DataCardField>
+            <DataCardField label="Гүйцэтгэл%">{renderRate(row.completionRate)}</DataCardField>
+            <DataCardField label="Дундаж хугацаа">{row.avgCompletionMs !== null ? msToHours(row.avgCompletionMs) : "—"}</DataCardField>
+          </div>
+        </div>
+      ))}
+    </div>
+
+    {/* Хүснэгт (md-с дээш) */}
+    <div className="hidden md:block overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border bg-muted/40">
@@ -99,35 +144,13 @@ export function RequestByAssigneeTable({ rows }: Props) {
                 </span>
               </td>
               <td className="px-4 py-3 text-right hidden sm:table-cell">
-                {row.rejectedCount > 0 ? (
-                  <span className="text-red-600 dark:text-red-400">{row.rejectedCount}</span>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
+                {renderCount(row.rejectedCount, "text-red-600 dark:text-red-400")}
               </td>
               <td className="px-4 py-3 text-right hidden md:table-cell">
-                {row.inProgressCount > 0 ? (
-                  <span className="text-amber-600 dark:text-amber-400">{row.inProgressCount}</span>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
+                {renderCount(row.inProgressCount, "text-amber-600 dark:text-amber-400")}
               </td>
               <td className="px-4 py-3 text-right">
-                {row.completionRate === null ? (
-                  <span className="text-muted-foreground text-xs">—</span>
-                ) : (
-                  <span
-                    className={`font-semibold ${
-                      row.completionRate >= 90
-                        ? "text-green-600 dark:text-green-400"
-                        : row.completionRate >= 70
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-red-600 dark:text-red-400"
-                    }`}
-                  >
-                    {row.completionRate.toFixed(1)}%
-                  </span>
-                )}
+                {renderRate(row.completionRate)}
               </td>
               <td className="px-4 py-3 text-right text-muted-foreground text-xs hidden lg:table-cell">
                 {row.avgCompletionMs !== null ? msToHours(row.avgCompletionMs) : "—"}
@@ -137,5 +160,6 @@ export function RequestByAssigneeTable({ rows }: Props) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }

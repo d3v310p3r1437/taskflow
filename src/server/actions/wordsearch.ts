@@ -779,6 +779,12 @@ export async function startWordSearchPlay(id: string): Promise<ActionResult> {
       summary: `"${puzzle.title}" бүртгэл хаагдаж, тоглолт гараар эхэллээ.`,
     });
 
+    // Нэгдсэн хэрэглэгчдийн аль хэдийн нээлттэй байгаа /quiz хуудсанд "Тоглох" товч
+    // рэфрешгүйгээр шууд харагдах ёстой — MyWordSearchList-ийн RegistrationCard (isJoined=true)
+    // энэ эвентийг сонсоод router.refresh() дуудна (getMyWordSearches дахин татаж, phase
+    // "playing" болсноор PlayableCard рүү шилжинэ).
+    wordsearchEmitter.emitToPuzzle(id, { type: "play_started" });
+
     // Зөвхөн НЭГДСЭН хэрэглэгчдэд мэдэгдэнэ — тэд л одоо тоглож эхлэх боломжтой болсон.
     void (async () => {
       const joined = await db

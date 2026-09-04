@@ -59,6 +59,7 @@ export function PuzzleDetailClient({ puzzle }: Props) {
         }
       } catch { /* keepalive comment эсвэл leaderboard payload — үл хамаарна */ }
     };
+    es.onerror = () => console.debug("wordsearch puzzle detail stream алдаа/тасарлаа");
     return () => es.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [puzzle.id, phase]);

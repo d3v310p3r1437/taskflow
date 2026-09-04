@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Plus, Trash2, X, Loader2, ShieldCheck, Shield } from "lucide-react";
-import { StatusBadge, ConfirmDialog, EmptyState, inputClass } from "@/components/shared";
+import { StatusBadge, ConfirmDialog, EmptyState, inputClass, DataCardField } from "@/components/shared";
 import { assignRoleToUser, removeRoleFromUser } from "@/server/actions/roles";
 
 export type UserRoleRow = {
@@ -80,6 +80,39 @@ export function UserRolesSection({ userId, initialUserRoles, availableRoles }: P
     });
   }
 
+  // Дүрийн нэр (icon), төрлийн badge, цуцлах товч — хүснэгт ба картад ижил.
+  function renderRoleName(ur: UserRoleRow) {
+    return (
+      <div className="flex items-center gap-2">
+        {ur.isSystem
+          ? <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+          : <Shield className="h-4 w-4 shrink-0 text-muted-foreground" />
+        }
+        <span className="font-medium text-foreground">{ur.name}</span>
+      </div>
+    );
+  }
+
+  function renderTypeBadge(ur: UserRoleRow) {
+    return ur.isSystem
+      ? <StatusBadge variant="info" label="Системийн" />
+      : <StatusBadge variant="neutral" label="Байгууллагын" />;
+  }
+
+  function renderRemoveBtn(ur: UserRoleRow) {
+    return (
+      <button
+        type="button"
+        onClick={() => setRemoveTarget(ur.id)}
+        disabled={isPending}
+        className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50 transition-colors"
+        title="Дүр цуцлах"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </button>
+    );
+  }
+
   return (
     <div className="rounded-lg border border-border bg-card p-6">
       {/* Header */}
@@ -115,53 +148,51 @@ export function UserRolesSection({ userId, initialUserRoles, availableRoles }: P
           description="Хэрэглэгчид ямар ч дүр оноогдоогүй байна."
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th className="pb-2 pr-4 font-medium">Дүрийн нэр</th>
-                <th className="pb-2 pr-4 font-medium">Тайлбар</th>
-                <th className="pb-2 pr-4 font-medium">Төрөл</th>
-                <th className="pb-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {initialUserRoles.map((ur) => (
-                <tr key={ur.id} className="border-b border-border/50 last:border-0">
-                  <td className="py-2 pr-4">
-                    <div className="flex items-center gap-2">
-                      {ur.isSystem
-                        ? <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-                        : <Shield className="h-4 w-4 shrink-0 text-muted-foreground" />
-                      }
-                      <span className="font-medium text-foreground">{ur.name}</span>
-                    </div>
-                  </td>
-                  <td className="py-2 pr-4 text-muted-foreground">
-                    {ur.description ?? "—"}
-                  </td>
-                  <td className="py-2 pr-4">
-                    {ur.isSystem
-                      ? <StatusBadge variant="info" label="Системийн" />
-                      : <StatusBadge variant="neutral" label="Байгууллагын" />
-                    }
-                  </td>
-                  <td className="py-2 text-right">
-                    <button
-                      type="button"
-                      onClick={() => setRemoveTarget(ur.id)}
-                      disabled={isPending}
-                      className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50 transition-colors"
-                      title="Дүр цуцлах"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </td>
+        <>
+          {/* Mobile: карт (<md) */}
+          <div className="md:hidden divide-y divide-border rounded-lg border border-border">
+            {initialUserRoles.map((ur) => (
+              <div key={ur.id} className="p-4">
+                <div className="flex items-start justify-between gap-2">
+                  {renderRoleName(ur)}
+                  {renderRemoveBtn(ur)}
+                </div>
+                <div className="mt-2 border-t border-border pt-1">
+                  <DataCardField label="Тайлбар">{ur.description ?? "—"}</DataCardField>
+                  <DataCardField label="Төрөл">{renderTypeBadge(ur)}</DataCardField>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Хүснэгт (md-с дээш) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                  <th className="pb-2 pr-4 font-medium">Дүрийн нэр</th>
+                  <th className="pb-2 pr-4 font-medium">Тайлбар</th>
+                  <th className="pb-2 pr-4 font-medium">Төрөл</th>
+                  <th className="pb-2" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {initialUserRoles.map((ur) => (
+                  <tr key={ur.id} className="border-b border-border/50 last:border-0">
+                    <td className="py-2 pr-4">{renderRoleName(ur)}</td>
+                    <td className="py-2 pr-4 text-muted-foreground">
+                      {ur.description ?? "—"}
+                    </td>
+                    <td className="py-2 pr-4">{renderTypeBadge(ur)}</td>
+                    <td className="py-2 text-right">
+                      <div className="flex justify-end">{renderRemoveBtn(ur)}</div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {/* Assign dialog */}

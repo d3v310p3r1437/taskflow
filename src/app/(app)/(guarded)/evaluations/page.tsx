@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { TrendingUp, CalendarRange, User, ChevronRight } from "lucide-react";
-import { PageHeader, EmptyState, StatusBadge } from "@/components/shared";
+import { CalendarRange, User, ChevronRight } from "lucide-react";
+import { PageHeader, EmptyState, StatusBadge, DataCardField } from "@/components/shared";
 import type { StatusVariant } from "@/components/shared";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import { getEvaluations } from "@/server/actions/performance-evaluations";
@@ -54,6 +54,40 @@ export default async function EvaluationsPage() {
         />
       ) : (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+          {/* Mobile: карт (<md) */}
+          <div className="md:hidden divide-y divide-border">
+            {evalList.map((ev) => (
+              <Link
+                key={ev.id}
+                href={`/evaluations/${ev.id}`}
+                className="block p-4 transition-colors hover:bg-muted/20"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-sm font-semibold text-foreground">
+                    {ev.employeeLastName.charAt(0)}.{ev.employeeFirstName}
+                  </p>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </div>
+                <div className="mt-2 border-t border-border pt-1">
+                  <DataCardField label="Мөчлөг">{ev.periodLabel}</DataCardField>
+                  <DataCardField label="Хугацаа">{formatDate(ev.periodStart)} — {formatDate(ev.periodEnd)}</DataCardField>
+                  <DataCardField label="Төлөв">
+                    <StatusBadge
+                      variant={STATUS_VARIANT[ev.status] ?? "neutral"}
+                      label={PERF_EVAL_STATUS_LABELS[ev.status as keyof typeof PERF_EVAL_STATUS_LABELS] ?? ev.status}
+                    />
+                  </DataCardField>
+                  <DataCardField label="Эхлүүлсэн">
+                    {ev.initiatedByLastName.charAt(0)}.{ev.initiatedByFirstName}
+                  </DataCardField>
+                  <DataCardField label="Огноо">{formatDate(ev.createdAt)}</DataCardField>
+                </div>
+              </Link>
+            ))}
+          </div>
+
+          {/* Хүснэгт (md-с дээш) */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/40">
@@ -123,6 +157,7 @@ export default async function EvaluationsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>

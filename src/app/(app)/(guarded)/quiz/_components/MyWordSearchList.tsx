@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -104,6 +104,22 @@ function RegistrationNotStartedCard({ puzzle }: { puzzle: MyWordSearchItem }) {
 function RegistrationCard({ puzzle }: { puzzle: MyWordSearchItem }) {
   const router = useRouter();
   const [isPending, start] = useTransition();
+
+  // Зөвхөн НЭГДСЭН хэрэглэгч л admin "Тоглолт эхлүүлэх" дарахад "Тоглох" товчийг рэфрешгүйгээр
+  // шууд харах ёстой (тор аль хэдийн тоглох боломжтой болсон) — SSE route зөвхөн admin ЭСВЭЛ
+  // нэгдсэн оролцогчид зөвшөөрдөг тул нэгдээгүй хэрэглэгч ямар ч тохиолдолд холбогдож чадахгүй.
+  useEffect(() => {
+    if (!puzzle.isJoined) return;
+    const es = new EventSource(`/api/wordsearch/${puzzle.id}/stream`);
+    es.onmessage = (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        if (payload.type === "play_started") router.refresh();
+      } catch { /* keepalive comment эсвэл танигдаагүй payload — алгасна */ }
+    };
+    es.onerror = () => console.debug("wordsearch registration stream алдаа/тасарлаа");
+    return () => es.close();
+  }, [puzzle.id, puzzle.isJoined, router]);
 
   function handleJoin() {
     start(async () => {

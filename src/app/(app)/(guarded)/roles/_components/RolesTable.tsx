@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Pencil, Trash2, Shield, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
-import { StatusBadge, ConfirmDialog, EmptyState } from "@/components/shared";
+import { StatusBadge, ConfirmDialog, EmptyState, DataCardField } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { deleteRole } from "@/server/actions/roles";
 
@@ -48,6 +48,53 @@ export function RolesTable({ roles }: Props) {
     });
   }
 
+  // Толгой (нэр + icon), төрлийн badge, үйлдэл — хүснэгт ба картад ижил.
+  function renderRoleName(role: RoleRow) {
+    return (
+      <div className="flex items-center gap-2">
+        {role.isSystem
+          ? <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+          : <Shield className="h-4 w-4 shrink-0 text-muted-foreground" />
+        }
+        <span className="font-medium text-foreground">{role.name}</span>
+      </div>
+    );
+  }
+
+  function renderTypeBadge(role: RoleRow) {
+    return role.isSystem
+      ? <StatusBadge variant="info" label="Системийн" />
+      : <StatusBadge variant="neutral" label="Байгууллагын" />;
+  }
+
+  function renderRoleActions(role: RoleRow) {
+    if (role.isSystem || (!canUpdate && !canDelete)) return null;
+    return (
+      <>
+        {canUpdate && (
+          <Link
+            href={`/roles/${role.id}/edit`}
+            className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="Засах"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Link>
+        )}
+        {canDelete && (
+          <button
+            type="button"
+            onClick={() => setDeleteTarget(role.id)}
+            disabled={isPending}
+            className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+            title="Устгах"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </>
+    );
+  }
+
   if (roles.length === 0) {
     return (
       <EmptyState
@@ -60,7 +107,30 @@ export function RolesTable({ roles }: Props) {
 
   return (
     <>
-      <div className="overflow-x-auto rounded-lg border border-border">
+      {/* Mobile: карт (<md) */}
+      <div className="md:hidden divide-y divide-border rounded-lg border border-border">
+        {roles.map((role) => {
+          const actions = renderRoleActions(role);
+          return (
+            <div key={role.id} className="p-4">
+              {renderRoleName(role)}
+              <div className="mt-2 border-t border-border pt-1">
+                <DataCardField label="Тайлбар">{role.description || "—"}</DataCardField>
+                <DataCardField label="Төрөл">{renderTypeBadge(role)}</DataCardField>
+                <DataCardField label="Эрхийн тоо">{role.permissionCount}</DataCardField>
+              </div>
+              {actions && (
+                <div className="mt-2 flex items-center justify-end gap-1 border-t border-border pt-2">
+                  {actions}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Хүснэгт (md-с дээш) */}
+      <div className="hidden md:block overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-muted/40">
             <tr className="text-left text-xs text-muted-foreground">
@@ -74,49 +144,17 @@ export function RolesTable({ roles }: Props) {
           <tbody className="divide-y divide-border">
             {roles.map((role) => (
               <tr key={role.id} className="bg-card transition-colors hover:bg-muted/30">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    {role.isSystem
-                      ? <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-                      : <Shield className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    }
-                    <span className="font-medium text-foreground">{role.name}</span>
-                  </div>
-                </td>
+                <td className="px-4 py-3">{renderRoleName(role)}</td>
                 <td className="px-4 py-3 text-muted-foreground">
                   {role.description || "—"}
                 </td>
-                <td className="px-4 py-3">
-                  {role.isSystem
-                    ? <StatusBadge variant="info" label="Системийн" />
-                    : <StatusBadge variant="neutral" label="Байгууллагын" />
-                  }
-                </td>
+                <td className="px-4 py-3">{renderTypeBadge(role)}</td>
                 <td className="px-4 py-3 text-muted-foreground">
                   {role.permissionCount}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">
-                    {!role.isSystem && canUpdate && (
-                      <Link
-                        href={`/roles/${role.id}/edit`}
-                        className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        title="Засах"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Link>
-                    )}
-                    {!role.isSystem && canDelete && (
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(role.id)}
-                        disabled={isPending}
-                        className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-                        title="Устгах"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                    {renderRoleActions(role)}
                   </div>
                 </td>
               </tr>

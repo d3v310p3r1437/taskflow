@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronUp, ChevronDown, Pencil, Trash2, Search, Building2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared";
-import { EmptyState } from "@/components/shared";
+import { EmptyState, DataCardField } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { formatDate } from "@/lib/utils";
 import { deletePosition, movePosition } from "@/server/actions/positions";
@@ -54,6 +54,52 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
       if (!result.ok) toast.error(result.error);
       else router.refresh();
     });
+  }
+
+  // Мөрийн үйлдэл — хүснэгт ба картад ижил.
+  function renderRowActions(row: PositionRow, isFirst: boolean, isLast: boolean) {
+    if (!canUpdate && !canDelete) return null;
+    return (
+      <>
+        {canUpdate && (
+          <>
+            <button
+              onClick={() => handleMove(row, "up")}
+              disabled={isPending || isFirst}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-30"
+              title="Дээш зөөх"
+            >
+              <ChevronUp className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => handleMove(row, "down")}
+              disabled={isPending || isLast}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-30"
+              title="Доош зөөх"
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+            <Link
+              href={`/positions/${row.id}/edit`}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              title="Засах"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Link>
+          </>
+        )}
+        {canDelete && (
+          <button
+            onClick={() => setDeleteTarget(row)}
+            disabled={isPending}
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+            title="Устгах"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </>
+    );
   }
 
   function handleDeleteConfirm() {
@@ -109,8 +155,29 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
                 <span className="ml-auto text-xs text-muted-foreground">{rows.length} албан тушаал</span>
               </div>
 
-              {/* Rows */}
-              <table className="w-full text-sm">
+              {/* Mobile: карт (<md) */}
+              <div className="md:hidden divide-y divide-border">
+                {rows.map((row, i) => {
+                  const actions = renderRowActions(row, i === 0, i === rows.length - 1);
+                  return (
+                    <div key={row.id} className="p-4">
+                      <p className="text-sm font-semibold text-foreground">{row.name}</p>
+                      <div className="mt-2 border-t border-border pt-1">
+                        <DataCardField label="Тайлбар">{row.description ?? "—"}</DataCardField>
+                        <DataCardField label="Үүсгэсэн огноо">{formatDate(row.createdAt)}</DataCardField>
+                      </div>
+                      {actions && (
+                        <div className="mt-2 flex items-center justify-end gap-1 border-t border-border pt-2">
+                          {actions}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Rows (md-с дээш) */}
+              <table className="hidden md:table w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/20">
                     <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground">Нэр</th>
@@ -142,43 +209,7 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
                         {(canUpdate || canDelete) && (
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-1">
-                              {canUpdate && (
-                                <>
-                                  <button
-                                    onClick={() => handleMove(row, "up")}
-                                    disabled={isPending || isFirst}
-                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-30"
-                                    title="Дээш зөөх"
-                                  >
-                                    <ChevronUp className="h-3.5 w-3.5" />
-                                  </button>
-                                  <button
-                                    onClick={() => handleMove(row, "down")}
-                                    disabled={isPending || isLast}
-                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-30"
-                                    title="Доош зөөх"
-                                  >
-                                    <ChevronDown className="h-3.5 w-3.5" />
-                                  </button>
-                                  <Link
-                                    href={`/positions/${row.id}/edit`}
-                                    className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                    title="Засах"
-                                  >
-                                    <Pencil className="h-3.5 w-3.5" />
-                                  </Link>
-                                </>
-                              )}
-                              {canDelete && (
-                                <button
-                                  onClick={() => setDeleteTarget(row)}
-                                  disabled={isPending}
-                                  className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-                                  title="Устгах"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              )}
+                              {renderRowActions(row, isFirst, isLast)}
                             </div>
                           </td>
                         )}

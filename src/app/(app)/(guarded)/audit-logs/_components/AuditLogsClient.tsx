@@ -4,6 +4,7 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useTransition, useState } from "react";
 import { Download, Search, ScrollText, X, ChevronRight } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { DataCardField } from "@/components/shared";
 import { AuditLogRow } from "@/server/actions/audit";
 import { getAuditLabel, getTargetTypeLabel } from "@/lib/audit-labels";
 import { formatDateTime } from "@/lib/utils/format";
@@ -23,6 +24,16 @@ interface Props {
     from?:    string;
     to?:      string;
   };
+}
+
+// Үр дүнгийн badge — хүснэгт ба картад ижил.
+function renderResultBadge(row: AuditLogRow) {
+  return (
+    <StatusBadge
+      variant={row.result === "success" ? "success" : "danger"}
+      label={row.result === "success" ? "Амжилттай" : "Амжилтгүй"}
+    />
+  );
 }
 
 function renderMetadataValue(val: unknown): string {
@@ -295,7 +306,35 @@ export function AuditLogsClient({ rows, total, page, limit, actors, actions, cur
           </div>
         ) : (
           <div className="rounded-xl border border-border bg-card overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Mobile: карт (<md) */}
+            <div className={`md:hidden divide-y divide-border ${pending ? "opacity-60" : ""}`}>
+              {rows.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() => setSelected(row)}
+                  className="block w-full p-4 text-left transition-colors hover:bg-muted/20"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground">{getAuditLabel(row.action)}</p>
+                      <p className="font-mono text-[10px] text-muted-foreground/60">{row.action}</p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/40" />
+                  </div>
+                  <div className="mt-2 border-t border-border pt-1">
+                    <DataCardField label="Огноо / Цаг">{formatDateTime(row.createdAt)}</DataCardField>
+                    <DataCardField label="Хэн">{row.actorName ?? "—"}</DataCardField>
+                    <DataCardField label="Объект">{row.targetLabel ?? getTargetTypeLabel(row.targetType)}</DataCardField>
+                    {row.summary && <DataCardField label="Дүгнэлт">{row.summary}</DataCardField>}
+                    <DataCardField label="Үр дүн">{renderResultBadge(row)}</DataCardField>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {/* Хүснэгт (md-с дээш) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border bg-muted/30">
@@ -337,10 +376,7 @@ export function AuditLogsClient({ rows, total, page, limit, actors, actions, cur
                         <span className="text-xs text-muted-foreground line-clamp-2">{row.summary ?? "—"}</span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <StatusBadge
-                          variant={row.result === "success" ? "success" : "danger"}
-                          label={row.result === "success" ? "Амжилттай" : "Амжилтгүй"}
-                        />
+                        {renderResultBadge(row)}
                       </td>
                       <td className="px-2 py-3">
                         <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40 group-hover:text-muted-foreground transition-colors" />

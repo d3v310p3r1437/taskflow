@@ -4,7 +4,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, Plus, Users, Hash, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
-import { inputClass } from "@/components/shared";
+import { inputClass, DataCardField } from "@/components/shared";
 import {
   setMaxConcurrent,
   addConflictPair,
@@ -93,6 +93,20 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
     }
   }
 
+  // Устгах товч — хүснэгт ба картад ижил.
+  function renderRemoveBtn(pair: { id: string }) {
+    return (
+      <button
+        onClick={() => handleRemovePair(pair.id)}
+        disabled={removing === pair.id}
+        className="rounded p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-50 transition-colors"
+        title="Устгах"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </button>
+    );
+  }
+
   // ── Render ──────────────────────────────────────────────────────
   return (
     <div className="space-y-6">
@@ -177,35 +191,44 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
               </div>
             ) : (
               <div className="overflow-hidden rounded-lg border border-border">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/40">
-                      <th className="px-3 py-2 text-left font-medium text-muted-foreground">Ажилтан 1</th>
-                      <th className="px-3 py-2 text-left font-medium text-muted-foreground">Ажилтан 2</th>
-                      <th className="px-3 py-2 text-left font-medium text-muted-foreground">Тэмдэглэл</th>
-                      <th className="px-3 py-2 w-10" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {rules.conflictPairs.map((pair) => (
-                      <tr key={pair.id} className="hover:bg-muted/30 transition-colors">
-                        <td className="px-3 py-2 font-medium text-foreground">{pair.name1}</td>
-                        <td className="px-3 py-2 font-medium text-foreground">{pair.name2}</td>
-                        <td className="px-3 py-2 text-muted-foreground text-xs">{pair.note ?? "—"}</td>
-                        <td className="px-3 py-2">
-                          <button
-                            onClick={() => handleRemovePair(pair.id)}
-                            disabled={removing === pair.id}
-                            className="rounded p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-50 transition-colors"
-                            title="Устгах"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </td>
+                {/* Mobile: карт (<md) */}
+                <div className="md:hidden divide-y divide-border">
+                  {rules.conflictPairs.map((pair) => (
+                    <div key={pair.id} className="p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-semibold text-foreground">{pair.name1} ↔ {pair.name2}</p>
+                        {renderRemoveBtn(pair)}
+                      </div>
+                      <div className="mt-1 border-t border-border pt-1">
+                        <DataCardField label="Тэмдэглэл">{pair.note ?? "—"}</DataCardField>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Хүснэгт (md-с дээш) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border bg-muted/40">
+                        <th className="px-3 py-2 text-left font-medium text-muted-foreground">Ажилтан 1</th>
+                        <th className="px-3 py-2 text-left font-medium text-muted-foreground">Ажилтан 2</th>
+                        <th className="px-3 py-2 text-left font-medium text-muted-foreground">Тэмдэглэл</th>
+                        <th className="px-3 py-2 w-10" />
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {rules.conflictPairs.map((pair) => (
+                        <tr key={pair.id} className="hover:bg-muted/30 transition-colors">
+                          <td className="px-3 py-2 font-medium text-foreground">{pair.name1}</td>
+                          <td className="px-3 py-2 font-medium text-foreground">{pair.name2}</td>
+                          <td className="px-3 py-2 text-muted-foreground text-xs">{pair.note ?? "—"}</td>
+                          <td className="px-3 py-2">{renderRemoveBtn(pair)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
