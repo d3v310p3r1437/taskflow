@@ -17,6 +17,8 @@ export type WordSearchLiveLeaderboardRow = {
   score:           number;
   foundWordsCount: number;
   totalWordsCount: number;
+  /** in_progress мөрд "одоог хүртэл" (live-ээр өсдөг), submitted мөрд эцсийн зарцуулсан хугацаа. */
+  elapsedSeconds:  number;
 };
 
 export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: string): Promise<WordSearchLiveLeaderboardRow[]> {
@@ -47,7 +49,9 @@ export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: 
     .map((r) => {
       // leaderboard.ts (эцсийн тайлан)-той ИЖИЛ tie-break семантик: "эрт эхэлсэн" биш
       // "хурдан дуусгасан" (бага elapsed) нь давуу — эс бол live/эцсийн эрэмбэ зөрнө.
-      const elapsedSeconds = Math.max(0, ((r.submittedAt ?? new Date(now)).getTime() - r.startedAt.getTime()) / 1000);
+      // Math.round ЗААВАЛ — эс бол sub-second бутархай (жишээ 3.456) formatMinSec-д
+      // "3.456"-аар харагдана (leaderboard.ts:49-ийн адил Math.round-той нийцүүлэв).
+      const elapsedSeconds = Math.round(Math.max(0, ((r.submittedAt ?? new Date(now)).getTime() - r.startedAt.getTime()) / 1000));
       const score = r.status === "submitted"
         ? r.score
         : computeWordSearchScore({
@@ -69,6 +73,5 @@ export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: 
       b.score - a.score ||
       b.foundWordsCount - a.foundWordsCount ||
       a.elapsedSeconds - b.elapsedSeconds,
-    )
-    .map(({ elapsedSeconds: _elapsedSeconds, ...row }) => row);
+    );
 }

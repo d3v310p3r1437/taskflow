@@ -7,6 +7,7 @@ import { users } from "@/db/schema/users";
 import { getMyPermissions } from "@/lib/rbac";
 import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
+import { isValidUuid } from "@/lib/wordsearch/util";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -14,6 +15,7 @@ interface Params {
 
 export async function GET(req: NextRequest, { params }: Params) {
   const { id: puzzleId } = await params;
+  if (!isValidUuid(puzzleId)) return new Response("Үг олдог олдсонгүй.", { status: 404 });
 
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session?.user) {

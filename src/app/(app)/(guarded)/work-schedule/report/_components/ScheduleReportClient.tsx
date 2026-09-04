@@ -224,12 +224,13 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
         </div>
       ) : filteredRows ? (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+          <p className="border-b border-border px-4 py-2 text-[11px] text-muted-foreground md:hidden">← Хүснэгтийг хажуу тийш гүйлгэнэ үү</p>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[520px] text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/40">
-                  <th className="px-4 py-3 text-left font-medium text-muted-foreground">#</th>
-                  <th className="px-4 py-3 text-left font-medium text-muted-foreground">Ажилтан</th>
+                  <th className="px-4 py-3 text-left font-medium text-muted-foreground hidden sm:table-cell">#</th>
+                  <th className="sticky left-0 z-10 bg-muted px-4 py-3 text-left font-medium text-muted-foreground">Ажилтан</th>
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">Нэгж</th>
                   <th className="px-4 py-3 text-center font-medium text-muted-foreground">Ээлж</th>
                   <th className="px-4 py-3 text-center font-medium text-muted-foreground">
@@ -248,8 +249,8 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
                     key={row.employeeId}
                     className="border-b border-border/50 hover:bg-muted/30 transition-colors"
                   >
-                    <td className="px-4 py-2.5 text-muted-foreground">{idx + 1}</td>
-                    <td className="px-4 py-2.5 font-medium">
+                    <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">{idx + 1}</td>
+                    <td className="sticky left-0 z-10 bg-card px-4 py-2.5 font-medium">
                       {formatShortName(row.lastName, row.firstName)}
                     </td>
                     <td className="px-4 py-2.5 text-muted-foreground">

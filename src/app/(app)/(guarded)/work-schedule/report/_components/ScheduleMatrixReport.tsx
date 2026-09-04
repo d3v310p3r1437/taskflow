@@ -177,14 +177,15 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
         </div>
       ) : data ? (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+          <p className="border-b border-border px-4 py-2 text-[11px] text-muted-foreground md:hidden">← Хүснэгтийг хажуу тийш гүйлгэнэ үү</p>
           <div className="overflow-x-auto">
-            <table className="border-collapse text-sm">
+            <table className="min-w-max border-collapse text-sm">
               <thead>
                 {/* Row 1: month group headers */}
                 <tr className="border-b border-border bg-muted/40">
                   <th
                     rowSpan={2}
-                    className="sticky left-0 z-20 bg-muted/40 border-r border-border px-4 py-2 text-left align-bottom font-medium text-muted-foreground"
+                    className="sticky left-0 z-20 bg-muted border-r border-border px-4 py-2 text-left align-bottom font-medium text-muted-foreground"
                     style={{ minWidth: 180 }}
                   >
                     Ажилтан
@@ -240,7 +241,7 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
               {columnTotals && (
                 <tfoot>
                   <tr className="border-t-2 border-border bg-muted/40 font-semibold">
-                    <td className="sticky left-0 z-10 bg-muted/40 border-r border-border px-4 py-2 text-foreground" style={{ minWidth: 180 }}>
+                    <td className="sticky left-0 z-10 bg-muted border-r border-border px-4 py-2 text-foreground" style={{ minWidth: 180 }}>
                       Нийт ({data.rows.length})
                     </td>
                     {data.months.map((mo, i) => (

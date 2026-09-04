@@ -76,10 +76,10 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
 
       {/* Table */}
       <div className="rounded-xl border border-border overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[500px] text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/40">
-              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Албан тушаал</th>
+              <th className="sticky left-0 z-10 bg-muted px-4 py-3 text-left font-medium text-muted-foreground">Албан тушаал</th>
               <th className="px-4 py-3 text-left font-medium text-muted-foreground">Цагийн төрөл (default)</th>
               <th className="w-8 px-4 py-3" />
             </tr>
@@ -97,7 +97,7 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
               const isUnconfigured = !row.shiftTypeId;
               return (
                 <tr key={row.positionId} className={`border-b border-border last:border-0 hover:bg-muted/30 transition-colors ${isUnconfigured ? "bg-amber-50/50 dark:bg-amber-950/10" : ""}`}>
-                  <td className="px-4 py-3 font-medium text-foreground">
+                  <td className={`sticky left-0 z-10 px-4 py-3 font-medium text-foreground ${isUnconfigured ? "bg-amber-50 dark:bg-amber-950/30" : "bg-card"}`}>
                     {row.positionName}
                     {isUnconfigured && (
                       <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">

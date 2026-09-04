@@ -804,7 +804,7 @@ export async function startWordSearchPlay(id: string): Promise<ActionResult> {
           }),
         ),
       );
-    })();
+    })().catch((err) => console.error("wordsearch play_started notify алдаа:", err));
 
     revalidatePath("/wordsearch/manage");
     revalidatePath(`/wordsearch/manage/${id}`);

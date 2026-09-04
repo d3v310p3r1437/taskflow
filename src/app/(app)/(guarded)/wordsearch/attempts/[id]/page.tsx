@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getWordSearchAttemptResult, getWordSearchAttemptLeaderboard } from "@/server/actions/wordsearch-play";
+import { requireSession } from "@/lib/rbac";
 import { WordSearchResultClient } from "./_components/WordSearchResultClient";
 
 interface Props {
@@ -11,7 +12,8 @@ export const metadata = { title: "Үг олдогийн үр дүн" };
 export default async function WordSearchAttemptResultPage({ params }: Props) {
   const { id: attemptId } = await params;
 
-  const [result, leaderboardResult] = await Promise.all([
+  const [session, result, leaderboardResult] = await Promise.all([
+    requireSession(),
     getWordSearchAttemptResult(attemptId),
     getWordSearchAttemptLeaderboard(attemptId),
   ]);
@@ -21,6 +23,7 @@ export default async function WordSearchAttemptResultPage({ params }: Props) {
     <WordSearchResultClient
       result={result.data}
       leaderboard={leaderboardResult.ok ? leaderboardResult.data : []}
+      meUserId={session.user.id}
     />
   );
 }

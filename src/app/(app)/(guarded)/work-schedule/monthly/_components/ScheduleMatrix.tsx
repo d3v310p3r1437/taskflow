@@ -171,12 +171,14 @@ export function ScheduleMatrix({
   }
 
   return (
+    <>
+    <p className="mb-2 text-[11px] text-muted-foreground md:hidden">← Хүснэгтийг хажуу тийш гүйлгэнэ үү</p>
     <div className="overflow-x-auto rounded-lg border">
       <table className="min-w-max border-collapse text-sm">
         {/* Header */}
         <thead>
           <tr className="border-b bg-muted/50">
-            <th className="sticky left-0 z-10 min-w-44 border-r bg-muted/50 px-3 py-2 text-left font-medium">
+            <th className="sticky left-0 z-10 min-w-44 border-r bg-muted px-3 py-2 text-left font-medium">
               Ажилтан
             </th>
             {days.map(({ day, dateStr, wdLabel, isWeekend }) => {
@@ -218,7 +220,7 @@ export function ScheduleMatrix({
                 </th>
               );
             })}
-            <th className="sticky right-0 z-10 min-w-20 border-l bg-muted/50 px-2 py-2 text-center font-medium text-xs">
+            <th className="sticky right-0 z-10 min-w-20 border-l bg-muted px-2 py-2 text-center font-medium text-xs">
               Нийт
             </th>
           </tr>
@@ -320,7 +322,7 @@ export function ScheduleMatrix({
                 <td
                   className={cn(
                     "sticky left-0 z-10 border-r px-3 py-1.5",
-                    rowIdx % 2 === 1 ? "bg-muted/20" : "bg-background",
+                    rowIdx % 2 === 1 ? "bg-card" : "bg-background",
                   )}
                 >
                   <div className="font-medium leading-tight">
@@ -336,7 +338,7 @@ export function ScheduleMatrix({
                 {cells}
 
                 {/* Row summary */}
-                <td className="sticky right-0 z-10 border-l px-2 py-1.5 text-center bg-muted/30 text-xs whitespace-nowrap">
+                <td className="sticky right-0 z-10 border-l px-2 py-1.5 text-center bg-muted text-xs whitespace-nowrap">
                   <div className="font-semibold">{shiftCount}ш</div>
                   <div className="text-muted-foreground">
                     {totalHours}ц
@@ -353,5 +355,6 @@ export function ScheduleMatrix({
         </tbody>
       </table>
     </div>
+    </>
   );
 }

@@ -1,34 +1,76 @@
 import { describe, it, expect } from "vitest";
-import { computeSelectionMatch, type WordSearchGradePlacement } from "./grading";
+import { computeSelectionMatch, type WordSearchGradeWord } from "./grading";
 
-const placements: WordSearchGradePlacement[] = [
-  // "КОТ" зүүнээс баруун (dr=0, dc=1), (2,2)-с эхэлнэ
-  { id: "p1", startRow: 2, startCol: 2, dr: 0, dc: 1, word: "КОТ" },
-  // "НОХОЙ" дээрээс доош (dr=1, dc=0), (0,5)-с эхэлнэ
-  { id: "p2", startRow: 0, startCol: 5, dr: 1, dc: 0, word: "НОХОЙ" },
+// 6×6 туршилтын тор. Гурван АЛБАН ЁСНЫ зорилтот үг:
+//   p1 "КОТ"   (2,2)→(2,4) хэвтээ
+//   p2 "НОХОЙ" (0,5)→(4,5) босоо
+//   p3 "ТОК"   (1,0)→(1,2) хэвтээ  — p1-ийн ЯГ ЭСРЭГ бичлэг (антоним хос, 2026-09-04 bug-ийн
+//                                     цөм)
+// Мөн 2 САНАМСАРГҮЙ (албан ёсны БИШ) давхцал:
+//   (4,0)→(4,2): дахин "КОТ" — өөр газар давхарласан ижил үг (bug report-ийн жишээ "УС")
+//   (5,0)→(5,4): "ЙОХОН" (НОХОЙ-гийн эсрэг бичлэг) — жинхэнэ антоним-хосгүй энгийн reverse
+const gridLetters: string[][] = [
+  ["Ф", "Ф", "Ф", "Ф", "Ф", "Н"],
+  ["Т", "О", "К", "Ф", "Ф", "О"],
+  ["Ф", "Ф", "К", "О", "Т", "Х"],
+  ["Ф", "Ф", "Ф", "Ф", "Ф", "О"],
+  ["К", "О", "Т", "Ф", "Ф", "Й"],
+  ["Й", "О", "Х", "О", "Н", "Ф"],
 ];
 
+const p1: WordSearchGradeWord = { id: "p1", word: "КОТ" };
+const p2: WordSearchGradeWord = { id: "p2", word: "НОХОЙ" };
+const p3: WordSearchGradeWord = { id: "p3", word: "ТОК" };
+const words: WordSearchGradeWord[] = [p1, p2, p3];
+
 describe("computeSelectionMatch", () => {
-  it("зөв зурсан үг (яг эхлэх цэг + чиглэл + урт таарсан) олдоно", () => {
-    expect(computeSelectionMatch(2, 2, 2, 4, placements)).toBe("p1");
-    expect(computeSelectionMatch(0, 5, 4, 5, placements)).toBe("p2");
+  it("албан ёсны байршилд зөв чиглэлд зурсан үг олдоно", () => {
+    expect(computeSelectionMatch(2, 2, 2, 4, gridLetters, words)).toBe("p1");
+    expect(computeSelectionMatch(0, 5, 4, 5, gridLetters, words)).toBe("p2");
+  });
+
+  it("АНТОНИМ ХОС (p1='КОТ' vs p3='ТОК') — p3-ийн албан ёсны байршилд зурвал ЯМАГТ p3 олдоно (2026-09-04 засвар — code review-оор олдсон critical баг)", () => {
+    // ЭНЭ бол тестийн ЦӨМ: [p1,p2,p3] дарааллаар (p1 ЭХЛЭЭД) шалгахад, ХУУЧИН (нэг холимог
+    // pass) кодоор "ТОК"-ийг зурахад p1("КОТ")-ийн reversed="ТОК" ГЭЖ ЭХЭЛЖ таарч, БУРУУ p1
+    // буцдаг байсан — p3-ийг ХЭЗЭЭ Ч олох боломжгүй болгодог байв. Форвард-эхэлж-бүгдийг
+    // шалгах 2-pass фикс энэ дарааллаас ХАМААРАЛГҮЙ ЯМАГТ p3-ийг олно.
+    expect(computeSelectionMatch(1, 0, 1, 2, gridLetters, words)).toBe("p3");
   });
 
   it("буруу зам (шулуун шугам биш — 'L' хэлбэр) олдохгүй", () => {
-    expect(computeSelectionMatch(2, 2, 3, 4, placements)).toBeNull();
+    expect(computeSelectionMatch(2, 2, 3, 4, gridLetters, words)).toBeNull();
   });
 
-  it("эсрэг чиглэлд зурвал (placement-ийн (dr,dc)-тэй таарахгүй) олдохгүй", () => {
-    // "КОТ" яг таарах эсрэг чиглэл: (2,4)→(2,2) буюу dr=0,dc=-1 — placement нь dc=1 тул тохирохгүй
-    expect(computeSelectionMatch(2, 4, 2, 2, placements)).toBeNull();
+  it("санамсаргүй ДАВХАРДСАН (албан ёсны БИШ) байршилд ижил үг олдоно — үндсэн bug fix", () => {
+    // (4,0)→(4,2): filler-ийн дунд санамсаргүй гарсан 2 дахь "КОТ" — жинхэнэ placement
+    // огт биш ч тоглогчид ижил үсэг харагдаж байгаа тул "олдсон" гэж тооцох ёстой.
+    expect(computeSelectionMatch(4, 0, 4, 2, gridLetters, words)).toBe("p1");
+  });
+
+  it("санамсаргүй байршилд антоним-конфликтгүй үгийн ЭСРЭГ бичлэг ч олдоно", () => {
+    // (5,0)→(5,4): filler-ийн дунд "ЙОХОН" (НОХОЙ-гийн эсрэг) — НОХОЙ-д антоним хос
+    // (жишээ: "ЙОХОН" гэдэг өөр зорилтот үг) байхгүй тул ямар ч зөрчилгүйгээр p2 олдоно.
+    expect(computeSelectionMatch(5, 0, 5, 4, gridLetters, words)).toBe("p2");
+  });
+
+  it("албан ёсны placement-ийг ЭСРЭГ чиглэлд зурахад антоним хос байвал ТЭР хосыг олно (мэдэгдэж буй, зөвшөөрөгдсөн хязгаарлалт)", () => {
+    // p1("КОТ")-ийг ХОЙШЛУУЛЖ (2,4)→(2,2) зурвал forward уншилт "ТОК" гарна, энэ нь p3-ийн
+    // ЖИНХЭНЭ текст тул p3 олдоно (p1 биш). Хоёр антоним үг ЗЭРЭГ target байх үед л гарах
+    // угаас ялгаа гаргах боломжгүй хоёрдмол байдал (визуал ижил үсэгнүүд) — алдаа биш,
+    // баримтжуулсан зан төлөв.
+    expect(computeSelectionMatch(2, 4, 2, 2, gridLetters, words)).toBe("p3");
   });
 
   it("дэд мөр (хэсэгчилсэн урттай зам) олдохгүй", () => {
     // "КОТ" эхлэх цэгээс зөв чиглэлд, гэхдээ дутуу урттай (2 нүд, бодит үг 3 нүдтэй)
-    expect(computeSelectionMatch(2, 2, 2, 3, placements)).toBeNull();
+    expect(computeSelectionMatch(2, 2, 2, 3, gridLetters, words)).toBeNull();
+  });
+
+  it("ямар ч зорилтот үгтэй таарахгүй filler зам олдохгүй", () => {
+    expect(computeSelectionMatch(0, 0, 0, 2, gridLetters, words)).toBeNull();
   });
 
   it("нэг нүд сонгосон (эхлэх=төгсгөх) хүчингүй", () => {
-    expect(computeSelectionMatch(2, 2, 2, 2, placements)).toBeNull();
+    expect(computeSelectionMatch(2, 2, 2, 2, gridLetters, words)).toBeNull();
   });
 });

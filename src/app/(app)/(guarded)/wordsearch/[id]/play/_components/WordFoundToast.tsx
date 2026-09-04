@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 export interface WordFoundToastItem { id: string; name: string }
 
@@ -40,11 +41,21 @@ function Toast({ item, onExpire }: { item: WordFoundToastItem; onExpire: (id: st
   );
 }
 
+// ЧУХАЛ (2026-09-04 засвар): `position: fixed` ч гэсэн DOM-ийн parent chain дэх
+// `overflow-hidden`/`overflow-auto` ancestor (app-shell.tsx-ийн main wrapper) РЕНДЕРИЙН
+// түвшинд ClIP хийдэг (viewport-той харьцангуй БАЙРЛАЛ тооцоологдох нь тусдаа асуудал,
+// paint clipping өөр) — тул toast харагдахгүй болдог байсан. `document.body`-д шууд
+// Portal-аар зурж, АЛЬ ч ancestor-ийн overflow-той хамааралгүй болгов.
 export function WordFoundToastStack({ toasts, onExpire }: StackProps) {
-  if (toasts.length === 0) return null;
-  return (
-    <div className="pointer-events-none fixed top-20 right-4 z-40 flex flex-col items-end gap-2">
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  if (!mounted || toasts.length === 0) return null;
+
+  return createPortal(
+    <div className="pointer-events-none fixed top-20 right-4 z-[100] flex flex-col items-end gap-2">
       {toasts.map((t) => <Toast key={t.id} item={t} onExpire={onExpire} />)}
-    </div>
+    </div>,
+    document.body,
   );
 }

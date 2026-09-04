@@ -49,5 +49,8 @@ export async function getWordSearchLeaderboardRows(orgId: string, puzzleId: stri
       elapsedSeconds: r.submittedAt ? Math.max(0, Math.round((r.submittedAt.getTime() - r.startedAt.getTime()) / 1000)) : 0,
       submittedAt: r.submittedAt ?? r.startedAt,
     }))
-    .sort((a, b) => b.score - a.score || a.elapsedSeconds - b.elapsedSeconds);
+    // live-leaderboard.ts (тоглох/үр дүнгийн хуудасны realtime панель)-тэй ЯГ ИЖИЛ 3 түлхүүрт
+    // tie-break — эс бол оноо тэнцэж, олсон үгийн тоо ялгаатай үед хоёр панель өөр эрэмбэ
+    // харуулах зөрүү гарна (2026-09-04 code review-оор олдсон).
+    .sort((a, b) => b.score - a.score || b.foundWordsCount - a.foundWordsCount || a.elapsedSeconds - b.elapsedSeconds);
 }

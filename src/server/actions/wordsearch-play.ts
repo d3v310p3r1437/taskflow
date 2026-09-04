@@ -12,9 +12,8 @@ import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { isWordSearchAudienceMember } from "@/lib/wordsearch/audience";
 import { computeWordSearchPhase, type WordSearchPhase } from "@/lib/wordsearch/phase";
-import { computeSelectionMatch, type WordSearchGradePlacement } from "@/lib/wordsearch/grading";
+import { computeSelectionMatch } from "@/lib/wordsearch/grading";
 import { computeWordSearchScore } from "@/lib/wordsearch/scoring";
-import { getWordSearchLeaderboardRows } from "@/lib/wordsearch/leaderboard";
 import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
 import { isValidUuid } from "@/lib/wordsearch/util";
 import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
@@ -544,19 +543,32 @@ export async function findWord(
     if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
     if (attempt.status !== "in_progress") return { ok: true, data: { found: false } };
 
-    const placementRows = await db
-      .select({ id: wordsearchPlacements.id, startRow: wordsearchPlacements.startRow, startCol: wordsearchPlacements.startCol, dr: wordsearchPlacements.dr, dc: wordsearchPlacements.dc, word: wordsearchPlacements.word })
-      .from(wordsearchPlacements)
-      .where(and(
-        eq(wordsearchPlacements.puzzleId, attempt.puzzleId),
-        eq(wordsearchPlacements.organizationId, orgId),
-        eq(wordsearchPlacements.placed, true),
-      ));
-    const gradePlacements: WordSearchGradePlacement[] = placementRows.map((p) => ({
-      id: p.id, startRow: p.startRow!, startCol: p.startCol!, dr: p.dr!, dc: p.dc!, word: p.word,
-    }));
+    // gridLetters-ийг ЭНД (клиентэд аль хэдийн бүтэн илгээгддэг тул шинэ мэдээлэл алдагдахгүй)
+    // уншиж, зурсан ЗАМЫН дагуух ЖИНХЭНЭ ҮСГҮҮДЭЭР шалгана — placement-ийн ЯГ координатаар
+    // ХЯЗГААРЛАХГҮЙ (2026-09-04 засвар, доорх computeSelectionMatch-ийн comment-ийг үз):
+    // богино үг grid-д санамсаргүй ДАВХАРДАЖ гарвал ч, эсрэг чиглэлд зурсан ч зөв тооцно.
+    // Хоёр query бие даасан (нэг нь puzzle, нөгөө нь placements) тул Promise.all-аар зэрэг.
+    const [[puzzleGrid], placementRows] = await Promise.all([
+      db
+        .select({ gridLetters: wordsearchPuzzles.gridLetters })
+        .from(wordsearchPuzzles)
+        .where(and(eq(wordsearchPuzzles.id, attempt.puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
+        .limit(1),
+      db
+        .select({ id: wordsearchPlacements.id, word: wordsearchPlacements.word })
+        .from(wordsearchPlacements)
+        .where(and(
+          eq(wordsearchPlacements.puzzleId, attempt.puzzleId),
+          eq(wordsearchPlacements.organizationId, orgId),
+          eq(wordsearchPlacements.placed, true),
+        )),
+    ]);
+    if (!puzzleGrid) return { ok: false, error: "Үг олдог олдсонгүй." };
 
-    const matchedId = computeSelectionMatch(parsed.data.startRow, parsed.data.startCol, parsed.data.endRow, parsed.data.endCol, gradePlacements);
+    const matchedId = computeSelectionMatch(
+      parsed.data.startRow, parsed.data.startCol, parsed.data.endRow, parsed.data.endCol,
+      puzzleGrid.gridLetters, placementRows,
+    );
     if (!matchedId) return { ok: true, data: { found: false } };
     const matched = placementRows.find((p) => p.id === matchedId)!;
 
@@ -762,8 +774,10 @@ export async function getWordSearchAttemptResult(attemptId: string): Promise<Act
 }
 
 // ── getWordSearchAttemptLeaderboard ────────────────────────────────
-// Тоглогчийн ӨӨРИЙН үр дүнгийн хуудсанд зориулсан leaderboard — crossword-ийн ижил зарчим
-// (зөвхөн ӨӨРИЙН ХЭДИЙНЭ ДУУСГАСАН puzzle-ийн leaderboard-ыг л буцаана).
+// Тоглогчийн ӨӨРИЙН үр дүнгийн хуудсанд зориулсан leaderboard — ЗӨВХӨН ӨӨРИЙН attempt
+// "submitted" болсны дараа л дуудагдана (доорх шалгалт), ГЭХДЭЭ АГУУЛГА нь "live" (2026-09-04
+// засвар): бусад тоглогч ХАРААХАН тоглож дуусаагүй байж болох тул тэдний ОДООГИЙН явцыг ч
+// оруулна (getWordSearchLiveLeaderboardRows) — статик "зөвхөн дуусгасан" биш.
 
 export async function getWordSearchAttemptLeaderboard(attemptId: string): Promise<ActionResult<WordSearchAttemptLeaderboardEntry[]>> {
   try {
@@ -783,13 +797,18 @@ export async function getWordSearchAttemptLeaderboard(attemptId: string): Promis
     if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
     if (attempt.status !== "submitted") return { ok: false, error: "Тоглоом дуусаагүй байна." };
 
-    const rows = await getWordSearchLeaderboardRows(orgId, attempt.puzzleId);
+    // ӨӨРИЙН attempt дуусаагүй бол ЭНЭ функц огт дуудагдахгүй (дээрх шалгалт) — ГЭХДЭЭ
+    // жагсаалтын АГУУЛГА нь одоо "live" эх сурвалж ашиглана (in_progress + submitted
+    // хоёуланг), учир нь бусад тоглогч ЯВЦДАА байж болно — тэдний "одоогийн" явц/оноог
+    // энэ (статик, эхний ачаалалт) жагсаалт ХАРУУЛНА, дараа нь клиент SSE-ээр (ижил
+    // /api/wordsearch/[id]/stream, "leaderboard" эвент) live шинэчлэгдэнэ.
+    const rows = await getWordSearchLiveLeaderboardRows(orgId, attempt.puzzleId);
 
     return {
       ok: true,
       data: rows.map((r, i) => ({
         userId: r.userId,
-        name: `${r.lastName} ${r.firstName}`,
+        name: r.name,
         avatarUrl: r.avatarUrl,
         score: r.score,
         foundWordsCount: r.foundWordsCount,

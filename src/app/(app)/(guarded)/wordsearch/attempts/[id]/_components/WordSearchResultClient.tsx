@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Trophy, Clock, CheckCircle2, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { UserAvatar } from "@/components/shared/UserAvatar";
@@ -12,6 +12,7 @@ import type { WordSearchAttemptResult, WordSearchAttemptLeaderboardEntry } from 
 interface Props {
   result:      WordSearchAttemptResult;
   leaderboard: WordSearchAttemptLeaderboardEntry[];
+  meUserId:    string;
 }
 
 function rankColor(rank: number): string {
@@ -27,12 +28,36 @@ function formatMinSec(sec: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-export function WordSearchResultClient({ result, leaderboard }: Props) {
+export function WordSearchResultClient({ result, leaderboard, meUserId }: Props) {
   const elapsedSeconds = result.submittedAt
     ? Math.round((new Date(result.submittedAt).getTime() - new Date(result.startedAt).getTime()) / 1000)
     : 0;
   const minutes = Math.floor(elapsedSeconds / 60);
   const seconds = elapsedSeconds % 60;
+
+  // Сервер эхэндээ "live" эх сурвалжаас (in_progress + submitted хоёуланг) уншсан жагсаалт
+  // дамжуулна (getWordSearchAttemptLeaderboard) — ЭНЭ хуудсанд ирэхэд бусад тоглогч ХАРАХАН
+  // тоглож дуусаагүй байж болно, тэдний "одоогийн" явцыг ЧУЛУУЖУУЛАЛТГҮЙ (frozen БИШ) харуулах
+  // ёстой тул play page-тэй ИЖИЛ SSE stream-ийг сонсож дараагийн шинэчлэлтүүдийг live авна.
+  const [rows, setRows] = useState(leaderboard);
+
+  useEffect(() => {
+    const es = new EventSource(`/api/wordsearch/${result.puzzleId}/stream`);
+    es.onmessage = (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        if (payload.type === "leaderboard") {
+          // Raw rows-д rank/isMe байхгүй (broadcast нь бүх сонсогчид ижилхэн байдаг тул) —
+          // эрэмбэ аль хэдийн серверт эрэмбэлэгдсэн тул индексээр rank тооцно хангалттай.
+          setRows(payload.rows.map((r: Omit<WordSearchAttemptLeaderboardEntry, "rank" | "isMe">, i: number) => ({
+            ...r, rank: i + 1, isMe: r.userId === meUserId,
+          })));
+        }
+      } catch { /* keepalive comment эсвэл танигдаагүй payload — алгасна */ }
+    };
+    es.onerror = () => console.debug("wordsearch result stream алдаа/тасарлаа");
+    return () => es.close();
+  }, [result.puzzleId, meUserId]);
 
   // Олдсон үг тус бүрд тогтмол өнгө оноож, тэдгээрийн зам дагуух нүдийг тэмдэглэнэ. Олдоогүй
   // үгсийн замыг ЗӨВХӨН тодруулах хүрээгээр (өнгөгүй) харуулна — тоглогч хаана байснаа хардаг.
@@ -56,6 +81,9 @@ export function WordSearchResultClient({ result, leaderboard }: Props) {
   }, [result.words]);
 
   const cellSize = result.gridCols > 20 || result.gridRows > 20 ? 28 : 32;
+  // Тоглох хуудасны адил (WordSearchPlayGrid) — үгсийн жагсаалтыг торны бодит өндөрт
+  // тааруулж CSS multi-column-оор олон баганад хуваана (доош хэт сунахаас сэргийлнэ).
+  const gridHeightPx = result.gridRows * cellSize + (result.gridRows - 1) * 2;
 
   return (
     <div className="space-y-6">
@@ -106,7 +134,7 @@ export function WordSearchResultClient({ result, leaderboard }: Props) {
 
       <div className="grid gap-6 lg:grid-cols-[auto_1fr]">
         {/* Grid */}
-        <div className="overflow-x-auto rounded-lg border border-border bg-muted p-3">
+        <div className="min-w-0 overflow-x-auto rounded-lg border border-border bg-muted p-3">
           <div
             style={{
               display: "grid",
@@ -139,36 +167,40 @@ export function WordSearchResultClient({ result, leaderboard }: Props) {
           </div>
         </div>
 
-        {/* Word list */}
-        <div className="space-y-2">
-          {result.words.map((w) => (
-            <div
-              key={w.placementId}
-              className={`flex items-center gap-3 rounded-lg border p-3 ${
-                w.found
-                  ? "border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/20"
-                  : "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/20"
-              }`}
-            >
-              {w.found
-                ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
-                : <XCircle className="h-4 w-4 shrink-0 text-red-500" />}
-              <span className="text-sm font-medium text-foreground">{w.word}</span>
-            </div>
-          ))}
+        {/* Word list — торны өндрөөс ХЭТРЭЛГҮЙ, олон баганад хуваана (CSS multi-column,
+            WordSearchPlayGrid-тэй ижил техник). */}
+        <div className="min-w-0 overflow-x-auto">
+          <div style={{ height: gridHeightPx, columnWidth: "12rem", columnGap: "1rem" }}>
+            {result.words.map((w) => (
+              <div
+                key={w.placementId}
+                className={`mb-2 flex items-center gap-3 rounded-lg border p-3 ${
+                  w.found
+                    ? "border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/20"
+                    : "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/20"
+                }`}
+                style={{ breakInside: "avoid" }}
+              >
+                {w.found
+                  ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
+                  : <XCircle className="h-4 w-4 shrink-0 text-red-500" />}
+                <span className="text-sm font-medium text-foreground">{w.word}</span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
-      {/* Тэргүүлэгчид */}
-      {leaderboard.length > 0 && (
+      {/* Тэргүүлэгчид — live (бусад тоглогч хараахан дуусаагүй ч одоогийн явц харагдана) */}
+      {rows.length > 0 && (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-border flex items-center gap-2">
             <Trophy className="h-4 w-4 text-amber-500" />
             <h3 className="text-sm font-semibold text-foreground">Тэргүүлэгчид</h3>
           </div>
-          <div className={leaderboard.length > 8 ? "max-h-96 overflow-y-auto" : ""}>
+          <div className={rows.length > 8 ? "max-h-96 overflow-y-auto" : ""}>
             <ul className="divide-y divide-border/50">
-              {leaderboard.map((entry) => (
+              {rows.map((entry) => (
                 <li
                   key={entry.userId}
                   className={`flex items-center gap-3 px-6 py-3 ${entry.isMe ? "bg-primary/5" : ""}`}

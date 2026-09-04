@@ -302,3 +302,64 @@ commit — `git diff` shows nothing; review from the working tree.
 - 🔵 PuzzleDetailClient `useState(puzzle.participants)` never resyncs after `router.refresh()`,
   and `phase` is computed once per render so the "Хасах" button survives registration close
   (server rejects — fail-closed).
+
+## Үе 5 round-2 — SSE landed in commit c285320 + 4 bug fixes (reviewed 2026-09-04)
+
+`git diff` now shows ONLY the 4 late fixes (grading.ts/.test.ts, live-leaderboard.ts,
+wordsearch-play.ts, WordFoundToast.tsx, WordSearchResultClient.tsx, attempts/[id]/page.tsx).
+The SSE core is in c285320 — read the working tree, not the diff.
+
+**Round-1 open items now CLOSED — do NOT re-flag:**
+- findWord non-commit skip now returns `{found:false}`; submit button `disabled={isPending||checking}`;
+  `min-w-0` on both `@3xl:grid-cols-[auto_1fr]` children (play AND result page); `es.onerror` set on
+  all 3 EventSources; `crypto.randomUUID()` replaced by a `toastIdRef` counter; stream route keepalive
+  `catch` now unsubscribes; leaderboard broadcast debounced via `wordsearchEmitter.scheduleBroadcast`
+  (catches internally); `submitWordSearchAttempt` + `closeWordSearch` both broadcast and both use
+  `void (async…)().catch(…)`; live tie-break moved to `elapsedSeconds`; the duplicated client row type
+  is gone (client `import type`s `WordSearchLiveLeaderboardRow`, erased at compile time).
+- `removeParticipant` TOCTOU: the single `DELETE … WHERE EXISTS(SELECT 1 FROM wordsearch_puzzles …
+  status='published' AND (opens IS NULL OR opens<=now()) AND (closes IS NULL OR closes>now()))`
+  SQL is byte-equivalent to `computeWordSearchPhase(...) === "registration"`. Verified line by line.
+  The 0-row follow-up SELECT is only for message selection, not authorization.
+- SSE route deliberately does NOT filter puzzle `status`, so a submitted player can still stream a
+  `closed` puzzle's result page (participants rows are never deleted post-registration). Intentional.
+- `computeSelectionMatch` rewritten letter-based (reads gridLetters along the drawn path, compares
+  forward OR reversed against `wordsearch_placements.word`). Placement coords are NO LONGER used.
+  Verified: no new info leak (grid + word texts were already fully client-side); `createPuzzle`'s
+  `seenWords` Set dedups by `wordNormalized` so two placements can never share the same text →
+  the "first `words.find` wins" concern is closed; `readPathLetters` bounds guard + `steps =
+  Math.max(absRow,absCol)` + straight-line/L guard are all correct; placement.word and gridLetters
+  are both normalized uppercase (MN_ALPHABET/EN_ALPHABET fillers are uppercase) so `===` is safe.
+  The 6×6 grading.test.ts fixture was recomputed by hand — all 8 assertions are right.
+- `WordFoundToastStack` `createPortal(document.body)` + `mounted` guard: correct (React removes the
+  portal children on unmount; no manual node created). Fixes the overflow-clip on `app-shell.tsx`.
+
+**Open (as of 2026-09-04, post round-2):**
+- 🔴 `computeSelectionMatch` checks `w.word === forward || w.word === reversed` INSIDE one loop, so
+  a word whose REVERSE is also a target word steals the match (e.g. "УУЛ"/"ЛУУ", "ТОК"/"КОТ" in the
+  same puzzle): dragging over the УУЛ placement returns ЛУУ's id if ЛУУ comes first in
+  `placementRows`, and then УУЛ can NEVER be found. Fix = two passes (forward-exact across all words
+  first, reversed only as a fallback), ideally also preferring a not-yet-found placement.
+  Generalised as [[pattern-content-match-first-hit-wins]].
+- 🟡 `live-leaderboard.ts:52` `elapsedSeconds` is a FLOAT (no `Math.round`, unlike leaderboard.ts:49).
+  It used to be stripped from the returned row; round-2 exposes it and
+  `WordSearchResultClient.formatMinSec` does `sec % 60` → renders "2:3.4560000000000004".
+  Fix: `Math.round(...)` in live-leaderboard.
+- 🟡 `startWordSearchPlay` (wordsearch.ts ~789) still has a bare `void (async () => {…})()` whose
+  `db.select` is unguarded — the LAST remaining [[pattern-void-async-iife-no-catch]] in this module
+  (submit/close were fixed this round).
+- 🟡 Rank divergence: live sorts `score desc, foundWordsCount desc, elapsed asc` (3 keys) while
+  leaderboard.ts/`wordsearch-report.ts` sorts `score desc, elapsed asc` (2 keys) → the result page's
+  live panel and the admin report can disagree on tied scores.
+- 🟡 `/api/wordsearch/[id]/stream` does not uuid-validate `params.id` → PG 22P02 + 500 —
+  [[pattern-route-param-uuid-not-validated]].
+- 🔵 Accidental-duplicate finds paint the cells the user DREW, but `getWordSearchPlayGrid.foundWords`
+  and the result page paint the OFFICIAL placement → the highlight jumps after reload.
+- 🔵 `getWordSearchAttemptLeaderboard`'s section header still says "зөвхөн ӨӨРИЙН ХЭДИЙНЭ ДУУСГАСАН
+  … leaderboard" although the content is now live (in_progress+submitted). Inner comment is correct.
+- 🔵 `findWord` now does 3 sequential round-trips (attempt → gridLetters → placements) per drag;
+  the last two are independent → `Promise.all`. Also `MyWordSearchList.RegistrationCard` opens ONE
+  EventSource PER joined registration-phase puzzle on /quiz (HTTP/1.1 6-connection cap), and the
+  result page keeps a stream open forever even for a `closed` puzzle where nothing can change.
+- 🔵 emitter.ts / live-leaderboard.ts still lack `import "server-only"`; WordFoundToast uses
+  `text-green-600 dark:text-green-400` instead of the module's own `text-success` token.

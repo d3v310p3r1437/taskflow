@@ -94,13 +94,15 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
   const COL_DAY_W  = 32;
 
   return (
+    <>
+    <p className="mb-2 text-[11px] text-muted-foreground md:hidden">← Хүснэгтийг хажуу тийш гүйлгэнэ үү</p>
     <div className="overflow-auto rounded-xl border border-border">
       <table className="border-collapse" style={{ minWidth: COL_NAME_W + lastDay * COL_DAY_W }}>
         {/* Day header */}
         <thead>
           <tr className="bg-muted/40 border-b border-border">
             <th
-              className="sticky left-0 z-10 bg-muted/40 px-3 py-2 text-left text-xs font-medium text-muted-foreground border-r border-border whitespace-nowrap"
+              className="sticky left-0 z-10 bg-muted px-3 py-2 text-left text-xs font-medium text-muted-foreground border-r border-border whitespace-nowrap"
               style={{ minWidth: COL_NAME_W }}
             >
               Ажилтан
@@ -234,5 +236,6 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
         </span>
       </div>
     </div>
+    </>
   );
 }

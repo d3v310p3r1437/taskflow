@@ -106,7 +106,8 @@
 - [Success-only timestamp kills throttle](pattern-success-only-timestamp-kills-throttle.md) — maxWait==0 fast path + ok-only ref = request-per-keystroke on failure
 - [Self-attempt ownership gate](convention-self-attempt-ownership-gate.md) — requireSession-only OK if org+own userId+terminal status; shared helper takes orgId
 - [Route-param uuid not Zod-validated](pattern-route-param-uuid-not-validated.md) — bad [id] URL → PG 22P02 + console spam; 🟡 one-line safeParse fix
-- [Word Search Үе 1+2+3 baseline](convention-wordsearch-module-baseline.md) — bank/grid/play/targeting; Үе 4 audience port verified; open: creator auto-join, stale comments
+- [Word Search Үе 1..5 baseline](convention-wordsearch-module-baseline.md) — bank/grid/play/targeting/SSE; Үе 5 round-2 verified; open: reverse-pair steal, float elapsed
+- [Content-match first-hit-wins](pattern-content-match-first-hit-wins.md) — forward||reversed in ONE loop lets a reverse-pair candidate steal the match; pass-per-variant
 - [Ported gate misses destination-only path](pattern-copied-gate-misses-local-extra.md) — wordsearch joinAsParticipant auto-join skips ported audience gate
 - [Free-text key no canonicalization](pattern-freetext-key-no-canonicalization.md) — case/space variants split bank; canonicalize-after-Zod turns "   " into empty key
 - [void async IIFE without .catch](pattern-void-async-iife-no-catch.md) — fire-and-forget db query outside notify()/writeAuditLog → unhandled rejection can crash Node

@@ -76,10 +76,10 @@ export function LeaveBreakdownCard({ leaveByType, activeLeaveList }: Props) {
         {/* ── Жагсаалт ── */}
         {hasLeaves && (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="border-b border-border">
-                  <th className="pb-2 text-left text-xs font-medium text-muted-foreground">Ажилтан</th>
+                  <th className="sticky left-0 z-10 bg-card pb-2 pr-4 text-left text-xs font-medium text-muted-foreground">Ажилтан</th>
                   <th className="pb-2 text-left text-xs font-medium text-muted-foreground">Нэгж</th>
                   <th className="pb-2 text-left text-xs font-medium text-muted-foreground">Чөлөөний төрөл</th>
                   <th className="pb-2 text-left text-xs font-medium text-muted-foreground">Эхэлсэн</th>
@@ -91,7 +91,7 @@ export function LeaveBreakdownCard({ leaveByType, activeLeaveList }: Props) {
                   const label = LEAVE_TYPE_LABELS[row.leaveType as keyof typeof LEAVE_TYPE_LABELS] ?? row.leaveType;
                   return (
                     <tr key={row.userId} className="hover:bg-muted/40 transition-colors">
-                      <td className="py-2.5 pr-4">
+                      <td className="sticky left-0 z-10 bg-card py-2.5 pr-4">
                         <Link
                           href={`/hr/${row.userId}`}
                           className="font-medium text-foreground hover:text-primary transition-colors"

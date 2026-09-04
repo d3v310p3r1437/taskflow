@@ -28,21 +28,23 @@ export function EmployeeMatrixTable({ employees, dates }: Props) {
   }
 
   return (
+    <>
+    <p className="mb-2 text-[11px] text-muted-foreground md:hidden">← Хүснэгтийг хажуу тийш гүйлгэнэ үү</p>
     <div className="overflow-auto rounded-lg border border-border">
-      <table className="min-w-full text-xs border-collapse">
+      <table className="min-w-max text-xs border-collapse">
         <thead>
           <tr className="border-b border-border bg-muted/40">
             {/* Sticky col 1: name */}
             <th
               scope="col"
-              className="sticky left-0 z-20 bg-muted/40 px-3 py-2.5 text-left text-xs font-semibold text-foreground w-40 min-w-40"
+              className="sticky left-0 z-20 bg-muted px-3 py-2.5 text-left text-xs font-semibold text-foreground w-40 min-w-40"
             >
               Ажилтан
             </th>
             {/* Sticky col 2: unit */}
             <th
               scope="col"
-              className="sticky left-40 z-20 bg-muted/40 px-3 py-2.5 text-left text-xs font-semibold text-foreground w-32 min-w-32 border-r border-border"
+              className="sticky left-40 z-20 bg-muted px-3 py-2.5 text-left text-xs font-semibold text-foreground w-32 min-w-32 border-r border-border"
             >
               Нэгж
             </th>
@@ -72,10 +74,10 @@ export function EmployeeMatrixTable({ employees, dates }: Props) {
                   rowBg
                 )}
               >
-                <td className={cn("sticky left-0 z-10 px-3 py-2 font-medium text-foreground truncate max-w-40", rowBg)}>
+                <td className="sticky left-0 z-10 bg-background px-3 py-2 font-medium text-foreground truncate max-w-40">
                   {emp.name}
                 </td>
-                <td className={cn("sticky left-40 z-10 px-3 py-2 text-muted-foreground truncate max-w-32 border-r border-border", rowBg)}>
+                <td className="sticky left-40 z-10 bg-background px-3 py-2 text-muted-foreground truncate max-w-32 border-r border-border">
                   {emp.unitName ?? "—"}
                 </td>
                 {dates.map((d) => {
@@ -98,5 +100,6 @@ export function EmployeeMatrixTable({ employees, dates }: Props) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }

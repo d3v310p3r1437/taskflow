@@ -35,10 +35,10 @@ export function DisabilityBreakdownCard({ disabilityActiveCount, disabilityList 
 
       {/* ── Жагсаалт ── */}
       <div className="overflow-x-auto p-6">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[440px] text-sm">
           <thead>
             <tr className="border-b border-border">
-              <th className="pb-2 text-left text-xs font-medium text-muted-foreground">Ажилтан</th>
+              <th className="sticky left-0 z-10 bg-card pb-2 pr-4 text-left text-xs font-medium text-muted-foreground">Ажилтан</th>
               <th className="pb-2 text-left text-xs font-medium text-muted-foreground">Нэгж</th>
               <th className="pb-2 text-left text-xs font-medium text-muted-foreground">Хувь</th>
               <th className="pb-2 text-left text-xs font-medium text-muted-foreground">Дуусах</th>
@@ -49,7 +49,7 @@ export function DisabilityBreakdownCard({ disabilityActiveCount, disabilityList 
               const end = formatDate(row.endDate);
               return (
                 <tr key={row.userId} className="hover:bg-muted/40 transition-colors">
-                  <td className="py-2.5 pr-4">
+                  <td className="sticky left-0 z-10 bg-card py-2.5 pr-4">
                     <Link
                       href={`/hr/${row.userId}`}
                       className="font-medium text-foreground hover:text-primary transition-colors"
