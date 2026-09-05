@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef, useLayoutEffect } from "react";
 import { cn } from "@/lib/utils";
 import { CellPopover } from "./CellPopover";
 import { formatShortName } from "@/lib/utils/format-short-name";
@@ -159,6 +159,16 @@ export function ScheduleMatrix({
     return map;
   }, [data.leaves, data.year, data.month, data.daysInMonth]);
 
+  // Mobile карт бүрийн бие даасан өдрийн тууз — өнөөдрийг туузны эхэнд
+  // автоматаар гүйлгэж харуулна (зөвхөн харагдаж буй сар өнөөдрийг агуулж байвал).
+  const stripRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  useLayoutEffect(() => {
+    for (const container of stripRefs.current.values()) {
+      const todayEl = container.querySelector<HTMLElement>("[data-today]");
+      if (todayEl) container.scrollLeft = todayEl.offsetLeft;
+    }
+  }, [data.year, data.month, data.employees]);
+
   if (data.employees.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
@@ -172,8 +182,151 @@ export function ScheduleMatrix({
 
   return (
     <>
-    <p className="mb-2 text-[11px] text-muted-foreground md:hidden">← Хүснэгтийг хажуу тийш гүйлгэнэ үү</p>
-    <div className="overflow-x-auto rounded-lg border">
+    {/* ── Mobile (<md): ажилтан тус бүр карт, дор нь тухайн хүний бүх өдрийг
+        бие даан хэвтээ гүйлгэдэг тууз. 2 sticky багана (Ажилтан/Нийт)-ийн
+        хооронд ганцхан өдөр багтдаг байсан хуучин table squeeze-ийг арилгана —
+        Нийт нь картын толгойд байнга харагдана, зөвхөн өдрийн тууз гүйлгэнэ. */}
+    <div className="flex flex-col gap-3 md:hidden">
+      {data.employees.map((emp) => {
+        const { shiftCount, totalHours, nightHours } = rowSummary(emp.id, data.entries);
+        const leaveDays = leaveInfoMap[emp.id] ?? {};
+
+        const bodyCells: React.ReactNode[] = [];
+        for (const { day, dateStr, isWeekend } of days) {
+          const leaveInfo = leaveDays[day];
+          if (leaveInfo?.skip) continue;
+
+          const isHoliday = holidaySet.has(dateStr);
+          const isToday   = dateStr === todayStr;
+          const isPending = pending.has(`${emp.id}_${dateStr}`);
+          const entry     = data.entries[emp.id]?.[dateStr];
+          const colSpan   = leaveInfo?.isLeave ? leaveInfo.colspan : 1;
+
+          bodyCells.push(
+            <div
+              key={day}
+              style={{ gridRow: 2, gridColumn: colSpan > 1 ? `span ${colSpan}` : undefined }}
+              className={cn(
+                "flex h-9 items-center justify-center overflow-hidden",
+                leaveInfo?.isLeave
+                  ? "bg-green-200 dark:bg-green-900/60"
+                  : isToday
+                    ? "bg-primary/5"
+                    : isHoliday
+                      ? "bg-amber-50 dark:bg-amber-900/10"
+                      : isWeekend
+                        ? "bg-slate-50 dark:bg-slate-800/20"
+                        : undefined,
+              )}
+            >
+              {leaveInfo?.isLeave ? (
+                leaveInfo.isMerge ? (
+                  <span className="truncate px-1.5 text-[10px] font-semibold text-green-800 dark:text-green-200">
+                    {leaveInfo.label}
+                  </span>
+                ) : (
+                  <span className="rounded px-1 py-0.5 text-[10px] font-semibold text-green-800 dark:text-green-200">
+                    АМ
+                  </span>
+                )
+              ) : (
+                <CellPopover
+                  entry={entry}
+                  shiftTypes={data.shiftTypes}
+                  disabled={isPending}
+                  onSelect={(stId, isDayOff) => onCellSelect(emp.id, dateStr, stId, isDayOff)}
+                  onClear={() => onCellClear(emp.id, dateStr)}
+                >
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex h-9 w-9 items-center justify-center transition-colors",
+                      isPending ? "cursor-wait opacity-50" : "cursor-pointer hover:bg-accent/60",
+                    )}
+                    disabled={isPending}
+                  >
+                    <CellBadge entry={entry} />
+                  </button>
+                </CellPopover>
+              )}
+            </div>,
+          );
+        }
+
+        return (
+          <div
+            key={emp.id}
+            className="rounded-xl border border-border bg-card p-4"
+            style={{ boxShadow: "var(--shadow-sm)" }}
+          >
+            {/* Нэр + сарын нийлбэр — гүйлгэхгүйгээр байнга харагдана */}
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-semibold leading-tight text-foreground">
+                  {formatShortName(emp.lastName, emp.firstName)}
+                </p>
+                {emp.positionName && (
+                  <p className="truncate text-[11px] text-muted-foreground">{emp.positionName}</p>
+                )}
+              </div>
+              <div className="shrink-0 text-right text-xs whitespace-nowrap">
+                <div className="font-semibold text-foreground">{shiftCount}ш</div>
+                <div className="text-muted-foreground">
+                  {totalHours}ц
+                  {nightHours > 0 && (
+                    <span className="text-amber-600 dark:text-amber-400">{" · "}{nightHours}ц</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Өдрийн тууз — энэ ажилтны хувьд бие даан хэвтээ гүйлгэнэ,
+                өнөөдрийг эхэнд харуулахаар автоматаар scroll хийнэ */}
+            <div
+              ref={(el) => {
+                if (el) stripRefs.current.set(emp.id, el);
+                else stripRefs.current.delete(emp.id);
+              }}
+              className="relative mt-3 -mx-1 overflow-x-auto px-1 pb-0.5"
+            >
+              <div
+                className="grid gap-x-0.5"
+                style={{ gridTemplateColumns: `repeat(${data.daysInMonth}, 2.5rem)` }}
+              >
+                {days.map(({ day, dateStr, wdLabel, isWeekend }) => {
+                  const isHoliday = holidaySet.has(dateStr);
+                  const isToday   = dateStr === todayStr;
+                  return (
+                    <div
+                      key={`h-${day}`}
+                      data-today={isToday || undefined}
+                      style={{ gridRow: 1, gridColumn: day }}
+                      className={cn(
+                        "flex flex-col items-center pb-0.5",
+                        isToday
+                          ? "font-bold text-primary"
+                          : isHoliday
+                            ? "text-amber-600 dark:text-amber-400"
+                            : isWeekend
+                              ? "text-slate-500"
+                              : "text-muted-foreground",
+                      )}
+                    >
+                      <span className="text-[10px]">{day}</span>
+                      <span className="text-[8px]">{wdLabel}</span>
+                    </div>
+                  );
+                })}
+                {bodyCells}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+
+    {/* ── Desktop/tablet (md+): бүтэн матриц хүснэгт, sticky нэр/нийт багана ── */}
+    <div className="hidden overflow-x-auto rounded-lg border md:block">
       <table className="min-w-max border-collapse text-sm">
         {/* Header */}
         <thead>
