@@ -77,7 +77,7 @@ export function RequestPriorityChart({ data }: Props) {
           formatter={(value) => [`${value} ш`, ""]}
         />
         <Legend
-          wrapperStyle={{ fontSize: 12, color: textColor }}
+          wrapperStyle={{ fontSize: 12, color: textColor, display: "flex", flexWrap: "wrap", justifyContent: "center" }}
           formatter={(value) => value}
         />
       </PieChart>

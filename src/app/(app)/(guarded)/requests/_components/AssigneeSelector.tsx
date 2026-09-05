@@ -96,7 +96,7 @@ export function AssigneeSelector({ users, value, onChange, disabled }: Props) {
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute z-50 mt-1 w-full min-w-64 rounded-lg border border-border bg-card shadow-lg">
+        <div className="absolute z-50 mt-1 w-full min-w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg">
           {/* Search */}
           <div className="p-2 border-b border-border">
             <div className="relative">

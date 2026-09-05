@@ -6,7 +6,12 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from "recharts";
 import { EmptyState } from "@/components/shared";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import type { QuizResultChartRow } from "@/server/actions/quiz-report";
+
+function shortTitle(title: string): string {
+  return title.length <= 10 ? title : title.slice(0, 9) + "…";
+}
 
 interface Props {
   data: QuizResultChartRow[];
@@ -16,6 +21,7 @@ export function QuizResultChart({ data }: Props) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const isMobile = useIsMobile();
 
   if (data.length === 0) {
     return (
@@ -40,13 +46,14 @@ export function QuizResultChart({ data }: Props) {
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
         <XAxis
           dataKey="title"
-          tick={{ fill: textColor, fontSize: 11 }}
+          tickFormatter={isMobile ? shortTitle : undefined}
+          tick={{ fill: textColor, fontSize: isMobile ? 9 : 11 }}
           axisLine={false}
           tickLine={false}
           interval={0}
-          angle={-15}
+          angle={isMobile ? -60 : -15}
           textAnchor="end"
-          height={50}
+          height={isMobile ? 70 : 50}
         />
         <YAxis
           domain={[0, 100]}
@@ -62,7 +69,7 @@ export function QuizResultChart({ data }: Props) {
           formatter={(value, name) => [`${value}%`, name === "avgScorePct" ? "Дундаж %" : "Тэнцсэн хувь"]}
         />
         <Legend
-          wrapperStyle={{ fontSize: 12, color: textColor }}
+          wrapperStyle={{ fontSize: 12, color: textColor, display: "flex", flexWrap: "wrap", justifyContent: "center" }}
           formatter={(value) => (value === "avgScorePct" ? "Дундаж %" : "Тэнцсэн хувь")}
         />
         <Bar dataKey="avgScorePct" fill="#6366f1" radius={[3, 3, 0, 0]} maxBarSize={32} />

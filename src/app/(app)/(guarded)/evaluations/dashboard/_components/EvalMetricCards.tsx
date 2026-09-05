@@ -63,7 +63,9 @@ export function EvalMetricCards({ data }: { data: EvalDashboardData }) {
   const gapDisplay = gap != null ? (gap > 0 ? `+${gap}` : `${gap}`) : "—";
 
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+    // 375-414px-д 2 баганад урт шошго ("Өөрийн vs удирдлагын зөрүү" гэх мэт) таслагддаг тул
+    // нэг баганаас эхэлнэ.
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
       <MetricCard
         label="Нийт үнэлгээ"
         value={data.totalCount}

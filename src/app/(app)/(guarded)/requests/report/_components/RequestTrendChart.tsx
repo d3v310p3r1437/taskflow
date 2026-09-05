@@ -13,6 +13,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { EmptyState } from "@/components/shared";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import type { RequestReportMonthRow } from "@/server/actions/service-requests";
 
 interface Props {
@@ -23,6 +24,7 @@ export function RequestTrendChart({ data }: Props) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const isMobile = useIsMobile();
 
   if (data.length === 0) {
     return (
@@ -46,9 +48,10 @@ export function RequestTrendChart({ data }: Props) {
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
         <XAxis
           dataKey="month"
-          tick={{ fill: textColor, fontSize: 11 }}
+          tick={{ fill: textColor, fontSize: isMobile ? 10 : 11 }}
           axisLine={false}
           tickLine={false}
+          interval={isMobile ? "preserveStartEnd" : 0}
         />
         <YAxis
           allowDecimals={false}
@@ -62,7 +65,7 @@ export function RequestTrendChart({ data }: Props) {
           itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
         />
         <Legend
-          wrapperStyle={{ fontSize: 12, color: textColor }}
+          wrapperStyle={{ fontSize: 12, color: textColor, display: "flex", flexWrap: "wrap", justifyContent: "center" }}
           formatter={(value) =>
             value === "receivedCount"
               ? "Ирсэн"

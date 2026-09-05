@@ -7,6 +7,7 @@ import {
   LabelList, ResponsiveContainer,
 } from "recharts";
 import { EmptyState } from "@/components/shared";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 interface LangRow {
   language: string;
@@ -91,6 +92,7 @@ export function LanguageBarChart({ data }: Props) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const isMobile = useIsMobile();
 
   if (data.length === 0) {
     return <EmptyState title="Өгөгдөл байхгүй" description="Гадаад хэлний мэдээлэл бүртгэгдээгүй байна." />;
@@ -116,14 +118,18 @@ export function LanguageBarChart({ data }: Props) {
 
   return (
     <div>
-      <ResponsiveContainer width="100%" height={220}>
-        <BarChart data={chartData} margin={{ top: 28, right: 8, left: -16, bottom: 0 }}>
+      <ResponsiveContainer width="100%" height={isMobile ? 240 : 220}>
+        <BarChart data={chartData} margin={{ top: 28, right: 8, left: -16, bottom: isMobile ? 24 : 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
           <XAxis
             dataKey="language"
-            tick={{ fill: textColor, fontSize: 12 }}
+            tick={{ fill: textColor, fontSize: isMobile ? 9 : 12 }}
             axisLine={false}
             tickLine={false}
+            interval={0}
+            angle={isMobile ? -35 : 0}
+            textAnchor={isMobile ? "end" : "middle"}
+            height={isMobile ? 44 : 30}
           />
           <YAxis
             allowDecimals={false}

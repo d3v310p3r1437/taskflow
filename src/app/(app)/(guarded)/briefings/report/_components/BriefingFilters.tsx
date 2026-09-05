@@ -134,7 +134,7 @@ export function BriefingFilters({ units, filters, scope }: Props) {
             </button>
 
             {unitOpen && (
-              <div className="absolute left-0 top-full z-50 mt-1 w-64 rounded-lg border border-border bg-card shadow-lg">
+              <div className="absolute left-0 top-full z-50 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg">
                 <div className="p-2 border-b border-border">
                   <input
                     autoFocus

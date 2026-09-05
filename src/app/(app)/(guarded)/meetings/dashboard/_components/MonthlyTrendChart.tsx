@@ -14,6 +14,7 @@ import {
   Legend,
 } from "recharts";
 import type { MeetingDashboardData } from "@/server/actions/meetings";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 interface Props {
   data: MeetingDashboardData["monthlyTrend"];
@@ -28,6 +29,7 @@ export function MonthlyTrendChart({ data }: Props) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const isMobile = useIsMobile();
 
   if (data.length === 0) {
     return (
@@ -54,9 +56,10 @@ export function MonthlyTrendChart({ data }: Props) {
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
         <XAxis
           dataKey="month"
-          tick={{ fill: textColor, fontSize: 11 }}
+          tick={{ fill: textColor, fontSize: isMobile ? 10 : 11 }}
           axisLine={false}
           tickLine={false}
+          interval={isMobile ? "preserveStartEnd" : 0}
         />
         <YAxis
           yAxisId="left"
@@ -80,6 +83,7 @@ export function MonthlyTrendChart({ data }: Props) {
         />
         <Legend
           iconSize={8}
+          wrapperStyle={{ display: "flex", flexWrap: "wrap", justifyContent: "center" }}
           formatter={(value) => (
             <span style={{ fontSize: 12, color: isDark ? "#94a3b8" : "#64748b" }}>
               {value === "meetingCount" ? "Хурлын тоо" : "Дундаж оноо"}

@@ -287,55 +287,62 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
             Нийт цагийн доторх шөнийн цаг (шаргал) харагдана
             {filteredRows.length > 25 && ` — нийт ${filteredRows.length} ажилтнаас ТОП 25`}
           </p>
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={chartData} margin={{ top: 16, right: 8, left: 0, bottom: 44 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-              <XAxis
-                dataKey="name"
-                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                angle={-45}
-                textAnchor="end"
-                interval={0}
-              />
-              <YAxis
-                tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                label={{
-                  value: "цаг",
-                  angle: -90,
-                  position: "insideLeft",
-                  style: { fontSize: 11, fill: "hsl(var(--muted-foreground))" },
-                }}
-              />
-              <Tooltip
-                cursor={{ fill: "hsl(var(--muted))", fillOpacity: 0.5 }}
-                formatter={(value, name) => [`${value} цаг`, name]}
-                labelFormatter={(label, payload) => {
-                  const fullName   = payload?.[0]?.payload?.fullName ?? label;
-                  const totalHours = payload?.[0]?.payload?.totalHours;
-                  return totalHours != null
-                    ? `${fullName} (нийт ${totalHours}ц)`
-                    : fullName;
-                }}
-                contentStyle={{
-                  backgroundColor: "hsl(var(--card))",
-                  borderColor: "hsl(var(--border))",
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-              />
-              <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
-              {/* Stacked: day hours at bottom, night hours on top */}
-              <Bar dataKey="Өдрийн цаг" stackId="a" fill="#6366f1" maxBarSize={36} />
-              <Bar dataKey="Шөнийн цаг" stackId="a" fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={36}>
-                <LabelList
-                  dataKey="totalHours"
-                  position="top"
-                  style={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }}
-                  formatter={(v: unknown) => `${v}ц`}
-                />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+          {/* Баар тус бүрт хамгийн бага 32px өгч, нарийн дэлгэцэд эргүүлсэн нэрс
+              давхцахын оронд хэвтээ гүйлгэдэг болгов. Desktop-д карт өргөнөөс
+              бага тул харагдац өөрчлөгдөхгүй. */}
+          <div className="overflow-x-auto">
+            <div style={{ minWidth: Math.max(chartData.length * 32, 100) }}>
+              <ResponsiveContainer width="100%" height={280}>
+                <BarChart data={chartData} margin={{ top: 16, right: 8, left: 0, bottom: 44 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                    angle={-45}
+                    textAnchor="end"
+                    interval={0}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                    label={{
+                      value: "цаг",
+                      angle: -90,
+                      position: "insideLeft",
+                      style: { fontSize: 11, fill: "hsl(var(--muted-foreground))" },
+                    }}
+                  />
+                  <Tooltip
+                    cursor={{ fill: "hsl(var(--muted))", fillOpacity: 0.5 }}
+                    formatter={(value, name) => [`${value} цаг`, name]}
+                    labelFormatter={(label, payload) => {
+                      const fullName   = payload?.[0]?.payload?.fullName ?? label;
+                      const totalHours = payload?.[0]?.payload?.totalHours;
+                      return totalHours != null
+                        ? `${fullName} (нийт ${totalHours}ц)`
+                        : fullName;
+                    }}
+                    contentStyle={{
+                      backgroundColor: "hsl(var(--card))",
+                      borderColor: "hsl(var(--border))",
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8, display: "flex", flexWrap: "wrap", justifyContent: "center" }} />
+                  {/* Stacked: day hours at bottom, night hours on top */}
+                  <Bar dataKey="Өдрийн цаг" stackId="a" fill="#6366f1" maxBarSize={36} />
+                  <Bar dataKey="Шөнийн цаг" stackId="a" fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={36}>
+                    <LabelList
+                      dataKey="totalHours"
+                      position="top"
+                      style={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }}
+                      formatter={(v: unknown) => `${v}ц`}
+                    />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
         </div>
       )}
     </div>

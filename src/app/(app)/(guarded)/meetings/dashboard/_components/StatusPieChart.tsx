@@ -71,6 +71,7 @@ export function StatusPieChart({ data }: Props) {
         <Legend
           iconType="circle"
           iconSize={8}
+          wrapperStyle={{ display: "flex", flexWrap: "wrap", justifyContent: "center" }}
           formatter={(value) => (
             <span style={{ fontSize: 12, color: isDark ? "#94a3b8" : "#64748b" }}>
               {value}

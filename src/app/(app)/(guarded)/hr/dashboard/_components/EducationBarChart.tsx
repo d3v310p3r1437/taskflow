@@ -8,6 +8,7 @@ import {
   LabelList, ResponsiveContainer, Cell,
 } from "recharts";
 import { EmptyState } from "@/components/shared";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 interface Props {
   data: { level: string; label: string; count: number }[];
@@ -25,6 +26,7 @@ export function EducationBarChart({ data }: Props) {
   useEffect(() => setMounted(true), []);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const isMobile = useIsMobile();
 
   const hasData = data.some((d) => d.count > 0);
   if (!hasData) {
@@ -64,14 +66,18 @@ export function EducationBarChart({ data }: Props) {
   }
 
   return (
-    <ResponsiveContainer width="100%" height={220}>
-      <BarChart data={chartData} margin={{ top: 36, right: 8, left: -16, bottom: 0 }}>
+    <ResponsiveContainer width="100%" height={isMobile ? 240 : 220}>
+      <BarChart data={chartData} margin={{ top: 36, right: 8, left: -16, bottom: isMobile ? 24 : 0 }}>
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
         <XAxis
           dataKey="shortLabel"
-          tick={{ fill: textColor, fontSize: 11 }}
+          tick={{ fill: textColor, fontSize: isMobile ? 9 : 11 }}
           axisLine={false}
           tickLine={false}
+          interval={0}
+          angle={isMobile ? -35 : 0}
+          textAnchor={isMobile ? "end" : "middle"}
+          height={isMobile ? 44 : 30}
         />
         <YAxis
           allowDecimals={false}

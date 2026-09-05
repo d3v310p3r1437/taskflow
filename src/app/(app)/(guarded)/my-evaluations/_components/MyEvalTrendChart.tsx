@@ -13,12 +13,14 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { EmptyState } from "@/components/shared";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import type { MyEvaluationItem } from "@/server/actions/performance-evaluations";
 
 export function MyEvalTrendChart({ evals }: { evals: MyEvaluationItem[] }) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const isMobile = useIsMobile();
 
   const chartData = evals
     .filter((e) => e.finalScore != null || e.selfScore != null)
@@ -51,9 +53,10 @@ export function MyEvalTrendChart({ evals }: { evals: MyEvaluationItem[] }) {
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
         <XAxis
           dataKey="periodLabel"
-          tick={{ fill: textColor, fontSize: 11 }}
+          tick={{ fill: textColor, fontSize: isMobile ? 10 : 11 }}
           axisLine={false}
           tickLine={false}
+          interval={isMobile ? "preserveStartEnd" : 0}
         />
         <YAxis
           domain={[0, 100]}
@@ -69,7 +72,7 @@ export function MyEvalTrendChart({ evals }: { evals: MyEvaluationItem[] }) {
           formatter={(value) => (value != null ? [`${value}`, ""] : ["—", ""])}
         />
         <Legend
-          wrapperStyle={{ fontSize: 12, color: textColor }}
+          wrapperStyle={{ fontSize: 12, color: textColor, display: "flex", flexWrap: "wrap", justifyContent: "center" }}
           formatter={(value) =>
             value === "finalScore" ? "Эцсийн оноо" : "Өөрийн оноо"
           }

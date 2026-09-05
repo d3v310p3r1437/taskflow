@@ -192,8 +192,9 @@ export function MetricCards({ data }: { data: HrDashboardData }) {
       : []),
   ];
 
+  // 375-414px-д 2 баганад олон үгтэй монгол шошго таслагддаг тул нэг баганаас эхэлнэ — desktop (lg/xl) хэвээр
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       {cards.map((card) => (
         <MetricCard key={card.label} {...card} />
       ))}

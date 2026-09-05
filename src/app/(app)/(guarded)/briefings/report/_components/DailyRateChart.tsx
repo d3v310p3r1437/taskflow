@@ -14,6 +14,7 @@ import {
   Cell,
 } from "recharts";
 import type { DayStat } from "@/server/actions/daily-briefing";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 
 interface Props {
   data: DayStat[];
@@ -34,6 +35,7 @@ export function DailyRateChart({ data }: Props) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const isMobile = useIsMobile();
 
   if (data.length === 0) {
     return (
@@ -50,8 +52,11 @@ export function DailyRateChart({ data }: Props) {
     ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
     : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
 
-  // Skip some X labels when many dates
-  const tickInterval = data.length > 21 ? Math.ceil(data.length / 15) - 1 : 0;
+  // Skip some X labels when many dates — mobile-д цөөн шошго (7) багтахаар,
+  // desktop-д хуучин тохиргоо (15) хэвээр.
+  const targetLabels = isMobile ? 7 : 15;
+  const skipThreshold = isMobile ? 10 : 21;
+  const tickInterval = data.length > skipThreshold ? Math.ceil(data.length / targetLabels) - 1 : 0;
 
   return (
     <ResponsiveContainer width="100%" height={240}>
@@ -60,7 +65,7 @@ export function DailyRateChart({ data }: Props) {
         <XAxis
           dataKey="date"
           tickFormatter={fmtLabel}
-          tick={{ fill: textColor, fontSize: 11 }}
+          tick={{ fill: textColor, fontSize: isMobile ? 10 : 11 }}
           axisLine={false}
           tickLine={false}
           interval={tickInterval}

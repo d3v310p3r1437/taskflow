@@ -53,7 +53,7 @@ export function ReviewGroupedBarChart({ data, series, max }: Props) {
           tickLine={false}
         />
         <Tooltip contentStyle={tooltipStyle} cursor={{ fill: cursorFill }} />
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Legend wrapperStyle={{ fontSize: 12, display: "flex", flexWrap: "wrap", justifyContent: "center" }} />
         {series.map((s) => (
           <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[0, 3, 3, 0]} maxBarSize={18} />
         ))}

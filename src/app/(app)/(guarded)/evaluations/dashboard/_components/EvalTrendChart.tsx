@@ -13,12 +13,14 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { EmptyState } from "@/components/shared";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import type { EvalDashboardData } from "@/server/actions/performance-evaluations";
 
 export function EvalTrendChart({ trend }: { trend: EvalDashboardData["trend"] }) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const isMobile = useIsMobile();
 
   const hasData = trend.some(
     (t) => t.avgFinalScore != null || t.avgSelfScore != null,
@@ -45,9 +47,10 @@ export function EvalTrendChart({ trend }: { trend: EvalDashboardData["trend"] })
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
         <XAxis
           dataKey="periodLabel"
-          tick={{ fill: textColor, fontSize: 11 }}
+          tick={{ fill: textColor, fontSize: isMobile ? 10 : 11 }}
           axisLine={false}
           tickLine={false}
+          interval={isMobile ? "preserveStartEnd" : 0}
         />
         <YAxis
           domain={[0, 100]}
@@ -63,7 +66,7 @@ export function EvalTrendChart({ trend }: { trend: EvalDashboardData["trend"] })
           formatter={(value) => (value != null ? [`${value}`, ""] : ["—", ""])}
         />
         <Legend
-          wrapperStyle={{ fontSize: 12, color: textColor }}
+          wrapperStyle={{ fontSize: 12, color: textColor, display: "flex", flexWrap: "wrap", justifyContent: "center" }}
           formatter={(value) =>
             value === "avgFinalScore" ? "Эцсийн оноо" : "Өөрийн оноо"
           }

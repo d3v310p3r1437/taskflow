@@ -6,6 +6,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
 import { EmptyState } from "@/components/shared";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import type { QuizCategoryRow } from "@/server/actions/quiz-report";
 
 interface Props {
@@ -16,6 +17,7 @@ export function QuizCategoryChart({ data }: Props) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const isMobile = useIsMobile();
 
   if (data.length === 0) {
     return (
@@ -40,13 +42,13 @@ export function QuizCategoryChart({ data }: Props) {
         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
         <XAxis
           dataKey="category"
-          tick={{ fill: textColor, fontSize: 11 }}
+          tick={{ fill: textColor, fontSize: isMobile ? 9 : 11 }}
           axisLine={false}
           tickLine={false}
           interval={0}
-          angle={-15}
+          angle={isMobile ? -45 : -15}
           textAnchor="end"
-          height={50}
+          height={isMobile ? 60 : 50}
         />
         <YAxis
           domain={[0, 100]}

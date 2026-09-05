@@ -89,7 +89,7 @@ export function ChildrenAgeBarChart({ data }: { data: ChildAgeGroupData[] }) {
         />
         <Legend
           formatter={(value: string) => value === "male" ? "Эрэгтэй" : "Эмэгтэй"}
-          wrapperStyle={{ fontSize: 12, color: textColor, paddingTop: 8 }}
+          wrapperStyle={{ fontSize: 12, color: textColor, paddingTop: 8, display: "flex", flexWrap: "wrap", justifyContent: "center" }}
         />
         {/* Хүйсээр стек: нэг баганад эрэгтэй/эмэгтэй давхарлагдана. Дээд сегментэд л дугуй өнцөг.
             Тоон утга сегмент дотор ил харагдана (0-ыг нуух). */}
