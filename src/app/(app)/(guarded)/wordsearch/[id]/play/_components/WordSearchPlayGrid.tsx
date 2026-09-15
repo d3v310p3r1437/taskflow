@@ -10,8 +10,9 @@ import { findWord, submitWordSearchAttempt } from "@/server/actions/wordsearch-p
 import type { PlayGrid } from "@/server/actions/wordsearch-play";
 import { WORDSEARCH_FOUND_COLORS } from "@/lib/wordsearch/colors";
 import { WordSearchLeaderboardPanel } from "./WordSearchLeaderboardPanel";
-import { WordFoundToastStack, type WordFoundToastItem } from "./WordFoundToast";
+import { WordFoundToastStack, type WordFoundToastItem } from "../../../_components/WordFoundToast";
 import type { WordSearchLiveLeaderboardRow } from "@/lib/wordsearch/live-leaderboard";
+import type { WordSearchWordProgress } from "@/lib/wordsearch/word-progress";
 
 interface Props {
   grid: PlayGrid;
@@ -78,17 +79,24 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
   const [checking, setChecking] = useState(false);
   const [leaderboardRows, setLeaderboardRows] = useState<WordSearchLiveLeaderboardRow[]>([]);
   const [toasts, setToasts] = useState<WordFoundToastItem[]>([]);
+  const [wordProgress, setWordProgress] = useState<WordSearchWordProgress>({ participantCount: 0, counts: {} });
   const containerRef = useRef<HTMLDivElement | null>(null);
   const missTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoSubmittedRef = useRef(false);
   // crypto.randomUUID() HTTPS/localhost зэрэг secure context шаарддаг (HTTP LAN дээр
   // undefined шиднэ) — жижиг харагдацын toast id-д хэт хүнд тул энгийн counter хангалттай.
   const toastIdRef = useRef(0);
+  // ЭНЭ таб/холболтын өвөрмөц тэмдэг — findWord()-д дамжуулж, "word_found" broadcast өөрөө
+  // буцаад ирэхэд "+1" toast-аа ӨӨРТӨӨ ХАРУУЛАХГҮЙ байхад ашиглана (userId-аар ШҮҮВЭЛ нэг
+  // хэрэглэгч 2 таб/browser нээх үед хоёулаа хоорондоо дарагдана байсан тул сольсон).
+  const clientIdRef = useRef<string>(
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+  );
 
   useEffect(() => () => { if (missTimerRef.current) clearTimeout(missTimerRef.current); }, []);
 
-  // Нэг л SSE холболт — leaderboard snapshot ба "бусад тоглогч +1" хөвөгч мэдэгдэл хоёрыг
-  // ХОЁУЛАНГ энэ нэг stream дамжуулна (2 тусдаа EventSource нээхээс зайлсхийнэ).
+  // Нэг л SSE холболт — leaderboard/word_progress snapshot ба "бусад тоглогч +1" хөвөгч
+  // мэдэгдэл бүгдийг ЭНЭ нэг stream дамжуулна (тусдаа EventSource нээхээс зайлсхийнэ).
   useEffect(() => {
     const es = new EventSource(`/api/wordsearch/${grid.puzzleId}/stream`);
     es.onmessage = (e) => {
@@ -96,7 +104,9 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
         const payload = JSON.parse(e.data);
         if (payload.type === "leaderboard") {
           setLeaderboardRows(payload.rows);
-        } else if (payload.type === "word_found" && payload.userId !== meUserId) {
+        } else if (payload.type === "word_progress") {
+          setWordProgress({ participantCount: payload.participantCount, counts: payload.counts });
+        } else if (payload.type === "word_found" && payload.originClientId !== clientIdRef.current) {
           toastIdRef.current += 1;
           setToasts((prev) => [...prev, { id: String(toastIdRef.current), name: payload.name || "Тоглогч" }]);
         }
@@ -124,9 +134,7 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foundCount, totalCount]);
   const cellSize = grid.gridCols > 20 || grid.gridRows > 20 ? 28 : 34;
-  // Үсгэн матрицын бодит өндөр (px) — олох үгсийн жагсаалтыг ЭНЭ өндөрт багтааж, доош
-  // сунгахын оронд олон баганад хуваана (grid-ийн gap-тай ЯГ тааруулсан: gap:2 доор).
-  const gridHeightPx = grid.gridRows * cellSize + (grid.gridRows - 1) * 2;
+
 
   const selectionCells = useMemo(() => {
     if (!selecting) return new Set<string>();
@@ -161,7 +169,7 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
     if (startRow === endRow && startCol === endCol) return; // ганц нүд товшсон — хүчингүй
 
     setChecking(true);
-    findWord(grid.attemptId, startRow, startCol, endRow, endCol)
+    findWord(grid.attemptId, startRow, startCol, endRow, endCol, clientIdRef.current)
       .then((res) => {
         setChecking(false);
         if (!res.ok) { toast.error(res.error); return; }
@@ -264,25 +272,47 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
             </div>
           </div>
 
-          {/* Word checklist — торны өндрөөс ХЭТРЭЛГҮЙ, олон баганад хуваана (CSS multi-column,
-              browser-ийн auto column-count-оор хэрэгжинэ, шинэ config шаардлагагүй). */}
-          <div className="min-w-0 overflow-x-auto">
+          {/* Word checklist — CSS Grid `auto-fill` (JS multi-column/CSS `columns` ХОЁУЛАНГ нь
+              турша орхисон): grid item бүр АТОМИК байрлагддаг тул НЭГ Ч карт хэзээ ч хоёр
+              баганад "хуваагдах"/тасрах боломжгүй (өмнөх CSS `columns`+`break-inside:avoid`
+              зарим тохиолдолд яг үүнийг хийдэг байсан). Мөн `minmax(9.5rem,1fr)` өргөнд
+              тааруулж хэдэн багана багтахыг АВТОМАТААР шийднэ (JS-ийн өндрөөр тооцсон
+              rowsPerColumn arithmetic буруу гарч БҮГД 1 баганад шахагддаг асуудлыг давхар
+              засав). */}
+          <div className="min-w-0">
             <h2 className="mb-2 text-sm font-semibold text-foreground">Олох үгс ({grid.words.length})</h2>
-            <ul className="text-sm" style={{ height: gridHeightPx, columnWidth: "9rem", columnGap: "1.5rem" }}>
+            <div
+              className="grid gap-x-6 gap-y-1.5"
+              style={{ gridTemplateColumns: "repeat(auto-fill, minmax(9.5rem, 1fr))" }}
+            >
               {grid.words.map((w) => {
                 const found = w.placementId in foundColorByPlacement;
+                // "Хэдэн оролцогчоос хэд нь тааcан" — тухайн үгийг олсон ӨӨР ӨӨРИЙН
+                // тоглогчийн тоо, картын дотор badge-аар. word_progress SSE-ээр live ирнэ.
+                const foundByCount = wordProgress.counts[w.placementId] ?? 0;
+                const total = wordProgress.participantCount;
+                const allFound = total > 0 && foundByCount >= total;
                 return (
-                  <li
+                  <div
                     key={w.placementId}
-                    className="mb-1.5 flex items-center gap-1.5"
-                    style={{ breakInside: "avoid" }}
+                    className="relative flex items-center gap-1.5 rounded-md border border-border bg-card py-1 pl-2 pr-7"
                   >
                     {found && <Check className="h-3.5 w-3.5 shrink-0 text-green-600 dark:text-green-400" />}
-                    <span className={found ? "text-muted-foreground/50 line-through" : "text-foreground"}>{w.word}</span>
-                  </li>
+                    <span className={`truncate ${found ? "text-muted-foreground/50 line-through" : "text-foreground"}`}>{w.word}</span>
+                    {total > 0 && (
+                      <span
+                        title={`${foundByCount}/${total} оролцогч тааcан`}
+                        className={`absolute right-1 top-1/2 -translate-y-1/2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold leading-none ${
+                          allFound ? "bg-green-600 text-white" : "bg-primary text-primary-foreground"
+                        }`}
+                      >
+                        {foundByCount}/{total}
+                      </span>
+                    )}
+                  </div>
                 );
               })}
-            </ul>
+            </div>
           </div>
         </div>
       </div>

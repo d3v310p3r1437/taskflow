@@ -7,6 +7,7 @@ import { users } from "@/db/schema/users";
 import { getMyPermissions } from "@/lib/rbac";
 import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
+import { getWordSearchWordProgress } from "@/lib/wordsearch/word-progress";
 import { isValidUuid } from "@/lib/wordsearch/util";
 
 interface Params {
@@ -56,7 +57,10 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (!participant) return new Response("Хандах эрхгүй.", { status: 403 });
   }
 
-  const initialRows = await getWordSearchLiveLeaderboardRows(orgId, puzzleId);
+  const [initialRows, initialProgress] = await Promise.all([
+    getWordSearchLiveLeaderboardRows(orgId, puzzleId),
+    getWordSearchWordProgress(orgId, puzzleId),
+  ]);
 
   const enc = new TextEncoder();
   // `ctrl` is always assigned in `start` before `cancel` can fire
@@ -67,6 +71,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     start(c) {
       ctrl = c;
       c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "leaderboard", rows: initialRows })}\n\n`));
+      c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "word_progress", ...initialProgress })}\n\n`));
       wordsearchEmitter.subscribe(puzzleId, c);
       // Keepalive comment — удаан завсарлагаанд идэвхгүй холболт тасрахаас сэргийлнэ
       // (live-quiz-ийн stream/route.ts-тэй ижил 15 сек интервал).

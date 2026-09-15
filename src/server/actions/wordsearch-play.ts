@@ -15,6 +15,7 @@ import { computeWordSearchPhase, type WordSearchPhase } from "@/lib/wordsearch/p
 import { computeSelectionMatch } from "@/lib/wordsearch/grading";
 import { computeWordSearchScore } from "@/lib/wordsearch/scoring";
 import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
+import { getWordSearchWordProgress } from "@/lib/wordsearch/word-progress";
 import { isValidUuid } from "@/lib/wordsearch/util";
 import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { type ActionResult } from "./types";
@@ -525,10 +526,18 @@ export async function findWord(
   startCol: number,
   endRow: number,
   endCol: number,
+  // Тухайн БРАУЗЕРИЙН таб/холболтын мандатыг тодорхойлох санамсаргүй мөр (WordSearchPlayGrid
+  // mount дээр 1 удаа үүсгэнэ) — "word_found" broadcast-аа ӨӨРӨӨ буцаад авахад (SSE бол
+  // тухайн puzzle-ийн БҮХ холболт руу явдаг) "+1" toast-ыг ӨӨРТӨӨ харуулахгүй байхад
+  // ашиглана. userId-аар шүүх нь НЭГ хэрэглэгч 2 таб/browser нээвэл (жишээ: гараар турших
+  // үед) хоёулаа chill өөрийнхөө toast-ыг дарж, БУСАД табд ч гарахгүй болгодог байсан —
+  // clientId нь account БИШ, ХОЛБОЛТ тус бүрд өвөрмөц тул энэ асуудлыг зассан.
+  clientId?: string,
 ): Promise<ActionResult<{ found: boolean; placementId?: string; word?: string }>> {
   try {
     const parsed = findWordInputSchema.safeParse({ attemptId, startRow, startCol, endRow, endCol });
     if (!parsed.success) return { ok: false, error: "Сонголт буруу." };
+    const safeClientId = typeof clientId === "string" ? clientId.slice(0, 64) : undefined;
 
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -604,19 +613,26 @@ export async function findWord(
     // Зөвхөн ШИНЭЭР олдсон үед л broadcast хийнэ (аль хэдийн олдсон үгийг дахин зурахад
     // leaderboard өөрчлөгдөхгүй тул дэмий эвент явуулахгүй). "word_found" нь бусад
     // тоглогчийн дэлгэц дээрх богино хөвөгч "нэр +1" мэдэгдэлд зориулагдсан хөнгөн эвент —
-    // клиент ӨӨРИЙН userId-тай тааруулж шүүнэ (өөрийнхөө олсон үгэнд давхар мэдэгдэл харахгүй).
+    // клиент `originClientId`-аараа шүүж ӨӨРИЙН олсон үгэнд давхар мэдэгдэл харахгүй
+    // (userId-аар ШҮҮХГҮЙ — нэг account 2 таб/browser-т нээвэл хоёуланд нь дарагдана байсан).
     if (txResult.newlyFound) {
       wordsearchEmitter.emitToPuzzle(attempt.puzzleId, {
         type: "word_found",
         userId,
         name: session.user.name ?? "",
+        originClientId: safeClientId ?? null,
       });
       // puzzle тус бүрд trailing debounce-той — олон тоглогч зэрэг үг олоход (burst) leaderboard
       // query/broadcast-ыг нэгтгэнэ (scheduleBroadcast дотроо алдаа барьдаг тул unhandled
-      // rejection-оор процесс унахгүй).
+      // rejection-оор процесс унахгүй). "хэдэн оролцогчоос хэд нь тааcан" badge-д зориулсан
+      // word_progress snapshot-ыг ЯГ ИЖИЛ debounce цонхонд хамт явуулна (нэмэлт timer хэрэггүй).
       wordsearchEmitter.scheduleBroadcast(attempt.puzzleId, async () => {
-        const rows = await getWordSearchLiveLeaderboardRows(orgId, attempt.puzzleId);
+        const [rows, progress] = await Promise.all([
+          getWordSearchLiveLeaderboardRows(orgId, attempt.puzzleId),
+          getWordSearchWordProgress(orgId, attempt.puzzleId),
+        ]);
         wordsearchEmitter.emitToPuzzle(attempt.puzzleId, { type: "leaderboard", rows });
+        wordsearchEmitter.emitToPuzzle(attempt.puzzleId, { type: "word_progress", ...progress });
       });
     }
 

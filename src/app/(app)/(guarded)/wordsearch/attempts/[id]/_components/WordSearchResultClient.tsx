@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Trophy, Clock, CheckCircle2, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { formatDateTime, formatNumber } from "@/lib/utils/format";
 import { WORDSEARCH_FOUND_COLORS } from "@/lib/wordsearch/colors";
 import type { WordSearchAttemptResult, WordSearchAttemptLeaderboardEntry } from "@/server/actions/wordsearch-play";
+import type { WordSearchWordProgress } from "@/lib/wordsearch/word-progress";
+import { WordFoundToastStack, type WordFoundToastItem } from "../../../_components/WordFoundToast";
 
 interface Props {
   result:      WordSearchAttemptResult;
@@ -40,6 +42,14 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
   // тоглож дуусаагүй байж болно, тэдний "одоогийн" явцыг ЧУЛУУЖУУЛАЛТГҮЙ (frozen БИШ) харуулах
   // ёстой тул play page-тэй ИЖИЛ SSE stream-ийг сонсож дараагийн шинэчлэлтүүдийг live авна.
   const [rows, setRows] = useState(leaderboard);
+  // Үг бүрийг хэдэн оролцогч тааcан (badge) — play page-тэй ижил, "хэдийнэ дуусгасан"
+  // хэрэглэгч ч бусдын явцыг харж чадна.
+  const [wordProgress, setWordProgress] = useState<WordSearchWordProgress>({ participantCount: 0, counts: {} });
+  // "+1" bubble toast — ЭНЭ хуудсан дээр байгаа хэрэглэгч аль хэдийн дуусгасан (findWord
+  // дуудахгүй) тул ӨӨРИЙН олсон үг гэдгийг шүүх шаардлагагүй — ирсэн БҮХ word_found эвент
+  // ӨӨР (хараахан тоглож дуусаагүй) тоглогчоос ирж байгаа гэдэг нь баталгаатай.
+  const [toasts, setToasts] = useState<WordFoundToastItem[]>([]);
+  const toastIdRef = useRef(0);
 
   useEffect(() => {
     const es = new EventSource(`/api/wordsearch/${result.puzzleId}/stream`);
@@ -52,12 +62,21 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
           setRows(payload.rows.map((r: Omit<WordSearchAttemptLeaderboardEntry, "rank" | "isMe">, i: number) => ({
             ...r, rank: i + 1, isMe: r.userId === meUserId,
           })));
+        } else if (payload.type === "word_progress") {
+          setWordProgress({ participantCount: payload.participantCount, counts: payload.counts });
+        } else if (payload.type === "word_found") {
+          toastIdRef.current += 1;
+          setToasts((prev) => [...prev, { id: String(toastIdRef.current), name: payload.name || "Тоглогч" }]);
         }
       } catch { /* keepalive comment эсвэл танигдаагүй payload — алгасна */ }
     };
     es.onerror = () => console.debug("wordsearch result stream алдаа/тасарлаа");
     return () => es.close();
-  }, [result.puzzleId, meUserId]);
+  }, [result.puzzleId, meUserId, toastIdRef]);
+
+  function removeToast(id: string) {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }
 
   // Олдсон үг тус бүрд тогтмол өнгө оноож, тэдгээрийн зам дагуух нүдийг тэмдэглэнэ. Олдоогүй
   // үгсийн замыг ЗӨВХӨН тодруулах хүрээгээр (өнгөгүй) харуулна — тоглогч хаана байснаа хардаг.
@@ -81,9 +100,6 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
   }, [result.words]);
 
   const cellSize = result.gridCols > 20 || result.gridRows > 20 ? 28 : 32;
-  // Тоглох хуудасны адил (WordSearchPlayGrid) — үгсийн жагсаалтыг торны бодит өндөрт
-  // тааруулж CSS multi-column-оор олон баганад хуваана (доош хэт сунахаас сэргийлнэ).
-  const gridHeightPx = result.gridRows * cellSize + (result.gridRows - 1) * 2;
 
   return (
     <div className="space-y-6">
@@ -167,29 +183,50 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
           </div>
         </div>
 
-        {/* Word list — торны өндрөөс ХЭТРЭЛГҮЙ, олон баганад хуваана (CSS multi-column,
-            WordSearchPlayGrid-тэй ижил техник). */}
-        <div className="min-w-0 overflow-x-auto">
-          <div style={{ height: gridHeightPx, columnWidth: "12rem", columnGap: "1rem" }}>
-            {result.words.map((w) => (
-              <div
-                key={w.placementId}
-                className={`mb-2 flex items-center gap-3 rounded-lg border p-3 ${
-                  w.found
-                    ? "border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/20"
-                    : "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/20"
-                }`}
-                style={{ breakInside: "avoid" }}
-              >
-                {w.found
-                  ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
-                  : <XCircle className="h-4 w-4 shrink-0 text-red-500" />}
-                <span className="text-sm font-medium text-foreground">{w.word}</span>
-              </div>
-            ))}
+        {/* Word list — CSS Grid `auto-fill` (WordSearchPlayGrid-тэй ижил, 2026-09-15 засвар):
+            grid item атомик тул НЭГ ч карт хагацаж/тасрахгүй, өргөнд тааруулж баганаа
+            автоматаар тодорхойлно. */}
+        <div className="min-w-0">
+          <div
+            className="grid gap-x-4 gap-y-2"
+            style={{ gridTemplateColumns: "repeat(auto-fill, minmax(12rem, 1fr))" }}
+          >
+            {result.words.map((w) => {
+              // "Хэдэн оролцогчоос хэд нь тааcан" — play page-тэй ижил, амьд badge.
+              const foundByCount = wordProgress.counts[w.placementId] ?? 0;
+              const total = wordProgress.participantCount;
+              const allFound = total > 0 && foundByCount >= total;
+              return (
+                <div
+                  key={w.placementId}
+                  className={`relative flex items-center gap-3 rounded-lg border py-3 pl-3 pr-10 ${
+                    w.found
+                      ? "border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/20"
+                      : "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/20"
+                  }`}
+                >
+                  {w.found
+                    ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
+                    : <XCircle className="h-4 w-4 shrink-0 text-red-500" />}
+                  <span className="truncate text-sm font-medium text-foreground">{w.word}</span>
+                  {total > 0 && (
+                    <span
+                      title={`${foundByCount}/${total} оролцогч тааcан`}
+                      className={`absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none ${
+                        allFound ? "bg-green-600 text-white" : "bg-primary text-primary-foreground"
+                      }`}
+                    >
+                      {foundByCount}/{total}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
+
+      <WordFoundToastStack toasts={toasts} onExpire={removeToast} />
 
       {/* Тэргүүлэгчид — live (бусад тоглогч хараахан дуусаагүй ч одоогийн явц харагдана) */}
       {rows.length > 0 && (
