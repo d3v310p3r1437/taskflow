@@ -293,3 +293,31 @@ Ask before adding new dependencies or making architectural changes.
   (files touched + key decisions), not a play-by-play.
 - Still STOP and show me the plan before implementing, and ask before
   destructive actions or new dependencies (per the rules below).
+## Сайжруулалтын ажил
+Сайжруулалтын ажил `docs/improvement/PLAN.md`-ийн дагуу явагдана. Явц: `docs/improvement/PROGRESS.md`.
+
+## Runtime & operations (verified 2026-10-22 from code)
+- **Auth:** Better-Auth email+password (`src/lib/auth/server.ts`, drizzle adapter; tables users/sessions/accounts/verifications).
+  Sign-in hook blocks `is_active=false` users. `src/proxy.ts` only checks the session cookie exists
+  (redirect to /login) and sets `x-pathname`; real checks are server-side.
+- **RBAC:** `src/lib/rbac/index.ts` — `requireSession`, `requirePermission`, `isSuperAdmin`
+  (system role `super-admin`, org_id NULL). Unit-scoped permissions use `:unit` suffix keys.
+  Permission list + default roles: `scripts/seed.ts`, `src/lib/default-roles.ts`.
+- **Multi-tenancy (actual state):** app-level `organization_id` filtering only. **No Postgres RLS
+  policies exist in the codebase** (no `CREATE POLICY` / `set_config`) despite the principle above.
+- **Schema management:** `npm run db:push` (drizzle-kit push from `src/db/schema`). `src/db/migrations/`
+  is stale (stops at 0014) — not the source of truth.
+- **Background work:** no job queue. In-process timers (`src/lib/live-quiz-tick.ts`,
+  `src/lib/wordsearch/emitter.ts`), SSE routes under `src/app/api/*/stream`, and lazy
+  "check on request" functions (e.g. leave auto-return, crossword close sweep).
+- **Cache:** no Redis / `unstable_cache`; `react` `cache()` per request + `revalidatePath` after mutations.
+- **Email:** none (no mail library). Notifications are in-app only (`src/lib/notify.ts`).
+- **File storage:** local filesystem via `src/lib/storage/` → `private/uploads` (served through
+  auth-checked routes) and `public/uploads` (avatars, logos).
+- **Build/deploy:** Docker single instance on the internal server (`Dockerfile`, `docker-compose.yml`,
+  `DEPLOYMENT.md`). Production containers `taskflow-app` (:3000) and `taskflow-db` (127.0.0.1:5432)
+  run **on this same machine** — never point `.env` at port 5432.
+- **Local dev (isolated):** dev DB container `taskflow-dev-db` → `127.0.0.1:5434/taskflow_dev`
+  (`.env`). Run dev server on port 3001: `npx next dev --turbopack -p 3001`.
+  Seed: `npm run db:seed` (base) after `npm run db:push`.
+- **Checks:** `npm run lint`, `npx tsc --noEmit`, `npm test` (vitest), `npm run build`.
