@@ -49,3 +49,7 @@ next-env.d.ts
 /backups/
 *.dump
 *_backup_before_*/
+
+# improvement baseline screenshots (large; index.json/perf.json are kept)
+docs/improvement/screenshots/**/*.png
+test-results/
