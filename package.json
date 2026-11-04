@@ -13,7 +13,8 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "db:seed:test": "tsx scripts/seed.ts && tsx scripts/seed-test.ts && tsx scripts/backfill-permissions.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",

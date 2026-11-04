@@ -14,7 +14,7 @@
 | 0.4 | Модуль бүрийн баримт (subagent) | ✅ 28/28 — `modules/*.md` |
 | 0.5 | FEATURE_MAP.md | ✅ 28 модуль, 125 хуудас, 12 API route; 10 бүрэн / 18 дутуу |
 | 0.6 | Хамралтын шалгалт | ✅ Нийт 788 файлаас 788-ыг бүртгэсэн: 700 бүтэн, 88 хэсэгчлэн (lock, migration SQL, shadcn primitive, том өгөгдөл, hr/org-structure-ийн зарим UI). Шалгах: `node docs/improvement/tools/check-coverage.mjs`. Анхаар: "бүтэн" нь агентын өөрийн тайлан. |
-| 0.7 | Seed (2 байгууллага, үүрэг бүрт хэрэглэгч) | ⏳ (үндсэн `scripts/seed.ts` dev DB-д ажилласан) |
+| 0.7 | Seed (2 байгууллага, үүрэг бүрт хэрэглэгч) | ✅ `npm run db:seed:test` (seed.ts → seed-test.ts → backfill-permissions.ts). А=`taskflow-demo`, Б=`test-org-b`; байгууллага бүрт 9 хэрэглэгч `<admin|hr|manager|emp1..emp4|quiz|former>.<a|b>@test.local`, нууц үг `scripts/seed-test.ts`-ийн TEST_PASSWORD. Даалгавар, хурал, зарлал, ээлжийн амралт, мэдэгдэл, жирэмсний чөлөө + орлон/хавсран томилгоо, хүүхэд, тэтгэврийн нас дөхсөн/хэтэрсэн, гарсан ажилтан. Идемпотент (давтахад мөрийн тоо ижил). Production guard: 5432/`taskflow`/локал бус host-д ажиллахгүй. Бусад модулийн өгөгдлийг (quiz, okr, kpi, survey, 360, тоглоом, feed, chat, letters, requests, files, хуваарь, үнэлгээ) 1-р үе шатны e2e скриптүүд UI-аар үүсгэнэ. |
 | 0.8 | Суурь хэмжилт | 🔄 tsc: 0 алдаа; vitest: 11 файл / 219 тест бүгд давсан; **eslint ажиллахгүй** (config crash: `FlatCompat` + `next/core-web-vitals` → "Converting circular structure to JSON"); screenshot/Lighthouse ⏳ |
 
 ### 0.4 тэмдэглэл
@@ -42,6 +42,7 @@
 - `src/db/migrations/` 0014-д зогссон; schema-г `db:push`-аар удирддаг.
 - eslint тохиргоо эвдэрсэн (`npm run lint` ажиллахгүй).
 - Tailwind v4 `dark:` variant нь `@custom-variant dark` тохируулаагүй тул OS `prefers-color-scheme`-ийг дагана; next-themes `attribute="class"` (`src/app/layout.tsx:23`) → апп доторх toggle 108 файлын 585 `dark:` class-д нөлөөлөхгүй байх магадлалтай (кодоор баталгаажсан, runtime-д 0.8-д шалгана).
+- UI-аар үүсгэсэн шинэ байгууллагын org-admin `createDefaultRolesForOrg`-ийн 28 эрхтэй (`src/lib/default-roles.ts:6-15`) — `scripts/seed.ts`-ийн 48 эрхээс цөөн; `backfill-permissions.ts`-ийг гараар ажиллуулахад 47 болно, `files:manage` олгогдохгүй (dev DB-д нотлогдсон).
 
 ## Хэрэглэгчийн санал
 - `USER_SUGGESTIONS.md` — U-01…U-14 (2026-11-05). Шинэ санал ирвэл дараагийн дугаараар нэмнэ. "Дүрэм баталгаажуулах = Тийм" саналуудыг 0.5-д BUSINESS_RULES асуулт болгоно; "1 (шалтгаан)" гэснийг 1-р үе шатанд мөшгиж, AUDIT_REPORT ID-тай холбоно.
