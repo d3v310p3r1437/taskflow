@@ -78,7 +78,7 @@ Token-д суурилсан өнгө (`bg-background`, `/10` opacity г.м.) з�
 ## Давтах
 ```
 npm run db:seed:test
-node <with-dev-env> npm run build && node <with-dev-env> npx next start -p 3001
+node scripts/with-dev-env.mjs npm run build && node scripts/with-dev-env.mjs npx next start -p 3001
 npx playwright test tests/e2e/baseline
 ```
-`<with-dev-env>`: `.env`-ийн утгыг процессын орчинд оруулж ажиллуулах wrapper (production build `.env.production`-ийг давуу уншдаг тул заавал). 2-р үе шатанд repo-д `scripts/`-д оруулна.
+`scripts/with-dev-env.mjs`: `.env`-ийн утгыг процессын орчинд оруулж ажиллуулах wrapper (production build `.env.production`-ийг давуу уншдаг тул заавал).

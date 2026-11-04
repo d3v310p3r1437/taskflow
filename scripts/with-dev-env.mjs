@@ -1,6 +1,6 @@
 // Runs a command with .env values injected into process.env (process env beats
 // .env.production in Next.js), so build/start target the isolated dev DB.
-// Usage: node with-dev-env.mjs <cmd> [args...]   (run from D:\taskflow)
+// Usage: node scripts/with-dev-env.mjs <cmd> [args...]   (run from repo root)
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";

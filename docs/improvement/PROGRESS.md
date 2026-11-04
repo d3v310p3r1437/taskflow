@@ -1,9 +1,9 @@
 # Ажлын явц
 
 ## Одоогийн байдал
-- **Үе шат:** 0 — Орчин, аюулгүй байдал ба зураглал
+- **Үе шат:** 0 ✅ дууссан → дараагийнх 0.5 (Бизнесийн дүрэм)
 - **Branch:** `improve/phase-0-baseline` (`master`-аас; repo-д `main` байхгүй — хэрэглэгч зөвшөөрсөн)
-- **Commit:** `80f6c8f` (CLAUDE.md), `23f8004` (модулийн баримтууд), дараагийнх FEATURE_MAP
+- **Commit:** `80f6c8f` CLAUDE.md · `23f8004` модулийн баримт · `6ede949` FEATURE_MAP · `7e54709` санал · `5466723` seed · `895f4cf` baseline
 
 ## Алхмууд
 | # | Алхам | Төлөв |
@@ -15,7 +15,7 @@
 | 0.5 | FEATURE_MAP.md | ✅ 28 модуль, 125 хуудас, 12 API route; 10 бүрэн / 18 дутуу |
 | 0.6 | Хамралтын шалгалт | ✅ Нийт 788 файлаас 788-ыг бүртгэсэн: 700 бүтэн, 88 хэсэгчлэн (lock, migration SQL, shadcn primitive, том өгөгдөл, hr/org-structure-ийн зарим UI). Шалгах: `node docs/improvement/tools/check-coverage.mjs`. Анхаар: "бүтэн" нь агентын өөрийн тайлан. |
 | 0.7 | Seed (2 байгууллага, үүрэг бүрт хэрэглэгч) | ✅ `npm run db:seed:test` (seed.ts → seed-test.ts → backfill-permissions.ts). А=`taskflow-demo`, Б=`test-org-b`; байгууллага бүрт 9 хэрэглэгч `<admin|hr|manager|emp1..emp4|quiz|former>.<a|b>@test.local`, нууц үг `scripts/seed-test.ts`-ийн TEST_PASSWORD. Даалгавар, хурал, зарлал, ээлжийн амралт, мэдэгдэл, жирэмсний чөлөө + орлон/хавсран томилгоо, хүүхэд, тэтгэврийн нас дөхсөн/хэтэрсэн, гарсан ажилтан. Идемпотент (давтахад мөрийн тоо ижил). Production guard: 5432/`taskflow`/локал бус host-д ажиллахгүй. Бусад модулийн өгөгдлийг (quiz, okr, kpi, survey, 360, тоглоом, feed, chat, letters, requests, files, хуваарь, үнэлгээ) 1-р үе шатны e2e скриптүүд UI-аар үүсгэнэ. |
-| 0.8 | Суурь хэмжилт | 🔄 tsc: 0 алдаа; vitest: 11 файл / 219 тест бүгд давсан; **eslint ажиллахгүй** (config crash: `FlatCompat` + `next/core-web-vitals` → "Converting circular structure to JSON"); screenshot/Lighthouse ⏳ |
+| 0.8 | Суурь хэмжилт | ✅ `BASELINE_METRICS.md`: tsc 0, vitest 219/219, eslint ажиллахгүй; bundle JS 8.9 MB; 17 гол хуудасны TTFB/FCP/LCP; ~37 query/хуудас; 408 screenshot (101 route + /login × light/dark × 1440/390). Скрипт: `tests/e2e/baseline/`, `playwright.config.ts`, `scripts/with-dev-env.mjs`. |
 
 ### 0.4 тэмдэглэл
 - Хэсэгчлэн уншсан: hr (28 UI файл), org-structure (16 UI файл, мөн 9/10/13–15-р хэсэг дутуу), org-values (2), platform (62 — lock/migration/shadcn), chat (1 emoji өгөгдөл). 1-р үе шатны аудитад UI-г бүтэн уншина.
@@ -43,6 +43,8 @@
 - eslint тохиргоо эвдэрсэн (`npm run lint` ажиллахгүй).
 - Tailwind v4 `dark:` variant нь `@custom-variant dark` тохируулаагүй тул OS `prefers-color-scheme`-ийг дагана; next-themes `attribute="class"` (`src/app/layout.tsx:23`) → апп доторх toggle 108 файлын 585 `dark:` class-д нөлөөлөхгүй байх магадлалтай (кодоор баталгаажсан, runtime-д 0.8-д шалгана).
 - UI-аар үүсгэсэн шинэ байгууллагын org-admin `createDefaultRolesForOrg`-ийн 28 эрхтэй (`src/lib/default-roles.ts:6-15`) — `scripts/seed.ts`-ийн 48 эрхээс цөөн; `backfill-permissions.ts`-ийг гараар ажиллуулахад 47 болно, `files:manage` олгогдохгүй (dev DB-д нотлогдсон).
+- **`next build`/`next start` нь `.env.production`-ийг `.env`-ээс давуу уншдаг** → энэ машин дээр энгийн `npm run build` хийхэд production URL (`192.168.0.154`) client bundle-д орсон (нотлогдсон). Тест build-ийг заавал `node scripts/with-dev-env.mjs`-ээр. (Анхны build-ийн DATABASE_URL нь docker-ийн `db` host — энэ машинаас шийдэгдэхгүй тул prod DB-д хүрээгүй.)
+- `dark:` олдвор эмхэтгэсэн CSS-ээр баталгаажсан (`@media (prefers-color-scheme:dark)`).
 
 ## Хэрэглэгчийн санал
 - `USER_SUGGESTIONS.md` — U-01…U-14 (2026-11-05). Шинэ санал ирвэл дараагийн дугаараар нэмнэ. "Дүрэм баталгаажуулах = Тийм" саналуудыг 0.5-д BUSINESS_RULES асуулт болгоно; "1 (шалтгаан)" гэснийг 1-р үе шатанд мөшгиж, AUDIT_REPORT ID-тай холбоно.
@@ -51,6 +53,5 @@
 - (байхгүй)
 
 ## Дараагийн алхам
-1. **0.7 Seed:** `scripts/seed-test.ts` — 2 байгууллага, үүрэг бүрт тест хэрэглэгч (super-admin, org-admin, HR, нэгжийн менежер, энгийн ажилтан, тест өгөгч), модуль бүрт бодит төстэй өгөгдөл; идемпотент; DATABASE_URL нь 5432 порт/`taskflow` db руу заавал ажиллахгүй guard. Тест нууц үгийг seed файлд хадгална.
-2. **0.8 Суурь хэмжилт:** dev server `-p 3001`; Playwright screenshot (1440/390, light/dark, анимаци унтраасан) → `screenshots/baseline/`; Lighthouse гол хуудсууд; удаан query (pg_stat_statements эсвэл log_min_duration); bundle хэмжээ (`next build` гаралт) → `BASELINE_METRICS.md`. Дараа нь dark: variant олдворыг runtime-д шалгах.
-3. Дараа нь **зогсоож** FEATURE_MAP хураангуйг хэрэглэгчид харуулна (0-р үе шатны төгсгөл).
+0-р үе шат дууссан → хэрэглэгчид FEATURE_MAP хураангуй + DECISIONS (D-01…D-03) харуулсан. Дараа нь **0.5-р үе шат**: `BUSINESS_RULES.md` — `modules/*.md` §3 (бизнесийн дүрэм) + `USER_SUGGESTIONS.md`-ийн "Дүрэм баталгаажуулах = Тийм" саналуудаас; тодорхойгүй/зөрчилтэй дүрмүүдийн тусдаа жагсаалт; дараа нь **зогсоож** хэрэглэгчээр батлуулна.
+Dev server: `node scripts/with-dev-env.mjs npm run build` → `node scripts/with-dev-env.mjs npx next start -p 3001`.
