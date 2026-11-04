@@ -43,6 +43,9 @@
 - eslint тохиргоо эвдэрсэн (`npm run lint` ажиллахгүй).
 - Tailwind v4 `dark:` variant нь `@custom-variant dark` тохируулаагүй тул OS `prefers-color-scheme`-ийг дагана; next-themes `attribute="class"` (`src/app/layout.tsx:23`) → апп доторх toggle 108 файлын 585 `dark:` class-д нөлөөлөхгүй байх магадлалтай (кодоор баталгаажсан, runtime-д 0.8-д шалгана).
 
+## Хэрэглэгчийн санал
+- `USER_SUGGESTIONS.md` — U-01…U-14 (2026-11-05). Шинэ санал ирвэл дараагийн дугаараар нэмнэ. "Дүрэм баталгаажуулах = Тийм" саналуудыг 0.5-д BUSINESS_RULES асуулт болгоно; "1 (шалтгаан)" гэснийг 1-р үе шатанд мөшгиж, AUDIT_REPORT ID-тай холбоно.
+
 ## Нээлттэй асуулт
 - (байхгүй)
 
