@@ -1,0 +1,14 @@
+src/app/(app)/(guarded)/kpi/_components/MyKpiClient.tsx
+src/app/(app)/(guarded)/kpi/_components/PeriodPicker.tsx
+src/app/(app)/(guarded)/kpi/_components/grade.ts
+src/app/(app)/(guarded)/kpi/manage/_components/KpiManageClient.tsx
+src/app/(app)/(guarded)/kpi/manage/page.tsx
+src/app/(app)/(guarded)/kpi/page.tsx
+src/app/(app)/(guarded)/kpi/report/_components/KpiReportClient.tsx
+src/app/(app)/(guarded)/kpi/report/page.tsx
+src/db/schema/kpi.ts
+src/lib/kpi/compute.ts
+src/lib/kpi/metric-defs.ts
+src/lib/kpi/metrics.ts
+src/lib/validators/kpi.ts
+src/server/actions/kpi.ts

@@ -1,0 +1,13 @@
+src/app/(app)/(guarded)/briefings/report/_components/BriefingFilters.tsx
+src/app/(app)/(guarded)/briefings/report/_components/BriefingSummaryCards.tsx
+src/app/(app)/(guarded)/briefings/report/_components/DailyRateChart.tsx
+src/app/(app)/(guarded)/briefings/report/_components/EmployeeMatrixTable.tsx
+src/app/(app)/(guarded)/briefings/report/loading.tsx
+src/app/(app)/(guarded)/briefings/report/page.tsx
+src/app/(app)/(guarded)/safety-briefings/_components/SafetyBriefingsClient.tsx
+src/app/(app)/(guarded)/safety-briefings/page.tsx
+src/components/shared/DailyBriefingModal.tsx
+src/db/schema/briefings.ts
+src/lib/validators/briefings.ts
+src/server/actions/briefing-image-upload.ts
+src/server/actions/daily-briefing.ts

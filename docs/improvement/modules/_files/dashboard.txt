@@ -1,0 +1,3 @@
+src/app/(app)/(guarded)/dashboard/_components/MetricCard.tsx
+src/app/(app)/(guarded)/dashboard/_components/RecentActivity.tsx
+src/app/(app)/(guarded)/dashboard/page.tsx

@@ -1,0 +1,12 @@
+src/app/(app)/(guarded)/letters/[id]/page.tsx
+src/app/(app)/(guarded)/letters/_components/LetterRecipientSelector.tsx
+src/app/(app)/(guarded)/letters/_components/LetterRecipientsSection.tsx
+src/app/(app)/(guarded)/letters/_components/LetterReplySection.tsx
+src/app/(app)/(guarded)/letters/_components/LettersListClient.tsx
+src/app/(app)/(guarded)/letters/_components/NewLetterForm.tsx
+src/app/(app)/(guarded)/letters/new/page.tsx
+src/app/(app)/(guarded)/letters/page.tsx
+src/db/schema/letters.ts
+src/lib/validators/letters.ts
+src/server/actions/letter-image-upload.ts
+src/server/actions/letters.ts

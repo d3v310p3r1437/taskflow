@@ -1,0 +1,13 @@
+src/app/(app)/(guarded)/files/[folderId]/page.tsx
+src/app/(app)/(guarded)/files/_components/create-folder-dialog.tsx
+src/app/(app)/(guarded)/files/_components/file-preview-dialog.tsx
+src/app/(app)/(guarded)/files/_components/files-explorer.tsx
+src/app/(app)/(guarded)/files/_components/folder-shares-dialog.tsx
+src/app/(app)/(guarded)/files/_components/move-dialog.tsx
+src/app/(app)/(guarded)/files/_components/rename-dialog.tsx
+src/app/(app)/(guarded)/files/_components/upload-file-dialog.tsx
+src/app/(app)/(guarded)/files/page.tsx
+src/app/api/files/[fileId]/download/route.ts
+src/db/schema/files.ts
+src/lib/validators/files.ts
+src/server/actions/file-repository.ts

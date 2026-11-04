@@ -1,0 +1,9 @@
+scripts/check-audit-table.ts
+scripts/create-audit-logs-table.ts
+src/app/(app)/(guarded)/audit-logs/_components/AuditLogsClient.tsx
+src/app/(app)/(guarded)/audit-logs/page.tsx
+src/app/api/audit-logs/export/route.ts
+src/db/schema/audit.ts
+src/lib/audit-labels.ts
+src/lib/audit.ts
+src/server/actions/audit.ts

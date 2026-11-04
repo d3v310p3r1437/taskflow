@@ -1,0 +1,55 @@
+# Ажлын явц
+
+## Одоогийн байдал
+- **Үе шат:** 0 — Орчин, аюулгүй байдал ба зураглал
+- **Branch:** `improve/phase-0-baseline` (`master`-аас; repo-д `main` байхгүй — хэрэглэгч зөвшөөрсөн)
+- **Commit:** `80f6c8f` docs(claude): improvement-plan pointer + runtime/ops notes
+
+## Алхмууд
+| # | Алхам | Төлөв |
+|---|---|---|
+| 0.1 | Орчны аюулгүй байдал | ✅ (доорхыг үз) |
+| 0.2 | CLAUDE.md шинэчлэл | ✅ commit `80f6c8f` |
+| 0.3 | Файлын жагсаалт + модулиар ангилах | ✅ `FILE_INVENTORY.md`, `modules/_files/*.txt` (788 файл, 28 модуль) |
+| 0.4 | Модуль бүрийн баримт (subagent) | 🔄 11/28 бүрэн — доорх хүснэгт |
+| 0.5 | FEATURE_MAP.md | ⏳ |
+| 0.6 | Хамралтын шалгалт | ⏳ |
+| 0.7 | Seed (2 байгууллага, үүрэг бүрт хэрэглэгч) | ⏳ (үндсэн `scripts/seed.ts` dev DB-д ажилласан) |
+| 0.8 | Суурь хэмжилт | 🔄 tsc: 0 алдаа; vitest: 11 файл / 219 тест бүгд давсан; **eslint ажиллахгүй** (config crash: `FlatCompat` + `next/core-web-vitals` → "Converting circular structure to JSON"); screenshot/Lighthouse ⏳ |
+
+### 0.4 модулийн баримтын төлөв
+- ✅ Бүрэн (уншсан файл = жагсаалт): audit, notifications, auth-rbac, crossword, dashboard, evaluations, feed, files, kpi, leave, meetings, surveys, tasks
+- ⚠️ Хагас (stub, дахин хийх): platform, quiz, wordsearch, work-schedule
+- ◐ Бичигдсэн, гэхдээ дутуутай: org-structure (UI компонентууд "логикийн мөрөөр" уншсан боловч [x] гэж тэмдэглэсэн; 9,10,13–15-р хэсэг байхгүй) — 0.6-д хэсэгчлэн гэж тооцож, 1-р үе шатанд UI-г бүтэн унших
+- ◐ org-values (2 UI файл хэсэгчлэн)
+- 🔄 Ажиллаж буй: hr, work-schedule+briefings, review360+okr
+- ⏳ Эхлээгүй: badges, chat, announcements, letters, requests
+
+### Токен хэмнэх ажлын журам (2026-11-04-нөөс)
+Шалтгаан: 16 Opus subagent зэрэг ажиллаж, хязгаарт 2 удаа хүрч, ихэнх нь юу ч бичээгүй тасарсан.
+- Subagent-ыг **2–3-аар багцлан** дараалуулж ажиллуулна (16 зэрэг биш).
+- Унших/баримтжуулах ажилд **sonnet** model; Opus-ыг зөвхөн шалгалт/дүгнэлтэд.
+- Агент md файлаа **эрт үүсгэж, явцын дунд хадгална** (тасарвал алдагдахгүй).
+- Тасарсан хуучин Opus агентыг resume хийхгүй (бүх transcript дахин тооцогдоно) — шинэ sonnet агент stub-ыг дуусгана.
+- Механик зүйлсийг (эрх шалгалт, org шүүлтүүр, шууд бичигдсэн өнгө) скрипт/grep-ээр гаргана.
+- Багц бүрийн дараа энэ файлд тэмдэглэнэ; хэрэглэгч багцын хооронд зогсоож болно.
+- Brief: `docs/improvement/modules/_BRIEF.md` (scratchpad-д байсан анхны brief устсан тул repo-д шилжүүлсэн). Хамралт шалгах: `node docs/improvement/tools/check-coverage.mjs`.
+- Багцууд: (1) hr, org-structure, audit+notifications+org-values → (2) work-schedule+briefings, review360+okr, letters+requests → (3) chat+announcements, badges, platform → (4) quiz, wordsearch
+
+## 0.1 Орчны аюулгүй байдал — олдвор (2026-10-22)
+- Анх локал `.env` нь **production DB** (`localhost:5432/taskflow` = энэ машин дээрх `taskflow-db` контейнер) руу заасан байв. Энэ машин (`192.168.0.154`) өөрөө production сервер; `taskflow-app` :3000 дээр ажиллаж байна.
+- Засвар (хэрэглэгчийн зөвшөөрлөөр): тусдаа `taskflow-dev-db` контейнер (postgres:16, `127.0.0.1:5434`, db `taskflow_dev`, volume `taskflow_dev_pgdata`). `.env` → тэр рүү, APP/AUTH URL → `localhost:3001`. Хуучин `.env`-ийн хуулбар: `.env.backup-prod-pointing` (gitignored).
+- `drizzle-kit push` → dev DB (126 хүснэгт), `scripts/seed.ts` ажилласан. Shell орчинд DATABASE_URL override байхгүй гэдгийг шалгасан.
+- Redis/имэйл/job queue/S3 байхгүй. Файл: локал файлын систем.
+
+## Урьдчилсан аудитын тэмдэглэл (1-р үе шатанд баталгаажуулна)
+- RLS policy кодонд огт байхгүй (зөвхөн app-level `organization_id` шүүлтүүр) — CLAUDE.md-д RLS гэж бичсэнтэй зөрнө.
+- `src/db/migrations/` 0014-д зогссон; schema-г `db:push`-аар удирддаг.
+- eslint тохиргоо эвдэрсэн (`npm run lint` ажиллахгүй).
+- Tailwind v4 `dark:` variant нь `@custom-variant dark` тохируулаагүй тул OS `prefers-color-scheme`-ийг дагана; next-themes `attribute="class"` (`src/app/layout.tsx:23`) → апп доторх toggle 108 файлын 585 `dark:` class-д нөлөөлөхгүй байх магадлалтай (кодоор баталгаажсан, runtime-д 0.8-д шалгана).
+
+## Нээлттэй асуулт
+- (байхгүй)
+
+## Дараагийн алхам
+0.4 багц 1 (hr, org-structure, audit+notifications+org-values) — sonnet агентаар.

@@ -1,0 +1,16 @@
+src/app/(app)/(guarded)/okr/_components/CycleSelect.tsx
+src/app/(app)/(guarded)/okr/_components/OkrCycleManager.tsx
+src/app/(app)/(guarded)/okr/_components/OkrDialogs.tsx
+src/app/(app)/(guarded)/okr/_components/OkrTreeView.tsx
+src/app/(app)/(guarded)/okr/_components/okr-ui.tsx
+src/app/(app)/(guarded)/okr/manage/page.tsx
+src/app/(app)/(guarded)/okr/my/page.tsx
+src/app/(app)/(guarded)/okr/page.tsx
+src/app/(app)/(guarded)/okr/report/_components/OkrReportClient.tsx
+src/app/(app)/(guarded)/okr/report/page.tsx
+src/db/schema/okr.ts
+src/lib/okr/auto-progress.ts
+src/lib/okr/eval-refs.ts
+src/lib/okr/progress.ts
+src/lib/validators/okr.ts
+src/server/actions/okr.ts
