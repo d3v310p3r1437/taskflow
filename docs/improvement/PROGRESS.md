@@ -3,7 +3,7 @@
 ## Одоогийн байдал
 - **Үе шат:** 0 — Орчин, аюулгүй байдал ба зураглал
 - **Branch:** `improve/phase-0-baseline` (`master`-аас; repo-д `main` байхгүй — хэрэглэгч зөвшөөрсөн)
-- **Commit:** `80f6c8f` docs(claude): improvement-plan pointer + runtime/ops notes
+- **Commit:** `80f6c8f` (CLAUDE.md), `23f8004` (модулийн баримтууд), дараагийнх FEATURE_MAP
 
 ## Алхмууд
 | # | Алхам | Төлөв |
@@ -11,19 +11,14 @@
 | 0.1 | Орчны аюулгүй байдал | ✅ (доорхыг үз) |
 | 0.2 | CLAUDE.md шинэчлэл | ✅ commit `80f6c8f` |
 | 0.3 | Файлын жагсаалт + модулиар ангилах | ✅ `FILE_INVENTORY.md`, `modules/_files/*.txt` (788 файл, 28 модуль) |
-| 0.4 | Модуль бүрийн баримт (subagent) | 🔄 11/28 бүрэн — доорх хүснэгт |
-| 0.5 | FEATURE_MAP.md | ⏳ |
-| 0.6 | Хамралтын шалгалт | ⏳ |
+| 0.4 | Модуль бүрийн баримт (subagent) | ✅ 28/28 — `modules/*.md` |
+| 0.5 | FEATURE_MAP.md | ✅ 28 модуль, 125 хуудас, 12 API route; 10 бүрэн / 18 дутуу |
+| 0.6 | Хамралтын шалгалт | ✅ Нийт 788 файлаас 788-ыг бүртгэсэн: 700 бүтэн, 88 хэсэгчлэн (lock, migration SQL, shadcn primitive, том өгөгдөл, hr/org-structure-ийн зарим UI). Шалгах: `node docs/improvement/tools/check-coverage.mjs`. Анхаар: "бүтэн" нь агентын өөрийн тайлан. |
 | 0.7 | Seed (2 байгууллага, үүрэг бүрт хэрэглэгч) | ⏳ (үндсэн `scripts/seed.ts` dev DB-д ажилласан) |
 | 0.8 | Суурь хэмжилт | 🔄 tsc: 0 алдаа; vitest: 11 файл / 219 тест бүгд давсан; **eslint ажиллахгүй** (config crash: `FlatCompat` + `next/core-web-vitals` → "Converting circular structure to JSON"); screenshot/Lighthouse ⏳ |
 
-### 0.4 модулийн баримтын төлөв
-- ✅ Бүрэн (уншсан файл = жагсаалт): audit, notifications, auth-rbac, crossword, dashboard, evaluations, feed, files, kpi, leave, meetings, surveys, tasks
-- ⚠️ Хагас (stub, дахин хийх): platform, quiz, wordsearch, work-schedule
-- ◐ Бичигдсэн, гэхдээ дутуутай: org-structure (UI компонентууд "логикийн мөрөөр" уншсан боловч [x] гэж тэмдэглэсэн; 9,10,13–15-р хэсэг байхгүй) — 0.6-д хэсэгчлэн гэж тооцож, 1-р үе шатанд UI-г бүтэн унших
-- ◐ org-values (2 UI файл хэсэгчлэн)
-- 🔄 Ажиллаж буй: hr, work-schedule+briefings, review360+okr
-- ⏳ Эхлээгүй: badges, chat, announcements, letters, requests
+### 0.4 тэмдэглэл
+- Хэсэгчлэн уншсан: hr (28 UI файл), org-structure (16 UI файл, мөн 9/10/13–15-р хэсэг дутуу), org-values (2), platform (62 — lock/migration/shadcn), chat (1 emoji өгөгдөл). 1-р үе шатны аудитад UI-г бүтэн уншина.
 
 ### Токен хэмнэх ажлын журам (2026-11-04-нөөс)
 Шалтгаан: 16 Opus subagent зэрэг ажиллаж, хязгаарт 2 удаа хүрч, ихэнх нь юу ч бичээгүй тасарсан.
@@ -52,4 +47,6 @@
 - (байхгүй)
 
 ## Дараагийн алхам
-0.4 багц 1 (hr, org-structure, audit+notifications+org-values) — sonnet агентаар.
+1. **0.7 Seed:** `scripts/seed-test.ts` — 2 байгууллага, үүрэг бүрт тест хэрэглэгч (super-admin, org-admin, HR, нэгжийн менежер, энгийн ажилтан, тест өгөгч), модуль бүрт бодит төстэй өгөгдөл; идемпотент; DATABASE_URL нь 5432 порт/`taskflow` db руу заавал ажиллахгүй guard. Тест нууц үгийг seed файлд хадгална.
+2. **0.8 Суурь хэмжилт:** dev server `-p 3001`; Playwright screenshot (1440/390, light/dark, анимаци унтраасан) → `screenshots/baseline/`; Lighthouse гол хуудсууд; удаан query (pg_stat_statements эсвэл log_min_duration); bundle хэмжээ (`next build` гаралт) → `BASELINE_METRICS.md`. Дараа нь dark: variant олдворыг runtime-д шалгах.
+3. Дараа нь **зогсоож** FEATURE_MAP хураангуйг хэрэглэгчид харуулна (0-р үе шатны төгсгөл).
