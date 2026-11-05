@@ -1,8 +1,8 @@
 # Ажлын явц
 
 ## Одоогийн байдал
-- **Үе шат:** 0 ба 0.5 ✅ дууссан → дараагийнх **1 (Аудит, код өөрчлөхгүй)** — хэрэглэгч PR-ийг (`PR_phase-0.md`) хянаж merge хийсний дараа `master`-аас `improve/phase-1-audit`
-- **Branch:** `improve/phase-0-baseline` (`master`-аас; repo-д `main` байхгүй — хэрэглэгч зөвшөөрсөн)
+- **Үе шат:** 1 — Аудит (код өөрчлөхгүй) 🔄
+- **Branch:** `improve/phase-1-audit` (`improve/phase-0-baseline`-аас салгасан stacked branch — phase-0 хараахан master-т merge хийгдээгүй)
 - **Commit:** `80f6c8f` CLAUDE.md · `23f8004` модулийн баримт · `6ede949` FEATURE_MAP · `7e54709` санал · `5466723` seed · `895f4cf` baseline
 
 ## Алхмууд
@@ -58,5 +58,12 @@
 - Шинэ боломжууд `ROADMAP.md` (RM-01…07).
 - PR тайлбар: `PR_phase-0.md` (remote байхгүй тул хэрэглэгч локалд merge хийнэ).
 
+## 1-р үе шат — явц
+- ✅ `@axe-core/playwright@4.14.0` суулгасан (D-03).
+- ✅ Seed: энгийн ажилтанд "Ажилтан" дүр (`employee:read-own`) — эрхгүй хэрэглэгч "Дүр эрх оноогоогүй" дэлгэцтэй (no-access-guard), бодит байгууллагатай нийцүүлэв.
+- ✅ Автомат шалгалт: `tests/e2e/audit/access.spec.ts` (үүрэг × хуудас + cross-org), `a11y.spec.ts` (axe, light/dark), `probe.spec.ts`; `docs/improvement/tools/scan.mjs` (статик скан); npm audit/outdated → `docs/improvement/audit/`. Анхаар: Better-Auth sign-in rate limit — e2e-д нэвтрэлт хооронд 12с.
+- ✅ AUDIT_REPORT: SEC-001 (Ноцтой, runtime-д нотлогдсон — нэвтрэлтгүй дуудагдах server action), SEC-002, SEC-003, ISO-OK. D-04: хэрэглэгч SEC-001-ийг 3-р үе шатанд засахаар шийдсэн.
+- 🔄 Бүлгийн аудит (Sonnet, `audit/_BRIEF.md`): G1 (auth/org/platform/audit/notif), G2 (hr/leave/schedule/briefings), G3 (tasks/meetings/eval/360/kpi/okr/dashboard) ажиллаж байна; дараа нь G4 (quiz/crossword/wordsearch/surveys/badges), G5 (feed/chat/announcements/files/letters/requests/values); дараа нь Д (UI: colors scan + axe + screenshot), Е (PAGE_CONSOLIDATION), Ж (deps/DB/perf/code) → AUDIT_REPORT нэгтгэл + хэрэгжүүлэх төлөвлөгөө.
+
 ## Дараагийн алхам
-1-р үе шат (Аудит) — шинэ session, шинэ branch `improve/phase-1-audit`. Ажлын журам: токен хэмнэх журмын дагуу (Sonnet, 2–3 агентын багц, `_BRIEF` загвартай). Эхлэх зүйлс: D-03 (`@axe-core/playwright` суулгах — батлагдсан), hr/org-structure-ийн хэсэгчлэн уншсан 46 UI файлыг бүтэн унших, 23 dynamic route-д модулийн өгөгдөл үүсгэх e2e, Q-42 стажийн хуулийн текстийг тулгах.
+Дээрх 🔄-г үргэлжлүүлэх. Server: `node scripts/with-dev-env.mjs npx next start -p 3001`.

@@ -49,6 +49,14 @@ const UNIT_MANAGER_KEYS = [
   "safety:manage:unit", "briefing:report:unit", "tasks:assign", "employee:read-own",
 ];
 
+// Plain employee: the system shows a "no role" screen to users with zero permissions
+// (src/lib/no-access-guard.ts), so every real employee needs at least this role.
+const EMPLOYEE_ROLE = "Ажилтан";
+const CUSTOM_ROLES: Record<string, { keys: string[]; description: string }> = {
+  [UNIT_MANAGER_ROLE]: { keys: UNIT_MANAGER_KEYS, description: "Тест: нэгжийн scope-той удирдлага" },
+  [EMPLOYEE_ROLE]: { keys: ["employee:read-own"], description: "Тест: энгийн ажилтан (өөрийн бүртгэл)" },
+};
+
 // ── Helpers ──────────────────────────────────────────────────
 async function getOrCreateOrg(slug: string, name: string, brandColor: string): Promise<Org> {
   let [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.slug, slug)).limit(1);
@@ -71,19 +79,20 @@ async function roleId(orgId: string, name: string): Promise<string> {
   return r.id;
 }
 
-async function ensureUnitManagerRole(orgId: string): Promise<string> {
+async function ensureCustomRole(orgId: string, name: string): Promise<string> {
+  const def = CUSTOM_ROLES[name];
   let [r] = await db.select({ id: schema.roles.id }).from(schema.roles)
-    .where(and(eq(schema.roles.organizationId, orgId), eq(schema.roles.name, UNIT_MANAGER_ROLE))).limit(1);
+    .where(and(eq(schema.roles.organizationId, orgId), eq(schema.roles.name, name))).limit(1);
   if (!r) {
     [r] = await db.insert(schema.roles).values({
-      organizationId: orgId, name: UNIT_MANAGER_ROLE, description: "Тест: нэгжийн scope-той удирдлага", isSystem: false,
+      organizationId: orgId, name, description: def.description, isSystem: false,
     }).returning({ id: schema.roles.id });
   }
   const perms = await db.select().from(schema.permissions);
   const byKey = new Map(perms.map((p) => [p.key, p.id]));
   const have = new Set((await db.select({ p: schema.rolePermissions.permissionId }).from(schema.rolePermissions)
     .where(eq(schema.rolePermissions.roleId, r.id))).map((x) => x.p));
-  const missing = UNIT_MANAGER_KEYS.map((k) => byKey.get(k)).filter((id): id is string => !!id && !have.has(id));
+  const missing = def.keys.map((k) => byKey.get(k)).filter((id): id is string => !!id && !have.has(id));
   if (missing.length) await db.insert(schema.rolePermissions).values(missing.map((permissionId) => ({ roleId: r.id, permissionId })));
   return r.id;
 }
@@ -130,7 +139,7 @@ async function user(org: Org, suffix: string, s: UserSpec) {
     });
   }
   for (const rName of s.roles) {
-    const rid = rName === UNIT_MANAGER_ROLE ? await ensureUnitManagerRole(org.id) : await roleId(org.id, rName);
+    const rid = CUSTOM_ROLES[rName] ? await ensureCustomRole(org.id, rName) : await roleId(org.id, rName);
     const [has] = await db.select({ id: schema.userRoles.id }).from(schema.userRoles)
       .where(and(eq(schema.userRoles.userId, u.id), eq(schema.userRoles.roleId, rid))).limit(1);
     if (!has) await db.insert(schema.userRoles).values({ userId: u.id, roleId: rid });
@@ -174,12 +183,12 @@ async function seedOrg(org: Org, suffix: "a" | "b", names: { hq: string; d1: str
   const admin   = await U({ key: "admin",   lastName: "Бат",     firstName: "Админ",    gender: "male",   birthDate: "1980-03-10", roles: ["org-admin"], unitId: hq.id, positionId: pDir.id, isManager: true });
   const hr      = await U({ key: "hr",      lastName: "Дорж",    firstName: "Сараа",    gender: "female", birthDate: "1988-07-21", roles: ["Хүний нөөцийн ажилтан"], unitId: d2.id, positionId: pHr.id });
   const manager = await U({ key: "manager", lastName: "Ганбаатар", firstName: "Тэмүүлэн", gender: "male", birthDate: "1966-02-05", roles: [UNIT_MANAGER_ROLE], unitId: d1.id, positionId: pHead.id, isManager: true }); // near retirement
-  const emp1    = await U({ key: "emp1",    lastName: "Болд",    firstName: "Анар",     gender: "male",   birthDate: "1995-11-02", roles: [], unitId: d1.id, positionId: pSpec.id, appointedDate: "2022-04-01" });
-  const emp2    = await U({ key: "emp2",    lastName: "Сүх",     firstName: "Номин",    gender: "female", birthDate: "1992-05-14", roles: [], unitId: d1.id, positionId: pSpec.id });
-  const emp3    = await U({ key: "emp3",    lastName: "Энх",     firstName: "Мөнхзул",  gender: "female", birthDate: "1993-09-30", roles: [], unitId: d1.id, positionId: pSenior.id, profileStatus: "on_leave" });
-  const emp4    = await U({ key: "emp4",    lastName: "Пүрэв",   firstName: "Хулан",    gender: "female", birthDate: "1960-01-20", roles: [], unitId: d1.id, positionId: pSpec.id }); // past retirement age
+  const emp1    = await U({ key: "emp1",    lastName: "Болд",    firstName: "Анар",     gender: "male",   birthDate: "1995-11-02", roles: [EMPLOYEE_ROLE], unitId: d1.id, positionId: pSpec.id, appointedDate: "2022-04-01" });
+  const emp2    = await U({ key: "emp2",    lastName: "Сүх",     firstName: "Номин",    gender: "female", birthDate: "1992-05-14", roles: [EMPLOYEE_ROLE], unitId: d1.id, positionId: pSpec.id });
+  const emp3    = await U({ key: "emp3",    lastName: "Энх",     firstName: "Мөнхзул",  gender: "female", birthDate: "1993-09-30", roles: [EMPLOYEE_ROLE], unitId: d1.id, positionId: pSenior.id, profileStatus: "on_leave" });
+  const emp4    = await U({ key: "emp4",    lastName: "Пүрэв",   firstName: "Хулан",    gender: "female", birthDate: "1960-01-20", roles: [EMPLOYEE_ROLE], unitId: d1.id, positionId: pSpec.id }); // past retirement age
   await U({ key: "quiz",   lastName: "Тест",   firstName: "Өгөгч",  gender: "male",   birthDate: "2000-06-06", roles: [QUIZ_TAKER_ROLE_NAME], unitId: d2.id, positionId: pSpec.id });
-  await U({ key: "former", lastName: "Гарсан", firstName: "Ажилтан", gender: "male",  birthDate: "1990-12-12", roles: [], unitId: d1.id, positionId: pSpec.id, active: false, profileStatus: "archive", appointedDate: "2021-03-01" });
+  await U({ key: "former", lastName: "Гарсан", firstName: "Ажилтан", gender: "male",  birthDate: "1990-12-12", roles: [EMPLOYEE_ROLE], unitId: d1.id, positionId: pSpec.id, active: false, profileStatus: "archive", appointedDate: "2021-03-01" });
 
   // emp3: maternity leave; emp2 covers as "хүний оронд түр"; emp4 additionally "хавсран" (U-08/U-13 cases)
   const [leave] = await db.select({ id: schema.employeeLeaves.id }).from(schema.employeeLeaves)

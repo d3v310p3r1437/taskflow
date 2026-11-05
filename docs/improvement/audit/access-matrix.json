@@ -1,0 +1,5086 @@
+{
+  "generatedAt": "2026-11-05T03:58:00.154Z",
+  "skipped": [
+    "/crossword/[id]/play",
+    "/crossword/attempts/[id]",
+    "/crossword/manage/[id]",
+    "/evaluations/360/[id]",
+    "/evaluations/360/result/[subjectId]",
+    "/evaluations/360/review/[assignmentId]",
+    "/evaluations/[id]",
+    "/files/[folderId]",
+    "/letters/[id]",
+    "/quiz/[id]/take",
+    "/quiz/attempts/[id]",
+    "/quiz/live/[sessionId]",
+    "/quiz/manage/[id]",
+    "/quiz/manage/[id]/edit",
+    "/quiz/practice/[id]/take",
+    "/requests/[id]",
+    "/surveys/[id]/respond",
+    "/surveys/manage/[id]",
+    "/surveys/manage/[id]/edit",
+    "/surveys/manage/[id]/report",
+    "/wordsearch/[id]/play",
+    "/wordsearch/attempts/[id]",
+    "/wordsearch/manage/[id]"
+  ],
+  "matrix": {
+    "admin.a": {
+      "/": {
+        "status": 200,
+        "final": "/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements": {
+        "status": 200,
+        "final": "/announcements",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": {
+        "status": 200,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": {
+        "status": 200,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/manage": {
+        "status": 200,
+        "final": "/announcements/manage",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/new": {
+        "status": 200,
+        "final": "/announcements/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/audit-logs": {
+        "status": 200,
+        "final": "/audit-logs",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/briefings/report": {
+        "status": 200,
+        "final": "/briefings/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/change-password": {
+        "status": 200,
+        "final": "/change-password",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/chat": {
+        "status": 200,
+        "final": "/chat",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/bank": {
+        "status": 200,
+        "final": "/crossword/bank",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/manage": {
+        "status": 200,
+        "final": "/crossword/manage",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/manage/new": {
+        "status": 200,
+        "final": "/crossword/manage/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/report": {
+        "status": 200,
+        "final": "/crossword/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/dashboard": {
+        "status": 200,
+        "final": "/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations": {
+        "status": 200,
+        "final": "/evaluations",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/360": {
+        "status": 200,
+        "final": "/evaluations/360",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/360/my": {
+        "status": 200,
+        "final": "/evaluations/360/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/dashboard": {
+        "status": 200,
+        "final": "/evaluations/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/feed": {
+        "status": 200,
+        "final": "/feed",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/files": {
+        "status": 200,
+        "final": "/files",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/forbidden": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr": {
+        "status": 200,
+        "final": "/hr",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": {
+        "status": 200,
+        "final": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/change-requests": {
+        "status": 200,
+        "final": "/hr/change-requests",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/children": {
+        "status": 200,
+        "final": "/hr/children",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/dashboard": {
+        "status": 200,
+        "final": "/hr/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/new": {
+        "status": 200,
+        "final": "/hr/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi": {
+        "status": 200,
+        "final": "/kpi",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi/manage": {
+        "status": 200,
+        "final": "/kpi/manage",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi/report": {
+        "status": 200,
+        "final": "/kpi/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave": {
+        "status": 200,
+        "final": "/leave",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/balances": {
+        "status": 200,
+        "final": "/leave/balances",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/calendar": {
+        "status": 200,
+        "final": "/leave/calendar",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/holidays": {
+        "status": 200,
+        "final": "/leave/holidays",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/requests": {
+        "status": 200,
+        "final": "/leave/requests",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/rules": {
+        "status": 200,
+        "final": "/leave/rules",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/letters": {
+        "status": 200,
+        "final": "/letters",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/letters/new": {
+        "status": 200,
+        "final": "/letters/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings": {
+        "status": 200,
+        "final": "/meetings",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": {
+        "status": 200,
+        "final": "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/dashboard": {
+        "status": 200,
+        "final": "/meetings/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/new": {
+        "status": 200,
+        "final": "/meetings/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-evaluations": {
+        "status": 200,
+        "final": "/my-evaluations",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-profile": {
+        "status": 200,
+        "final": "/my-profile",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-schedule": {
+        "status": 200,
+        "final": "/my-schedule",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/notifications": {
+        "status": 200,
+        "final": "/notifications",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr": {
+        "status": 200,
+        "final": "/okr",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/manage": {
+        "status": 200,
+        "final": "/okr/manage",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/my": {
+        "status": 200,
+        "final": "/okr/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/report": {
+        "status": 200,
+        "final": "/okr/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations": {
+        "status": 200,
+        "final": "/organizations",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": {
+        "status": 200,
+        "final": "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations/new": {
+        "status": 200,
+        "final": "/organizations",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions": {
+        "status": 200,
+        "final": "/positions",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": {
+        "status": 200,
+        "final": "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions/new": {
+        "status": 200,
+        "final": "/positions/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/bank": {
+        "status": 200,
+        "final": "/quiz/bank",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage": {
+        "status": 200,
+        "final": "/quiz/manage",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage/live/new": {
+        "status": 200,
+        "final": "/quiz/manage",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage/new": {
+        "status": 200,
+        "final": "/quiz/manage/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/report": {
+        "status": 200,
+        "final": "/quiz/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests": {
+        "status": 200,
+        "final": "/requests",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests/new": {
+        "status": 200,
+        "final": "/requests/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests/report": {
+        "status": 200,
+        "final": "/requests/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles": {
+        "status": 200,
+        "final": "/roles",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": {
+        "status": 200,
+        "final": "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles/new": {
+        "status": 200,
+        "final": "/roles/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/safety-briefings": {
+        "status": 200,
+        "final": "/safety-briefings",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings": {
+        "status": 200,
+        "final": "/settings",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/badges": {
+        "status": 200,
+        "final": "/settings/badges",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/competencies": {
+        "status": 200,
+        "final": "/settings/competencies",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/values": {
+        "status": 200,
+        "final": "/settings/values",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys": {
+        "status": 200,
+        "final": "/surveys",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys/manage": {
+        "status": 200,
+        "final": "/surveys/manage",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys/manage/new": {
+        "status": 200,
+        "final": "/surveys/manage/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": {
+        "status": 200,
+        "final": "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/assigned": {
+        "status": 200,
+        "final": "/tasks/assigned",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/my": {
+        "status": 200,
+        "final": "/tasks/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/new": {
+        "status": 200,
+        "final": "/tasks/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/unit": {
+        "status": 200,
+        "final": "/tasks/unit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units": {
+        "status": 200,
+        "final": "/units",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": {
+        "status": 200,
+        "final": "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/new": {
+        "status": 200,
+        "final": "/units/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/types": {
+        "status": 200,
+        "final": "/units/types",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": {
+        "status": 200,
+        "final": "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/types/new": {
+        "status": 200,
+        "final": "/units/types/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users": {
+        "status": 200,
+        "final": "/users",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/new": {
+        "status": 200,
+        "final": "/users/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/vision": {
+        "status": 200,
+        "final": "/vision",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/bank": {
+        "status": 200,
+        "final": "/wordsearch/bank",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/manage": {
+        "status": 200,
+        "final": "/wordsearch/manage",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/manage/new": {
+        "status": 200,
+        "final": "/wordsearch/manage/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/report": {
+        "status": 200,
+        "final": "/wordsearch/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule": {
+        "status": 200,
+        "final": "/work-schedule",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/monthly": {
+        "status": 200,
+        "final": "/work-schedule/monthly",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/positions": {
+        "status": 200,
+        "final": "/work-schedule/positions",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/report": {
+        "status": 200,
+        "final": "/work-schedule/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      }
+    },
+    "hr.a": {
+      "/": {
+        "status": 200,
+        "final": "/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements": {
+        "status": 200,
+        "final": "/announcements",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": {
+        "status": 200,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": {
+        "status": 200,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/audit-logs": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/briefings/report": {
+        "status": 200,
+        "final": "/briefings/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/change-password": {
+        "status": 200,
+        "final": "/change-password",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/chat": {
+        "status": 200,
+        "final": "/chat",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/bank": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/report": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/dashboard": {
+        "status": 200,
+        "final": "/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations": {
+        "status": 200,
+        "final": "/evaluations",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/360": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/360/my": {
+        "status": 200,
+        "final": "/evaluations/360/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/dashboard": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/feed": {
+        "status": 200,
+        "final": "/feed",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/files": {
+        "status": 200,
+        "final": "/files",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/forbidden": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr": {
+        "status": 200,
+        "final": "/hr",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": {
+        "status": 200,
+        "final": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/change-requests": {
+        "status": 200,
+        "final": "/hr/change-requests",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/children": {
+        "status": 200,
+        "final": "/hr/children",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/dashboard": {
+        "status": 200,
+        "final": "/hr/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/new": {
+        "status": 200,
+        "final": "/hr/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi": {
+        "status": 200,
+        "final": "/kpi",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi/report": {
+        "status": 200,
+        "final": "/kpi/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave": {
+        "status": 200,
+        "final": "/leave",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/balances": {
+        "status": 200,
+        "final": "/leave/balances",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/calendar": {
+        "status": 200,
+        "final": "/leave/calendar",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/holidays": {
+        "status": 200,
+        "final": "/leave/holidays",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/requests": {
+        "status": 200,
+        "final": "/leave/requests",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/rules": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/letters": {
+        "status": 200,
+        "final": "/letters",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/letters/new": {
+        "status": 200,
+        "final": "/letters/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings": {
+        "status": 200,
+        "final": "/meetings",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/dashboard": {
+        "status": 200,
+        "final": "/meetings/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-evaluations": {
+        "status": 200,
+        "final": "/my-evaluations",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-profile": {
+        "status": 200,
+        "final": "/my-profile",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-schedule": {
+        "status": 200,
+        "final": "/my-schedule",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/notifications": {
+        "status": 200,
+        "final": "/notifications",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr": {
+        "status": 200,
+        "final": "/okr",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/my": {
+        "status": 200,
+        "final": "/okr/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/report": {
+        "status": 200,
+        "final": "/okr/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": {
+        "status": 500,
+        "final": "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/organizations/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": {
+        "status": 500,
+        "final": "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/positions/new": {
+        "status": 500,
+        "final": "/positions/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/quiz": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/bank": {
+        "status": 200,
+        "final": "/quiz/bank",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage/live/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/report": {
+        "status": 200,
+        "final": "/quiz/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests": {
+        "status": 200,
+        "final": "/requests",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests/new": {
+        "status": 200,
+        "final": "/requests/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests/report": {
+        "status": 200,
+        "final": "/requests/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": {
+        "status": 500,
+        "final": "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/roles/new": {
+        "status": 500,
+        "final": "/roles/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/safety-briefings": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings": {
+        "status": 200,
+        "final": "/settings",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/badges": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/competencies": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/values": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys": {
+        "status": 200,
+        "final": "/surveys",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": {
+        "status": 404,
+        "final": "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/assigned": {
+        "status": 200,
+        "final": "/tasks/assigned",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/my": {
+        "status": 200,
+        "final": "/tasks/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/unit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": {
+        "status": 500,
+        "final": "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/new": {
+        "status": 500,
+        "final": "/units/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/types": {
+        "status": 200,
+        "final": "/units/types",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": {
+        "status": 500,
+        "final": "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/types/new": {
+        "status": 200,
+        "final": "/units/types/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/new": {
+        "status": 200,
+        "final": "/users/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/vision": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/bank": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/report": {
+        "status": 500,
+        "final": "/wordsearch/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/work-schedule": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/monthly": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/positions": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/report": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      }
+    },
+    "manager.a": {
+      "/": {
+        "status": 200,
+        "final": "/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements": {
+        "status": 200,
+        "final": "/announcements",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": {
+        "status": 200,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/audit-logs": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/briefings/report": {
+        "status": 200,
+        "final": "/briefings/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/change-password": {
+        "status": 200,
+        "final": "/change-password",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/chat": {
+        "status": 200,
+        "final": "/chat",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/bank": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/report": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/dashboard": {
+        "status": 200,
+        "final": "/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations": {
+        "status": 200,
+        "final": "/evaluations",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/360": {
+        "status": 200,
+        "final": "/evaluations/360",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/360/my": {
+        "status": 200,
+        "final": "/evaluations/360/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/dashboard": {
+        "status": 200,
+        "final": "/evaluations/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/feed": {
+        "status": 200,
+        "final": "/feed",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/files": {
+        "status": 200,
+        "final": "/files",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/forbidden": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr": {
+        "status": 200,
+        "final": "/hr",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": {
+        "status": 500,
+        "final": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/change-requests": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/children": {
+        "status": 200,
+        "final": "/hr/children",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/dashboard": {
+        "status": 200,
+        "final": "/hr/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/new": {
+        "status": 500,
+        "final": "/hr/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/kpi": {
+        "status": 200,
+        "final": "/kpi",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi/report": {
+        "status": 200,
+        "final": "/kpi/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave": {
+        "status": 200,
+        "final": "/leave",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/balances": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/calendar": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/holidays": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/requests": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/rules": {
+        "status": 200,
+        "final": "/leave/rules",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/letters": {
+        "status": 200,
+        "final": "/letters",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/letters/new": {
+        "status": 200,
+        "final": "/letters/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings": {
+        "status": 200,
+        "final": "/meetings",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": {
+        "status": 200,
+        "final": "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/dashboard": {
+        "status": 200,
+        "final": "/meetings/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-evaluations": {
+        "status": 200,
+        "final": "/my-evaluations",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-profile": {
+        "status": 200,
+        "final": "/my-profile",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-schedule": {
+        "status": 200,
+        "final": "/my-schedule",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/notifications": {
+        "status": 200,
+        "final": "/notifications",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr": {
+        "status": 200,
+        "final": "/okr",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/my": {
+        "status": 200,
+        "final": "/okr/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/report": {
+        "status": 200,
+        "final": "/okr/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": {
+        "status": 500,
+        "final": "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/organizations/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": {
+        "status": 500,
+        "final": "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/positions/new": {
+        "status": 500,
+        "final": "/positions/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/quiz": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/bank": {
+        "status": 200,
+        "final": "/quiz/bank",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage/live/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/report": {
+        "status": 200,
+        "final": "/quiz/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests": {
+        "status": 200,
+        "final": "/requests",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests/new": {
+        "status": 200,
+        "final": "/requests/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests/report": {
+        "status": 200,
+        "final": "/requests/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": {
+        "status": 500,
+        "final": "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/roles/new": {
+        "status": 500,
+        "final": "/roles/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/safety-briefings": {
+        "status": 200,
+        "final": "/safety-briefings",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings": {
+        "status": 200,
+        "final": "/settings",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/badges": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/competencies": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/values": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys": {
+        "status": 200,
+        "final": "/surveys",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": {
+        "status": 200,
+        "final": "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/assigned": {
+        "status": 200,
+        "final": "/tasks/assigned",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/my": {
+        "status": 200,
+        "final": "/tasks/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/new": {
+        "status": 200,
+        "final": "/tasks/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/unit": {
+        "status": 200,
+        "final": "/tasks/unit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": {
+        "status": 500,
+        "final": "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/new": {
+        "status": 500,
+        "final": "/units/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/types": {
+        "status": 200,
+        "final": "/units/types",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": {
+        "status": 500,
+        "final": "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/types/new": {
+        "status": 200,
+        "final": "/units/types/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/new": {
+        "status": 200,
+        "final": "/users/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/vision": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/bank": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/report": {
+        "status": 500,
+        "final": "/wordsearch/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/work-schedule": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/monthly": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/positions": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/report": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      }
+    },
+    "emp1.a": {
+      "/": {
+        "status": 200,
+        "final": "/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements": {
+        "status": 200,
+        "final": "/announcements",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": {
+        "status": 200,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/audit-logs": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/briefings/report": {
+        "status": 200,
+        "final": "/briefings/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/change-password": {
+        "status": 200,
+        "final": "/change-password",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/chat": {
+        "status": 200,
+        "final": "/chat",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/bank": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/report": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/dashboard": {
+        "status": 200,
+        "final": "/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations": {
+        "status": 200,
+        "final": "/evaluations",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/360": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/360/my": {
+        "status": 200,
+        "final": "/evaluations/360/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/dashboard": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/feed": {
+        "status": 200,
+        "final": "/feed",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/files": {
+        "status": 200,
+        "final": "/files",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/forbidden": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/change-requests": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/children": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/dashboard": {
+        "status": 200,
+        "final": "/hr/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/new": {
+        "status": 500,
+        "final": "/hr/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/kpi": {
+        "status": 200,
+        "final": "/kpi",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi/report": {
+        "status": 200,
+        "final": "/kpi/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave": {
+        "status": 200,
+        "final": "/leave",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/balances": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/calendar": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/holidays": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/requests": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/rules": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/letters": {
+        "status": 200,
+        "final": "/letters",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/letters/new": {
+        "status": 200,
+        "final": "/letters/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings": {
+        "status": 200,
+        "final": "/meetings",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": {
+        "status": 200,
+        "final": "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/dashboard": {
+        "status": 200,
+        "final": "/meetings/dashboard",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-evaluations": {
+        "status": 200,
+        "final": "/my-evaluations",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-profile": {
+        "status": 200,
+        "final": "/my-profile",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-schedule": {
+        "status": 200,
+        "final": "/my-schedule",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/notifications": {
+        "status": 200,
+        "final": "/notifications",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr": {
+        "status": 200,
+        "final": "/okr",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/my": {
+        "status": 200,
+        "final": "/okr/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/report": {
+        "status": 200,
+        "final": "/okr/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": {
+        "status": 500,
+        "final": "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/organizations/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": {
+        "status": 500,
+        "final": "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/positions/new": {
+        "status": 500,
+        "final": "/positions/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/quiz": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/bank": {
+        "status": 200,
+        "final": "/quiz/bank",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage/live/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/report": {
+        "status": 200,
+        "final": "/quiz/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests": {
+        "status": 200,
+        "final": "/requests",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests/new": {
+        "status": 200,
+        "final": "/requests/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests/report": {
+        "status": 200,
+        "final": "/requests/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": {
+        "status": 500,
+        "final": "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/roles/new": {
+        "status": 500,
+        "final": "/roles/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/safety-briefings": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings": {
+        "status": 200,
+        "final": "/settings",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/badges": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/competencies": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/values": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys": {
+        "status": 200,
+        "final": "/surveys",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": {
+        "status": 200,
+        "final": "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/assigned": {
+        "status": 200,
+        "final": "/tasks/assigned",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/my": {
+        "status": 200,
+        "final": "/tasks/my",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/unit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": {
+        "status": 500,
+        "final": "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/new": {
+        "status": 500,
+        "final": "/units/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/types": {
+        "status": 200,
+        "final": "/units/types",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": {
+        "status": 500,
+        "final": "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/types/new": {
+        "status": 200,
+        "final": "/units/types/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/new": {
+        "status": 200,
+        "final": "/users/new",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/vision": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/bank": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/report": {
+        "status": 500,
+        "final": "/wordsearch/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/work-schedule": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/monthly": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/positions": {
+        "status": 500,
+        "final": "/work-schedule/positions",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/work-schedule/report": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      }
+    },
+    "quiz.a": {
+      "/": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/manage": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/audit-logs": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/briefings/report": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/change-password": {
+        "status": 200,
+        "final": "/change-password",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/chat": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/bank": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/manage": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/manage/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/crossword/report": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/dashboard": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/360": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/360/my": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/evaluations/dashboard": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/feed": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/files": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/forbidden": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/change-requests": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/children": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/dashboard": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi/manage": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/kpi/report": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/balances": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/calendar": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/holidays": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/requests": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/leave/rules": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/letters": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/letters/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/dashboard": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-evaluations": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-profile": {
+        "status": 200,
+        "final": "/my-profile",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/my-schedule": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/notifications": {
+        "status": 200,
+        "final": "/notifications",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/manage": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/my": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/okr/report": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/bank": {
+        "status": 200,
+        "final": "/quiz/bank",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage/live/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/manage/new": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/quiz/report": {
+        "status": 200,
+        "final": "/quiz/report",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/requests/report": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/safety-briefings": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/badges": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/competencies": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/settings/values": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys/manage": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/surveys/manage/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/assigned": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/my": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/unit": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/types": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/types/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/vision": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/bank": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/manage": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/manage/new": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/wordsearch/report": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/monthly": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/positions": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/work-schedule/report": {
+        "status": 200,
+        "final": "/quiz",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      }
+    },
+    "former.a": {
+      "/": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/announcements": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/announcements/manage": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/announcements/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/audit-logs": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/briefings/report": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/change-password": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/chat": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/crossword/bank": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/crossword/manage": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/crossword/manage/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/crossword/report": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/dashboard": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/evaluations": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/evaluations/360": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/evaluations/360/my": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/evaluations/dashboard": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/feed": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/files": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/forbidden": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/hr": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/hr/change-requests": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/hr/children": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/hr/dashboard": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/hr/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/kpi": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/kpi/manage": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/kpi/report": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/leave": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/leave/balances": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/leave/calendar": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/leave/holidays": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/leave/requests": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/leave/rules": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/letters": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/letters/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/meetings": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/meetings/dashboard": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/meetings/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/my-evaluations": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/my-profile": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/my-schedule": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/notifications": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/okr": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/okr/manage": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/okr/my": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/okr/report": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/organizations": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/organizations/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/positions": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/positions/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/quiz": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/quiz/bank": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/quiz/manage": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/quiz/manage/live/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/quiz/manage/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/quiz/report": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/requests": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/requests/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/requests/report": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/roles": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/roles/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/safety-briefings": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/settings": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/settings/badges": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/settings/competencies": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/settings/values": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/surveys": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/surveys/manage": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/surveys/manage/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/tasks/assigned": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/tasks/my": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/tasks/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/tasks/unit": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/units": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/units/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/units/types": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/units/types/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/users": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/users/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/vision": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/wordsearch/bank": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/wordsearch/manage": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/wordsearch/manage/new": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/wordsearch/report": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/work-schedule": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/work-schedule/monthly": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/work-schedule/positions": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      },
+      "/work-schedule/report": {
+        "status": null,
+        "final": "",
+        "notFound": false,
+        "forbidden": false,
+        "error": "login failed: page.waitForURL: Timeout 30000ms exceeded."
+      }
+    }
+  },
+  "cross": {
+    "admin.b": {
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": {
+        "status": 404,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": {
+        "status": 404,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": {
+        "status": 404,
+        "final": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 404,
+        "final": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": {
+        "status": 404,
+        "final": "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": {
+        "status": 404,
+        "final": "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": {
+        "status": 404,
+        "final": "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": {
+        "status": 404,
+        "final": "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": {
+        "status": 404,
+        "final": "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": {
+        "status": 404,
+        "final": "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": {
+        "status": 404,
+        "final": "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 404,
+        "final": "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      }
+    },
+    "hr.b": {
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": {
+        "status": 404,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": {
+        "status": 404,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": {
+        "status": 404,
+        "final": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 404,
+        "final": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": {
+        "status": 404,
+        "final": "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": {
+        "status": 500,
+        "final": "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": {
+        "status": 500,
+        "final": "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": {
+        "status": 500,
+        "final": "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": {
+        "status": 404,
+        "final": "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": {
+        "status": 500,
+        "final": "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": {
+        "status": 500,
+        "final": "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      }
+    },
+    "emp1.b": {
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": {
+        "status": 404,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": {
+        "status": 404,
+        "final": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      },
+      "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": {
+        "status": 404,
+        "final": "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": {
+        "status": 500,
+        "final": "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": {
+        "status": 500,
+        "final": "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": {
+        "status": 500,
+        "final": "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": {
+        "status": 404,
+        "final": "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6",
+        "notFound": true,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": false
+      },
+      "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": {
+        "status": 500,
+        "final": "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": {
+        "status": 500,
+        "final": "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit",
+        "notFound": false,
+        "forbidden": false,
+        "noRole": false,
+        "serverError": true
+      },
+      "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": {
+        "status": 200,
+        "final": "/forbidden",
+        "notFound": false,
+        "forbidden": true,
+        "noRole": false,
+        "serverError": false
+      }
+    }
+  },
+  "leaks": []
+}
