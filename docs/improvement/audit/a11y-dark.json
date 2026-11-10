@@ -1,0 +1,2595 @@
+{
+  "/": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(2) > .mb-1\\.5.tracking-widest.text-muted-foreground\\/50",
+        "div:nth-child(3) > .mb-1\\.5.tracking-widest.text-muted-foreground\\/50"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/announcements": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 6,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(2) > .mb-1\\.5.text-muted-foreground\\/50.select-none",
+        "div:nth-child(3) > .mb-1\\.5.text-muted-foreground\\/50.select-none",
+        ".hover\\:bg-primary\\/90",
+        "section:nth-child(1) > .mb-3.text-muted-foreground\\/60.text-xs"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 6,
+      "targets": [
+        ".bg-primary\\/10 > .flex-1.leading-none",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".border-destructive\\/30",
+        ".text-green-700"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".border-primary",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "input[type=\"date\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/announcements/manage": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/announcements/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".border-primary",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "input[type=\"date\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/audit-logs": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 16,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.tracking-widest.text-muted-foreground\\/50",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.tracking-widest.text-muted-foreground\\/50",
+        ".last\\:border-0.cursor-pointer:nth-child(1) > .whitespace-nowrap.px-4:nth-child(3) > .ml-1\\.5.text-muted-foreground\\/60.text-xs",
+        ".last\\:border-0.cursor-pointer:nth-child(2) > .whitespace-nowrap.px-4:nth-child(3) > .ml-1\\.5.text-muted-foreground\\/60.text-xs"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        "input[type=\"date\"]:nth-child(5)",
+        "input[type=\"date\"]:nth-child(6)"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 3,
+      "targets": [
+        "select:nth-child(2)",
+        "select:nth-child(3)",
+        "select:nth-child(4)"
+      ]
+    }
+  ],
+  "/briefings/report": [
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        "input[value=\"2026-11-01\"]",
+        "input[value=\"2026-11-30\"]"
+      ]
+    },
+    {
+      "id": "scrollable-region-focusable",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".overflow-auto.border.border-border"
+      ]
+    }
+  ],
+  "/change-password": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".space-y-1:nth-child(1) > .relative > .absolute.right-3.top-1\\/2",
+        ".space-y-1:nth-child(2) > .relative > .absolute.right-3.top-1\\/2"
+      ]
+    }
+  ],
+  "/chat": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".text-muted-foreground\\/60"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/crossword/bank": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".disabled\\:opacity-50",
+        ".hover\\:bg-primary\\/90.inline-flex.font-medium",
+        ".mt-3"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/crossword/manage": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/crossword/manage/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".border-primary"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 4,
+      "targets": [
+        ".space-y-1\\.5:nth-child(1) > input[type=\"number\"][min=\"5\"][max=\"30\"]",
+        ".space-y-1\\.5:nth-child(2) > input[type=\"number\"][min=\"5\"][max=\"30\"]",
+        ".space-y-1\\.5:nth-child(1) > .focus\\:ring-2[type=\"datetime-local\"][value=\"\"]",
+        ".space-y-1\\.5:nth-child(2) > .focus\\:ring-2[type=\"datetime-local\"][value=\"\"]"
+      ]
+    }
+  ],
+  "/crossword/report": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".space-y-1:nth-child(1) > .focus\\:ring-2.focus\\:ring-ring[type=\"date\"]",
+        ".space-y-1:nth-child(2) > .focus\\:ring-2.focus\\:ring-ring[type=\"date\"]"
+      ]
+    }
+  ],
+  "/dashboard": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(2) > .mb-1\\.5.tracking-widest.text-muted-foreground\\/50",
+        "div:nth-child(3) > .mb-1\\.5.tracking-widest.text-muted-foreground\\/50"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/evaluations": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/evaluations/360": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".whitespace-nowrap"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/evaluations/360/my": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/evaluations/dashboard": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".p-5.shadow-sm.bg-card:nth-child(4) > .items-start.justify-between.gap-3 > .min-w-0 > .text-muted-foreground\\/60.mt-0\\.5.text-\\[10px\\]",
+        ".p-5.shadow-sm.bg-card:nth-child(5) > .items-start.justify-between.gap-3 > .min-w-0 > .text-muted-foreground\\/60.mt-0\\.5.text-\\[10px\\]",
+        ".p-5.shadow-sm.bg-card:nth-child(6) > .items-start.justify-between.gap-3 > .min-w-0 > .text-muted-foreground\\/60.mt-0\\.5.text-\\[10px\\]"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "scrollable-region-focusable",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "main"
+      ]
+    }
+  ],
+  "/feed": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 11,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        "article:nth-child(2) > .bg-blue-50.dark\\:bg-blue-950\\/30.pt-3 > .text-foreground\\/70.text-xs.font-semibold",
+        "article:nth-child(2) > .bg-blue-50.dark\\:bg-blue-950\\/30.pt-3 > .text-\\[10px\\]"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/files": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/forbidden": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/hr": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 11,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        ".hover\\:bg-primary\\/90",
+        ".flex-wrap.gap-1\\.5 > .shadow-sm.bg-primary.text-primary-foreground"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 8,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.text-muted-foreground\\/50.select-none",
+        "div:nth-child(3) > .mb-1\\.5.text-muted-foreground\\/50.select-none",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "#radix-_R_dbsnpfivcpfdb_-trigger-legal",
+        ".p-5.space-y-4.rounded-xl:nth-child(1) > .text-muted-foreground\\/60"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".gap-1\\.5.flex-col.flex:nth-child(1) > div > .relative > .relative > .inset-y-0.pr-2.gap-0\\.5 > .rounded.w-5[type=\"button\"]",
+        ".gap-1\\.5.flex-col.flex:nth-child(2) > div > .relative > .relative > .inset-y-0.pr-2.gap-0\\.5 > .rounded.w-5[type=\"button\"]"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .tracking-widest.text-muted-foreground\\/50.mb-1\\.5",
+        "div:nth-child(3) > .tracking-widest.text-muted-foreground\\/50.mb-1\\.5",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        ".text-primary.font-medium.transition-colors"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "#isForeign"
+      ]
+    }
+  ],
+  "/hr/change-requests": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/hr/children": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 10,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .flex-1.leading-none",
+        ".sm\\:grid-cols-3 > .p-5.transition-shadow.hover\\:shadow-md:nth-child(2) > .items-start.justify-between.flex-1 > .min-w-0 > .text-muted-foreground\\/60.mt-0\\.5.text-\\[10px\\]",
+        ".sm\\:grid-cols-3 > .p-5.transition-shadow.hover\\:shadow-md:nth-child(3) > .items-start.justify-between.flex-1 > .min-w-0 > .text-muted-foreground\\/60.mt-0\\.5.text-\\[10px\\]"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/hr/dashboard": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 12,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .flex-1.leading-none",
+        ".bg-primary.text-primary-foreground.px-2\\.5",
+        ".hover\\:bg-muted\\/80.px-2\\.5.py-1:nth-child(2)"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        "input[value=\"2026-01-01\"]",
+        "input[value=\"2026-11-05\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/hr/new": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".gap-1\\.5.flex-col.flex:nth-child(1) > div > .relative > .relative > .inset-y-0.pr-2.gap-0\\.5 > .rounded.w-5[type=\"button\"]",
+        ".gap-1\\.5.flex-col.flex:nth-child(2) > div > .relative > .relative > .inset-y-0.pr-2.gap-0\\.5 > .rounded.w-5[type=\"button\"]"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .tracking-widest.text-muted-foreground\\/50.mb-1\\.5",
+        "div:nth-child(3) > .tracking-widest.text-muted-foreground\\/50.mb-1\\.5",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        ".text-primary.font-medium.transition-colors"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "#isForeign"
+      ]
+    }
+  ],
+  "/kpi": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 3,
+      "targets": [
+        ".w-\\[150px\\]",
+        ".w-\\[110px\\]",
+        ".w-\\[130px\\]"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/kpi/manage": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/kpi/report": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 3,
+      "targets": [
+        ".w-\\[150px\\]",
+        ".w-\\[110px\\]",
+        ".w-\\[130px\\]"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.tracking-widest.text-muted-foreground\\/50",
+        "div:nth-child(3) > .mb-1\\.5.tracking-widest.text-muted-foreground\\/50"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/leave": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 6,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        ".hover\\:bg-primary\\/90",
+        ".text-primary.gap-2.font-medium"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/leave/balances": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/leave/calendar": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".disabled\\:opacity-50.w-8.h-8:nth-child(1)",
+        ".disabled\\:opacity-50.w-8.h-8:nth-child(3)"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .flex-1.leading-none",
+        ".ml-1"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/leave/holidays": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.tracking-widest.text-muted-foreground\\/50",
+        "div:nth-child(3) > .mb-1\\.5.tracking-widest.text-muted-foreground\\/50"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/leave/requests": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/leave/rules": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .uppercase.tracking-widest.text-muted-foreground\\/50",
+        "div:nth-child(3) > .uppercase.tracking-widest.text-muted-foreground\\/50"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/letters": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".transition-opacity"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/letters/new": [
+    {
+      "id": "aria-input-field-name",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".tiptap"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        ".bg-primary\\/10 > .flex-1.leading-none",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".border-primary",
+        ".px-5"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "link-name",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".h-8.w-8[href$=\"letters\"]"
+      ]
+    }
+  ],
+  "/meetings": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90",
+        ".xl\\:table-cell > .text-red-600.dark\\:text-red-400.text-xs"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 7,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.text-muted-foreground\\/50.uppercase",
+        "div:nth-child(3) > .mb-1\\.5.text-muted-foreground\\/50.uppercase",
+        ".pt-0\\.5 > .gap-2 > .border-destructive\\/30.text-destructive.hover\\:bg-destructive\\/10",
+        ".hover\\:bg-primary\\/90",
+        ".text-red-600"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/meetings/dashboard": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".px-2\\.5.py-1.font-medium:nth-child(1)",
+        ".bg-muted.hover\\:bg-muted\\/80.px-2\\.5:nth-child(2)",
+        ".bg-muted.hover\\:bg-muted\\/80.px-2\\.5:nth-child(3)"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        "input[value=\"2026-11-01\"]",
+        "input[value=\"2026-11-30\"]"
+      ]
+    }
+  ],
+  "/meetings/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "input[type=\"date\"]"
+      ]
+    }
+  ],
+  "/my-evaluations": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/my-profile": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.text-muted-foreground\\/50.select-none",
+        "div:nth-child(3) > .mb-1\\.5.text-muted-foreground\\/50.select-none",
+        ".bg-amber-600",
+        "#radix-_R_2lfivcpfdb_-trigger-legal"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/my-schedule": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".whitespace-nowrap.ring-offset-background.focus-visible\\:outline-none:nth-child(1)",
+        ".whitespace-nowrap.ring-offset-background.focus-visible\\:outline-none:nth-child(3)"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/notifications": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 8,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".text-left.px-5.py-4:nth-child(1) > .items-start > .min-w-0 > .mt-1\\.5.text-muted-foreground\\/60.text-xs",
+        ".text-left.px-5.py-4:nth-child(2) > .items-start > .min-w-0 > .mt-1\\.5.text-muted-foreground\\/60.text-xs",
+        ".text-left.px-5.py-4:nth-child(3) > .items-start > .min-w-0 > .mt-1\\.5.text-muted-foreground\\/60.text-xs"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/okr": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/okr/manage": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".whitespace-nowrap"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/okr/my": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/okr/report": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/organizations": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        ".cursor-pointer"
+      ]
+    }
+  ],
+  "/organizations/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/positions": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/positions/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/quiz": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/quiz/bank": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".disabled\\:opacity-50",
+        ".hover\\:bg-primary\\/90.shadow-sm.inline-flex",
+        ".mt-3"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        "select:nth-child(2)",
+        "select:nth-child(3)"
+      ]
+    }
+  ],
+  "/quiz/manage": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/quiz/manage/live/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/quiz/manage/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 7,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/5",
+        ".bg-primary\\/5 > .font-normal.opacity-70.text-xs",
+        ".bg-transparent.hover\\:border-border\\/80.border-2:nth-child(2) > .font-normal.opacity-70.text-xs"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 6,
+      "targets": [
+        ".space-y-1\\.5:nth-child(1) > .w-full[type=\"datetime-local\"][value=\"\"]",
+        ".space-y-1\\.5:nth-child(2) > .w-full[type=\"datetime-local\"][value=\"\"]",
+        ".w-32",
+        "input[max=\"100\"]",
+        "input[max=\"5\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".min-w-36",
+        "select:nth-child(2)"
+      ]
+    }
+  ],
+  "/quiz/report": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".space-y-1:nth-child(1) > .focus\\:ring-2.focus\\:ring-ring[type=\"date\"]",
+        ".space-y-1:nth-child(2) > .focus\\:ring-2.focus\\:ring-ring[type=\"date\"]"
+      ]
+    }
+  ],
+  "/requests": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        "select:nth-child(2)",
+        "select:nth-child(3)"
+      ]
+    }
+  ],
+  "/requests/new": [
+    {
+      "id": "aria-input-field-name",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".tiptap"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        ".bg-primary\\/10 > .flex-1.leading-none",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".border-primary"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/requests/report": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 6,
+      "targets": [
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90",
+        ".space-y-3.p-4.rounded-xl:nth-child(2) > div:nth-child(2) > .text-muted-foreground\\/70.mt-0\\.5.text-xs"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".space-y-1:nth-child(1) > .focus\\:ring-2.focus\\:ring-ring[type=\"date\"]",
+        ".space-y-1:nth-child(2) > .focus\\:ring-2.focus\\:ring-ring[type=\"date\"]"
+      ]
+    }
+  ],
+  "/roles": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        "button[type=\"submit\"]",
+        ".hover\\:bg-primary\\/90.disabled\\:cursor-not-allowed[type=\"button\"]"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/roles/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/safety-briefings": [
+    {
+      "id": "aria-input-field-name",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".tiptap"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".border-2",
+        ".whitespace-nowrap"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/settings": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        "a[href$=\"settings\"] > .leading-none.flex-1"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/settings/badges": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 10,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        ".hover\\:bg-primary\\/90",
+        ".p-4.rounded-xl.bg-card:nth-child(1) > .gap-3 > .min-w-0.flex-1 > .gap-2 > .rounded.bg-muted.px-1\\.5"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/settings/competencies": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        ".whitespace-nowrap"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/settings/values": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        ".whitespace-nowrap"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/surveys": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/surveys/manage": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/surveys/manage/new": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".disabled\\:opacity-30.rounded.p-1:nth-child(1)",
+        ".disabled\\:opacity-30.rounded.p-1:nth-child(2)"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".space-y-3 > .flex-wrap.gap-2 > .border-primary.bg-primary.text-primary-foreground"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".space-y-1\\.5:nth-child(1) > .w-full.focus\\:ring-2[type=\"datetime-local\"]",
+        ".space-y-1\\.5:nth-child(2) > .w-full.focus\\:ring-2[type=\"datetime-local\"]"
+      ]
+    }
+  ],
+  "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.text-muted-foreground\\/50.uppercase",
+        "div:nth-child(3) > .mb-1\\.5.text-muted-foreground\\/50.uppercase"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/tasks/assigned": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/tasks/my": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".border-primary"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/tasks/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".text-primary"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "input[type=\"datetime-local\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/tasks/unit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".border-primary"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/units": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 13,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90",
+        ".p-2 > li:nth-child(1) > .hover\\:bg-muted\\/50.px-2.py-2 > .font-mono.bg-muted.px-1\\.5"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".gap-1\\.5.flex-col:nth-child(3) > div > select",
+        ".gap-1\\.5.flex-col:nth-child(4) > div > select"
+      ]
+    }
+  ],
+  "/units/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".gap-1\\.5.flex-col:nth-child(3) > div > select",
+        ".gap-1\\.5.flex-col:nth-child(4) > div > select"
+      ]
+    }
+  ],
+  "/units/types": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/units/types/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/users": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 9,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90",
+        ".duration-100.hover\\:bg-muted\\/50:nth-child(3) > td:nth-child(8) > .text-muted-foreground\\/60.text-sm"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        ".right-3"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        "div:nth-child(2) > .tracking-widest.text-muted-foreground\\/50.mb-1\\.5",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .tracking-widest.text-muted-foreground\\/50.mb-1\\.5",
+        ".text-primary.font-medium.transition-colors",
+        "button[type=\"submit\"]"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "#isForeign"
+      ]
+    }
+  ],
+  "/users/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "div:nth-child(2) > .tracking-widest.text-muted-foreground\\/50.mb-1\\.5",
+        ".bg-primary\\/10 > .leading-none.flex-1",
+        "div:nth-child(3) > .tracking-widest.text-muted-foreground\\/50.mb-1\\.5",
+        ".text-primary.font-medium.transition-colors"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "#isForeign"
+      ]
+    }
+  ],
+  "/vision": [
+    {
+      "id": "aria-input-field-name",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        ".space-y-3:nth-child(1) > .overflow-hidden.border.border-border > .prose.prose-sm.dark\\:prose-invert > .tiptap.ProseMirror[contenteditable=\"true\"]",
+        ".space-y-3:nth-child(2) > .overflow-hidden.border.border-border > .prose.prose-sm.dark\\:prose-invert > .tiptap.ProseMirror[contenteditable=\"true\"]"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".whitespace-nowrap"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/wordsearch/bank": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".disabled\\:opacity-50",
+        ".hover\\:bg-primary\\/90.inline-flex.font-medium",
+        ".mt-3"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 3,
+      "targets": [
+        "select:nth-child(2)",
+        "select:nth-child(3)",
+        "select:nth-child(4)"
+      ]
+    }
+  ],
+  "/wordsearch/manage": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/wordsearch/manage/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".border-primary"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 5,
+      "targets": [
+        ".space-y-1\\.5:nth-child(1) > input[type=\"text\"][inputmode=\"numeric\"][value=\"15\"]",
+        ".space-y-1\\.5:nth-child(2) > input[type=\"text\"][inputmode=\"numeric\"][value=\"15\"]",
+        ".space-y-1\\.5:nth-child(3) > input[type=\"text\"][inputmode=\"numeric\"][value=\"15\"]",
+        ".space-y-1\\.5:nth-child(1) > .focus\\:ring-2[type=\"datetime-local\"][value=\"\"]",
+        ".space-y-1\\.5:nth-child(2) > .focus\\:ring-2[type=\"datetime-local\"][value=\"\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 1,
+      "targets": [
+        "select"
+      ]
+    }
+  ],
+  "/wordsearch/report": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".hover\\:bg-primary\\/90"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".space-y-1:nth-child(1) > .focus\\:ring-2.focus\\:ring-ring[type=\"date\"]",
+        ".space-y-1:nth-child(2) > .focus\\:ring-2.focus\\:ring-ring[type=\"date\"]"
+      ]
+    }
+  ],
+  "/work-schedule": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".whitespace-nowrap"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/work-schedule/monthly": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 2,
+      "targets": [
+        ".size-7.gap-2.whitespace-nowrap:nth-child(1)",
+        ".size-7.gap-2.whitespace-nowrap:nth-child(3)"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ],
+  "/work-schedule/positions": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 8,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-muted.text-left",
+        ".last\\:border-0.bg-amber-50\\/50.dark\\:bg-amber-950\\/10:nth-child(1) > .bg-amber-50.dark\\:bg-amber-950\\/30.sticky",
+        ".last\\:border-0.bg-amber-50\\/50.dark\\:bg-amber-950\\/10:nth-child(2) > .bg-amber-50.dark\\:bg-amber-950\\/30.sticky"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "nodes": 5,
+      "targets": [
+        ".last\\:border-0.bg-amber-50\\/50.dark\\:bg-amber-950\\/10:nth-child(1) > td:nth-child(2) > select",
+        ".last\\:border-0.bg-amber-50\\/50.dark\\:bg-amber-950\\/10:nth-child(2) > td:nth-child(2) > select",
+        ".last\\:border-0.bg-amber-50\\/50.dark\\:bg-amber-950\\/10:nth-child(3) > td:nth-child(2) > select",
+        ".last\\:border-0.bg-amber-50\\/50.dark\\:bg-amber-950\\/10:nth-child(4) > td:nth-child(2) > select",
+        ".last\\:border-0.bg-amber-50\\/50.dark\\:bg-amber-950\\/10:nth-child(5) > td:nth-child(2) > select"
+      ]
+    }
+  ],
+  "/work-schedule/report": [
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "nodes": 3,
+      "targets": [
+        ".whitespace-nowrap.focus-visible\\:outline-none.focus-visible\\:ring-2:nth-child(1)",
+        ".whitespace-nowrap.focus-visible\\:outline-none.focus-visible\\:ring-2:nth-child(3)",
+        ".data-\\[placeholder\\]\\:text-muted-foreground"
+      ]
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 10,
+      "targets": [
+        "div:nth-child(2) > .mb-1\\.5.uppercase.tracking-widest",
+        "div:nth-child(3) > .mb-1\\.5.uppercase.tracking-widest",
+        ".bg-blue-50 > .mb-2.gap-2 > .text-xs.font-medium",
+        ".bg-blue-50 > .mt-0\\.5.text-xs",
+        ".bg-indigo-50 > .mb-2.gap-2 > .text-xs.font-medium"
+      ]
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "button[aria-label=\"Мэдэгдэл\"]"
+      ]
+    }
+  ]
+}
