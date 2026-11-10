@@ -1,7 +1,7 @@
 # Ажлын явц
 
 ## Одоогийн байдал
-- **Үе шат:** 1 — Аудит (код өөрчлөхгүй) 🔄
+- **Үе шат:** 1 ✅ (Аудит) → 1.5 🔄 (давхар шалгалт)
 - **Branch:** `improve/phase-1-audit` (`improve/phase-0-baseline`-аас салгасан stacked branch — phase-0 хараахан master-т merge хийгдээгүй)
 - **Commit:** `80f6c8f` CLAUDE.md · `23f8004` модулийн баримт · `6ede949` FEATURE_MAP · `7e54709` санал · `5466723` seed · `895f4cf` baseline
 
@@ -65,5 +65,15 @@
 - ✅ AUDIT_REPORT: SEC-001 (Ноцтой, runtime-д нотлогдсон — нэвтрэлтгүй дуудагдах server action), SEC-002, SEC-003, ISO-OK. D-04: хэрэглэгч SEC-001-ийг 3-р үе шатанд засахаар шийдсэн.
 - 🔄 Бүлгийн аудит (Sonnet, `audit/_BRIEF.md`): G1 (auth/org/platform/audit/notif), G2 (hr/leave/schedule/briefings), G3 (tasks/meetings/eval/360/kpi/okr/dashboard) ажиллаж байна; дараа нь G4 (quiz/crossword/wordsearch/surveys/badges), G5 (feed/chat/announcements/files/letters/requests/values); дараа нь Д (UI: colors scan + axe + screenshot), Е (PAGE_CONSOLIDATION), Ж (deps/DB/perf/code) → AUDIT_REPORT нэгтгэл + хэрэгжүүлэх төлөвлөгөө.
 
+- ✅ Бүлгийн аудит G1–G5, J → `audit/sections/`; индекс `audit/INDEX.md` (219 олдвор: Ноцтой 34, Дунд 171); AUDIT_REPORT хураангуй + хэрэгжүүлэх төлөвлөгөө; PAGE_CONSOLIDATION.md (PC-01…29, SP-01…06, NV-01…12).
+- ✅ Runtime-д нотлогдсон: SEC-001, SEC-004, WS-001/CW-001 (U-11б), OPS-001. D-04 (SEC-001 → 3-р үе шат), D-05 (git dump цэвэрлэх — хариулт хүлээж байна).
+- ✅ U-15…U-17 бүртгэсэн (RM-08).
+
+## 1.5-р үе шат — явц
+- 🔄 Бие даасан шалгалт (`audit/verify/_BRIEF.md`, оролт `input-<G>.md`, гаралт `out-<G>.md`): G2, G3, G5 ажиллаж байна; дараа G1, G4, J, X (SEC/UI).
+- ⏳ Модуль бүрт алгассан асуудал хайх (аудитыг харалгүй) — токен их тул бүлгээр, Sonnet.
+- ⏳ PAGE_CONSOLIDATION саналуудыг subagent хянах.
+- ⏳ AUDIT_REPORT-д баталгаажуулалтын төлөв, худал дохио хасах, "Давхар шалгалтаар илэрсэн" нэмэх; DECISIONS нэгтгэх → **зогсож** хэрэглэгчид AUDIT_REPORT, PAGE_CONSOLIDATION хураангуй + DECISIONS харуулах.
+
 ## Дараагийн алхам
-Дээрх 🔄-г үргэлжлүүлэх. Server: `node scripts/with-dev-env.mjs npx next start -p 3001`.
+Дээрх 1.5-ын 🔄/⏳.
