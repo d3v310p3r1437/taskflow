@@ -1,0 +1,474 @@
+{
+  "src/app/(app)/(guarded)/briefings/report/_components/DailyRateChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/chat/_components/ChatClient.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/chat/_components/GroupInfoModal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/chat/_components/MessageArea.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "src/app/(app)/(guarded)/crossword/[id]/play/_components/CrosswordPlayGrid.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/crossword/bank/_components/QuestionFormDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/crossword/manage/[id]/_components/CrosswordDetailClient.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/crossword/manage/new/_components/CrosswordForm.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 6
+    }
+  },
+  "src/app/(app)/(guarded)/evaluations/360/[id]/_components/ReviewCycleDetailClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/evaluations/360/result/[subjectId]/_components/ReviewGroupedBarChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/evaluations/dashboard/_components/EvalScoreDistChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/evaluations/dashboard/_components/EvalTrendChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/feed/_components/CommentSection.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/feed/_components/FeedList.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/feed/_components/FeedPost.tsx": {
+    "react-hooks/rules-of-hooks": {
+      "count": 4
+    }
+  },
+  "src/app/(app)/(guarded)/files/_components/file-preview-dialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/files/_components/folder-shares-dialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/files/_components/move-dialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/files/_components/rename-dialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/[id]/_components/EmployeeDetailTabs.tsx": {
+    "react/no-children-prop": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/[id]/_components/FamilyTab.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/hr/[id]/page.tsx": {
+    "react/no-children-prop": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/children/_components/ChildrenAgeBarChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/dashboard/_components/AgeBarChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/dashboard/_components/CompetencyHorizontalBar.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/dashboard/_components/EducationBarChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/dashboard/_components/GenderDonutChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/dashboard/_components/LanguageBarChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react/display-name": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/dashboard/_components/PositionTypeDonutChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/dashboard/_components/ServiceDurationBarChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react/display-name": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/hr/dashboard/_components/UnitHorizontalBarChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/kpi/report/_components/KpiReportClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/leave/calendar/_components/LeaveCalendarClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/leave/calendar/_components/LeaveTimeline.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/meetings/[id]/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/meetings/dashboard/_components/MonthlyTrendChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/meetings/dashboard/_components/ScoreDistChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/meetings/dashboard/_components/StatusPieChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/my-evaluations/_components/MyEvalTrendChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/my-schedule/_components/MyScheduleClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/okr/report/_components/OkrReportClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/[id]/take/_components/QuizTakeClient.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/bank/_components/QuestionFormDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/bank/_components/QuizBankClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/live/[sessionId]/_components/QuestionResultView.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/live/[sessionId]/_components/QuestionView.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/manage/live/new/_components/LiveSessionForm.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/manage/new/_components/QuizForm.tsx": {
+    "@next/next/no-html-link-for-pages": {
+      "count": 1
+    },
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/report/_components/LiveSessionDetailDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/report/_components/QuizCategoryChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/report/_components/QuizLiveTab.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/report/_components/QuizLiveTrendChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/report/_components/QuizReportClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/report/_components/QuizResultChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/quiz/report/_components/QuizTrendChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/requests/report/_components/RequestByAssigneeTable.tsx": {
+    "react-hooks/static-components": {
+      "count": 5
+    }
+  },
+  "src/app/(app)/(guarded)/requests/report/_components/RequestPriorityChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/requests/report/_components/RequestTrendChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/surveys/manage/[id]/report/_components/SurveyBarChart.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/surveys/manage/new/_components/SurveyForm.tsx": {
+    "@next/next/no-html-link-for-pages": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/tasks/[id]/_components/TaskActions.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/tasks/assigned/_components/BatchList.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/tasks/my/_components/MyTasksTabs.tsx": {
+    "react-hooks/purity": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/tasks/unit/_components/UnitTasksTabs.tsx": {
+    "react-hooks/purity": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/wordsearch/_components/WordFoundToast.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/wordsearch/bank/_components/WordFormDialog.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/wordsearch/manage/[id]/_components/PuzzleDetailClient.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/wordsearch/manage/new/_components/PuzzleForm.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 6
+    }
+  },
+  "src/app/(app)/(guarded)/work-schedule/monthly/_components/MonthlyScheduleClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/work-schedule/report/_components/ScheduleMatrixReport.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/work-schedule/report/_components/ScheduleReportClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/my-profile/page.tsx": {
+    "react/no-children-prop": {
+      "count": 1
+    }
+  },
+  "src/components/badges/BadgeMedal.tsx": {
+    "react-hooks/static-components": {
+      "count": 1
+    }
+  },
+  "src/components/chat/ChatProvider.tsx": {
+    "react-hooks/refs": {
+      "count": 3
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/components/chat/MiniChatWindow.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "src/components/layout/notification-bell.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/components/shared/EmojiPicker.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/components/shared/LocationCombobox.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/components/shared/OverdueModal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/components/shared/RichTextEditor.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/components/theme-toggle.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/db/schema/chat.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/hooks/use-chat-sse.ts": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "src/hooks/use-is-mobile.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/lib/sanitize.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/lib/utils/night-hours.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "src/lib/validators/shift-types.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "src/server/actions/chat.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "src/server/actions/quiz-take.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  }
+}
