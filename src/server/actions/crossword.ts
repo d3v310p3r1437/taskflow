@@ -14,6 +14,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { getCrosswordAudienceUserIds } from "@/lib/crossword/audience";
 import { computeCrosswordPhase } from "@/lib/crossword/phase";
+import { isFinalizableDraft } from "@/lib/crossword/close";
 import { generateCrossword, computeAutoSelectionParams, type GenerateWord } from "@/lib/crossword/generate";
 import { computeCrosswordScore } from "@/lib/crossword/scoring";
 import { gradeCrosswordAnswers } from "@/lib/crossword/grading";
@@ -794,7 +795,7 @@ export async function closeCrossword(id: string): Promise<ActionResult<{ autoFin
       // attempt-ийг 0 оноогоор албадан бичихгүй — in_progress хэвээр орхино (тоглогчид
       // ямар ч ашиггүй, зөвхөн дуусгах эрхийг нь хаах эрсдэлтэй тул).
       const toFinalize = activeAttempts
-        .filter((a) => a.draftAnswers !== null && Object.values(a.draftAnswers).some((v) => v.trim().length > 0))
+        .filter((a) => isFinalizableDraft(a.draftAnswers))
         .map((a) => {
           const valueByPlacement = new Map(Object.entries(a.draftAnswers!));
           const { correctLettersCount, totalLettersCount, answers: graded } = gradeCrosswordAnswers(placements, valueByPlacement);

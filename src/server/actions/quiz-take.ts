@@ -13,6 +13,7 @@ import {
 import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { type ActionResult } from "./types";
+import { scoreAttemptQuestions } from "@/lib/quiz/attempt-scoring";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -159,22 +160,7 @@ async function finalizeAttempt(
 
   const correctMap = new Map(correctAnswers.map((a) => [a.questionId, a.id]));
 
-  let score = 0;
-  let maxScore = 0;
-
-  const updates: { id: string; isCorrect: boolean; pointsEarned: number }[] = [];
-  for (const aq of aqRows) {
-    const correctAnswerId = correctMap.get(aq.questionId);
-    const isCorrect = !!aq.selectedAnswerId && !!correctAnswerId && aq.selectedAnswerId === correctAnswerId;
-    const pts = aq.points ?? 1;
-    const pointsEarned = isCorrect ? pts : 0;
-    score    += pointsEarned;
-    maxScore += pts;
-    updates.push({ id: aq.id, isCorrect, pointsEarned });
-  }
-
-  const percentage = maxScore === 0 ? 0 : Math.round((score / maxScore) * 100);
-  const passed = percentage >= passThreshold;
+  const { score, maxScore, percentage, passed, updates } = scoreAttemptQuestions(aqRows, correctMap, passThreshold);
 
   await Promise.all([
     ...updates.map((u) =>

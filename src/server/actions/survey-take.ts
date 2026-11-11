@@ -15,6 +15,7 @@ import {
 import {
   getMatchingTargetedSurveyIds, isUserTargetedBySurvey,
 } from "@/lib/survey/targeting";
+import { windowState } from "@/lib/survey/window";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -61,14 +62,6 @@ export type SurveyForResponse = {
   alreadyResponded: boolean;
   questions: SurveyResponseQuestion[];
 };
-
-// ── Window helper ──────────────────────────────────────────────
-
-function windowState(opensAt: Date | null, closesAt: Date | null, now: Date) {
-  const notStarted = opensAt != null && now < opensAt;
-  const closed     = closesAt != null && now > closesAt;
-  return { notStarted, closed, windowOpen: !notStarted && !closed };
-}
 
 // ── getMySurveys ───────────────────────────────────────────────
 

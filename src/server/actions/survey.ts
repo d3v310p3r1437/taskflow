@@ -12,6 +12,7 @@ import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { resolveSurveyTargetUserIds } from "@/lib/survey/targeting";
+import { publishSurveyStatusError, closeSurveyStatusError } from "@/lib/survey/transitions";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { surveyFormSchema, type SurveyFormInput } from "@/lib/validators/survey";
 
@@ -444,7 +445,10 @@ export async function publishSurvey(id: string): Promise<ActionResult> {
       .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId)))
       .limit(1);
     if (!survey) return { ok: false, error: "Судалгаа олдсонгүй." };
-    if (survey.status !== "draft") return { ok: false, error: "Зөвхөн ноорог судалгааг нийтлэх боломжтой." };
+    {
+      const statusError = publishSurveyStatusError(survey.status);
+      if (statusError) return { ok: false, error: statusError };
+    }
 
     // Хаах хугацаа хэтэрсэн бол нийтлэх утгагүй (шууд хаалттай, хэн ч хариулахгүй).
     // opens_at ирээдүйд байж болно (урьдчилан нийтлэх). closes_at NULL бол хугацаагүй — шалгахгүй.
@@ -520,7 +524,10 @@ export async function closeSurvey(id: string): Promise<ActionResult> {
       .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId)))
       .limit(1);
     if (!survey) return { ok: false, error: "Судалгаа олдсонгүй." };
-    if (survey.status === "closed") return { ok: false, error: "Судалгаа аль хэдийн хаагдсан байна." };
+    {
+      const statusError = closeSurveyStatusError(survey.status);
+      if (statusError) return { ok: false, error: statusError };
+    }
 
     await db
       .update(surveys)
