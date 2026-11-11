@@ -60,12 +60,7 @@ function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
 }
 
 // Subtypes that can coexist with a primary appointment (don't displace it)
-const SECONDARY_SUBTYPES = ["havsran", "tur_orlon", "hunii_oron_tur"] as const;
-const PRIMARY_SUBTYPES   = ["undsen", "geree", "turshilt"] as const;
-
-function isPrimarySubtype(subtype: string | null | undefined): boolean {
-  return !subtype || !(SECONDARY_SUBTYPES as readonly string[]).includes(subtype);
-}
+import { PRIMARY_SUBTYPES, isPrimarySubtype } from "@/lib/hr/appointment-subtype";
 
 // ─────────────────────────────────────────────────────────────
 // ORG UNIT + POSITION LISTS (for appointment form selects)

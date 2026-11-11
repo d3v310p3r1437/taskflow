@@ -24,6 +24,7 @@ import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
 import { calcLeaveEntitlement, countWorkDays, addWorkDays, toLocalDateStr, disabilityOverlapsYear, type WorkCondition } from "@/lib/utils/leave-entitlement";
 import { requestLeaveSchema, rejectLeaveSchema, grantLeaveSchema, cancelLeaveByHrSchema } from "@/lib/validators/annual-leave";
+import { gapNextEligible, sumYearUsage, tenureEligibleFrom, violatesGapRule, violatesTenureRule } from "@/lib/leave/eligibility";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -135,12 +136,7 @@ async function getYearUsage(profileId: string, year: number) {
       inArray(annualLeaveRequests.status, ["approved", "pending"]),
     ));
 
-  let usedDays = 0; let pendingDays = 0;
-  for (const r of rows) {
-    if (r.status === "approved") usedDays    += r.workDays;
-    else                         pendingDays += r.workDays;
-  }
-  return { usedDays, pendingDays };
+  return sumYearUsage(rows);
 }
 
 /** Байгууллагын DB дахь баярын өдрүүдийг YYYY-MM-DD set болгоно. year өгвөл тухайн жилийн мэдээллийг л ачаална. */
@@ -188,11 +184,6 @@ async function getLastApprovedLeaveEnd(profileId: string): Promise<string | null
   return row?.endDate ?? null;
 }
 
-function addMonths(d: Date, n: number): Date {
-  const r = new Date(d);
-  r.setMonth(r.getMonth() + n);
-  return r;
-}
 
 function formatDateMN(d: Date): string {
   return `${d.getFullYear()} оны ${d.getMonth() + 1}-р сарын ${d.getDate()}`;
@@ -215,9 +206,8 @@ async function checkEligibility(profileId: string, orgId: string): Promise<Eligi
 
   // 10 сарын дүрэм
   if (earliestApt) {
-    const aptDate      = new Date(earliestApt + "T00:00:00");
-    const eligibleFrom = addMonths(aptDate, 10);
-    if (eligibleFrom > today) {
+    const eligibleFrom = tenureEligibleFrom(earliestApt);
+    if (violatesTenureRule(earliestApt, today)) {
       return {
         eligible:    false,
         reason:      `Ажилд орсноос хойш 10 сар болоогүй байна.`,
@@ -228,9 +218,8 @@ async function checkEligibility(profileId: string, orgId: string): Promise<Eligi
 
   // 6 сарын зайн дүрэм
   if (lastLeaveEnd) {
-    const endDate      = new Date(lastLeaveEnd + "T00:00:00");
-    const nextEligible = addMonths(endDate, 6);
-    if (nextEligible > today) {
+    const nextEligible = gapNextEligible(lastLeaveEnd);
+    if (violatesGapRule(lastLeaveEnd, today)) {
       return {
         eligible:    false,
         reason:      `Өмнөх амралтаас хойш 6 сар өнгөрөөгүй байна.`,
@@ -430,11 +419,10 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   // ── 1. 10 сарын дүрэм (ХАТУУ) ───────────────────────────────
   const earliestApt = await getEarliestAppointedDate(profile.id, profile.organizationId);
   if (earliestApt) {
-    const aptDate      = new Date(earliestApt + "T00:00:00");
-    const eligibleFrom = addMonths(aptDate, 10);
+    const eligibleFrom = tenureEligibleFrom(earliestApt);
     const today        = new Date();
     today.setHours(0, 0, 0, 0);
-    if (eligibleFrom > today) {
+    if (violatesTenureRule(earliestApt, today)) {
       return {
         ok: false,
         error: `Ажилд орсноос хойш 10 сарын дараа амралтын эрх үүснэ. Таны эрх ${formatDateMN(eligibleFrom)}-наас эхлэнэ.`,
@@ -445,10 +433,9 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   // ── 2. 6 сарын зайн дүрэм (ХАТУУ) ──────────────────────────
   const lastLeaveEnd = await getLastApprovedLeaveEnd(profile.id);
   if (lastLeaveEnd) {
-    const endD         = new Date(lastLeaveEnd + "T00:00:00");
-    const nextEligible = addMonths(endD, 6);
+    const nextEligible = gapNextEligible(lastLeaveEnd);
     const requestStart = new Date(startDate + "T00:00:00");
-    if (nextEligible > requestStart) {
+    if (violatesGapRule(lastLeaveEnd, requestStart)) {
       return {
         ok: false,
         error: `Өмнөх ээлжийн амралтаас хойш 6 сар өнгөрөөгүй байна. ${formatDateMN(nextEligible)}-аас дахин амралт авах боломжтой.`,
@@ -496,11 +483,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
           inArray(annualLeaveRequests.status, ["approved", "pending"]),
         ));
 
-      let usedDays = 0; let pendingDays = 0;
-      for (const r of rows) {
-        if (r.status === "approved") usedDays    += r.workDays;
-        else                         pendingDays += r.workDays;
-      }
+      const { usedDays, pendingDays } = sumYearUsage(rows);
 
       if (usedDays + pendingDays + workDays > entitlementDays) {
         const available = Math.max(0, entitlementDays - usedDays - pendingDays);
@@ -1136,21 +1119,19 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
 
     const earliestApt = await getEarliestAppointedDate(profile.id, profile.organizationId);
     if (earliestApt) {
-      const aptDate      = new Date(earliestApt + "T00:00:00");
-      const eligibleFrom = addMonths(aptDate, 10);
+      const eligibleFrom = tenureEligibleFrom(earliestApt);
       const today        = new Date();
       today.setHours(0, 0, 0, 0);
-      if (eligibleFrom > today) {
+      if (violatesTenureRule(earliestApt, today)) {
         warnings.push(`Ажилтан ажилд орсноос 10 сар болоогүй байна (${formatDateMN(eligibleFrom)}-аас эрх үүснэ)`);
       }
     }
 
     const lastLeaveEnd = await getLastApprovedLeaveEnd(profile.id);
     if (lastLeaveEnd) {
-      const endD         = new Date(lastLeaveEnd + "T00:00:00");
-      const nextEligible = addMonths(endD, 6);
+      const nextEligible = gapNextEligible(lastLeaveEnd);
       const requestStart = new Date(startDate + "T00:00:00");
-      if (nextEligible > requestStart) {
+      if (violatesGapRule(lastLeaveEnd, requestStart)) {
         warnings.push(`Өмнөх ээлжийн амралтаас хойш 6 сар өнгөрөөгүй (${formatDateMN(nextEligible)}-аас дахин авах боломжтой)`);
       }
     }

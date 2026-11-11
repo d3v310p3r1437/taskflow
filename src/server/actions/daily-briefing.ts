@@ -30,6 +30,7 @@ import type { ActionResult } from "./types";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { formatDate } from "@/lib/utils/format";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
+import { generateDates, calcBriefingStats } from "@/lib/briefing/report-stats";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -417,18 +418,6 @@ export type BriefingReportData = {
   scope: "org" | "unit" | "self";
 };
 
-function generateDates(start: string, end: string): string[] {
-  const dates: string[] = [];
-  const s = new Date(start + "T00:00:00Z");
-  const e = new Date(end   + "T00:00:00Z");
-  const c = new Date(s);
-  while (c <= e) {
-    dates.push(c.toISOString().split("T")[0]);
-    c.setUTCDate(c.getUTCDate() + 1);
-  }
-  return dates;
-}
-
 export async function getBriefingReport(input: unknown): Promise<BriefingReportData> {
   const session = await requireSession();
   const userId  = session.user.id;
@@ -600,20 +589,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
   const totalEmployees = empRows.length;
   const today = todayStr();
 
-  const dailyStats: DayStat[] = dates.map((date) => {
-    const acked = dayAckCount.get(date) ?? 0;
-    const pct   = totalEmployees > 0 ? Math.round((acked / totalEmployees) * 100) : 0;
-    return { date, acked, total: totalEmployees, pct };
-  });
-
-  const datesWithEmployees = dailyStats.filter((d) => d.total > 0);
-  const avgPct = datesWithEmployees.length > 0
-    ? Math.round(datesWithEmployees.reduce((s, d) => s + d.pct, 0) / datesWithEmployees.length)
-    : 0;
-
-  const todayStat  = dailyStats.find((d) => d.date === today);
-  const todayAcked = todayStat?.acked ?? 0;
-  const todayPct   = todayStat != null ? todayStat.pct : null;
+  const { dailyStats, avgPct, todayAcked, todayPct } = calcBriefingStats(dates, dayAckCount, totalEmployees, today);
 
   const employees: EmployeeRow[] = empRows.map((e) => ({
     userId:     e.userId,

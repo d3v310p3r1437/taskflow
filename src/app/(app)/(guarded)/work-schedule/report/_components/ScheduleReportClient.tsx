@@ -35,6 +35,7 @@ import {
 } from "@/server/actions/schedule-report";
 import { type OrgUnitOption, type PositionOption } from "@/server/actions/monthly-schedule";
 import { formatShortName } from "@/lib/utils/format-short-name";
+import { calcDayHours } from "@/lib/work-schedule/day-hours";
 
 const MONTH_LABELS = [
   "", "1-р сар", "2-р сар", "3-р сар", "4-р сар",
@@ -116,7 +117,7 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
           name:        formatShortName(r.lastName, r.firstName),
           fullName:    `${r.lastName} ${r.firstName}`,
           totalHours:  r.totalHours,
-          "Өдрийн цаг": Math.round((r.totalHours - r.nightHours) * 100) / 100,
+          "Өдрийн цаг": calcDayHours(r.totalHours, r.nightHours),
           "Шөнийн цаг":  r.nightHours,
         }))
     : [];

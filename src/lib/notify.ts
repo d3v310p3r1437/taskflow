@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { notifications, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { formatActorLabel, shouldSkipSelfNotify } from "@/lib/notifications/actor-label";
 
 export interface NotifyParams {
   organizationId: string;
@@ -16,7 +17,7 @@ export interface NotifyParams {
 
 /** Send a notification. Fire-and-forget — failures are swallowed so the parent action is never interrupted. */
 export async function notify(params: NotifyParams): Promise<void> {
-  if (params.userId === params.actorId) return;
+  if (shouldSkipSelfNotify(params.userId, params.actorId)) return;
   try {
     let bodyText: string;
     if (typeof params.body === "function") {
@@ -25,9 +26,7 @@ export async function notify(params: NotifyParams): Promise<void> {
         .from(users)
         .where(eq(users.id, params.actorId))
         .limit(1);
-      const actorLabel = actor?.firstName
-        ? `${actor.lastName.charAt(0)}.${actor.firstName}`
-        : "Хэрэглэгч";
+      const actorLabel = formatActorLabel(actor);
       bodyText = params.body(actorLabel);
     } else {
       bodyText = params.body;

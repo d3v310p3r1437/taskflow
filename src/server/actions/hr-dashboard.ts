@@ -31,9 +31,8 @@ import { mergeAndSumMonths, monthsBetween } from "@/lib/utils/service-duration";
 import { disabilityOverlapsYear } from "@/lib/utils/leave-entitlement";
 
 // Тэтгэврийн нас: эм=60, эр=65. Анхааруулга босго: 2 жилийн өмнө → 58/63.
-const RETIREMENT_AGE_FEMALE = 60;
-const RETIREMENT_AGE_MALE   = 65;
-const RETIREMENT_WARN_YEARS = 2;
+import { calcHeadcount } from "@/lib/hr/headcount";
+import { RETIREMENT_AGE_FEMALE, RETIREMENT_AGE_MALE, RETIREMENT_WARN_YEARS, threshDate as retirementThreshDate, calcAge } from "@/lib/hr/retirement";
 
 export type HrDashboardFilters = {
   orgUnitId?: string;
@@ -228,12 +227,7 @@ export async function getHrDashboardData(
 
   // Тэтгэврийн threshold огнооны утгууд
   const now = new Date();
-  function threshDate(yearsAgo: number): string {
-    const y = now.getFullYear() - yearsAgo;
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    const d = String(now.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
+  const threshDate = (yearsAgo: number) => retirementThreshDate(now, yearsAgo);
   const femRetirementThresh = threshDate(RETIREMENT_AGE_FEMALE - RETIREMENT_WARN_YEARS);
   const malRetirementThresh = threshDate(RETIREMENT_AGE_MALE   - RETIREMENT_WARN_YEARS);
 
@@ -771,8 +765,8 @@ export async function getHrDashboardData(
   ]);
 
   // ── Snapshot count processing ───────────────────────────────
-  const statusMap = new Map(snapshotRows.map((r) => [r.profileStatus, r.cnt]));
-  const totalEmployees = snapshotRows.reduce((s, r) => s + r.cnt, 0);
+  const headcount = calcHeadcount(snapshotRows);
+  const totalEmployees = headcount.totalEmployees;
 
   // ── Gender breakdown ────────────────────────────────────────
   const genderMap = new Map(genderRows.map((r) => [r.gender ?? "other", r.cnt]));
@@ -973,16 +967,7 @@ export async function getHrDashboardData(
     .filter((r) => r.birthDate)
     .map((r) => {
       const bd = r.birthDate!;
-      const birthYear  = parseInt(bd.substring(0, 4));
-      const birthMonth = parseInt(bd.substring(5, 7));
-      const birthDay   = parseInt(bd.substring(8, 10));
-      let age = now.getFullYear() - birthYear;
-      if (
-        now.getMonth() + 1 < birthMonth ||
-        (now.getMonth() + 1 === birthMonth && now.getDate() < birthDay)
-      ) {
-        age--;
-      }
+      const age = calcAge(bd, now);
       return {
         userId:    r.userId,
         firstName: r.firstName,
@@ -1083,9 +1068,9 @@ export async function getHrDashboardData(
 
   return {
     totalEmployees,
-    activeEmployees:   statusMap.get("active")   ?? 0,
-    onLeaveEmployees:  statusMap.get("on_leave")  ?? 0,
-    archivedEmployees: statusMap.get("archived")  ?? 0,
+    activeEmployees:   headcount.activeEmployees,
+    onLeaveEmployees:  headcount.onLeaveEmployees,
+    archivedEmployees: headcount.archivedEmployees,
     subtypeCounts,
     coversCount:        coversRows[0]?.cnt       ?? 0,
     havsranCoversCount: havsranCoversRows[0]?.cnt ?? 0,

@@ -5,8 +5,8 @@ import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { publicHolidays, annualLeaveRequests } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
-import { addWorkDays, countWorkDays, toLocalDateStr } from "@/lib/utils/leave-entitlement";
 import { addPublicHolidaySchema, replacePublicHolidaySchema } from "@/lib/validators/public-holidays";
+import { computeHolidayRecalc } from "@/lib/leave/holiday-recalc";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -54,31 +54,11 @@ async function recalcLeaveEndDate(orgId: string, client: any = db): Promise<void
       requests.slice(i, i + CHUNK).map(async (req: { id: string; startDate: string; endDate: string; workDays: number; earlyTerminated: boolean }) => {
         const startYear = parseInt(req.startDate.slice(0, 4), 10);
         const holidays  = holidayByYear.get(startYear) ?? new Set<string>();
-
-        if (req.earlyTerminated) {
-          const newWorkDays = countWorkDays(
-            new Date(req.startDate + "T00:00:00"),
-            new Date(req.endDate   + "T00:00:00"),
-            holidays,
-          );
-          if (newWorkDays !== req.workDays) {
-            await client
-              .update(annualLeaveRequests)
-              .set({ workDays: newWorkDays, updatedAt: new Date() })
-              .where(eq(annualLeaveRequests.id, req.id));
-          }
-          return;
-        }
-
-        const newEnd     = addWorkDays(new Date(req.startDate + "T00:00:00"), req.workDays, holidays);
-        const newEndDate = toLocalDateStr(newEnd);
-
-        if (parseInt(newEndDate.slice(0, 4), 10) !== startYear) return;
-
-        if (newEndDate !== req.endDate) {
+        const patch = computeHolidayRecalc(req, holidays);
+        if (patch) {
           await client
             .update(annualLeaveRequests)
-            .set({ endDate: newEndDate, updatedAt: new Date() })
+            .set({ ...patch, updatedAt: new Date() })
             .where(eq(annualLeaveRequests.id, req.id));
         }
       }),
