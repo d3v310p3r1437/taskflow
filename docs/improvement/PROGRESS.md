@@ -88,4 +88,13 @@
 - ✅ 2.4: `tests/unit/static-guards.test.ts` — guard-гүй action 7 (SEC-001 ×6, PLAT-003) known-bug; orgId параметр 10 суурь; arbitrary өнгө 0.
 - ✅ D-05: түүх цэвэрлэсэн (2026-11-11) — `filter-branch`: `*.dump`, `public/uploads/**`, push/dbpush лог хасагдсан; `.claude/settings.json` дахь **production DB нууц үг** (2 commit + HEAD-д 5 psql allow мөр) → түүхэд `REDACTED`, HEAD-ээс мөрүүд хасагдсан. Backup: `D:\taskflow-history-backup-2026-11-11.bundle` (хуучин түүх, нууц үгтэй — локалд хадгалах/устгах нь хэрэглэгчийн шийдвэр).
 - ✅ Remote: `https://github.com/d3v310p3r1437/taskflow` (private) — бүх branch + tag push.
-- 🔄 2.2/2.3: бизнесийн дүрмийн тест — `phase2/_BRIEF.md`, бүлгүүд U1–U4 (subagent, 2-оор).
+- ✅ 2.2/2.3: бизнесийн дүрмийн тест U1–U4 (`phase2/coverage-U*.md` → `RULE_COVERAGE.md`): Q-01…61 бүгд хамрагдсан; гаргалт бүрийг бие даасан шалгагч "ижил" гэж баталсан; зөвхөн тест дууддаг/буруу чиглэлтэй known-bug-уудыг зассан (D-17 нэмсэн). vitest 414 + 44 expected-fail.
+- ✅ 2.5: guard e2e — нэвтрэлт (SEC-004), хандалтын матриц (`access-baseline.json`), cross-org (алдагдал 0), SEC-001 шууд дуудлага; SEC-002 race (`/work-schedule/positions` 403/500) зөвшөөрсөн.
+- ✅ 2.6: гол 7 урсгалын e2e (`tests/e2e/guard/flows/`, E2E· өгөгдөл afterAll-д устгагдана). REQ-003 runtime: хариуцагчийн анхны нээлт 404.
+- ✅ 2.7: visual regression 15 хуудас + login × light/dark × 1440/390 (60 snapshot, win32). `/feed` хасагдсан (server CURRENT_DATE).
+- ✅ CI ногоон (run 43113972496); guard локалд 2 удаа 35/35. `PR_phase-2.md` бэлэн.
+
+## Дараагийн алхам (2-р үе шатны дараа)
+- Хэрэглэгч `PR_phase-2.md`-ийг хянаж `improve/phase-2-tests`-ийг master-т merge хийх; D-17-д хариулах.
+- Production DB нууц үг өмнө git-д байсан → rotate хийх эсэх, `D:	askflow-history-backup-2026-11-11.bundle`-ийг устгах эсэх (хэрэглэгчийн шийдвэр).
+- **3-р үе шат** (аюулгүй байдал, тусгаарлалт): branch `improve/phase-3-security` master-аас. Засвар бүрийн дараа холбогдох known-bug тест улаан болно → жирийн тест болгож, `node docs/improvement/tools/known-bugs.mjs`.

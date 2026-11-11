@@ -320,4 +320,7 @@ Ask before adding new dependencies or making architectural changes.
 - **Local dev (isolated):** dev DB container `taskflow-dev-db` → `127.0.0.1:5434/taskflow_dev`
   (`.env`). Run dev server on port 3001: `npx next dev --turbopack -p 3001`.
   Seed: `npm run db:seed` (base) after `npm run db:push`.
-- **Checks:** `npm run lint`, `npx tsc --noEmit`, `npm test` (vitest), `npm run build`.
+- **Checks:** `npm run verify` (tsc → lint → vitest → build; `--e2e` adds guard e2e), or individually `npm run lint`,
+  `npx tsc --noEmit`, `npm test` (vitest), `npm run test:e2e` (Playwright project `guard`, needs dev DB + :3001 build).
+  CI: `.github/workflows/ci.yml` (GitHub `d3v310p3r1437/taskflow`, private). Lint baseline: `eslint-suppressions.json`.
+  Known-bug tests (`knownBug()` / `knownBugE2E()`) pin audit findings; a fix turns them red → convert to a plain test.

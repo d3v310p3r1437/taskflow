@@ -2,7 +2,7 @@
 
 Автоматаар үүсгэсэн: `node docs/improvement/tools/known-bugs.mjs`. Засвар хийгдэхэд тест улаан болно → жирийн тест болгож шилжүүлээд энэ файлыг дахин үүсгэнэ.
 
-Нийт: 45 тест, 34 олдвор.
+Нийт: 46 тест, 34 олдвор.
 
 | ID | Төрөл | Тест | Файл |
 |---|---|---|---|
@@ -36,6 +36,7 @@
 | Q-21 | unit | tasks:assign:org нь байгууллагын хэмжээний эрх; organizations:update нууц тэмдэг биш | `src/lib/tasks/rules.test.ts` |
 | Q-34 | unit | захидлын хариу ≤20 000 тэмдэгт | `src/lib/letters/rules.test.ts` |
 | R360-003 | unit | Q-15: текстийн хаалганд менежер тоологдохгүй (нэргүй бүлгийн доод хязгаар 3) | `src/lib/review/gates.test.ts` |
+| REQ-003 | e2e |  | `` |
 | REQ-003 | unit | Q-47: хүсэлтийг нээх (GET-render) нь төлвийг өөрчлөхгүй; 'Хүлээн авлаа' товчоор л in_progress болно | `src/lib/requests/rules.test.ts` |
 | SCHED-005 | unit | Q-54: 'өдрийн цаг' сөрөг болохгүй | `src/lib/work-schedule/schedule.test.ts` |
 | SEC-001 | e2e | getUnitTypes rejects a forged session cookie | `` |
