@@ -10,8 +10,10 @@ import { asUser } from "./fixtures";
 
 const PAGES = [
   "/dashboard", "/hr", "/users", "/units", "/meetings", "/evaluations", "/kpi", "/leave",
-  "/work-schedule", "/quiz", "/surveys", "/announcements", "/feed", "/okr", "/settings",
+  "/work-schedule", "/quiz", "/surveys", "/announcements", "/okr", "/settings",
 ];
+// /feed is excluded: its auto-post column filters by the server's CURRENT_DATE (last 7 days), which
+// the browser clock cannot freeze, so the page changes day to day.
 const SIZES = [{ w: 1440, h: 900 }, { w: 390, h: 844 }];
 const THEMES = ["light", "dark"] as const;
 
