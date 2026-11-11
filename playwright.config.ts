@@ -33,7 +33,8 @@ export default defineConfig({
     // Phase-1 audit/baseline scripts: produce reports, run on demand.
     { name: "audit", testMatch: /(audit|baseline)\/.*\.spec\.ts$/ },
     // Phase-2 guard tests: real assertions; part of verify/CI.
-    { name: "guard", testMatch: /guard\/.*\.spec\.ts$/, timeout: 120_000 },
+    { name: "guard-setup", testMatch: /guard\/auth\.setup\.ts$/ },
+    { name: "guard", testMatch: /guard\/.*\.spec\.ts$/, timeout: 120_000, dependencies: ["guard-setup"] },
   ],
   // Reuses a running server on :3001; otherwise starts `next start` (needs a prior build).
   webServer: process.env.E2E_BASE_URL
