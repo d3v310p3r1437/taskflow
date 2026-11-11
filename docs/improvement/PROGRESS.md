@@ -80,3 +80,12 @@
 - `improve/phase-1-audit`-ийг main-д шууд merge (D-12 б; хэрэглэгч локалд).
 - **2-р үе шат** (Хамгаалалтын тест) — branch `improve/phase-2-tests`, phase-1 дээрээс.
 - 3-р үе шатанд нэмэгдсэн: D-05 (а) git rm --cached, D-06 (а) next 16.4.5 + better-auth minor, D-08 (а) super-admin засах шалгалт.
+
+## 2-р үе шат — явц (branch `improve/phase-2-tests`)
+- ✅ Төлөвлөгөө `PHASE2_PLAN.md`, D-13…D-16 батлагдсан.
+- ✅ 2.8: ESLint flat config + `eslint-suppressions.json` (137 алдааны суурь), `npm run verify`, `.github/workflows/ci.yml`, Playwright `audit`/`guard` project.
+- ✅ 2.1: `knownBug()` (`src/test-utils/known-bug.ts`), `KNOWN_BUGS.md` генератор (`tools/known-bugs.mjs`).
+- ✅ 2.4: `tests/unit/static-guards.test.ts` — guard-гүй action 7 (SEC-001 ×6, PLAT-003) known-bug; orgId параметр 10 суурь; arbitrary өнгө 0.
+- ✅ D-05: түүх цэвэрлэсэн (2026-11-11) — `filter-branch`: `*.dump`, `public/uploads/**`, push/dbpush лог хасагдсан; `.claude/settings.json` дахь **production DB нууц үг** (2 commit + HEAD-д 5 psql allow мөр) → түүхэд `REDACTED`, HEAD-ээс мөрүүд хасагдсан. Backup: `D:\taskflow-history-backup-2026-11-11.bundle` (хуучин түүх, нууц үгтэй — локалд хадгалах/устгах нь хэрэглэгчийн шийдвэр).
+- ✅ Remote: `https://github.com/d3v310p3r1437/taskflow` (private) — бүх branch + tag push.
+- 🔄 2.2/2.3: бизнесийн дүрмийн тест — `phase2/_BRIEF.md`, бүлгүүд U1–U4 (subagent, 2-оор).
