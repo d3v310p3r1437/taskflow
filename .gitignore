@@ -53,3 +53,14 @@ next-env.d.ts
 # improvement baseline screenshots (large; index.json/perf.json are kept)
 docs/improvement/screenshots/**/*.png
 test-results/
+
+# user uploads live in docker volumes, never in git (OPS-001 / D-05)
+/public/uploads/*
+!/public/uploads/logos/
+/public/uploads/logos/*
+!/public/uploads/logos/.gitkeep
+
+# local push / db:push logs
+/push-*.txt
+/push_*.txt
+/dbpush_*.txt
