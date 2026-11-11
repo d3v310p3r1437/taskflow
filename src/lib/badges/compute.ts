@@ -13,16 +13,7 @@ import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { buildUsersMetricResolver } from "./metrics";
 import { isBadgeAutoMetric, type BadgeAutoMetric } from "./metric-defs";
 
-type TierRow = { tierLevel: number; threshold: number };
-
-/** Тухайн утганд тохирох хамгийн өндөр tier (тохирохгүй бол 0). tiers нь level өсөхөөр. */
-function resolveTier(tiers: TierRow[], value: number): number {
-  let earned = 0;
-  for (const t of tiers) {
-    if (value >= t.threshold) earned = t.tierLevel;
-  }
-  return earned;
-}
+import { decideBadge, type TierRow } from "./tier-decision";
 
 /**
  * Заасан хэрэглэгчдийн авто цолыг тооцож employee_badges/badge_history-г шинэчилнэ.
@@ -109,24 +100,24 @@ export async function computeBadgesForUsers(orgId: string, userIds: string[]): P
       const value = resolve(uid, def.autoMetric as string);
       if (value == null) continue; // fail-safe: метрик байхгүй → олгохгүй, байгааг хөндөхгүй
 
-      const newTier = resolveTier(tiers, value);
       const key = `${uid}|${def.id}`;
       const existing = existingMap.get(key);
+      const decision = decideBadge(tiers, value, existing);
 
-      if (!existing) {
-        if (newTier === 0) continue; // хараахан эхний tier хүрээгүй
+      if (decision.kind === "skip") continue;
+      if (decision.kind === "new") {
         newBadges.push({
           organizationId: orgId, userId: uid, badgeDefinitionId: def.id,
-          tierLevel: newTier, currentValue: String(value),
+          tierLevel: decision.tier, currentValue: String(value),
         });
-        addHistory(uid, def.id, 0, newTier);
-      } else {
-        const finalTier = Math.max(existing.tierLevel, newTier); // буурахгүй
-        const changed = finalTier !== existing.tierLevel || value !== existing.currentValue;
-        if (changed) {
-          updates.push({ id: existing.id, tierLevel: finalTier, currentValue: String(value) });
+        addHistory(uid, def.id, decision.historyFrom, decision.historyTo);
+      } else if (existing) {
+        if (decision.changed) {
+          updates.push({ id: existing.id, tierLevel: decision.finalTier, currentValue: String(value) });
         }
-        if (newTier > existing.tierLevel) addHistory(uid, def.id, existing.tierLevel, newTier);
+        if (decision.historyFrom != null && decision.historyTo != null) {
+          addHistory(uid, def.id, decision.historyFrom, decision.historyTo);
+        }
       }
     }
   }

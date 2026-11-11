@@ -18,6 +18,7 @@ import {
   AuthError,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
+import { resolveWriteMode, checkSubmit, checkEvaluate, isTargetOverdue } from "@/lib/meetings/status";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
@@ -1035,9 +1036,15 @@ export async function writeFulfillment(
 
   if (!target) return { ok: false, error: "Target олдсонгүй." };
 
-  const isAssignee  = target.assigneeUserId === session.user.id;
   const isDelegated = target.delegatedToUserId === session.user.id;
-  if (!isAssignee && !isDelegated) return { ok: false, error: "Энэ үйлдлийг гүйцэтгэх эрх байхгүй." };
+  const writeMode = resolveWriteMode({
+    sessionUserId: session.user.id,
+    assigneeUserId: target.assigneeUserId,
+    delegatedToUserId: target.delegatedToUserId,
+    status: target.status,
+    editAllowed: target.editAllowed,
+  });
+  if (!writeMode.ok && writeMode.reason === "forbidden") return { ok: false, error: writeMode.error };
 
   const [assignment] = await db
     .select({ meetingId: meetingAssignments.meetingId, createdBy: meetingAssignments.createdBy })
@@ -1047,7 +1054,7 @@ export async function writeFulfillment(
 
   const link = `/meetings/${assignment?.meetingId}`;
 
-  if (target.status === "assigned") {
+  if (writeMode.ok && writeMode.mode === "draft") {
     // Normal draft write — no status change, no eval invalidation
     await db
       .update(meetingAssignmentTargets)
@@ -1065,7 +1072,7 @@ export async function writeFulfillment(
         link,
       });
     }
-  } else if (target.status === "evaluated" && target.editAllowed) {
+  } else if (writeMode.ok && writeMode.mode === "reedit") {
     // Re-edit after evaluation: invalidate eval, revert to submitted, consume edit slot.
     await db.transaction(async (tx) => {
       await tx
@@ -1227,9 +1234,13 @@ export async function submitFulfillment(
     .limit(1);
 
   if (!target) return { ok: false, error: "Target олдсонгүй." };
-  if (target.assigneeUserId !== session.user.id) return { ok: false, error: "Зөвхөн хариуцагч биелэлтийг илгээж болно." };
-  if (target.status !== "assigned") return { ok: false, error: "Энэ target аль хэдийн илгээгдсэн байна." };
-  if (!target.fulfillmentText?.trim()) return { ok: false, error: "Биелэлт бичигдэх ёстой. Эхлээд биелэлтийн тайлбар бичнэ үү." };
+  const submitCheck = checkSubmit({
+    sessionUserId: session.user.id,
+    assigneeUserId: target.assigneeUserId,
+    status: target.status,
+    fulfillmentText: target.fulfillmentText,
+  });
+  if (!submitCheck.ok) return { ok: false, error: submitCheck.error };
 
   const [assignment] = await db
     .select({ meetingId: meetingAssignments.meetingId, createdBy: meetingAssignments.createdBy })
@@ -1289,11 +1300,10 @@ export async function evaluateTarget(
 
   if (!target) return { ok: false, error: "Target олдсонгүй." };
   // Only submitted targets can be evaluated (approved skipped in Phase 2; re-evaluate if already evaluated)
-  if (target.status !== "submitted" && target.status !== "evaluated") {
-    return { ok: false, error: "Зөвхөн илгээсэн биелэлтийг үнэлж болно." };
-  }
+  const evalCheck = checkEvaluate({ status: target.status, evaluatorUserId: session.user.id, assigneeUserId: target.assigneeUserId });
+  if (!evalCheck.ok) return { ok: false, error: evalCheck.error };
 
-  const isReEval = target.status === "evaluated";
+  const isReEval = evalCheck.isReEval === true;
 
   await db
     .update(meetingAssignmentTargets)
@@ -1482,7 +1492,7 @@ export async function getMeetingDashboard(filters: {
     : null;
   const evaluatedCount = targets.filter((t) => t.status === "evaluated").length;
   const overdueCount   = targets.filter(
-    (t) => t.dueDate && t.dueDate < today && t.status !== "evaluated",
+    (t) => isTargetOverdue(t.dueDate, t.status, today),
   ).length;
 
   // ── Status breakdown (3 statuses; approved excluded) ─────────

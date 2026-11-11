@@ -26,6 +26,7 @@ import {
   getUnitScopeIds,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
+import { checkSelfEvaluation, checkFinalize, bucketScores, SCORE_BUCKETS } from "@/lib/evaluations/transitions";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 import {
@@ -39,13 +40,6 @@ import { alias } from "drizzle-orm/pg-core";
 
 const EVAL_PERMS = ["evaluation:manage", "evaluation:manage:unit"] as const;
 
-const SCORE_BUCKETS = [
-  { label: "0–59",   min: 0,  max: 59  },
-  { label: "60–69",  min: 60, max: 69  },
-  { label: "70–79",  min: 70, max: 79  },
-  { label: "80–89",  min: 80, max: 89  },
-  { label: "90–100", min: 90, max: 100 },
-] as const;
 
 // ── Public types ──────────────────────────────────────────────────
 
@@ -595,15 +589,10 @@ export async function submitSelfEvaluation(
       .limit(1);
 
     if (!row) return { ok: false, error: "Үнэлгээ олдсонгүй." };
-    if (row.employeeUserId !== session.user.id) {
-      return { ok: false, error: "Зөвхөн тухайн ажилтан өөрийгөө үнэлж болно." };
-    }
-    // completed бол ажилтан засаж чадахгүй; initiated/self_evaluated бол засаж болно
-    if (row.status === "completed") {
-      return { ok: false, error: "Үнэлгээ дууссан тул өөрийн үнэлгээг засах боломжгүй." };
-    }
-    // initiated → self_evaluated; self_evaluated → хэвээр үлдэнэ (дахин засах)
-    const newStatus = row.status === "initiated" ? "self_evaluated" : row.status;
+    // completed бол ажилтан засаж чадахгүй; initiated → self_evaluated; self_evaluated → хэвээр
+    const selfCheck = checkSelfEvaluation({ status: row.status, employeeUserId: row.employeeUserId, sessionUserId: session.user.id });
+    if (!selfCheck.ok) return { ok: false, error: selfCheck.error };
+    const newStatus = selfCheck.newStatus;
 
     await db
       .update(performanceEvaluations)
@@ -699,9 +688,8 @@ export async function finalizeEvaluation(
     if (!row) return { ok: false, error: "Үнэлгээ олдсонгүй." };
 
     // Удирдлага өөрийн үнэлгээг эцэслэж болохгүй — объектив бус
-    if (row.employeeUserId === session.user.id) {
-      return { ok: false, error: "Өөрийн үнэлгээг эцэслэх боломжгүй." };
-    }
+    const finalizeCheck = checkFinalize({ status: row.status, employeeUserId: row.employeeUserId, sessionUserId: session.user.id });
+    if (!finalizeCheck.ok) return { ok: false, error: finalizeCheck.error };
 
     if (scoped) {
       const unitIds    = await getUnitScopeIds(session.user.id, orgId);
@@ -711,7 +699,7 @@ export async function finalizeEvaluation(
       }
     }
 
-    const wasCompleted = row.status === "completed";
+    const wasCompleted = finalizeCheck.wasCompleted;
 
     await db
       .update(performanceEvaluations)
@@ -895,12 +883,7 @@ export async function getEvaluationDashboard(): Promise<ActionResult<EvalDashboa
         .orderBy(sql`AVG(${performanceEvaluations.finalScore}) DESC NULLS LAST`),
     ]);
 
-    const buckets = SCORE_BUCKETS.map((b) => ({ label: b.label, min: b.min, max: b.max, count: 0 }));
-    for (const { score } of scoreRows) {
-      if (score == null) continue;
-      const b = buckets.find((b) => score >= b.min && score <= b.max);
-      if (b) b.count++;
-    }
+    const buckets = bucketScores(scoreRows.map((r) => r.score));
 
     return {
       ok: true,

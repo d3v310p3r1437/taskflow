@@ -11,6 +11,7 @@ import {
 } from "@/db/schema/review360";
 import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { checkAnswersComplete } from "@/lib/review/gates";
 import { reviewSubmitSchema, type ReviewSubmitInput } from "@/lib/validators/review";
 import { type ActionResult } from "./types";
 
@@ -222,12 +223,8 @@ export async function submitReview(
     }
 
     // Бүх идэвхтэй ур чадварт оноо өгсөн байх ёстой.
-    for (const id of activeIds) {
-      const v = scoreByComp.get(id);
-      if (v == null || v < REVIEW_SCORE_MIN || v > REVIEW_SCORE_MAX) {
-        return { ok: false, error: "Бүх ур чадварт оноо (1–5) өгнө үү." };
-      }
-    }
+    const complete = checkAnswersComplete(activeIds, scoreByComp, REVIEW_SCORE_MIN, REVIEW_SCORE_MAX);
+    if (!complete.ok) return { ok: false, error: complete.error };
 
     const strengths    = parsed.data.strengths?.trim() || null;
     const improvements = parsed.data.improvements?.trim() || null;

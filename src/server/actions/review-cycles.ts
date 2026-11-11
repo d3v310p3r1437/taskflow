@@ -12,6 +12,7 @@ import {
 import { users, userOrgUnits } from "@/db/schema/users";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { requireSession, getSessionOrgId, AuthError } from "@/lib/rbac";
+import { checkStartCycle, checkCloseCycle } from "@/lib/review/gates";
 import {
   resolveReviewScope, isReviewManager, filterUsersInScope, isSubjectInScope,
   type ReviewScope,
@@ -748,14 +749,17 @@ export async function startReviewCycle(cycleId: string): Promise<ActionResult> {
     const cycle = await loadCycle(cycleId, orgId);
     if (!cycle) return { ok: false, error: "Мөчлөг олдсонгүй." };
     if (!canMutateCycle(cycle, scope, userId)) return { ok: false, error: "Энэ мөчлөгийг эхлүүлэх эрх байхгүй." };
-    if (cycle.status !== "draft") return { ok: false, error: "Зөвхөн ноорог мөчлөгийг эхлүүлэх боломжтой." };
+    // Status first, before the count query (same order as before the extraction).
+    const statusCheck = checkStartCycle(cycle.status, 1);
+    if (!statusCheck.ok) return { ok: false, error: statusCheck.error };
 
     // Subject-гүй мөчлөг эхлүүлэх утгагүй
     const [{ cnt }] = await db
       .select({ cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
       .from(reviewSubjects)
       .where(and(eq(reviewSubjects.cycleId, cycleId), eq(reviewSubjects.organizationId, orgId)));
-    if ((cnt ?? 0) === 0) return { ok: false, error: "Үнэлэгдэх ажилтангүй мөчлөг эхлүүлэх боломжгүй." };
+    const startCheck = checkStartCycle(cycle.status, cnt);
+    if (!startCheck.ok) return { ok: false, error: startCheck.error };
 
     await db
       .update(reviewCycles)
@@ -813,7 +817,8 @@ export async function closeReviewCycle(cycleId: string): Promise<ActionResult> {
     const cycle = await loadCycle(cycleId, orgId);
     if (!cycle) return { ok: false, error: "Мөчлөг олдсонгүй." };
     if (!canMutateCycle(cycle, scope, userId)) return { ok: false, error: "Энэ мөчлөгийг хаах эрх байхгүй." };
-    if (cycle.status !== "active") return { ok: false, error: "Зөвхөн идэвхтэй мөчлөгийг хаах боломжтой." };
+    const closeCheck = checkCloseCycle(cycle.status);
+    if (!closeCheck.ok) return { ok: false, error: closeCheck.error };
 
     await db
       .update(reviewCycles)

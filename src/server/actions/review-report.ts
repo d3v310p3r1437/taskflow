@@ -11,6 +11,7 @@ import {
 } from "@/db/schema/review360";
 import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { isGroupHidden, isTextGateMet } from "@/lib/review/gates";
 import { resolveReviewScope, isSubjectInScope } from "@/lib/review/scope";
 import { type ActionResult } from "./types";
 
@@ -154,12 +155,11 @@ export async function getReviewResult(subjectId: string): Promise<ActionResult<R
     }
     const subCount = (rel: ReviewRelationship) => submittedByRel.get(rel) ?? 0;
     // peer/report л босготой; self/manager нээлттэй (нэр мэдэгддэг).
-    const isHidden = (rel: ReviewRelationship) =>
-      (rel === "peer" || rel === "report") && subCount(rel) < minResponses;
+    const isHidden = (rel: ReviewRelationship) => isGroupHidden(rel, subCount(rel), minResponses);
 
     const totalNonSelfSubmitted =
       subCount("manager") + subCount("peer") + subCount("report");
-    const textGateMet = totalNonSelfSubmitted >= minResponses;
+    const textGateMet = isTextGateMet({ manager: subCount("manager"), peer: subCount("peer"), report: subCount("report") }, minResponses);
 
     // Answers (зөвхөн submitted assignment-ууд) — assignmentId→relationship-аар бүлэглэнэ
     const answerRows = submittedIds.length

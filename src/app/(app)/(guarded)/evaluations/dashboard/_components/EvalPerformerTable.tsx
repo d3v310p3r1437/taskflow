@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { splitPerformers } from "@/lib/evaluations/transitions";
 import type { EvalPerformer } from "@/server/actions/performance-evaluations";
 
 function scoreColor(score: number) {
@@ -46,8 +47,7 @@ function PerformerList({
 }
 
 export function EvalPerformerTable({ performers }: { performers: EvalPerformer[] }) {
-  const top    = performers.slice(0, 5);
-  const bottom = performers.length > 5 ? performers.slice(5) : [];
+  const { top, bottom } = splitPerformers(performers);
 
   return (
     <div className="space-y-4">
