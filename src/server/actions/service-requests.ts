@@ -28,6 +28,12 @@ import {
 } from "@/lib/validators/service-requests";
 import { eq, and, desc, count, sql, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import {
+  checkCompleteRequest,
+  checkRejectRequest,
+  shouldAutoStartOnOpen,
+  requestAttachmentPrefix,
+} from "@/lib/requests/rules";
 
 // ── Public types ──────────────────────────────────────────────
 
@@ -152,7 +158,7 @@ export async function createRequest(
       requestId = inserted.id;
 
       if (attachments.length > 0) {
-        const expectedPrefix = `/uploads/service-requests/${orgId}/attachments/`;
+        const expectedPrefix = requestAttachmentPrefix(orgId);
         const validAttachments = attachments.filter((a) => a.fileUrl.startsWith(expectedPrefix));
         if (validAttachments.length > 0) {
           await tx.insert(serviceRequestAttachments).values(
@@ -366,7 +372,7 @@ export async function getRequestById(
     }
 
     // Auto-transition: assignee opens a "new" request → "in_progress"
-    if (isAssignee && row.status === "new") {
+    if (shouldAutoStartOnOpen(isAssignee, row.status)) {
       const now = new Date();
       await db
         .update(serviceRequests)
@@ -432,10 +438,8 @@ export async function completeRequest(
       .limit(1);
 
     if (!row) return { ok: false, error: "Хүсэлт олдсонгүй." };
-    if (row.assigneeId !== session.user.id) return { ok: false, error: "Зөвхөн хүлээн авагч гүйцэтгэж болно." };
-    if (row.status === "completed" || row.status === "rejected") {
-      return { ok: false, error: "Дууссан буюу татгалзсан хүсэлтэд үйлдэл хийх боломжгүй." };
-    }
+    const completeError = checkCompleteRequest(session.user.id, row);
+    if (completeError) return { ok: false, error: completeError };
 
     const now = new Date();
     await db
@@ -508,10 +512,8 @@ export async function rejectRequest(
       .limit(1);
 
     if (!row) return { ok: false, error: "Хүсэлт олдсонгүй." };
-    if (row.assigneeId !== session.user.id) return { ok: false, error: "Зөвхөн хүлээн авагч татгалзаж болно." };
-    if (row.status === "completed" || row.status === "rejected") {
-      return { ok: false, error: "Дууссан буюу татгалзсан хүсэлтэд үйлдэл хийх боломжгүй." };
-    }
+    const rejectError = checkRejectRequest(session.user.id, row);
+    if (rejectError) return { ok: false, error: rejectError };
 
     const now = new Date();
     await db

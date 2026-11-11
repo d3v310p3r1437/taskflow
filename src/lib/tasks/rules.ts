@@ -1,0 +1,107 @@
+/**
+ * Даалгаврын төлөв шилжилт, эрх, хугацааны цэвэр дүрмүүд (DB/session-гүй).
+ * Бүх шалгалт алдааны мессеж (string) буцаана, зөвшөөрөгдсөн бол null.
+ * Дараалал, мессеж нь src/server/actions/tasks.ts-ийн өмнөх inline шалгалттай ижил.
+ */
+
+export type TaskActorView = {
+  assignedTo: string;
+  assignedBy: string;
+  status: string;
+};
+
+export function checkStartTask(sessionUserId: string, task: TaskActorView): string | null {
+  if (task.assignedTo !== sessionUserId) return "Зөвхөн авагч эхлүүлж болно.";
+  if (task.status !== "new") return "Зөвхөн шинэ статустай даалгаврыг эхлүүлж болно.";
+  return null;
+}
+
+export function checkSubmitTask(sessionUserId: string, task: TaskActorView): string | null {
+  if (task.assignedTo !== sessionUserId) return "Зөвхөн авагч биелэлт илгээж болно.";
+  if (!["new", "in_progress", "returned"].includes(task.status)) {
+    return "Одоогийн статусаас биелэлт илгээх боломжгүй.";
+  }
+  return null;
+}
+
+export function checkReturnTask(sessionUserId: string, task: TaskActorView): string | null {
+  if (task.assignedBy !== sessionUserId) return "Зөвхөн өгөгч буцааж болно.";
+  if (task.status !== "submitted") return "Зөвхөн илгээсэн даалгаврыг буцааж болно.";
+  return null;
+}
+
+export function checkCloseTask(sessionUserId: string, task: TaskActorView): string | null {
+  if (task.assignedBy !== sessionUserId) return "Зөвхөн өгөгч хааж болно.";
+  if (task.status !== "submitted") return "Зөвхөн илгээсэн даалгаврыг хааж болно.";
+  return null;
+}
+
+export function checkCancelTask(sessionUserId: string, task: TaskActorView): string | null {
+  if (task.assignedBy !== sessionUserId) return "Зөвхөн өгөгч цуцалж болно.";
+  if (!["new", "in_progress"].includes(task.status)) {
+    return "Зөвхөн шинэ эсвэл хийгдэж буй даалгаврыг цуцалж болно.";
+  }
+  return null;
+}
+
+export function checkRequestExtension(sessionUserId: string, task: TaskActorView): string | null {
+  if (task.assignedTo !== sessionUserId) return "Зөвхөн авагч хугацаа сунгах хүсэлт гаргаж болно.";
+  if (!["new", "in_progress", "returned"].includes(task.status)) {
+    return "Одоогийн статусаас хүсэлт гаргах боломжгүй.";
+  }
+  return null;
+}
+
+/** Сунгалтын хүсэлт шийдвэрлэхэд: хүсэлт pending эсэх. */
+export function checkExtensionPending(requestStatus: string): string | null {
+  return requestStatus !== "pending" ? "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." : null;
+}
+
+/** Сунгалтын хүсэлтийг зөвхөн даалгаврыг өгөгч шийдвэрлэнэ. */
+export function checkExtensionReviewer(sessionUserId: string, assignedBy: string): string | null {
+  return assignedBy !== sessionUserId ? "Зөвхөн өгөгч хүсэлтийг шийдвэрлэж болно." : null;
+}
+
+/** Зөвшөөрөх үед хүсэлтэд дурдсан шинэ хугацаа өнгөрсөн эсэх (яг цагаар). */
+export function checkApprovedExtensionDate(newDueDate: Date, now: Date): string | null {
+  return newDueDate <= now
+    ? "Хүсэлтэд дурдсан шинэ хугацаа аль хэдийн өнгөрсөн байна. Татгалзана уу."
+    : null;
+}
+
+/** Байгууллагын хэмжээнд даалгавар өгөх эрх (одоогоор `organizations:update` нууц тэмдэг). */
+export function hasOrgWideAssignPermission(perms: string[]): boolean {
+  return perms.includes("organizations:update");
+}
+
+/** Даалгаврын дэлгэрэнгүйг харах: тал мөн эсэх. */
+export function isTaskParty(
+  sessionUserId: string,
+  task: { assignedBy: string; assignedTo: string },
+): boolean {
+  return task.assignedBy === sessionUserId || task.assignedTo === sessionUserId;
+}
+
+/** Талууд биш хүн даалгаврын дэлгэрэнгүйг харах эрх. */
+export function hasTaskOverviewPermission(perms: string[]): boolean {
+  return perms.includes("*") || perms.includes("tasks:assign");
+}
+
+/** Нэгжийн хүрээний шалгалт: үндсэн нэгжтэй, гэхдээ хүрээнээс гадуурх авагчид. */
+export function findOutOfScopeAssignees<T extends { unitId: string | null }>(
+  assignees: T[],
+  scopeUnitIds: string[],
+): T[] {
+  const scopeSet = new Set(scopeUnitIds);
+  return assignees.filter((u) => u.unitId && !scopeSet.has(u.unitId));
+}
+
+/** "Хугацаа дөхж байна" мэдэгдлийн үлдсэн хугацааны текст. */
+export function formatDueSoonRemaining(dueDate: Date, now: Date): string {
+  const totalMinutes = Math.max(1, Math.ceil((dueDate.getTime() - now.getTime()) / 60_000));
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return h > 0 && m > 0 ? `${h} цаг ${m} минут`
+       : h > 0            ? `${h} цаг`
+       :                    `${m} минут`;
+}

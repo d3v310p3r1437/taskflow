@@ -18,6 +18,7 @@ import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { sendLetterSchema } from "@/lib/validators/letters";
+import { dedupeRecipients, normalizeReplyBody } from "@/lib/letters/rules";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import type { LetterTargetType } from "@/db/schema/letters";
@@ -163,12 +164,7 @@ export async function sendLetter(data: {
       return { ok: false, error: "Хүлээн авагч олдсонгүй. Сонгосон хүн/нэгж/албан тушаал идэвхтэй байгаа эсэхийг шалгана уу." };
     }
 
-    const seen   = new Set<string>();
-    const deduped = recipients.filter(({ userId }) => {
-      if (seen.has(userId)) return false;
-      seen.add(userId);
-      return true;
-    });
+    const deduped = dedupeRecipients(recipients);
 
     const [created] = await db.transaction(async (tx) => {
       const [row] = await tx
@@ -254,13 +250,11 @@ export async function sendLetterReply(
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
-    const trimmedBody = body.trim();
-    if (!trimmedBody) {
-      return { ok: false, error: "Хариуны агуулга хоосон байна." };
+    const replyBody = normalizeReplyBody(body);
+    if (!replyBody.ok) {
+      return { ok: false, error: replyBody.error };
     }
-    if (trimmedBody.length > 50000) {
-      return { ok: false, error: "Хариу хэт урт байна." };
-    }
+    const trimmedBody = replyBody.body;
 
     const [letter] = await db
       .select({ id: letters.id, senderId: letters.senderId, subject: letters.subject })

@@ -12,6 +12,8 @@ import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import { users, userRoles, roles, rolePermissions, permissions, userOrgUnits, orgUnits } from "@/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
+import { collectUnitTreeIds } from "@/lib/org-structure/tree";
+import { hasSuperAdminRole, isPermissionGranted, isAnyPermissionGranted } from "./match";
 
 export class AuthError extends Error {
   constructor(
@@ -52,7 +54,7 @@ export async function isSuperAdmin(userId: string): Promise<boolean> {
     .from(roles)
     .where(inArray(roles.id, roleIds));
 
-  return systemRoles.some((r) => r.isSystem && r.name === "super-admin");
+  return hasSuperAdminRole(systemRoles);
 }
 
 /**
@@ -160,7 +162,7 @@ export async function requireAnyPermission(permissionKeys: string[]) {
     .where(inArray(rolePermissions.roleId, roleIds));
 
   const grantedSet = new Set(granted.map((p) => p.key));
-  if (!permissionKeys.some((k) => grantedSet.has(k))) {
+  if (!isAnyPermissionGranted([...grantedSet], permissionKeys)) {
     throw new AuthError("FORBIDDEN", "Энэ үйлдлийг гүйцэтгэх эрх байхгүй.");
   }
 
@@ -185,23 +187,7 @@ export async function getUnitScopeIds(userId: string, userOrgId: string): Promis
     .from(orgUnits)
     .where(eq(orgUnits.organizationId, userOrgId));
 
-  const childMap = new Map<string, string[]>();
-  for (const u of allUnits) {
-    if (u.parentId) {
-      if (!childMap.has(u.parentId)) childMap.set(u.parentId, []);
-      childMap.get(u.parentId)!.push(u.id);
-    }
-  }
-
-  const visited = new Set<string>();
-  const queue = assignedRows.map((r) => r.orgUnitId);
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    if (visited.has(id)) continue;
-    visited.add(id);
-    for (const child of childMap.get(id) ?? []) queue.push(child);
-  }
-  return [...visited];
+  return collectUnitTreeIds(allUnits, assignedRows.map((r) => r.orgUnitId));
 }
 
 /**
@@ -231,7 +217,7 @@ export async function requirePermission(permissionKey: string) {
     .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
     .where(inArray(rolePermissions.roleId, roleIds));
 
-  if (!granted.some((p) => p.key === permissionKey)) {
+  if (!isPermissionGranted(granted.map((p) => p.key), permissionKey)) {
     throw new AuthError(
       "FORBIDDEN",
       `Энэ үйлдлийг гүйцэтгэх эрх байхгүй. (${permissionKey})`

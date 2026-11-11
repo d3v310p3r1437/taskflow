@@ -38,6 +38,23 @@ import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import type { TaskPriority, TaskStatus, ExtensionRequestStatus } from "@/db/schema/tasks";
 import { writeAuditLog } from "@/lib/audit";
+import { collectUnitTreeIds } from "@/lib/org-structure/tree";
+import {
+  checkStartTask,
+  checkSubmitTask,
+  checkReturnTask,
+  checkCloseTask,
+  checkCancelTask,
+  checkRequestExtension,
+  checkExtensionPending,
+  checkExtensionReviewer,
+  checkApprovedExtensionDate,
+  hasOrgWideAssignPermission,
+  isTaskParty,
+  hasTaskOverviewPermission,
+  findOutOfScopeAssignees,
+  formatDueSoonRemaining,
+} from "@/lib/tasks/rules";
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -51,23 +68,7 @@ export async function collectDescendantUnitIds(
     .from(orgUnits)
     .where(eq(orgUnits.organizationId, orgId));
 
-  const childMap = new Map<string, string[]>();
-  for (const u of allUnits) {
-    if (u.parentId) {
-      if (!childMap.has(u.parentId)) childMap.set(u.parentId, []);
-      childMap.get(u.parentId)!.push(u.id);
-    }
-  }
-
-  const result = new Set<string>();
-  const queue = [...rootIds];
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    if (result.has(id)) continue;
-    result.add(id);
-    for (const child of childMap.get(id) ?? []) queue.push(child);
-  }
-  return [...result];
+  return collectUnitTreeIds(allUnits, rootIds);
 }
 
 type AssignerScope =
@@ -83,7 +84,7 @@ async function resolveAssignerScope(
 
   const perms = await getMyPermissions();
   // org-admin indicator: has organizations:update (only org-admin has this outside super-admin)
-  if (perms.includes("organizations:update")) return { type: "wide" };
+  if (hasOrgWideAssignPermission(perms)) return { type: "wide" };
 
   const [primary] = await db
     .select({ orgUnitId: userOrgUnits.orgUnitId })
@@ -412,10 +413,10 @@ export async function getTaskById(
 
   // Access check: must be assignee, assigner, or have tasks:assign in same org
   const uid = session.user.id;
-  const isParty = row.assignedBy === uid || row.assignedTo === uid;
+  const isParty = isTaskParty(uid, row);
   if (!isParty) {
     const perms = await getMyPermissions();
-    const canSeeAll = perms.includes("*") || perms.includes("tasks:assign");
+    const canSeeAll = hasTaskOverviewPermission(perms);
     if (!canSeeAll) return null;
   }
 
@@ -548,8 +549,7 @@ export async function createTasks(
     return { ok: false, error: "Танд нэгж тодорхойлогдоогүй тул даалгавар өгөх боломжгүй." };
   }
   if (scope.type === "unit") {
-    const scopeSet = new Set(scope.unitIds);
-    const outOfScope = validAssignees.filter((u) => u.unitId && !scopeSet.has(u.unitId));
+    const outOfScope = findOutOfScopeAssignees(validAssignees, scope.unitIds);
     if (outOfScope.length > 0) {
       return { ok: false, error: "Зарим хүн таны нэгжийн хамрах хүрээнд ороогүй байна." };
     }
@@ -646,8 +646,8 @@ export async function startTask(taskId: string): Promise<ActionResult<void>> {
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  if (task.assignedTo !== session.user.id) return { ok: false, error: "Зөвхөн авагч эхлүүлж болно." };
-  if (task.status !== "new") return { ok: false, error: "Зөвхөн шинэ статустай даалгаврыг эхлүүлж болно." };
+  const startError = checkStartTask(session.user.id, task);
+  if (startError) return { ok: false, error: startError };
 
   await db.transaction(async (tx) => {
     await tx.update(tasks).set({ status: "in_progress", updatedAt: new Date() }).where(eq(tasks.id, taskId));
@@ -686,10 +686,8 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  if (task.assignedTo !== session.user.id) return { ok: false, error: "Зөвхөн авагч биелэлт илгээж болно." };
-  if (!["new", "in_progress", "returned"].includes(task.status)) {
-    return { ok: false, error: "Одоогийн статусаас биелэлт илгээх боломжгүй." };
-  }
+  const submitError = checkSubmitTask(session.user.id, task);
+  if (submitError) return { ok: false, error: submitError };
 
   const cleanUrl = attachmentUrl || null;
 
@@ -747,8 +745,8 @@ export async function returnTask(input: unknown): Promise<ActionResult<void>> {
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  if (task.assignedBy !== session.user.id) return { ok: false, error: "Зөвхөн өгөгч буцааж болно." };
-  if (task.status !== "submitted") return { ok: false, error: "Зөвхөн илгээсэн даалгаврыг буцааж болно." };
+  const returnError = checkReturnTask(session.user.id, task);
+  if (returnError) return { ok: false, error: returnError };
 
   await db.transaction(async (tx) => {
     await tx.update(tasks).set({ status: "returned", updatedAt: new Date() }).where(eq(tasks.id, taskId));
@@ -798,8 +796,8 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  if (task.assignedBy !== session.user.id) return { ok: false, error: "Зөвхөн өгөгч хааж болно." };
-  if (task.status !== "submitted") return { ok: false, error: "Зөвхөн илгээсэн даалгаврыг хааж болно." };
+  const closeError = checkCloseTask(session.user.id, task);
+  if (closeError) return { ok: false, error: closeError };
 
   const cleanNote = note || null;
   const now = new Date();
@@ -861,10 +859,8 @@ export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  if (task.assignedBy !== session.user.id) return { ok: false, error: "Зөвхөн өгөгч цуцалж болно." };
-  if (!["new", "in_progress"].includes(task.status)) {
-    return { ok: false, error: "Зөвхөн шинэ эсвэл хийгдэж буй даалгаврыг цуцалж болно." };
-  }
+  const cancelError = checkCancelTask(session.user.id, task);
+  if (cancelError) return { ok: false, error: cancelError };
 
   await db.transaction(async (tx) => {
     await tx.update(tasks).set({ status: "cancelled", updatedAt: new Date() }).where(eq(tasks.id, taskId));
@@ -927,12 +923,7 @@ export async function checkDueSoonNotifications(
       );
 
     for (const task of dueSoon) {
-      const totalMinutes = Math.max(1, Math.ceil((task.dueDate!.getTime() - now.getTime()) / 60_000));
-      const h = Math.floor(totalMinutes / 60);
-      const m = totalMinutes % 60;
-      const timeStr = h > 0 && m > 0 ? `${h} цаг ${m} минут`
-                    : h > 0            ? `${h} цаг`
-                    :                    `${m} минут`;
+      const timeStr = formatDueSoonRemaining(task.dueDate!, now);
       await notify({
         organizationId: orgId,
         userId,
@@ -1030,10 +1021,8 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  if (task.assignedTo !== session.user.id) return { ok: false, error: "Зөвхөн авагч хугацаа сунгах хүсэлт гаргаж болно." };
-  if (!["new", "in_progress", "returned"].includes(task.status)) {
-    return { ok: false, error: "Одоогийн статусаас хүсэлт гаргах боломжгүй." };
-  }
+  const extensionError = checkRequestExtension(session.user.id, task);
+  if (extensionError) return { ok: false, error: extensionError };
 
   const [pending] = await db
     .select({ id: taskExtensionRequests.id })
@@ -1103,7 +1092,8 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
     .limit(1);
 
   if (!req) return { ok: false, error: "Хүсэлт олдсонгүй." };
-  if (req.status !== "pending") return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
+  const pendingError = checkExtensionPending(req.status);
+  if (pendingError) return { ok: false, error: pendingError };
 
   const [task] = await db
     .select({ assignedBy: tasks.assignedBy, assignedTo: tasks.assignedTo, title: tasks.title })
@@ -1112,13 +1102,15 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  if (task.assignedBy !== session.user.id) return { ok: false, error: "Зөвхөн өгөгч хүсэлтийг шийдвэрлэж болно." };
+  const reviewerError = checkExtensionReviewer(session.user.id, task.assignedBy);
+  if (reviewerError) return { ok: false, error: reviewerError };
 
   const now = new Date();
 
   if (action === "approved") {
-    if (req.newDueDate <= now) {
-      return { ok: false, error: "Хүсэлтэд дурдсан шинэ хугацаа аль хэдийн өнгөрсөн байна. Татгалзана уу." };
+    const dateError = checkApprovedExtensionDate(req.newDueDate, now);
+    if (dateError) {
+      return { ok: false, error: dateError };
     }
     await db.transaction(async (tx) => {
       await tx.update(tasks)

@@ -8,6 +8,7 @@ import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { privateStorage } from "@/lib/storage";
 import type { ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
+import { resolveHrStorageFolder } from "@/lib/files/rules";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
@@ -28,7 +29,7 @@ export async function uploadHrFile(
     if (!DOC_TYPES.includes(file.type)) return { ok: false, error: "PDF болон зураг файл (JPG/PNG/WebP) зөвшөөрнө" };
 
     const orgId = superAdmin ? null : await getSessionOrgId();
-    const storageFolder = superAdmin ? folder : `${orgId}/${folder}`;
+    const storageFolder = resolveHrStorageFolder(superAdmin, orgId, folder);
     const { url } = await privateStorage.uploadFile(file, storageFolder);
     if (!superAdmin && orgId) {
       void writeAuditLog({

@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { orgUnits, userOrgUnits } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { orgUnitFormSchema } from "@/lib/validators/org-units";
+import { collectDescendantIds, checkParentSelf, checkParentCycle } from "@/lib/org-structure/tree";
 import type { ActionResult } from "./types";
 import { zodFieldErrors } from "./types";
 
@@ -72,24 +73,6 @@ function assertOrg(
   sessionOrgId: string
 ): boolean {
   return superAdmin || record.organizationId === sessionOrgId;
-}
-
-/** Collect all descendant IDs of a unit (recursive, in-memory from flat list). */
-function collectDescendantIds(
-  allUnits: { id: string; parentId: string | null }[],
-  rootId: string
-): string[] {
-  const ids: string[] = [];
-  const queue = [rootId];
-  while (queue.length) {
-    const current = queue.shift()!;
-    const children = allUnits.filter((u) => u.parentId === current);
-    for (const child of children) {
-      ids.push(child.id);
-      queue.push(child.id);
-    }
-  }
-  return ids;
 }
 
 function revalidate() {
@@ -205,8 +188,9 @@ export async function updateOrgUnit(
     }
 
     // Guard: can't set itself as parent
-    if (parsed.data.parentId === id) {
-      return { ok: false, error: "Нэгж өөрийгөө эцэг нэгж болгож болохгүй." };
+    const selfError = checkParentSelf(id, parsed.data.parentId);
+    if (selfError) {
+      return { ok: false, error: selfError };
     }
 
     // Guard: can't set a descendant as parent (circular reference)
@@ -215,9 +199,9 @@ export async function updateOrgUnit(
         .select({ id: orgUnits.id, parentId: orgUnits.parentId })
         .from(orgUnits)
         .where(eq(orgUnits.organizationId, current.organizationId));
-      const descendants = collectDescendantIds(allUnits, id);
-      if (descendants.includes(parsed.data.parentId)) {
-        return { ok: false, error: "Удам нэгжийг эцэг нэгж болгож болохгүй." };
+      const cycleError = checkParentCycle(id, parsed.data.parentId, allUnits);
+      if (cycleError) {
+        return { ok: false, error: cycleError };
       }
     }
 

@@ -7,6 +7,7 @@ import { roles, permissions, rolePermissions, userRoles, users } from "@/db/sche
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { roleFormSchema, setPermissionsSchema } from "@/lib/validators/roles";
 import { writeAuditLog } from "@/lib/audit";
+import { checkRoleAssignable } from "@/lib/rbac/assign-role";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -411,8 +412,9 @@ export async function assignRoleToUser(
     if (!role) return { ok: false, error: "Дүр олдсонгүй." };
 
     // Non-super-admin cannot assign system roles
-    if (!superAdmin && role.isSystem) {
-      return { ok: false, error: "Системийн дүр оноох эрх байхгүй." };
+    const assignError = checkRoleAssignable({ superAdmin, role, userOrgId: user.organizationId });
+    if (assignError) {
+      return { ok: false, error: assignError };
     }
 
     const [existing] = await db

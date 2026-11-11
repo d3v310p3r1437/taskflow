@@ -18,16 +18,10 @@ import {
 } from "@/lib/validators/files";
 import { and, eq, isNull, isNotNull, count, sql, ilike, or, inArray } from "drizzle-orm";
 import { formatShortName } from "@/lib/utils/format-short-name";
+import { sanitizeRepositoryFileName, checkUploadExtension, canModifyRepositoryItem } from "@/lib/files/rules";
 
 const MAX_DEPTH = 3;
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
-
-// Extensions that can execute or render as HTML/script in a browser when served statically
-const BLOCKED_EXTENSIONS = new Set([
-  "html", "htm", "svg", "xml", "xhtml",
-  "js", "jsx", "ts", "tsx", "mjs", "cjs",
-  "php", "py", "rb", "pl", "sh", "bat", "cmd", "ps1", "exe", "dll",
-]);
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -580,7 +574,7 @@ export async function renameFolder(raw: unknown): Promise<ActionResult> {
       .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
-    if (folder.createdBy !== session.user.id) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн нэр солих боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн нэр солих боломжтой." };
 
     await db
       .update(folders)
@@ -605,7 +599,7 @@ export async function deleteFolder(id: string): Promise<ActionResult> {
       .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
-    if (folder.createdBy !== session.user.id) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн устгах боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн устгах боломжтой." };
 
     const [{ subfCount }] = await db
       .select({ subfCount: count() })
@@ -667,7 +661,7 @@ export async function setFolderShares(raw: unknown): Promise<ActionResult> {
       .where(and(eq(folders.id, folderId), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
-    if (folder.createdBy !== session.user.id) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн хандалт тохируулах боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн хандалт тохируулах боломжтой." };
 
     // Validate that each targetId belongs to this org
     for (const target of targets) {
@@ -744,15 +738,11 @@ export async function uploadRepositoryFile(formData: FormData): Promise<ActionRe
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
 
-    const rawName = (file.name || "file")
-      .replace(/[/\\]/g, "")
-      .replace(/\.\./g, "");
-    const safeName =
-      rawName.replace(/[^\w.\-Ѐ-ӿ᠀-᢯ ]/g, "_").trim() || "file";
+    const safeName = sanitizeRepositoryFileName(file.name);
 
-    const ext = safeName.includes(".") ? safeName.split(".").pop()!.toLowerCase() : "";
-    if (BLOCKED_EXTENSIONS.has(ext)) {
-      return { ok: false, error: `".${ext}" өргөтгөлтэй файл хуулах боломжгүй.` };
+    const extensionError = checkUploadExtension(safeName);
+    if (extensionError) {
+      return { ok: false, error: extensionError };
     }
 
     const [existing] = await db
@@ -848,7 +838,7 @@ export async function renameFile(raw: unknown): Promise<ActionResult> {
       .where(and(eq(repositoryFiles.id, id), eq(repositoryFiles.organizationId, orgId)))
       .limit(1);
     if (!file) return { ok: false, error: "Файл олдсонгүй." };
-    if (file.uploadedBy !== session.user.id) return { ok: false, error: "Зөвхөн файл хуулсан хүн нэр солих боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: file.uploadedBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн файл хуулсан хүн нэр солих боломжтой." };
 
     await db
       .update(repositoryFiles)
@@ -911,7 +901,7 @@ export async function deleteRepositoryFile(id: string): Promise<ActionResult> {
       .where(and(eq(repositoryFiles.id, id), eq(repositoryFiles.organizationId, orgId)))
       .limit(1);
     if (!file) return { ok: false, error: "Файл олдсонгүй." };
-    if (file.uploadedBy !== session.user.id) return { ok: false, error: "Зөвхөн файл хуулсан хүн устгах боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: file.uploadedBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн файл хуулсан хүн устгах боломжтой." };
 
     const expectedPrefix = `/uploads/repository/${orgId}/`;
     if (!file.fileUrl.startsWith(expectedPrefix)) {
@@ -985,7 +975,7 @@ export async function deleteFolderCascade(id: string): Promise<ActionResult> {
       .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
-    if (folder.createdBy !== session.user.id) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн устгах боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн устгах боломжтой." };
 
     const { folderIds, fileUrls, fileCount } = await collectFolderContentsRecursively(id, orgId);
 
@@ -1069,7 +1059,7 @@ export async function moveFolder(raw: unknown): Promise<ActionResult> {
       .where(and(eq(folders.id, folderId), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
-    if (folder.createdBy !== session.user.id) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн зөөх боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн зөөх боломжтой." };
 
     if (newParentId === folder.parentId) {
       return { ok: false, error: "Хавтас аль хэдийн энэ байршилд байна." };
@@ -1190,7 +1180,7 @@ export async function moveFile(raw: unknown): Promise<ActionResult> {
       .where(and(eq(repositoryFiles.id, fileId), eq(repositoryFiles.organizationId, orgId)))
       .limit(1);
     if (!file) return { ok: false, error: "Файл олдсонгүй." };
-    if (file.uploadedBy !== session.user.id) return { ok: false, error: "Зөвхөн файл хуулсан хүн зөөх боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: file.uploadedBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн файл хуулсан хүн зөөх боломжтой." };
 
     if (file.folderId === newFolderId) {
       return { ok: false, error: "Файл аль хэдийн энэ хавтаст байна." };
