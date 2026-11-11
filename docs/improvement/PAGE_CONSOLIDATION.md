@@ -1,5 +1,7 @@
 # TaskFlow — Хуудасны бүтэц ба нэгтгэх боломж (PAGE_CONSOLIDATION)
 
+> **Бие даасан хяналт (1.5-р үе шат):** `audit/verify/page-consolidation-review.md` — Зөвлөе 8 (PC-01, 05, 08, 14, 23, 26, SP-03, SP-04), Нөхцөлтэй 22 (нэмэх нөхцөлүүд тэнд), **Зөвлөхгүй 5** (PC-03 A хувилбар — B зөвлөе, PC-06, PC-19, PC-27, PC-28). Санал бүрийг батлахдаа тэр файлын нөхцөлийг хамт уншина уу.
+
 > PLAN.md §1.Е-ийн дагуу. Огноо: 2026-11-11. Салбар: `improve/phase-1-audit`. Зөвхөн баримт; код, DB, git-д хүрээгүй.
 > Эх сурвалж: `FEATURE_MAP.md` (§4 sitemap, §5), `modules/platform.md` (sidebar цэсний бүтэн жагсаалт), `modules/<модуль>.md` §12, `audit/access-matrix.json` (6 үүрэг × 101 URL), `USER_SUGGESTIONS.md` (U-05, U-06, U-09), болон хуудасны код (`src/app/(app)/(guarded)/**`, `src/components/layout/sidebar.tsx`, `src/server/actions/*`).
 > Дүрэм: нотолгоогүй дүгнэлт гаргаагүй. Эргэлзээтэй зүйлийг "Тодорхойгүй" гэж тэмдэглэв. Код ажиллуулж UI шалгаагүй (runtime туршаагүй) — доорх зүйл код/баримт уншлагад тулгуурласан.
