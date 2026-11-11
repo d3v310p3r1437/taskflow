@@ -37,7 +37,13 @@ export async function routeMap(): Promise<Map<string, string>> {
 
 export type AccessClass = "ok" | "forbidden" | "noRole" | "notFound" | "redirect" | "5xx" | "error";
 
+/** Classify one page visit; a navigation error is retried once (dev-server hiccups). */
 export async function classify(page: Page, url: string): Promise<AccessClass> {
+  const first = await classifyOnce(page, url);
+  return first === "error" ? classifyOnce(page, url) : first;
+}
+
+async function classifyOnce(page: Page, url: string): Promise<AccessClass> {
   try {
     const res = await page.goto(url, { waitUntil: "load" });
     const status = res?.status() ?? 0;

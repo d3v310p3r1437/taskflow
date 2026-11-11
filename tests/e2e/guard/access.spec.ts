@@ -14,8 +14,6 @@ type Baseline = Record<string, Record<string, AccessClass>>;
 const baseline = readJson<Baseline>(BASELINE, {});
 const updated: Baseline = { ...baseline };
 
-test.describe.configure({ mode: "serial" });
-
 for (const role of ROLES_A) {
   const user = `${role}.a`;
   test(`access matrix: ${user}`, async ({ browser }) => {
