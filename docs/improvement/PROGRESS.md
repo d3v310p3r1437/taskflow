@@ -97,4 +97,5 @@
 ## Дараагийн алхам (2-р үе шатны дараа)
 - Хэрэглэгч `PR_phase-2.md`-ийг хянаж `improve/phase-2-tests`-ийг master-т merge хийх; D-17-д хариулах.
 - Production DB нууц үг өмнө git-д байсан → rotate хийх эсэх, `D:	askflow-history-backup-2026-11-11.bundle`-ийг устгах эсэх (хэрэглэгчийн шийдвэр).
+- Эрхийн системийн санал `research/RBAC_PROPOSAL.md` батлагдсан (2026-11-12): А+Б(хэсэг) → 3, Б+В → 4, Г → 6, Д → ROADMAP RM-09. D-17 нь В багцад шийдэгдэнэ.
 - **3-р үе шат** (аюулгүй байдал, тусгаарлалт): branch `improve/phase-3-security` master-аас. Засвар бүрийн дараа холбогдох known-bug тест улаан болно → жирийн тест болгож, `node docs/improvement/tools/known-bugs.mjs`.
