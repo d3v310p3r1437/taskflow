@@ -105,6 +105,10 @@ export function normalizeUploadSegments(
     if (s === "." || s === "..") return null;
     if (/[/\:\u0000-\u001f\u007f]/.test(s)) return null;
     if (/[. ]$/.test(s)) return null;
+    // Windows: "~" enables 8.3 short-name aliases (ATTACH~1 → attachments) that dodge the
+    // policy checks; reserved device names (CON, NUL, COM1, …) are not files.
+    if (s.includes("~")) return null;
+    if (/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(s)) return null;
   }
   const segs = [...segments];
   const policySegments = segs.map((s) => s.toLowerCase());

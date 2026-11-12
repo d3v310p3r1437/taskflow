@@ -84,6 +84,13 @@ describe("parseOwnedUploadUrl (CHAT-001, FEED-002, REQ-005, ANN-002)", () => {
 });
 
 describe("normalizeUploadSegments (FILE-005/REQ-002 /uploads сегмент)", () => {
+  it("rejects Windows 8.3 short names and reserved device names", () => {
+    expect(normalizeUploadSegments(["service-requests", "org", "ATTACH~1", "x.pdf"])).toBeNull();
+    expect(normalizeUploadSegments(["chat", "org", "NUL"])).toBeNull();
+    expect(normalizeUploadSegments(["chat", "org", "com1.txt"])).toBeNull();
+    expect(normalizeUploadSegments(["chat", "org", "console.png"])).not.toBeNull();
+  });
+
   it("хэвийн замыг буцаана, policy нь жижиг үсэгтэй", () => {
     const r = normalizeUploadSegments(["Service-Requests", ORG, "Images", `${FILE}.PNG`]);
     expect(r?.key).toBe(`Service-Requests/${ORG}/Images/${FILE}.PNG`);
