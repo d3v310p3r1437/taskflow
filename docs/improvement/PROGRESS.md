@@ -107,3 +107,5 @@
 - Тэмдэглэл: dev DB-д өмнөөс байсан schema зөрүү: `pg_stat_statements` view (extension), `meeting_assignment_targets` FK-ийн нэр. Энэ зөрүүнээс болж `drizzle-kit push` dev дээр extension view-г устгах гэж оролдоод зогсдог.
 - Хандалтын baseline-ийн өөрчлөлтүүд (бүгд эрхгүй хэрэглэгчид → `forbidden`): `/units/types`, `/units/new`, `loading.tsx`-тэй 3 хуудас (хуучин "ok" нь redirect-ийн өмнөх render байсан).
 - Дараагийнх: 3.3 тусгаарлалт.
+- ✅ 3.3 тусгаарлалт (4a59d6d + 8f76eca): ORG-001/002/003, HR-002/006, SCHED-007, TASK-002, CHAT-003/004/009, MEET-002, QUIZ-004, SEC-005-ийн үлдэгдэл. Давхар шалгалтын засвар: архивласан зарлал нэгж устгахыг хаахгүй, Q-31-ийн дагуу бүх гишүүнчлэл, `meeting:evaluate` эрхтэй хүн бүх target-ийг харна.
+- ✅ 3.4 файл (5087c9a + 4f41e19 + 8edbfa3): Q-33 `validateUpload` 14 газарт, traversal, клиентийн URL/мета, `/uploads` бодлого (`.`, `%2F`, том/жижиг үсэг, 8.3 богино нэрээр тойрох замуудыг шалгагч олж хаасан), nosniff/attachment header, хуваалцсан файл, даалгаврын URL, avatar/logo дараалал. Шийдвэр: D-18…D-21.
