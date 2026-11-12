@@ -133,10 +133,9 @@ export const auth = betterAuth({
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days
     updateAge: 60 * 60 * 24,     // refresh if older than 1 day
-    cookieCache: {
-      enabled: true,
-      maxAge: 60 * 5,
-    },
+    // Off: a cached session cookie kept revoked sessions alive for up to 5 minutes (Q-23,
+    // AUTH-001 — a stolen cookie could still run forceChangePassword after an admin reset).
+    cookieCache: { enabled: false },
   },
   trustedOrigins: [process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"],
 });

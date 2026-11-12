@@ -7,7 +7,7 @@ import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 import { db } from "@/db";
 import { users, accounts, sessions, userOrgUnits, userRoles, orgUnits, positions, organizations } from "@/db/schema";
-import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { storage } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
@@ -276,6 +276,7 @@ export async function updateUser(
   try {
     const session = await requirePermission("users:update");
     const superAdmin = await isSuperAdmin(session.user.id);
+    await assertMayManageUser(session.user.id, id); // SEC-005
 
     const [current] = await db
       .select()
@@ -451,6 +452,7 @@ export async function toggleUserActive(id: string): Promise<ActionResult> {
   try {
     const session = await requirePermission("users:toggle");
     const superAdmin = await isSuperAdmin(session.user.id);
+    await assertMayManageUser(session.user.id, id); // SEC-005
 
     const [current] = await db
       .select({ isActive: users.isActive, organizationId: users.organizationId })
@@ -490,6 +492,7 @@ export async function resetUserPassword(
   try {
     const session = await requirePermission("users:update");
     const superAdmin = await isSuperAdmin(session.user.id);
+    await assertMayManageUser(session.user.id, id); // SEC-005
 
     const [current] = await db
       .select({
@@ -546,7 +549,6 @@ export async function resetUserPassword(
         .set({ mustChangePassword: true, updatedAt: new Date() })
         .where(eq(users.id, id));
 
-      await revokeUserSessions([id], tx); // admin password reset → sign out everywhere (Q-23)
 
       // Идэвхтэй бүх session-ыг цуцлах — reset-ийн дараа хуучин session амьд үлдэхгүй
       await tx.delete(sessions).where(eq(sessions.userId, id));

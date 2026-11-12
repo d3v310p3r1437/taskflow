@@ -19,9 +19,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (isPublic && sessionToken && pathname === "/login") {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
-  }
+  // No cookie-based bounce away from /login: see src/app/(auth)/login/layout.tsx.
 
   // Expose the current pathname to Server Components / layouts (Next.js does not
   // provide it natively). Read via headers().get("x-pathname"). Edge-safe — no

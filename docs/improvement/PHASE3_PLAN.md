@@ -52,6 +52,7 @@ Branch: `improve/phase-3-security` (master `e9185b8`-аас). Эх сурвал�
 - **QUIZ-002, QUIZ-003, SEC-006:** зөв хариулт ил гарах.
 - **R360-001:** мөчлөг хаагдахаас өмнө үр дүн харагдахгүй.
 - **XSS:** QUIZ-011 (гэрчилгээ), BRIEF-005 (sanitizer `class`), DEP-003 (dompurify тохиргоо).
+- **CHAT-007 ба SSE:** нээлттэй stream (chat, live quiz, wordsearch) үе үе `isAccountActive`-ийг дахин шалгаж, идэвхгүй болмогц тасарна (3.1-ийн шалгалтаар илэрсэн).
 - **CODE-002:** `err.message`-ийг хэрэглэгчид буцаадаг 52 газрыг ерөнхий Монгол мессежээр сольж, алдааг server log-д бичнэ.
 
 ### 3.6 Хуудасны хамгаалалт
@@ -67,6 +68,11 @@ Branch: `improve/phase-3-security` (master `e9185b8`-аас). Эх сурвал�
 ### 3.8 Ops hardening
 - OPS-005/PLAT-005: security headers (`next.config`).
 - OPS-004: Dockerfile-д non-root, HEALTHCHECK.
+- **Rate limit-ийн IP** (3.1-ийн шалгалтаар илэрсэн): Better-Auth IP-г `x-forwarded-for`-оос авдаг. Reverse proxy байхгүй тул клиент үүнийг хуурамчаар илгээж хязгаарыг тойрч чадна. Docker Desktop NAT-ийн улмаас бүх хэрэглэгч нэг IP-тэй харагдах эрсдэл ч бий. `advanced.ipAddress` эсвэл reverse proxy, мөн sign-in хязгаарыг 200 хэрэглэгчид тааруулна. Production-ий сүлжээний бүтцийг тантай тулгана.
+
+## 4-р үе шатанд шилжсэн
+- HR-003 / Q-35: ажлаас гарах огноо ирэхэд `is_active=false` болгож, session устгах. Огнооноос хамаарсан бизнес дүрэм тул 4-р үе шатанд. Одоогоор `is_active=false` болсон хэрэглэгч л хаагдана.
+- AUTH-009-ийн чөлөө ба compliance gate-ийг action түвшинд мөрдүүлэх нь бизнес дүрэм. Түр нууц үгийн gate 3.1-д хийгдсэн.
 
 ## Танаас зөвшөөрөл авах цэгүүд (явцын дунд асууна)
 1. **3.2:** UNIQUE ба Q-24 цэвэрлэгээний dry-run тайлан, migration SQL.

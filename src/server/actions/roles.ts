@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { roles, permissions, rolePermissions, userRoles, users } from "@/db/schema";
-import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser, getMyPermissions } from "@/lib/rbac";
+import { findUngrantableKeys } from "@/lib/rbac/catalog";
 import { roleFormSchema, setPermissionsSchema } from "@/lib/validators/roles";
 import { writeAuditLog } from "@/lib/audit";
 import { revokeUserSessions } from "@/lib/auth/revoke";
@@ -92,7 +93,12 @@ export async function getAllPermissions() {
 }
 
 export async function getUserRoles(userId: string) {
-  await requirePermission("users:update");
+  const session = await requirePermission("users:update");
+  // AUTH-005: only users of the caller's org (a super-admin may read any).
+  if (!(await isSuperAdmin(session.user.id))) {
+    const [target] = await db.select({ organizationId: users.organizationId }).from(users).where(eq(users.id, userId)).limit(1);
+    if (!target || target.organizationId !== (await getSessionOrgId())) return [];
+  }
 
   const rows = await db
     .select({
@@ -353,6 +359,20 @@ export async function setRolePermissions(
 
     const idsToInsert = Array.from(finalIds);
 
+    // AUTH-004 ceiling: a non-super-admin may only ADD keys they hold themselves, never platform keys.
+    if (!superAdmin) {
+      const current = await db
+        .select({ permissionId: rolePermissions.permissionId })
+        .from(rolePermissions)
+        .where(eq(rolePermissions.roleId, roleId));
+      const currentIds = new Set(current.map((r) => r.permissionId));
+      const addedKeys = idsToInsert.filter((id) => !currentIds.has(id)).map((id) => idToKey.get(id) ?? id);
+      const offending = findUngrantableKeys({ addedKeys, editorKeys: new Set(await getMyPermissions()) });
+      if (offending.length > 0) {
+        return { ok: false, error: `Өөрт байхгүй эсвэл платформын эрхийг олгох боломжгүй: ${offending.join(", ")}` };
+      }
+    }
+
     await db.transaction(async (tx) => {
       await tx.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
       if (idsToInsert.length > 0) {
@@ -390,6 +410,7 @@ export async function assignRoleToUser(
   try {
     const session = await requirePermission("users:update");
     const superAdmin = await isSuperAdmin(session.user.id);
+    await assertMayManageUser(session.user.id, userId); // SEC-005
 
     const [user] = await db
       .select({ organizationId: users.organizationId })
@@ -460,6 +481,7 @@ export async function removeRoleFromUser(
       .where(eq(userRoles.id, userRoleId))
       .limit(1);
     if (!row) return { ok: false, error: "Дүрийн бүртгэл олдсонгүй." };
+    await assertMayManageUser(session.user.id, row.userId); // SEC-005
 
     // Fetch target user upfront — used for both org auth check and the audit log
     const [targetUser] = await db

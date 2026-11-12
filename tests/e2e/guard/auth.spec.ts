@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { TEST_PASSWORD } from "../helpers";
+import postgres from "postgres";
+import { login, TEST_PASSWORD } from "../helpers";
 
 // Better-Auth rate-limits sign-in; keep attempts spaced.
 const pause = () => new Promise((r) => setTimeout(r, 12_000));
@@ -38,4 +39,39 @@ test("AUTH-008: public sign-up endpoint is closed", async ({ request }) => {
     headers: { Origin: new URL(test.info().project.use.baseURL ?? "http://localhost:3001").origin },
   });
   expect(res.status()).not.toBe(200);
+});
+
+test("AUTH-009: a pending temporary password only allows /change-password", async ({ browser }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const email = "emp4.a@test.local";
+  try {
+    await sql`update users set must_change_password = true where email = ${email}`;
+    await pause();
+    const ctx = await login(browser, email);
+    const page = await ctx.newPage();
+    for (const path of ["/dashboard", "/meetings", "/my-profile"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/change-password/);
+    }
+    await ctx.close();
+  } finally {
+    await sql`update users set must_change_password = false where email = ${email}`;
+    await sql.end();
+  }
+});
+
+test("Q-23: a revoked session lands on /login (no redirect loop with the stale cookie)", async ({ browser }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    await pause();
+    const ctx = await login(browser, "emp3.a@test.local");
+    await sql`delete from sessions where user_id = (select id from users where email = 'emp3.a@test.local')`;
+    const page = await ctx.newPage();
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.locator("#email")).toBeVisible();
+    await ctx.close();
+  } finally {
+    await sql.end();
+  }
 });

@@ -45,14 +45,13 @@ export async function isAccountActive(userId: string): Promise<boolean> {
   return (await getAccountState(userId)).active;
 }
 
-/**
- * AUTH-009: while an admin-issued temporary password is pending, the user may only change it
- * (forceChangePassword needs just a session); every permission-gated action is refused.
- */
+/** AUTH-009: refuse everything except the forced change while a temporary password is pending. */
 async function assertPasswordSettled(userId: string): Promise<void> {
-  if ((await getAccountState(userId)).mustChangePassword) {
-    throw new AuthError("FORBIDDEN", "Эхлээд түр нууц үгээ солино уу.");
-  }
+  if (!(await getAccountState(userId)).mustChangePassword) return;
+  // Pages render in parallel with the layout that redirects, so a page reaching this first would
+  // otherwise show an error; server-action requests (Next-Action header) get a refusal instead.
+  if (!(await headers()).has("next-action")) redirect("/change-password");
+  throw new AuthError("FORBIDDEN", "Эхлээд түр нууц үгээ солино уу.");
 }
 
 /** The Better-Auth session, or null when signed out or the account is inactive. */
@@ -62,12 +61,17 @@ export async function getActiveSession(hdrs: Headers) {
   return (await isAccountActive(session.user.id)) ? session : null;
 }
 
-/** Resolves the current session or throws UNAUTHENTICATED (also for inactive accounts). */
-export async function requireSession() {
+/**
+ * Resolves the current session or throws UNAUTHENTICATED (also for inactive accounts).
+ * While an admin-issued temporary password is pending only the forced change may run (AUTH-009):
+ * pass `allowPendingPasswordChange` from that one action.
+ */
+export async function requireSession(opts?: { allowPendingPasswordChange?: boolean }) {
   const session = await getActiveSession(await headers());
   if (!session) {
     throw new AuthError("UNAUTHENTICATED", "Нэвтрэх шаардлагатай.");
   }
+  if (!opts?.allowPendingPasswordChange) await assertPasswordSettled(session.user.id);
   return session;
 }
 
@@ -172,6 +176,18 @@ export async function guard<T>(promise: Promise<T>): Promise<T> {
 }
 
 /**
+ * SEC-005 (D-08 а): a super-admin account may only be edited, deactivated, have its password
+ * reset or its roles changed by another super-admin.
+ */
+export async function assertMayManageUser(actorUserId: string, targetUserId: string): Promise<void> {
+  if (actorUserId === targetUserId) return;
+  if (await isSuperAdmin(actorUserId)) return;
+  if (await isSuperAdmin(targetUserId)) {
+    throw new AuthError("FORBIDDEN", "Super-admin хэрэглэгчийг зөвхөн super-admin өөрчилнө.");
+  }
+}
+
+/**
  * Asserts the current session has AT LEAST ONE of the given permission keys.
  * Returns the session and the full set of granted keys so the caller can
  * decide which scope applies (broad vs. :unit variant).
@@ -179,7 +195,6 @@ export async function guard<T>(promise: Promise<T>): Promise<T> {
 export async function requireAnyPermission(permissionKeys: string[]) {
   const session = await requireSession();
   const userId = session.user.id;
-  await assertPasswordSettled(userId);
 
   if (await isSuperAdmin(userId)) return { session, grantedKeys: permissionKeys };
 
@@ -235,7 +250,6 @@ export async function getUnitScopeIds(userId: string, userOrgId: string): Promis
 export async function requirePermission(permissionKey: string) {
   const session = await requireSession();
   const userId = session.user.id;
-  await assertPasswordSettled(userId);
 
   // Super-admins bypass all permission checks
   if (await isSuperAdmin(userId)) return session;

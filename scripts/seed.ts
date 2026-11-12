@@ -270,7 +270,9 @@ async function seed() {
     "kpi:manage",
     "okr:manage",
     "badge:manage",
-  ];
+      // EVAL-007: parity across seed / backfill / default roles
+    "positions:delete",
+];
   const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
   const quizTakerKeys = [QUIZ_TAKE_PERM];
 

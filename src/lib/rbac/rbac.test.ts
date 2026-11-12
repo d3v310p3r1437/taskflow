@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
 import { hasSuperAdminRole, isPermissionGranted, isAnyPermissionGranted } from "./match";
 import { checkRoleAssignable } from "./assign-role";
 
@@ -54,11 +53,11 @@ describe("assignRoleToUser: дүр оноох шалгалт", () => {
       checkRoleAssignable({ superAdmin: true, role: { isSystem: true, organizationId: null }, userOrgId: ORG }),
     ).toBeNull();
   });
-  knownBug("AUTH-003", "Q-24: өөр байгууллагын дүрийг хэрэглэгчид оноохыг татгалзана", () => {
+  it("AUTH-003 Q-24: өөр байгууллагын дүрийг хэрэглэгчид оноохыг татгалзана", () => {
     const foreignRole = { isSystem: false, organizationId: "org-2" };
     expect(checkRoleAssignable({ superAdmin: false, role: foreignRole, userOrgId: ORG })).not.toBeNull();
   });
-  knownBug("AUTH-003", "Q-24: super-admin ч гэсэн өөр байгууллагын дүрийг оноож болохгүй", () => {
+  it("AUTH-003 Q-24: super-admin ч гэсэн өөр байгууллагын дүрийг оноож болохгүй", () => {
     const foreignRole = { isSystem: false, organizationId: "org-2" };
     expect(checkRoleAssignable({ superAdmin: true, role: foreignRole, userOrgId: ORG })).not.toBeNull();
   });

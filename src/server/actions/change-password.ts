@@ -24,7 +24,7 @@ const schema = z
 
 export async function forceChangePassword(formData: FormData): Promise<ActionResult<void>> {
   try {
-    const session = await requireSession();
+    const session = await requireSession({ allowPendingPasswordChange: true });
 
     const parsed = schema.safeParse({
       newPassword: formData.get("newPassword"),
@@ -45,7 +45,7 @@ export async function forceChangePassword(formData: FormData): Promise<ActionRes
     // AUTH-001: only while an admin-issued temporary password is pending. Otherwise the user must
     // go through changeMyPassword, which verifies the current password (a stolen session can't).
     const [state] = await db
-      .select({ mustChangePassword: users.mustChangePassword })
+      .select({ mustChangePassword: users.mustChangePassword, organizationId: users.organizationId })
       .from(users)
       .where(eq(users.id, session.user.id))
       .limit(1);
@@ -73,7 +73,8 @@ export async function forceChangePassword(formData: FormData): Promise<ActionRes
         .where(and(eq(sessions.userId, userId), ne(sessions.token, session.session.token)));
     });
 
-    const organizationId = await getSessionOrgId().catch(() => null);
+    // org read above: getSessionOrgId() would refuse here (the pending flag is cached for this request).
+    const organizationId = state.organizationId;
     if (organizationId) {
       void writeAuditLog({
         organizationId,

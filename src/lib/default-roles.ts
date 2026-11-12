@@ -26,6 +26,8 @@ const ORG_ADMIN_PERMISSION_KEYS = [
   "kpi:manage",
   "okr:manage",
   "badge:manage",
+  // EVAL-007: parity across seed / backfill / default roles
+  "tasks:assign", "leave:manage", "meeting:manage", "meeting:evaluate", "evaluation:manage", "schedule:manage", "files:manage",
 ];
 
 const HR_PERMISSION_KEYS = ["hr:read", "hr:write", "employee:read-own"];

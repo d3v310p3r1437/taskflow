@@ -12,5 +12,9 @@ export function checkRoleAssignable(args: {
   if (!args.superAdmin && args.role.isSystem) {
     return "Системийн дүр оноох эрх байхгүй.";
   }
+  // AUTH-003 / Q-24: an org role only goes to users of that org (system roles have no org).
+  if (args.role.organizationId !== null && args.role.organizationId !== args.userOrgId) {
+    return "Өөр байгууллагын дүрийг оноох боломжгүй.";
+  }
   return null;
 }

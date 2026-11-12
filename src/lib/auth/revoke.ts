@@ -1,6 +1,6 @@
 // Session revocation (Q-23): deactivation, role change and admin password reset sign the user out
-// everywhere. Rows live in Better-Auth's `sessions` table; a session still served from the 5-minute
-// cookie cache is additionally blocked by isAccountActive() for deactivations.
+// everywhere. Rows live in Better-Auth's `sessions` table (session cookie cache is off, so a deleted
+// row ends the session on the next request).
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";

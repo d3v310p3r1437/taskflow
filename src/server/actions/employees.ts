@@ -12,7 +12,7 @@ import {
   positions,
   employeeProfiles,
 } from "@/db/schema";
-import { requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
+import { requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds, assertMayManageUser } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { revokeUserSessions } from "@/lib/auth/revoke";
@@ -336,6 +336,7 @@ export async function updateEmployee(
   try {
     const session = await requirePermission("hr:write");
     const superAdmin = await isSuperAdmin(session.user.id);
+    await assertMayManageUser(session.user.id, id); // SEC-005
 
     const [current] = await db
       .select({ organizationId: users.organizationId, registerNo: users.registerNo, email: users.email })
@@ -526,6 +527,7 @@ export async function toggleEmployeeActive(id: string): Promise<ActionResult> {
   try {
     const session = await requirePermission("hr:write");
     const superAdmin = await isSuperAdmin(session.user.id);
+    await assertMayManageUser(session.user.id, id); // SEC-005
 
     const [current] = await db
       .select({ isActive: users.isActive, organizationId: users.organizationId })

@@ -97,6 +97,8 @@ const ORG_ADMIN_KEYS = [
   "meeting:manage", "meeting:evaluate", "evaluation:manage", "schedule:manage",
   "audit:read", "quiz:manage", "crossword:manage", "wordsearch:manage", "survey:manage", "review:manage", "kpi:manage",
   "okr:manage", "badge:manage",
+  // EVAL-007: parity across seed / backfill / default roles
+  "files:manage", "feed:moderate", "values:manage", "positions:delete",
 ];
 
 async function ensureRolePerms(roleId: string, permIds: string[]) {
