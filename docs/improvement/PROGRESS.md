@@ -99,3 +99,11 @@
 - Production DB нууц үг өмнө git-д байсан → rotate хийх эсэх, `D:	askflow-history-backup-2026-11-11.bundle`-ийг устгах эсэх (хэрэглэгчийн шийдвэр).
 - Эрхийн системийн санал `research/RBAC_PROPOSAL.md` батлагдсан (2026-11-12): А+Б(хэсэг) → 3, Б+В → 4, Г → 6, Д → ROADMAP RM-09. D-17 нь В багцад шийдэгдэнэ.
 - **3-р үе шат** (аюулгүй байдал, тусгаарлалт): branch `improve/phase-3-security` master-аас. Засвар бүрийн дараа холбогдох known-bug тест улаан болно → жирийн тест болгож, `node docs/improvement/tools/known-bugs.mjs`.
+
+## 3-р үе шат — явц (branch `improve/phase-3-security`, төлөвлөгөө `PHASE3_PLAN.md`)
+- ✅ 3.0: `next` 16.4.5, `better-auth` 1.7.15 (exact), `eslint-config-next` 16.4.5. better-auth 1.7-ийн schema шалгалтад `users.organization_id`-г `additionalFields`-ээр зарласан. Next 16.4 нь QUIZ-010-ийн redirect-ийг streaming дотор хэрэгжүүлдэг болсон.
+- ✅ 3.1: SEC-001/PLAT-003 (`src/server/jobs`, `src/server/queries`), SEC-004/AUTH-002/Q-22 (`isAccountActive`/`getActiveSession`), Q-23 (`src/lib/auth/revoke.ts`), AUTH-001, AUTH-008, AUTH-009, cookieCache унтраасан. Шалгагчийн олсон redirect loop-ийг зассан: login-ийн шалгалт proxy-гоос `(auth)/login/layout.tsx` руу шилжсэн. Давхар шалгалт 3 удаа хийгдсэн.
+- ✅ 3.2: AUTH-003/004 (`catalog.ts`, setRolePermissions + assignRoleToUser тааз), SEC-005 (`assertMayManageUser`: users/employees/roles/HR employment/photo), AUTH-005, EVAL-007 (+ parity тест). Migration-ийг хэрэглэгч баталсан (2026-11-12): UNIQUE ×2, `user_roles.org_unit_id` хасагдсан, Q-24 цэвэрлэгээ. Dev DB дээр хэрэгжүүлж backfill ажиллуулсан. **Production-д хэрэгжүүлэх:** `docs/improvement/migrations/phase3-rbac.sql` (эхлээд backup + `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/rbac-integrity.ts`, дараа нь `scripts/backfill-permissions.ts`).
+- Тэмдэглэл: dev DB-д өмнөөс байсан schema зөрүү: `pg_stat_statements` view (extension), `meeting_assignment_targets` FK-ийн нэр. Энэ зөрүүнээс болж `drizzle-kit push` dev дээр extension view-г устгах гэж оролдоод зогсдог.
+- Хандалтын baseline-ийн өөрчлөлтүүд (бүгд эрхгүй хэрэглэгчид → `forbidden`): `/units/types`, `/units/new`, `loading.tsx`-тэй 3 хуудас (хуучин "ok" нь redirect-ийн өмнөх render байсан).
+- Дараагийнх: 3.3 тусгаарлалт.
