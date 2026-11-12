@@ -22,7 +22,7 @@ export async function isUserInUnitScope(
     .from(userOrgUnits)
     .where(and(
       eq(userOrgUnits.userId, targetUserId),
-      eq(userOrgUnits.isPrimary, true),
+      // Q-31: any membership (primary or additional) in the manager's unit tree counts.
       inArray(userOrgUnits.orgUnitId, scopeIds),
     ))
     .limit(1);

@@ -647,8 +647,8 @@ export async function getMeetingById(
     .where(and(
       inArray(meetingAssignmentTargets.assignmentId, assignmentIds),
       // MEET-002: a non-manager sees only their own (or delegated-to-them) targets —
-      // never colleagues' fulfillment text, scores or evaluation notes.
-      canManage
+      // never colleagues' fulfillment text, scores or evaluation notes. Evaluators see all.
+      canManage || perms.includes("meeting:evaluate")
         ? undefined
         : or(
             eq(meetingAssignmentTargets.assigneeUserId, session.user.id),

@@ -5,6 +5,7 @@ import { eq, and, isNull, isNotNull, ne, sql, inArray, max, count } from "drizzl
 import { db } from "@/db";
 import {
   orgUnits, userOrgUnits, unitTypes, safetyBriefings, leaveOverlapRules, leaveConflictPairs, announcementTargets,
+  announcements,
 } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { orgUnitFormSchema } from "@/lib/validators/org-units";
@@ -372,7 +373,13 @@ export async function deleteOrgUnit(id: string): Promise<ActionResult> {
         .where(and(eq(safetyBriefings.orgUnitId, id), isNotNull(safetyBriefings.content), ne(safetyBriefings.content, ""))));
       const overlap = await n(tx.select({ n: count() }).from(leaveOverlapRules).where(eq(leaveOverlapRules.orgUnitId, id)));
       const pairs = await n(tx.select({ n: count() }).from(leaveConflictPairs).where(eq(leaveConflictPairs.orgUnitId, id)));
-      const targets = await n(tx.select({ n: count() }).from(announcementTargets).where(eq(announcementTargets.orgUnitId, id)));
+      // Only live announcements block; targets of archived ones (never editable again) cascade away.
+      const targets = await n(
+        tx.select({ n: count() })
+          .from(announcementTargets)
+          .innerJoin(announcements, eq(announcementTargets.announcementId, announcements.id))
+          .where(and(eq(announcementTargets.orgUnitId, id), eq(announcements.isArchived, false))),
+      );
       const reason = checkUnitDeletable({
         children, members, briefings, leaveRules: overlap + pairs, announcementTargets: targets,
       });
