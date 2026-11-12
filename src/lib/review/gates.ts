@@ -21,6 +21,14 @@ export function checkStartCycle(status: string, subjectCount: number): Check {
   return { ok: true };
 }
 
+/** R360-001 / Q-16: results open only after the cycle closes — while reviews can still be
+ *  submitted, watching the average change would reveal a single reviewer's score. */
+export const REVIEW_RESULT_LOCKED_MSG = "Үр дүн мөчлөг хаагдсаны дараа харагдана.";
+export function checkResultVisible(cycleStatus: string): Check {
+  if (cycleStatus !== "closed") return { ok: false, error: REVIEW_RESULT_LOCKED_MSG };
+  return { ok: true };
+}
+
 export function checkCloseCycle(status: string): Check {
   if (status !== "active") return { ok: false, error: "Зөвхөн идэвхтэй мөчлөгийг хаах боломжтой." };
   return { ok: true };

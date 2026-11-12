@@ -9,7 +9,7 @@ import {
 } from "@/db/schema/quiz";
 import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId, requirePermission } from "@/lib/rbac";
-import { zodFieldErrors, type ActionResult } from "./types";
+import { zodFieldErrors, actionErrorMessage, logActionError, type ActionResult } from "./types";
 import { createLiveSessionSchema, type CreateLiveSessionInput, type LiveSessionQuestionRowInput } from "@/lib/validators/quiz";
 import { ensureLiveQuizTickRunning, doStartSession } from "@/lib/live-quiz-tick";
 import { liveQuizEmitter } from "@/lib/live-quiz-emitter";
@@ -358,8 +358,8 @@ export async function startLiveSession(
 
     return { ok: true, data: undefined };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "";
-    return { ok: false, error: msg || "Уралдаан эхлүүлэхэд алдаа гарлаа." };
+    logActionError("quiz-live#startLiveSession", err);
+    return { ok: false, error: actionErrorMessage(err, "Уралдаан эхлүүлэхэд алдаа гарлаа.") };
   }
 }
 
@@ -683,11 +683,13 @@ export async function getLiveReview(
 
     // Cross-tenant guard
     const [belongs] = await db
-      .select({ id: liveSessions.id })
+      .select({ id: liveSessions.id, status: liveSessions.status })
       .from(liveSessions)
       .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
       .limit(1);
     if (!belongs) return { ok: false, error: "Сесс олдсонгүй." };
+    // QUIZ-003: questions + correct answers only after the competition has finished.
+    if (belongs.status !== "finished") return { ok: false, error: "Тэмцээн дуусаагүй байна." };
 
     const [participant] = await db
       .select({ id: liveParticipants.id })

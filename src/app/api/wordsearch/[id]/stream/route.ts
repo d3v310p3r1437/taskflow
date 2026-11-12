@@ -4,6 +4,7 @@ import { eq, and } from "drizzle-orm";
 import { wordsearchPuzzles, wordsearchParticipants } from "@/db/schema/wordsearch";
 import { users } from "@/db/schema/users";
 import { getMyPermissions, getActiveSession } from "@/lib/rbac";
+import { isStreamSessionValid, startStreamSessionWatch } from "@/lib/sse/stream-session";
 import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
 import { getWordSearchWordProgress } from "@/lib/wordsearch/word-progress";
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     return new Response("Нэвтрэх шаардлагатай.", { status: 401 });
   }
   const userId = session.user.id;
+  const sessionToken = session.session.token;
 
   const [userRow] = await db
     .select({ organizationId: users.organizationId })
@@ -65,6 +67,12 @@ export async function GET(req: NextRequest, { params }: Params) {
   // `ctrl` is always assigned in `start` before `cancel` can fire
   let ctrl!: ReadableStreamDefaultController<Uint8Array>;
   let keepAlive: ReturnType<typeof setInterval> | null = null;
+  let stopWatch: (() => void) | null = null;
+  const cleanup = () => {
+    if (keepAlive) clearInterval(keepAlive);
+    stopWatch?.();
+    wordsearchEmitter.unsubscribe(puzzleId, ctrl);
+  };
 
   const stream = new ReadableStream<Uint8Array>({
     start(c) {
@@ -80,14 +88,20 @@ export async function GET(req: NextRequest, { params }: Params) {
           // `cancel()` заримдаа дуудагдахгүй өнгөрдөг (жишээ: сүлжээ гэнэт тасрах) —
           // enqueue амжилтгүй болсон энд ч unsubscribe хийж, орхигдсон controller/Map
           // entry-г цэвэрлэнэ (эс бол emitter-т үхсэн холболт мөнхөд үлдэнэ).
-          if (keepAlive) clearInterval(keepAlive);
-          wordsearchEmitter.unsubscribe(puzzleId, c);
+          cleanup();
         }
       }, 15_000);
+      // CHAT-007: deactivated user / revoked session → end the stream.
+      stopWatch = startStreamSessionWatch(
+        () => isStreamSessionValid(sessionToken, userId),
+        () => {
+          cleanup();
+          try { c.close(); } catch { /* already closed */ }
+        },
+      );
     },
     cancel() {
-      if (keepAlive) clearInterval(keepAlive);
-      wordsearchEmitter.unsubscribe(puzzleId, ctrl);
+      cleanup();
     },
   });
 

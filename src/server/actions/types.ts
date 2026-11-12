@@ -30,3 +30,12 @@ export function actionErrorMessage(err: unknown, fallback = "Алдаа гарл
   if (err instanceof Error && err.name === "AuthError" && err.message) return err.message;
   return fallback;
 }
+
+/**
+ * Server-side log for an unexpected error caught in a Server Action (CODE-002): the real error
+ * goes to the log, the user gets `actionErrorMessage(err)`. AuthError is an expected outcome — not logged.
+ */
+export function logActionError(action: string, err: unknown): void {
+  if (err instanceof Error && err.name === "AuthError") return;
+  console.error(`[action ${action}]`, err);
+}

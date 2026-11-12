@@ -17,6 +17,7 @@ import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { m } from "@/lib/validators/messages";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { actionErrorMessage, logActionError } from "./types";
 
 // Админы оруулсан заавал бишь түр нууц үг — хоосон бол сервер үүсгэнэ.
 const resetPasswordSchema = z.object({
@@ -266,7 +267,8 @@ export async function createUser(
     revalidatePath("/users");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("users#createUser", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -457,7 +459,8 @@ export async function updateUser(
     revalidatePath(`/users/${id}/edit`);
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("users#updateUser", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -492,7 +495,8 @@ export async function toggleUserActive(id: string): Promise<ActionResult> {
     revalidatePath("/users");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("users#toggleUserActive", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -585,6 +589,7 @@ export async function resetUserPassword(
     revalidatePath(`/users/${id}/edit`);
     return { ok: true, data: { tempPassword } };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("users#resetUserPassword", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }

@@ -14,6 +14,7 @@ import { checkUnitDeletable } from "@/lib/org-structure/delete-guard";
 import { allInOrg } from "@/server/queries/same-org";
 import { writeAuditLog } from "@/lib/audit";
 import type { ActionResult } from "./types";
+import { actionErrorMessage, logActionError } from "./types";
 import { zodFieldErrors } from "./types";
 
 // ── Helpers ─────────────────────────────────────────────────
@@ -158,7 +159,8 @@ export async function createOrgUnit(
     revalidate();
     return { ok: true, data: { id: created.id } };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("org-units#createOrgUnit", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -237,7 +239,8 @@ export async function updateOrgUnit(
     revalidatePath(`/units/${id}/edit`);
     return { ok: true, data: undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("org-units#updateOrgUnit", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -286,7 +289,8 @@ export async function toggleOrgUnitActive(id: string): Promise<ActionResult> {
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("org-units#toggleOrgUnitActive", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -341,7 +345,8 @@ export async function moveOrgUnit(
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("org-units#moveOrgUnit", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -402,7 +407,8 @@ export async function deleteOrgUnit(id: string): Promise<ActionResult> {
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("org-units#deleteOrgUnit", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 

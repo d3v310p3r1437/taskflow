@@ -182,6 +182,12 @@ export function AttemptResultClient({ result }: Props) {
           </div>
         )}
 
+        {result.resultVisibility === "answers_pending" && (
+          <div className="rounded-xl border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+            Зөв хариулт таныг тэнцсэний дараа, эсвэл оролдлого дуусах буюу тестийн хугацаа хаагдсаны дараа харагдана.
+          </div>
+        )}
+
         {result.resultVisibility === "score_only" && (
           <div className="rounded-xl border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
             Энэ тестийн тохиргоогоор зөвхөн оноо харагдана. Хариулт харагдахгүй.

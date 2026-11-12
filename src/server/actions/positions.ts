@@ -9,6 +9,7 @@ import { positionFormSchema } from "@/lib/validators/positions";
 import { allInOrg } from "@/server/queries/same-org";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { actionErrorMessage, logActionError } from "./types";
 
 // ── Internal helpers ────────────────────────────────────────
 
@@ -183,7 +184,8 @@ export async function createPosition(
     revalidatePath("/positions");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("positions#createPosition", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -262,7 +264,8 @@ export async function updatePosition(
     revalidatePath(`/positions/${id}/edit`);
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("positions#updatePosition", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -307,7 +310,8 @@ export async function deletePosition(id: string): Promise<ActionResult> {
     revalidatePath("/positions");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("positions#deletePosition", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -371,6 +375,7 @@ export async function movePosition(
     revalidatePath("/positions");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("positions#movePosition", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }

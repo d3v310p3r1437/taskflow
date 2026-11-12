@@ -37,6 +37,8 @@ export type PracticeFinishResult = {
   totalCount:   number;
 };
 
+const NOT_PRACTICE = "Энэ нь дадлагын тест биш байна.";
+
 // ── getMyPracticeQuizzes ───────────────────────────────────────
 
 export async function getMyPracticeQuizzes(): Promise<ActionResult<MyPracticeItem[]>> {
@@ -264,13 +266,17 @@ export async function submitPracticeAnswer(
         status: quizAttempts.status,
         userId: quizAttempts.userId,
         quizId: quizAttempts.quizId,
+        mode:   quizzes.mode,
       })
       .from(quizAttempts)
+      .innerJoin(quizzes, eq(quizAttempts.quizId, quizzes.id))
       .where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.organizationId, orgId)))
       .limit(1);
 
     if (!attempt)                         return { ok: false, error: "Оролдлого олдсонгүй." };
     if (attempt.userId !== userId)        return { ok: false, error: "Хандах эрхгүй." };
+    // SEC-006: answers are revealed per question only for practice quizzes — never a standard/compliance attempt.
+    if (attempt.mode !== "practice")      return { ok: false, error: NOT_PRACTICE };
     if (attempt.status !== "in_progress") return { ok: false, error: "Оролдлого дууссан байна." };
 
     // Асуулт энэ оролдлогод хамаарах эсэх + мэдээлэл
@@ -360,13 +366,16 @@ export async function finishPracticeAttempt(
     const userId  = session.user.id;
 
     const [attempt] = await db
-      .select({ id: quizAttempts.id, status: quizAttempts.status, userId: quizAttempts.userId })
+      .select({ id: quizAttempts.id, status: quizAttempts.status, userId: quizAttempts.userId, mode: quizzes.mode })
       .from(quizAttempts)
+      .innerJoin(quizzes, eq(quizAttempts.quizId, quizzes.id))
       .where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.organizationId, orgId)))
       .limit(1);
 
     if (!attempt)                  return { ok: false, error: "Оролдлого олдсонгүй." };
     if (attempt.userId !== userId) return { ok: false, error: "Хандах эрхгүй." };
+    // SEC-006: must not close (and score) a standard/compliance attempt with practice rules.
+    if (attempt.mode !== "practice") return { ok: false, error: NOT_PRACTICE };
 
     const rows = await db
       .select({

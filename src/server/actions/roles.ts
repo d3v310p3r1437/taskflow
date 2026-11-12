@@ -12,6 +12,7 @@ import { revokeUserSessions } from "@/lib/auth/revoke";
 import { checkRoleAssignable } from "@/lib/rbac/assign-role";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { actionErrorMessage, logActionError } from "./types";
 
 // ── Read ────────────────────────────────────────────────────
 
@@ -177,7 +178,8 @@ export async function createRole(
     revalidatePath("/roles");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("roles#createRole", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -262,7 +264,8 @@ export async function updateRole(
     revalidatePath(`/roles/${id}/edit`);
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("roles#updateRole", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -306,7 +309,8 @@ export async function deleteRole(id: string): Promise<ActionResult> {
     revalidatePath("/roles");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("roles#deleteRole", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -397,7 +401,8 @@ export async function setRolePermissions(
     revalidatePath(`/roles/${roleId}/edit`);
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("roles#setRolePermissions", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -480,7 +485,8 @@ export async function assignRoleToUser(
     revalidatePath(`/users/${userId}/edit`);
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("roles#assignRoleToUser", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -541,6 +547,7 @@ export async function removeRoleFromUser(
     revalidatePath(`/users/${userId}/edit`);
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("roles#removeRoleFromUser", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }

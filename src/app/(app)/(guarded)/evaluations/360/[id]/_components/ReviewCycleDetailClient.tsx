@@ -249,12 +249,15 @@ function SubjectCard({
         ) : (
           <div className="flex items-center gap-2">
             <span className="text-[11px] text-muted-foreground tabular-nums">{submitted}/{reviewers.length} өгсөн</span>
-            <Link
-              href={`/evaluations/360/result/${subject.subjectId}`}
-              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-primary hover:bg-muted"
-            >
-              <BarChart3 className="h-3 w-3" /> Үр дүн
-            </Link>
+            {/* R360-001: results open only after the cycle closes */}
+            {cycleStatus === "closed" && (
+              <Link
+                href={`/evaluations/360/result/${subject.subjectId}`}
+                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-primary hover:bg-muted"
+              >
+                <BarChart3 className="h-3 w-3" /> Үр дүн
+              </Link>
+            )}
           </div>
         )}
       </div>

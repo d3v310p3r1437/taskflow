@@ -7,6 +7,7 @@ import { unitTypes, orgUnits } from "@/db/schema";
 import { requirePermission, requireAnyPermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { unitTypeFormSchema } from "@/lib/validators/unit-types";
 import type { ActionResult } from "./types";
+import { actionErrorMessage, logActionError } from "./types";
 import { zodFieldErrors } from "./types";
 
 function revalidate() {
@@ -76,7 +77,8 @@ export async function createUnitType(formData: FormData): Promise<ActionResult<{
     revalidate();
     return { ok: true, data: { id: created.id } };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("unit-types#createUnitType", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -105,7 +107,8 @@ export async function updateUnitType(id: string, formData: FormData): Promise<Ac
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("unit-types#updateUnitType", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -146,7 +149,8 @@ export async function moveUnitType(
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("unit-types#moveUnitType", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -172,7 +176,8 @@ export async function deleteUnitType(id: string): Promise<ActionResult> {
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("unit-types#deleteUnitType", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -189,6 +194,7 @@ export async function toggleUnitTypeActive(id: string): Promise<ActionResult> {
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("unit-types#toggleUnitTypeActive", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }

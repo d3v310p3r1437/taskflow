@@ -34,7 +34,17 @@ describe("HTML sanitizer", () => {
   it("BRIEF-005: script устгана", () => {
     expect(sanitizeHtml("<p>a</p><script>alert(1)</script>")).not.toContain("script");
   });
-  knownBug("BRIEF-005", "class атрибут зөвшөөрөгдөхгүй (UI давхарлалт)", () => {
+  it("BRIEF-005: class атрибут зөвшөөрөгдөхгүй (UI давхарлалт)", () => {
     expect(sanitizeHtml('<p class="fixed inset-0">a</p>')).not.toContain("class");
+  });
+  it("BRIEF-005: зөвшөөрөгдсөн style хэвээр, position хасагдана", () => {
+    const out = sanitizeHtml('<p style="color: red; position: fixed; text-align: center">a</p>');
+    expect(out).toContain("color: red");
+    expect(out).toContain("text-align: center");
+    expect(out).not.toContain("position");
+  });
+  it("DEP-003: on* болон javascript: URL хасагдана", () => {
+    const out = sanitizeHtml('<a href="javascript:alert(1)" onclick="x()">a</a><img src=x onerror=alert(1)>');
+    expect(out).not.toMatch(/javascript:|onclick|onerror/);
   });
 });

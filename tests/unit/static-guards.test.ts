@@ -71,6 +71,63 @@ describe("server actions: client-supplied organization id", () => {
   });
 });
 
+describe("server actions: internal error text (CODE-002)", () => {
+  // Typed errors whose message is written for the user (Mongolian) may be returned as-is.
+  const USER_FACING_ERROR = /instanceof\s+(?:AuthError|\w+GuardError|\w+ConflictError)\b/;
+
+  it("no action returns err.message / error.message to the user (use actionErrorMessage)", () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) { walk(p); continue; }
+        if (!/\.tsx?$/.test(e.name) || /\.test\.tsx?$/.test(e.name)) continue;
+        const lines = fs.readFileSync(p, "utf8").split(/\r?\n/);
+        // variables holding a caught error's message, e.g. `const msg = err instanceof Error ? err.message : ""`
+        const msgVars = new Set<string>();
+        for (const l of lines) {
+          const m = /\b(?:const|let)\s+(\w+)\s*=\s*[^;]*\b(?:err|e|error|ex)\.message\b/.exec(l);
+          if (m) msgVars.add(m[1]);
+        }
+        lines.forEach((l, i) => {
+          if (/^\s*(\/\/|\*)/.test(l) || USER_FACING_ERROR.test(l)) return;
+          const direct = /\berror\s*:\s*[^,}]*\b(?:err|e|error|ex)\.message\b/.test(l);
+          const viaVar = [...msgVars].some((v) => new RegExp(`\\berror\\s*:\\s*${v}\\b`).test(l));
+          if (direct || viaVar) hits.push(`${p}:${i + 1}`);
+        });
+      }
+    };
+    walk("src/server/actions");
+    expect(hits).toEqual([]);
+  });
+});
+
+describe("quiz practice actions (SEC-006)", () => {
+  it("practice actions that take an attemptId refuse non-practice quizzes", () => {
+    const practice = actions.filter((a) => a.file.endsWith("quiz-practice.ts") && /\battemptId\b/.test(a.params));
+    expect(practice.map((a) => a.name).sort()).toEqual(["finishPracticeAttempt", "submitPracticeAnswer"]);
+    for (const a of practice) expect(a.body, a.name).toMatch(/\.mode !== "practice"/);
+  });
+});
+
+describe("HTML sanitizer config (DEP-003)", () => {
+  it("dompurify vulnerable modes stay off (SAFE_FOR_TEMPLATES / IN_PLACE / RETURN_DOM*)", () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) {
+          const code = fs.readFileSync(p, "utf8").split(/\r?\n/).filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
+          if (/\b(?:SAFE_FOR_TEMPLATES|IN_PLACE|RETURN_DOM\w*)\s*:/.test(code)) hits.push(p);
+        }
+      }
+    };
+    walk("src");
+    expect(hits).toEqual([]);
+  });
+});
+
 describe("styling", () => {
   it("no arbitrary color values in class names (bg-[hsl(...)], text-[#...])", () => {
     const hits: string[] = [];

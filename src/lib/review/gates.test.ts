@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { knownBug } from "@/test-utils/known-bug";
-import { isGroupHidden, isTextGateMet, checkStartCycle, checkCloseCycle, checkAnswersComplete } from "./gates";
+import { isGroupHidden, isTextGateMet, checkStartCycle, checkCloseCycle, checkAnswersComplete, checkResultVisible } from "./gates";
 
 describe("Q-15 нууцлалын босго", () => {
   it("peer/report: submitted < min → нуух", () => {
@@ -25,6 +25,11 @@ describe("Q-16 / Q-49 мөчлөгийн шилжилт", () => {
   it("draft биш → алдаа", () => expect(checkStartCycle("active", 2).ok).toBe(false));
   it("subject 0 → алдаа", () => expect(checkStartCycle("draft", 0)).toEqual({ ok: false, error: "Үнэлэгдэх ажилтангүй мөчлөг эхлүүлэх боломжгүй." }));
   it("active → хаана", () => expect(checkCloseCycle("active")).toEqual({ ok: true }));
+  it("R360-001: үр дүн зөвхөн хаагдсан мөчлөгт", () => {
+    expect(checkResultVisible("closed")).toEqual({ ok: true });
+    expect(checkResultVisible("active").ok).toBe(false);
+    expect(checkResultVisible("draft").ok).toBe(false);
+  });
   it("closed/draft хаахгүй", () => { expect(checkCloseCycle("closed").ok).toBe(false); expect(checkCloseCycle("draft").ok).toBe(false); });
 });
 

@@ -21,6 +21,7 @@ import { sendLetterSchema } from "@/lib/validators/letters";
 import { dedupeRecipients, normalizeReplyBody } from "@/lib/letters/rules";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { actionErrorMessage, logActionError } from "./types";
 import type { LetterTargetType } from "@/db/schema/letters";
 
 // ── Types ─────────────────────────────────────────────────────
@@ -222,7 +223,8 @@ export async function sendLetter(data: {
     revalidatePath("/letters");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("letters#sendLetter", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -327,7 +329,8 @@ export async function sendLetterReply(
     revalidatePath(`/letters/${letterId}`);
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("letters#sendLetterReply", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -697,7 +700,8 @@ export async function getLetterById(
       },
     };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("letters#getLetterById", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 

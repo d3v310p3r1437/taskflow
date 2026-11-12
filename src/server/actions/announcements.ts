@@ -26,6 +26,7 @@ import { privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS } from "@/lib/stora
 import { announcementSchema, updateAnnouncementSchema } from "@/lib/validators/announcements";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { actionErrorMessage, logActionError } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 
 // ── Types ─────────────────────────────────────────────────────
@@ -301,7 +302,8 @@ export async function createAnnouncement(
     revalidatePath("/announcements");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("announcements#createAnnouncement", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -863,7 +865,8 @@ export async function updateAnnouncement(
     return { ok: true, data: undefined };
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: err.message };
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("announcements#updateAnnouncement", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -910,7 +913,8 @@ export async function archiveAnnouncement(id: string): Promise<ActionResult<void
     return { ok: true, data: undefined };
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: err.message };
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("announcements#archiveAnnouncement", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -949,7 +953,8 @@ export async function togglePin(id: string): Promise<ActionResult<{ isPinned: bo
     return { ok: true, data: { isPinned: newIsPinned } };
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: err.message };
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("announcements#togglePin", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -1095,7 +1100,8 @@ export async function toggleReaction(
     revalidatePath(`/announcements/${announcementId}`);
     return { ok: true, data: { myReaction: newMyReaction } };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("announcements#toggleReaction", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 

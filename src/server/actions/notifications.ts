@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { notifications } from "@/db/schema";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import type { ActionResult } from "./types";
+import { actionErrorMessage, logActionError } from "./types";
 
 export type NotificationRow = {
   id: string;
@@ -86,7 +87,8 @@ export async function markAsRead(id: string): Promise<ActionResult> {
     revalidatePath("/notifications");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("notifications#markAsRead", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -109,6 +111,7 @@ export async function markAllAsRead(): Promise<ActionResult> {
     revalidatePath("/notifications");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("notifications#markAllAsRead", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }

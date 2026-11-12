@@ -11,6 +11,7 @@ import { m } from "@/lib/validators/messages";
 import { z } from "zod";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { actionErrorMessage, logActionError } from "./types";
 
 const schema = z
   .object({
@@ -90,7 +91,8 @@ export async function forceChangePassword(formData: FormData): Promise<ActionRes
 
     return { ok: true, data: undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("change-password#forceChangePassword", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -189,6 +191,7 @@ export async function changeMyPassword(formData: FormData): Promise<ActionResult
     revalidatePath("/my-profile");
     return { ok: true, data: undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Алдаа гарлаа." };
+    logActionError("change-password#changeMyPassword", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }

@@ -19,6 +19,7 @@ import { createDefaultRolesForOrg } from "@/lib/default-roles";
 import { createDefaultHolidaysForOrg } from "@/lib/default-holidays";
 import { seedBadgesForOrg } from "@/lib/badges/seed";
 import type { ActionResult } from "./types";
+import { actionErrorMessage, logActionError } from "./types";
 import { revokeOrgSessions } from "@/lib/auth/revoke";
 
 // ── Helpers ─────────────────────────────────────────────────
@@ -141,8 +142,8 @@ export async function createOrganization(
     revalidatePath("/organizations");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Алдаа гарлаа.";
-    return { ok: false, error: msg };
+    logActionError("organizations#createOrganization", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -226,8 +227,8 @@ export async function updateOrganization(
     revalidatePath(`/organizations/${id}/edit`);
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Алдаа гарлаа.";
-    return { ok: false, error: msg };
+    logActionError("organizations#updateOrganization", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -260,7 +261,7 @@ export async function toggleOrganizationActive(
     revalidatePath("/organizations");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Алдаа гарлаа.";
-    return { ok: false, error: msg };
+    logActionError("organizations#toggleOrganizationActive", err);
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }

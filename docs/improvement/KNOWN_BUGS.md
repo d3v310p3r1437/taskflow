@@ -2,7 +2,7 @@
 
 Автоматаар үүсгэсэн: `node docs/improvement/tools/known-bugs.mjs`. Засвар хийгдэхэд тест улаан болно → жирийн тест болгож шилжүүлээд энэ файлыг дахин үүсгэнэ.
 
-Нийт: 33 тест, 28 олдвор.
+Нийт: 32 тест, 27 олдвор.
 
 | ID | Төрөл | Тест | Файл |
 |---|---|---|---|
@@ -10,7 +10,6 @@
 | ANN-009 | unit | Q-34: агуулга 20 000 тэмдэгтээс хэтэрвэл татгалзана | `src/lib/validators/announcements.test.ts` |
 | BADGE-001 | unit | босго 0 tier бүх ажилтанд олгогдохгүй байх ёстой (босго ≥1) | `src/lib/badges/tier-decision.test.ts` |
 | BRIEF-003 | unit | дундаж хувь ирээдүйн өдрийг оролцуулахгүй | `src/lib/briefing/briefing.test.ts` |
-| BRIEF-005 | unit | class атрибут зөвшөөрөгдөхгүй (UI давхарлалт) | `src/lib/briefing/briefing.test.ts` |
 | CW-002 | unit | Q-17: хоосон утгатай draft-тай оролдлогыг 0 оноогоор дуусгана | `src/lib/crossword/close.test.ts` |
 | CW-002 | unit | Q-17: draft_answers NULL оролдлогыг 0 оноогоор дуусгана | `src/lib/crossword/close.test.ts` |
 | EVAL-002 | unit | Q-07: completed үнэлгээг дахин эцэслэхийг хаана (reopen-оор л) | `src/lib/evaluations/transitions.test.ts` |

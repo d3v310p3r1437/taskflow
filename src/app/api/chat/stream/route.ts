@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { chatEmitter } from "@/lib/chat-emitter";
 import { getSessionOrgId, getActiveSession } from "@/lib/rbac";
+import { isStreamSessionValid, startStreamSessionWatch } from "@/lib/sse/stream-session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,6 +15,7 @@ export async function GET() {
   }
 
   const userId = session.user.id;
+  const sessionToken = session.session.token;
   let orgId: string;
   try {
     orgId = await getSessionOrgId();
@@ -25,6 +27,21 @@ export async function GET() {
 
   let ctrl!: ReadableStreamDefaultController<Uint8Array>;
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  let stopWatch: (() => void) | null = null;
+  let cleanedUp = false;
+
+  // Shared by cancel() (client left) and the session watch (server ends the stream).
+  const cleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    stopWatch?.();
+    // Only emit offline when ALL tabs/connections for this user are gone
+    const fullyGone = chatEmitter.unsubscribe(userId, ctrl);
+    if (fullyGone) {
+      chatEmitter.emitToOrg(orgId, { type: "presence_changed", userId, status: "offline" }, userId);
+    }
+  };
 
   const stream = new ReadableStream<Uint8Array>({
     start(c) {
@@ -43,17 +60,21 @@ export async function GET() {
         try {
           ctrl.enqueue(enc.encode(": heartbeat\n\n"));
         } catch {
-          if (heartbeatTimer) clearInterval(heartbeatTimer);
+          cleanup(); // dead connection (cancel() is not always called)
         }
       }, 25_000);
+
+      // CHAT-007: deactivated user / revoked session → stop delivering messages.
+      stopWatch = startStreamSessionWatch(
+        () => isStreamSessionValid(sessionToken, userId),
+        () => {
+          cleanup();
+          try { ctrl.close(); } catch { /* already closed */ }
+        },
+      );
     },
     cancel() {
-      // Only emit offline when ALL tabs/connections for this user are gone
-      const fullyGone = chatEmitter.unsubscribe(userId, ctrl);
-      if (heartbeatTimer) clearInterval(heartbeatTimer);
-      if (fullyGone) {
-        chatEmitter.emitToOrg(orgId, { type: "presence_changed", userId, status: "offline" }, userId);
-      }
+      cleanup();
     },
   });
 

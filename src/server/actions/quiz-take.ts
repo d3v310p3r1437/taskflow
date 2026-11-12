@@ -14,6 +14,7 @@ import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import { scoreAttemptQuestions } from "@/lib/quiz/attempt-scoring";
+import { mayRevealAnswers } from "@/lib/quiz/answer-reveal";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -91,7 +92,7 @@ export type AttemptResult = {
   passThreshold:      number;
   resultVisibility:   string;
   certificateEnabled: boolean;
-  // Only populated when resultVisibility="answers"
+  // Only populated when resultVisibility="answers" ("answers_pending" = hidden for now, QUIZ-002)
   questions:          AttemptResultQuestion[];
 };
 
@@ -592,14 +593,45 @@ export async function getAttemptResult(attemptId: string): Promise<ActionResult<
         passThreshold:      quizzes.passThreshold,
         resultVisibility:   quizzes.resultVisibility,
         certificateEnabled: quizzes.certificateEnabled,
+        mode:               quizzes.mode,
+        status:             quizzes.status,
+        maxAttempts:        quizzes.maxAttempts,
+        availableTo:        quizzes.availableTo,
       })
       .from(quizzes)
-      .where(eq(quizzes.id, attempt.quizId))
+      .where(and(eq(quizzes.id, attempt.quizId), eq(quizzes.organizationId, orgId)))
       .limit(1);
     if (!quiz) return { ok: false, error: "Тест олдсонгүй." };
 
-    const includeAnswers = quiz.resultVisibility === "answers";
+    // QUIZ-002: correct answers only once they can no longer help a later attempt.
+    let includeAnswers = false;
+    if (quiz.resultVisibility === "answers") {
+      const [stats] = await db
+        .select({
+          completed: sql<number>`cast(count(*) filter (where ${quizAttempts.status} in ('submitted','expired')) as integer)`,
+          passed:    sql<number>`cast(count(*) filter (where ${quizAttempts.passed} = true) as integer)`,
+        })
+        .from(quizAttempts)
+        .where(and(
+          eq(quizAttempts.quizId, attempt.quizId),
+          eq(quizAttempts.userId, userId),
+          eq(quizAttempts.organizationId, orgId),
+        ));
+      includeAnswers = mayRevealAnswers({
+        resultVisibility: quiz.resultVisibility,
+        mode:             quiz.mode,
+        status:           quiz.status,
+        maxAttempts:      quiz.maxAttempts,
+        availableTo:      quiz.availableTo,
+        completedCount:   Number(stats?.completed ?? 0),
+        hasPassed:        Number(stats?.passed ?? 0) > 0,
+        now:              new Date(),
+      });
+    }
     const questions = await loadAttemptQuestions(attemptId, orgId, includeAnswers);
+    // "answers_pending": answers exist but stay hidden until the attempts are used up / passed / closed.
+    const resultVisibility =
+      quiz.resultVisibility === "answers" && !includeAnswers ? "answers_pending" : quiz.resultVisibility;
 
     return {
       ok: true,
@@ -616,7 +648,7 @@ export async function getAttemptResult(attemptId: string): Promise<ActionResult<
         passed:             attempt.passed,
         status:             attempt.status,
         passThreshold:      quiz.passThreshold,
-        resultVisibility:   quiz.resultVisibility,
+        resultVisibility,
         certificateEnabled: quiz.certificateEnabled,
         questions:          questions as AttemptResultQuestion[],
       },

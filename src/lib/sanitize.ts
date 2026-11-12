@@ -32,7 +32,9 @@ const DANGEROUS_VALUE_RE = /expression\s*\(|url\s*\(\s*['"]?\s*javascript:/i;
 
 const CONFIG = {
   ALLOWED_TAGS,
-  ALLOWED_ATTR: ["href","src","alt","title","class","style","rel","target","width","height"],
+  // No "class" (BRIEF-005): app utility classes (e.g. "fixed inset-0 z-50") would let content overlay the UI.
+  // Keep SAFE_FOR_TEMPLATES / IN_PLACE / RETURN_DOM* off — the dompurify advisories (DEP-003) need them.
+  ALLOWED_ATTR: ["href","src","alt","title","style","rel","target","width","height"],
   ALLOW_DATA_ATTR: false,
   FORCE_BODY: true,
 };

@@ -11,7 +11,7 @@ import {
 } from "@/db/schema/review360";
 import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
-import { isGroupHidden, isTextGateMet } from "@/lib/review/gates";
+import { isGroupHidden, isTextGateMet, checkResultVisible } from "@/lib/review/gates";
 import { resolveReviewScope, isSubjectInScope } from "@/lib/review/scope";
 import { type ActionResult } from "./types";
 
@@ -117,6 +117,10 @@ export async function getReviewResult(subjectId: string): Promise<ActionResult<R
         return { ok: false, error: "Энэ үр дүнг үзэх эрх байхгүй." };
       }
     }
+
+    // R360-001: no results (for anyone) until the cycle is closed.
+    const visible = checkResultVisible(subject.cycleStatus);
+    if (!visible.ok) return visible;
 
     const minResponses = subject.minResponses;
 
