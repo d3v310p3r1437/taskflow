@@ -378,7 +378,7 @@ export async function setRolePermissions(
       if (idsToInsert.length > 0) {
         await tx.insert(rolePermissions).values(
           idsToInsert.map((permissionId) => ({ roleId, permissionId }))
-        );
+        ).onConflictDoNothing();
       }
     });
 
@@ -463,7 +463,7 @@ export async function assignRoleToUser(
       .limit(1);
     if (existing) return { ok: false, error: "Энэ дүр аль хэдийн оноогдсон байна." };
 
-    await db.insert(userRoles).values({ userId, roleId });
+    await db.insert(userRoles).values({ userId, roleId }).onConflictDoNothing();
     await revokeUserSessions([userId]); // role change → sign out everywhere (Q-23)
 
     void writeAuditLog({

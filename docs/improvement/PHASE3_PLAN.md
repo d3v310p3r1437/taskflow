@@ -40,6 +40,7 @@ Branch: `improve/phase-3-security` (master `e9185b8`-аас). Эх сурвал�
 - Нэг helper үүсгэнэ: `assertSameOrg(table, id, orgId)`. Үүнийг cross-tenant FK шалгалтад ашиглана: ORG-001, ORG-003, HR-006, SCHED-007, TASK-002, CHAT-003, CHAT-004.
 - **HR-002:** `:unit` эрх нь бусад ажилтны мэдээллийг хүрээгүйгээр уншдаг. Үүнийг хүрээгээр хязгаарлана.
 - **MEET-002, QUIZ-004, CHAT-009:** илүүдэл мэдээлэл ил гаргахгүй.
+- **SEC-005-ийн үлдэгдэл** (3.2-ын шалгалтаар илэрсэн): `employee-details.ts`, `employee-extra.ts` дахь HR mutation-ууд болон `approveChangeRequest` super-admin-ий HR өгөгдлийг өөрчилж чадна → `assertMayManageUser` нэмнэ. Мөн `employee-employment.ts`-ийн `catch {}` нь FORBIDDEN-ийг нуудаг.
 - **ORG-002:** холбоотой өгөгдөлтэй (гишүүд, томилгоо, ХАБЭА, амралтын дүрэм) нэгжийг устгахыг хориглоно, чимээгүй cascade хийхгүй.
 
 ### 3.4 Файл ба upload (Q-33)
