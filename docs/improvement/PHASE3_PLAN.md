@@ -69,6 +69,7 @@ Branch: `improve/phase-3-security` (master `e9185b8`-аас). Эх сурвал�
 ### 3.8 Ops hardening
 - OPS-005/PLAT-005: security headers (`next.config`).
 - OPS-004: Dockerfile-д non-root, HEALTHCHECK.
+- **D-18 / FILE-001:** нэвтрэлтийг body уншихаас өмнө шалгадаг, диск рүү stream хийдэг upload route (`/api/uploads`, модуль бүрийн `validateUpload` preset). 6MB-аас том файлыг (баримт 20MB, файлын сан/видео 50MB) тэр route руу шилжүүлнэ. Server action-ий `bodySizeLimit` 6MB хэвээр.
 - **Rate limit-ийн IP** (3.1-ийн шалгалтаар илэрсэн): Better-Auth IP-г `x-forwarded-for`-оос авдаг. Reverse proxy байхгүй тул клиент үүнийг хуурамчаар илгээж хязгаарыг тойрч чадна. Docker Desktop NAT-ийн улмаас бүх хэрэглэгч нэг IP-тэй харагдах эрсдэл ч бий. `advanced.ipAddress` эсвэл reverse proxy, мөн sign-in хязгаарыг 200 хэрэглэгчид тааруулна. Production-ий сүлжээний бүтцийг тантай тулгана.
 
 ## 4-р үе шатанд шилжсэн
