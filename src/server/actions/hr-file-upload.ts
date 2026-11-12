@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { employeeProfiles } from "@/db/schema";
-import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { privateStorage } from "@/lib/storage";
 import type { ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
@@ -57,12 +57,13 @@ export async function uploadEmployeePhoto(
     const superAdmin = await isSuperAdmin(session.user.id);
 
     const [profile] = await db
-      .select({ organizationId: employeeProfiles.organizationId })
+      .select({ organizationId: employeeProfiles.organizationId, userId: employeeProfiles.userId })
       .from(employeeProfiles)
       .where(eq(employeeProfiles.id, profileId))
       .limit(1);
 
     if (!profile) return { ok: false, error: "Хандах эрхгүй" };
+    if (profile.userId) await assertMayManageUser(session.user.id, profile.userId); // SEC-005
 
     if (!superAdmin) {
       const orgId = await getSessionOrgId();

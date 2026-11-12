@@ -12,7 +12,7 @@ export default async function RequestDetailPage({ params }: Props) {
   const { id } = await params;
 
   const hdrs    = await headers();
-  const session = await getActiveSession(hdrs);
+  const session = await getActiveSession(hdrs, { allowPendingPasswordChange: true });
   if (!session?.user) notFound();
 
   const result = await getRequestById(id);

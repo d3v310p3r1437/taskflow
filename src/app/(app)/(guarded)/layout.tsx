@@ -7,7 +7,7 @@ import { isQuizTakerOnly, isQuizTakerAllowedPath } from "@/lib/quiz-taker-guard"
 
 export default async function GuardedLayout({ children }: { children: React.ReactNode }) {
   const hdrs = await headers();
-  const session = await getActiveSession(hdrs);
+  const session = await getActiveSession(hdrs, { allowPendingPasswordChange: true });
   if (!session?.user?.id) redirect("/login");
 
   const pathname = hdrs.get("x-pathname") ?? "";

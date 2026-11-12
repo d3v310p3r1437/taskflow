@@ -15,7 +15,7 @@ import {
   organizations,
   users,
 } from "@/db/schema";
-import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import {
   employmentHistorySchema,
@@ -184,6 +184,7 @@ export async function upsertEmploymentHistory(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const parsed = employmentHistorySchema.safeParse(input);
     if (!parsed.success) {
@@ -254,6 +255,7 @@ export async function deleteEmploymentHistory(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
     await db
       .delete(employmentHistory)
       .where(and(
@@ -329,6 +331,7 @@ export async function upsertAppointment(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const parsed = appointmentSchema.safeParse(input);
     if (!parsed.success) {
@@ -447,6 +450,7 @@ export async function deleteAppointment(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const [apt] = await db
       .select({ isCurrent: employeeAppointments.isCurrent })
@@ -490,6 +494,7 @@ export async function terminateEmployment(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const parsed = terminateSchema.safeParse(input);
     if (!parsed.success) {
@@ -602,6 +607,7 @@ export async function transferAppointment(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const parsed = transferSchema.safeParse(input);
     if (!parsed.success) {
@@ -721,6 +727,7 @@ export async function startLeave(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const parsed = startLeaveSchema.safeParse(input);
     if (!parsed.success) {
@@ -793,6 +800,7 @@ export async function returnFromLeave(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const parsed = returnFromLeaveSchema.safeParse(input);
     if (!parsed.success) {
@@ -955,6 +963,7 @@ export async function changePositionAppointment(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const parsed = changePositionSchema.safeParse(input);
     if (!parsed.success) {

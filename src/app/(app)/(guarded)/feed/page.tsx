@@ -6,7 +6,7 @@ import { FeedPageClient } from "./_components/FeedPageClient";
 
 export default async function FeedPage() {
   const hdrs    = await headers();
-  const session = await getActiveSession(hdrs);
+  const session = await getActiveSession(hdrs, { allowPendingPasswordChange: true });
   if (!session?.user?.id) redirect("/login");
 
   const [mainResult, sidebarResult] = await Promise.all([

@@ -2,14 +2,12 @@
 
 Автоматаар үүсгэсэн: `node docs/improvement/tools/known-bugs.mjs`. Засвар хийгдэхэд тест улаан болно → жирийн тест болгож шилжүүлээд энэ файлыг дахин үүсгэнэ.
 
-Нийт: 37 тест, 31 олдвор.
+Нийт: 35 тест, 30 олдвор.
 
 | ID | Төрөл | Тест | Файл |
 |---|---|---|---|
 | ANN-004 | unit | Q-30: units/users аудиторитай зарлал хоосон targetIds-тэй байж болохгүй | `src/lib/validators/announcements.test.ts` |
 | ANN-009 | unit | Q-34: агуулга 20 000 тэмдэгтээс хэтэрвэл татгалзана | `src/lib/validators/announcements.test.ts` |
-| AUTH-003 | unit | Q-24: өөр байгууллагын дүрийг хэрэглэгчид оноохыг татгалзана | `src/lib/rbac/rbac.test.ts` |
-| AUTH-003 | unit | Q-24: super-admin ч гэсэн өөр байгууллагын дүрийг оноож болохгүй | `src/lib/rbac/rbac.test.ts` |
 | BADGE-001 | unit | босго 0 tier бүх ажилтанд олгогдохгүй байх ёстой (босго ≥1) | `src/lib/badges/tier-decision.test.ts` |
 | BRIEF-003 | unit | дундаж хувь ирээдүйн өдрийг оролцуулахгүй | `src/lib/briefing/briefing.test.ts` |
 | BRIEF-005 | unit | class атрибут зөвшөөрөгдөхгүй (UI давхарлалт) | `src/lib/briefing/briefing.test.ts` |

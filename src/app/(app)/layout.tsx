@@ -28,7 +28,7 @@ import { GlobalChatUI } from "@/components/chat/GlobalChatUI";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const hdrs = await headers();
-  const session = await getActiveSession(hdrs);
+  const session = await getActiveSession(hdrs, { allowPendingPasswordChange: true });
 
   // Force password change check + fetch organizationId in one query
   if (session?.user) {

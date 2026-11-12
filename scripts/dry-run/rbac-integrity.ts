@@ -24,7 +24,8 @@ if (isProd && process.env.ALLOW_PROD_READONLY !== "1") {
 const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
 
 async function main() {
-  await sql`set transaction read only`.catch(() => {});
+  // Every statement below runs with read-only transaction characteristics.
+  await sql`set session characteristics as transaction read only`;
   const dupRp = await sql`
     select role_id, permission_id, count(*)::int as n from role_permissions
     group by role_id, permission_id having count(*) > 1`;
@@ -35,7 +36,8 @@ async function main() {
     select ur.id, u.email, u.organization_id as user_org, r.name as role, r.organization_id as role_org
     from user_roles ur join users u on u.id = ur.user_id join roles r on r.id = ur.role_id
     where r.organization_id is not null and r.organization_id <> u.organization_id`;
-  const scoped = await sql`select count(*)::int as n from user_roles where org_unit_id is not null`;
+  const [{ has }] = await sql`select exists (select 1 from information_schema.columns where table_name = 'user_roles' and column_name = 'org_unit_id') as has`;
+  const scoped = has ? await sql`select count(*)::int as n from user_roles where org_unit_id is not null` : [{ n: "column already dropped" }];
   const platform = await sql`
     select r.name as role, o.name as org, p.key from role_permissions rp
     join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id

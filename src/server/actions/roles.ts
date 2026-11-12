@@ -439,6 +439,23 @@ export async function assignRoleToUser(
       return { ok: false, error: assignError };
     }
 
+    // AUTH-004 ceiling: a non-super-admin may only hand out a role whose keys they all hold
+    // (otherwise users:update alone could grant org-admin — even to oneself).
+    if (!superAdmin) {
+      const roleKeys = await db
+        .select({ key: permissions.key })
+        .from(rolePermissions)
+        .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+        .where(eq(rolePermissions.roleId, roleId));
+      const offending = findUngrantableKeys({
+        addedKeys: roleKeys.map((r) => r.key),
+        editorKeys: new Set(await getMyPermissions()),
+      });
+      if (offending.length > 0) {
+        return { ok: false, error: `Энэ дүр танд байхгүй эсвэл платформын эрх агуулж байна: ${offending.join(", ")}` };
+      }
+    }
+
     const [existing] = await db
       .select({ id: userRoles.id })
       .from(userRoles)

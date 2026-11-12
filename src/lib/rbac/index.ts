@@ -54,11 +54,18 @@ async function assertPasswordSettled(userId: string): Promise<void> {
   throw new AuthError("FORBIDDEN", "Эхлээд түр нууц үгээ солино уу.");
 }
 
-/** The Better-Auth session, or null when signed out or the account is inactive. */
-export async function getActiveSession(hdrs: Headers) {
+/**
+ * The Better-Auth session, or null when signed out or the account is inactive. A user with a
+ * pending temporary password also gets null (API routes, downloads, streams: AUTH-009) unless
+ * `allowPendingPasswordChange` — layouts/pages that route them to /change-password pass it.
+ */
+export async function getActiveSession(hdrs: Headers, opts?: { allowPendingPasswordChange?: boolean }) {
   const session = await auth.api.getSession({ headers: hdrs });
   if (!session?.user) return null;
-  return (await isAccountActive(session.user.id)) ? session : null;
+  const state = await getAccountState(session.user.id);
+  if (!state.active) return null;
+  if (state.mustChangePassword && !opts?.allowPendingPasswordChange) return null;
+  return session;
 }
 
 /**
@@ -67,7 +74,7 @@ export async function getActiveSession(hdrs: Headers) {
  * pass `allowPendingPasswordChange` from that one action.
  */
 export async function requireSession(opts?: { allowPendingPasswordChange?: boolean }) {
-  const session = await getActiveSession(await headers());
+  const session = await getActiveSession(await headers(), { allowPendingPasswordChange: true });
   if (!session) {
     throw new AuthError("UNAUTHENTICATED", "Нэвтрэх шаардлагатай.");
   }

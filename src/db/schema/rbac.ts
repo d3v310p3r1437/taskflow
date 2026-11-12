@@ -1,5 +1,5 @@
-import { pgTable, uuid, varchar, text, timestamp, boolean } from "drizzle-orm/pg-core";
-import { organizations, orgUnits } from "./organizations";
+import { pgTable, uuid, varchar, text, timestamp, boolean, unique } from "drizzle-orm/pg-core";
+import { organizations } from "./organizations";
 import { users } from "./users";
 
 export const roles = pgTable("roles", {
@@ -30,7 +30,7 @@ export const rolePermissions = pgTable("role_permissions", {
     .notNull()
     .references(() => permissions.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [unique("role_permissions_role_perm_uq").on(t.roleId, t.permissionId)]);
 
 export const userRoles = pgTable("user_roles", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -40,8 +40,6 @@ export const userRoles = pgTable("user_roles", {
   roleId: uuid("role_id")
     .notNull()
     .references(() => roles.id, { onDelete: "cascade" }),
-  // optional — scopes the role to a specific org unit
-  orgUnitId: uuid("org_unit_id")
-    .references(() => orgUnits.id, { onDelete: "cascade" }),
+  // org_unit_id dropped (Q-20): unit scope comes from ":unit" permission keys + user_org_units.
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [unique("user_roles_user_role_uq").on(t.userId, t.roleId)]);
