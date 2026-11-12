@@ -13,10 +13,10 @@ import { isQuizTakerOnly, isQuizTakerAllowedPath } from "@/lib/quiz-taker-guard"
 import { hasNoAccess } from "@/lib/no-access-guard";
 import { NoAccessScreen } from "@/components/shared/NoAccessScreen";
 import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
-import { checkDueSoonNotifications, getOverdueTasks } from "@/server/actions/tasks";
-import { checkAutoFeedPosts } from "@/server/actions/feed-auto";
-import { checkBadgesDaily } from "@/server/actions/badges-auto";
-import { checkLeaveReturns } from "@/server/actions/leave-auto";
+import { checkDueSoonNotifications, getOverdueTasks } from "@/server/jobs/tasks-due";
+import { checkAutoFeedPosts } from "@/server/jobs/feed-auto";
+import { checkBadgesDaily } from "@/server/jobs/badges-auto";
+import { checkLeaveReturns } from "@/server/jobs/leave-auto";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { getUnreadLetterCount } from "@/server/actions/letters";

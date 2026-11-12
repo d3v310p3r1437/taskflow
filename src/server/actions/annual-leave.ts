@@ -17,7 +17,7 @@ import {
   userOrgUnits,
 } from "@/db/schema";
 import { requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
-import { collectDescendantUnitIds } from "./tasks";
+import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";

@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared";
-import type { OverdueTask } from "@/server/actions/tasks";
+import type { OverdueTask } from "@/server/jobs/tasks-due";
 
 interface Props {
   overdueTasks: OverdueTask[];

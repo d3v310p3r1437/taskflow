@@ -26,7 +26,7 @@ import {
   APPOINTMENT_SUBTYPES,
 } from "@/db/schema";
 import { requireAnyPermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds, getMyPermissions } from "@/lib/rbac";
-import { collectDescendantUnitIds } from "./tasks";
+import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { mergeAndSumMonths, monthsBetween } from "@/lib/utils/service-duration";
 import { disabilityOverlapsYear } from "@/lib/utils/leave-entitlement";
 

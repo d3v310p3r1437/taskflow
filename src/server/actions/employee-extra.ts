@@ -31,7 +31,7 @@ import {
 } from "@/lib/validators/employee-extra";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
-import { collectDescendantUnitIds } from "./tasks";
+import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 

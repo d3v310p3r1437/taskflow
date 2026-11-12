@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
-import { eq, and, inArray, ne, desc, lte, gt, lt } from "drizzle-orm";
+import { eq, and, inArray, ne, desc } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -23,6 +23,7 @@ import {
   getSessionOrgId,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
+import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { privateStorage } from "@/lib/storage";
 import {
@@ -38,7 +39,6 @@ import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import type { TaskPriority, TaskStatus, ExtensionRequestStatus } from "@/db/schema/tasks";
 import { writeAuditLog } from "@/lib/audit";
-import { collectUnitTreeIds } from "@/lib/org-structure/tree";
 import {
   checkStartTask,
   checkSubmitTask,
@@ -53,23 +53,9 @@ import {
   isTaskParty,
   hasTaskOverviewPermission,
   findOutOfScopeAssignees,
-  formatDueSoonRemaining,
 } from "@/lib/tasks/rules";
 
 // ── Helpers ──────────────────────────────────────────────────
-
-/** Collect all descendant unit IDs (inclusive of roots) via one DB query + JS BFS. */
-export async function collectDescendantUnitIds(
-  orgId: string,
-  rootIds: string[]
-): Promise<string[]> {
-  const allUnits = await db
-    .select({ id: orgUnits.id, parentId: orgUnits.parentId })
-    .from(orgUnits)
-    .where(eq(orgUnits.organizationId, orgId));
-
-  return collectUnitTreeIds(allUnits, rootIds);
-}
 
 type AssignerScope =
   | { type: "wide" }
@@ -892,78 +878,6 @@ export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
   revalidatePath("/tasks/assigned");
   revalidatePath("/tasks/unit");
   return { ok: true, data: undefined };
-}
-
-// ── Due-soon / overdue helpers (called from layout) ──────────
-
-/**
- * Creates "due soon" notifications for tasks due within 24h.
- * Called in layout alongside other parallel queries; errors are swallowed.
- */
-export async function checkDueSoonNotifications(
-  userId: string,
-  orgId: string
-): Promise<void> {
-  try {
-    const now  = new Date();
-    const soon = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-    const dueSoon = await db
-      .select({ id: tasks.id, title: tasks.title, assignedBy: tasks.assignedBy, dueDate: tasks.dueDate })
-      .from(tasks)
-      .where(
-        and(
-          eq(tasks.assignedTo, userId),
-          eq(tasks.organizationId, orgId),
-          inArray(tasks.status, ["new", "in_progress", "returned"]),
-          eq(tasks.dueWarningSent, false),
-          lte(tasks.dueDate, soon),
-          gt(tasks.dueDate, now),
-        )
-      );
-
-    for (const task of dueSoon) {
-      const timeStr = formatDueSoonRemaining(task.dueDate!, now);
-      await notify({
-        organizationId: orgId,
-        userId,
-        actorId: task.assignedBy,
-        type:    "task_due_soon",
-        title:   "Хугацаа дөхж байна",
-        body:    `"${task.title}" — ${timeStr} үлдлээ.`,
-        link:    `/tasks/${task.id}`,
-      });
-      await db.update(tasks).set({ dueWarningSent: true }).where(eq(tasks.id, task.id));
-    }
-  } catch {
-    // Never surface to caller
-  }
-}
-
-export type OverdueTask = { id: string; title: string; dueDate: Date };
-
-/** Returns active tasks that are past their due date. */
-export async function getOverdueTasks(
-  userId: string,
-  orgId: string
-): Promise<OverdueTask[]> {
-  try {
-    const rows = await db
-      .select({ id: tasks.id, title: tasks.title, dueDate: tasks.dueDate })
-      .from(tasks)
-      .where(
-        and(
-          eq(tasks.assignedTo, userId),
-          eq(tasks.organizationId, orgId),
-          inArray(tasks.status, ["new", "in_progress", "returned"]),
-          lt(tasks.dueDate, new Date()),
-        )
-      )
-      .orderBy(tasks.dueDate);
-    return rows.filter((r) => r.dueDate !== null) as OverdueTask[];
-  } catch {
-    return [];
-  }
 }
 
 // ── Extension requests ───────────────────────────────────────

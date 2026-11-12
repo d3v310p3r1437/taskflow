@@ -15,27 +15,14 @@ const key = (a: { file: string; name: string }) => `${a.file.replace("src/server
 const byKey = new Map(actions.map((a) => [key(a), a]));
 
 // Known unguarded actions → audit id. Remove an entry once the action is guarded.
-const UNGUARDED_KNOWN: Record<string, string> = {
-  "unit-types.ts#getUnitTypes": "SEC-001",
-  "tasks.ts#getOverdueTasks": "SEC-001",
-  "tasks.ts#checkDueSoonNotifications": "SEC-001",
-  "badges-auto.ts#checkBadgesDaily": "SEC-001",
-  "leave-auto.ts#checkLeaveReturns": "SEC-001",
-  "feed-auto.ts#checkAutoFeedPosts": "SEC-001",
-  "tasks.ts#collectDescendantUnitIds": "PLAT-003",
-};
+// SEC-001 / PLAT-003 fixed in phase 3: layout checks moved to src/server/jobs, helpers to src/server/queries.
+const UNGUARDED_KNOWN: Record<string, string> = {};
 
 // Actions that accept an organization id from the caller (guarded ones use it as a super-admin override).
 const ORG_ID_PARAM_KNOWN = new Set([
-  "badges-auto.ts#checkBadgesDaily",
   "employee-employment.ts#listOrgUnitsForHr",
   "employee-employment.ts#listPositionsForHr",
   "employee-employment.ts#getOrgNameForHr",
-  "feed-auto.ts#checkAutoFeedPosts",
-  "leave-auto.ts#checkLeaveReturns",
-  "tasks.ts#collectDescendantUnitIds",
-  "tasks.ts#checkDueSoonNotifications",
-  "tasks.ts#getOverdueTasks",
   "unit-types.ts#getUnitTypes",
 ]);
 
@@ -58,6 +45,18 @@ describe("server actions: session/permission guard", () => {
       expect(byKey.get(k)?.guarded).toBe(true);
     });
   }
+});
+
+describe("server-only modules", () => {
+  it("src/server/jobs and src/server/queries never become client-callable actions", () => {
+    const offenders: string[] = [];
+    for (const dir of ["src/server/jobs", "src/server/queries"]) {
+      for (const f of fs.readdirSync(dir)) {
+        if (/^s*["']use server["']/m.test(fs.readFileSync(path.join(dir, f), "utf8"))) offenders.push(`${dir}/${f}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });
 
 describe("server actions: client-supplied organization id", () => {

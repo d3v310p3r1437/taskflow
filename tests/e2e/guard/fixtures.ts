@@ -43,9 +43,20 @@ export async function classify(page: Page, url: string): Promise<AccessClass> {
   return first === "error" ? classifyOnce(page, url) : first;
 }
 
+/**
+ * Template routes rendered with a loading.tsx boundary. A redirect("/forbidden") thrown while
+ * streaming is applied client-side after "load", so these get a short wait for the URL to change.
+ */
+const STREAMING_ROUTES = new Set(
+  pageRoutes().filter((r) => fs.existsSync(path.join("src/app/(app)/(guarded)", r, "loading.tsx"))),
+);
+
 async function classifyOnce(page: Page, url: string): Promise<AccessClass> {
   try {
     const res = await page.goto(url, { waitUntil: "load" });
+    if (STREAMING_ROUTES.has(url)) {
+      await page.waitForURL((u) => u.pathname !== url, { timeout: 3000 }).catch(() => {});
+    }
     const status = res?.status() ?? 0;
     const final = new URL(page.url()).pathname;
     const body = await page.locator("body").innerText({ timeout: 5000 }).catch(() => "");

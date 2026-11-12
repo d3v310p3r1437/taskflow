@@ -1,15 +1,17 @@
 import fs from "node:fs";
 import postgres from "postgres";
 import { expect, test } from "@playwright/test";
-import { knownBugE2E } from "./fixtures";
 
 // Calls server actions directly, the way a forged client would (Next-Action header + JSON args).
 function actionId(file: string, name: string): string {
+  type Ref = { exportedName?: string; filename?: string };
   const m = JSON.parse(fs.readFileSync(".next/server/server-reference-manifest.json", "utf8")) as {
-    node: Record<string, { workers: Record<string, { exportedName: string; filename: string }> }>;
+    node: Record<string, Ref & { workers: Record<string, Ref> }>;
   };
+  // Next <=16.2 kept filename/exportedName per worker; 16.4+ keeps them on the entry.
+  const is = (r: Ref) => r.exportedName === name && r.filename === file;
   for (const [id, v] of Object.entries(m.node)) {
-    if (Object.values(v.workers).some((w) => w.exportedName === name && w.filename === file)) return id;
+    if (is(v) || Object.values(v.workers).some(is)) return id;
   }
   throw new Error(`action ${file}#${name} not in manifest (build first)`);
 }
@@ -24,8 +26,7 @@ async function orgAId(): Promise<string> {
   }
 }
 
-test("[known-bug SEC-001] getUnitTypes rejects a forged session cookie", async ({ request }) => {
-  knownBugE2E("SEC-001");
+test("SEC-001: getUnitTypes rejects a forged session cookie", async ({ request }) => {
   const res = await request.post("/units", {
     headers: {
       "Next-Action": actionId("src/server/actions/unit-types.ts", "getUnitTypes"),

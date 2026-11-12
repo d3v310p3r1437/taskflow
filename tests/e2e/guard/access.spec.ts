@@ -11,12 +11,16 @@ const BASELINE = "tests/e2e/guard/access-baseline.json";
 const UPDATE = process.env.UPDATE_ACCESS_BASELINE === "1";
 type Baseline = Record<string, Record<string, AccessClass>>;
 
-// SEC-002: guard() inside Promise.all races a sibling action's thrown AuthError, so a denied user gets
-// /forbidden or a 500 nondeterministically. Treat the two as one class on these routes until fixed.
-const RACY_DENIAL: Record<string, string> = { "/work-schedule/positions": "SEC-002" };
-const denial = (c: AccessClass | undefined) => c === "forbidden" || c === "5xx";
-const same = (route: string, a: AccessClass | undefined, b: AccessClass | undefined) =>
-  a === b || (route in RACY_DENIAL && denial(a) && denial(b));
+// Known nondeterministic denials (fix in phase 3.6): the denied user gets one of several classes per run.
+// SEC-002: guard() inside Promise.all races a sibling action's thrown AuthError → /forbidden or a 500.
+const RACY_DENIAL: Record<string, { id: string; classes: AccessClass[] }> = {
+  "/work-schedule/positions": { id: "SEC-002", classes: ["forbidden", "5xx"] },
+};
+const same = (route: string, a: AccessClass | undefined, b: AccessClass | undefined) => {
+  const racy = RACY_DENIAL[route];
+  // Only for users who are denied (baseline not "ok"); an allowed user must still get "ok".
+  return a === b || (!!racy && !!a && !!b && b !== "ok" && racy.classes.includes(a) && racy.classes.includes(b));
+};
 
 const baseline = readJson<Baseline>(BASELINE, {});
 const updated: Baseline = { ...baseline };

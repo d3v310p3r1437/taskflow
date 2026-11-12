@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and, max } from "drizzle-orm";
 import { db } from "@/db";
 import { unitTypes, orgUnits } from "@/db/schema";
-import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { requirePermission, requireAnyPermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { unitTypeFormSchema } from "@/lib/validators/unit-types";
 import type { ActionResult } from "./types";
 import { zodFieldErrors } from "./types";
@@ -16,11 +16,15 @@ function revalidate() {
 
 // ── Read ────────────────────────────────────────────────────
 
-export async function getUnitTypes(organizationId: string) {
+/** Unit types of the caller's org; only a super-admin may read another org's (SEC-001 / ORG-001). */
+export async function getUnitTypes(organizationId?: string) {
+  const { session } = await requireAnyPermission(["units:list", "unit-types:list"]);
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = superAdmin && organizationId ? organizationId : await getSessionOrgId();
   return db
     .select()
     .from(unitTypes)
-    .where(eq(unitTypes.organizationId, organizationId))
+    .where(eq(unitTypes.organizationId, orgId))
     .orderBy(unitTypes.orderIndex, unitTypes.name);
 }
 

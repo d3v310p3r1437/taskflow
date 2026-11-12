@@ -1,4 +1,5 @@
-"use server";
+// Layout-time background check. Deliberately NOT a "use server" module (SEC-001): the server
+// layout passes the session user's own org; clients cannot invoke this.
 
 import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
