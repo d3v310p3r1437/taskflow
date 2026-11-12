@@ -22,6 +22,13 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: false,
   },
+  user: {
+    // Declared so Better-Auth's schema check (1.7+) knows this required column exists.
+    // Users are created by the app, never through Better-Auth input; not exposed on the session.
+    additionalFields: {
+      organizationId: { type: "string", required: true, input: false, returned: false },
+    },
+  },
   hooks: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     before: async (ctx: any) => {
