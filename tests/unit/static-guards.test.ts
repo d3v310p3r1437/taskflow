@@ -83,21 +83,29 @@ describe("server actions: internal error text (CODE-002)", () => {
         if (e.isDirectory()) { walk(p); continue; }
         if (!/\.tsx?$/.test(e.name) || /\.test\.tsx?$/.test(e.name)) continue;
         const lines = fs.readFileSync(p, "utf8").split(/\r?\n/);
-        // variables holding a caught error's message, e.g. `const msg = err instanceof Error ? err.message : ""`
+        // A caught error's text: err.message, err?.message, (err as Error).message, cause.message, String(err).
+        const ERR_TEXT =
+          /(?:\b(?:err|e|error|ex|cause)\??|\(\s*(?:err|e|error|ex)\s+as\s+\w+\s*\))\.message\b|\bString\(\s*(?:err|e|error|ex)\s*\)/;
+        // variables holding it, e.g. `const msg = err instanceof Error ? err.message : ""`
         const msgVars = new Set<string>();
         for (const l of lines) {
-          const m = /\b(?:const|let)\s+(\w+)\s*=\s*[^;]*\b(?:err|e|error|ex)\.message\b/.exec(l);
-          if (m) msgVars.add(m[1]);
+          const m = /\b(?:const|let)\s+(\w+)\s*=\s*(.*)$/.exec(l);
+          if (m && ERR_TEXT.test(m[2])) msgVars.add(m[1]);
         }
         lines.forEach((l, i) => {
           if (/^\s*(\/\/|\*)/.test(l) || USER_FACING_ERROR.test(l)) return;
-          const direct = /\berror\s*:\s*[^,}]*\b(?:err|e|error|ex)\.message\b/.test(l);
-          const viaVar = [...msgVars].some((v) => new RegExp(`\\berror\\s*:\\s*${v}\\b`).test(l));
+          // `error:` / `message:` on this line, or the value continuing on the next line
+          const field = /\b(?:error|message)\s*:\s*(.*)$/.exec(l);
+          if (!field) return;
+          const value = field[1].trim() === "" ? (lines[i + 1] ?? "") : field[1];
+          const direct = ERR_TEXT.test(value);
+          const viaVar = [...msgVars].some((v) => new RegExp(`^\\s*${v}\\b`).test(value));
           if (direct || viaVar) hits.push(`${p}:${i + 1}`);
         });
       }
     };
     walk("src/server/actions");
+    walk("src/app/api");
     expect(hits).toEqual([]);
   });
 });

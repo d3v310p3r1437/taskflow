@@ -609,7 +609,6 @@ export async function getAttemptResult(attemptId: string): Promise<ActionResult<
       const [stats] = await db
         .select({
           completed: sql<number>`cast(count(*) filter (where ${quizAttempts.status} in ('submitted','expired')) as integer)`,
-          passed:    sql<number>`cast(count(*) filter (where ${quizAttempts.passed} = true) as integer)`,
         })
         .from(quizAttempts)
         .where(and(
@@ -624,12 +623,11 @@ export async function getAttemptResult(attemptId: string): Promise<ActionResult<
         maxAttempts:      quiz.maxAttempts,
         availableTo:      quiz.availableTo,
         completedCount:   Number(stats?.completed ?? 0),
-        hasPassed:        Number(stats?.passed ?? 0) > 0,
         now:              new Date(),
       });
     }
     const questions = await loadAttemptQuestions(attemptId, orgId, includeAnswers);
-    // "answers_pending": answers exist but stay hidden until the attempts are used up / passed / closed.
+    // "answers_pending": answers exist but stay hidden until the attempts are used up or the quiz closes (D-22).
     const resultVisibility =
       quiz.resultVisibility === "answers" && !includeAnswers ? "answers_pending" : quiz.resultVisibility;
 

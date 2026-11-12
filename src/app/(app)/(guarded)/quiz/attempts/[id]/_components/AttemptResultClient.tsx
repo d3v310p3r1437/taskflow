@@ -184,7 +184,7 @@ export function AttemptResultClient({ result }: Props) {
 
         {result.resultVisibility === "answers_pending" && (
           <div className="rounded-xl border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
-            Зөв хариулт таныг тэнцсэний дараа, эсвэл оролдлого дуусах буюу тестийн хугацаа хаагдсаны дараа харагдана.
+            Зөв хариулт таны оролдлого бүгд дуусах эсвэл тестийн хугацаа хаагдсаны дараа харагдана.
           </div>
         )}
 
