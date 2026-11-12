@@ -4,6 +4,7 @@ import path from "path";
 import { db } from "@/db";
 import { users, serviceRequestAttachments, serviceRequests } from "@/db/schema";
 import { getActiveSession } from "@/lib/rbac";
+import { mimeForStoredExtension } from "@/lib/storage";
 import { and, eq } from "drizzle-orm";
 
 interface Params {
@@ -63,7 +64,9 @@ export async function GET(req: NextRequest, { params }: Params) {
 
   try {
     const buffer   = await fs.readFile(filePath);
-    const mimeType = row.fileType || "application/octet-stream";
+    // REQ-005: Content-Type-ийг DB-ийн (клиентээс ирсэн байж болох) fileType-аас биш, хадгалсан өргөтгөлөөс
+    const ext      = relativePath.includes(".") ? relativePath.split(".").pop()!.toLowerCase() : "";
+    const mimeType = mimeForStoredExtension(ext);
     const disposition = `attachment; filename*=UTF-8''${encodeURIComponent(row.fileName)}`;
 
     return new NextResponse(buffer, {
@@ -71,6 +74,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       headers: {
         "Content-Type":        mimeType,
         "Content-Disposition": disposition,
+        "X-Content-Type-Options": "nosniff",
         "Content-Length":      String(buffer.byteLength),
         "Cache-Control":       "private, no-cache",
       },

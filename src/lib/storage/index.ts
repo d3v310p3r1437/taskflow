@@ -15,3 +15,8 @@ export const privateStorage = new LocalStorageProvider(
   "/uploads"
 );
 export type { StorageProvider, UploadResult } from "./types";
+export {
+  validateUpload, UPLOAD_LIMITS, UPLOAD_PRESETS, sanitizeDisplayName, mimeForStoredExtension,
+} from "./validate-upload";
+export type { ValidatedUpload, UploadCheck, UploadPolicy } from "./validate-upload";
+export { parseOwnedUploadUrl, storageKeyFromUrl, UUID_RE } from "./paths";

@@ -32,8 +32,11 @@ import {
   checkCompleteRequest,
   checkRejectRequest,
   shouldAutoStartOnOpen,
-  requestAttachmentPrefix,
 } from "@/lib/requests/rules";
+import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
+
+/** REQ-005: нэг хүсэлтийн хавсралтын дээд тоо */
+const MAX_REQUEST_ATTACHMENTS = 10;
 
 // ── Public types ──────────────────────────────────────────────
 
@@ -111,7 +114,32 @@ export async function createRequest(
     if (!parsed.success) {
       return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
-    const { title, body, assigneeId, priority, attachments = [] } = parsed.data;
+    const { title, body, assigneeId, priority, attachments: rawAttachments = [] } = parsed.data;
+
+    // REQ-005: хавсралт нь энэ байгууллагын `service-requests/{orgId}/attachments/`-д хуулагдсан,
+    // оршин буй файл байх; төрөл/хэмжээг серверт файлаас тодорхойлно (клиентийн мета-д итгэхгүй).
+    if (rawAttachments.length > MAX_REQUEST_ATTACHMENTS) {
+      return { ok: false, error: `Хамгийн ихдээ ${MAX_REQUEST_ATTACHMENTS} файл хавсаргана.` };
+    }
+    const attachments: { fileUrl: string; fileName: string; fileType: string; fileSize: string }[] = [];
+    const seenUrls = new Set<string>();
+    for (const a of rawAttachments) {
+      const owned = parseOwnedUploadUrl(a.fileUrl, {
+        module: "service-requests", orgId, sub: "attachments",
+        allowedTypes: UPLOAD_PRESETS.serviceRequestAttachment,
+      });
+      const st = owned ? await privateStorage.stat(owned.key) : null;
+      if (!owned || !st || seenUrls.has(a.fileUrl)) {
+        return { ok: false, error: "Хавсралт файл буруу байна. Файлаа дахин хуулна уу." };
+      }
+      seenUrls.add(a.fileUrl);
+      attachments.push({
+        fileUrl:  a.fileUrl,
+        fileName: sanitizeDisplayName(a.fileName),
+        fileType: owned.mime,
+        fileSize: String(st.size),
+      });
+    }
 
     if (assigneeId === session.user.id) {
       return { ok: false, error: "Өөртөө хүсэлт илгээх боломжгүй.", fieldErrors: { assigneeId: "Өөртөө хүсэлт илгээх боломжгүй." } };
@@ -158,20 +186,16 @@ export async function createRequest(
       requestId = inserted.id;
 
       if (attachments.length > 0) {
-        const expectedPrefix = requestAttachmentPrefix(orgId);
-        const validAttachments = attachments.filter((a) => a.fileUrl.startsWith(expectedPrefix));
-        if (validAttachments.length > 0) {
-          await tx.insert(serviceRequestAttachments).values(
-            validAttachments.map((a) => ({
-              requestId:      inserted.id,
-              organizationId: orgId,
-              fileUrl:        a.fileUrl,
-              fileName:       a.fileName,
-              fileType:       a.fileType,
-              fileSize:       a.fileSize,
-            })),
-          );
-        }
+        await tx.insert(serviceRequestAttachments).values(
+          attachments.map((a) => ({
+            requestId:      inserted.id,
+            organizationId: orgId,
+            fileUrl:        a.fileUrl,
+            fileName:       a.fileName,
+            fileType:       a.fileType,
+            fileSize:       a.fileSize,
+          })),
+        );
       }
     });
 

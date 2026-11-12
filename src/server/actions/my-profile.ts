@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { privateStorage } from "@/lib/storage";
+import { privateStorage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
 import {
   users,
   employeeProfiles,
@@ -212,9 +212,6 @@ export async function getMyFullEmployeeData() {
 
 // ── Upload own profile photo ───────────────────────────────────
 
-const IMG_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_BYTES = 5 * 1024 * 1024;
-
 export async function uploadMyPhoto(
   formData: FormData,
 ): Promise<ActionResult<{ url: string }>> {
@@ -231,11 +228,12 @@ export async function uploadMyPhoto(
     if (!profile) return { ok: false, error: "Таны хувийн хэрэг олдсонгүй" };
 
     const file = formData.get("file") as File | null;
-    if (!file || file.size === 0) return { ok: false, error: "Зураг сонгоогүй байна" };
-    if (file.size > MAX_BYTES) return { ok: false, error: "Зургийн хэмжээ 5MB-аас хэтрэхгүй байх ёстой" };
-    if (!IMG_TYPES.includes(file.type)) return { ok: false, error: "Зөвхөн зураг файл (JPG/PNG/WebP) зөвшөөрнө" };
+    const check = await validateUpload(file, { types: UPLOAD_PRESETS.photo });
+    if (!check.ok) return { ok: false, error: check.error };
 
-    const { url } = await privateStorage.uploadFile(file, `${profile.organizationId}/employee-photos`);
+    const { url } = await privateStorage.uploadFile(
+      file!, `${profile.organizationId}/employee-photos`, { ext: check.file.ext },
+    );
 
     await db.transaction(async (tx) => {
       await tx

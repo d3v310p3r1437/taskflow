@@ -7,6 +7,10 @@ import {
 } from "@/db/schema";
 import { requireSession, getSessionOrgId, getMyPermissions } from "@/lib/rbac";
 import { allInOrg } from "@/server/queries/same-org";
+import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
+
+/** CHAT-001: нэг мессежийн хавсралтын дээд тоо */
+const MAX_CHAT_ATTACHMENTS = 10;
 import { chatEmitter } from "@/lib/chat-emitter";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { and, desc, eq, inArray, isNull, ne, count, sql, lt, ilike } from "drizzle-orm";
@@ -558,6 +562,28 @@ export async function sendMessage(
 
     if (!membership) return { ok: false, error: "Энэ чатад хандах эрхгүй." };
 
+    // CHAT-001: хавсралтын URL нь энэ байгууллагын `chat/{orgId}/`-д хуулагдсан, оршин буй файл байх;
+    // төрөл/хэмжээг серверт файлаас тодорхойлно (клиентийн fileType/fileSize-д итгэхгүй).
+    const safeAttachments: { fileUrl: string; fileName: string; fileType: string; fileSize: number }[] = [];
+    if (hasAttach) {
+      if (attachments!.length > MAX_CHAT_ATTACHMENTS) {
+        return { ok: false, error: `Хамгийн ихдээ ${MAX_CHAT_ATTACHMENTS} файл хавсаргана.` };
+      }
+      const seen = new Set<string>();
+      for (const a of attachments!) {
+        const owned = parseOwnedUploadUrl(a?.fileUrl, { module: "chat", orgId, allowedTypes: UPLOAD_PRESETS.chat });
+        const st = owned ? await privateStorage.stat(owned.key) : null;
+        if (!owned || !st || seen.has(a.fileUrl)) return { ok: false, error: "Хавсралт файл буруу байна." };
+        seen.add(a.fileUrl);
+        safeAttachments.push({
+          fileUrl:  a.fileUrl,
+          fileName: sanitizeDisplayName(String(a.fileName ?? "")),
+          fileType: owned.mime,
+          fileSize: st.size,
+        });
+      }
+    }
+
     // ── Resolve members (used for mention validation + notify + broadcast) ──
     const members = await db
       .select({ userId: conversationMembers.userId })
@@ -620,7 +646,7 @@ export async function sendMessage(
 
     const msgType = !hasAttach
       ? "text"
-      : attachments![0].fileType.startsWith("image/")
+      : safeAttachments[0]!.fileType.startsWith("image/")
         ? "image"
         : "file";
 
@@ -644,7 +670,7 @@ export async function sendMessage(
       if (hasAttach) {
         const rows = await tx
           .insert(messageAttachments)
-          .values(attachments!.map((a) => ({
+          .values(safeAttachments.map((a) => ({
             messageId:      newMsg.id,
             organizationId: orgId,
             fileUrl:        a.fileUrl,

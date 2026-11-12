@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
 import {
   sanitizeRepositoryFileName, checkUploadExtension, canModifyRepositoryItem, resolveHrStorageFolder,
 } from "./rules";
@@ -51,14 +50,19 @@ describe("canModifyRepositoryItem", () => {
 
 describe("resolveHrStorageFolder", () => {
   it("энгийн хэрэглэгч: `${orgId}/${folder}` угтвартай", () => {
-    expect(resolveHrStorageFolder(false, "org-1", "hr/docs")).toBe("org-1/hr/docs");
+    expect(resolveHrStorageFolder(false, "org-1", "hr-docs")).toBe("org-1/hr-docs");
+    expect(resolveHrStorageFolder(false, "org-1", "employee-photos")).toBe("org-1/employee-photos");
   });
-  it("super-admin: хавтасыг хэвээр", () => {
-    expect(resolveHrStorageFolder(true, null, "hr/docs")).toBe("hr/docs");
+  it("super-admin: allowlist-ийн хавтасыг хэвээр", () => {
+    expect(resolveHrStorageFolder(true, null, "hr-docs")).toBe("hr-docs");
   });
-  knownBug("PLAT-001", "клиентээс орсон folder замын traversal хийж өөр байгууллагын хавтас руу бичиж болохгүй", () => {
-    const out = resolveHrStorageFolder(false, "org-1", "../org-2/hr");
-    expect(out).not.toContain("..");
-    expect(out.startsWith("org-1/")).toBe(true);
+  it("PLAT-001/HR-001: клиентээс орсон folder замын traversal хийж өөр байгууллагын хавтас руу бичиж болохгүй", () => {
+    expect(resolveHrStorageFolder(false, "org-1", "../org-2/hr")).toBeNull();
+    expect(resolveHrStorageFolder(false, "org-1", "../../../public/poc")).toBeNull();
+    expect(resolveHrStorageFolder(true, null, "../chat/x")).toBeNull();
+  });
+  it("allowlist-д байхгүй хавтас эсвэл orgId-гүй энгийн хэрэглэгч → null", () => {
+    expect(resolveHrStorageFolder(false, "org-1", "hr/docs")).toBeNull();
+    expect(resolveHrStorageFolder(false, null, "hr-docs")).toBeNull();
   });
 });

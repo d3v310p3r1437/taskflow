@@ -25,7 +25,7 @@ import {
 import { notify } from "@/lib/notify";
 import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { activeProfileFilter } from "@/lib/leave-guard";
-import { privateStorage } from "@/lib/storage";
+import { privateStorage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
 import {
   createTasksSchema,
   submitTaskSchema,
@@ -443,14 +443,14 @@ export async function getTaskById(
 
 // ── File upload ──────────────────────────────────────────────
 
-const TASK_ALLOWED_TYPES = [
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-];
+/** Q-33: даалгаврын хавсралтыг нэгдсэн validateUpload-аар шалгаад `tasks/{orgId}`-д хадгална. */
+async function storeTaskFile(formData: FormData, orgId: string): Promise<ActionResult<{ url: string }>> {
+  const file = formData.get("file") as File | null;
+  const check = await validateUpload(file, { types: UPLOAD_PRESETS.task });
+  if (!check.ok) return { ok: false, error: check.error };
+  const { url } = await privateStorage.uploadFile(file!, `tasks/${orgId}`, { ext: check.file.ext });
+  return { ok: true, data: { url } };
+}
 
 export async function uploadTaskFile(
   formData: FormData
@@ -458,16 +458,7 @@ export async function uploadTaskFile(
   try {
     await requirePermission("tasks:assign");
     const orgId = await getSessionOrgId();
-
-    const file = formData.get("file") as File | null;
-    if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна" };
-    if (file.size > 5 * 1024 * 1024) return { ok: false, error: "Файлын хэмжээ 5MB-аас хэтрэхгүй байх ёстой" };
-    if (!TASK_ALLOWED_TYPES.includes(file.type)) {
-      return { ok: false, error: "PDF, зураг (JPG/PNG/WebP), Word болон Excel файл зөвшөөрнө" };
-    }
-
-    const { url } = await privateStorage.uploadFile(file, `tasks/${orgId}`);
-    return { ok: true, data: { url } };
+    return await storeTaskFile(formData, orgId);
   } catch {
     return { ok: false, error: "Файл хуулахад алдаа гарлаа" };
   }
@@ -604,16 +595,7 @@ export async function uploadSubmissionFile(
   try {
     await requireSession();
     const orgId = await getSessionOrgId();
-
-    const file = formData.get("file") as File | null;
-    if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна" };
-    if (file.size > 5 * 1024 * 1024) return { ok: false, error: "Файлын хэмжээ 5MB-аас хэтрэхгүй байх ёстой" };
-    if (!TASK_ALLOWED_TYPES.includes(file.type)) {
-      return { ok: false, error: "PDF, зураг (JPG/PNG/WebP), Word болон Excel файл зөвшөөрнө" };
-    }
-
-    const { url } = await privateStorage.uploadFile(file, `tasks/${orgId}`);
-    return { ok: true, data: { url } };
+    return await storeTaskFile(formData, orgId);
   } catch {
     return { ok: false, error: "Файл хуулахад алдаа гарлаа" };
   }

@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { organizations } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
-import { storage } from "@/lib/storage";
+import { storage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
 import {
   orgCreateSchema,
   orgUpdateSchema,
@@ -111,7 +111,10 @@ export async function createOrganization(
     let logoUrl: string | undefined;
     const logoFile = formData.get("logo") as File | null;
     if (logoFile && logoFile.size > 0) {
-      const result = await storage.uploadFile(logoFile, "logos");
+      // PLAT-002: төрөл/magic bytes/хэмжээ шалгаж, өргөтгөлийг сервер тодорхойлно
+      const check = await validateUpload(logoFile, { types: UPLOAD_PRESETS.image });
+      if (!check.ok) return { ok: false, error: check.error, fieldErrors: { logo: check.error } };
+      const result = await storage.uploadFile(logoFile, "logos", { ext: check.file.ext });
       logoUrl = result.url;
     }
 
@@ -191,10 +194,13 @@ export async function updateOrganization(
       await storage.deleteFile(key);
       logoUrl = null;
     } else if (logoFile && logoFile.size > 0) {
+      // PLAT-002: төрөл/magic bytes/хэмжээ шалгаж, өргөтгөлийг сервер тодорхойлно
+      const check = await validateUpload(logoFile, { types: UPLOAD_PRESETS.image });
+      if (!check.ok) return { ok: false, error: check.error, fieldErrors: { logo: check.error } };
+      const result = await storage.uploadFile(logoFile, "logos", { ext: check.file.ext });
       if (current.logoUrl) {
         await storage.deleteFile(current.logoUrl.replace("/uploads/", ""));
       }
-      const result = await storage.uploadFile(logoFile, "logos");
       logoUrl = result.url;
     }
 

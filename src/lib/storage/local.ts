@@ -1,11 +1,15 @@
 /**
- * LocalStorageProvider — saves files to public/uploads/<folder>/.
+ * LocalStorageProvider — saves files to <baseDir>/<folder>/.
  * Swap this out for S3Provider / MinioProvider in index.ts; callers never change.
+ *
+ * Замын хамгаалалт (HR-001/PLAT-001/QUIZ-006): `folder` нь зөвхөн [A-Za-z0-9_-] сегментүүд,
+ * өргөтгөл нь серверийн тодорхойлсон утга, `deleteFile`/`stat` нь baseDir-ээс гадагш гарахгүй.
  */
 import fs from "fs/promises";
 import path from "path";
 import { randomUUID } from "crypto";
 import type { StorageProvider, UploadResult } from "./types";
+import { assertSafeExtension, assertSafeFolder, resolveInside } from "./paths";
 
 export class LocalStorageProvider implements StorageProvider {
   private readonly baseDir: string;
@@ -19,11 +23,12 @@ export class LocalStorageProvider implements StorageProvider {
     this.baseUrl = baseUrl;
   }
 
-  async uploadFile(file: File, folder: string): Promise<UploadResult> {
-    const ext = file.name.includes(".") ? file.name.split(".").pop()! : "bin";
-    const filename = `${randomUUID()}.${ext}`;
-    const dir = path.join(this.baseDir, folder);
-    const filePath = path.join(dir, filename);
+  async uploadFile(file: File, folder: string, opts: { ext: string }): Promise<UploadResult> {
+    assertSafeFolder(folder);
+    const filename = `${randomUUID()}.${assertSafeExtension(opts.ext)}`;
+    const key = `${folder}/${filename}`;
+    const filePath = resolveInside(this.baseDir, key);
+    const dir = path.dirname(filePath);
 
     try {
       await fs.mkdir(dir, { recursive: true });
@@ -36,15 +41,29 @@ export class LocalStorageProvider implements StorageProvider {
       throw err;
     }
 
-    const key = `${folder}/${filename}`;
     const url = `${this.baseUrl}/${key}`;
     return { url, key };
   }
 
   async deleteFile(key: string): Promise<void> {
-    const filePath = path.join(this.baseDir, key);
+    let filePath: string;
+    try {
+      filePath = resolveInside(this.baseDir, key);
+    } catch {
+      console.warn(`[storage] deleteFile: аюултай key татгалзлаа: ${JSON.stringify(key)}`);
+      return;
+    }
     await fs.unlink(filePath).catch(() => {
       // Silently ignore — file may already be gone
     });
+  }
+
+  async stat(key: string): Promise<{ size: number } | null> {
+    try {
+      const s = await fs.stat(resolveInside(this.baseDir, key));
+      return s.isFile() ? { size: s.size } : null;
+    } catch {
+      return null;
+    }
   }
 }

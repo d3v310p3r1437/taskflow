@@ -32,11 +32,19 @@ export function canModifyRepositoryItem(args: {
   return args.ownerId === args.sessionUserId;
 }
 
-/** HR файл хуулах хавтасны зам: super-admin клиентийн хавтасыг шууд, бусад `${orgId}/${folder}`. */
+/** HR файл хуулах үед клиентийн сонгож болох хавтаснууд (HR-001/PLAT-001 allowlist). */
+export const HR_UPLOAD_FOLDERS = ["hr-docs", "employee-photos"] as const;
+
+/**
+ * HR файл хуулах хавтасны зам: super-admin `${folder}`, бусад `${orgId}/${folder}`.
+ * `folder` нь HR_UPLOAD_FOLDERS-д байхгүй (`../` г.м.) эсвэл orgId дутуу бол null.
+ */
 export function resolveHrStorageFolder(
   superAdmin: boolean,
   orgId: string | null,
   folder: string,
-): string {
-  return superAdmin ? folder : `${orgId}/${folder}`;
+): string | null {
+  if (!(HR_UPLOAD_FOLDERS as readonly string[]).includes(folder)) return null;
+  if (superAdmin) return folder;
+  return orgId ? `${orgId}/${folder}` : null;
 }

@@ -5,15 +5,10 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { employeeProfiles } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
-import { privateStorage } from "@/lib/storage";
+import { privateStorage, validateUpload, storageKeyFromUrl, UPLOAD_PRESETS, UUID_RE } from "@/lib/storage";
 import type { ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 import { resolveHrStorageFolder } from "@/lib/files/rules";
-
-const MAX_BYTES = 5 * 1024 * 1024;
-const DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
-const IMG_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function uploadHrFile(
   formData: FormData,
@@ -23,23 +18,25 @@ export async function uploadHrFile(
     const session = await requirePermission("hr:write");
     const superAdmin = await isSuperAdmin(session.user.id);
 
-    const file = formData.get("file") as File | null;
-    if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна" };
-    if (file.size > MAX_BYTES) return { ok: false, error: "Файлын хэмжээ 5MB-аас хэтрэхгүй байх ёстой" };
-    if (!DOC_TYPES.includes(file.type)) return { ok: false, error: "PDF болон зураг файл (JPG/PNG/WebP) зөвшөөрнө" };
-
     const orgId = superAdmin ? null : await getSessionOrgId();
+    // HR-001/PLAT-001: folder нь зөвхөн allowlist-ээс (traversal хориотой)
     const storageFolder = resolveHrStorageFolder(superAdmin, orgId, folder);
-    const { url } = await privateStorage.uploadFile(file, storageFolder);
+    if (!storageFolder) return { ok: false, error: "Хавтас буруу байна" };
+
+    const file = formData.get("file") as File | null;
+    const check = await validateUpload(file, { types: UPLOAD_PRESETS.hrDocument });
+    if (!check.ok) return { ok: false, error: check.error };
+
+    const { url } = await privateStorage.uploadFile(file!, storageFolder, { ext: check.file.ext });
     if (!superAdmin && orgId) {
       void writeAuditLog({
         organizationId: orgId,
         actorUserId: session.user.id,
         actorName: session.user.name ?? null,
         action: "file.uploaded",
-        targetLabel: file.name,
-        summary: `Файл хуулагдлаа: ${file.name}`,
-        metadata: { fileName: file.name, fileType: file.type, folder },
+        targetLabel: check.file.safeName,
+        summary: `Файл хуулагдлаа: ${check.file.safeName}`,
+        metadata: { fileName: check.file.safeName, fileType: check.file.mime, folder },
       });
     }
     return { ok: true, data: { url } };
@@ -73,11 +70,12 @@ export async function uploadEmployeePhoto(
     }
 
     const file = formData.get("file") as File | null;
-    if (!file || file.size === 0) return { ok: false, error: "Зураг сонгоогүй байна" };
-    if (file.size > MAX_BYTES) return { ok: false, error: "Зургийн хэмжээ 5MB-аас хэтрэхгүй байх ёстой" };
-    if (!IMG_TYPES.includes(file.type)) return { ok: false, error: "Зөвхөн зураг файл (JPG/PNG/WebP) зөвшөөрнө" };
+    const check = await validateUpload(file, { types: UPLOAD_PRESETS.photo });
+    if (!check.ok) return { ok: false, error: check.error };
 
-    const { url } = await privateStorage.uploadFile(file, `${profile.organizationId}/employee-photos`);
+    const { url } = await privateStorage.uploadFile(
+      file!, `${profile.organizationId}/employee-photos`, { ext: check.file.ext },
+    );
 
     await db
       .update(employeeProfiles)
@@ -92,7 +90,7 @@ export async function uploadEmployeePhoto(
       targetType: "employee_profile",
       targetId: profileId,
       summary: `Ажилтны зураг шинэчлэгдлээ`,
-      metadata: { fileName: file.name },
+      metadata: { fileName: check.file.safeName },
     });
     revalidatePath("/hr");
     return { ok: true, data: { url } };
@@ -106,13 +104,8 @@ export async function deleteHrFile(url: string): Promise<ActionResult> {
     const session = await requirePermission("hr:write");
     const superAdmin = await isSuperAdmin(session.user.id);
 
-    const PREFIX = "/uploads/";
-    if (!url.startsWith(PREFIX)) return { ok: false, error: "Файлын URL буруу" };
-    const key = url.slice(PREFIX.length);
-
-    if (key.includes("..") || key.includes("\0") || key.startsWith("/")) {
-      return { ok: false, error: "Файлын URL буруу" };
-    }
+    const key = storageKeyFromUrl(url);
+    if (!key) return { ok: false, error: "Файлын URL буруу" };
 
     let auditOrgId: string | null = null;
     if (!superAdmin) {

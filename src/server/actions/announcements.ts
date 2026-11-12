@@ -22,7 +22,7 @@ import {
   AuthError,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
-import { privateStorage } from "@/lib/storage";
+import { privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS } from "@/lib/storage";
 import { announcementSchema, updateAnnouncementSchema } from "@/lib/validators/announcements";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -128,6 +128,27 @@ async function resolveRecipientIds(
   return [];
 }
 
+/**
+ * ANN-002: клиентээс ирсэн хавсралтын URL нь энэ байгууллагын `announcements/{orgId}/`-д
+ * хуулагдсан, оршин буй файл байх ёстой (гадаад/өөр модулийн зам хориотой).
+ * `current` — засварлах үеийн одоогийн утга (өөрчлөгдөөгүй бол дахин шалгахгүй).
+ */
+async function resolveAttachmentUrl(
+  raw: FormDataEntryValue | null,
+  orgId: string,
+  current: string | null,
+): Promise<{ ok: true; url: string | null } | { ok: false; error: string }> {
+  const url = typeof raw === "string" && raw.trim() ? raw.trim() : null;
+  if (!url || url === current) return { ok: true, url };
+  const owned = parseOwnedUploadUrl(url, {
+    module: "announcements", orgId, allowedTypes: UPLOAD_PRESETS.announcement,
+  });
+  if (!owned || !(await privateStorage.stat(owned.key))) {
+    return { ok: false, error: "Хавсралт файл буруу байна. Файлаа дахин хуулна уу." };
+  }
+  return { ok: true, url };
+}
+
 /** Checks that session userId is author or has announcement:manage. Throws FORBIDDEN if not. */
 async function requireAuthorOrManage(authorId: string, userId: string): Promise<void> {
   if (authorId === userId) return;
@@ -143,15 +164,11 @@ export async function createAnnouncement(
     const session = await requirePermission("announcement:manage");
     const orgId = await getSessionOrgId();
 
-    let attachmentUrl: string | null = null;
-    const file = formData.get("attachmentFile") as File | null;
-    if (file && file.size > 0) {
-      if (file.size > 10 * 1024 * 1024) {
-        return { ok: false, error: "Файлын хэмжээ 10MB-аас хэтрэхгүй байх ёстой." };
-      }
-      const { url } = await privateStorage.uploadFile(file, `announcements/${orgId}`);
-      attachmentUrl = url;
-    }
+    // ANN-003: шалгалтгүй `attachmentFile` салбарыг хассан — файлыг uploadAnnouncementFile-аар
+    // (validateUpload) хуулж, URL-ийг нь энд шалгана (ANN-002).
+    const attachment = await resolveAttachmentUrl(formData.get("attachmentUrl"), orgId, null);
+    if (!attachment.ok) return { ok: false, error: attachment.error, fieldErrors: { attachmentUrl: attachment.error } };
+    const attachmentUrl = attachment.url;
 
     const raw = {
       title:         formData.get("title") as string,
@@ -671,7 +688,11 @@ export async function updateAnnouncement(
     const orgId   = await getSessionOrgId();
 
     const [ann] = await db
-      .select({ authorId: announcements.authorId, audienceType: announcements.audienceType })
+      .select({
+        authorId:      announcements.authorId,
+        audienceType:  announcements.audienceType,
+        attachmentUrl: announcements.attachmentUrl,
+      })
       .from(announcements)
       .where(
         and(
@@ -684,6 +705,9 @@ export async function updateAnnouncement(
     if (!ann) return { ok: false, error: "Зарлал олдсонгүй." };
 
     await requireAuthorOrManage(ann.authorId, userId);
+
+    const attachment = await resolveAttachmentUrl(formData.get("attachmentUrl"), orgId, ann.attachmentUrl);
+    if (!attachment.ok) return { ok: false, error: attachment.error, fieldErrors: { attachmentUrl: attachment.error } };
 
     const oldTargetRows = await db
       .select({ orgUnitId: announcementTargets.orgUnitId, targetUserId: announcementTargets.userId })
@@ -701,7 +725,7 @@ export async function updateAnnouncement(
       priority:      (formData.get("priority") as string) || "normal",
       isPinned:      formData.get("isPinned") === "true",
       expiresAt:     (formData.get("expiresAt") as string) || null,
-      attachmentUrl: (formData.get("attachmentUrl") as string) || null,
+      attachmentUrl: attachment.url,
     };
 
     const parsed = updateAnnouncementSchema.safeParse(raw);
@@ -777,6 +801,14 @@ export async function updateAnnouncement(
         );
       }
     });
+
+    // FILE-006: формоос хассан/сольсон хуучин хавсралтыг хадгалсны дараа л диснээс устгана
+    if (ann.attachmentUrl && ann.attachmentUrl !== (attachmentUrl ?? null)) {
+      const old = parseOwnedUploadUrl(ann.attachmentUrl, {
+        module: "announcements", orgId, allowedTypes: UPLOAD_PRESETS.announcement,
+      });
+      if (old) void privateStorage.deleteFile(old.key);
+    }
 
     void writeAuditLog({
       organizationId: orgId,

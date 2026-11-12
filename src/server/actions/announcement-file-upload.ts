@@ -1,18 +1,13 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { announcements } from "@/db/schema";
 import { requirePermission, getSessionOrgId } from "@/lib/rbac";
-import { privateStorage } from "@/lib/storage";
+import {
+  privateStorage, validateUpload, parseOwnedUploadUrl, UPLOAD_PRESETS,
+} from "@/lib/storage";
 import type { ActionResult } from "./types";
-
-const MAX_BYTES = 10 * 1024 * 1024;
-const ALLOWED_TYPES = [
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-];
 
 export async function uploadAnnouncementFile(
   formData: FormData,
@@ -21,36 +16,38 @@ export async function uploadAnnouncementFile(
     await requirePermission("announcement:manage");
     const orgId = await getSessionOrgId();
     const file = formData.get("file") as File | null;
-    if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна." };
-    if (file.size > MAX_BYTES)    return { ok: false, error: "Файлын хэмжээ 10MB-аас хэтрэхгүй байх ёстой." };
-    if (!ALLOWED_TYPES.includes(file.type)) return { ok: false, error: "PDF, зураг (JPG/PNG/WebP), Word файл зөвшөөрнө." };
-    const { url } = await privateStorage.uploadFile(file, `announcements/${orgId}`);
+    const check = await validateUpload(file, { types: UPLOAD_PRESETS.announcement });
+    if (!check.ok) return { ok: false, error: check.error };
+    const { url } = await privateStorage.uploadFile(file!, `announcements/${orgId}`, { ext: check.file.ext });
     return { ok: true, data: { url } };
   } catch {
     return { ok: false, error: "Файл хуулахад алдаа гарлаа." };
   }
 }
 
+/**
+ * Формоос хавсралтыг хасах.
+ * FILE-006: хадгалагдсан зарлалд холбогдсон файлыг энд устгахгүй (форм "Буцах" дарвал үхсэн холбоос
+ * үлдэхээс сэргийлнэ) — `updateAnnouncement` хадгалах үед хуучин файлыг устгана.
+ * Зөвхөн хаана ч холбогдоогүй (дөнгөж хуулсан) файлыг диснээс устгана.
+ */
 export async function deleteAnnouncementFile(url: string): Promise<ActionResult> {
   try {
     await requirePermission("announcement:manage");
     const orgId = await getSessionOrgId();
 
-    const PREFIX = "/uploads/announcements/";
-    if (!url.startsWith(PREFIX)) return { ok: false, error: "Файлын URL буруу." };
-    const key = url.slice("/uploads/".length);
+    const owned = parseOwnedUploadUrl(url, {
+      module: "announcements", orgId, allowedTypes: UPLOAD_PRESETS.announcement,
+    });
+    if (!owned) return { ok: false, error: "Хандах эрхгүй." };
 
-    if (key.includes("..") || key.includes("\0") || key.includes("\\") || key.startsWith("/")) {
-      return { ok: false, error: "Файлын URL буруу." };
-    }
+    const [used] = await db
+      .select({ id: announcements.id })
+      .from(announcements)
+      .where(and(eq(announcements.organizationId, orgId), eq(announcements.attachmentUrl, url)))
+      .limit(1);
+    if (!used) await privateStorage.deleteFile(owned.key);
 
-    // Verify file belongs to the session's org (announcements/{orgId}/...)
-    const seg = key.split("/");
-    if (seg[0] !== "announcements" || seg[1] !== orgId) {
-      return { ok: false, error: "Хандах эрхгүй." };
-    }
-
-    await privateStorage.deleteFile(key);
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Файл устгахад алдаа гарлаа." };

@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { users, accounts, sessions, userOrgUnits, userRoles, orgUnits, positions, organizations } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
-import { storage } from "@/lib/storage";
+import { storage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
 import { revokeUserSessions } from "@/lib/auth/revoke";
 import { userCreateSchema, userUpdateSchema } from "@/lib/validators/users";
@@ -221,7 +221,10 @@ export async function createUser(
     let avatarUrl: string | undefined;
     const avatarFile = formData.get("avatar") as File | null;
     if (avatarFile && avatarFile.size > 0) {
-      const result = await storage.uploadFile(avatarFile, "avatars");
+      // PLAT-002: төрөл/magic bytes/хэмжээ шалгаж, өргөтгөлийг сервер тодорхойлно
+      const check = await validateUpload(avatarFile, { types: UPLOAD_PRESETS.image });
+      if (!check.ok) return { ok: false, error: check.error, fieldErrors: { avatar: check.error } };
+      const result = await storage.uploadFile(avatarFile, "avatars", { ext: check.file.ext });
       avatarUrl = result.url;
     }
 
@@ -407,10 +410,13 @@ export async function updateUser(
       await storage.deleteFile(current.avatarUrl.replace("/uploads/", ""));
       avatarUrl = null;
     } else if (avatarFile && avatarFile.size > 0) {
+      // PLAT-002: төрөл/magic bytes/хэмжээ шалгаж, өргөтгөлийг сервер тодорхойлно
+      const check = await validateUpload(avatarFile, { types: UPLOAD_PRESETS.image });
+      if (!check.ok) return { ok: false, error: check.error, fieldErrors: { avatar: check.error } };
+      const result = await storage.uploadFile(avatarFile, "avatars", { ext: check.file.ext });
       if (current.avatarUrl) {
         await storage.deleteFile(current.avatarUrl.replace("/uploads/", ""));
       }
-      const result = await storage.uploadFile(avatarFile, "avatars");
       avatarUrl = result.url;
     }
 

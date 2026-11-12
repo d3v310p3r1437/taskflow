@@ -142,7 +142,8 @@ export async function sendLetter(data: {
   body:         string;
   targetType:   string;
   targetIds:    string[];
-  attachments?: { fileUrl: string; fileName: string; fileType: string; fileSize: string }[];
+  // LET-001: клиентийн `attachments`-ийг (URL/мета шалгалтгүй) хүлээн авахаа больсон — UI ашигладаггүй,
+  // захидлын хавсралт upload урсгал байхгүй. Хуучин хавсралтыг унших хэсэг хэвээр.
 }): Promise<ActionResult<{ id: string }>> {
   try {
     const session = await requireSession();
@@ -186,20 +187,6 @@ export async function sendLetter(data: {
           targetType:     tt,
         })),
       );
-
-      const atts = data.attachments ?? [];
-      if (atts.length > 0) {
-        await tx.insert(letterAttachments).values(
-          atts.map((a) => ({
-            letterId:       row.id,
-            organizationId: orgId,
-            fileUrl:        a.fileUrl,
-            fileName:       a.fileName,
-            fileType:       a.fileType,
-            fileSize:       a.fileSize,
-          })),
-        );
-      }
 
       return [row];
     });

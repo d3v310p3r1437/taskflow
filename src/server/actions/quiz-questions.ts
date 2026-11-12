@@ -11,7 +11,7 @@ import {
 } from "@/db/schema/quiz";
 import { crosswordQuestions } from "@/db/schema/crossword";
 import { requirePermission, getSessionOrgId } from "@/lib/rbac";
-import { privateStorage } from "@/lib/storage";
+import { privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
@@ -21,16 +21,26 @@ import {
   type QuestionFormInput,
 } from "@/lib/validators/quiz";
 
-const STORAGE_PREFIX = "/uploads/";
 
 function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, "\\$&");
 }
 
-function deleteStorageFile(url: string): void {
-  if (!url.startsWith(STORAGE_PREFIX)) return;
-  const key = url.slice(STORAGE_PREFIX.length);
-  void privateStorage.deleteFile(key);
+/** QUIZ-006: зөвхөн энэ байгууллагын `quiz/{orgId}/<uuid>.<ext>` зургийг устгана (traversal/бусад зам → алгасна). */
+function deleteStorageFile(url: string, orgId: string): void {
+  const owned = parseOwnedUploadUrl(url, { module: "quiz", orgId, allowedTypes: UPLOAD_PRESETS.image });
+  if (!owned) return;
+  void privateStorage.deleteFile(owned.key);
+}
+
+/**
+ * QUIZ-006: асуулт/хариултын зураг нь энэ байгууллагын `quiz/{orgId}/`-д хуулагдсан зураг байх ёстой.
+ * `keep` — засварлах үеийн одоогийн утгууд (өөрчлөгдөөгүй бол дахин шалгахгүй).
+ */
+function invalidQuizImage(urls: (string | undefined)[], orgId: string, keep: Set<string | null> = new Set()): boolean {
+  return urls.some((u) =>
+    !!u && !keep.has(u) && !parseOwnedUploadUrl(u, { module: "quiz", orgId, allowedTypes: UPLOAD_PRESETS.image }),
+  );
 }
 
 // ── Public types for UI ────────────────────────────────────────
@@ -467,6 +477,9 @@ export async function createQuestion(input: QuestionFormInput): Promise<ActionRe
     if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
 
     const { categoryId, text, imageUrl, difficulty, explanation, answers } = parsed.data;
+    if (invalidQuizImage([imageUrl, ...answers.map((a) => a.imageUrl)], orgId)) {
+      return { ok: false, error: "Зургийн холбоос буруу байна. Зургаа дахин хуулна уу." };
+    }
 
     // Category belongs to org check
     const [cat] = await db
@@ -550,6 +563,11 @@ export async function updateQuestion(id: string, input: QuestionFormInput): Prom
       .from(quizAnswers)
       .where(and(eq(quizAnswers.questionId, id), eq(quizAnswers.organizationId, orgId)));
 
+    const keepUrls = new Set<string | null>([existing.imageUrl, ...oldAnswerRows.map((a) => a.imageUrl)]);
+    if (invalidQuizImage([imageUrl, ...answers.map((a) => a.imageUrl)], orgId, keepUrls)) {
+      return { ok: false, error: "Зургийн холбоос буруу байна. Зургаа дахин хуулна уу." };
+    }
+
     const [cat] = await db
       .select({ id: quizCategories.id })
       .from(quizCategories)
@@ -595,7 +613,7 @@ export async function updateQuestion(id: string, input: QuestionFormInput): Prom
     const newUrlSet = new Set([imageUrl || null, ...answers.map((a) => a.imageUrl || null)]);
     const oldUrls = [existing.imageUrl, ...oldAnswerRows.map((a) => a.imageUrl)];
     for (const url of oldUrls) {
-      if (url && !newUrlSet.has(url)) deleteStorageFile(url);
+      if (url && !newUrlSet.has(url)) deleteStorageFile(url, orgId);
     }
 
     void writeAuditLog({
@@ -678,7 +696,7 @@ export async function deleteQuestion(id: string): Promise<ActionResult> {
 
     // Fire-and-forget cleanup of all associated images
     for (const url of [q.imageUrl, ...answerRows.map((a) => a.imageUrl)]) {
-      if (url) deleteStorageFile(url);
+      if (url) deleteStorageFile(url, orgId);
     }
 
     void writeAuditLog({
@@ -810,7 +828,7 @@ export async function bulkDeleteQuestions(
     for (const q of deletable) {
       if (!deletedSet.has(q.id)) continue;
       const urls = [q.imageUrl, ...(answerImagesByQuestion.get(q.id) ?? [])];
-      for (const url of urls) if (url) deleteStorageFile(url);
+      for (const url of urls) if (url) deleteStorageFile(url, orgId);
     }
 
     const skippedInUse = inUse.size + raceSkipped;

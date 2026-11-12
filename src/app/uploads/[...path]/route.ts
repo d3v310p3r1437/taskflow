@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 import { db } from "@/db";
-import { users, roles, userRoles, rolePermissions, permissions } from "@/db/schema";
+import {
+  users, roles, userRoles, rolePermissions, permissions,
+  messageAttachments, chatMessages, conversationMembers,
+} from "@/db/schema";
 import { getActiveSession } from "@/lib/rbac";
-import { eq, inArray } from "drizzle-orm";
+import { mimeForStoredExtension } from "@/lib/storage";
+import { and, eq, inArray } from "drizzle-orm";
 
 // UUID format — no extension (distinguishes orgId from filename)
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,20 +20,23 @@ const PREFIX_FIRST = new Set(["chat", "letters", "briefings", "announcements", "
 // employee-photos is excluded — photos are shown as avatars to all org members.
 const HR_SUBFOLDERS = new Set(["hr-docs"]);
 
-const EXT_MIME: Record<string, string> = {
-  jpg: "image/jpeg", jpeg: "image/jpeg",
-  png: "image/png", gif: "image/gif", webp: "image/webp", bmp: "image/bmp",
-  pdf: "application/pdf",
-  doc: "application/msword",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  xls: "application/vnd.ms-excel",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
-  mp3: "audio/mpeg", wav: "audio/wav",
-  zip: "application/zip", rar: "application/x-rar-compressed",
-  txt: "text/plain",
-};
+/**
+ * FILE-005/REQ-002: chat файлыг зөвхөн тухайн чатын гишүүд татна (мессежийн хавсралтаар холбогдсон).
+ * Холбогдоогүй (илгээгдээгүй) файл → татгалзана.
+ */
+async function isChatFileVisible(fileUrl: string, userId: string, orgId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: messageAttachments.id })
+    .from(messageAttachments)
+    .innerJoin(chatMessages, eq(chatMessages.id, messageAttachments.messageId))
+    .innerJoin(conversationMembers, and(
+      eq(conversationMembers.conversationId, chatMessages.conversationId),
+      eq(conversationMembers.userId, userId),
+    ))
+    .where(and(eq(messageAttachments.organizationId, orgId), eq(messageAttachments.fileUrl, fileUrl)))
+    .limit(1);
+  return !!row;
+}
 
 async function resolveUserPermissions(userId: string): Promise<string[]> {
   const roleRows = await db
@@ -125,6 +132,18 @@ export async function GET(req: NextRequest, { params }: Params) {
     return new NextResponse("Хандах эрхгүй.", { status: 403 });
   }
 
+  // FILE-005/REQ-002: хүсэлтийн хавсралтыг зөвхөн талуудыг шалгадаг /api/requests/attachments/{id}-ээр
+  if (first === "service-requests" && segments[2] === "attachments") {
+    return new NextResponse("Хандах эрхгүй.", { status: 403 });
+  }
+
+  // FILE-005: чатын файл — зөвхөн тухайн чатын гишүүд (super-admin зориуд тойрно)
+  if (first === "chat" && !isSuperAdmin && fileOrgId) {
+    if (!(await isChatFileVisible(`/uploads/${joined}`, session.user.id, fileOrgId))) {
+      return new NextResponse("Хандах эрхгүй.", { status: 403 });
+    }
+  }
+
   // Serve file from private storage
   const filePath = path.join(process.cwd(), "private", "uploads", ...segments);
 
@@ -132,12 +151,13 @@ export async function GET(req: NextRequest, { params }: Params) {
     const buffer = await fs.readFile(filePath);
     const filename = segments[segments.length - 1] ?? "";
     const ext = filename.includes(".") ? filename.split(".").pop()!.toLowerCase() : "";
-    const mimeType = EXT_MIME[ext] ?? "application/octet-stream";
+    const mimeType = mimeForStoredExtension(ext);
 
     return new NextResponse(buffer, {
       status: 200,
       headers: {
         "Content-Type": mimeType,
+        "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-cache",
         "Content-Length": String(buffer.byteLength),
       },

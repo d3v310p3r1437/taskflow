@@ -18,6 +18,7 @@ import {
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
+import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import { ALLOWED_EMOJIS } from "@/app/(app)/(guarded)/chat/_components/emoji-categories";
@@ -158,6 +159,33 @@ export type CreatePostMedia = {
 
 // ── Helpers ────────────────────────────────────────────────────
 
+/**
+ * FEED-002: клиентээс ирсэн медиа нь энэ байгууллагын `feed/{orgId}/`-д хуулагдсан, оршин буй
+ * зураг/видео байх ёстой. Төрөл ("image"|"video") ба хэмжээг серверт файлаас тодорхойлно.
+ */
+async function resolveFeedMedia(
+  media: CreatePostMedia[],
+  orgId: string,
+): Promise<{ ok: true; media: CreatePostMedia[] } | { ok: false; error: string }> {
+  if (!Array.isArray(media)) return { ok: false, error: "Медиа буруу байна." };
+  if (media.length > 10) return { ok: false, error: "Хамгийн ихдээ 10 медиа хавсаргах боломжтой." };
+  const out: CreatePostMedia[] = [];
+  const seen = new Set<string>();
+  for (const m of media) {
+    const owned = parseOwnedUploadUrl(m?.fileUrl, { module: "feed", orgId, allowedTypes: UPLOAD_PRESETS.feed });
+    const st = owned ? await privateStorage.stat(owned.key) : null;
+    if (!owned || !st || seen.has(m.fileUrl)) return { ok: false, error: "Медиа файл буруу байна." };
+    seen.add(m.fileUrl);
+    out.push({
+      fileUrl:  m.fileUrl,
+      fileType: owned.kind === "video" ? "video" : "image",
+      fileName: sanitizeDisplayName(String(m.fileName ?? "")),
+      fileSize: st.size,
+    });
+  }
+  return { ok: true, media: out };
+}
+
 async function hasFeedModerate(): Promise<boolean> {
   const perms = await getMyPermissions();
   return perms.includes("*") || perms.includes("feed:moderate");
@@ -225,8 +253,8 @@ const createPostSchema = z.object({
 });
 
 export async function createPost(
-  content: string,
-  media:   CreatePostMedia[],
+  content:  string,
+  rawMedia: CreatePostMedia[],
 ): Promise<ActionResult<FeedPostRow>> {
   try {
     const session = await requireSession();
@@ -236,9 +264,9 @@ export async function createPost(
     if (!parsed.success) {
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
-    if (media.length > 10) {
-      return { ok: false, error: "Хамгийн ихдээ 10 медиа хавсаргах боломжтой." };
-    }
+    const resolved = await resolveFeedMedia(rawMedia ?? [], orgId);
+    if (!resolved.ok) return { ok: false, error: resolved.error };
+    const media = resolved.media;
 
     const [authorRow] = await db
       .select({ lastName: users.lastName, firstName: users.firstName, avatarUrl: users.avatarUrl })
@@ -341,10 +369,9 @@ export async function createKudos(params: {
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
 
-    const media = params.media ?? [];
-    if (media.length > 10) {
-      return { ok: false, error: "Хамгийн ихдээ 10 медиа хавсаргах боломжтой." };
-    }
+    const resolved = await resolveFeedMedia(params.media ?? [], orgId);
+    if (!resolved.ok) return { ok: false, error: resolved.error };
+    const media = resolved.media;
 
     const [valueRow] = await db
       .select({ id: orgValues.id, name: orgValues.name, icon: orgValues.icon, color: orgValues.color })

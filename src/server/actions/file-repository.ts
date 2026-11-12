@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { folders, repositoryFiles, folderShares, orgUnits, userOrgUnits, users, positions } from "@/db/schema";
 import { requirePermission, requireSession, getMyPermissions, getSessionOrgId, AuthError } from "@/lib/rbac";
-import { privateStorage } from "@/lib/storage";
+import { privateStorage, validateUpload, UPLOAD_PRESETS, UPLOAD_LIMITS } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
@@ -21,7 +21,6 @@ import { formatShortName } from "@/lib/utils/format-short-name";
 import { sanitizeRepositoryFileName, checkUploadExtension, canModifyRepositoryItem } from "@/lib/files/rules";
 
 const MAX_DEPTH = 3;
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -727,9 +726,9 @@ export async function uploadRepositoryFile(formData: FormData): Promise<ActionRe
 
     if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна." };
     if (!folderId) return { ok: false, error: "Хавтас сонгоогүй байна." };
-    if (file.size > MAX_FILE_SIZE) {
-      return { ok: false, error: "Файлын хэмжээ 50MB-аас хэтрэхгүй байх ёстой." };
-    }
+    // Q-33: allowlist + magic bytes, файлын сан 50MB
+    const check = await validateUpload(file, { types: UPLOAD_PRESETS.repository, maxBytes: UPLOAD_LIMITS.repository });
+    if (!check.ok) return { ok: false, error: check.error };
 
     const [folder] = await db
       .select({ id: folders.id })
@@ -757,7 +756,7 @@ export async function uploadRepositoryFile(formData: FormData): Promise<ActionRe
       )
       .limit(1);
 
-    const { url } = await privateStorage.uploadFile(file, `repository/${orgId}`);
+    const { url } = await privateStorage.uploadFile(file, `repository/${orgId}`, { ext: check.file.ext });
     let resultId: string;
 
     if (existing) {
@@ -768,7 +767,7 @@ export async function uploadRepositoryFile(formData: FormData): Promise<ActionRe
 
       await db
         .update(repositoryFiles)
-        .set({ fileUrl: url, fileType: file.type || null, fileSize: file.size, updatedAt: new Date() })
+        .set({ fileUrl: url, fileType: check.file.mime, fileSize: check.file.size, updatedAt: new Date() })
         .where(and(eq(repositoryFiles.id, existing.id), eq(repositoryFiles.organizationId, orgId)));
 
       resultId = existing.id;
@@ -790,8 +789,8 @@ export async function uploadRepositoryFile(formData: FormData): Promise<ActionRe
           folderId,
           name: safeName,
           fileUrl: url,
-          fileType: file.type || null,
-          fileSize: file.size,
+          fileType: check.file.mime,
+          fileSize: check.file.size,
           uploadedBy: session.user.id,
         })
         .returning({ id: repositoryFiles.id });
