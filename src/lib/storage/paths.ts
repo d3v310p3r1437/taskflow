@@ -86,3 +86,33 @@ export function parseOwnedUploadUrl(
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+/**
+ * FILE-005/REQ-002: `/uploads/[...path]` маршрутын сегментүүдийг (Next-ээс decode хийгдсэн)
+ * шалгаж хэвшүүлнэ. Татгалзах: хоосон, `.`, `..`, decode-ийн дараа `/` эсвэл `\` агуулсан
+ * (`%2F`, `%5C`), NUL/удирдлагын тэмдэгт, `:` (Windows drive/ADS), төгсгөлийн цэг/зай
+ * (Windows үүнийг хасаад өөр файл руу хандана). Амжилттай бол:
+ * - `key`  — файлын системийн харьцангуй зам (эх бичлэгээр),
+ * - `policyKey` / `policySegments` — бодлогын шалгалтад зориулсан жижиг үсэгтэй хувилбар
+ *   (Windows дээр "Attachments" == "attachments").
+ */
+export function normalizeUploadSegments(
+  segments: readonly string[] | null | undefined,
+): { key: string; segments: string[]; policyKey: string; policySegments: string[] } | null {
+  if (!segments || segments.length === 0 || segments.length > 8) return null;
+  for (const s of segments) {
+    if (typeof s !== "string" || s.length === 0 || s.length > 255) return null;
+    if (s === "." || s === "..") return null;
+    if (/[/\:\u0000-\u001f\u007f]/.test(s)) return null;
+    if (/[. ]$/.test(s)) return null;
+  }
+  const segs = [...segments];
+  const policySegments = segs.map((s) => s.toLowerCase());
+  return { key: segs.join("/"), segments: segs, policyKey: policySegments.join("/"), policySegments };
+}
+
+/** Content-Disposition-д аюулгүй ASCII файлын нэр ([A-Za-z0-9._-]), хоосон бол "file". */
+export function safeDownloadName(name: string): string {
+  const cleaned = name.replace(/[^A-Za-z0-9._-]/g, "_").replace(/^\.+/, "").slice(0, 120);
+  return cleaned || "file";
+}

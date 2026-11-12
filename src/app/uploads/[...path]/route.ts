@@ -1,24 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
-import path from "path";
 import { db } from "@/db";
 import {
   users, roles, userRoles, rolePermissions, permissions,
   messageAttachments, chatMessages, conversationMembers,
 } from "@/db/schema";
 import { getActiveSession } from "@/lib/rbac";
-import { mimeForStoredExtension } from "@/lib/storage";
+import {
+  mimeForStoredExtension, normalizeUploadSegments, resolveInside, safeDownloadName, PRIVATE_UPLOADS_DIR,
+} from "@/lib/storage";
+import { classifyUploadPath, isInlineImageMime } from "@/lib/storage/upload-access";
 import { and, eq, inArray } from "drizzle-orm";
-
-// UUID format — no extension (distinguishes orgId from filename)
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// Prefixes where path[0] is a folder name and path[1] is the orgId
-const PREFIX_FIRST = new Set(["chat", "letters", "briefings", "announcements", "tasks", "service-requests", "feed", "quiz"]);
-
-// Sub-folders under {orgId}/ that require hr:read permission.
-// employee-photos is excluded — photos are shown as avatars to all org members.
-const HR_SUBFOLDERS = new Set(["hr-docs"]);
 
 /**
  * FILE-005/REQ-002: chat файлыг зөвхөн тухайн чатын гишүүд татна (мессежийн хавсралтаар холбогдсон).
@@ -62,11 +54,17 @@ interface Params {
 }
 
 export async function GET(req: NextRequest, { params }: Params) {
-  const { path: segments } = await params;
+  const { path: rawSegments } = await params;
 
-  // Path traversal protection
-  const joined = segments.join("/");
-  if (!joined || joined.includes("..") || joined.includes("\0") || joined.includes("//") || joined.includes("\\")) {
+  // FILE-005/REQ-002: хоосон / "." / ".." / decode-ийн дараа "/" "\" агуулсан сегментийг татгалзаж,
+  // бүх бодлогын шалгалтыг хэвшсэн, жижиг үсэгтэй замаар хийнэ.
+  const norm = normalizeUploadSegments(rawSegments);
+  if (!norm) return new NextResponse("Хандах боломжгүй.", { status: 400 });
+
+  let filePath: string;
+  try {
+    filePath = resolveInside(PRIVATE_UPLOADS_DIR, norm.key);
+  } catch {
     return new NextResponse("Хандах боломжгүй.", { status: 400 });
   }
 
@@ -83,39 +81,14 @@ export async function GET(req: NextRequest, { params }: Params) {
     .where(eq(users.id, session.user.id))
     .limit(1);
   if (!userRow) return new NextResponse("Хэрэглэгч олдсонгүй.", { status: 403 });
-  const sessionOrgId = userRow.organizationId;
+  const sessionOrgId = userRow.organizationId.toLowerCase();
 
-  const first = segments[0] ?? "";
-
-  // Repository files must go through /api/files/{id}/download (full folder-share check)
-  if (first === "repository") {
-    return new NextResponse(
-      "Файлын санг /api/files/{id}/download замаар татна уу.",
-      { status: 403 }
-    );
-  }
-
-  // Determine fileOrgId and whether HR permission is needed
-  let fileOrgId: string | null = null;
-  let requireHrRead = false;
-
-  if (PREFIX_FIRST.has(first)) {
-    // Format: {prefix}/{orgId}/{file} — orgId required (fail-closed for old no-orgId files)
-    const second = segments[1] ?? "";
-    if (!UUID_RE.test(second)) {
-      // Old-format file without orgId in path — deny to prevent cross-tenant reads
-      return new NextResponse("Хандах эрхгүй.", { status: 403 });
+  const policy = classifyUploadPath(norm.policySegments);
+  if (!policy.allow) {
+    if (policy.reason === "repository") {
+      return new NextResponse("Файлын санг /api/files/{id}/download замаар татна уу.", { status: 403 });
     }
-    fileOrgId = second;
-  } else if (UUID_RE.test(first)) {
-    // Format: {orgId}/{subfolder}/{file}  (HR, employee-photos)
-    fileOrgId = first;
-    const subfolder = segments[1] ?? "";
-    if (HR_SUBFOLDERS.has(subfolder)) {
-      requireHrRead = true;
-    }
-  } else {
-    return new NextResponse("Хандах боломжгүй.", { status: 403 });
+    return new NextResponse("Хандах эрхгүй.", { status: 403 });
   }
 
   // Resolve permissions once
@@ -123,45 +96,41 @@ export async function GET(req: NextRequest, { params }: Params) {
   const isSuperAdmin = perms.includes("*");
 
   // Org isolation — file must belong to the session's org (super-admin bypasses)
-  if (fileOrgId && !isSuperAdmin && fileOrgId !== sessionOrgId) {
+  if (!isSuperAdmin && policy.fileOrgId !== sessionOrgId) {
     return new NextResponse("Хандах эрхгүй.", { status: 403 });
   }
 
   // HR permission check
-  if (requireHrRead && !isSuperAdmin && !perms.includes("hr:read")) {
+  if (policy.requireHrRead && !isSuperAdmin && !perms.includes("hr:read")) {
     return new NextResponse("Хандах эрхгүй.", { status: 403 });
   }
 
-  // FILE-005/REQ-002: хүсэлтийн хавсралтыг зөвхөн талуудыг шалгадаг /api/requests/attachments/{id}-ээр
-  if (first === "service-requests" && segments[2] === "attachments") {
-    return new NextResponse("Хандах эрхгүй.", { status: 403 });
-  }
-
-  // FILE-005: чатын файл — зөвхөн тухайн чатын гишүүд (super-admin зориуд тойрно)
-  if (first === "chat" && !isSuperAdmin && fileOrgId) {
-    if (!(await isChatFileVisible(`/uploads/${joined}`, session.user.id, fileOrgId))) {
+  // FILE-005: чатын файл — зөвхөн тухайн чатын гишүүд (super-admin зориуд тойрно).
+  // URL-ийг эх бичлэгээр нь тулгана — өөр үсгийн хэлбэр DB-тэй таарахгүй тул татгалзана.
+  if (policy.isChat && !isSuperAdmin) {
+    if (!(await isChatFileVisible(`/uploads/${norm.key}`, session.user.id, policy.fileOrgId))) {
       return new NextResponse("Хандах эрхгүй.", { status: 403 });
     }
   }
 
-  // Serve file from private storage
-  const filePath = path.join(process.cwd(), "private", "uploads", ...segments);
-
   try {
     const buffer = await fs.readFile(filePath);
-    const filename = segments[segments.length - 1] ?? "";
+    const filename = norm.segments[norm.segments.length - 1] ?? "";
     const ext = filename.includes(".") ? filename.split(".").pop()!.toLowerCase() : "";
     const mimeType = mimeForStoredExtension(ext);
 
-    return new NextResponse(buffer, {
-      status: 200,
-      headers: {
-        "Content-Type": mimeType,
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, no-cache",
-        "Content-Length": String(buffer.byteLength),
-      },
-    });
+    const headers: Record<string, string> = {
+      "Content-Type": mimeType,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-cache",
+      "Content-Length": String(buffer.byteLength),
+    };
+    // Зургаас бусад бүх төрлийг татах (attachment) хэлбэрээр — браузерт render хийлгэхгүй
+    if (!isInlineImageMime(mimeType)) {
+      headers["Content-Disposition"] = `attachment; filename="${safeDownloadName(filename)}"`;
+    }
+
+    return new NextResponse(buffer, { status: 200, headers });
   } catch {
     return new NextResponse("Файл олдсонгүй.", { status: 404 });
   }

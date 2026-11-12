@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
-import path from "path";
 import { db } from "@/db";
 import {
   repositoryFiles,
@@ -17,6 +16,7 @@ import {
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { getActiveSession } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
+import { normalizeUploadSegments, resolveInside, PRIVATE_UPLOADS_DIR } from "@/lib/storage";
 
 interface Params {
   params: Promise<{ fileId: string }>;
@@ -157,8 +157,15 @@ export async function GET(req: NextRequest, { params }: Params) {
     return new NextResponse("Файлын зам буруу байна.", { status: 400 });
   }
 
-  const relativePath = file.fileUrl.replace("/uploads/", "");
-  const filePath = path.join(process.cwd(), "private", "uploads", relativePath);
+  // FILE-005: хэвшсэн сегмент + baseDir дотор resolve (traversal / "." / "%2F" хамгаалалт)
+  const norm = normalizeUploadSegments(file.fileUrl.slice("/uploads/".length).split("/"));
+  let filePath: string;
+  try {
+    if (!norm) throw new Error("unsafe");
+    filePath = resolveInside(PRIVATE_UPLOADS_DIR, norm.key);
+  } catch {
+    return new NextResponse("Файлын зам буруу байна.", { status: 400 });
+  }
 
   const inline = req.nextUrl.searchParams.get("inline") === "1";
   const mimeType = file.fileType ?? "application/octet-stream";
@@ -186,6 +193,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       headers: {
         "Content-Type": mimeType,
         "Content-Disposition": disposition,
+        "X-Content-Type-Options": "nosniff",
         "Content-Length": String(buffer.byteLength),
         "Cache-Control": "private, no-cache",
       },

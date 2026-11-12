@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import path from "path";
 import {
   assertSafeFolder, assertSafeExtension, resolveInside, storageKeyFromUrl, parseOwnedUploadUrl,
+  normalizeUploadSegments, safeDownloadName,
 } from "./paths";
 import { UPLOAD_PRESETS } from "./validate-upload";
 
@@ -79,5 +80,31 @@ describe("parseOwnedUploadUrl (CHAT-001, FEED-002, REQ-005, ANN-002)", () => {
     expect(parseOwnedUploadUrl(`/uploads/service-requests/${ORG}/attachments/${FILE}.docx`, opts)?.key)
       .toBe(`service-requests/${ORG}/attachments/${FILE}.docx`);
     expect(parseOwnedUploadUrl(`/uploads/service-requests/${ORG}/images/${FILE}.png`, opts)).toBeNull();
+  });
+});
+
+describe("normalizeUploadSegments (FILE-005/REQ-002 /uploads сегмент)", () => {
+  it("хэвийн замыг буцаана, policy нь жижиг үсэгтэй", () => {
+    const r = normalizeUploadSegments(["Service-Requests", ORG, "Images", `${FILE}.PNG`]);
+    expect(r?.key).toBe(`Service-Requests/${ORG}/Images/${FILE}.PNG`);
+    expect(r?.policySegments).toEqual(["service-requests", ORG, "images", `${FILE}.png`]);
+  });
+  it("хоосон / . / .. / decode-лагдсан / \ / NUL / : / төгсгөлийн цэг-зай → null", () => {
+    const bad: string[][] = [
+      [], [""], ["service-requests", ORG, ".", "attachments", "x.pdf"],
+      ["service-requests", ORG, "..", "x.pdf"], ["service-requests", `${ORG}/attachments`, "x.pdf"],
+      ["a\b"], ["a\0b"], ["C:"], ["file.pdf:stream"], ["attachments.", "x"], ["attachments ", "x"],
+      ["a", "", "b"], ["a\nb"],
+    ];
+    for (const s of bad) expect(normalizeUploadSegments(s), JSON.stringify(s)).toBeNull();
+    expect(normalizeUploadSegments(null)).toBeNull();
+  });
+});
+
+describe("safeDownloadName", () => {
+  it("ASCII-аас бусдыг солиж, эхний цэгийг хасна", () => {
+    expect(safeDownloadName(`${FILE}.pdf`)).toBe(`${FILE}.pdf`);
+    expect(safeDownloadName('a"b;\r\nc.pdf')).toBe("a_b___c.pdf");
+    expect(safeDownloadName("...")).toBe("file");
   });
 });

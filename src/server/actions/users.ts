@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { users, accounts, sessions, userOrgUnits, userRoles, orgUnits, positions, organizations } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
-import { storage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
+import { storage, validateUpload, UPLOAD_PRESETS, storageKeyFromUrl } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
 import { revokeUserSessions } from "@/lib/auth/revoke";
 import { userCreateSchema, userUpdateSchema } from "@/lib/validators/users";
@@ -406,42 +406,51 @@ export async function updateUser(
     const avatarFile = formData.get("avatar") as File | null;
     const removeAvatar = formData.get("removeAvatar") === "true";
 
+    // PLAT-002: хуучин файлыг DB шинэчлэгдсэний ДАРАА л устгана (алдаа гарвал хуучин зураг хэвээр)
+    let oldAvatarKey: string | null = null;
+    let newAvatarKey: string | null = null;
     if (removeAvatar && current.avatarUrl) {
-      await storage.deleteFile(current.avatarUrl.replace("/uploads/", ""));
+      oldAvatarKey = storageKeyFromUrl(current.avatarUrl);
       avatarUrl = null;
     } else if (avatarFile && avatarFile.size > 0) {
       // PLAT-002: төрөл/magic bytes/хэмжээ шалгаж, өргөтгөлийг сервер тодорхойлно
       const check = await validateUpload(avatarFile, { types: UPLOAD_PRESETS.image });
       if (!check.ok) return { ok: false, error: check.error, fieldErrors: { avatar: check.error } };
       const result = await storage.uploadFile(avatarFile, "avatars", { ext: check.file.ext });
-      if (current.avatarUrl) {
-        await storage.deleteFile(current.avatarUrl.replace("/uploads/", ""));
-      }
+      newAvatarKey = result.key;
+      oldAvatarKey = storageKeyFromUrl(current.avatarUrl);
       avatarUrl = result.url;
     }
 
     const displayName = `${parsed.data.lastName} ${parsed.data.firstName}`;
 
-    await db
-      .update(users)
-      .set({
-        organizationId: targetOrgId,
-        lastName: parsed.data.lastName,
-        firstName: parsed.data.firstName,
-        registerNo: registerNo,
-        isForeign,
-        foreignDocumentNumber,
-        birthDate,
-        gender,
-        phone: parsed.data.phone || null,
-        email: parsed.data.email,
-        isActive: parsed.data.isActive,
-        avatarUrl,
-        name: displayName,
-        image: avatarUrl,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, id));
+    try {
+      await db
+        .update(users)
+        .set({
+          organizationId: targetOrgId,
+          lastName: parsed.data.lastName,
+          firstName: parsed.data.firstName,
+          registerNo: registerNo,
+          isForeign,
+          foreignDocumentNumber,
+          birthDate,
+          gender,
+          phone: parsed.data.phone || null,
+          email: parsed.data.email,
+          isActive: parsed.data.isActive,
+          avatarUrl,
+          name: displayName,
+          image: avatarUrl,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, id));
+    } catch (err) {
+      // DB алдаа → шинээр хуулсан файлыг цэвэрлэж, хуучин зургийг хэвээр үлдээнэ
+      if (newAvatarKey) void storage.deleteFile(newAvatarKey);
+      throw err;
+    }
+    if (oldAvatarKey) void storage.deleteFile(oldAvatarKey);
     if (!parsed.data.isActive) await revokeUserSessions([id]); // Q-23
 
     revalidatePath("/users");

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
-import path from "path";
 import { db } from "@/db";
 import { users, serviceRequestAttachments, serviceRequests } from "@/db/schema";
 import { getActiveSession } from "@/lib/rbac";
-import { mimeForStoredExtension } from "@/lib/storage";
+import {
+  mimeForStoredExtension, normalizeUploadSegments, resolveInside, PRIVATE_UPLOADS_DIR,
+} from "@/lib/storage";
 import { and, eq } from "drizzle-orm";
 
 interface Params {
@@ -55,12 +56,19 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!row.fileUrl.startsWith(PREFIX)) {
     return new NextResponse("Файлын зам буруу байна.", { status: 400 });
   }
-  const relativePath = row.fileUrl.slice(PREFIX.length);
-  if (relativePath.includes("..") || relativePath.includes("\0") || relativePath.includes("//") || relativePath.includes("\\")) {
+  // REQ-002: хэвшсэн сегмент + baseDir дотор resolve; зөвхөн энэ байгууллагын хүсэлтийн хавсралтын хавтас
+  const norm = normalizeUploadSegments(row.fileUrl.slice(PREFIX.length).split("/"));
+  const [p0, p1, p2] = norm?.policySegments ?? [];
+  if (!norm || p0 !== "service-requests" || p1 !== orgId.toLowerCase() || p2 !== "attachments") {
     return new NextResponse("Файлын зам буруу байна.", { status: 400 });
   }
-
-  const filePath = path.join(process.cwd(), "private", "uploads", relativePath);
+  const relativePath = norm.key;
+  let filePath: string;
+  try {
+    filePath = resolveInside(PRIVATE_UPLOADS_DIR, relativePath);
+  } catch {
+    return new NextResponse("Файлын зам буруу байна.", { status: 400 });
+  }
 
   try {
     const buffer   = await fs.readFile(filePath);

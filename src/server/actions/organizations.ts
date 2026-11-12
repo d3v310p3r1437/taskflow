@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { organizations } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
-import { storage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
+import { storage, validateUpload, UPLOAD_PRESETS, storageKeyFromUrl } from "@/lib/storage";
 import {
   orgCreateSchema,
   orgUpdateSchema,
@@ -189,27 +189,35 @@ export async function updateOrganization(
     const logoFile = formData.get("logo") as File | null;
     const removeLogo = formData.get("removeLogo") === "true";
 
+    // PLAT-002: хуучин логог DB шинэчлэгдсэний ДАРАА л устгана (алдаа гарвал хуучин лого хэвээр)
+    let oldLogoKey: string | null = null;
+    let newLogoKey: string | null = null;
     if (removeLogo && current.logoUrl) {
-      const key = current.logoUrl.replace("/uploads/", "");
-      await storage.deleteFile(key);
+      oldLogoKey = storageKeyFromUrl(current.logoUrl);
       logoUrl = null;
     } else if (logoFile && logoFile.size > 0) {
       // PLAT-002: төрөл/magic bytes/хэмжээ шалгаж, өргөтгөлийг сервер тодорхойлно
       const check = await validateUpload(logoFile, { types: UPLOAD_PRESETS.image });
       if (!check.ok) return { ok: false, error: check.error, fieldErrors: { logo: check.error } };
       const result = await storage.uploadFile(logoFile, "logos", { ext: check.file.ext });
-      if (current.logoUrl) {
-        await storage.deleteFile(current.logoUrl.replace("/uploads/", ""));
-      }
+      newLogoKey = result.key;
+      oldLogoKey = storageKeyFromUrl(current.logoUrl);
       logoUrl = result.url;
     }
 
     const colorChanged = parsed.data.brandColor !== current.brandColor;
 
-    await db
-      .update(organizations)
-      .set({ ...parsed.data, logoUrl, category: parsed.data.category || null, updatedAt: new Date() })
-      .where(eq(organizations.id, id));
+    try {
+      await db
+        .update(organizations)
+        .set({ ...parsed.data, logoUrl, category: parsed.data.category || null, updatedAt: new Date() })
+        .where(eq(organizations.id, id));
+    } catch (err) {
+      // DB алдаа → шинээр хуулсан файлыг цэвэрлэж, хуучин логог хэвээр үлдээнэ
+      if (newLogoKey) void storage.deleteFile(newLogoKey);
+      throw err;
+    }
+    if (oldLogoKey) void storage.deleteFile(oldLogoKey);
 
     // Force middleware to re-fetch brand color on next request
     if (colorChanged) await clearBrandColorCookie();

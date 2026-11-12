@@ -19,4 +19,9 @@ export {
   validateUpload, UPLOAD_LIMITS, UPLOAD_PRESETS, sanitizeDisplayName, mimeForStoredExtension,
 } from "./validate-upload";
 export type { ValidatedUpload, UploadCheck, UploadPolicy } from "./validate-upload";
-export { parseOwnedUploadUrl, storageKeyFromUrl, UUID_RE } from "./paths";
+export {
+  parseOwnedUploadUrl, storageKeyFromUrl, UUID_RE, resolveInside, normalizeUploadSegments, safeDownloadName,
+} from "./paths";
+
+/** Хувийн файлуудын үндсэн хавтас (`privateStorage`-тай ижил). */
+export const PRIVATE_UPLOADS_DIR = path.join(process.cwd(), "private", "uploads");

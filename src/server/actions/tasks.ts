@@ -25,7 +25,7 @@ import {
 import { notify } from "@/lib/notify";
 import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { activeProfileFilter } from "@/lib/leave-guard";
-import { privateStorage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
+import { privateStorage, validateUpload, UPLOAD_PRESETS, parseOwnedUploadUrl } from "@/lib/storage";
 import {
   createTasksSchema,
   submitTaskSchema,
@@ -464,6 +464,16 @@ export async function uploadTaskFile(
   }
 }
 
+/**
+ * Даалгаврын хавсралтын URL: хоосон → null; бусад тохиолдолд ЗӨВХӨН энэ байгууллагын `tasks/{orgId}`
+ * хавтаст серверээс хуулсан файл байх ёстой (гадаад/фишинг линк хадгалахгүй). Буруу бол `false`.
+ */
+function ownedTaskAttachment(url: string | undefined, orgId: string): string | null | false {
+  if (!url) return null;
+  const owned = parseOwnedUploadUrl(url, { module: "tasks", orgId, allowedTypes: UPLOAD_PRESETS.task });
+  return owned ? url : false;
+}
+
 // ── Mutations ────────────────────────────────────────────────
 
 export async function createTasks(
@@ -478,6 +488,11 @@ export async function createTasks(
   }
 
   const { title, dueDate, priority, assigneeIds, attachmentUrl } = parsed.data;
+  const cleanUrl = ownedTaskAttachment(attachmentUrl, orgId);
+  if (cleanUrl === false) {
+    const error = "Хавсралтын холбоос буруу байна.";
+    return { ok: false, error, fieldErrors: { attachmentUrl: error } };
+  }
 
   if (assigneeIds.includes(session.user.id)) {
     return { ok: false, error: "Өөртөө даалгавар өгөх боломжгүй." };
@@ -534,7 +549,6 @@ export async function createTasks(
 
   const batchId = randomUUID();
   const parsedDue = dueDate ? new Date(dueDate) : null;
-  const cleanUrl = attachmentUrl || null;
 
   const inserted = await db.transaction(async (tx) => {
     const newTasks = validAssignees.map((assignee) => ({
@@ -646,6 +660,8 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Оролт буруу байна." };
 
   const { taskId, note, attachmentUrl } = parsed.data;
+  const cleanUrl = ownedTaskAttachment(attachmentUrl, orgId);
+  if (cleanUrl === false) return { ok: false, error: "Хавсралтын холбоос буруу байна." };
 
   const [task] = await db
     .select({ assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status, title: tasks.title })
@@ -656,8 +672,6 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
   const submitError = checkSubmitTask(session.user.id, task);
   if (submitError) return { ok: false, error: submitError };
-
-  const cleanUrl = attachmentUrl || null;
 
   await db.transaction(async (tx) => {
     await tx.update(tasks).set({ status: "submitted", updatedAt: new Date() }).where(eq(tasks.id, taskId));

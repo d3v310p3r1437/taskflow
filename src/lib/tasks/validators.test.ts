@@ -64,3 +64,22 @@ describe("closeTaskSchema / reviewExtensionSchema / submitTaskSchema", () => {
     expect(submitTaskSchema.safeParse({ taskId: UUID, note: "Хийлээ" }).success).toBe(true);
   });
 });
+
+describe("attachmentUrl (task хавсралт — зөвхөн серверт хуулсан tasks/ файл)", () => {
+  const FILE = "33333333-3333-4333-8333-333333333333";
+  const ok = `/uploads/tasks/${UUID}/${FILE}.pdf`;
+  it("хоосон / тохирох хэлбэр зөвшөөрнө", () => {
+    expect(createTasksSchema.safeParse({ ...base, attachmentUrl: "" }).success).toBe(true);
+    expect(createTasksSchema.safeParse({ ...base, attachmentUrl: ok }).success).toBe(true);
+    expect(submitTaskSchema.safeParse({ taskId: UUID, note: "x", attachmentUrl: ok }).success).toBe(true);
+  });
+  it("гадаад / өөр модуль / traversal линкийг татгалзана", () => {
+    for (const u of [
+      "https://evil.example/login", "javascript:alert(1)", `/uploads/chat/${UUID}/${FILE}.pdf`,
+      `/uploads/tasks/${UUID}/../${FILE}.pdf`, `/uploads/tasks/${UUID}/${FILE}.pdf?x=1`, `//evil/${FILE}.pdf`,
+    ]) {
+      expect(createTasksSchema.safeParse({ ...base, attachmentUrl: u }).success, u).toBe(false);
+      expect(submitTaskSchema.safeParse({ taskId: UUID, note: "x", attachmentUrl: u }).success, u).toBe(false);
+    }
+  });
+});

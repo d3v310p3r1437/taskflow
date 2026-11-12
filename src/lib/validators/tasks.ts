@@ -2,13 +2,25 @@ import { z } from "zod";
 import { m } from "./messages";
 import { TASK_PRIORITY } from "@/db/schema/tasks";
 
+/**
+ * Даалгаврын хавсралт: хоосон, эсвэл серверт хуулсан `/uploads/tasks/{orgId}/{uuid}.{ext}` хэлбэр.
+ * Байгууллага/өргөтгөлийг server action `parseOwnedUploadUrl`-аар дахин шалгана (гадаад линк хадгалахгүй).
+ */
+const TASK_UPLOAD_URL_RE =
+  /^\/uploads\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,8}$/i;
+export const taskAttachmentUrlSchema = z
+  .string()
+  .max(1000, m.max(1000))
+  .refine((v) => v === "" || TASK_UPLOAD_URL_RE.test(v), "Хавсралтын холбоос буруу байна.")
+  .optional();
+
 export const createTasksSchema = z
   .object({
     title:         z.string().min(1, m.required),
     dueDate:       z.string().optional().or(z.literal("")),
     priority:      z.enum(TASK_PRIORITY, { error: m.enum }),
     assigneeIds:   z.array(z.string().uuid(m.uuid)).min(1, m.minItems(1)),
-    attachmentUrl: z.string().optional().or(z.literal("")),
+    attachmentUrl: taskAttachmentUrlSchema,
   })
   .superRefine((data, ctx) => {
     if (data.dueDate) {
@@ -26,7 +38,7 @@ export type CreateTasksInput = z.output<typeof createTasksSchema>;
 export const submitTaskSchema = z.object({
   taskId:        z.string().uuid(m.uuid),
   note:          z.string().min(1, m.required),
-  attachmentUrl: z.string().optional().or(z.literal("")),
+  attachmentUrl: taskAttachmentUrlSchema,
 });
 
 export const returnTaskSchema = z.object({

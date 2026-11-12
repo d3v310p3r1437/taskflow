@@ -149,6 +149,24 @@ async function resolveAttachmentUrl(
   return { ok: true, url };
 }
 
+/**
+ * FILE-006: хавсралтын файлыг зөвхөн ямар ч зарлал (энэ мөрийг хадгалсны дараа) заахгүй болсон үед
+ * диснээс устгана. Шалгалт ба устгалыг аль болох ойр хийнэ; үлдэгдэл race: шалгалт ба unlink-ийн
+ * хооронд өөр хүсэлт яг энэ URL-ийг шинэ зарлалд хадгалбал тэр холбоос үхэж болно.
+ */
+async function deleteAnnouncementFileIfUnreferenced(url: string, key: string): Promise<void> {
+  try {
+    const [stillUsed] = await db
+      .select({ id: announcements.id })
+      .from(announcements)
+      .where(eq(announcements.attachmentUrl, url))
+      .limit(1);
+    if (!stillUsed) await privateStorage.deleteFile(key);
+  } catch (err) {
+    console.error("[announcements] хуучин хавсралт устгахад алдаа:", err);
+  }
+}
+
 /** Checks that session userId is author or has announcement:manage. Throws FORBIDDEN if not. */
 async function requireAuthorOrManage(authorId: string, userId: string): Promise<void> {
   if (authorId === userId) return;
@@ -807,7 +825,8 @@ export async function updateAnnouncement(
       const old = parseOwnedUploadUrl(ann.attachmentUrl, {
         module: "announcements", orgId, allowedTypes: UPLOAD_PRESETS.announcement,
       });
-      if (old) void privateStorage.deleteFile(old.key);
+      // Өөр зарлал ижил URL-ийг (хуучин хавсралтыг дахин ашигласан) заасаар байвал устгахгүй
+      if (old) void deleteAnnouncementFileIfUnreferenced(ann.attachmentUrl, old.key);
     }
 
     void writeAuditLog({
