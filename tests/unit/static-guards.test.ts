@@ -52,7 +52,7 @@ describe("server-only modules", () => {
     const offenders: string[] = [];
     for (const dir of ["src/server/jobs", "src/server/queries"]) {
       for (const f of fs.readdirSync(dir)) {
-        if (/^s*["']use server["']/m.test(fs.readFileSync(path.join(dir, f), "utf8"))) offenders.push(`${dir}/${f}`);
+        if (/^\s*["']use server["'];?\s*$/m.test(fs.readFileSync(path.join(dir, f), "utf8"))) offenders.push(`${dir}/${f}`);
       }
     }
     expect(offenders).toEqual([]);

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import { quizAttempts, quizzes } from "@/db/schema/quiz";
 import { users, organizations } from "@/db/schema";
+import { getActiveSession } from "@/lib/rbac";
 import { and, eq } from "drizzle-orm";
 
 interface Params {
@@ -12,7 +12,7 @@ interface Params {
 export async function GET(req: NextRequest, { params }: Params) {
   const { attemptId } = await params;
 
-  const session = await auth.api.getSession({ headers: req.headers });
+  const session = await getActiveSession(req.headers);
   if (!session?.user) {
     return new NextResponse("Нэвтрэх шаардлагатай.", { status: 401 });
   }

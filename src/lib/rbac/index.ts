@@ -10,7 +10,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
-import { users, userRoles, roles, rolePermissions, permissions, userOrgUnits, orgUnits } from "@/db/schema";
+import { users, organizations, userRoles, roles, rolePermissions, permissions, userOrgUnits, orgUnits } from "@/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { collectUnitTreeIds } from "@/lib/org-structure/tree";
 import { hasSuperAdminRole, isPermissionGranted, isAnyPermissionGranted } from "./match";
@@ -25,10 +25,47 @@ export class AuthError extends Error {
   }
 }
 
-/** Resolves the current session or throws UNAUTHENTICATED. */
+/**
+ * True when the user may use the system right now: the user is active and so is their
+ * organization (a super-admin keeps access to an inactive org) — SEC-004 / AUTH-002 / Q-22.
+ * Read from the DB on every request, so it also covers sessions served from the cookie cache.
+ */
+const getAccountState = cache(async (userId: string) => {
+  const [row] = await db
+    .select({ userActive: users.isActive, orgActive: organizations.isActive, mustChangePassword: users.mustChangePassword })
+    .from(users)
+    .leftJoin(organizations, eq(users.organizationId, organizations.id))
+    .where(eq(users.id, userId))
+    .limit(1);
+  const active = !!row?.userActive && (row.orgActive !== false || (await isSuperAdmin(userId)));
+  return { active, mustChangePassword: !!row?.mustChangePassword };
+});
+
+export async function isAccountActive(userId: string): Promise<boolean> {
+  return (await getAccountState(userId)).active;
+}
+
+/**
+ * AUTH-009: while an admin-issued temporary password is pending, the user may only change it
+ * (forceChangePassword needs just a session); every permission-gated action is refused.
+ */
+async function assertPasswordSettled(userId: string): Promise<void> {
+  if ((await getAccountState(userId)).mustChangePassword) {
+    throw new AuthError("FORBIDDEN", "Эхлээд түр нууц үгээ солино уу.");
+  }
+}
+
+/** The Better-Auth session, or null when signed out or the account is inactive. */
+export async function getActiveSession(hdrs: Headers) {
+  const session = await auth.api.getSession({ headers: hdrs });
+  if (!session?.user) return null;
+  return (await isAccountActive(session.user.id)) ? session : null;
+}
+
+/** Resolves the current session or throws UNAUTHENTICATED (also for inactive accounts). */
 export async function requireSession() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user) {
+  const session = await getActiveSession(await headers());
+  if (!session) {
     throw new AuthError("UNAUTHENTICATED", "Нэвтрэх шаардлагатай.");
   }
   return session;
@@ -79,8 +116,8 @@ export const getSessionOrgId = cache(async (): Promise<string> => {
  */
 export const getMyPermissions = cache(async (): Promise<string[]> => {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user) return [];
+    const session = await getActiveSession(await headers());
+    if (!session) return [];
 
     const userId = session.user.id;
     if (await isSuperAdmin(userId)) return ["*"];
@@ -142,6 +179,7 @@ export async function guard<T>(promise: Promise<T>): Promise<T> {
 export async function requireAnyPermission(permissionKeys: string[]) {
   const session = await requireSession();
   const userId = session.user.id;
+  await assertPasswordSettled(userId);
 
   if (await isSuperAdmin(userId)) return { session, grantedKeys: permissionKeys };
 
@@ -197,6 +235,7 @@ export async function getUnitScopeIds(userId: string, userOrgId: string): Promis
 export async function requirePermission(permissionKey: string) {
   const session = await requireSession();
   const userId = session.user.id;
+  await assertPasswordSettled(userId);
 
   // Super-admins bypass all permission checks
   if (await isSuperAdmin(userId)) return session;

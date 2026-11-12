@@ -1,14 +1,13 @@
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth/server";
 import { chatEmitter } from "@/lib/chat-emitter";
-import { getSessionOrgId } from "@/lib/rbac";
+import { getSessionOrgId, getActiveSession } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET() {
   const hdrs    = await headers();
-  const session = await auth.api.getSession({ headers: hdrs });
+  const session = await getActiveSession(hdrs);
 
   if (!session?.user?.id) {
     return new Response("Unauthorized", { status: 401 });

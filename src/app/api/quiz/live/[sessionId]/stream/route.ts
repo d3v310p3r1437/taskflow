@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import { eq, and } from "drizzle-orm";
 import { liveParticipants, liveSessions } from "@/db/schema/quiz";
 import { users } from "@/db/schema/users";
 import { liveQuizEmitter } from "@/lib/live-quiz-emitter";
+import { getActiveSession } from "@/lib/rbac";
 import { getLiveSessionStatePayload } from "@/lib/live-quiz-queries";
 
 interface Params {
@@ -14,7 +14,7 @@ interface Params {
 export async function GET(req: NextRequest, { params }: Params) {
   const { sessionId } = await params;
 
-  const session = await auth.api.getSession({ headers: req.headers });
+  const session = await getActiveSession(req.headers);
   if (!session?.user) {
     return new Response("Нэвтрэх шаардлагатай.", { status: 401 });
   }

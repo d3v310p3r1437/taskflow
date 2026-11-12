@@ -15,6 +15,7 @@ import {
 import { requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
+import { revokeUserSessions } from "@/lib/auth/revoke";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { employeeCreateSchema, employeeUpdateSchema } from "@/lib/validators/employees";
@@ -545,6 +546,7 @@ export async function toggleEmployeeActive(id: string): Promise<ActionResult> {
       .update(users)
       .set({ isActive: newIsActive, updatedAt: new Date() })
       .where(eq(users.id, id));
+    if (!newIsActive) await revokeUserSessions([id]); // Q-23
 
     void writeAuditLog({
       organizationId: current.organizationId,

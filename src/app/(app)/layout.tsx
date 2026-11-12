@@ -3,8 +3,7 @@ import { redirect } from "next/navigation";
 import { eq, and, count } from "drizzle-orm";
 import { AppShell } from "@/components/layout/app-shell";
 import { PermissionsProvider } from "@/components/providers/permissions-provider";
-import { getMyPermissions } from "@/lib/rbac";
-import { auth } from "@/lib/auth/server";
+import { getMyPermissions, getActiveSession } from "@/lib/rbac";
 import { db } from "@/db";
 import { users, employeeChangeRequests } from "@/db/schema";
 import { isManagementUser, getProfileStatus } from "@/lib/leave-guard";
@@ -29,7 +28,7 @@ import { GlobalChatUI } from "@/components/chat/GlobalChatUI";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const hdrs = await headers();
-  const session = await auth.api.getSession({ headers: hdrs });
+  const session = await getActiveSession(hdrs);
 
   // Force password change check + fetch organizationId in one query
   if (session?.user) {

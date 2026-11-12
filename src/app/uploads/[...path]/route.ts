@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
-import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import { users, roles, userRoles, rolePermissions, permissions } from "@/db/schema";
+import { getActiveSession } from "@/lib/rbac";
 import { eq, inArray } from "drizzle-orm";
 
 // UUID format — no extension (distinguishes orgId from filename)
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   }
 
   // Session check
-  const session = await auth.api.getSession({ headers: req.headers });
+  const session = await getActiveSession(req.headers);
   if (!session?.user) {
     return new NextResponse("Нэвтрэх шаардлагатай.", { status: 401 });
   }

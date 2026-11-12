@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
-import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import {
   repositoryFiles,
@@ -16,6 +15,7 @@ import {
   permissions,
 } from "@/db/schema";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { getActiveSession } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 
 interface Params {
@@ -117,7 +117,7 @@ const INLINE_TYPES = new Set([
 export async function GET(req: NextRequest, { params }: Params) {
   const { fileId } = await params;
 
-  const session = await auth.api.getSession({ headers: req.headers });
+  const session = await getActiveSession(req.headers);
   if (!session?.user) {
     return new NextResponse("Нэвтрэх шаардлагатай.", { status: 401 });
   }

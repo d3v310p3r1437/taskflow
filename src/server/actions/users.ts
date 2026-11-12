@@ -11,6 +11,7 @@ import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { storage } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/audit";
+import { revokeUserSessions } from "@/lib/auth/revoke";
 import { userCreateSchema, userUpdateSchema } from "@/lib/validators/users";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { m } from "@/lib/validators/messages";
@@ -434,6 +435,7 @@ export async function updateUser(
         updatedAt: new Date(),
       })
       .where(eq(users.id, id));
+    if (!parsed.data.isActive) await revokeUserSessions([id]); // Q-23
 
     revalidatePath("/users");
     revalidatePath(`/users/${id}/edit`);
@@ -468,6 +470,7 @@ export async function toggleUserActive(id: string): Promise<ActionResult> {
       .update(users)
       .set({ isActive: !current.isActive, updatedAt: new Date() })
       .where(eq(users.id, id));
+    if (current.isActive) await revokeUserSessions([id]); // deactivated → sign out everywhere (Q-23)
 
     revalidatePath("/users");
     return { ok: true, data: undefined };
@@ -542,6 +545,8 @@ export async function resetUserPassword(
         .update(users)
         .set({ mustChangePassword: true, updatedAt: new Date() })
         .where(eq(users.id, id));
+
+      await revokeUserSessions([id], tx); // admin password reset → sign out everywhere (Q-23)
 
       // Идэвхтэй бүх session-ыг цуцлах — reset-ийн дараа хуучин session амьд үлдэхгүй
       await tx.delete(sessions).where(eq(sessions.userId, id));

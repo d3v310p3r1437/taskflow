@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/shared";
-import { requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, isSuperAdmin, getSessionOrgId, guard } from "@/lib/rbac";
 import { getOrgUnits } from "@/server/actions/org-units";
 import { getUnitTypes } from "@/server/actions/unit-types";
 import { OrgUnitForm } from "../_components/OrgUnitForm";
@@ -21,10 +21,10 @@ export default async function NewUnitPage({ searchParams }: Props) {
 
   if (!organizationId) redirect("/units");
 
-  const [allUnits, unitTypes] = await Promise.all([
+  const [allUnits, unitTypes] = await guard(Promise.all([
     getOrgUnits(organizationId),
     getUnitTypes(organizationId),
-  ]);
+  ]));
 
   const returnUrl = `/units${orgParam ? `?org=${orgParam}` : ""}`;
 

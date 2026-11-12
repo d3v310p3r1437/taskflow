@@ -1,12 +1,12 @@
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import { getMainFeed, getSidebarFeed } from "@/server/actions/feed";
+import { getActiveSession } from "@/lib/rbac";
 import { FeedPageClient } from "./_components/FeedPageClient";
 
 export default async function FeedPage() {
   const hdrs    = await headers();
-  const session = await auth.api.getSession({ headers: hdrs });
+  const session = await getActiveSession(hdrs);
   if (!session?.user?.id) redirect("/login");
 
   const [mainResult, sidebarResult] = await Promise.all([

@@ -1,10 +1,21 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
+
+// Local copy of the super-admin test (src/lib/rbac imports this module, so it can't be imported here).
+async function isSuperAdminUser(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: schema.roles.id })
+    .from(schema.userRoles)
+    .innerJoin(schema.roles, eq(schema.userRoles.roleId, schema.roles.id))
+    .where(and(eq(schema.userRoles.userId, userId), eq(schema.roles.isSystem, true), eq(schema.roles.name, "super-admin")))
+    .limit(1);
+  return !!row;
+}
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -21,7 +32,11 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
+    // Accounts are created by admins/HR inside the app; the public sign-up endpoint stays closed (AUTH-008).
+    disableSignUp: true,
   },
+  // Explicit so it is on in every environment (Better-Auth's default limits, e.g. sign-in 3 req / 10 s per IP).
+  rateLimit: { enabled: true },
   user: {
     // Declared so Better-Auth's schema check (1.7+) knows this required column exists.
     // Users are created by the app, never through Better-Auth input; not exposed on the session.
@@ -35,12 +50,16 @@ export const auth = betterAuth({
       if (ctx.path === "/sign-in/email") {
         const email = ctx.body?.email as string | undefined;
         if (email) {
+          // Case-insensitive like Better-Auth's own lookup (SEC-004: "FORMER.a@…" bypassed this check).
           const [user] = await db
-            .select({ isActive: schema.users.isActive })
+            .select({ id: schema.users.id, isActive: schema.users.isActive, orgActive: schema.organizations.isActive })
             .from(schema.users)
-            .where(eq(schema.users.email, email))
+            .leftJoin(schema.organizations, eq(schema.users.organizationId, schema.organizations.id))
+            .where(sql`lower(${schema.users.email}) = ${email.trim().toLowerCase()}`)
             .limit(1);
-          if (user && !user.isActive) {
+          // Inactive organization blocks its users too, except a super-admin (Q-22).
+          const blockedByOrg = !!user && user.orgActive === false && !(await isSuperAdminUser(user.id));
+          if (user && (!user.isActive || blockedByOrg)) {
             throw new APIError("FORBIDDEN", {
               message: "Таны бүртгэл идэвхгүй байна. Байгууллагын администратортай холбогдоно уу.",
             });

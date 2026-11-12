@@ -42,17 +42,50 @@ export async function forceChangePassword(formData: FormData): Promise<ActionRes
       };
     }
 
+    // AUTH-001: only while an admin-issued temporary password is pending. Otherwise the user must
+    // go through changeMyPassword, which verifies the current password (a stolen session can't).
+    const [state] = await db
+      .select({ mustChangePassword: users.mustChangePassword })
+      .from(users)
+      .where(eq(users.id, session.user.id))
+      .limit(1);
+    if (!state?.mustChangePassword) {
+      return { ok: false, error: "Нууц үгээ профайл хуудаснаас одоогийн нууц үгээ оруулж солино уу." };
+    }
+
     const passwordHash = await hashPassword(parsed.data.newPassword);
+    const userId = session.user.id;
 
-    await db
-      .update(accounts)
-      .set({ password: passwordHash })
-      .where(eq(accounts.userId, session.user.id));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(accounts)
+        .set({ password: passwordHash, updatedAt: new Date() })
+        .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")));
 
-    await db
-      .update(users)
-      .set({ mustChangePassword: false, updatedAt: new Date() })
-      .where(eq(users.id, session.user.id));
+      await tx
+        .update(users)
+        .set({ mustChangePassword: false, updatedAt: new Date() })
+        .where(and(eq(users.id, userId), eq(users.mustChangePassword, true)));
+
+      // Same as changeMyPassword: other sessions are revoked, this one stays.
+      await tx
+        .delete(sessions)
+        .where(and(eq(sessions.userId, userId), ne(sessions.token, session.session.token)));
+    });
+
+    const organizationId = await getSessionOrgId().catch(() => null);
+    if (organizationId) {
+      void writeAuditLog({
+        organizationId,
+        actorUserId: userId,
+        actorName: session.user.name ?? null,
+        action: "user.password_changed",
+        targetType: "user",
+        targetId: userId,
+        targetLabel: session.user.name ?? null,
+        summary: "Хэрэглэгч түр нууц үгээ сольсон",
+      });
+    }
 
     return { ok: true, data: undefined };
   } catch (err) {

@@ -7,6 +7,7 @@ import { roles, permissions, rolePermissions, userRoles, users } from "@/db/sche
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { roleFormSchema, setPermissionsSchema } from "@/lib/validators/roles";
 import { writeAuditLog } from "@/lib/audit";
+import { revokeUserSessions } from "@/lib/auth/revoke";
 import { checkRoleAssignable } from "@/lib/rbac/assign-role";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -425,6 +426,7 @@ export async function assignRoleToUser(
     if (existing) return { ok: false, error: "Энэ дүр аль хэдийн оноогдсон байна." };
 
     await db.insert(userRoles).values({ userId, roleId });
+    await revokeUserSessions([userId]); // role change → sign out everywhere (Q-23)
 
     void writeAuditLog({
       organizationId: user.organizationId,
@@ -481,6 +483,7 @@ export async function removeRoleFromUser(
       .limit(1);
 
     await db.delete(userRoles).where(eq(userRoles.id, userRoleId));
+    await revokeUserSessions([row.userId]); // role change → sign out everywhere (Q-23)
 
     // Always audit — even when roleInfo is missing (concurrent delete)
     void writeAuditLog({

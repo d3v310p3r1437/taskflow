@@ -19,6 +19,7 @@ import { createDefaultRolesForOrg } from "@/lib/default-roles";
 import { createDefaultHolidaysForOrg } from "@/lib/default-holidays";
 import { seedBadgesForOrg } from "@/lib/badges/seed";
 import type { ActionResult } from "./types";
+import { revokeOrgSessions } from "@/lib/auth/revoke";
 
 // ── Helpers ─────────────────────────────────────────────────
 
@@ -240,6 +241,7 @@ export async function toggleOrganizationActive(
       .update(organizations)
       .set({ isActive: !current.isActive, updatedAt: new Date() })
       .where(eq(organizations.id, id));
+    if (current.isActive) await revokeOrgSessions(id); // deactivated org → its users are signed out (Q-22)
 
     revalidatePath("/organizations");
     return { ok: true, data: undefined };

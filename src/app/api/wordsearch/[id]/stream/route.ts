@@ -1,10 +1,9 @@
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import { eq, and } from "drizzle-orm";
 import { wordsearchPuzzles, wordsearchParticipants } from "@/db/schema/wordsearch";
 import { users } from "@/db/schema/users";
-import { getMyPermissions } from "@/lib/rbac";
+import { getMyPermissions, getActiveSession } from "@/lib/rbac";
 import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
 import { getWordSearchWordProgress } from "@/lib/wordsearch/word-progress";
@@ -18,7 +17,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const { id: puzzleId } = await params;
   if (!isValidUuid(puzzleId)) return new Response("Үг олдог олдсонгүй.", { status: 404 });
 
-  const session = await auth.api.getSession({ headers: req.headers });
+  const session = await getActiveSession(req.headers);
   if (!session?.user) {
     return new Response("Нэвтрэх шаардлагатай.", { status: 401 });
   }

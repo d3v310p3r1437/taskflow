@@ -2,7 +2,7 @@
 
 Автоматаар үүсгэсэн: `node docs/improvement/tools/known-bugs.mjs`. Засвар хийгдэхэд тест улаан болно → жирийн тест болгож шилжүүлээд энэ файлыг дахин үүсгэнэ.
 
-Нийт: 46 тест, 34 олдвор.
+Нийт: 37 тест, 31 олдвор.
 
 | ID | Төрөл | Тест | Файл |
 |---|---|---|---|
@@ -32,21 +32,12 @@
 | MEET-007 | unit | өөрийгөө үнэлэхийг хориглоно | `src/lib/meetings/status.test.ts` |
 | ORG-003 | unit | Q-19: өөр байгууллагын (өөрийн org-ийн жагсаалтад байхгүй) нэгжийг эцэг болгохыг татгалзана | `src/lib/org-structure/tree.test.ts` |
 | PLAT-001 | unit | клиентээс орсон folder замын traversal хийж өөр байгууллагын хавтас руу бичиж болохгүй | `src/lib/files/rules.test.ts` |
-| PLAT-003 | unit | tasks.ts#collectDescendantUnitIds calls a session/permission guard | `tests/unit/static-guards.test.ts` |
 | Q-21 | unit | tasks:assign:org нь байгууллагын хэмжээний эрх; organizations:update нууц тэмдэг биш | `src/lib/tasks/rules.test.ts` |
 | Q-34 | unit | захидлын хариу ≤20 000 тэмдэгт | `src/lib/letters/rules.test.ts` |
 | R360-003 | unit | Q-15: текстийн хаалганд менежер тоологдохгүй (нэргүй бүлгийн доод хязгаар 3) | `src/lib/review/gates.test.ts` |
 | REQ-003 | e2e |  | `` |
 | REQ-003 | unit | Q-47: хүсэлтийг нээх (GET-render) нь төлвийг өөрчлөхгүй; 'Хүлээн авлаа' товчоор л in_progress болно | `src/lib/requests/rules.test.ts` |
 | SCHED-005 | unit | Q-54: 'өдрийн цаг' сөрөг болохгүй | `src/lib/work-schedule/schedule.test.ts` |
-| SEC-001 | e2e | getUnitTypes rejects a forged session cookie | `` |
-| SEC-001 | unit | unit-types.ts#getUnitTypes calls a session/permission guard | `tests/unit/static-guards.test.ts` |
-| SEC-001 | unit | tasks.ts#getOverdueTasks calls a session/permission guard | `tests/unit/static-guards.test.ts` |
-| SEC-001 | unit | tasks.ts#checkDueSoonNotifications calls a session/permission guard | `tests/unit/static-guards.test.ts` |
-| SEC-001 | unit | badges-auto.ts#checkBadgesDaily calls a session/permission guard | `tests/unit/static-guards.test.ts` |
-| SEC-001 | unit | leave-auto.ts#checkLeaveReturns calls a session/permission guard | `tests/unit/static-guards.test.ts` |
-| SEC-001 | unit | feed-auto.ts#checkAutoFeedPosts calls a session/permission guard | `tests/unit/static-guards.test.ts` |
-| SEC-004 | e2e | inactive user cannot sign in with an upper-cased email | `` |
 | SURV-004 | unit | Q-49: draft судалгааг шууд closed болгохыг хориглоно | `src/lib/survey/survey-rules.test.ts` |
 | TASK-004 | unit | үндсэн нэгжгүй авагч нэгжийн хүрээний шалгалтыг тойрч болохгүй | `src/lib/tasks/rules.test.ts` |
 | TASK-008 | unit | Q-44: буцаасан (returned) даалгаврыг өгөгч цуцалж болно | `src/lib/tasks/rules.test.ts` |

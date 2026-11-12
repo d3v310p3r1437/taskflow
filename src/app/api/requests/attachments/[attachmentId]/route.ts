@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
-import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
 import { users, serviceRequestAttachments, serviceRequests } from "@/db/schema";
+import { getActiveSession } from "@/lib/rbac";
 import { and, eq } from "drizzle-orm";
 
 interface Params {
@@ -13,7 +13,7 @@ interface Params {
 export async function GET(req: NextRequest, { params }: Params) {
   const { attachmentId } = await params;
 
-  const session = await auth.api.getSession({ headers: req.headers });
+  const session = await getActiveSession(req.headers);
   if (!session?.user) {
     return new NextResponse("Нэвтрэх шаардлагатай.", { status: 401 });
   }
