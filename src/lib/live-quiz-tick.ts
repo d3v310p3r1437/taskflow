@@ -11,7 +11,7 @@ import {
 import { users } from "@/db/schema/users";
 import { liveQuizEmitter } from "./live-quiz-emitter";
 import {
-  getLeaderboard, getQuestionForClient, getSessionQuestion, countSessionQuestions,
+  getLeaderboard, getQuestionForClient, getSessionQuestion, countSessionQuestions, getQuestionExplanation,
 } from "./live-quiz-queries";
 
 const RESULT_PAUSE_MS = 5_000;
@@ -166,6 +166,7 @@ async function processActive(
     correctAnswerId: correctAnswer?.id ?? null,
     leaderboard,
     scores,
+    explanation:     await getQuestionExplanation(currentQ.questionId), // QUIZ-004: only with the result
   });
 }
 

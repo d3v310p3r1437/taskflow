@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { userOrgUnits, orgUnits, positions, users } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { addAssignmentSchema } from "@/lib/validators/assignments";
+import { allInOrg } from "@/server/queries/same-org";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -24,20 +25,6 @@ async function assertUserInOrg(
   return u?.orgId === sessionOrgId;
 }
 
-/** Returns true if the given orgUnitId belongs to the session org (or caller is super-admin). */
-async function assertUnitInOrg(
-  orgUnitId: string,
-  superAdmin: boolean,
-  sessionOrgId: string
-): Promise<boolean> {
-  if (superAdmin) return true;
-  const [u] = await db
-    .select({ orgId: orgUnits.organizationId })
-    .from(orgUnits)
-    .where(eq(orgUnits.id, orgUnitId))
-    .limit(1);
-  return u?.orgId === sessionOrgId;
-}
 
 export async function getUserAssignments(userId: string) {
   const session = await requirePermission("users:update");
@@ -89,8 +76,17 @@ export async function addAssignment(
 
   const { orgUnitId, positionId, isPrimary, isManager } = parsed.data;
 
-  if (!(await assertUnitInOrg(orgUnitId, superAdmin, orgId))) {
+  // ORG-003: unit and position must belong to the employee's org (also for a super-admin)
+  const [target] = await db
+    .select({ orgId: users.organizationId })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!target || !(await allInOrg(orgUnits, orgUnitId, target.orgId))) {
     return { ok: false, error: "Нэгж энэ байгууллагад харьяалагддаггүй." };
+  }
+  if (!(await allInOrg(positions, positionId, target.orgId))) {
+    return { ok: false, error: "Албан тушаал энэ байгууллагад харьяалагддаггүй." };
   }
 
   // Ensure not already assigned to this unit

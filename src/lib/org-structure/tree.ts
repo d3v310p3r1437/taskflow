@@ -43,12 +43,16 @@ export function checkParentSelf(unitId: string, parentId: string | null | undefi
   return parentId === unitId ? "Нэгж өөрийгөө эцэг нэгж болгож болохгүй." : null;
 }
 
-/** updateOrgUnit: удам нэгжийг эцэг болгох (цикл) оролдлого. Мессеж буцаана, зөв бол null. */
+/**
+ * updateOrgUnit: удам нэгжийг эцэг болгох (цикл) оролдлого. Мессеж буцаана, зөв бол null.
+ * `allUnits` нь тухайн байгууллагын бүх нэгж — жагсаалтад байхгүй эцэг (өөр org) татгалзана (ORG-003).
+ */
 export function checkParentCycle(
   unitId: string,
   parentId: string,
   allUnits: UnitNode[],
 ): string | null {
+  if (!allUnits.some((u) => u.id === parentId)) return "Эцэг нэгж энэ байгууллагад харьяалагддаггүй.";
   return collectDescendantIds(allUnits, unitId).includes(parentId)
     ? "Удам нэгжийг эцэг нэгж болгож болохгүй."
     : null;

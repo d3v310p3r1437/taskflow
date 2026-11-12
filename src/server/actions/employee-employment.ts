@@ -27,7 +27,8 @@ import {
   changePositionSchema,
 } from "@/lib/validators/employee-employment";
 import type { EmployeeLeave } from "@/db/schema";
-import { zodFieldErrors } from "./types";
+import { allInOrg } from "@/server/queries/same-org";
+import { zodFieldErrors, actionErrorMessage } from "./types";
 import type { ActionResult } from "./types";
 
 // ── Internal helpers ──────────────────────────────────────────
@@ -57,6 +58,17 @@ async function getWriteScope() {
 
 function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
   return sessionOrgId === null || profileOrgId === sessionOrgId;
+}
+
+/** HR-006: the unit / position being assigned must belong to the employee's org. Error message or null. */
+async function checkUnitPositionInOrg(
+  orgId: string,
+  orgUnitId: string | null | undefined,
+  positionId: string | null | undefined,
+): Promise<string | null> {
+  if (!(await allInOrg(orgUnits, orgUnitId, orgId))) return "Нэгж энэ байгууллагад харьяалагддаггүй.";
+  if (!(await allInOrg(positions, positionId, orgId))) return "Албан тушаал энэ байгууллагад харьяалагддаггүй.";
+  return null;
 }
 
 // Subtypes that can coexist with a primary appointment (don't displace it)
@@ -240,8 +252,8 @@ export async function upsertEmploymentHistory(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны ажлын туршлагын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: { id: inserted.id } };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -265,8 +277,8 @@ export async function deleteEmploymentHistory(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны ажлын туршлагын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -347,6 +359,8 @@ export async function upsertAppointment(
         return { ok: false, error: "Орлох хүн буруу байна." };
       }
     }
+    const fkError = await checkUnitPositionInOrg(profile.orgId, data.orgUnitId, data.positionId);
+    if (fkError) return { ok: false, error: fkError };
 
     const existingPrimaryCondition = and(
       eq(employeeAppointments.employeeId, employeeProfileId),
@@ -435,8 +449,8 @@ export async function upsertAppointment(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return txResult;
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -475,8 +489,8 @@ export async function deleteAppointment(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -585,8 +599,8 @@ export async function terminateEmployment(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -614,6 +628,8 @@ export async function transferAppointment(
       return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
     const { appointmentId, endDate, endOrderNo, newOrgUnitId, newPositionId, newAppointedDate, newOrderNo, newSubtype } = parsed.data;
+    const fkError = await checkUnitPositionInOrg(profile.orgId, newOrgUnitId, newPositionId);
+    if (fkError) return { ok: false, error: fkError };
 
     const [apt] = await db
       .select({
@@ -692,8 +708,8 @@ export async function transferAppointment(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -785,8 +801,8 @@ export async function startLeave(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Чөлөө баталгаажлаа", body: (actor: string) => `[${actor}] таны чөлөөг баталгаажуулсан байна.`, link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -948,8 +964,8 @@ export async function returnFromLeave(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Ажилдаа эргэн оролоо", body: (actor: string) => `[${actor}] таны чөлөөг дуусгавар болгон ажилдаа эргэн орсноор бүртгэлд тэмдэглэлээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -970,6 +986,8 @@ export async function changePositionAppointment(
       return { ok: false, error: "Оруулсан мэдээлэл буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
     const { appointmentId, appointedDate, endOrderNo, newPositionId, newOrderNo, newSubtype } = parsed.data;
+    const fkError = await checkUnitPositionInOrg(profile.orgId, null, newPositionId);
+    if (fkError) return { ok: false, error: fkError };
 
     const [apt] = await db
       .select({
@@ -1046,8 +1064,8 @@ export async function changePositionAppointment(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 

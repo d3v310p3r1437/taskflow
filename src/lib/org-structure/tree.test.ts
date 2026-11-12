@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
 import { collectUnitTreeIds, collectDescendantIds, checkParentSelf, checkParentCycle } from "./tree";
 
 //        root
@@ -61,7 +60,7 @@ describe("updateOrgUnit: эцэг нэгж солих шалгалт", () => {
     expect(checkParentCycle("a", "root", units)).toBeNull();
     expect(checkParentCycle("a2", "a1", units)).toBeNull();
   });
-  knownBug("ORG-003", "Q-19: өөр байгууллагын (өөрийн org-ийн жагсаалтад байхгүй) нэгжийг эцэг болгохыг татгалзана", () => {
-    expect(checkParentCycle("a", "other-org-unit", units)).not.toBeNull();
+  it("ORG-003 / Q-19: өөр байгууллагын (өөрийн org-ийн жагсаалтад байхгүй) нэгжийг эцэг болгохыг татгалзана", () => {
+    expect(checkParentCycle("a", "other-org-unit", units)).toBe("Эцэг нэгж энэ байгууллагад харьяалагддаггүй.");
   });
 });

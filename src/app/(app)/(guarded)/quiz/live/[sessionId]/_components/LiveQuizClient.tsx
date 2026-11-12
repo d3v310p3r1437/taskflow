@@ -158,7 +158,10 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState, lobbyI
       const nextUI = deriveUIState(state);
       // Дүнгийн харагдацад асуултын хариултын текст (correctAnswerText) + байрын өөрчлөлтийн сум
       if (nextUI.phase === "question_result") {
-        nextUI.lastQuestion = lastQuestionRef.current;
+        // QUIZ-004: тайлбар зөвхөн дүнгийн үед серверээс ирнэ
+        nextUI.lastQuestion = lastQuestionRef.current
+          ? { ...lastQuestionRef.current, explanation: state.questionResult?.explanation ?? null }
+          : null;
         if (state.questionResult) {
           nextUI.rankDeltas = computeRankDeltas(state.currentQuestionIndex, state.questionResult.leaderboard);
         }
@@ -253,7 +256,9 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState, lobbyI
               // Найдвартай: эхлээд answer_confirmed-ээс stash хийсэн оноо, тэгэхгүй бол push scores map
               myScore:         myScoreRef.current ?? scores?.[userId] ?? 0,
               remainingMs:     5_000,
-              lastQuestion:    lastQuestionRef.current,
+              lastQuestion:    lastQuestionRef.current
+                ? { ...lastQuestionRef.current, explanation: (payload.explanation as string | null | undefined) ?? null }
+                : null,
               rankDeltas,
               questionScores:  scores ?? {},
             }));

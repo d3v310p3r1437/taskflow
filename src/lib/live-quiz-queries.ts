@@ -59,6 +59,7 @@ export type LiveStatePayload = {
     myScore: number;
     remainingMs: number;
     scores: Record<string, number>;   // userId → тухайн асуултаас авсан оноо
+    explanation: string | null;       // QUIZ-004: зөвхөн дүнгийн үед илгээнэ
   };
   // status === "finished"
   finalLeaderboard?: LeaderboardEntry[];
@@ -171,7 +172,6 @@ export async function getQuestionForClient(questionId: string): Promise<Question
       text:         quizQuestions.text,
       imageUrl:     quizQuestions.imageUrl,
       difficulty:   quizQuestions.difficulty,
-      explanation:  quizQuestions.explanation,
       categoryName: quizCategories.name,
     })
     .from(quizQuestions)
@@ -192,9 +192,21 @@ export async function getQuestionForClient(questionId: string): Promise<Question
     imageUrl:     q.imageUrl,
     difficulty:   q.difficulty,
     categoryName: q.categoryName,
-    explanation:  q.explanation,
+    // QUIZ-004: the explanation usually gives the answer away — never sent while the question
+    // is open; it arrives with the result (getQuestionExplanation).
+    explanation:  null,
     answers,
   };
+}
+
+/** Тайлбар — зөвхөн question_result үед клиент рүү илгээнэ (QUIZ-004). */
+export async function getQuestionExplanation(questionId: string): Promise<string | null> {
+  const [q] = await db
+    .select({ explanation: quizQuestions.explanation })
+    .from(quizQuestions)
+    .where(eq(quizQuestions.id, questionId))
+    .limit(1);
+  return q?.explanation ?? null;
 }
 
 export async function getLiveSessionStatePayload(
@@ -353,6 +365,7 @@ export async function getLiveSessionStatePayload(
       myScore,
       remainingMs,
       scores,
+      explanation: sessionQ ? await getQuestionExplanation(sessionQ.questionId) : null,
     };
   }
 

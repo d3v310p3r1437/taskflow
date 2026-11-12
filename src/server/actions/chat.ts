@@ -5,7 +5,8 @@ import {
   conversations, conversationMembers, chatMessages,
   messageAttachments, messageReactions, users,
 } from "@/db/schema";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, getMyPermissions } from "@/lib/rbac";
+import { allInOrg } from "@/server/queries/same-org";
 import { chatEmitter } from "@/lib/chat-emitter";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { and, desc, eq, inArray, isNull, ne, count, sql, lt, ilike } from "drizzle-orm";
@@ -386,7 +387,7 @@ export async function getMessages(
       })
       .from(chatMessages)
       .innerJoin(users, eq(users.id, chatMessages.senderId))
-      .leftJoin(replyMsgAlias, eq(replyMsgAlias.id, chatMessages.replyTo))
+      .leftJoin(replyMsgAlias, and(eq(replyMsgAlias.id, chatMessages.replyTo), eq(replyMsgAlias.conversationId, chatMessages.conversationId))) // CHAT-004
       .leftJoin(replyUserAlias, eq(replyUserAlias.id, replyMsgAlias.senderId))
       .where(and(
         eq(chatMessages.conversationId, conversationId),
@@ -634,7 +635,7 @@ export async function sendMessage(
           content:        trimmed,
           type:           msgType,
           mentions:       validMentions,
-          replyTo:        replyTo ?? null,
+          replyTo:        replyToMessage ? replyToMessage.id : null, // CHAT-004: only a reply inside this chat
           createdAt:      now,
         })
         .returning();
@@ -680,7 +681,7 @@ export async function sendMessage(
       createdAt:       msg.createdAt.toISOString(),
       editedAt:        null,
       deletedAt:       null,
-      replyTo:         replyTo ?? null,
+      replyTo:         replyToMessage ? replyToMessage.id : null,
       replyToMessage,
       attachments:     insertedAttachments,
       reactions:       [],
@@ -965,15 +966,20 @@ export async function markAsRead(conversationId: string): Promise<void> {
   try {
     const session = await requireSession();
     const userId  = session.user.id;
+    const orgId   = await getSessionOrgId();
     const now     = new Date();
 
-    await db
+    // CHAT-003: only a member of a conversation in the caller's org may emit read receipts
+    if (!(await allInOrg(conversations, conversationId, orgId))) return;
+    const updated = await db
       .update(conversationMembers)
       .set({ lastReadAt: now })
       .where(and(
         eq(conversationMembers.conversationId, conversationId),
         eq(conversationMembers.userId, userId),
-      ));
+      ))
+      .returning({ id: conversationMembers.id });
+    if (updated.length === 0) return;
 
     // Notify other members so they can update read-receipt indicators
     const members = await db
@@ -1131,11 +1137,20 @@ export async function getOrgUsersForChat(): Promise<ActionResult<OrgUserForChat[
     // featured tier өнгийг BATCH олох (мөр бүрд query гарахгүй)
     const featuredMap = await resolveFeaturedTiers(orgId, rows.map((r) => r.id));
 
+    // CHAT-009: phone numbers are HR data — only sent to callers who may read employee records
+    const perms = await getMyPermissions();
+    const showPhone = perms.includes("*") || perms.includes("hr:read");
+
     return {
       ok: true,
       data: rows.map((r) => {
         const tier = featuredMap.get(r.id);
-        return { ...r, tierColor: tier?.color ?? null, tierIcon: tier?.icon ?? null };
+        return {
+          ...r,
+          phone: showPhone ? r.phone : null,
+          tierColor: tier?.color ?? null,
+          tierIcon: tier?.icon ?? null,
+        };
       }),
     };
   } catch {

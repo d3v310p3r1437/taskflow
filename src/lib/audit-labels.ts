@@ -60,6 +60,9 @@ export const AUDIT_LABELS: Record<string, string> = {
   "permission.granted":            "Эрх олгосон",
   "permission.revoked":            "Эрх хасасан",
 
+  // Org structure
+  "org_unit.deleted":              "Нэгж устгасан",
+
   // Evaluations
   "evaluation.initiated":          "Үнэлгээ эхлүүлсэн",
   "evaluation.self_evaluated":     "Өөрийн үнэлгээ өгсөн",

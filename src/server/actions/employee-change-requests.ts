@@ -19,12 +19,12 @@ import {
   permissions,
 } from "@/db/schema";
 import { revalidatePath } from "next/cache";
-import { requireSession, requirePermission, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, requirePermission, getSessionOrgId, assertMayManageUser } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { contactAddressSchema, getEntityPayloadSchema } from "@/lib/validators/employee-change-requests";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
-import { zodFieldErrors } from "./types";
+import { zodFieldErrors, actionErrorMessage } from "./types";
 import type { ActionResult } from "./types";
 
 // ── Types ──────────────────────────────────────────────────────
@@ -500,6 +500,20 @@ export async function approveChangeRequest(
   if (!request)                          return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (request.organizationId !== orgId)  return { ok: false, error: "Зөвшөөрөлгүй." };
   if (request.status !== "pending")      return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
+
+  // SEC-005: a super-admin's HR record may only be changed by a super-admin
+  const [owner] = await db
+    .select({ userId: employeeProfiles.userId })
+    .from(employeeProfiles)
+    .where(eq(employeeProfiles.id, request.employeeId))
+    .limit(1);
+  if (owner?.userId) {
+    try {
+      await assertMayManageUser(session.user.id, owner.userId);
+    } catch (err) {
+      return { ok: false, error: actionErrorMessage(err) };
+    }
+  }
 
   const payload  = request.payload  as Record<string, string | null>;
   const now      = new Date();

@@ -13,7 +13,7 @@ import {
   COMPETENCY_KEYS,
 } from "@/db/schema";
 import type { CompetencyKey } from "@/db/schema";
-import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import {
   educationSchema,
@@ -21,7 +21,7 @@ import {
   competencySchema,
   languageSchema,
 } from "@/lib/validators/employee-details";
-import { zodFieldErrors } from "./types";
+import { zodFieldErrors, actionErrorMessage } from "./types";
 import type { ActionResult } from "./types";
 
 // ── Normalized competency row type ────────────────────────────
@@ -88,6 +88,7 @@ export async function upsertEducation(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const raw = Object.fromEntries(formData.entries());
     const parsed = educationSchema.safeParse({
@@ -124,8 +125,8 @@ export async function upsertEducation(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны боловсролын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
     return { ok: true, data: { id: inserted.id } };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -136,14 +137,15 @@ export async function deleteEducation(id: string, employeeProfileId: string): Pr
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
     await db
       .delete(employeeEducation)
       .where(and(eq(employeeEducation.id, id), eq(employeeEducation.employeeId, employeeProfileId)));
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны боловсролын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -173,6 +175,7 @@ export async function upsertTraining(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const raw = Object.fromEntries(formData.entries());
     const parsed = trainingSchema.safeParse({
@@ -209,8 +212,8 @@ export async function upsertTraining(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны сургалтын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
     return { ok: true, data: { id: inserted.id } };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -221,14 +224,15 @@ export async function deleteTraining(id: string, employeeProfileId: string): Pro
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
     await db
       .delete(employeeTrainings)
       .where(and(eq(employeeTrainings.id, id), eq(employeeTrainings.employeeId, employeeProfileId)));
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны сургалтын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -288,6 +292,7 @@ export async function upsertCompetency(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const raw = Object.fromEntries(formData.entries());
     const parsed = competencySchema.safeParse(raw);
@@ -317,8 +322,8 @@ export async function upsertCompetency(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны чадварын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -348,6 +353,7 @@ export async function upsertLanguage(
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
     const raw = Object.fromEntries(formData.entries());
     const parsed = languageSchema.safeParse(raw);
@@ -381,8 +387,8 @@ export async function upsertLanguage(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны хэлний мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
     return { ok: true, data: { id: inserted.id } };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }
 
@@ -393,13 +399,14 @@ export async function deleteLanguage(id: string, employeeProfileId: string): Pro
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
+    if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
     await db
       .delete(employeeLanguages)
       .where(and(eq(employeeLanguages.id, id), eq(employeeLanguages.employeeId, employeeProfileId)));
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны хэлний мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
     return { ok: true, data: undefined };
-  } catch {
-    return { ok: false, error: "Алдаа гарлаа. Дахин оролдоно уу." };
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
   }
 }

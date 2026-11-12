@@ -20,3 +20,13 @@ export function zodFieldErrors(
   }
   return result;
 }
+
+/**
+ * User-facing message for a caught error: an AuthError (UNAUTHENTICATED / FORBIDDEN) carries a
+ * Mongolian message meant for the user; anything else gets the generic fallback (internal
+ * `err.message` is never returned). Duck-typed so this file stays free of server imports.
+ */
+export function actionErrorMessage(err: unknown, fallback = "Алдаа гарлаа. Дахин оролдоно уу."): string {
+  if (err instanceof Error && err.name === "AuthError" && err.message) return err.message;
+  return fallback;
+}

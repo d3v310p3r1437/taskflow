@@ -1,12 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, isNull, sql, inArray, max } from "drizzle-orm";
+import { eq, and, isNull, isNotNull, ne, sql, inArray, max, count } from "drizzle-orm";
 import { db } from "@/db";
-import { orgUnits, userOrgUnits } from "@/db/schema";
+import {
+  orgUnits, userOrgUnits, unitTypes, safetyBriefings, leaveOverlapRules, leaveConflictPairs, announcementTargets,
+} from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { orgUnitFormSchema } from "@/lib/validators/org-units";
 import { collectDescendantIds, checkParentSelf, checkParentCycle } from "@/lib/org-structure/tree";
+import { checkUnitDeletable } from "@/lib/org-structure/delete-guard";
+import { allInOrg } from "@/server/queries/same-org";
+import { writeAuditLog } from "@/lib/audit";
 import type { ActionResult } from "./types";
 import { zodFieldErrors } from "./types";
 
@@ -117,6 +122,10 @@ export async function createOrgUnit(
         return { ok: false, error: "Эцэг нэгж энэ байгууллагад харьяалагддаггүй." };
       }
     }
+    // ORG-003: unit type must belong to the same org
+    if (!(await allInOrg(unitTypes, parsed.data.unitTypeId, organizationId))) {
+      return { ok: false, error: "Нэгжийн төрөл энэ байгууллагад харьяалагддаггүй." };
+    }
 
     // Auto-assign order_index: MAX within same org + parent scope + 1
     const [maxRow] = await db
@@ -199,10 +208,15 @@ export async function updateOrgUnit(
         .select({ id: orgUnits.id, parentId: orgUnits.parentId })
         .from(orgUnits)
         .where(eq(orgUnits.organizationId, current.organizationId));
+      // Also rejects a parent outside this org (ORG-003)
       const cycleError = checkParentCycle(id, parsed.data.parentId, allUnits);
       if (cycleError) {
         return { ok: false, error: cycleError };
       }
+    }
+    // ORG-003: unit type must belong to the unit's org
+    if (!(await allInOrg(unitTypes, parsed.data.unitTypeId, current.organizationId))) {
+      return { ok: false, error: "Нэгжийн төрөл энэ байгууллагад харьяалагддаггүй." };
     }
 
     await db
@@ -330,7 +344,7 @@ export async function moveOrgUnit(
   }
 }
 
-// ── Delete (blocked if has children) ────────────────────────
+// ── Delete (blocked while anything would cascade away — ORG-002) ──
 
 export async function deleteOrgUnit(id: string): Promise<ActionResult> {
   try {
@@ -339,7 +353,7 @@ export async function deleteOrgUnit(id: string): Promise<ActionResult> {
     const orgId = await getSessionOrgId();
 
     const [unit] = await db
-      .select({ organizationId: orgUnits.organizationId })
+      .select({ organizationId: orgUnits.organizationId, name: orgUnits.name })
       .from(orgUnits)
       .where(eq(orgUnits.id, id))
       .limit(1);
@@ -348,22 +362,36 @@ export async function deleteOrgUnit(id: string): Promise<ActionResult> {
       return { ok: false, error: "Энэ нэгжийг устгах эрх байхгүй." };
     }
 
-    const [childCount] = await db
-      .select({ count: orgUnits.id })
-      .from(orgUnits)
-      .where(eq(orgUnits.parentId, id))
-      .limit(1);
+    const blocked = await db.transaction(async (tx) => {
+      // Lock the unit row so a concurrent assignment can't slip in between the check and the delete.
+      await tx.execute(sql`select 1 from org_units where id = ${id} for update`);
+      const n = async (q: Promise<{ n: number }[]>) => Number((await q)[0]?.n ?? 0);
+      const children = await n(tx.select({ n: count() }).from(orgUnits).where(eq(orgUnits.parentId, id)));
+      const members = await n(tx.select({ n: count() }).from(userOrgUnits).where(eq(userOrgUnits.orgUnitId, id)));
+      const briefings = await n(tx.select({ n: count() }).from(safetyBriefings)
+        .where(and(eq(safetyBriefings.orgUnitId, id), isNotNull(safetyBriefings.content), ne(safetyBriefings.content, ""))));
+      const overlap = await n(tx.select({ n: count() }).from(leaveOverlapRules).where(eq(leaveOverlapRules.orgUnitId, id)));
+      const pairs = await n(tx.select({ n: count() }).from(leaveConflictPairs).where(eq(leaveConflictPairs.orgUnitId, id)));
+      const targets = await n(tx.select({ n: count() }).from(announcementTargets).where(eq(announcementTargets.orgUnitId, id)));
+      const reason = checkUnitDeletable({
+        children, members, briefings, leaveRules: overlap + pairs, announcementTargets: targets,
+      });
+      if (reason) return reason;
+      await tx.delete(orgUnits).where(eq(orgUnits.id, id));
+      return null;
+    });
+    if (blocked) return { ok: false, error: blocked };
 
-    if (childCount) {
-      return {
-        ok: false,
-        error:
-          "Энэ нэгжид харьяалагдах дэд нэгж байгаа тул устгах боломжгүй. " +
-          "Эхлээд дэд нэгжүүдийг шилжүүлэх эсвэл устгана уу.",
-      };
-    }
-
-    await db.delete(orgUnits).where(eq(orgUnits.id, id));
+    void writeAuditLog({
+      organizationId: unit.organizationId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "org_unit.deleted",
+      targetType: "org_unit",
+      targetId: id,
+      targetLabel: unit.name,
+      summary: `"${unit.name}" нэгжийг устгав`,
+    });
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {

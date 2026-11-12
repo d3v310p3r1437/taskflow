@@ -32,7 +32,7 @@ import {
   delegateFulfillmentSchema,
   evaluateTargetSchema,
 } from "@/lib/validators/meetings";
-import { eq, and, inArray, desc, sql, gte, lte, ne } from "drizzle-orm";
+import { eq, and, or, inArray, desc, sql, gte, lte, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 // ── Shared sort helper for unit/position ordering ─────────────
@@ -538,11 +538,12 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
       createdAt:   meetings.createdAt,
       assignmentCount: sql<string>`cast(count(distinct ${meetingAssignments.id}) as integer)`,
       targetCount:     sql<string>`cast(count(distinct ${meetingAssignmentTargets.id}) as integer)`,
+      // MEET-002: a non-manager's average covers only their own targets, not colleagues' scores
       avgScore: sql<string | null>`
-        CASE WHEN COUNT(DISTINCT ${meetingAssignmentTargets.id}) = 0 THEN NULL
+        CASE WHEN COUNT(DISTINCT ${meetingAssignmentTargets.id}) FILTER (WHERE ${meetingAssignmentTargets.assigneeUserId} = ${session.user.id}) = 0 THEN NULL
         ELSE ROUND(
-          SUM(COALESCE(${meetingAssignmentTargets.score}, 0))::numeric /
-          NULLIF(COUNT(DISTINCT ${meetingAssignmentTargets.id}), 0)
+          (SUM(COALESCE(${meetingAssignmentTargets.score}, 0)) FILTER (WHERE ${meetingAssignmentTargets.assigneeUserId} = ${session.user.id}))::numeric /
+          NULLIF(COUNT(DISTINCT ${meetingAssignmentTargets.id}) FILTER (WHERE ${meetingAssignmentTargets.assigneeUserId} = ${session.user.id}), 0)
         )::integer END
       `,
     })
@@ -643,7 +644,17 @@ export async function getMeetingById(
     .from(meetingAssignmentTargets)
     .innerJoin(assigneeUser, eq(meetingAssignmentTargets.assigneeUserId, assigneeUser.id))
     .leftJoin(delegatedUser, eq(meetingAssignmentTargets.delegatedToUserId, delegatedUser.id))
-    .where(inArray(meetingAssignmentTargets.assignmentId, assignmentIds))
+    .where(and(
+      inArray(meetingAssignmentTargets.assignmentId, assignmentIds),
+      // MEET-002: a non-manager sees only their own (or delegated-to-them) targets —
+      // never colleagues' fulfillment text, scores or evaluation notes.
+      canManage
+        ? undefined
+        : or(
+            eq(meetingAssignmentTargets.assigneeUserId, session.user.id),
+            eq(meetingAssignmentTargets.delegatedToUserId, session.user.id),
+          ),
+    ))
     .orderBy(meetingAssignmentTargets.createdAt);
 
   const byAssignment = new Map<string, AssignmentTarget[]>();

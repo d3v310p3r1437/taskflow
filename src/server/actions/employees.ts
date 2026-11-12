@@ -20,6 +20,7 @@ import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { employeeCreateSchema, employeeUpdateSchema } from "@/lib/validators/employees";
 import { m } from "@/lib/validators/messages";
+import { isUserInUnitScope } from "@/server/queries/unit-scope";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -110,8 +111,9 @@ export async function getEmployees() {
 }
 
 export async function getEmployeeById(id: string) {
-  const { session } = await requireAnyPermission(["hr:read", "hr:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "hr:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
+  const isScoped = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("hr:read:unit");
 
   const [row] = await db
     .select({
@@ -158,6 +160,8 @@ export async function getEmployeeById(id: string) {
   if (!superAdmin) {
     const orgId = await getSessionOrgId();
     if (row.organizationId !== orgId) return null;
+    // HR-002: hr:read:unit only reaches employees whose primary unit is in the caller's scope
+    if (isScoped && !(await isUserInUnitScope(session.user.id, orgId, row.id))) return null;
   }
   return row;
 }

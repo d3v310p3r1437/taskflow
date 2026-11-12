@@ -897,11 +897,22 @@ export type ExtensionRequest = {
 export async function getLatestExtensionRequest(
   taskId: string
 ): Promise<ExtensionRequest | null> {
-  await requireSession();
+  const session = await requireSession();
+  const orgId = await getSessionOrgId();
+
+  // TASK-002: same org + same visibility rule as getTaskById (party, or task overview permission)
+  const [task] = await db
+    .select({ assignedBy: tasks.assignedBy, assignedTo: tasks.assignedTo })
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
+    .limit(1);
+  if (!task) return null;
+  if (!isTaskParty(session.user.id, task) && !hasTaskOverviewPermission(await getMyPermissions())) return null;
+
   const [row] = await db
     .select()
     .from(taskExtensionRequests)
-    .where(eq(taskExtensionRequests.taskId, taskId))
+    .where(and(eq(taskExtensionRequests.taskId, taskId), eq(taskExtensionRequests.organizationId, orgId)))
     .orderBy(desc(taskExtensionRequests.createdAt))
     .limit(1);
   if (!row) return null;

@@ -603,11 +603,21 @@ export async function getLiveSessionState(
 
     // Verify session belongs to org before loading state (cross-tenant guard)
     const [belongs] = await db
-      .select({ id: liveSessions.id })
+      .select({ id: liveSessions.id, createdBy: liveSessions.createdBy })
       .from(liveSessions)
       .where(and(eq(liveSessions.id, sessionId), eq(liveSessions.organizationId, orgId)))
       .limit(1);
     if (!belongs) return { ok: false, error: "Сесс олдсонгүй." };
+
+    // QUIZ-004: only the host or a joined participant sees the live state (same rule as the SSE stream)
+    if (belongs.createdBy !== userId) {
+      const [participant] = await db
+        .select({ id: liveParticipants.id })
+        .from(liveParticipants)
+        .where(and(eq(liveParticipants.sessionId, sessionId), eq(liveParticipants.userId, userId)))
+        .limit(1);
+      if (!participant) return { ok: false, error: "Та уралдаанд нэгдээгүй байна." };
+    }
 
     const state = await getLiveSessionStatePayload(sessionId, userId, userId);
     if (!state) return { ok: false, error: "Сесс олдсонгүй." };

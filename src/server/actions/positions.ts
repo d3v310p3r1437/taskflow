@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { positions, orgUnits, userOrgUnits } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { positionFormSchema } from "@/lib/validators/positions";
+import { allInOrg } from "@/server/queries/same-org";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -160,6 +161,9 @@ export async function createPosition(
 
     const orgUnitIdVal = parsed.data.orgUnitId || null;
     const insertAfterVal = (formData.get("insertAfter") as string) || "last";
+    if (!(await allInOrg(orgUnits, orgUnitIdVal, orgId))) {
+      return { ok: false, error: "Нэгж энэ байгууллагад харьяалагддаггүй." }; // ORG-003
+    }
 
     const [created] = await db.transaction(async (tx) => {
       const sortOrder = await placeInGroup(tx, orgId, orgUnitIdVal, insertAfterVal);
@@ -226,6 +230,9 @@ export async function updatePosition(
     const insertAfterVal = (formData.get("insertAfter") as string) || "";
     const oldOrgUnitId = current.orgUnitId;
     const newOrgUnitId = parsed.data.orgUnitId || null;
+    if (!(await allInOrg(orgUnits, newOrgUnitId, current.organizationId))) {
+      return { ok: false, error: "Нэгж энэ байгууллагад харьяалагддаггүй." }; // ORG-003
+    }
 
     await db.transaction(async (tx) => {
       let newSortOrder: number | undefined;

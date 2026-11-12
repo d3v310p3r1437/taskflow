@@ -29,9 +29,16 @@ export async function getUnitTypes(organizationId?: string) {
 }
 
 export async function getUnitTypeById(id: string) {
-  await requirePermission("unit-types:list");
+  const session = await requirePermission("unit-types:list");
+  return loadOwnUnitType(session.user.id, id);
+}
+
+/** ORG-001: the unit type, only when it belongs to the caller's org (a super-admin sees all). */
+async function loadOwnUnitType(userId: string, id: string) {
   const [row] = await db.select().from(unitTypes).where(eq(unitTypes.id, id)).limit(1);
-  return row ?? null;
+  if (!row) return null;
+  if (row.organizationId !== (await getSessionOrgId()) && !(await isSuperAdmin(userId))) return null;
+  return row;
 }
 
 // ── Create ──────────────────────────────────────────────────
@@ -77,7 +84,9 @@ export async function createUnitType(formData: FormData): Promise<ActionResult<{
 
 export async function updateUnitType(id: string, formData: FormData): Promise<ActionResult> {
   try {
-    await requirePermission("unit-types:update");
+    const session = await requirePermission("unit-types:update");
+    const current = await loadOwnUnitType(session.user.id, id);
+    if (!current) return { ok: false, error: "Нэгжийн төрөл олдсонгүй." };
 
     const raw = {
       name:       formData.get("name") as string,
@@ -91,7 +100,8 @@ export async function updateUnitType(id: string, formData: FormData): Promise<Ac
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
 
-    await db.update(unitTypes).set({ ...parsed.data, icon: parsed.data.icon || null, updatedAt: new Date() }).where(eq(unitTypes.id, id));
+    await db.update(unitTypes).set({ ...parsed.data, icon: parsed.data.icon || null, updatedAt: new Date() })
+      .where(and(eq(unitTypes.id, id), eq(unitTypes.organizationId, current.organizationId)));
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
@@ -106,13 +116,9 @@ export async function moveUnitType(
   direction: "up" | "down"
 ): Promise<ActionResult> {
   try {
-    await requirePermission("unit-types:update");
+    const session = await requirePermission("unit-types:update");
 
-    const [ut] = await db
-      .select({ id: unitTypes.id, organizationId: unitTypes.organizationId, orderIndex: unitTypes.orderIndex })
-      .from(unitTypes)
-      .where(eq(unitTypes.id, id))
-      .limit(1);
+    const ut = await loadOwnUnitType(session.user.id, id);
     if (!ut) return { ok: false, error: "Нэгжийн төрөл олдсонгүй." };
 
     const siblings = await db
@@ -148,7 +154,9 @@ export async function moveUnitType(
 
 export async function deleteUnitType(id: string): Promise<ActionResult> {
   try {
-    await requirePermission("unit-types:delete");
+    const session = await requirePermission("unit-types:delete");
+    const current = await loadOwnUnitType(session.user.id, id);
+    if (!current) return { ok: false, error: "Нэгжийн төрөл олдсонгүй." };
 
     const [inUse] = await db
       .select({ id: orgUnits.id })
@@ -160,7 +168,7 @@ export async function deleteUnitType(id: string): Promise<ActionResult> {
       return { ok: false, error: "Энэ нэгжийн төрлийг ашиглаж байгаа нэгж байгаа тул устгах боломжгүй." };
     }
 
-    await db.delete(unitTypes).where(eq(unitTypes.id, id));
+    await db.delete(unitTypes).where(and(eq(unitTypes.id, id), eq(unitTypes.organizationId, current.organizationId)));
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
@@ -172,11 +180,12 @@ export async function deleteUnitType(id: string): Promise<ActionResult> {
 
 export async function toggleUnitTypeActive(id: string): Promise<ActionResult> {
   try {
-    await requirePermission("unit-types:update");
-    const [current] = await db.select({ isActive: unitTypes.isActive }).from(unitTypes).where(eq(unitTypes.id, id)).limit(1);
+    const session = await requirePermission("unit-types:update");
+    const current = await loadOwnUnitType(session.user.id, id);
     if (!current) return { ok: false, error: "Нэгжийн төрөл олдсонгүй." };
 
-    await db.update(unitTypes).set({ isActive: !current.isActive, updatedAt: new Date() }).where(eq(unitTypes.id, id));
+    await db.update(unitTypes).set({ isActive: !current.isActive, updatedAt: new Date() })
+      .where(and(eq(unitTypes.id, id), eq(unitTypes.organizationId, current.organizationId)));
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {

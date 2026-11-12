@@ -7,6 +7,8 @@ import { db } from "@/db";
 import { requirePermission, requireSession, getSessionOrgId } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
+import { bulkScheduleEntriesSchema } from "@/lib/validators/monthly-schedule";
+import { allInOrg } from "@/server/queries/same-org";
 import {
   shiftTypes,
   positionShiftTypes,
@@ -565,7 +567,7 @@ export async function clearScheduleEntry(
 /** Upsert multiple cells in one transaction (e.g. fill a week pattern). */
 export async function bulkSetEntries(
   scheduleId: string,
-  entries: Array<{
+  rawEntries: Array<{
     employeeId: string;
     workDate: string;
     shiftTypeId: string | null;
@@ -575,6 +577,12 @@ export async function bulkSetEntries(
 ): Promise<ActionResult> {
   const session = await requirePermission("schedule:manage");
   const orgId = await getSessionOrgId();
+
+  const parsedEntries = bulkScheduleEntriesSchema.safeParse(rawEntries);
+  if (!parsedEntries.success) {
+    return { ok: false, error: parsedEntries.error.issues[0]?.message ?? "Буруу өгөгдөл." };
+  }
+  const entries = parsedEntries.data;
 
   const [sched] = await db
     .select({ id: monthlySchedules.id, year: monthlySchedules.year, month: monthlySchedules.month })
@@ -598,6 +606,10 @@ export async function bulkSetEntries(
     .where(and(inArray(employeeProfiles.id, uniqueEmpIds), eq(employeeProfiles.organizationId, orgId)));
   if (validEmps.length !== uniqueEmpIds.length)
     return { ok: false, error: "Нэг буюу хэд хэдэн ажилтан олдсонгүй." };
+
+  // SCHED-007: shift types must belong to this org (same rule as setScheduleEntry)
+  if (!(await allInOrg(shiftTypes, entries.map((e) => e.shiftTypeId), orgId)))
+    return { ok: false, error: "Цагийн төрөл олдсонгүй." };
 
   // Fetch approved leaves for all relevant employees × dates to block in one query
   const firstDay = entries.reduce((a, e) => (e.workDate < a ? e.workDate : a), entries[0].workDate);

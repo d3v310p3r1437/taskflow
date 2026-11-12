@@ -17,7 +17,9 @@ import {
   positions,
   users,
 } from "@/db/schema";
-import { requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
+import {
+  requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds, assertMayManageUser,
+} from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import {
@@ -32,7 +34,8 @@ import {
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { collectDescendantUnitIds } from "@/server/queries/org-units";
-import { zodFieldErrors } from "./types";
+import { isUserInUnitScope } from "@/server/queries/unit-scope";
+import { zodFieldErrors, actionErrorMessage } from "./types";
 import type { ActionResult } from "./types";
 
 // ── Internal helpers ──────────────────────────────────────────
@@ -46,12 +49,32 @@ async function resolveProfile(profileId: string) {
   return row ?? null;
 }
 
+/** Children reads: hr:read (whole org) or children:read:unit (own unit scope only). */
 async function getReadScope() {
   const { session, grantedKeys } = await requireAnyPermission(["hr:read", "children:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
   const isScoped = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("children:read:unit");
   return { orgId, isScoped, userId: session.user.id };
+}
+
+/** HR-002: family / military / awards / works need full hr:read — children:read:unit doesn't reach them. */
+async function getHrReadScope() {
+  const session = await requirePermission("hr:read");
+  const superAdmin = await isSuperAdmin(session.user.id);
+  const orgId = superAdmin ? null : await getSessionOrgId();
+  return { orgId };
+}
+
+/** SEC-005: a super-admin's HR record may only be changed by a super-admin. Error result or null. */
+async function denyIfProtected(actorId: string, targetUserId: string | null): Promise<{ ok: false; error: string } | null> {
+  if (!targetUserId) return null;
+  try {
+    await assertMayManageUser(actorId, targetUserId);
+    return null;
+  } catch (err) {
+    return { ok: false, error: actionErrorMessage(err) };
+  }
 }
 
 async function getWriteScope() {
@@ -94,7 +117,7 @@ function revalidate(profileId: string, userId?: string | null) {
 // ─────────────────────────────────────────────────────────────
 
 export async function listFamily(profileId: string) {
-  const { orgId } = await getReadScope();
+  const { orgId } = await getHrReadScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
   return db
@@ -113,6 +136,8 @@ export async function upsertFamily(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
 
   const parsed = familySchema.safeParse(data);
   if (!parsed.success) {
@@ -150,6 +175,8 @@ export async function deleteFamily(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
   await db
     .delete(employeeFamily)
     .where(and(eq(employeeFamily.id, id), eq(employeeFamily.employeeId, profileId)));
@@ -163,7 +190,7 @@ export async function deleteFamily(
 // ─────────────────────────────────────────────────────────────
 
 export async function getMilitary(profileId: string) {
-  const { orgId } = await getReadScope();
+  const { orgId } = await getHrReadScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return null;
   const [row] = await db
@@ -183,6 +210,8 @@ export async function upsertMilitary(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
 
   const parsed = militarySchema.safeParse(data);
   if (!parsed.success) {
@@ -218,7 +247,7 @@ export async function upsertMilitary(
 // ─────────────────────────────────────────────────────────────
 
 export async function listAwards(profileId: string) {
-  const { orgId } = await getReadScope();
+  const { orgId } = await getHrReadScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
   return db
@@ -237,6 +266,8 @@ export async function upsertAward(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
 
   const parsed = awardSchema.safeParse(data);
   if (!parsed.success) {
@@ -274,6 +305,8 @@ export async function deleteAward(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
   await db
     .delete(employeeAwards)
     .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId)));
@@ -310,6 +343,8 @@ export async function upsertDisabilityRecord(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
 
   const parsed = disabilityRecordSchema.safeParse(data);
   if (!parsed.success) {
@@ -364,6 +399,8 @@ export async function deleteDisabilityRecord(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
   await db
     .delete(employeeDisabilityRecords)
     .where(and(eq(employeeDisabilityRecords.id, id), eq(employeeDisabilityRecords.employeeId, profileId)));
@@ -407,6 +444,8 @@ export async function upsertLegalRecord(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
 
   const parsed = legalRecordSchema.safeParse(data);
   if (!parsed.success) {
@@ -444,6 +483,8 @@ export async function deleteLegalRecord(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
   await db
     .delete(employeeLegalRecords)
     .where(and(eq(employeeLegalRecords.id, id), eq(employeeLegalRecords.employeeId, profileId)));
@@ -457,7 +498,7 @@ export async function deleteLegalRecord(
 // ─────────────────────────────────────────────────────────────
 
 export async function listWorks(profileId: string) {
-  const { orgId } = await getReadScope();
+  const { orgId } = await getHrReadScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
   return db
@@ -476,6 +517,8 @@ export async function upsertWork(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
 
   const parsed = workSchema.safeParse(data);
   if (!parsed.success) {
@@ -513,6 +556,8 @@ export async function deleteWork(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
   await db
     .delete(employeeWorks)
     .where(and(eq(employeeWorks.id, id), eq(employeeWorks.employeeId, profileId)));
@@ -526,9 +571,11 @@ export async function deleteWork(
 // ─────────────────────────────────────────────────────────────
 
 export async function listChildren(profileId: string) {
-  const { orgId } = await getReadScope();
+  const { orgId, isScoped, userId } = await getReadScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
+  // HR-002: children:read:unit only reaches employees inside the caller's unit scope
+  if (isScoped && !(await isUserInUnitScope(userId, profile.orgId, profile.userId))) return [];
   return db
     .select()
     .from(employeeChildren)
@@ -545,6 +592,8 @@ export async function upsertChild(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
 
   const parsed = childrenSchema.safeParse(data);
   if (!parsed.success) {
@@ -610,6 +659,8 @@ export async function deleteChild(
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
+  const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
+  if (denied) return denied;
   await db
     .delete(employeeChildren)
     .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId)));
