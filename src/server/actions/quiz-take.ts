@@ -491,10 +491,22 @@ export async function submitAnswer(
       .limit(1);
     if (!aq) return { ok: false, error: "Асуулт олдсонгүй." };
 
-    await db
-      .update(quizAttemptQuestions)
-      .set({ selectedAnswerId: answerId })
-      .where(eq(quizAttemptQuestions.id, attemptQuestionId));
+    // QUIZ-013: write only while the attempt is still open. FOR SHARE conflicts with
+    // finalizeAttempt's FOR UPDATE, so an answer can't land after scoring.
+    const saved = await db.transaction(async (tx) => {
+      const [open] = await tx
+        .select({ id: quizAttempts.id })
+        .from(quizAttempts)
+        .where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.status, "in_progress")))
+        .for("share");
+      if (!open) return false;
+      await tx
+        .update(quizAttemptQuestions)
+        .set({ selectedAnswerId: answerId })
+        .where(eq(quizAttemptQuestions.id, attemptQuestionId));
+      return true;
+    });
+    if (!saved) return { ok: false, error: "Оролдлого дууссан байна." };
 
     return { ok: true, data: undefined };
   } catch {

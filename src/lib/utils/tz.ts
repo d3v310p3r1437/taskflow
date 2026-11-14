@@ -69,10 +69,15 @@ export function ubDateTimeOf(value: Date | string | number): string {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A real "yyyy-MM-dd" calendar date (rejects 2026-02-31, which Date would roll over to 03-03). */
+export function isValidDateStr(dateStr: string): boolean {
+  if (!DATE_RE.test(dateStr)) return false;
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === dateStr;
+}
+
 function assertDateStr(dateStr: string): void {
-  if (!DATE_RE.test(dateStr) || isNaN(new Date(`${dateStr}T00:00:00${UB_OFFSET}`).getTime())) {
-    throw new RangeError(`Invalid date: ${dateStr}`);
-  }
+  if (!isValidDateStr(dateStr)) throw new RangeError(`Invalid date: ${dateStr}`);
 }
 
 /** Instant of 00:00:00.000 UB on the given calendar date. */
@@ -101,7 +106,7 @@ export function isPastDue(due: string | Date, now: Date = new Date()): boolean {
  * missing/malformed. For report/list date-range filters.
  */
 export function parseUbDay(s: string | undefined | null, end = false): Date | undefined {
-  if (!s || !DATE_RE.test(s)) return undefined;
+  if (!s || !isValidDateStr(s)) return undefined;
   const d = new Date(`${s}T${end ? "23:59:59.999" : "00:00:00.000"}${UB_OFFSET}`);
   return isNaN(d.getTime()) ? undefined : d;
 }

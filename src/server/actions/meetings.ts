@@ -35,7 +35,7 @@ import {
 import { eq, and, or, inArray, desc, sql, gte, lte, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ubToday } from "@/lib/utils/tz";
-import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
+import { expectTransitioned, staleAsResult, unchangedSince } from "@/lib/state-guard";
 
 // ── Shared sort helper for unit/position ordering ─────────────
 
@@ -1317,6 +1317,7 @@ export async function evaluateTarget(
       assigneeUserId:    meetingAssignmentTargets.assigneeUserId,
       delegatedToUserId: meetingAssignmentTargets.delegatedToUserId,
       status:            meetingAssignmentTargets.status,
+      updatedAt:         meetingAssignmentTargets.updatedAt,
       assignmentId:      meetingAssignmentTargets.assignmentId,
     })
     .from(meetingAssignmentTargets)
@@ -1342,7 +1343,11 @@ export async function evaluateTarget(
       editAllowed: true,   // opens one re-edit slot for the assignee
       updatedAt:   new Date(),
     })
-    .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.status, target.status)))
+    .where(and(
+      eq(meetingAssignmentTargets.id, targetId),
+      eq(meetingAssignmentTargets.status, target.status),
+      unchangedSince(meetingAssignmentTargets.updatedAt, target.updatedAt), // re-evaluate: second writer loses
+    ))
     .returning({ id: meetingAssignmentTargets.id })));
   if (!evaluated.ok) return evaluated;
 
@@ -1417,11 +1422,11 @@ function emptyDashboard(
     ],
     monthlyTrend: [],
     scoreDistribution: [
-      { range: "0–19",   count: 0 },
-      { range: "20–39",  count: 0 },
-      { range: "40–59",  count: 0 },
-      { range: "60–79",  count: 0 },
-      { range: "80–100", count: 0 },
+      { range: "F 0–59",   count: 0 },
+      { range: "D 60–69",  count: 0 },
+      { range: "C 70–79",  count: 0 },
+      { range: "B 80–89",  count: 0 },
+      { range: "A 90–100", count: 0 },
     ],
     topPerformers: [],
     units,
@@ -1553,11 +1558,12 @@ export async function getMeetingDashboard(filters: {
 
   // ── Score distribution (buckets of targets with score) ────────
   const scoreDist = [
-    { range: "0–19",   min: 0,  max: 19  },
-    { range: "20–39",  min: 20, max: 39  },
-    { range: "40–59",  min: 40, max: 59  },
-    { range: "60–79",  min: 60, max: 79  },
-    { range: "80–100", min: 80, max: 100 },
+    // EVAL-003 / Q-03: buckets follow the A–F scale (src/lib/utils/grade.ts)
+    { range: "F 0–59",   min: 0,  max: 59  },
+    { range: "D 60–69",  min: 60, max: 69  },
+    { range: "C 70–79",  min: 70, max: 79  },
+    { range: "B 80–89",  min: 80, max: 89  },
+    { range: "A 90–100", min: 90, max: 100 },
   ];
   const scoreDistribution = scoreDist.map((b) => ({
     range: b.range,

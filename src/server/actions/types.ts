@@ -21,7 +21,6 @@ export function zodFieldErrors(
   return result;
 }
 
-/**
 /** AuthError (UNAUTHENTICATED / FORBIDDEN) and StaleStateError (`src/lib/state-guard.ts`) are expected outcomes. */
 function isExpectedError(err: Error): boolean {
   return err.name === "AuthError" || err.name === "StaleStateError";

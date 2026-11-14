@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { m } from "./messages";
 import { TASK_PRIORITY } from "@/db/schema/tasks";
-import { ubToday } from "@/lib/utils/tz";
+import { isValidDateStr, ubToday } from "@/lib/utils/tz";
 
 /**
  * Q-51: a task deadline is a UB calendar date ("yyyy-MM-dd"); the server stores 23:59:59 UB of
  * that day, so it becomes overdue from the next day on. Today is allowed, the past is not.
  */
 function checkDueDay(value: string, path: string, ctx: z.RefinementCtx): void {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || isNaN(new Date(`${value}T00:00:00Z`).getTime())) {
+  if (!isValidDateStr(value)) {
     ctx.addIssue({ code: "custom", path: [path], message: m.dateInvalid });
   } else if (value < ubToday()) {
     ctx.addIssue({ code: "custom", path: [path], message: m.datePast });

@@ -9,8 +9,12 @@
  *     .where(and(eq(tasks.id, id), inArray(tasks.status, ["submitted"]))).returning({ id: tasks.id });
  *   expectTransitioned(rows);
  *
- * Not a server module: no DB imports, so it is unit-testable and usable from pure rule files.
+ * When a transition may keep the same status (re-evaluate, re-finalize), also compare
+ * `unchangedSince(table.updatedAt, row.updatedAt)` so the second of two concurrent writers loses.
  */
+
+import { sql, type SQL } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 
 export const STALE_STATE_MESSAGE =
   "Энэ бичлэгийн төлөв өөрчлөгдсөн байна. Хуудсаа шинэчлээд дахин оролдоно уу.";
@@ -46,4 +50,12 @@ export async function staleAsResult<T>(
     if (isStaleStateError(err)) return { ok: false, error: err.message };
     throw err;
   }
+}
+
+/**
+ * Optimistic-concurrency condition: the row's timestamp still equals the value read before.
+ * Truncated to milliseconds because JS Dates carry ms while timestamptz keeps microseconds.
+ */
+export function unchangedSince(column: PgColumn, readValue: Date): SQL {
+  return sql`date_trunc('milliseconds', ${column}) = ${readValue}`;
 }

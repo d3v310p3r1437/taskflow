@@ -69,3 +69,14 @@ describe("parseUbDay", () => {
     expect(parseUbDay(undefined)).toBeUndefined();
   });
 });
+
+describe("isValidDateStr", () => {
+  it("rejects calendar dates that Date would roll over", async () => {
+    const { isValidDateStr, ubEndOfDay } = await import("./tz");
+    expect(isValidDateStr("2026-02-28")).toBe(true);
+    expect(isValidDateStr("2028-02-29")).toBe(true);
+    expect(isValidDateStr("2026-02-29")).toBe(false);
+    expect(isValidDateStr("2026-02-31")).toBe(false);
+    expect(() => ubEndOfDay("2026-02-31")).toThrow(RangeError);
+  });
+});

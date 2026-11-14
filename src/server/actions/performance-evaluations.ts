@@ -37,7 +37,7 @@ import {
 import { getPeriodLabel } from "@/lib/utils/period";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
+import { expectTransitioned, staleAsResult, unchangedSince } from "@/lib/state-guard";
 
 const EVAL_PERMS = ["evaluation:manage", "evaluation:manage:unit"] as const;
 
@@ -572,6 +572,7 @@ export async function submitSelfEvaluation(
       .select({
         id:             performanceEvaluations.id,
         status:         performanceEvaluations.status,
+        updatedAt:      performanceEvaluations.updatedAt,
         selfScore:      performanceEvaluations.selfScore,
         initiatedBy:    performanceEvaluations.initiatedBy,
         periodType:     performanceEvaluations.periodType,
@@ -609,6 +610,7 @@ export async function submitSelfEvaluation(
         eq(performanceEvaluations.id, evaluationId),
         eq(performanceEvaluations.organizationId, orgId),
         eq(performanceEvaluations.status, row.status),
+        unchangedSince(performanceEvaluations.updatedAt, row.updatedAt), // re-finalize: second writer loses
       ))
       .returning({ id: performanceEvaluations.id })));
     if (!selfWrite.ok) return selfWrite;
@@ -674,6 +676,7 @@ export async function finalizeEvaluation(
       .select({
         id:             performanceEvaluations.id,
         status:         performanceEvaluations.status,
+        updatedAt:      performanceEvaluations.updatedAt,
         employeeId:     performanceEvaluations.employeeId,
         periodType:     performanceEvaluations.periodType,
         periodStart:    performanceEvaluations.periodStart,
@@ -720,6 +723,7 @@ export async function finalizeEvaluation(
         eq(performanceEvaluations.id, evaluationId),
         eq(performanceEvaluations.organizationId, orgId),
         eq(performanceEvaluations.status, row.status),
+        unchangedSince(performanceEvaluations.updatedAt, row.updatedAt), // re-finalize: second writer loses
       ))
       .returning({ id: performanceEvaluations.id })));
     if (!finalWrite.ok) return finalWrite;

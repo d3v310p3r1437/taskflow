@@ -198,6 +198,25 @@ describe("audit coverage (Q-61 / AUD-001)", () => {
   });
 });
 
+describe("notifications (Q-60 / NOTIF-002)", () => {
+  it("one path: no awaited notify(), no direct insert into notifications outside src/lib/notify.ts", () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) {
+          if (p.split(path.sep).join("/") === "src/lib/notify.ts") continue;
+          const src = fs.readFileSync(p, "utf8");
+          for (const m of src.matchAll(/\bawait\s+notify(?:System)?\(|\.insert\(\s*notifications\s*\)/g)) hits.push(`${p}: ${m[0]}`);
+        }
+      }
+    };
+    walk("src");
+    expect(hits).toEqual([]);
+  });
+});
+
 describe("dates (Q-50)", () => {
   it("no UTC 'today' via new Date().toISOString() — use ubToday() from @/lib/utils/tz", () => {
     const hits: string[] = [];

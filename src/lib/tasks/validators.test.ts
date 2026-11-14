@@ -91,3 +91,10 @@ describe("attachmentUrl (task хавсралт — зөвхөн серверт �
     }
   });
 });
+
+describe("TASK-009 · байхгүй огноо", () => {
+  it("2026-02-31 татгалзана", () => {
+    vi.setSystemTime(new Date("2026-01-10T02:00:00Z"));
+    expect(createTasksSchema.safeParse({ ...base, dueDate: "2026-02-31" }).success).toBe(false);
+  });
+});

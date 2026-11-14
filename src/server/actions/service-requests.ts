@@ -400,10 +400,11 @@ export async function getRequestById(
     // Auto-transition: assignee opens a "new" request → "in_progress"
     if (shouldAutoStartOnOpen(isAssignee, row.status)) {
       const now = new Date();
+      // REQ-001: only from "new" (a concurrent complete/reject is not overwritten). REQ-003 (4.5) removes this.
       await db
         .update(serviceRequests)
         .set({ status: "in_progress", readAt: now, updatedAt: now })
-        .where(eq(serviceRequests.id, id));
+        .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, "new")));
 
       row.status = "in_progress";
       row.readAt = now;
