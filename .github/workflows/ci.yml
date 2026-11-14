@@ -51,9 +51,10 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx drizzle-kit push --force
-      - run: npm run db:seed:test
+      # The app role must exist before seeding: seeds reuse app helpers (createDefaultRolesForOrg → db).
       - name: RLS stage 1 (app role + policies)
         run: npx tsx scripts/rls-setup.ts
+      - run: npm run db:seed:test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --project=guard
