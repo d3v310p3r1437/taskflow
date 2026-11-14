@@ -28,6 +28,7 @@ import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import { actionErrorMessage, logActionError } from "./types";
 import { writeAuditLog } from "@/lib/audit";
+import { ubEndOfDay } from "@/lib/utils/tz";
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -254,7 +255,7 @@ export async function createAnnouncement(
           audienceType,
           priority,
           isPinned,
-          expiresAt:     expiresAt ? new Date(expiresAt) : null,
+          expiresAt:     expiresAt ? ubEndOfDay(expiresAt) : null,
           attachmentUrl: attachmentUrl ?? null,
         })
         .returning({ id: announcements.id });
@@ -801,7 +802,7 @@ export async function updateAnnouncement(
           audienceType,
           priority,
           isPinned,
-          expiresAt:     expiresAt ? new Date(expiresAt) : null,
+          expiresAt:     expiresAt ? ubEndOfDay(expiresAt) : null,
           attachmentUrl: attachmentUrl ?? null,
           updatedAt:     new Date(),
         })

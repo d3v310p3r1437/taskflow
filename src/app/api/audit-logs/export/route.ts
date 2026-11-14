@@ -6,18 +6,13 @@ import { auditLogs } from "@/db/schema";
 import { desc, and, eq, gte, lte, ilike, or, type SQL } from "drizzle-orm";
 import { getAuditLabel, getTargetTypeLabel } from "@/lib/audit-labels";
 import { formatDateTime } from "@/lib/utils/format";
+import { parseUbDay } from "@/lib/utils/tz";
 
 function guardCell(value: string | null | undefined): string {
   if (!value) return "";
   const s = String(value);
   if (/^[=+\-@]/.test(s)) return `'${s}`;
   return s;
-}
-
-function parseDay(s: string | undefined, end = false): Date | undefined {
-  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
-  const d = new Date(s + (end ? "T23:59:59.999" : "T00:00:00"));
-  return isNaN(d.getTime()) ? undefined : d;
 }
 
 export async function GET(req: NextRequest) {
@@ -42,8 +37,8 @@ export async function GET(req: NextRequest) {
   if (action)  conditions.push(eq(auditLogs.action, action));
   if (actorId) conditions.push(eq(auditLogs.actorUserId, actorId));
   if (result)  conditions.push(eq(auditLogs.result, result));
-  const fromDate = parseDay(from);
-  const toDate   = parseDay(to, true);
+  const fromDate = parseUbDay(from);
+  const toDate   = parseUbDay(to, true);
   if (fromDate) conditions.push(gte(auditLogs.createdAt, fromDate));
   if (toDate)   conditions.push(lte(auditLogs.createdAt, toDate));
   if (search) {

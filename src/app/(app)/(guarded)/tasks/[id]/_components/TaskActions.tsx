@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { ubToday } from "@/lib/utils/tz";
 import {
   submitTask,
   returnTask,
@@ -492,10 +493,10 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
                 Шинэ хугацаа <span className="text-destructive">*</span>
               </label>
               <input
-                type="datetime-local"
+                type="date"
                 value={extDate}
                 onChange={(e) => setExtDate(e.target.value)}
-                min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)}
+                min={ubToday()}
                 disabled={extLoading}
                 className={cn(
                   "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2",

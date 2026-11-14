@@ -11,6 +11,7 @@ import {
 } from "@/db/schema/announcements";
 import { AudienceSelector } from "./AudienceSelector";
 import { AnnouncementFileUpload } from "./AnnouncementFileUpload";
+import { ubDateOf } from "@/lib/utils/tz";
 import type { OrgUnitOption, UserOption, AnnouncementDetail } from "@/server/actions/announcements";
 
 interface Props {
@@ -33,7 +34,7 @@ export function EditAnnouncementForm({ announcement, units, users }: Props) {
   const [isPinned, setIsPinned]         = useState(announcement.isPinned);
   const [expiresAt, setExpiresAt]       = useState(
     announcement.expiresAt
-      ? new Date(announcement.expiresAt).toISOString().split("T")[0]
+      ? ubDateOf(announcement.expiresAt)
       : "",
   );
   const [attachmentUrl, setAttachmentUrl] = useState<string | null>(announcement.attachmentUrl);

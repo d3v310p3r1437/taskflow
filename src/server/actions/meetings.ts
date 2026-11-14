@@ -34,6 +34,7 @@ import {
 } from "@/lib/validators/meetings";
 import { eq, and, or, inArray, desc, sql, gte, lte, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { ubToday } from "@/lib/utils/tz";
 
 // ── Shared sort helper for unit/position ordering ─────────────
 
@@ -1426,7 +1427,7 @@ export async function getMeetingDashboard(filters: {
   if (!canAccess) throw new AuthError("FORBIDDEN", "Хандах эрхгүй.");
 
   const orgId = await getSessionOrgId();
-  const today = new Date().toISOString().substring(0, 10);
+  const today = ubToday();
 
   // Org units for filter dropdown (flat list)
   const units = await db

@@ -2,6 +2,7 @@
 
 import { useState, useTransition, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { ubToday } from "@/lib/utils/tz";
 import { Search, X, CheckSquare, Square, Paperclip, Upload } from "lucide-react";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -30,11 +31,7 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const minDateTime = useMemo(() => {
-    const now = new Date();
-    now.setSeconds(0, 0);
-    return now.toISOString().slice(0, 16);
-  }, []);
+  const minDate = useMemo(() => ubToday(), []);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(createTasksSchema) as Resolver<FormValues>,
@@ -168,8 +165,8 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
         {/* Хугацаа */}
         <FormField name="dueDate" label="Хугацаа">
           <input
-            type="datetime-local"
-            min={minDateTime}
+            type="date"
+            min={minDate}
             {...register("dueDate")}
             className={inputClass}
           />

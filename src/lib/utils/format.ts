@@ -2,17 +2,17 @@
  * System-wide date/time formatting standard.
  * Date-only fields (birthdate, meeting_date, due_date): formatDate → "yyyy-MM-dd"
  * Timestamp fields (created_at, submitted_at, evaluated_at): formatDateTime → "yyyy-MM-dd HH:mm:ss"
+ * Instants are shown in Asia/Ulaanbaatar time regardless of the runtime TZ (Q-50).
  */
+
+import { ubDateOf, ubDateTimeOf } from "./tz";
 
 export function formatDate(value: string | Date): string {
   if (typeof value === "string") {
     // PostgreSQL date strings ("2026-06-18") — slice to avoid timezone shifts.
     return value.substring(0, 10);
   }
-  const y   = value.getFullYear();
-  const mo  = String(value.getMonth() + 1).padStart(2, "0");
-  const d   = String(value.getDate()).padStart(2, "0");
-  return `${y}-${mo}-${d}`;
+  return ubDateOf(value);
 }
 
 /**
@@ -45,12 +45,7 @@ export function toRoman(value: number): string {
 
 export function formatDateTime(value: string | Date | null | undefined): string {
   if (value == null) return "";
-  const dt  = typeof value === "string" ? new Date(value) : value;
-  const y   = dt.getFullYear();
-  const mo  = String(dt.getMonth() + 1).padStart(2, "0");
-  const d   = String(dt.getDate()).padStart(2, "0");
-  const h   = String(dt.getHours()).padStart(2, "0");
-  const min = String(dt.getMinutes()).padStart(2, "0");
-  const s   = String(dt.getSeconds()).padStart(2, "0");
-  return `${y}-${mo}-${d} ${h}:${min}:${s}`;
+  const dt = typeof value === "string" ? new Date(value) : value;
+  if (isNaN(dt.getTime())) return "";
+  return ubDateTimeOf(dt);
 }

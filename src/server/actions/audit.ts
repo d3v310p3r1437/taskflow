@@ -4,12 +4,7 @@ import { desc, and, eq, gte, lte, ilike, or, sql } from "drizzle-orm";
 import { withOrgOrSystem } from "@/db/with-org";
 import { auditLogs } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
-
-function parseDay(s: string | undefined, end = false): Date | undefined {
-  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
-  const d = new Date(s + (end ? "T23:59:59.999" : "T00:00:00"));
-  return isNaN(d.getTime()) ? undefined : d;
-}
+import { parseUbDay } from "@/lib/utils/tz";
 
 export type AuditLogRow = {
   id:          string;
@@ -50,8 +45,8 @@ export async function getAuditLogs(params?: {
   if (params?.targetType) conditions.push(eq(auditLogs.targetType, params.targetType));
   if (params?.actorId)    conditions.push(eq(auditLogs.actorUserId, params.actorId));
   if (params?.result)     conditions.push(eq(auditLogs.result, params.result));
-  const fromDate = parseDay(params?.from);
-  const toDate   = parseDay(params?.to, true);
+  const fromDate = parseUbDay(params?.from);
+  const toDate   = parseUbDay(params?.to, true);
   if (fromDate) conditions.push(gte(auditLogs.createdAt, fromDate));
   if (toDate)   conditions.push(lte(auditLogs.createdAt, toDate));
   if (params?.search) {

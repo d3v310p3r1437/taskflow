@@ -2,7 +2,7 @@
 
 Автоматаар үүсгэсэн: `node docs/improvement/tools/known-bugs.mjs`. Засвар хийгдэхэд тест улаан болно → жирийн тест болгож шилжүүлээд энэ файлыг дахин үүсгэнэ.
 
-Нийт: 32 тест, 27 олдвор.
+Нийт: 30 тест, 26 олдвор.
 
 | ID | Төрөл | Тест | Файл |
 |---|---|---|---|
@@ -36,5 +36,3 @@
 | SURV-004 | unit | Q-49: draft судалгааг шууд closed болгохыг хориглоно | `src/lib/survey/survey-rules.test.ts` |
 | TASK-004 | unit | үндсэн нэгжгүй авагч нэгжийн хүрээний шалгалтыг тойрч болохгүй | `src/lib/tasks/rules.test.ts` |
 | TASK-008 | unit | Q-44: буцаасан (returned) даалгаврыг өгөгч цуцалж болно | `src/lib/tasks/rules.test.ts` |
-| TASK-009 | unit | Q-51: хугацаа = тухайн өдрийн 23:59:59 UB — өнөөдрийн огноог зөвшөөрнө | `src/lib/tasks/validators.test.ts` |
-| TASK-009 | unit | Q-51: сунгалтын шинэ хугацаа өнөөдөр (өдрийн төгсгөл) байж болно | `src/lib/tasks/validators.test.ts` |

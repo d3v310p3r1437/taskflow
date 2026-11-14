@@ -13,6 +13,7 @@ import { approveLeaveRequest, rejectLeaveRequest, cancelLeaveByHr } from "@/serv
 import { checkLeaveConflictsForProfile } from "@/server/actions/leave-rules";
 import { rejectLeaveSchema, type RejectLeaveInput } from "@/lib/validators/annual-leave";
 import { countWorkDays } from "@/lib/utils/leave-entitlement";
+import { ubToday } from "@/lib/utils/tz";
 import { ConflictWarning, hasConflictWarning } from "../../_components/ConflictWarning";
 import type { LeaveRequestRow } from "@/server/actions/annual-leave";
 import type { StatusVariant } from "@/components/shared";
@@ -33,12 +34,13 @@ function fmtDate(d: string) {
 }
 
 function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return ubToday();
 }
 
 function addDays(iso: string, n: number): string {
-  const d = new Date(iso + "T00:00:00");
-  d.setDate(d.getDate() + n);
+  // UTC arithmetic: a local-midnight Date shifted back a day in UB browsers.
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
 

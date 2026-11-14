@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { ubToday } from "@/lib/utils/tz";
 import { Plus, Pencil, Trash2, Brain, Languages, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -89,7 +90,7 @@ function CompetencyScoreDialog({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const today = new Date().toISOString().split("T")[0];
+  const today = ubToday();
   const [score, setScore] = useState<string>(currentScore?.toString() ?? "");
   const [assessedDate, setAssessedDate] = useState(currentDate ?? today);
 

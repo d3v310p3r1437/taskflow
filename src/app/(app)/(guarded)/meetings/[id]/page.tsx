@@ -10,6 +10,7 @@ import {
   type AssignmentTarget,
 } from "@/server/actions/meetings";
 import { formatDate } from "@/lib/utils/format";
+import { isPastDue, ubEndOfDay } from "@/lib/utils/tz";
 import { calcAssignmentScore } from "@/lib/utils/meeting-utils";
 import { AddAssignmentDialog } from "./_components/AddAssignmentDialog";
 import { AddTargetsDialog } from "./_components/AddTargetsDialog";
@@ -19,13 +20,15 @@ import { DeleteMeetingButton } from "./_components/DeleteMeetingButton";
 import { DeleteAssignmentButton } from "./_components/DeleteAssignmentButton";
 import { TargetRow } from "./_components/TargetRow";
 
+// Q-51: a due date runs to 23:59:59 UB of that day.
 function isDueSoon(dateStr: string): boolean {
-  const diff = new Date(dateStr).getTime() - Date.now();
+  const diff = ubEndOfDay(dateStr).getTime() - Date.now();
   return diff > 0 && diff < 2 * 24 * 60 * 60 * 1000;
 }
 
-function isOverdue(dateStr: string): boolean {
-  return new Date(dateStr).getTime() < Date.now();
+// MEET-005: overdue only from the next UB day, and only while someone has not been evaluated yet.
+function isOverdue(dateStr: string, targets: { status: string }[]): boolean {
+  return isPastDue(dateStr) && targets.some((t) => t.status !== "evaluated");
 }
 
 
@@ -168,7 +171,7 @@ export default async function MeetingDetailPage({
                           {a.dueDate && (
                             <span
                               className={`inline-flex items-center gap-1 text-xs ${
-                                isOverdue(a.dueDate)
+                                isOverdue(a.dueDate, a.targets)
                                   ? "text-red-600 dark:text-red-400 font-semibold"
                                   : isDueSoon(a.dueDate)
                                   ? "text-amber-600 dark:text-amber-400"
@@ -177,7 +180,7 @@ export default async function MeetingDetailPage({
                             >
                               <CalendarClock className="h-3.5 w-3.5" />
                               {formatDate(a.dueDate)}
-                              {isOverdue(a.dueDate) && " — хугацаа хэтэрсэн"}
+                              {isOverdue(a.dueDate, a.targets) && " — хугацаа хэтэрсэн"}
                             </span>
                           )}
                           {a.targets.length > 0 && (

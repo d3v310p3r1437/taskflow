@@ -39,6 +39,7 @@ import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import type { TaskPriority, TaskStatus, ExtensionRequestStatus } from "@/db/schema/tasks";
 import { writeAuditLog } from "@/lib/audit";
+import { ubEndOfDay } from "@/lib/utils/tz";
 import {
   checkStartTask,
   checkSubmitTask,
@@ -548,7 +549,7 @@ export async function createTasks(
   }
 
   const batchId = randomUUID();
-  const parsedDue = dueDate ? new Date(dueDate) : null;
+  const parsedDue = dueDate ? ubEndOfDay(dueDate) : null;
 
   const inserted = await db.transaction(async (tx) => {
     const newTasks = validAssignees.map((assignee) => ({
@@ -956,7 +957,7 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
     organizationId: orgId,
     taskId,
     requestedBy:    session.user.id,
-    newDueDate:     new Date(newDueDate),
+    newDueDate:     ubEndOfDay(newDueDate),
     reason,
     status:         "pending",
   });

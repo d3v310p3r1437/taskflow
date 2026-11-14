@@ -20,3 +20,12 @@ describe("announcement schema", () => {
     expect(announcementSchema.safeParse({ ...base, audienceType: "units", targetIds: [] }).success).toBe(false);
   });
 });
+
+describe("ANN-006 · дуусах огноо", () => {
+  it("зөвхөн yyyy-MM-dd эсвэл хоосон", () => {
+    expect(announcementSchema.safeParse({ ...base, expiresAt: "2026-11-04" }).success).toBe(true);
+    expect(announcementSchema.safeParse({ ...base, expiresAt: null }).success).toBe(true);
+    expect(announcementSchema.safeParse({ ...base, expiresAt: "2026-11-04T10:00" }).success).toBe(false);
+    expect(announcementSchema.safeParse({ ...base, expiresAt: "abc" }).success).toBe(false);
+  });
+});

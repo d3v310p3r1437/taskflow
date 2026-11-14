@@ -7,6 +7,7 @@ import { StatusPieChart } from "./_components/StatusPieChart";
 import { ScoreDistChart } from "./_components/ScoreDistChart";
 import { MonthlyTrendChart } from "./_components/MonthlyTrendChart";
 import { TopPerformersTable } from "./_components/TopPerformersTable";
+import { ubParts } from "@/lib/utils/tz";
 
 interface PageProps {
   searchParams: Promise<{ startDate?: string; endDate?: string; unitId?: string }>;
@@ -17,10 +18,9 @@ function pad(n: number) {
 }
 
 function defaultRange() {
-  const t = new Date();
-  const y = t.getFullYear();
-  const m = pad(t.getMonth() + 1);
-  const lastDay = new Date(y, t.getMonth() + 1, 0).getDate();
+  const { year: y, month } = ubParts(new Date());
+  const m = pad(month);
+  const lastDay = new Date(Date.UTC(y, month, 0)).getUTCDate();
   return { startDate: `${y}-${m}-01`, endDate: `${y}-${m}-${pad(lastDay)}` };
 }
 

@@ -9,7 +9,8 @@ export const announcementSchema = z.object({
   targetIds:     z.array(z.string().uuid(m.uuid)).default([]),
   priority:      z.enum(ANNOUNCEMENT_PRIORITY, { error: m.enum }).default("normal"),
   isPinned:      z.boolean().default(false),
-  expiresAt:     z.string().nullable().optional(),
+  // ANN-006: a UB calendar date; stored as 23:59:59 UB of that day (Q-51).
+  expiresAt:     z.string().regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid).nullable().optional(),
   attachmentUrl: z.string().nullable().optional(),
 });
 

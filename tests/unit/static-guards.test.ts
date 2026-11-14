@@ -154,6 +154,24 @@ describe("styling", () => {
   });
 });
 
+describe("dates (Q-50)", () => {
+  it("no UTC 'today' via new Date().toISOString() — use ubToday() from @/lib/utils/tz", () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) {
+          const src = fs.readFileSync(p, "utf8");
+          for (const m of src.matchAll(/new Date\(\)\.toISOString\(\)\.(?:slice|substring|split)\(/g)) hits.push(`${p}: ${m[0]}`);
+        }
+      }
+    };
+    walk("src");
+    expect(hits).toEqual([]);
+  });
+});
+
 describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 / 3.6)", () => {
   const ROOT = "src/app/(app)/(guarded)";
   const pages: { route: string; file: string; src: string }[] = [];

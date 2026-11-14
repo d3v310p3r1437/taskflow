@@ -34,6 +34,7 @@ import {
   shouldAutoStartOnOpen,
 } from "@/lib/requests/rules";
 import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
+import { parseUbDay } from "@/lib/utils/tz";
 
 /** REQ-005: нэг хүсэлтийн хавсралтын дээд тоо */
 const MAX_REQUEST_ATTACHMENTS = 10;
@@ -690,8 +691,15 @@ export async function getRequestReport(filters?: {
     // ── Base filter: org + optional assignee scope ─────────────
     const baseNoDate = and(eq(serviceRequests.organizationId, orgId), assigneeCond);
 
-    const sd = filters?.startDate;
-    const ed = filters?.endDate;
+    // REQ-006: dates are UB calendar days (the DB session runs in Asia/Ulaanbaatar, Q-50)
+    const sd = filters?.startDate || undefined;
+    const ed = filters?.endDate || undefined;
+    if ((sd && !parseUbDay(sd)) || (ed && !parseUbDay(ed))) {
+      return { ok: false, error: "Огнооны формат буруу байна." };
+    }
+    if (sd && ed && sd > ed) {
+      return { ok: false, error: "Эхлэх огноо дуусах огнооноос хойш байна." };
+    }
     // Sentinel defaults so FILTER clauses always have a valid date (NULL::date <= date is NULL → excluded)
     const SD = sd ?? "0001-01-01";
     const ED = ed ?? "9999-12-31";
