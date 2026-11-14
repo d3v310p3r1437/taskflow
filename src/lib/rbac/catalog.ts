@@ -44,6 +44,7 @@ export const PERMISSION_MODULES: Record<string, string> = {
   files: "Файлын сан",
   learning: "Тест, тоглоом, судалгаа",
   badges: "Цол",
+  requests: "Хүсэлт",
   system: "Систем",
 };
 
@@ -99,11 +100,13 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("hr:read:unit", "hr", "HR дашбоард + ажилчдын жагсаалт — зөвхөн өөрийн нэгж scope"),
   P("hr:write", "hr", "Ажилтан нэмэх, засах, архивлах", { implies: ["hr:read"], dangerous: true }),
   P("hr:read-sensitive", "hr", "Хууль зүйн мэдээлэл харах, засах (эмзэг)", { implies: ["hr:read"], dangerous: true }),
+  P("children:read", "hr", "Хүүхдийн бүртгэл — бүх байгууллага"),
   P("children:read:unit", "hr", "Хүүхдийн бүртгэл — зөвхөн өөрийн нэгж scope"),
   P("employee:read-own", "hr", "Өөрийн ажилтаны бүртгэл харах", { scope: "self" }),
   // Амралт
   P("leave:manage", "leave", "Нэгжийн амралтын давхцлын дүрэм тохируулах"),
   P("leave:manage:unit", "leave", "Амралтын давхцлын дүрэм — зөвхөн өөрийн нэгж scope"),
+  P("leave:read", "leave", "Амралтын календарь, үлдэгдэл, статистик — бүх байгууллага"),
   P("leave:read:unit", "leave", "Амралтын календарь + үлдэгдэл — зөвхөн өөрийн нэгж scope"),
   // Цагийн хуваарь
   P("schedule:manage", "schedule", "Цагийн хуваарийн тохиргоо (цагийн төрөл, тохируулга)"),
@@ -120,6 +123,8 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("evaluation-config:update", "evaluation", "Үнэлгээний тохиргоо засах", { implies: ["evaluation-config:read"] }),
   // KPI / OKR / 360
   P("kpi:manage", "kpi", "KPI тодорхойлох, гараар утга оруулах"),
+  P("kpi:read", "kpi", "KPI тайлан — бүх ажилтан"),
+  P("kpi:read:unit", "kpi", "KPI тайлан — зөвхөн өөрийн нэгж + дэд нэгжийн ажилтан"),
   P("okr:manage", "okr", "OKR — байгууллага/нэгжийн зорилго, мөчлөг удирдах"),
   P("okr:manage:unit", "okr", "OKR — зөвхөн өөрийн нэгж + удам дахь зорилго удирдах"),
   P("review:manage", "review", "360° санал — мөчлөг, ур чадвар, үнэлэгч томилох"),
@@ -131,6 +136,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   // Өдрийн мэдээ, ХАБЭА
   P("safety:manage", "briefing", "ХАБЭА аюулгүй ажиллагааны заавар засах"),
   P("safety:manage:unit", "briefing", "ХАБЭА заавар — зөвхөн өөрийн нэгж + дэд scope"),
+  P("briefing:report", "briefing", "Танилцсан тайлан — бүх байгууллага"),
   P("briefing:report:unit", "briefing", "Танилцсан тайлан — зөвхөн өөрийн нэгж + дэд scope"),
   // Файл
   P("files:manage", "files", "Файлын санд хавтас үүсгэх, файл хуулах, өөрийн файлыг удирдах"),
@@ -138,6 +144,8 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   // Тест, тоглоом, судалгаа
   P("quiz:manage", "learning", "Асуултын сан, ангилал, тест удирдах"),
   P("quiz:take", "learning", "Тест өгөх (зөвхөн өөрт оногдсон тест)", { scope: "self" }),
+  P("quiz:report", "learning", "Тестийн тайлан — бүх ажилтан"),
+  P("quiz:report:unit", "learning", "Тестийн тайлан — зөвхөн өөрийн нэгж + дэд нэгжийн ажилтан"),
   P("compliance:exempt", "learning", "Заавал тестийн хандалтын хаалтаас чөлөөлөгдөх"),
   P("crossword:manage", "learning", "Үгийн сүлжээний асуултын сан удирдах"),
   P("wordsearch:manage", "learning", "Үг олдогын үгийн сан удирдах"),
@@ -146,6 +154,9 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("badge:manage", "badges", "Цол тохируулах, дахин тооцоолох, гараар олгох"),
   // Систем
   P("audit:read", "system", "Үйлдлийн лог (audit log) харах", { dangerous: true }),
+  // Хүсэлт
+  P("request:report", "requests", "Хүсэлтийн тайлан — бүх ажилтан"),
+  P("request:report:unit", "requests", "Хүсэлтийн тайлан — зөвхөн өөрийн нэгж + дэд нэгжийн ажилтан"),
 ];
 
 /**
@@ -167,6 +178,15 @@ export const EMPLOYEE_ROLE_NAME = "Ажилтан";
 /** Kept in sync with `QUIZ_TAKER_ROLE_NAME` in `src/lib/quiz-taker-guard.ts` (asserted by test). */
 export const QUIZ_TAKER_ROLE = "Тест өгөгч";
 
+/**
+ * HR role: hr:read/write plus the module read scopes it had through hr:read before D-28
+ * (leave, children, briefing/KPI/quiz/request reports) — new orgs match migrated ones.
+ */
+const HR_ROLE_KEYS: readonly string[] = [
+  "hr:read", "hr:write", "employee:read-own",
+  "leave:read", "children:read", "briefing:report", "kpi:read", "quiz:report", "request:report",
+];
+
 export type DefaultRoleDef = { name: string; description: string; keys: readonly string[] };
 
 /**
@@ -182,22 +202,22 @@ const ORG_ADMIN_KEYS: readonly string[] = [
   "positions:list", "positions:create", "positions:update", "positions:delete",
   "roles:list", "roles:create", "roles:update",
   "hr:read", "hr:write", "hr:read-sensitive",
-  "leave:manage", "schedule:manage",
+  "leave:manage", "leave:read", "children:read", "schedule:manage",
   "tasks:assign", "tasks:assign:org",
   "meeting:manage", "meeting:evaluate",
   "evaluation:manage", "evaluation-config:read", "evaluation-config:update",
-  "kpi:manage", "okr:manage", "review:manage",
+  "kpi:manage", "kpi:read", "okr:manage", "review:manage",
   "announcement:manage", "feed:moderate", "values:manage",
-  "safety:manage",
+  "safety:manage", "briefing:report",
   "files:manage", "files:admin",
-  "quiz:manage", "compliance:exempt", "crossword:manage", "wordsearch:manage", "survey:manage",
+  "quiz:manage", "quiz:report", "compliance:exempt", "crossword:manage", "wordsearch:manage", "survey:manage",
   "badge:manage",
-  "audit:read",
+  "audit:read", "request:report",
 ];
 
 export const DEFAULT_ROLES: readonly DefaultRoleDef[] = [
   { name: ORG_ADMIN_ROLE_NAME, description: "Байгууллагын администратор", keys: ORG_ADMIN_KEYS },
-  { name: HR_ROLE_NAME, description: "Хүний нөөцийн модулийн бүрэн эрх", keys: ["hr:read", "hr:write", "employee:read-own"] },
+  { name: HR_ROLE_NAME, description: "Хүний нөөцийн модулийн бүрэн эрх", keys: [...HR_ROLE_KEYS] },
   { name: EMPLOYEE_ROLE_NAME, description: "Энгийн ажилтан — өөрийн мэдээлэл", keys: ["employee:read-own"] },
   { name: QUIZ_TAKER_ROLE, description: "Зөвхөн өөрт оногдсон тест өгөх (системийн бусад хэсэгт хандахгүй)", keys: ["quiz:take"] },
 ];

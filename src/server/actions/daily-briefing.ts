@@ -434,11 +434,11 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
   if (endMs - startMs > 90 * 24 * 60 * 60 * 1000) throw new Error("Огнооны хязгаар 90 хоногоос ихгүй байна.");
 
   const perms = await getMyPermissions();
-  const hasHrRead           = perms.includes("*") || perms.includes("hr:read");
+  const hasHrRead           = perms.includes("*") || perms.includes("briefing:report"); // D-28 (was hr:read)
   const hasBriefingUnit     = perms.includes("briefing:report:unit");
   const hasSafetyManage     = perms.includes("*") || perms.includes("safety:manage");
 
-  // Priority: hr:read (all) > briefing:report:unit (unit+descendants) >
+  // Priority: briefing:report (all) > briefing:report:unit (unit+descendants) >
   //           safety:manage (isManager units) > self-only > FORBIDDEN
   let scopeUnitIds: string[] | null = null;
   let isSelf = false;

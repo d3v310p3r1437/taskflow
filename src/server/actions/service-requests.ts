@@ -12,8 +12,6 @@ import { employeeProfiles } from "@/db/schema/employee-profiles";
 import {
   requireSession,
   getSessionOrgId,
-  getMyPermissions,
-  getUnitScopeIds,
   AuthError,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
@@ -36,6 +34,7 @@ import {
 import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
 import { parseUbDay } from "@/lib/utils/tz";
 import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
+import { resolveScope, usersInUnits } from "@/server/queries/scope";
 
 /** REQ-005: нэг хүсэлтийн хавсралтын дээд тоо */
 const MAX_REQUEST_ATTACHMENTS = 10;
@@ -591,8 +590,8 @@ export async function rejectRequest(
 
 // ── getRequestReport ──────────────────────────────────────────
 // 3-level scoped report:
-//   hr:read / * → org-wide
-//   hr:read:unit → own unit + descendants (PRIMARY unit only)
+//   request:report / * → org-wide
+//   request:report:unit → own units (every membership) + descendants
 //   any session  → self (own assignee stats)
 
 export type RequestReportMetrics = {
@@ -654,40 +653,18 @@ export async function getRequestReport(filters?: {
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
 
-    // ── 3-level permission resolution ─────────────────────────
-    const perms      = await getMyPermissions();
-    const hasOrgRead  = perms.includes("*") || perms.includes("hr:read");
-    const hasUnitRead = !hasOrgRead && perms.includes("hr:read:unit");
+    // ── 3-level scope (D-28: request:report keys; Q-31: any membership) ──
+    const resolved = await resolveScope({ org: ["request:report"], unit: ["request:report:unit"] });
 
     let scope: "org" | "unit" | "self" = "self";
     let assigneeCond: ReturnType<typeof eq> | ReturnType<typeof inArray> | undefined;
 
-    if (hasOrgRead) {
+    if (resolved.kind === "org") {
       scope = "org";
       // assigneeCond = undefined → no filter on assignee
-    } else if (hasUnitRead) {
+    } else if (resolved.kind === "unit") {
       scope = "unit";
-      const scopeUnitIds = await getUnitScopeIds(userId, orgId);
-      if (scopeUnitIds.length === 0) return { ok: true, data: emptyReport("unit") };
-
-      const unitUserRows = await db
-        .select({ uid: userOrgUnits.userId })
-        .from(userOrgUnits)
-        .innerJoin(
-          users,
-          and(
-            eq(users.id, userOrgUnits.userId),
-            eq(users.organizationId, orgId),
-            eq(users.isActive, true),
-          ),
-        )
-        .where(
-          and(
-            inArray(userOrgUnits.orgUnitId, scopeUnitIds),
-            eq(userOrgUnits.isPrimary, true),
-          ),
-        );
-      const unitUserIds = unitUserRows.map((r) => r.uid);
+      const unitUserIds = await usersInUnits(orgId, resolved.unitIds);
       if (unitUserIds.length === 0) return { ok: true, data: emptyReport("unit") };
       assigneeCond = inArray(serviceRequests.assigneeId, unitUserIds);
     } else {

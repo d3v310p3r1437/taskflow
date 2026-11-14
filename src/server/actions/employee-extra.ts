@@ -49,12 +49,12 @@ async function resolveProfile(profileId: string) {
   return row ?? null;
 }
 
-/** Children reads: hr:read (whole org) or children:read:unit (own unit scope only). */
+/** Children reads (D-28): children:read (whole org) or children:read:unit (own unit scope only). */
 async function getReadScope() {
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "children:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["children:read", "children:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
-  const isScoped = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("children:read:unit");
+  const isScoped = !superAdmin && !grantedKeys.includes("children:read") && grantedKeys.includes("children:read:unit");
   return { orgId, isScoped, userId: session.user.id };
 }
 

@@ -769,10 +769,10 @@ export async function getLeaveCalendarData(params: {
   month:   number;
   unitId?: string;
 }): Promise<{ entries: LeaveCalendarEntry[]; orgHolidays: string[] }> {
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["leave:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
-  const isScoped   = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+  const isScoped   = !superAdmin && !grantedKeys.includes("leave:read") && grantedKeys.includes("leave:read:unit");
 
   let scopeUnitIds: string[] | null = null;
   if (isScoped && orgId) {
@@ -928,10 +928,10 @@ export type LeaveBalanceRow = {
 };
 
 export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalanceRow[]> {
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["leave:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
-  const isScoped   = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+  const isScoped   = !superAdmin && !grantedKeys.includes("leave:read") && grantedKeys.includes("leave:read:unit");
 
   // Compute effective unit filter: intersect client selection with scope
   let effectiveUnitSet: Set<string> | null = null;
@@ -1445,10 +1445,10 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
     throw new Error("Буруу жил.");
   }
   // LEAVE-008: leave:read:unit readers (the calendar page) get stats for their unit scope only.
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["leave:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
-  const isScoped   = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+  const isScoped   = !superAdmin && !grantedKeys.includes("leave:read") && grantedKeys.includes("leave:read:unit");
   const scopeIds   = isScoped && orgId ? await getUnitScopeIds(session.user.id, orgId) : null;
   const unitSet    = yearlyStatsUnitFilter(unitId, scopeIds);
 
@@ -1567,7 +1567,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
 export type CalendarUnitOption = { id: string; name: string };
 
 export async function getCalendarOrgUnits(): Promise<CalendarUnitOption[]> {
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["leave:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
 
@@ -1579,7 +1579,7 @@ export async function getCalendarOrgUnits(): Promise<CalendarUnitOption[]> {
       .orderBy(orgUnits.name);
   }
 
-  const isScoped = !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+  const isScoped = !grantedKeys.includes("leave:read") && grantedKeys.includes("leave:read:unit");
   if (isScoped) {
     const scopeIds = await getUnitScopeIds(session.user.id, orgId);
     if (scopeIds.length === 0) return [];

@@ -76,7 +76,7 @@ const navGroups: NavGroup[] = [
   {
     label: "УДИРДЛАГА",
     items: [
-      { href: "/briefings/report",  label: "Танилцсан тайлан", icon: Activity,  anyPermission: ["hr:read", "safety:manage", "briefing:report:unit"] },
+      { href: "/briefings/report",  label: "Танилцсан тайлан", icon: Activity,  anyPermission: ["briefing:report", "safety:manage", "briefing:report:unit"] },
       { href: "/organizations", label: "Байгууллагууд",   icon: Building2,  permission: "organizations:list" },
       { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid, permission: "units:list" },
       { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,  permission: "positions:list" },
@@ -90,12 +90,12 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/hr/dashboard",       label: "HR Дашбоард",          icon: BarChart3,      anyPermission: ["hr:read", "hr:read:unit"] },
       { href: "/hr",                 label: "Ажилчид",              icon: UserRound,      anyPermission: ["hr:read", "hr:read:unit"] },
-      { href: "/hr/children",        label: "Хүүхдийн бүртгэл",    icon: Baby,           anyPermission: ["hr:read", "children:read:unit"] },
+      { href: "/hr/children",        label: "Хүүхдийн бүртгэл",    icon: Baby,           anyPermission: ["children:read", "children:read:unit"] },
       { href: "/hr/change-requests", label: "Өөрчлөлтийн хүсэлт",  icon: ClipboardList,  permission: "hr:write" },
       { href: "/leave",             label: "Ээлжийн амралт",       icon: CalendarDays },
       { href: "/leave/requests",    label: "Амралтын хүсэлт",      icon: CalendarCheck,  permission: "hr:write" },
-      { href: "/leave/calendar",    label: "Амралтын календарь",   icon: CalendarRange,  anyPermission: ["hr:read", "leave:read:unit"] },
-      { href: "/leave/balances",    label: "Үлдэгдэл хяналт",      icon: BarChart2,      anyPermission: ["hr:read", "leave:read:unit"] },
+      { href: "/leave/calendar",    label: "Амралтын календарь",   icon: CalendarRange,  anyPermission: ["leave:read", "leave:read:unit"] },
+      { href: "/leave/balances",    label: "Үлдэгдэл хяналт",      icon: BarChart2,      anyPermission: ["leave:read", "leave:read:unit"] },
       { href: "/leave/rules",       label: "Амралтын дүрэм",       icon: ShieldAlert,    anyPermission: ["leave:manage", "leave:manage:unit"] },
       { href: "/leave/holidays",    label: "Баярын өдрүүд",        icon: PartyPopper,    permission: "hr:write" },
       { href: "/my-schedule",        label: "Миний хуваарь",         icon: CalendarDays },

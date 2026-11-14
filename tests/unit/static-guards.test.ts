@@ -217,6 +217,35 @@ describe("notifications (Q-60 / NOTIF-002)", () => {
   });
 });
 
+describe("raw SQL parameters (CW-001 class)", () => {
+  // postgres-js rejects a JS Date as an untyped sql`` parameter (500 at runtime). Pass
+  // `x.toISOString()` with a ::timestamptz cast, or use drizzle operators (eq/gt/…) instead.
+  // Baseline = open known bugs CW-001 / WS-001 (fixed in 4.7). Never grows.
+  const KNOWN = new Set(["src/server/actions/crossword.ts ${now}", "src/server/actions/wordsearch.ts ${now}"]);
+
+  it("no bare Date-like variable interpolated into sql`` templates", () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) {
+          const src = fs.readFileSync(p, "utf8");
+          for (const m of src.matchAll(/\bsql`([^`]*)`/g)) {
+            // bare identifiers only — `table.column` references are fine
+            for (const x of m[1].matchAll(/\$\{\s*(now|new Date\([^}]*\)|[A-Za-z_]\w*(?:At|Date|Time))\s*\}/g)) {
+              hits.push(`${p.split(path.sep).join("/")} ${x[0]}`);
+            }
+          }
+        }
+      }
+    };
+    walk("src");
+    expect(hits.filter((h) => !KNOWN.has(h))).toEqual([]);
+    expect([...KNOWN].filter((k) => !hits.includes(k))).toEqual([]);
+  });
+});
+
 describe("dates (Q-50)", () => {
   it("no UTC 'today' via new Date().toISOString() — use ubToday() from @/lib/utils/tz", () => {
     const hits: string[] = [];

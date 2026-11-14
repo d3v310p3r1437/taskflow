@@ -81,7 +81,7 @@ export type PublicHolidayRow = {
 export async function getPublicHolidays(year?: number): Promise<PublicHolidayRow[]> {
   // LEAVE-008: the org holiday list (not personal data) is also needed by leave:read:unit readers
   // on the balances page for working-day counts.
-  const { session } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
+  const { session } = await requireAnyPermission(["hr:read", "leave:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
 

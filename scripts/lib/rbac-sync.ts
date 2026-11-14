@@ -6,11 +6,9 @@
  *
  * Rules
  *  1. permissions: insert catalog keys that are missing; refresh changed descriptions.
- *  2. one-off transition grants, applied ONLY in the run that creates the key (so an admin can
- *     later remove it from a role without the next sync re-adding it):
- *       - Q-21: compliance:exempt, tasks:assign:org, vision:manage → every role that holds
- *         organizations:update today (the hidden marker they replace — behaviour unchanged);
- *       - D-17: files:admin → every org-admin role.
+ *  2. one-off transition grants (TRANSITIONS), applied ONLY in the run that creates the key (so an
+ *     admin can later remove it from a role without the next sync re-adding it): Q-21 explicit
+ *     keys ← organizations:update, D-17 files:admin → org-admin, D-28 module scopes ← hr:read(:unit).
  *  3. default roles (catalog DEFAULT_ROLES) exist in every organization and hold at least their
  *     keys (missing keys added, nothing removed).
  *  4. the system super-admin role holds every catalog key.
@@ -24,8 +22,28 @@ import {
 
 type Sql = postgres.Sql;
 
-const TRANSITION_FROM_MARKER = ["compliance:exempt", "tasks:assign:org", "vision:manage"];
-const TRANSITION_TO_ORG_ADMIN = ["files:admin"];
+/**
+ * One-off grants for a key created by this run: to every role holding `from` (the permission whose
+ * meaning it takes over, so access is unchanged), or to every org-admin role.
+ */
+const TRANSITIONS: Record<string, { from?: string; orgAdmin?: true; reason: string }> = {
+  // Q-21: explicit keys replacing the organizations:update marker
+  "compliance:exempt": { from: "organizations:update", reason: "Q-21: organizations:update тэмдгийг орлох" },
+  "tasks:assign:org":  { from: "organizations:update", reason: "Q-21: organizations:update тэмдгийг орлох" },
+  "vision:manage":     { from: "organizations:update", reason: "Q-21: organizations:update тэмдгийг орлох" },
+  // D-17
+  "files:admin":       { orgAdmin: true, reason: "D-17: org-admin-д файлын админ" },
+  // D-28 (Б): module scopes that used to be borrowed from HR permissions
+  "leave:read":          { from: "hr:read",      reason: "D-28: hr:read-ээс зээлсэн хүрээг орлох" },
+  "children:read":       { from: "hr:read",      reason: "D-28: hr:read-ээс зээлсэн хүрээг орлох" },
+  "briefing:report":     { from: "hr:read",      reason: "D-28: hr:read-ээс зээлсэн хүрээг орлох" },
+  "kpi:read":            { from: "hr:read",      reason: "D-28: hr:read-ээс зээлсэн хүрээг орлох" },
+  "kpi:read:unit":       { from: "hr:read:unit", reason: "D-28: hr:read:unit-ээс зээлсэн хүрээг орлох" },
+  "quiz:report":         { from: "hr:read",      reason: "D-28: hr:read-ээс зээлсэн хүрээг орлох" },
+  "quiz:report:unit":    { from: "hr:read:unit", reason: "D-28: hr:read:unit-ээс зээлсэн хүрээг орлох" },
+  "request:report":      { from: "hr:read",      reason: "D-28: hr:read-ээс зээлсэн хүрээг орлох" },
+  "request:report:unit": { from: "hr:read:unit", reason: "D-28: hr:read:unit-ээс зээлсэн хүрээг орлох" },
+};
 
 export type RbacSyncPlan = {
   insertPermissions: { key: string; description: string }[];
@@ -65,17 +83,16 @@ export async function planRbacSync(sql: Sql): Promise<RbacSyncPlan> {
     plan.grants.push({ roleId, organizationId, orgName: organizationId ? orgName.get(organizationId) ?? "?" : "(систем)", roleName, keys: missing, reason });
   };
 
-  // 2. transition grants (only for keys created by this run)
-  const markerKeys = TRANSITION_FROM_MARKER.filter((k) => created.has(k));
-  const adminKeys = TRANSITION_TO_ORG_ADMIN.filter((k) => created.has(k));
+  // 2. transition grants (only for keys created by this run), grouped per role and reason
   for (const r of roles) {
     if (r.is_system) continue;
-    if (markerKeys.length && roleKeys.get(r.id)?.has("organizations:update")) {
-      addGrant(r.id, r.organization_id, r.name, markerKeys, "Q-21: organizations:update тэмдгийг орлох");
+    const byReason = new Map<string, string[]>();
+    for (const [key, t] of Object.entries(TRANSITIONS)) {
+      if (!created.has(key)) continue;
+      const applies = (t.from && roleKeys.get(r.id)?.has(t.from)) || (t.orgAdmin && r.name === ORG_ADMIN_ROLE_NAME);
+      if (applies) byReason.set(t.reason, [...(byReason.get(t.reason) ?? []), key]);
     }
-    if (adminKeys.length && r.name === ORG_ADMIN_ROLE_NAME) {
-      addGrant(r.id, r.organization_id, r.name, adminKeys, "D-17: org-admin-д файлын админ");
-    }
+    for (const [reason, keys] of byReason) addGrant(r.id, r.organization_id, r.name, keys, reason);
   }
 
   // 3. default roles in every organization

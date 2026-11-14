@@ -5,12 +5,10 @@ import {
   quizzes, quizAttempts, quizAttemptQuestions, quizQuestions, quizCategories, quizAnswers,
   liveSessions, liveParticipants, liveAnswers, liveSessionQuestions,
 } from "@/db/schema/quiz";
-import { users, userOrgUnits } from "@/db/schema/users";
+import { users } from "@/db/schema/users";
 import {
   requireSession,
   getSessionOrgId,
-  getMyPermissions,
-  getUnitScopeIds,
   requirePermission,
   AuthError,
 } from "@/lib/rbac";
@@ -20,6 +18,7 @@ import { getWordSearchTabAvailability } from "./wordsearch-report";
 import { type ActionResult } from "./types";
 import { eq, and, inArray, asc, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { resolveScope, usersInUnits } from "@/server/queries/scope";
 
 // ── Shared 3-level scope resolution ───────────────────────────
 // hr:read / * → org-wide (scopeUserIds = null)
@@ -38,42 +37,19 @@ async function resolveReportScope(): Promise<ReportScope> {
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
 
-  const perms       = await getMyPermissions();
-  const hasOrgRead  = perms.includes("*") || perms.includes("hr:read");
-  const hasUnitRead = !hasOrgRead && perms.includes("hr:read:unit");
-
-  if (hasOrgRead) {
-    return { userId, orgId, scope: "org", scopeUserIds: null };
-  }
-  if (hasUnitRead) {
-    const scopeUnitIds = await getUnitScopeIds(userId, orgId);
-    if (scopeUnitIds.length === 0) {
-      return { userId, orgId, scope: "unit", scopeUserIds: [] };
-    }
-    const unitUserRows = await db
-      .select({ uid: userOrgUnits.userId })
-      .from(userOrgUnits)
-      .innerJoin(
-        users,
-        and(
-          eq(users.id, userOrgUnits.userId),
-          eq(users.organizationId, orgId),
-          eq(users.isActive, true),
-        ),
-      )
-      .where(and(
-        inArray(userOrgUnits.orgUnitId, scopeUnitIds),
-        eq(userOrgUnits.isPrimary, true),
-      ));
-    return { userId, orgId, scope: "unit", scopeUserIds: unitUserRows.map((r) => r.uid) };
+  // D-28: quiz report scope keys (no longer borrowed from hr:read); Q-31: any membership counts
+  const scope = await resolveScope({ org: ["quiz:report"], unit: ["quiz:report:unit"] });
+  if (scope.kind === "org") return { userId, orgId, scope: "org", scopeUserIds: null };
+  if (scope.kind === "unit") {
+    return { userId, orgId, scope: "unit", scopeUserIds: await usersInUnits(orgId, scope.unitIds) };
   }
   return { userId, orgId, scope: "self", scopeUserIds: [userId] };
 }
 
 // ── Public types ──────────────────────────────────────────────
 // 3-level scoped report:
-//   hr:read / * → org-wide
-//   hr:read:unit → own unit + descendants (PRIMARY unit only)
+//   quiz:report / * → org-wide
+//   quiz:report:unit → own units (every membership) + descendants
 //   any session  → self (own stats)
 // Standard (энгийн, 0–100%) ба Live (уралдаан, speed-score) ЯЛГАЖ харуулна —
 // дундаж %-д live оноог НЭГ ч оруулахгүй (өөр шкал).
