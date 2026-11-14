@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Search, BarChart2 } from "lucide-react";
 import { EmptyState, DataCardField } from "@/components/shared";
 import { GrantLeaveDialog } from "./GrantLeaveDialog";
+import { PermissionGate } from "@/components/providers/permissions-provider";
 import type { LeaveBalanceRow, CalendarUnitOption } from "@/server/actions/annual-leave";
 
 interface Props {
@@ -147,7 +148,7 @@ export function LeaveBalancesClient({ rows, units, orgHolidays }: Props) {
                 </DataCardField>
               </div>
               <div className="mt-2 flex justify-end border-t border-border pt-2">
-                <GrantLeaveDialog employee={row} onSuccess={refresh} orgHolidays={orgHolidays} />
+                <PermissionGate permission="hr:write"><GrantLeaveDialog employee={row} onSuccess={refresh} orgHolidays={orgHolidays} /></PermissionGate>
               </div>
             </div>
           );
@@ -215,7 +216,7 @@ export function LeaveBalancesClient({ rows, units, orgHolidays }: Props) {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <GrantLeaveDialog employee={row} onSuccess={refresh} orgHolidays={orgHolidays} />
+                    <PermissionGate permission="hr:write"><GrantLeaveDialog employee={row} onSuccess={refresh} orgHolidays={orgHolidays} /></PermissionGate>
                   </td>
                 </tr>
               );

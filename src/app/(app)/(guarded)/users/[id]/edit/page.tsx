@@ -7,7 +7,7 @@ import { getOrgUnits } from "@/server/actions/org-units";
 import { getPositions } from "@/server/actions/positions";
 import { getUserRoles, getRoles } from "@/server/actions/roles";
 import { getOrganizationsLight } from "@/server/actions/organizations";
-import { guard, requireSession, isSuperAdmin } from "@/lib/rbac";
+import { guard, requirePermission, isSuperAdmin } from "@/lib/rbac";
 import { db } from "@/db";
 import { employeeProfiles } from "@/db/schema";
 import { PermissionGate } from "@/components/providers/permissions-provider";
@@ -21,7 +21,7 @@ interface Props { params: Promise<{ id: string }> }
 export default async function EditUserPage({ params }: Props) {
   const { id } = await params;
 
-  const session = await requireSession();
+  const session = await guard(requirePermission("users:update"));
   const superAdmin = await isSuperAdmin(session.user.id);
 
   const user = await guard(getUserById(id));

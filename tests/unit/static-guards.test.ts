@@ -210,6 +210,7 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
     "/units/types/new": "unit-types:create",
     "/units/types/[id]/edit": "unit-types:update",
     "/users/new": "users:create",
+    "/users/[id]/edit": "users:update",
     "/hr/new": "hr:write",
   };
   for (const [route, key] of Object.entries(ADMIN_PAGES)) {
