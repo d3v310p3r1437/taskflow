@@ -57,5 +57,6 @@ export async function staleAsResult<T>(
  * Truncated to milliseconds because JS Dates carry ms while timestamptz keeps microseconds.
  */
 export function unchangedSince(column: PgColumn, readValue: Date): SQL {
-  return sql`date_trunc('milliseconds', ${column}) = ${readValue}`;
+  // ISO string + cast: postgres-js rejects a raw JS Date as an untyped sql`` parameter (cf. CW-001).
+  return sql`date_trunc('milliseconds', ${column}) = ${readValue.toISOString()}::timestamptz`;
 }

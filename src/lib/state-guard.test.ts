@@ -20,3 +20,14 @@ describe("state guard", () => {
     expect(actionErrorMessage(new Error("pg: deadlock"))).toBe("Алдаа гарлаа. Дахин оролдоно уу.");
   });
 });
+
+describe("unchangedSince", () => {
+  it("binds the timestamp as an ISO string, never a raw Date (postgres-js)", async () => {
+    const { unchangedSince } = await import("./state-guard");
+    const { PgDialect } = await import("drizzle-orm/pg-core");
+    const { performanceEvaluations } = await import("@/db/schema");
+    const q = new PgDialect().sqlToQuery(unchangedSince(performanceEvaluations.updatedAt, new Date("2026-11-14T02:00:00.123Z")));
+    expect(q.params).toEqual(["2026-11-14T02:00:00.123Z"]);
+    expect(q.sql).toContain("::timestamptz");
+  });
+});
