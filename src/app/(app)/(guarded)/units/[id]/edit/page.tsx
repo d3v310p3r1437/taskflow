@@ -1,6 +1,6 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared";
-import { requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { requirePermission, isSuperAdmin, getSessionOrgId, guard } from "@/lib/rbac";
 import { getOrgUnitById, getOrgUnits } from "@/server/actions/org-units";
 import { getUnitTypes } from "@/server/actions/unit-types";
 import { OrgUnitForm } from "../../_components/OrgUnitForm";
@@ -14,10 +14,11 @@ export default async function EditUnitPage({ params, searchParams }: Props) {
   const { id } = await params;
   const { org: orgParam } = await searchParams;
 
-  const session = await requireSession();
+  // SEC-002: permission first; loaders inside guard() so a denial is /forbidden, not a 500.
+  const session = await guard(requirePermission("units:update"));
   const superAdmin = await isSuperAdmin(session.user.id);
 
-  const unit = await getOrgUnitById(id);
+  const unit = await guard(getOrgUnitById(id));
   if (!unit) notFound();
 
   if (!superAdmin) {
@@ -25,10 +26,10 @@ export default async function EditUnitPage({ params, searchParams }: Props) {
     if (unit.organizationId !== orgId) notFound();
   }
 
-  const [allUnits, unitTypes] = await Promise.all([
+  const [allUnits, unitTypes] = await guard(Promise.all([
     getOrgUnits(unit.organizationId),
     getUnitTypes(unit.organizationId),
-  ]);
+  ]));
 
   const returnUrl = `/units${orgParam ? `?org=${orgParam}` : superAdmin ? `?org=${unit.organizationId}` : ""}`;
 

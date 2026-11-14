@@ -11,21 +11,19 @@ interface Props {
 export default async function FolderPage({ params }: Props) {
   const { folderId } = await params;
 
-  const [contentsResult, breadcrumb, perms, session] = await Promise.all([
-    guard(
-      getFolderContents(folderId).then((r) => {
-        if (!r.ok) {
-          if (r.error === "Хавтас олдсонгүй.") return null;
-          if (r.error === "Хандах эрхгүй.") throw new AuthError("FORBIDDEN", "");
-          throw new Error(r.error);
-        }
-        return r.data;
-      })
-    ),
+  const [contentsResult, breadcrumb, perms, session] = await guard(Promise.all([
+    getFolderContents(folderId).then((r) => {
+      if (!r.ok) {
+        if (r.error === "Хавтас олдсонгүй.") return null;
+        if (r.error === "Хандах эрхгүй.") throw new AuthError("FORBIDDEN", "");
+        throw new Error(r.error);
+      }
+      return r.data;
+    }),
     getFolderPath(folderId),
     getMyPermissions(),
     requireSession(),
-  ]);
+  ]));
 
   if (!contentsResult) notFound();
 

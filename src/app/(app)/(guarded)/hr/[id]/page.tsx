@@ -41,6 +41,12 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
   const canWrite            = isStar || myPerms.includes("hr:write");
   const canReadSensitive    = isStar || myPerms.includes("hr:read-sensitive");
   const canScheduleManage   = isStar || myPerms.includes("schedule:manage") || myPerms.includes("hr:write");
+  // HR-014: a hr:read:unit reader reaches this page for employees in scope (getEmployeeById checks it),
+  // but most tab loaders need full hr:read — skip them (empty tabs) instead of a 500.
+  const canReadFull         = isStar || myPerms.includes("hr:read");
+  const canReadChildren     = canReadFull || myPerms.includes("children:read:unit");
+  const fullId              = canReadFull ? profileId : null;
+  const fullOrgId           = canReadFull ? employee.organizationId : null;
 
   const [
     educations, trainings, competencies, languages,
@@ -50,29 +56,29 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     legalRecords, disabilityRecords,
     effectiveShiftResult, rawShiftSettingResult, activeShiftTypesResult,
     orgName,
-  ] = await Promise.all([
-    profileId ? listEducation(profileId)        : Promise.resolve([]),
-    profileId ? listTrainings(profileId)         : Promise.resolve([]),
-    profileId ? listCompetencies(profileId)      : Promise.resolve([]),
-    profileId ? listLanguages(profileId)         : Promise.resolve([]),
-    profileId ? listEmploymentHistory(profileId)  : Promise.resolve([]),
-    profileId ? listAppointments(profileId)       : Promise.resolve([]),
-    profileId ? getActiveLeave(profileId)         : Promise.resolve(null),
-    profileId ? getActiveSubstitutes(profileId)   : Promise.resolve([]),
-    employee.organizationId ? listOrgUnitsForHr(employee.organizationId) : Promise.resolve([]),
-    employee.organizationId ? listPositionsForHr(employee.organizationId) : Promise.resolve([]),
-    profileId ? listFamily(profileId)            : Promise.resolve([]),
-    profileId ? listChildren(profileId)          : Promise.resolve([]),
-    profileId ? getMilitary(profileId)           : Promise.resolve(null),
-    profileId ? listAwards(profileId)            : Promise.resolve([]),
-    profileId ? listWorks(profileId)             : Promise.resolve([]),
+  ] = await guard(Promise.all([
+    fullId ? listEducation(fullId)          : Promise.resolve([]),
+    fullId ? listTrainings(fullId)          : Promise.resolve([]),
+    fullId ? listCompetencies(fullId)       : Promise.resolve([]),
+    fullId ? listLanguages(fullId)          : Promise.resolve([]),
+    fullId ? listEmploymentHistory(fullId)  : Promise.resolve([]),
+    fullId ? listAppointments(fullId)       : Promise.resolve([]),
+    fullId ? getActiveLeave(fullId)         : Promise.resolve(null),
+    fullId ? getActiveSubstitutes(fullId)   : Promise.resolve([]),
+    fullOrgId ? listOrgUnitsForHr(fullOrgId)  : Promise.resolve([]),
+    fullOrgId ? listPositionsForHr(fullOrgId) : Promise.resolve([]),
+    fullId ? listFamily(fullId)             : Promise.resolve([]),
+    profileId && canReadChildren ? listChildren(profileId) : Promise.resolve([]),
+    fullId ? getMilitary(fullId)            : Promise.resolve(null),
+    fullId ? listAwards(fullId)             : Promise.resolve([]),
+    fullId ? listWorks(fullId)              : Promise.resolve([]),
     profileId && canReadSensitive ? listLegalRecords(profileId) : Promise.resolve([]),
     profileId && canWrite ? listDisabilityRecords(profileId) : Promise.resolve([]),
     profileId && canScheduleManage ? getEmployeeEffectiveShift(profileId) : Promise.resolve({ ok: true as const, data: null }),
     profileId && canScheduleManage ? getEmployeeShiftSetting(profileId)   : Promise.resolve({ ok: true as const, data: null }),
     canScheduleManage ? listActiveShiftTypes() : Promise.resolve({ ok: true as const, data: [] }),
-    employee.organizationId ? getOrgNameForHr(employee.organizationId) : Promise.resolve(""),
-  ]);
+    fullOrgId ? getOrgNameForHr(fullOrgId) : Promise.resolve(""),
+  ]));
 
   const initials = `${employee.lastName.charAt(0)}${employee.firstName.charAt(0)}`.toUpperCase();
   const color    = getUserColor(employee.id);

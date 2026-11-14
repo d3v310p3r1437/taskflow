@@ -29,6 +29,26 @@ export async function cleanSideEffects(sql: Sql, since: Date) {
   await sql`delete from audit_logs where created_at >= ${since} and organization_id in ${orgs}`;
 }
 
+/**
+ * Removes E2E· data left behind by an interrupted run (afterAll never ran). Called once by
+ * guard-setup before any test, so a killed run can't break the next one.
+ */
+export async function purgeE2E(sql: Sql) {
+  const like = E2E + "%";
+  await sql`delete from announcements where title like ${like}`;
+  await sql`delete from annual_leave_requests where reason like ${like}`;
+  await sql`delete from meetings where title like ${like}`;
+  await sql`delete from service_requests where title like ${like}`;
+  await sql`delete from surveys where title like ${like}`;
+  await sql`delete from tasks where title like ${like}`;
+  const users = await sql`select id from users where email like 'e2e.%@test.local'`;
+  if (users.length > 0) {
+    const ids = users.map((u) => u.id as string);
+    await sql`delete from employee_profiles where user_id in ${sql(ids)}`;
+    await sql`delete from users where id in ${sql(ids)}`;
+  }
+}
+
 export async function orgAId(sql: Sql): Promise<string> {
   const [o] = await sql`select id from organizations where slug = 'taskflow-demo'`;
   return o.id as string;

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/shared";
-import { requireSession, isSuperAdmin, getSessionOrgId, guard } from "@/lib/rbac";
+import { requirePermission, isSuperAdmin, getSessionOrgId, guard } from "@/lib/rbac";
 import { getOrgUnits } from "@/server/actions/org-units";
 import { getUnitTypes } from "@/server/actions/unit-types";
 import { OrgUnitForm } from "../_components/OrgUnitForm";
@@ -12,7 +12,8 @@ interface Props {
 export default async function NewUnitPage({ searchParams }: Props) {
   const { org: orgParam, parent: parentParam } = await searchParams;
 
-  const session = await requireSession();
+  // SEC-003 / ORG-007: check units:create, not only the list permission the loaders need.
+  const session = await guard(requirePermission("units:create"));
   const superAdmin = await isSuperAdmin(session.user.id);
 
   const organizationId = superAdmin

@@ -17,6 +17,7 @@ import {
   userOrgUnits,
 } from "@/db/schema";
 import { requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
+import { yearlyStatsUnitFilter } from "@/lib/leave/unit-filter";
 import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
@@ -1436,9 +1437,13 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
   if (!Number.isInteger(year) || year < 2000 || year > 2100) {
     throw new Error("Буруу жил.");
   }
-  const session    = await requirePermission("hr:read");
+  // LEAVE-008: leave:read:unit readers (the calendar page) get stats for their unit scope only.
+  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
+  const isScoped   = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+  const scopeIds   = isScoped && orgId ? await getUnitScopeIds(session.user.id, orgId) : null;
+  const unitSet    = yearlyStatsUnitFilter(unitId, scopeIds);
 
   const leaves = await db
     .select({
@@ -1455,9 +1460,9 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
       gte(annualLeaveRequests.endDate,   `${year}-01-01`),
     ));
 
-  // unitId шүүлтүүр: тухайн нэгжийн ажилтнуудыг л тооцно
-  let allowedProfileIds: Set<string> | null = null;
-  if (unitId && leaves.length > 0) {
+  // unitId шүүлтүүр (scope-той бол scope-ийн нэгжүүд): тухайн нэгжийн ажилтнуудыг л тооцно
+  let allowedProfileIds: Set<string> | null = unitSet ? new Set<string>() : null;
+  if (unitSet && leaves.length > 0) {
     const profileIds = [...new Set(leaves.map((r) => r.employeeId))];
     const aptRows = await db
       .select({
@@ -1480,7 +1485,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
     }
     allowedProfileIds = new Set(
       [...unitForProfile.entries()]
-        .filter(([, uid]) => uid === unitId)
+        .filter(([, uid]) => uid !== null && unitSet.has(uid))
         .map(([pid]) => pid),
     );
   }
@@ -1493,7 +1498,9 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
 
   // Нийт идэвхтэй ажилтны тоо (нэгжийн шүүлтүүртэй)
   let totalEmployees: number;
-  if (unitId) {
+  if (unitSet && unitSet.size === 0) {
+    totalEmployees = 0;
+  } else if (unitSet) {
     const rows = await db
       .selectDistinct({ id: employeeProfiles.id })
       .from(employeeProfiles)
@@ -1501,7 +1508,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
       .where(and(
         orgId ? eq(employeeProfiles.organizationId, orgId) : undefined,
         eq(employeeProfiles.profileStatus, "active"),
-        eq(employeeAppointments.orgUnitId, unitId),
+        inArray(employeeAppointments.orgUnitId, [...unitSet]),
         eq(employeeAppointments.isCurrent, true),
       ));
     totalEmployees = rows.length;

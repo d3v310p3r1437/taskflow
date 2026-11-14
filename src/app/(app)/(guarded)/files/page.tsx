@@ -4,16 +4,14 @@ import { guard, getMyPermissions, requireSession } from "@/lib/rbac";
 import { FilesExplorer } from "./_components/files-explorer";
 
 export default async function FilesPage() {
-  const [contents, perms, session] = await Promise.all([
-    guard(
-      getFolderContents(undefined).then((r) => {
-        if (!r.ok) throw new Error(r.error);
-        return r.data;
-      })
-    ),
+  const [contents, perms, session] = await guard(Promise.all([
+    getFolderContents(undefined).then((r) => {
+      if (!r.ok) throw new Error(r.error);
+      return r.data;
+    }),
     getMyPermissions(),
     requireSession(),
-  ]);
+  ]));
 
   const canManage = perms.includes("*") || perms.includes("files:manage");
 

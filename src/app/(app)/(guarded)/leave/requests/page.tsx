@@ -12,7 +12,7 @@ export default async function LeaveRequestsPage() {
   const currentYear = new Date().getFullYear();
   if (!years.includes(currentYear)) years.push(currentYear);
 
-  const holidayResults = await Promise.all(years.map((y) => getPublicHolidays(y)));
+  const holidayResults = await guard(Promise.all(years.map((y) => getPublicHolidays(y))));
   const orgHolidaysByYear = Object.fromEntries(
     years.map((y, i) => [y, holidayResults[i].map((h) => h.holidayDate)]),
   ) as Record<number, string[]>;

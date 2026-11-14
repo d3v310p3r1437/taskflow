@@ -153,3 +153,91 @@ describe("styling", () => {
     expect(hits).toEqual([]);
   });
 });
+
+describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 / 3.6)", () => {
+  const ROOT = "src/app/(app)/(guarded)";
+  const pages: { route: string; file: string; src: string }[] = [];
+  const walkPages = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walkPages(p);
+      else if (e.name === "page.tsx") {
+        const route = "/" + path.relative(ROOT, dir).split(path.sep).join("/");
+        pages.push({ route: route === "/" ? "/" : route, file: p, src: fs.readFileSync(p, "utf8").replace(/\r\n/g, "\n") });
+      }
+    }
+  };
+  walkPages(ROOT);
+
+  it("finds the guarded pages", () => {
+    expect(pages.length).toBeGreaterThan(100);
+  });
+
+  it("no bare `await requirePermission(...)` in a page (wrap in guard(), try/catch or .catch)", () => {
+    const hits: string[] = [];
+    for (const { file, src } of pages) {
+      const lines = src.split("\n");
+      lines.forEach((l, i) => {
+        if (!/\bawait\s+require(?:Any)?Permission\(/.test(l) || /\.catch\(/.test(l)) return;
+        const prev = lines.slice(0, i).reverse().find((x) => x.trim() !== "") ?? "";
+        if (!/\btry\s*\{\s*$/.test(prev)) hits.push(`${file}:${i + 1}`);
+      });
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it("Promise.all never mixes guard() members with unguarded ones (a sibling's AuthError wins the race)", () => {
+    const hits: string[] = [];
+    for (const { file, src } of pages) {
+      for (const m of src.matchAll(/Promise\.all\(\[\n([\s\S]*?)\n\s*\]\)/g)) {
+        const members = m[1].split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//"));
+        const guarded = members.filter((l) => l.startsWith("guard("));
+        if (guarded.length > 0 && guarded.length < members.length) hits.push(`${file}: ${members.find((l) => !l.startsWith("guard("))}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  // Admin pages reachable by URL: the page itself must require the action's permission (ORG-007).
+  const ADMIN_PAGES: Record<string, string> = {
+    "/organizations/[id]/edit": "organizations:update",
+    "/positions/new": "positions:create",
+    "/positions/[id]/edit": "positions:update",
+    "/roles/new": "roles:create",
+    "/roles/[id]/edit": "roles:update",
+    "/units/new": "units:create",
+    "/units/[id]/edit": "units:update",
+    "/units/types/new": "unit-types:create",
+    "/units/types/[id]/edit": "unit-types:update",
+    "/users/new": "users:create",
+    "/hr/new": "hr:write",
+  };
+  for (const [route, key] of Object.entries(ADMIN_PAGES)) {
+    it(`${route} requires ${key} via guard()`, () => {
+      const page = pages.find((p) => p.route === route);
+      expect(page, route).toBeDefined();
+      expect(page!.src).toContain(`guard(requirePermission("${key}"))`);
+    });
+  }
+
+  it("segments with loading.tsx check permission in a layout, outside the Suspense boundary (QUIZ-010)", () => {
+    // Open to every signed-in user (self scope); only a ?unitId outside the caller's scope is denied,
+    // which a layout cannot see (no searchParams) — that one case still redirects mid-stream.
+    const OPEN: Record<string, string> = { "/briefings/report": "self-scope report" };
+    const missing: string[] = [];
+    for (const { route, file, src } of pages) {
+      const dir = path.dirname(file);
+      if (!fs.existsSync(path.join(dir, "loading.tsx")) || route in OPEN) continue;
+      if (!/redirect\("\/forbidden"\)|guard\(|getMyPermissions\(\)/.test(src)) continue;
+      const layout = path.join(dir, "layout.tsx");
+      if (!fs.existsSync(layout) || !/guard\(require(?:Any)?Permission/.test(fs.readFileSync(layout, "utf8"))) missing.push(dir);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("the guarded area has a Mongolian error boundary", () => {
+    const src = fs.readFileSync(path.join(ROOT, "error.tsx"), "utf8");
+    expect(src).toMatch(/алдаа гарлаа/);
+    expect(src).not.toMatch(/error\.message/);
+  });
+});

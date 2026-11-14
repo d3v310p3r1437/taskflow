@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { publicHolidays, annualLeaveRequests } from "@/db/schema";
-import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
+import { requirePermission, requireAnyPermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { addPublicHolidaySchema, replacePublicHolidaySchema } from "@/lib/validators/public-holidays";
 import { computeHolidayRecalc } from "@/lib/leave/holiday-recalc";
 import { zodFieldErrors } from "./types";
@@ -77,7 +77,9 @@ export type PublicHolidayRow = {
 };
 
 export async function getPublicHolidays(year?: number): Promise<PublicHolidayRow[]> {
-  const session    = await requirePermission("hr:read");
+  // LEAVE-008: the org holiday list (not personal data) is also needed by leave:read:unit readers
+  // on the balances page for working-day counts.
+  const { session } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
 

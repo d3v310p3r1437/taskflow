@@ -2,13 +2,15 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/shared";
+import { guard } from "@/lib/rbac";
 import { getWordSearchReport } from "@/server/actions/wordsearch-report";
 import { WordSearchReportClient } from "./_components/WordSearchReportClient";
 
 export const metadata = { title: "Үг олдогийн тайлан" };
 
 export default async function WordSearchReportPage() {
-  const result = await getWordSearchReport();
+  // WS-002: the action rethrows AuthError — guard() turns FORBIDDEN into /forbidden instead of a 500.
+  const result = await guard(getWordSearchReport());
   if (!result.ok) redirect("/forbidden");
 
   return (

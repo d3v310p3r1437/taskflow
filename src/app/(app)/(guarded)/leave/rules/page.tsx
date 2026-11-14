@@ -15,11 +15,12 @@ export default async function LeaveRulesPage({ searchParams }: Props) {
 
   const { unitId } = await searchParams;
 
-  const [units, rules, employees] = await Promise.all([
-    guard(getOrgUnitsForRules()),
+  // SEC-002: guard the whole Promise.all so an unguarded sibling can't win the race with a 500.
+  const [units, rules, employees] = await guard(Promise.all([
+    getOrgUnitsForRules(),
     unitId ? getOverlapRules(unitId) : Promise.resolve(null),
     unitId ? getUnitEmployees(unitId) : Promise.resolve([]),
-  ]);
+  ]));
 
   return (
     <div className="p-6 space-y-6">

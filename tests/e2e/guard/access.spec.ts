@@ -11,11 +11,9 @@ const BASELINE = "tests/e2e/guard/access-baseline.json";
 const UPDATE = process.env.UPDATE_ACCESS_BASELINE === "1";
 type Baseline = Record<string, Record<string, AccessClass>>;
 
-// Known nondeterministic denials (fix in phase 3.6): the denied user gets one of several classes per run.
-// SEC-002: guard() inside Promise.all races a sibling action's thrown AuthError → /forbidden or a 500.
-const RACY_DENIAL: Record<string, { id: string; classes: AccessClass[] }> = {
-  "/work-schedule/positions": { id: "SEC-002", classes: ["forbidden", "5xx"] },
-};
+// Known nondeterministic denials: the denied user gets one of several classes per run.
+// SEC-002 (/work-schedule/positions: guard() inside Promise.all raced a sibling's AuthError) fixed in 3.6.
+const RACY_DENIAL: Record<string, { id: string; classes: AccessClass[] }> = {};
 const same = (route: string, a: AccessClass | undefined, b: AccessClass | undefined) => {
   const racy = RACY_DENIAL[route];
   // Only for users who are denied (baseline not "ok"); an allowed user must still get "ok".

@@ -1,12 +1,12 @@
 import { PageHeader } from "@/components/shared";
-import { isSuperAdmin, requirePermission } from "@/lib/rbac";
+import { guard, isSuperAdmin, requirePermission } from "@/lib/rbac";
 import { getOrganizationsLight } from "@/server/actions/organizations";
 import { RoleForm } from "../_components/RoleForm";
 
 export default async function NewRolePage() {
-  const session = await requirePermission("roles:create");
+  const session = await guard(requirePermission("roles:create"));
   const superAdmin = await isSuperAdmin(session.user.id);
-  const orgs = superAdmin ? await getOrganizationsLight() : [];
+  const orgs = superAdmin ? await guard(getOrganizationsLight()) : [];
 
   return (
     <div className="space-y-6">

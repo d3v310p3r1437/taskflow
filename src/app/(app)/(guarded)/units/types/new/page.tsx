@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/shared";
-import { requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { requirePermission, isSuperAdmin, getSessionOrgId, guard } from "@/lib/rbac";
 import { UnitTypeForm } from "../_components/UnitTypeForm";
 
 interface Props {
@@ -10,7 +10,8 @@ interface Props {
 export default async function NewUnitTypePage({ searchParams }: Props) {
   const { org: orgParam } = await searchParams;
 
-  const session = await requireSession();
+  // SEC-003: the form was reachable by URL without unit-types:create.
+  const session = await guard(requirePermission("unit-types:create"));
   const superAdmin = await isSuperAdmin(session.user.id);
 
   const organizationId = superAdmin

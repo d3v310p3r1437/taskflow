@@ -4,10 +4,11 @@ import { listPositionShiftAssignments, listActiveShiftTypes } from "@/server/act
 import { PositionShiftClient } from "../_components/PositionShiftClient";
 
 export default async function WorkSchedulePositionsPage() {
-  const [assignments, shiftTypesResult] = await Promise.all([
-    guard(listPositionShiftAssignments()),
+  // SEC-002 / SCHED-009: guard the whole Promise.all — a sibling's AuthError used to win the race (500).
+  const [assignments, shiftTypesResult] = await guard(Promise.all([
+    listPositionShiftAssignments(),
     listActiveShiftTypes(),
-  ]);
+  ]));
   const shiftTypes = shiftTypesResult.ok ? shiftTypesResult.data : [];
 
   return (

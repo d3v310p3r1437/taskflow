@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/shared";
-import { requirePermission } from "@/lib/rbac";
+import { guard, requirePermission } from "@/lib/rbac";
 import { getPublicHolidays } from "@/server/actions/public-holidays";
 import { HolidaysClient } from "./_components/HolidaysClient";
 
@@ -17,7 +17,7 @@ export default async function LeaveHolidaysPage({ searchParams }: Props) {
 
   const { year: yearStr } = await searchParams;
   const year = yearStr ? parseInt(yearStr, 10) : new Date().getFullYear();
-  const holidays = await getPublicHolidays(year);
+  const holidays = await guard(getPublicHolidays(year));
 
   return (
     <div className="p-6 space-y-6">

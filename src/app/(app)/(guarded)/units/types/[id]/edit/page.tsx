@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared";
-import { requireSession, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
+import { requirePermission, isSuperAdmin, getSessionOrgId, guard } from "@/lib/rbac";
 import { getUnitTypeById } from "@/server/actions/unit-types";
 import { UnitTypeForm } from "../../_components/UnitTypeForm";
 
@@ -13,10 +13,11 @@ export default async function EditUnitTypePage({ params, searchParams }: Props) 
   const { id } = await params;
   const { org: orgParam } = await searchParams;
 
-  const session = await requireSession();
+  // SEC-002: permission first; loader inside guard() so a denial is /forbidden, not a 500.
+  const session = await guard(requirePermission("unit-types:update"));
   const superAdmin = await isSuperAdmin(session.user.id);
 
-  const unitType = await getUnitTypeById(id);
+  const unitType = await guard(getUnitTypeById(id));
   if (!unitType) notFound();
 
   if (!superAdmin) {

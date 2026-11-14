@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shared";
+import { guard, requirePermission } from "@/lib/rbac";
 import { getRoleById, getAllPermissions } from "@/server/actions/roles";
 import { RoleForm } from "../../_components/RoleForm";
 import { PermissionsSection } from "./_components/PermissionsSection";
@@ -9,10 +10,12 @@ interface Props { params: Promise<{ id: string }> }
 export default async function EditRolePage({ params }: Props) {
   const { id } = await params;
 
-  const [role, allPermissions] = await Promise.all([
+  // SEC-002: the roles table links here only for roles:update holders; enforce the same on the page.
+  await guard(requirePermission("roles:update"));
+  const [role, allPermissions] = await guard(Promise.all([
     getRoleById(id),
     getAllPermissions(),
-  ]);
+  ]));
 
   if (!role) notFound();
 

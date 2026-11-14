@@ -1,9 +1,9 @@
-import { requirePermission } from "@/lib/rbac";
+import { guard, requirePermission } from "@/lib/rbac";
 import { PageHeader } from "@/components/shared";
 import { EmployeeForm } from "../_components/EmployeeForm";
 
 export default async function NewEmployeePage() {
-  await requirePermission("hr:write");
+  await guard(requirePermission("hr:write")); // HR-014: /forbidden instead of a 500
 
   return (
     <div className="space-y-6">
