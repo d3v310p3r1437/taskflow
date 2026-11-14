@@ -154,6 +154,50 @@ describe("styling", () => {
   });
 });
 
+describe("audit coverage (Q-61 / AUD-001)", () => {
+  // Q-61 "must log": org/user/structure administration, rights, passwords, deletions, employment.
+  const REQUIRED = [
+    "organizations#createOrganization", "organizations#updateOrganization", "organizations#toggleOrganizationActive",
+    "users#createUser", "users#updateUser", "users#toggleUserActive", "users#resetUserPassword",
+    "employees#createEmployee", "employees#updateEmployee", "employees#toggleEmployeeActive",
+    "change-password#forceChangePassword", "change-password#changeMyPassword",
+    "roles#createRole", "roles#updateRole", "roles#deleteRole", "roles#setRolePermissions",
+    "roles#assignRoleToUser", "roles#removeRoleFromUser",
+    "org-units#createOrgUnit", "org-units#updateOrgUnit", "org-units#toggleOrgUnitActive",
+    "org-units#moveOrgUnit", "org-units#deleteOrgUnit",
+    "positions#createPosition", "positions#updatePosition", "positions#deletePosition",
+    "unit-types#createUnitType", "unit-types#updateUnitType", "unit-types#deleteUnitType",
+    "unit-types#toggleUnitTypeActive",
+    "assignments#addAssignment", "assignments#removeAssignment", "assignments#setPrimaryAssignment",
+    "employee-employment#terminateEmployment", "employee-employment#changePositionAppointment",
+    "employee-employment#deleteAppointment", "employee-employment#deleteEmploymentHistory",
+  ];
+  // Gaps at the start of phase 4 — shrinks as module batches add writeAuditLog (4.3). Never grows.
+  const MISSING_BASELINE = new Set([
+    "organizations#createOrganization", "organizations#updateOrganization", "organizations#toggleOrganizationActive",
+    "users#createUser", "users#updateUser", "users#toggleUserActive",
+    "org-units#createOrgUnit", "org-units#updateOrgUnit", "org-units#toggleOrgUnitActive", "org-units#moveOrgUnit",
+    "positions#createPosition", "positions#updatePosition", "positions#deletePosition",
+    "unit-types#createUnitType", "unit-types#updateUnitType", "unit-types#deleteUnitType",
+    "unit-types#toggleUnitTypeActive",
+    "assignments#addAssignment", "assignments#removeAssignment", "assignments#setPrimaryAssignment",
+    "employee-employment#terminateEmployment", "employee-employment#changePositionAppointment",
+    "employee-employment#deleteAppointment", "employee-employment#deleteEmploymentHistory",
+  ]);
+
+  it("every required action exists and writes an audit log (baseline gaps only)", () => {
+    const missing: string[] = [];
+    for (const k of REQUIRED) {
+      const a = byKey.get(`${k.split("#")[0]}.ts#${k.split("#")[1]}`);
+      expect(a, `action not found: ${k}`).toBeDefined();
+      if (!/\bwriteAuditLog\(/.test(a!.body)) missing.push(k);
+    }
+    expect(missing.filter((k) => !MISSING_BASELINE.has(k))).toEqual([]);
+    // fixed gaps must leave the baseline (keeps it honest)
+    expect([...MISSING_BASELINE].filter((k) => !missing.includes(k))).toEqual([]);
+  });
+});
+
 describe("dates (Q-50)", () => {
   it("no UTC 'today' via new Date().toISOString() — use ubToday() from @/lib/utils/tz", () => {
     const hits: string[] = [];

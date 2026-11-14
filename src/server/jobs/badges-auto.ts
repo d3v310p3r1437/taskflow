@@ -3,13 +3,13 @@
 
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { withOrg } from "@/db/with-org";
 import {
-  users, feedPosts, notifications,
+  users, feedPosts,
   badgeHistory, badgeDefinitions, badgeTiers, userBadgeSettings,
 } from "@/db/schema";
 import { computeBadgesForUsers } from "@/lib/badges/compute";
 import { formatShortName } from "@/lib/utils/format-short-name";
+import { notifySystem } from "@/lib/notify";
 import { revalidatePath } from "next/cache";
 
 // ── In-memory daily guard (feed-auto-той ижил хэв маяг) ────────
@@ -102,15 +102,15 @@ async function announceBadgeTiers(orgId: string): Promise<void> {
     // 🔴 Ажилтанд өөрт нь МЭДЭГДЭНЭ (visibility-аас ҮЛ хамааран — эс бол opt-in
     //    ажилтан цол авсанаа мэдэхгүй, хэзээ ч идэвхжүүлэхгүй). Дедуп нь announced_at
     //    атомик эзэмшил — history мөр бүрийг НЭГ л удаа боловсруулна. Систем мэдэгдэл
-    //    тул actor байхгүй → notify() биш, шууд insert.
-    await withOrg(orgId, (tx) => tx.insert(notifications).values({
+    //    тул actor байхгүй → notifySystem (Q-60).
+    void notifySystem({
       organizationId: orgId,
-      userId:         p.userId,
+      userIds:        [p.userId],
       type:           "badge_tier",
       title:          "Шинэ цол",
       body:           `Та "${p.badgeName}" цолны "${p.tierName}" түвшинд хүрлээ. Профайлаасаа идэвхжүүлж бусдад харуулах боломжтой.`,
       link:           "/my-profile",
-    }));
+    });
 
     // Feed зарлал — ЗӨВХОН ажилтан цолоо идэвхжүүлсэн (opt-in) үед
     if (p.badgesVisible !== true) continue;

@@ -8,7 +8,6 @@ import { withOrg } from "@/db/with-org";
 import {
   employeeLeaves,
   employeeProfiles,
-  notifications,
   userRoles,
   rolePermissions,
   permissions,
@@ -16,6 +15,7 @@ import {
 } from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
 import { formatShortName } from "@/lib/utils/format-short-name";
+import { notifySystem } from "@/lib/notify";
 
 // ── In-memory daily guard ─────────────────────────────────────
 // Per org, per process: prevents re-scanning all leaves on every page load.
@@ -155,16 +155,14 @@ export async function checkLeaveReturns(
           : `${returnedNames.length} ажилтны чөлөө автоматаар дуусч идэвхтэй боллоо (${returnedNames.join(", ")}). Бүртгэлийг шалгана уу.`;
 
       const hrIds = await getHrUserIds(orgId);
-      if (hrIds.length > 0) {
-        await withOrg(orgId, (tx) => tx.insert(notifications).values(hrIds.map((uid) => ({
-          organizationId: orgId,
-          userId:         uid,
-          type:           "leave_auto_return",
-          title:          "Чөлөө автоматаар дуусав",
-          body,
-          link:           "/hr",
-        }))));
-      }
+      void notifySystem({
+        organizationId: orgId,
+        userIds:        hrIds,
+        type:           "leave_auto_return",
+        title:          "Чөлөө автоматаар дуусав",
+        body,
+        link:           "/hr",
+      });
 
       revalidatePath("/hr");
     }

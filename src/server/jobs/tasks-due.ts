@@ -34,7 +34,14 @@ export async function checkDueSoonNotifications(
 
     for (const task of dueSoon) {
       const timeStr = formatDueSoonRemaining(task.dueDate!, now);
-      await notify({
+      // TASK-007: claim the warning first (atomic), so parallel page loads send it once
+      const [claimed] = await db
+        .update(tasks)
+        .set({ dueWarningSent: true })
+        .where(and(eq(tasks.id, task.id), eq(tasks.dueWarningSent, false)))
+        .returning({ id: tasks.id });
+      if (!claimed) continue;
+      void notify({
         organizationId: orgId,
         userId,
         actorId: task.assignedBy,
@@ -43,7 +50,6 @@ export async function checkDueSoonNotifications(
         body:    `"${task.title}" — ${timeStr} үлдлээ.`,
         link:    `/tasks/${task.id}`,
       });
-      await db.update(tasks).set({ dueWarningSent: true }).where(eq(tasks.id, task.id));
     }
   } catch {
     // Never surface to caller

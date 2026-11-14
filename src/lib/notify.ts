@@ -49,3 +49,35 @@ export async function notify(params: NotifyParams): Promise<void> {
     console.error("[notify] failed:", err);
   }
 }
+
+export interface NotifySystemParams {
+  organizationId: string;
+  userIds: string[];
+  type: string;
+  title: string;
+  body: string;
+  link?: string;
+}
+
+/**
+ * System notification (no actor) to one or more users in a single insert — the Q-60 path for
+ * jobs and sweeps. Same failure policy as `notify`: logged, never thrown.
+ */
+export async function notifySystem(params: NotifySystemParams): Promise<void> {
+  const userIds = [...new Set(params.userIds)];
+  if (userIds.length === 0) return;
+  try {
+    await withOrg(params.organizationId, (tx) =>
+      tx.insert(notifications).values(userIds.map((userId) => ({
+        organizationId: params.organizationId,
+        userId,
+        type:  params.type,
+        title: params.title,
+        body:  params.body,
+        link:  params.link ?? null,
+      }))),
+    );
+  } catch (err) {
+    console.error("[notify] failed:", err);
+  }
+}
