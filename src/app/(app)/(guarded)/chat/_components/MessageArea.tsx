@@ -12,7 +12,8 @@ import {
   sendTyping, searchMessages,
 } from "@/server/actions/chat";
 import { getGroupMembers } from "@/server/actions/chat-group";
-import { uploadChatFile, deleteChatFile } from "@/server/actions/chat-upload";
+import { deleteChatFile } from "@/server/actions/chat-upload";
+import { uploadViaRoute } from "@/lib/storage/upload-client";
 import type { MessageItem, ConversationListItem, OrgUserForChat, ReplyPreview } from "@/server/actions/chat";
 import type { MessageMention } from "@/db/schema/chat";
 import {
@@ -436,9 +437,8 @@ export function MessageArea({
 
     if (fileToSend) {
       setUploading(true);
-      const fd = new FormData();
-      fd.append("file", fileToSend.file);
-      const uploadResult = await uploadChatFile(fd);
+      // D-18: 6MB-аас том файл (клиент 10MB) — stream upload маршрут
+      const uploadResult = await uploadViaRoute("chat", fileToSend.file);
       setUploading(false);
 
       if (!uploadResult.ok) {
@@ -447,7 +447,8 @@ export function MessageArea({
         setPendingFile(fileToSend);
         return;
       }
-      attachments = [uploadResult.data];
+      const { url, fileName, mimeType, fileSize } = uploadResult.data;
+      attachments = [{ fileUrl: url, fileName, fileType: mimeType, fileSize }];
       if (fileToSend.previewUrl) URL.revokeObjectURL(fileToSend.previewUrl);
     }
 

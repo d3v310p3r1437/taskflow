@@ -183,7 +183,7 @@ export async function createAnnouncement(
     const session = await requirePermission("announcement:manage");
     const orgId = await getSessionOrgId();
 
-    // ANN-003: шалгалтгүй `attachmentFile` салбарыг хассан — файлыг uploadAnnouncementFile-аар
+    // ANN-003: шалгалтгүй `attachmentFile` салбарыг хассан — файлыг /api/uploads?module=announcement-аар
     // (validateUpload) хуулж, URL-ийг нь энд шалгана (ANN-002).
     const attachment = await resolveAttachmentUrl(formData.get("attachmentUrl"), orgId, null);
     if (!attachment.ok) return { ok: false, error: attachment.error, fieldErrors: { attachmentUrl: attachment.error } };

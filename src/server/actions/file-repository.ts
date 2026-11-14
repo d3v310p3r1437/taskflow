@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { folders, repositoryFiles, folderShares, orgUnits, userOrgUnits, users, positions } from "@/db/schema";
 import { requirePermission, requireSession, getMyPermissions, getSessionOrgId, AuthError } from "@/lib/rbac";
-import { privateStorage, validateUpload, UPLOAD_PRESETS, UPLOAD_LIMITS } from "@/lib/storage";
+import { privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS } from "@/lib/storage";
+import { fileExtension, typeByExtension } from "@/lib/storage/validate-upload";
 import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
@@ -14,6 +15,7 @@ import {
   setFolderSharesSchema,
   moveFolderSchema,
   moveFileSchema,
+  registerRepositoryFileSchema,
   type FolderShareTarget,
 } from "@/lib/validators/files";
 import { and, eq, isNull, isNotNull, count, sql, ilike, or, inArray } from "drizzle-orm";
@@ -716,33 +718,57 @@ export async function setFolderShares(raw: unknown): Promise<ActionResult> {
 
 // ── File mutations ─────────────────────────────────────────────────
 
-export async function uploadRepositoryFile(formData: FormData): Promise<ActionResult<{ id: string }>> {
+/**
+ * D-18 / FILE-001: файлыг `/api/uploads?module=repository` (stream, 50MB, magic bytes) хуулсны
+ * дараа хавтаст бүртгэнэ. Клиентийн URL-д итгэхгүй: энэ байгууллагын `repository/{orgId}` хавтаст
+ * серверийн хадгалсан, өөр бичлэгт холбогдоогүй файл байх ёстой; хэмжээ/MIME-ийг серверээс авна.
+ */
+export async function registerRepositoryFile(raw: unknown): Promise<ActionResult<{ id: string }>> {
   try {
     const session = await requirePermission("files:manage");
     const orgId = await getSessionOrgId();
 
-    const file = formData.get("file") as File | null;
-    const folderId = formData.get("folderId") as string | null;
+    const parsed = registerRepositoryFileSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+    const { folderId, fileUrl } = parsed.data;
 
-    if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна." };
-    if (!folderId) return { ok: false, error: "Хавтас сонгоогүй байна." };
-    // Q-33: allowlist + magic bytes, файлын сан 50MB
-    const check = await validateUpload(file, { types: UPLOAD_PRESETS.repository, maxBytes: UPLOAD_LIMITS.repository });
-    if (!check.ok) return { ok: false, error: check.error };
+    const owned = parseOwnedUploadUrl(fileUrl, { module: "repository", orgId, allowedTypes: UPLOAD_PRESETS.repository });
+    if (!owned) return { ok: false, error: "Файл олдсонгүй." };
+
+    const [referenced] = await db
+      .select({ id: repositoryFiles.id })
+      .from(repositoryFiles)
+      .where(and(eq(repositoryFiles.organizationId, orgId), eq(repositoryFiles.fileUrl, fileUrl)))
+      .limit(1);
+    if (referenced) return { ok: false, error: "Файл аль хэдийн бүртгэгдсэн байна." };
+
+    const stat = await privateStorage.stat(owned.key);
+    if (!stat) return { ok: false, error: "Файл олдсонгүй." };
+
+    // Бүртгэл амжилтгүй бол дөнгөж хуулсан (холбогдоогүй) файлыг устгана.
+    const discard = (error: string): ActionResult<{ id: string }> => {
+      void privateStorage.deleteFile(owned.key);
+      return { ok: false, error };
+    };
 
     const [folder] = await db
       .select({ id: folders.id })
       .from(folders)
       .where(and(eq(folders.id, folderId), eq(folders.organizationId, orgId)))
       .limit(1);
-    if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
+    if (!folder) return discard("Хавтас олдсонгүй.");
 
-    const safeName = sanitizeRepositoryFileName(file.name);
+    const safeName = sanitizeRepositoryFileName(parsed.data.fileName);
 
     const extensionError = checkUploadExtension(safeName);
-    if (extensionError) {
-      return { ok: false, error: extensionError };
+    if (extensionError) return discard(extensionError);
+    // Харуулах нэрийн өргөтгөл хадгалсан файлын төрөлтэй таарах ёстой.
+    if (typeByExtension(fileExtension(safeName))?.ext !== owned.ext) {
+      return discard("Файлын нэр болон төрөл таарахгүй байна.");
     }
+    const check = { file: { mime: owned.mime, size: stat.size } };
 
     const [existing] = await db
       .select({ id: repositoryFiles.id, fileUrl: repositoryFiles.fileUrl })
@@ -756,7 +782,7 @@ export async function uploadRepositoryFile(formData: FormData): Promise<ActionRe
       )
       .limit(1);
 
-    const { url } = await privateStorage.uploadFile(file, `repository/${orgId}`, { ext: check.file.ext });
+    const url = fileUrl;
     let resultId: string;
 
     if (existing) {

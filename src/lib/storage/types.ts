@@ -15,6 +15,17 @@ export interface StorageProvider {
   uploadFile(file: File, folder: string, opts: { ext: string }): Promise<UploadResult>;
 
   /**
+   * D-18: stream an upload straight to storage with a hard size cap (never buffers the whole body).
+   * Throws `UploadTooLargeError` past `maxBytes`; any failure removes the partial file.
+   * The caller must still validate `head` (magic bytes) and delete the key if it is rejected.
+   */
+  uploadStream(
+    body: ReadableStream<Uint8Array>,
+    folder: string,
+    opts: { ext: string; maxBytes: number },
+  ): Promise<UploadResult & { size: number; head: Uint8Array }>;
+
+  /**
    * Delete a previously uploaded file by its key.
    * No-op (no error) if the key doesn't exist or escapes the storage root.
    */

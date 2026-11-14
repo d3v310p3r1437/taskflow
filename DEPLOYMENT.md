@@ -183,8 +183,9 @@ Docker Compose нь named volume бүрд **project нэрийг prefix** бол
 
 ## Аюулгүй байдлын тэмдэглэл
 - `.env.production` нь gitignore-д — **хэзээ ч commit хийхгүй**.
-- `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` build арг тул image давхаргад шингэнэ. Дотоод
-  ганц instance-д зөвшөөрөгдөнө; image-ийг гадагш түгээхгүй.
+- `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` нь build арг **биш**, runtime-д compose-ийн `environment`-ээр дамжина (OPS-004), тиймээс image давхаргад шингэхгүй. `.env.production`-д байхгүй бол compose эхлэхгүй.
+- Контейнер `HEALTHCHECK`-тэй (`/login` 200): `docker ps`-ийн STATUS-д `healthy` харагдана.
+- Нэвтрэх оролдлогын хязгаар: IP-г TCP socket-оос авна (proxy нь клиентийн `x-forwarded-for`-ийг хасдаг). Docker Desktop NAT-ийн ард бүх хэрэглэгч нэг IP-тэй харагдаж магадгүй тул sign-in хязгаар 60/мин/IP. Reverse proxy тавибал энэ тохиргоог шинэчилнэ.
 - Secret солих (rotation) → бүх session/form эвдэрнэ. Зөвхөн зайлшгүй үед.
 - DB порт LAN-д нээлттэй биш (127.0.0.1 only).
 

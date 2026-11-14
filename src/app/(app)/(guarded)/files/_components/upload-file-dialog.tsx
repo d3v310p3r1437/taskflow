@@ -4,7 +4,8 @@ import { useState, useTransition, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X, Loader2, Upload, FileUp } from "lucide-react";
 import { toast } from "sonner";
-import { uploadRepositoryFile } from "@/server/actions/file-repository";
+import { registerRepositoryFile } from "@/server/actions/file-repository";
+import { uploadViaRoute } from "@/lib/storage/upload-client";
 
 const MAX_MB = 50;
 const MAX_BYTES = MAX_MB * 1024 * 1024;
@@ -51,10 +52,10 @@ export function UploadFileDialog({ open, onOpenChange, folderId }: UploadFileDia
     e.preventDefault();
     if (!file) { setError("Файл сонгоно уу."); return; }
     startTransition(async () => {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("folderId", folderId);
-      const result = await uploadRepositoryFile(fd);
+      // D-18: 6MB-аас том файл — stream upload маршрут, дараа нь хавтаст бүртгэнэ
+      const uploaded = await uploadViaRoute("repository", file);
+      if (!uploaded.ok) { setError(uploaded.error); return; }
+      const result = await registerRepositoryFile({ folderId, fileUrl: uploaded.data.url, fileName: file.name });
       if (result.ok) {
         toast.success("Файл амжилттай хуулагдлаа.");
         handleClose(false);

@@ -6,10 +6,15 @@
  * өргөтгөл нь серверийн тодорхойлсон утга, `deleteFile`/`stat` нь baseDir-ээс гадагш гарахгүй.
  */
 import fs from "fs/promises";
+import { createWriteStream } from "fs";
 import path from "path";
+import { Readable } from "stream";
+import { pipeline } from "stream/promises";
+import type { ReadableStream as NodeWebReadableStream } from "stream/web";
 import { randomUUID } from "crypto";
 import type { StorageProvider, UploadResult } from "./types";
 import { assertSafeExtension, assertSafeFolder, resolveInside } from "./paths";
+import { createSizeCapTransform } from "./size-cap";
 
 export class LocalStorageProvider implements StorageProvider {
   private readonly baseDir: string;
@@ -43,6 +48,35 @@ export class LocalStorageProvider implements StorageProvider {
 
     const url = `${this.baseUrl}/${key}`;
     return { url, key };
+  }
+
+  async uploadStream(
+    body: ReadableStream<Uint8Array>,
+    folder: string,
+    opts: { ext: string; maxBytes: number },
+  ): Promise<UploadResult & { size: number; head: Uint8Array }> {
+    assertSafeFolder(folder);
+    const filename = `${randomUUID()}.${assertSafeExtension(opts.ext)}`;
+    const key = `${folder}/${filename}`;
+    const filePath = resolveInside(this.baseDir, key);
+    // Бичиж дуусах хүртэл ".part" нэртэй — хагас файл хэзээ ч `/uploads/...`-аар үйлчлэгдэхгүй.
+    const partPath = `${filePath}.part`;
+    const cap = createSizeCapTransform(opts.maxBytes);
+
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    try {
+      await pipeline(
+        Readable.fromWeb(body as unknown as NodeWebReadableStream<Uint8Array>),
+        cap,
+        createWriteStream(partPath, { flags: "wx" }),
+      );
+      await fs.rename(partPath, filePath);
+    } catch (err) {
+      await fs.unlink(partPath).catch(() => {});
+      throw err;
+    }
+
+    return { url: `${this.baseUrl}/${key}`, key, size: cap.bytes, head: cap.head };
   }
 
   async deleteFile(key: string): Promise<void> {

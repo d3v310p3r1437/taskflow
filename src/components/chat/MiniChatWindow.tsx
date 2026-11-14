@@ -18,7 +18,8 @@ import {
   toggleReaction,
 } from "@/server/actions/chat";
 import { getGroupMembers } from "@/server/actions/chat-group";
-import { uploadChatFile, deleteChatFile } from "@/server/actions/chat-upload";
+import { deleteChatFile } from "@/server/actions/chat-upload";
+import { uploadViaRoute } from "@/lib/storage/upload-client";
 import type { MessageItem, ReplyPreview } from "@/server/actions/chat";
 import type { MessageMention } from "@/db/schema/chat";
 import type { ChatSSEPayload } from "@/hooks/use-chat-sse";
@@ -427,9 +428,8 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
     let attachments: Array<{ fileUrl: string; fileName: string; fileType: string; fileSize: number }> | undefined;
     if (fileToSend) {
       setUploading(true);
-      const fd = new FormData();
-      fd.append("file", fileToSend.file);
-      const up = await uploadChatFile(fd);
+      // D-18: 6MB-аас том файл (клиент 10MB) — stream upload маршрут
+      const up = await uploadViaRoute("chat", fileToSend.file);
       setUploading(false);
       if (!up.ok) {
         toast.error(up.error);
@@ -438,7 +438,8 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
         setPendingMentions(mentionsToSend);
         return;
       }
-      attachments = [up.data];
+      const { url, fileName, mimeType, fileSize } = up.data;
+      attachments = [{ fileUrl: url, fileName, fileType: mimeType, fileSize }];
       if (fileToSend.previewUrl) URL.revokeObjectURL(fileToSend.previewUrl);
     }
 

@@ -45,3 +45,30 @@ describe("LocalStorageProvider замын хамгаалалт", () => {
     expect(await provider.stat("../victim.txt")).toBeNull();
   });
 });
+
+describe("LocalStorageProvider.uploadStream (D-18)", () => {
+  const streamOf = (...chunks: number[][]) =>
+    new ReadableStream<Uint8Array>({
+      start(c) { for (const ch of chunks) c.enqueue(new Uint8Array(ch)); c.close(); },
+    });
+
+  it("хязгаар дотор: файл хадгалж, хэмжээ + head буцаана", async () => {
+    const r = await provider.uploadStream(streamOf([1, 2, 3], [4, 5]), "repository/org", { ext: "pdf", maxBytes: 10 });
+    expect(r.key).toMatch(/^repository\/org\/[0-9a-f-]{36}\.pdf$/);
+    expect(r.size).toBe(5);
+    expect([...r.head]).toEqual([1, 2, 3, 4, 5]);
+    expect(await provider.stat(r.key)).toEqual({ size: 5 });
+  });
+
+  it("хязгаар хэтэрвэл таслаж, хагас файлыг (.part) үлдээхгүй", async () => {
+    await expect(
+      provider.uploadStream(streamOf([1, 2, 3], [4, 5, 6]), "feed/org2", { ext: "mp4", maxBytes: 4 }),
+    ).rejects.toMatchObject({ name: "UploadTooLargeError" });
+    expect(await fs.readdir(path.join(base, "feed", "org2"))).toEqual([]);
+  });
+
+  it("аюултай хавтас/өргөтгөлийг татгалзана", async () => {
+    await expect(provider.uploadStream(streamOf([1]), "../x", { ext: "pdf", maxBytes: 4 })).rejects.toThrow();
+    await expect(provider.uploadStream(streamOf([1]), "chat/org", { ext: "p/df", maxBytes: 4 })).rejects.toThrow();
+  });
+});

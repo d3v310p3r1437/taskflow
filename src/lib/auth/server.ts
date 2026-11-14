@@ -18,6 +18,9 @@ async function isSuperAdminUser(userId: string): Promise<boolean> {
   return !!row;
 }
 
+/** Sign-in rate limit per client IP (and per shared NAT IP). See the rateLimit comment below. */
+export const SIGN_IN_RATE_LIMIT = { window: 60, max: 60 } as const;
+
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: "pg",
@@ -36,8 +39,28 @@ export const auth = betterAuth({
     // Accounts are created by admins/HR inside the app; the public sign-up endpoint stays closed (AUTH-008).
     disableSignUp: true,
   },
-  // Explicit so it is on in every environment (Better-Auth's default limits, e.g. sign-in 3 req / 10 s per IP).
-  rateLimit: { enabled: true },
+  // Explicit so it is on in every environment. Memory storage = per process (single Docker instance).
+  // Sign-in is sized for ~200 users behind ONE address: Docker Desktop's port-forwarding NAT can
+  // make every client appear as the same gateway IP, and Better-Auth's default (3 req / 10 s per IP)
+  // would then lock the whole organization out at a morning login peak. Trade-off: if clients do
+  // keep distinct IPs, one attacker IP gets 60 guesses/min instead of 18. See SIGN_IN_RATE_LIMIT.
+  rateLimit: {
+    enabled: true,
+    customRules: {
+      "/sign-in/email": SIGN_IN_RATE_LIMIT,
+      // Read-only session probe from the header's useSession() on every page load / tab focus;
+      // a shared NAT IP would exceed the default 100 / 10 s. No more exposed than a page load.
+      "/get-session": false,
+    },
+  },
+  advanced: {
+    ipAddress: {
+      // Only X-Forwarded-For, and only because src/proxy.ts strips the client-sent value so Next
+      // refills it from the TCP socket. With a reverse proxy in front: keep the header, set
+      // trustedProxies to the proxy address, and stop stripping in the proxy.
+      ipAddressHeaders: ["x-forwarded-for"],
+    },
+  },
   user: {
     // Declared so Better-Auth's schema check (1.7+) knows this required column exists.
     // Users are created by the app, never through Better-Auth input; not exposed on the session.

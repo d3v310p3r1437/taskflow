@@ -6,7 +6,8 @@ import { Send, Paperclip, X, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { RichTextEditor } from "@/components/shared/RichTextEditor";
 import { createRequest } from "@/server/actions/service-requests";
-import { uploadServiceRequestImage, uploadServiceRequestAttachment } from "@/server/actions/service-request-file-upload";
+import { uploadServiceRequestImage } from "@/server/actions/service-request-file-upload";
+import { uploadViaRoute } from "@/lib/storage/upload-client";
 import type { OrgUserOption } from "@/server/actions/service-requests";
 import { AssigneeSelector } from "./AssigneeSelector";
 
@@ -51,14 +52,13 @@ export function NewRequestForm({ orgUsers }: Props) {
 
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const result = await uploadServiceRequestAttachment(fd);
+      // D-18: 20MB хүртэл — stream upload маршрут
+      const result = await uploadViaRoute("serviceRequestAttachment", file);
       if (!result.ok) {
         toast.error(result.error);
       } else {
-        const { url, ...rest } = result.data;
-        setAttachments((prev) => [...prev, { fileUrl: url, ...rest }]);
+        const { url, fileName, mimeType, fileSize } = result.data;
+        setAttachments((prev) => [...prev, { fileUrl: url, fileName, fileType: mimeType, fileSize: String(fileSize) }]);
         toast.success("Файл хуулагдлаа.");
       }
     } catch {

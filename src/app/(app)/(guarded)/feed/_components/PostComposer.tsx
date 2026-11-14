@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { uploadFeedMedia, deleteFeedMedia } from "@/server/actions/feed-upload";
+import { deleteFeedMedia } from "@/server/actions/feed-upload";
+import { uploadViaRoute } from "@/lib/storage/upload-client";
 import { createPost, createKudos } from "@/server/actions/feed";
 import { createPoll } from "@/server/actions/feed-poll";
 import { getActiveOrgValues, getOrgActiveUsersForKudos } from "@/server/actions/org-values";
@@ -102,15 +103,14 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
   async function uploadPreviews(): Promise<CreatePostMedia[] | null> {
     const uploaded: CreatePostMedia[] = [];
     for (const pf of previews) {
-      const fd = new FormData();
-      fd.append("file", pf.file);
-      const res = await uploadFeedMedia(fd);
+      // D-18: видео 50MB хүртэл — stream upload маршрут
+      const res = await uploadViaRoute("feed", pf.file);
       if (!res.ok) {
         uploaded.forEach((m) => void deleteFeedMedia(m.fileUrl));
         toast.error(`Файл хуулж чадсангүй: ${res.error}`);
         return null;
       }
-      uploaded.push({ fileUrl: res.data.fileUrl, fileType: res.data.fileType, fileName: res.data.fileName, fileSize: res.data.fileSize });
+      uploaded.push({ fileUrl: res.data.url, fileType: res.data.kind === "video" ? "video" : "image", fileName: res.data.fileName, fileSize: res.data.fileSize });
     }
     return uploaded;
   }

@@ -3,10 +3,8 @@
 import { useRef, useTransition } from "react";
 import { Paperclip, Upload, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  uploadAnnouncementFile,
-  deleteAnnouncementFile,
-} from "@/server/actions/announcement-file-upload";
+import { deleteAnnouncementFile } from "@/server/actions/announcement-file-upload";
+import { uploadViaRoute } from "@/lib/storage/upload-client";
 
 interface Props {
   value:    string | null;
@@ -27,9 +25,8 @@ export function AnnouncementFileUpload({ value, onChange }: Props) {
     if (!file) return;
 
     startTransition(async () => {
-      const fd = new FormData();
-      fd.append("file", file);
-      const result = await uploadAnnouncementFile(fd);
+      // D-18: баримт 20MB хүртэл — stream upload маршрут
+      const result = await uploadViaRoute("announcement", file);
       if (!result.ok) { toast.error(result.error); return; }
       onChange(result.data.url);
       toast.success("Файл хуулагдлаа.");

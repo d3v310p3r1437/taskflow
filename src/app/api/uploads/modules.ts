@@ -1,0 +1,51 @@
+/**
+ * D-18 / FILE-001: `/api/uploads?module=…` маршрутын модуль бүрийн бодлого.
+ * `authorize` нь body уншихаас ӨМНӨ дуудагдана: эрх шалгаж, хадгалах хавтсыг СЕРВЕР тодорхойлно.
+ * Хавтас, эрх нь хуучин server action-уудтай (uploadChatFile г.м.) яг ижил.
+ * Зөвхөн 6MB-аас том файл хүлээдэг модулиуд энд байна; 5MB-ын зураг, HR баримт (клиент 5MB),
+ * даалгаврын файл (клиент 5MB) server action-аараа үлдэнэ.
+ */
+import { requirePermission, requireSession, getSessionOrgId } from "@/lib/rbac";
+import { UPLOAD_LIMITS, UPLOAD_PRESETS, type UploadPolicy } from "@/lib/storage";
+
+type Session = Awaited<ReturnType<typeof requireSession>>;
+
+export type UploadTarget = { folder: string };
+
+export type UploadModule = {
+  policy: UploadPolicy;
+  /** Эрхгүй бол AuthError шиднэ; буруу параметр бол null. */
+  authorize: (params: URLSearchParams) => Promise<UploadTarget | null>;
+};
+
+async function orgFolder(session: Promise<Session>, prefix: string, suffix = ""): Promise<UploadTarget> {
+  await session;
+  const orgId = await getSessionOrgId();
+  return { folder: `${prefix}/${orgId}${suffix}` };
+}
+
+export const UPLOAD_MODULES: Record<string, UploadModule> = {
+  /** Файлын сан (Q-33: 50MB) — бүртгэлийг `registerRepositoryFile` хийнэ */
+  repository: {
+    policy: { types: UPLOAD_PRESETS.repository, maxBytes: UPLOAD_LIMITS.repository },
+    authorize: () => orgFolder(requirePermission("files:manage"), "repository"),
+  },
+  /** Feed: зураг 5MB, видео 50MB (D-19) */
+  feed: {
+    policy: { types: UPLOAD_PRESETS.feed, maxBytes: { image: UPLOAD_LIMITS.image, video: UPLOAD_LIMITS.repository } },
+    authorize: () => orgFolder(requireSession(), "feed"),
+  },
+  /** Чат: гишүүнчлэлийг sendMessage шалгана */
+  chat: {
+    policy: { types: UPLOAD_PRESETS.chat },
+    authorize: () => orgFolder(requireSession(), "chat"),
+  },
+  announcement: {
+    policy: { types: UPLOAD_PRESETS.announcement },
+    authorize: () => orgFolder(requirePermission("announcement:manage"), "announcements"),
+  },
+  serviceRequestAttachment: {
+    policy: { types: UPLOAD_PRESETS.serviceRequestAttachment },
+    authorize: () => orgFolder(requireSession(), "service-requests", "/attachments"),
+  },
+};

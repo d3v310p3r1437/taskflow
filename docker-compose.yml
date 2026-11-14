@@ -24,13 +24,15 @@ services:
       args:
         # Build-time (client bundle-д baked). Домэйн/IP солигдвол REBUILD хэрэгтэй.
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?}
-        # Build-time тогтмол байх ёстой (rebuild бүрд form/session эвдрэхээс сэргийлнэ)
-        NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:?}
+        # OPS-004: NEXT_SERVER_ACTIONS_ENCRYPTION_KEY build arg БИШ болсон (image-д шингэхгүй) —
+        # доорх runtime environment-ээр өгнө; Next runtime env-ийг manifest-ээс түрүүлж уншина.
     container_name: taskflow-app
     restart: unless-stopped
     # Цагийн бүс — Улаанбаатар (Dockerfile-д ч тавьсан, энэ нь давхар баталгаа).
     environment:
       TZ: Asia/Ulaanbaatar
+      # Тогтмол байх ёстой (солигдвол server action / form payload эвдэрнэ). Байхгүй бол compose зогсоно.
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:?NEXT_SERVER_ACTIONS_ENCRYPTION_KEY .env.production-д шаардлагатай}
     # Runtime env (DATABASE_URL, BETTER_AUTH_SECRET, гэх мэт)
     env_file:
       - .env.production

@@ -17,13 +17,13 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# NEXT_PUBLIC_* нь build үед client bundle-д baked болдог тул ARG-аар дамжина.
-# NEXT_SERVER_ACTIONS_ENCRYPTION_KEY-г build үед тогтмол өгөхгүй бол Next санамсаргүй
-# түлхүүр үүсгэж, дараагийн rebuild бүрд server action / form encrypted payload эвдэрнэ.
+# NEXT_PUBLIC_* нь build үед client bundle-д baked болдог тул ARG-аар дамжина (нууц биш).
+# OPS-004: NEXT_SERVER_ACTIONS_ENCRYPTION_KEY-г build-д ӨГӨХГҮЙ — өгвөл image давхарга болон
+# .next/server/server-reference-manifest.json-д шингэнэ. Runtime-д .env.production (env_file)-аас
+# уншигдана: Next нь process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY-г manifest-ийн түлхүүрээс түрүүлж
+# ашигладаг (next/dist/server/app-render/encryption-utils.js) тул rebuild бүрд түлхүүр тогтмол хэвээр.
 ARG NEXT_PUBLIC_APP_URL
-ARG NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
-ENV NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=$NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN npm run build
@@ -64,9 +64,13 @@ RUN mkdir -p /app/public/uploads /app/private/uploads \
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
-# USER nextjs ТАВИХГҮЙ — entrypoint root-оор эхэлж, эзэмшил зассаны дараа su-exec-ээр
-# nextjs руу өөрөө шилждэг.
+# OPS-004: Node процесс ҮРГЭЛЖ nextjs (uid 1001, non-root)-ээр ажиллана. USER nextjs ТАВИХГҮЙ —
+# entrypoint root-оор эхэлж зөвхөн upload volume-ийн эзэмшлийг засаад su-exec-ээр эрхээ хаядаг.
 EXPOSE 3000
+
+# OPS-004: /login (нийтийн, нэвтрэлтгүй) 200 буцааж байвал healthy. node fetch — нэмэлт багцгүй.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/login',{redirect:'manual'}).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "server.js"]
 

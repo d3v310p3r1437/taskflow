@@ -46,3 +46,10 @@ export type FolderShareTarget = z.output<typeof folderShareTargetSchema>;
 export type SetFolderSharesInput = z.output<typeof setFolderSharesSchema>;
 export type MoveFolderInput = z.output<typeof moveFolderSchema>;
 export type MoveFileInput = z.output<typeof moveFileSchema>;
+
+/** D-18: `/api/uploads?module=repository`-аар хуулсан файлыг хавтаст бүртгэх. */
+export const registerRepositoryFileSchema = z.object({
+  folderId: z.string().uuid(m.uuid),
+  fileUrl: z.string().min(1, m.required).max(1000, m.max(1000)),
+  fileName: z.string().min(1, m.required).max(255, m.max(255)),
+});

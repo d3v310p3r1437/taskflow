@@ -5,35 +5,12 @@ import { db } from "@/db";
 import { messageAttachments } from "@/db/schema";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import {
-  privateStorage, validateUpload, parseOwnedUploadUrl, UPLOAD_PRESETS,
+  privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS,
 } from "@/lib/storage";
 import type { ActionResult } from "./types";
 
-/** Чатын хавсралтын allowlist (sendMessage-ийн URL шалгалт ч үүнийг ашиглана). */
+/** Чатын хавсралтын allowlist. Хуулах нь D-18: `/api/uploads?module=chat`. */
 const CHAT_TYPES = UPLOAD_PRESETS.chat;
-
-export async function uploadChatFile(
-  formData: FormData,
-): Promise<ActionResult<{ fileUrl: string; fileName: string; fileType: string; fileSize: number }>> {
-  try {
-    // Require authenticated session (no specific permission — membership checked in sendMessage)
-    await requireSession();
-    const orgId = await getSessionOrgId();
-
-    const file = formData.get("file") as File | null;
-    const check = await validateUpload(file, { types: CHAT_TYPES });
-    if (!check.ok) return { ok: false, error: check.error };
-
-    const { url } = await privateStorage.uploadFile(file!, `chat/${orgId}`, { ext: check.file.ext });
-
-    return {
-      ok: true,
-      data: { fileUrl: url, fileName: check.file.safeName, fileType: check.file.mime, fileSize: check.file.size },
-    };
-  } catch {
-    return { ok: false, error: "Файл хуулахад алдаа гарлаа." };
-  }
-}
 
 /**
  * Илгээгдээгүй (өнчин) хавсралтыг устгана — илгээлт амжилтгүй болсон үеийн цэвэрлэгээ.

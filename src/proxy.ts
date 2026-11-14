@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getSessionCookie, stripUntrustedIpHeaders } from "@/lib/security/proxy-helpers";
 
 const PUBLIC_PATHS = [
   "/login",
@@ -11,7 +12,7 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
-  const sessionToken = request.cookies.get("better-auth.session_token")?.value;
+  const sessionToken = getSessionCookie(request.cookies);
 
   if (!isPublic && !sessionToken) {
     const loginUrl = new URL("/login", request.url);
@@ -27,9 +28,15 @@ export function proxy(request: NextRequest) {
   // in (guarded)/layout.tsx to allow /quiz paths while blocking everything else.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pathname", pathname);
+  // Rate-limit IP (3.8): a client-sent X-Forwarded-For is untrusted (no reverse proxy). Dropping
+  // it makes Next refill it from the TCP socket address, which Better-Auth then keys on.
+  stripUntrustedIpHeaders(requestHeaders);
   return NextResponse.next({ request: { headers: requestHeaders } });
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/auth).*)"],
+  // `/api/auth` now runs through the proxy so its X-Forwarded-For is stripped (rate limit).
+  // `/api/uploads` is skipped: a proxied request body is buffered and cut at 10MB
+  // (`proxyClientMaxBodySize`); that route checks the session itself before reading the body.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/uploads).*)"],
 };

@@ -175,22 +175,43 @@ function allowedLabel(types: readonly string[]): string {
  * Upload-ыг шалгана. Амжилттай бол серверийн тодорхойлсон `ext`/`mime`-ийг буцаана —
  * `storage.uploadFile(file, folder, { ext })`-д дамжуулна.
  */
-export async function validateUpload(file: UploadLike | null | undefined, policy: UploadPolicy): Promise<UploadCheck> {
-  if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна." };
+export type UploadPrecheck =
+  | { ok: true; ext: string; kind: UploadKind; maxBytes: number }
+  | { ok: false; error: string };
 
-  const def = typeByExtension(fileExtension(file.name));
+/**
+ * D-18: агуулгыг уншихаас ӨМНӨ хийх шалгалт (өргөтгөлийн allowlist + зарласан MIME) ба
+ * тухайн төрлийн дээд хэмжээ — stream upload-ын хатуу хязгаарыг үүнээс авна.
+ */
+export function precheckUpload(name: string, type: string | null | undefined, policy: UploadPolicy): UploadPrecheck {
+  const def = typeByExtension(fileExtension(name));
   if (!def || !policy.types.includes(def.ext)) {
     return { ok: false, error: `Зөвшөөрөгдөөгүй файлын төрөл. Зөвшөөрөгдөх: ${allowedLabel(policy.types)}.` };
   }
 
-  const declared = (file.type || "").toLowerCase();
+  const declared = (type || "").toLowerCase();
   if (declared && declared !== "application/octet-stream" && !def.mimes.includes(declared)) {
     return { ok: false, error: "Файлын нэр болон төрөл таарахгүй байна." };
   }
 
-  const max = limitFor(policy, def.kind);
+  return { ok: true, ext: def.ext, kind: def.kind, maxBytes: limitFor(policy, def.kind) };
+}
+
+/** Хэмжээ хэтэрсэн үеийн мессеж (Монголоор). */
+export function uploadTooLargeMessage(maxBytes: number): string {
+  return `Файлын хэмжээ ${fmtMb(maxBytes)}-аас хэтрэхгүй байх ёстой.`;
+}
+
+export async function validateUpload(file: UploadLike | null | undefined, policy: UploadPolicy): Promise<UploadCheck> {
+  if (!file || file.size === 0) return { ok: false, error: "Файл сонгоогүй байна." };
+
+  const pre = precheckUpload(file.name, file.type, policy);
+  if (!pre.ok) return pre;
+  const def = typeByExtension(pre.ext)!;
+
+  const max = pre.maxBytes;
   if (file.size > max) {
-    return { ok: false, error: `Файлын хэмжээ ${fmtMb(max)}-аас хэтрэхгүй байх ёстой.` };
+    return { ok: false, error: uploadTooLargeMessage(max) };
   }
 
   const head = new Uint8Array(await file.slice(0, def.kind === "text" ? 4096 : 16).arrayBuffer());
