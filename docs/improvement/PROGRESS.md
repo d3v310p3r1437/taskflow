@@ -142,3 +142,11 @@
   - E2E (meetings flow) нь `unchangedSince`-ийн raw SQL-д JS Date дамжуулсан алдааг барьсан → ISO + `::timestamptz` болгож, регресс тест нэмсэн.
   - `verify --e2e` ногоон (38/38).
 - Дараагийнх: 4.1 эрхийн систем (RBAC Б+В).
+- 🔄 4.1 эрхийн систем (2026-11-14):
+  - 8677662 — каталог нэг эх сурвалж (`src/lib/rbac/catalog.ts`), `scripts/lib/rbac-sync.ts` (plan/apply, идемпотент), seed/backfill/default-roles каталогоос; шинэ `compliance:exempt`/`tasks:assign:org`/`vision:manage` (Q-21) ба `files:admin` (D-17); хассан `meetings:*`, `users:delete`. Dry-run: `scripts/dry-run/rbac-catalog-sync.ts`. Dev DB-д хэрэгжүүлсэн (хэрэглэгчийн зөвшөөрлөөр).
+  - 77a0282 — `getAuthContext()` (request-cached эрх).
+  - f1f14f7 — D-28 (Б): хүрээг HR-ээс зээлэхээ больсон (leave:read, children:read, briefing:report, kpi/quiz/request report ± :unit), `src/server/queries/scope.ts` (`resolveScope`, `usersInUnits`, Q-31 бүх гишүүнчлэл), шилжилтийн олголт (dev: 7 дүр, 39 мөр). Raw SQL Date static guard.
+  - **Production-д:** deploy-ийн дараа `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/rbac-catalog-sync.ts` → хянах → `npx tsx scripts/backfill-permissions.ts` (DEPLOYMENT.md-д 4.9-д нэмнэ).
+  - Үлдсэн 4.1: TASK-004/005 (даалгавар өгөгчийн хүрээ), EVAL-008, OKR-004, хүрээгүй модулиудад `:unit` (хурал/хуваарь/зарлал — модуль бүрийг судалж санал болгоно), давхар шалгалт.
+  - Сургамж: memory `feedback-phase4-lessons.md`.
+  - `verify --e2e` ногоон (38/38, хандалтын baseline өөрчлөгдөөгүй).
