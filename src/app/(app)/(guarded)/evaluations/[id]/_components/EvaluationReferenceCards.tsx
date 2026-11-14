@@ -1,5 +1,6 @@
 import { CheckSquare, Presentation, Clock, ClipboardList, GraduationCap, Target, Goal, Info } from "lucide-react";
 import type { EvaluationReferences } from "@/server/actions/performance-evaluations";
+import { scoreTextClass } from "@/lib/utils/grade";
 
 const OKR_STATUS: Record<string, { label: string; className: string }> = {
   achieved:  { label: "Биелсэн",    className: "bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-400" },
@@ -100,13 +101,7 @@ export function EvaluationReferenceCards({ refs }: Props) {
                 <div className="flex flex-col items-end">
                   {/* Шкал: 0–100% — тодорхой label */}
                   <span
-                    className={`text-sm font-bold ${
-                      meetingTargets.avgScore >= 90
-                        ? "text-green-600 dark:text-green-400"
-                        : meetingTargets.avgScore >= 70
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-red-600 dark:text-red-400"
-                    }`}
+                    className={`text-sm font-bold ${scoreTextClass(meetingTargets.avgScore)}`}
                   >
                     {meetingTargets.avgScore.toFixed(1)}%
                   </span>

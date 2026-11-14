@@ -4,14 +4,10 @@ import { PageHeader, EmptyState, DataCardField } from "@/components/shared";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import { getMeetings } from "@/server/actions/meetings";
 import { formatDate } from "@/lib/utils/format";
+import { scoreTextClass } from "@/lib/utils/grade";
 
 function AvgScoreBadge({ score }: { score: number }) {
-  const cls =
-    score >= 90
-      ? "text-green-600 dark:text-green-400"
-      : score >= 70
-      ? "text-amber-600 dark:text-amber-400"
-      : "text-red-600 dark:text-red-400";
+  const cls = scoreTextClass(score); // Q-03
   return <span className={`text-xs font-semibold ${cls}`}>{score}%</span>;
 }
 

@@ -1,15 +1,13 @@
 import type { MeetingDashboardData } from "@/server/actions/meetings";
 import { cn } from "@/lib/utils";
+import { scoreTextClass } from "@/lib/utils/grade";
 
 interface Props {
   summary: MeetingDashboardData["summary"];
 }
 
 function scoreColor(score: number | null): string {
-  if (score === null) return "text-muted-foreground";
-  if (score >= 80) return "text-green-600 dark:text-green-400";
-  if (score >= 60) return "text-amber-600 dark:text-amber-400";
-  return "text-red-600 dark:text-red-400";
+  return scoreTextClass(score); // Q-03
 }
 
 export function MeetingMetricCards({ summary }: Props) {

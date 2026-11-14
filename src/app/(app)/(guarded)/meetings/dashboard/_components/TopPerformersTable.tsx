@@ -1,6 +1,7 @@
 import type { MeetingDashboardData } from "@/server/actions/meetings";
 import { cn } from "@/lib/utils";
 import { DataCardField } from "@/components/shared";
+import { scoreGrade, scoreTextClass } from "@/lib/utils/grade";
 
 interface Props {
   performers: MeetingDashboardData["topPerformers"];
@@ -8,18 +9,12 @@ interface Props {
 
 function gradeInfo(score: number | null): { label: string; color: string } {
   if (score === null) return { label: "—", color: "text-muted-foreground" };
-  if (score >= 90) return { label: "A", color: "text-green-600 dark:text-green-400" };
-  if (score >= 80) return { label: "B", color: "text-blue-600 dark:text-blue-400" };
-  if (score >= 70) return { label: "C", color: "text-amber-600 dark:text-amber-400" };
-  if (score >= 60) return { label: "D", color: "text-orange-600 dark:text-orange-400" };
-  return { label: "F", color: "text-red-600 dark:text-red-400" };
+  const g = scoreGrade(score); // Q-03
+  return { label: g.grade, color: g.text };
 }
 
 function scoreColor(score: number | null): string {
-  if (score === null) return "text-muted-foreground";
-  if (score >= 80) return "text-green-600 dark:text-green-400";
-  if (score >= 60) return "text-amber-600 dark:text-amber-400";
-  return "text-red-600 dark:text-red-400";
+  return scoreTextClass(score);
 }
 
 export function TopPerformersTable({ performers }: Props) {

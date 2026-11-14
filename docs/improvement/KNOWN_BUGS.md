@@ -2,7 +2,7 @@
 
 Автоматаар үүсгэсэн: `node docs/improvement/tools/known-bugs.mjs`. Засвар хийгдэхэд тест улаан болно → жирийн тест болгож шилжүүлээд энэ файлыг дахин үүсгэнэ.
 
-Нийт: 29 тест, 25 олдвор.
+Нийт: 27 тест, 23 олдвор.
 
 | ID | Төрөл | Тест | Файл |
 |---|---|---|---|
@@ -16,8 +16,6 @@
 | EVAL-004 | unit | Q-06: Анхаарал шаардсан = оноо <60 (эрэмбийн сүүл биш) | `src/lib/evaluations/transitions.test.ts` |
 | EVAL-005 | unit | Q-07: self хүлээлгүй (initiated) шууд эцэслэхгүй | `src/lib/evaluations/transitions.test.ts` |
 | HR-009 | unit | Q-37: hunii_oron_tur нь шинэ ажилтны үндсэн томилгоо | `src/lib/hr/hr.test.ts` |
-| HR-010 | unit | Q-13: архивын тоо DB-ийн 'archive' статусаар тоологдоно | `src/lib/hr/hr.test.ts` |
-| HR-013 | unit | Q-13: Нийт = архив биш (чөлөөтэй орно) | `src/lib/hr/hr.test.ts` |
 | KPI-001 | unit | Q-09: нийт оноонд KPI бүр дээд тал нь 120% | `src/lib/kpi/assemble.test.ts` |
 | LEAVE-001 | unit | Q-41: эрх 6 сарын дараа үүснэ (ХТХ 99.2), 10 сар биш | `src/lib/leave/eligibility.test.ts` |
 | LEAVE-001 | unit | Q-41: 6 сарын зай анхдагчаар идэвхгүй (байгууллагын тохиргоо) | `src/lib/leave/eligibility.test.ts` |

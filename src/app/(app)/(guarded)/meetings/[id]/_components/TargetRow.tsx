@@ -16,6 +16,7 @@ import { formatDateTime } from "@/lib/utils/format";
 import { FulfillmentDialog } from "./FulfillmentDialog";
 import { DelegateDialog } from "./DelegateDialog";
 import { EvaluateDialog } from "./EvaluateDialog";
+import { scoreTextClass } from "@/lib/utils/grade";
 
 const STATUS_VARIANT: Record<MeetingAssignmentTargetStatus, StatusVariant> = {
   assigned:  "blue",
@@ -121,11 +122,7 @@ export function TargetRow({ target, currentUserId, canEvaluate }: Props) {
       {target.score !== null && (
         <div className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Оноо:</span>
-          <span className={`font-semibold ${
-            target.score >= 90 ? "text-green-600 dark:text-green-400"
-            : target.score >= 70 ? "text-amber-600 dark:text-amber-400"
-            : "text-red-600 dark:text-red-400"
-          }`}>
+          <span className={`font-semibold ${scoreTextClass(target.score)}`}>
             {target.score}%
           </span>
           {target.evalNote && (

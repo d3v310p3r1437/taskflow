@@ -262,13 +262,15 @@ export async function getHrDashboardData(
     db
       .select({
         profileStatus: employeeProfiles.profileStatus,
+        isActive: users.isActive,
         cnt: sql<number>`cast(count(*) as integer)`,
       })
       .from(users)
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
       .leftJoin(userOrgUnits, primaryUnitJoin)
       .where(and(orgFilter, genderFilter, unitFilter))
-      .groupBy(employeeProfiles.profileStatus),
+      // Q-13: is_active is part of the definition (calcHeadcount)
+      .groupBy(employeeProfiles.profileStatus, users.isActive),
 
     // 2. Subtype тус бүрийн идэвхтэй тоо — DISTINCT employee-аар
     //    Нэг хүн 2 subtype-тэй бол тус бүрийн bucket-т нэг удаа тоологдоно

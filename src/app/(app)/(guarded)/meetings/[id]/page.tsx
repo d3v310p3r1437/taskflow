@@ -11,6 +11,7 @@ import {
 } from "@/server/actions/meetings";
 import { formatDate } from "@/lib/utils/format";
 import { isPastDue, ubEndOfDay } from "@/lib/utils/tz";
+import { scoreTextClass } from "@/lib/utils/grade";
 import { calcAssignmentScore } from "@/lib/utils/meeting-utils";
 import { AddAssignmentDialog } from "./_components/AddAssignmentDialog";
 import { AddTargetsDialog } from "./_components/AddTargetsDialog";
@@ -33,9 +34,7 @@ function isOverdue(dateStr: string, targets: { status: string }[]): boolean {
 
 
 function ScoreBadge({ score }: { score: number }) {
-  const cls = score >= 90 ? "text-green-600 dark:text-green-400"
-    : score >= 70 ? "text-amber-600 dark:text-amber-400"
-    : "text-red-600 dark:text-red-400";
+  const cls = scoreTextClass(score); // Q-03
   return <span className={`text-xs font-semibold ${cls}`}>{score}%</span>;
 }
 

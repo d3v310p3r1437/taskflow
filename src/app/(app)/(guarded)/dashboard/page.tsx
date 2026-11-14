@@ -6,9 +6,10 @@ import {
   organizations, orgVision,
 } from "@/db/schema";
 import { POSITION_TYPE_LABELS } from "@/db/schema/employee-employment";
-import { eq, and, count, or, isNull, inArray, sql } from "drizzle-orm";
+import { eq, and, count, countDistinct, or, isNull, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getSessionOrgId } from "@/lib/rbac";
+import { headcountWhere } from "@/server/queries/headcount";
 import { MetricCard } from "./_components/MetricCard";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 
@@ -22,7 +23,10 @@ export default async function DashboardPage() {
   const posTypeExpr = sql<string | null>`COALESCE(${positions.positionType}, ${aptPositions.positionType})`;
 
   const [empRow, unitRow, posRow, unitBreakdownRows, posBreakdownRows, empByPosTypeRows, orgRow, visionRow] = await Promise.all([
-    db.select({ c: count() }).from(users).where(and(eq(users.organizationId, orgId), eq(users.isActive, true))),
+    // DASH-001 / Q-13: Нийт = is_active ∧ profile not archived (on_leave counts), profile required
+    db.select({ c: count() }).from(users)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .where(and(eq(users.organizationId, orgId), headcountWhere("total"))),
     db.select({ c: count() }).from(orgUnits).where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true))),
     db.select({ c: count() }).from(positions).where(eq(positions.organizationId, orgId)),
     db
@@ -38,11 +42,12 @@ export default async function DashboardPage() {
       .where(eq(positions.organizationId, orgId))
       .groupBy(positions.positionType),
     db
-      .select({ positionType: posTypeExpr, c: count() })
+      // DASH-002: count people, not join rows (two current appointments / primary units)
+      .select({ positionType: posTypeExpr, c: countDistinct(users.id) })
       .from(users)
       .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
       .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
-      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
       .leftJoin(
         employeeAppointments,
         and(
@@ -55,7 +60,7 @@ export default async function DashboardPage() {
         )
       )
       .leftJoin(aptPositions, eq(employeeAppointments.positionId, aptPositions.id))
-      .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
+      .where(and(eq(users.organizationId, orgId), headcountWhere("total")))
       .groupBy(posTypeExpr),
     db
       .select({ name: organizations.name, logoUrl: organizations.logoUrl, brandColor: organizations.brandColor })

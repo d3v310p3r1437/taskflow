@@ -29,13 +29,13 @@ type EmployeeRow = Record<string, unknown> & {
   coversLastName: string | null;
 };
 
-type StatusFilter = "all" | "active" | "on_leave" | "archived";
+type StatusFilter = "all" | "active" | "on_leave" | "archive";
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "all",      label: "Бүгд" },
   { value: "active",   label: "Идэвхтэй" },
   { value: "on_leave", label: "Чөлөөтэй" },
-  { value: "archived", label: "Архив" },
+  { value: "archive", label: "Архив" },
 ];
 
 const GENDER_LABEL: Record<string, string> = { male: "Эрэгтэй", female: "Эмэгтэй" };

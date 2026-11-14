@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Star, X } from "lucide-react";
 import { evaluateTarget } from "@/server/actions/meetings";
+import { scoreTextClass } from "@/lib/utils/grade";
 
 interface Props {
   targetId: string;
@@ -95,11 +96,7 @@ export function EvaluateDialog({ targetId, currentScore, currentNote, assigneeNa
                     className="w-28 rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
                   />
                   {scoreValid && (
-                    <span className={`text-sm font-semibold ${
-                      scoreNum >= 90 ? "text-green-600 dark:text-green-400"
-                      : scoreNum >= 70 ? "text-amber-600 dark:text-amber-400"
-                      : "text-red-600 dark:text-red-400"
-                    }`}>
+                    <span className={`text-sm font-semibold ${scoreTextClass(scoreNum)}`}>
                       {scoreNum}%
                     </span>
                   )}

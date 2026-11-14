@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { submitSelfEvaluation } from "@/server/actions/performance-evaluations";
 import { formatDateTime } from "@/lib/utils/format";
 import type { EvaluationDetail } from "@/server/actions/performance-evaluations";
+import { scoreBgClass } from "@/lib/utils/grade";
 
 interface Props {
   evaluation: Pick<
@@ -156,11 +157,7 @@ export function SelfEvaluationPanel({ evaluation }: Props) {
 function ScoreBar({ score }: { score: number | null }) {
   if (score === null) return null;
   const pct = Math.min(100, Math.max(0, score));
-  const color =
-    pct >= 90 ? "bg-green-500" :
-    pct >= 70 ? "bg-amber-500" :
-    pct >= 50 ? "bg-orange-500" :
-    "bg-red-500";
+  const color = scoreBgClass(pct); // Q-03
   return (
     <div className="flex-1 h-2.5 rounded-full bg-muted overflow-hidden">
       <div

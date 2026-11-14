@@ -28,10 +28,10 @@ describe("ажилтны тоо (Q-13/Q-39)", () => {
     expect(h.activeEmployees).toBe(5);
     expect(h.onLeaveEmployees).toBe(2);
   });
-  knownBug("HR-013", "Q-13: Нийт = архив биш (чөлөөтэй орно)", () => {
+  it("HR-013 · Q-13: Нийт = архив биш (чөлөөтэй орно)", () => {
     expect(calcHeadcount(rows).totalEmployees).toBe(7);
   });
-  knownBug("HR-010", "Q-13: архивын тоо DB-ийн 'archive' статусаар тоологдоно", () => {
+  it("HR-010 · Q-13: архивын тоо DB-ийн 'archive' статусаар тоологдоно", () => {
     expect(calcHeadcount(rows).archivedEmployees).toBe(3);
   });
 });
@@ -47,5 +47,17 @@ describe("тэтгэвэр (Q-56)", () => {
   it("Q-56: одоогийн код эм 60, эр 65 тогтмол", () => {
     expect(RETIREMENT_AGE_FEMALE).toBe(60);
     expect(RETIREMENT_AGE_MALE).toBe(65);
+  });
+});
+
+describe("ажилтны тоо — is_active (Q-13)", () => {
+  it("HR-013 · идэвхгүй хэрэглэгч Нийт/Идэвхтэйд орохгүй, архив тусдаа", () => {
+    const h = calcHeadcount([
+      { profileStatus: "active", isActive: true, cnt: 4 },
+      { profileStatus: "active", isActive: false, cnt: 1 },
+      { profileStatus: "on_leave", isActive: true, cnt: 2 },
+      { profileStatus: "archive", isActive: false, cnt: 3 },
+    ]);
+    expect(h).toEqual({ totalEmployees: 6, activeEmployees: 4, onLeaveEmployees: 2, archivedEmployees: 3 });
   });
 });

@@ -15,6 +15,7 @@ import {
   AuthError,
 } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
+import { headcountWhere } from "@/server/queries/headcount";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { kpiDefinitionSchema, kpiValueSchema } from "@/lib/validators/kpi";
 import { getAutoMetricDef, KPI_GRADE_LABELS } from "@/lib/kpi/metric-defs";
@@ -457,14 +458,14 @@ export async function getKpiReport(periodStart: string, periodEnd: string): Prom
           .where(
             and(
               eq(employeeProfiles.organizationId, orgId),
-              eq(employeeProfiles.profileStatus, "active"),
+              headcountWhere("active"), // KPI-008 / Q-13 performance population
               inArray(userOrgUnits.orgUnitId, unitIds),
             ),
           )
           .orderBy(users.lastName, users.firstName);
       } else {
         targetUsers = await base
-          .where(and(eq(employeeProfiles.organizationId, orgId), eq(employeeProfiles.profileStatus, "active")))
+          .where(and(eq(employeeProfiles.organizationId, orgId), headcountWhere("active")))
           .orderBy(users.lastName, users.firstName);
       }
     }

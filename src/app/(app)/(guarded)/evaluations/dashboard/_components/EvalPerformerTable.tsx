@@ -1,13 +1,10 @@
 import { cn } from "@/lib/utils";
+import { scoreTextClass } from "@/lib/utils/grade";
 import { splitPerformers } from "@/lib/evaluations/transitions";
 import type { EvalPerformer } from "@/server/actions/performance-evaluations";
 
 function scoreColor(score: number) {
-  if (score >= 90) return "text-emerald-600 dark:text-emerald-400";
-  if (score >= 80) return "text-green-600 dark:text-green-400";
-  if (score >= 70) return "text-amber-600 dark:text-amber-400";
-  if (score >= 60) return "text-orange-600 dark:text-orange-400";
-  return "text-red-600 dark:text-red-400";
+  return scoreTextClass(score); // Q-03
 }
 
 function PerformerList({

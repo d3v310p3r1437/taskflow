@@ -7,6 +7,7 @@ import { getMyEvaluationHistory } from "@/server/actions/performance-evaluations
 import { PERF_EVAL_STATUS_LABELS } from "@/db/schema/performance-evaluations";
 import { formatDate, formatDateTime } from "@/lib/utils/format";
 import { MyEvalTrendChart } from "./_components/MyEvalTrendChart";
+import { scoreTextClass } from "@/lib/utils/grade";
 
 const STATUS_VARIANT: Record<string, StatusVariant> = {
   initiated:      "blue",
@@ -15,11 +16,7 @@ const STATUS_VARIANT: Record<string, StatusVariant> = {
 };
 
 function scoreColor(score: number) {
-  if (score >= 90) return "text-emerald-600 dark:text-emerald-400";
-  if (score >= 80) return "text-green-600 dark:text-green-400";
-  if (score >= 70) return "text-amber-600 dark:text-amber-400";
-  if (score >= 60) return "text-orange-600 dark:text-orange-400";
-  return "text-red-600 dark:text-red-400";
+  return scoreTextClass(score); // Q-03
 }
 
 export default async function MyEvaluationsPage() {
