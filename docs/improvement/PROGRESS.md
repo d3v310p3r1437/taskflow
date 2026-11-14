@@ -111,3 +111,7 @@
 - ✅ 3.4 файл (5087c9a + 4f41e19 + 8edbfa3): Q-33 `validateUpload` 14 газарт, traversal, клиентийн URL/мета, `/uploads` бодлого (`.`, `%2F`, том/жижиг үсэг, 8.3 богино нэрээр тойрох замуудыг шалгагч олж хаасан), nosniff/attachment header, хуваалцсан файл, даалгаврын URL, avatar/logo дараалал. Шийдвэр: D-18…D-21.
 - ✅ 3.5 (commit дор): QUIZ-002/003, SEC-006, R360-001, QUIZ-011, BRIEF-005, CODE-002 (40 газар → `logActionError` + `actionErrorMessage`, static guard), CHAT-007/SSE (30с тутам session дахин шалгах). DEP-003 → D-23, QUIZ-002 бодлого → D-22. guard 38/38. **Давхар шалгалт хийгдээгүй — дараагийн session-д эхэлж хийнэ.**
 - Дараагийнх: 3.5-ын давхар шалгалт → 3.6 хуудасны хамгаалалт → 3.7 RLS (SQL-ийг урьдчилан батлуулна) → 3.8 ops. Хэрэглэгчийн шийдвэр хүлээж буй: D-18…D-23.
+- ✅ 3.5-ын давхар шалгалт + D-22 (2026-11-13): хариулт зөвхөн оролдлого дууссан эсвэл тест хаагдсан үед; CODE-002-ийн guard өргөтгөсөн; D-23 dompurify 3.4.17.
+- ✅ 3.6 хуудасны хамгаалалт (77308f6 + 9d1d1c6): админ хуудсууд эрхээ эхэнд шалгадаг, race засагдсан, HR-014/LEAVE-008/QUIZ-010, `(guarded)/error.tsx`; baseline 36 өөрчлөлт; guard-setup нь тасарсан ажиллуулалтын E2E· үлдэгдлийг цэвэрлэдэг.
+- ✅ 3.7 RLS 1-р шат (1922fca + 43e0d17, D-24): 7 хүснэгт ENABLE+FORCE RLS, `taskflow_app` (NOBYPASSRLS), `withOrg`/`dbSystem`, policy-ууд schema-д (db:push хадгална), CI-д RLS идэвхтэй. Production-д: `DEPLOYMENT.md`-ийн «Сайжруулалтын 3-р үе шат» хэсэг.
+- Дараагийнх: 3.8 (D-18 upload route, security header, Dockerfile, rate-limit IP) → `PR_phase-3.md`.
