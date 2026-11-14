@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrg, setTxOrg, type OrgTx } from "@/db/with-org";
 import { publicHolidays, annualLeaveRequests } from "@/db/schema";
 import { requirePermission, requireAnyPermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { addPublicHolidaySchema, replacePublicHolidaySchema } from "@/lib/validators/public-holidays";
@@ -13,8 +14,9 @@ import type { ActionResult } from "./types";
 // ── Баярын өдөр өөрчлөгдсөнд амралтын end_date дахин тооцоолох ──
 // work_days ТОГТМОЛ; баяр өөрчлөгдөхөд end_date хойшилно/урагшилна.
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function recalcLeaveEndDate(orgId: string, client: any = db): Promise<void> {
+// RLS: runs inside a transaction and switches it to `orgId` first (annual_leave_requests).
+async function recalcLeaveEndDate(orgId: string, client: OrgTx): Promise<void> {
+  await setTxOrg(client, orgId);
   const requests = await client
     .select({
       id:              annualLeaveRequests.id,
@@ -133,7 +135,7 @@ export async function addPublicHoliday(
     createdBy:      session.user.id,
   }));
 
-  const result = await db.transaction(async (tx) => {
+  const result = await withOrg(effectiveOrgId, async (tx) => {
     const inserted = await tx
       .insert(publicHolidays)
       .values(rows)
@@ -162,7 +164,7 @@ export async function replacePublicHoliday(input: unknown): Promise<ActionResult
   const effectiveOrgId = orgId!;
   const newDates = dateRange(startDate, endDate);
 
-  const inserted = await db.transaction(async (tx) => {
+  const inserted = await withOrg(effectiveOrgId, async (tx) => {
     await tx
       .delete(publicHolidays)
       .where(
@@ -208,7 +210,7 @@ export async function deletePublicHoliday(id: string): Promise<ActionResult> {
 
   if (!existing) return { ok: false, error: "Баяр олдсонгүй." };
 
-  await db.transaction(async (tx) => {
+  await withOrg(existing.organizationId, async (tx) => {
     await tx.delete(publicHolidays).where(eq(publicHolidays.id, id));
     await recalcLeaveEndDate(existing.organizationId, tx);
   });
@@ -239,7 +241,8 @@ export async function deletePublicHolidays(ids: string[]): Promise<ActionResult>
           ? and(inArray(publicHolidays.id, ids), eq(publicHolidays.organizationId, orgId))
           : inArray(publicHolidays.id, ids),
       );
-    await Promise.all(affectedOrgIds.map((oid) => recalcLeaveEndDate(oid, tx)));
+    // Sequential: each recalc switches the transaction's org context (super-admin may span orgs).
+    for (const oid of affectedOrgIds) await recalcLeaveEndDate(oid, tx);
   });
 
   revalidateLeavePages();

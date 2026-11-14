@@ -3,6 +3,7 @@
 import { and, eq, gte, lte, isNull, isNotNull, or, asc, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { requirePermission, requireSession, getSessionOrgId } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import {
@@ -387,7 +388,7 @@ export async function getScheduleMatrixReport(
 
   // ── Query 2 + 3: annual leave (org-wide, мужтай давхцах) + holidays (batch) ──
   const [leaveRows, holidayRows] = await Promise.all([
-    db
+    withOrg(orgId, (tx) => tx
       .select({
         employeeId: annualLeaveRequests.employeeId,
         startDate:  annualLeaveRequests.startDate,
@@ -401,7 +402,7 @@ export async function getScheduleMatrixReport(
           lte(annualLeaveRequests.startDate, lastDay),
           gte(annualLeaveRequests.endDate, firstDay),
         ),
-      ),
+      )),
     db
       .select({ holidayDate: publicHolidays.holidayDate })
       .from(publicHolidays)
@@ -671,7 +672,7 @@ export async function getMyMonthlySchedule(
 
   // ── Annual leave (ээлжийн амралт) — separate table, count work days in month ──
   const [leaveRows, holidayRows] = await Promise.all([
-    db
+    withOrg(orgId, (tx) => tx
       .select({
         startDate: annualLeaveRequests.startDate,
         endDate:   annualLeaveRequests.endDate,
@@ -685,7 +686,7 @@ export async function getMyMonthlySchedule(
           lte(annualLeaveRequests.startDate, lastDay),
           gte(annualLeaveRequests.endDate, firstDay),
         ),
-      ),
+      )),
     db
       .select({ holidayDate: publicHolidays.holidayDate })
       .from(publicHolidays)

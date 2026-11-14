@@ -2,13 +2,14 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { and, eq, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { db, dbSystem } from "@/db";
 import * as schema from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
 
 // Local copy of the super-admin test (src/lib/rbac imports this module, so it can't be imported here).
 async function isSuperAdminUser(userId: string): Promise<boolean> {
-  const [row] = await db
+  // dbSystem: runs in the sign-in hook, before any session/org context exists.
+  const [row] = await dbSystem
     .select({ id: schema.roles.id })
     .from(schema.userRoles)
     .innerJoin(schema.roles, eq(schema.userRoles.roleId, schema.roles.id))

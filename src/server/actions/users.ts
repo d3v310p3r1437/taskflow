@@ -6,6 +6,7 @@ import { eq, and, inArray, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { users, accounts, sessions, userOrgUnits, userRoles, orgUnits, positions, organizations } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
@@ -316,11 +317,12 @@ export async function updateUser(
           .from(userOrgUnits)
           .where(eq(userOrgUnits.userId, id))
           .limit(1);
-        const [hasRole] = await db
+        // RLS: the user's roles live in their current organization's context.
+        const [hasRole] = await withOrg(current.organizationId, (tx) => tx
           .select({ userId: userRoles.userId })
           .from(userRoles)
           .where(eq(userRoles.userId, id))
-          .limit(1);
+          .limit(1));
         if (hasAssignment || hasRole) {
           return {
             ok: false,

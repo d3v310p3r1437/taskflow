@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, or, inArray, lte, gte } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   annualLeaveRequests,
   leaveOverlapRules,
@@ -67,6 +68,7 @@ async function assertUnitInScope(
 // ── Internal conflict-check core ──────────────────────────────────
 
 async function checkConflictsCore(
+  orgId:            string, // the employee's organization (RLS context for annual_leave_requests)
   orgUnitId:        string,
   startDate:        string,
   endDate:          string,
@@ -98,7 +100,7 @@ async function checkConflictsCore(
 
   if (unitProfileIds.length > 0) {
     // 3. Overlapping approved + pending leaves (unique employees, not unique rows)
-    const leaveRows = await db
+    const leaveRows = await withOrg(orgId, (tx) => tx
       .select({
         employeeId: annualLeaveRequests.employeeId,
         status:     annualLeaveRequests.status,
@@ -109,7 +111,7 @@ async function checkConflictsCore(
         inArray(annualLeaveRequests.status, ["approved", "pending"]),
         lte(annualLeaveRequests.startDate, endDate),
         gte(annualLeaveRequests.endDate, startDate),
-      ));
+      )));
 
     const approvedProfiles = new Set(leaveRows.filter((r) => r.status === "approved").map((r) => r.employeeId));
     const pendingProfiles  = new Set(leaveRows.filter((r) => r.status === "pending").map((r) => r.employeeId));
@@ -137,7 +139,7 @@ async function checkConflictsCore(
     ))];
 
     if (pairedIds.length > 0) {
-      const pairedLeaves = await db
+      const pairedLeaves = await withOrg(orgId, (tx) => tx
         .select({ employeeId: annualLeaveRequests.employeeId, status: annualLeaveRequests.status })
         .from(annualLeaveRequests)
         .where(and(
@@ -145,7 +147,7 @@ async function checkConflictsCore(
           inArray(annualLeaveRequests.status, ["approved", "pending"]),
           lte(annualLeaveRequests.startDate, endDate),
           gte(annualLeaveRequests.endDate, startDate),
-        ));
+        )));
 
       if (pairedLeaves.length > 0) {
         const nameRows = await db
@@ -187,7 +189,7 @@ export async function checkLeaveConflictsAsEmployee(params: {
   const session = await requireSession();
 
   const [profile] = await db
-    .select({ id: employeeProfiles.id })
+    .select({ id: employeeProfiles.id, organizationId: employeeProfiles.organizationId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.userId, session.user.id))
     .limit(1);
@@ -209,7 +211,7 @@ export async function checkLeaveConflictsAsEmployee(params: {
   const primary = apts.find((a) => a.appointmentSubtype === "undsen") ?? apts[0];
   if (!primary?.orgUnitId) return null;
 
-  return checkConflictsCore(primary.orgUnitId, params.startDate, params.endDate, profile.id);
+  return checkConflictsCore(profile.organizationId, primary.orgUnitId, params.startDate, params.endDate, profile.id);
 }
 
 // ── Public: check for a specific profile (HR grant/approve flow) ─
@@ -252,7 +254,7 @@ export async function checkLeaveConflictsForProfile(params: {
 
   if (!orgUnitId) return null;
 
-  return checkConflictsCore(orgUnitId, params.startDate, params.endDate, params.profileId);
+  return checkConflictsCore(profile.organizationId, orgUnitId, params.startDate, params.endDate, params.profileId);
 }
 
 // ── Read: rules for a unit ────────────────────────────────────────

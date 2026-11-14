@@ -3,6 +3,7 @@
 import { and, eq, desc, count } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   users,
   employeeProfiles,
@@ -56,7 +57,7 @@ export type ChangeRequestRow = {
 // ── Helpers ────────────────────────────────────────────────────
 
 async function getHrUserIds(orgId: string): Promise<string[]> {
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .selectDistinct({ userId: userRoles.userId })
     .from(userRoles)
     .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
@@ -68,7 +69,7 @@ async function getHrUserIds(orgId: string): Promise<string[]> {
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
       )
-    );
+    ));
   return rows.map((r) => r.userId);
 }
 

@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   conversations, conversationMembers, chatMessages,
   messageAttachments, messageReactions, users,
@@ -137,7 +138,7 @@ export async function getOrCreateDirectConversation(
     }
 
     // Legacy path (pre-directKey rows) + creation — all inside a transaction
-    const { convId, isNew } = await db.transaction(async (tx) => {
+    const { convId, isNew } = await withOrg(orgId, async (tx) => {
       // Re-check by key inside transaction to avoid TOCTOU
       const [keyCheck] = await tx
         .select({ id: conversations.id })
@@ -236,7 +237,7 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
       .innerJoin(users, eq(users.id, conversationMembers.userId))
       .where(inArray(conversationMembers.conversationId, convIds));
 
-    const allMsgs = await db
+    const allMsgs = await withOrg(orgId, (tx) => tx
       .select({
         conversationId: chatMessages.conversationId,
         content:        chatMessages.content,
@@ -249,9 +250,9 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
         inArray(chatMessages.conversationId, convIds),
         isNull(chatMessages.deletedAt),
       ))
-      .orderBy(desc(chatMessages.createdAt));
+      .orderBy(desc(chatMessages.createdAt)));
 
-    const unreadRows = await db
+    const unreadRows = await withOrg(orgId, (tx) => tx
       .select({
         conversationId: chatMessages.conversationId,
         cnt:            count(),
@@ -271,7 +272,7 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
         ne(chatMessages.type, "system"), // system events don't count as unread
         sql`(${conversationMembers.lastReadAt} IS NULL OR ${chatMessages.createdAt} > ${conversationMembers.lastReadAt})`,
       ))
-      .groupBy(chatMessages.conversationId);
+      .groupBy(chatMessages.conversationId));
 
     const membersByConv = new Map<string, typeof allMembers>();
     for (const m of allMembers) {
@@ -369,7 +370,7 @@ export async function getMessages(
     const replyMsgAlias  = alias(chatMessages, "reply_msg");
     const replyUserAlias = alias(users, "reply_user");
 
-    const rows = await db
+    const rows = await withOrg(orgId, (tx) => tx
       .select({
         id:                chatMessages.id,
         senderId:          chatMessages.senderId,
@@ -399,7 +400,7 @@ export async function getMessages(
         cursorDate ? lt(chatMessages.createdAt, cursorDate) : undefined,
       ))
       .orderBy(desc(chatMessages.createdAt))
-      .limit(PAGE + 1);
+      .limit(PAGE + 1));
 
     const hasMore = rows.length > PAGE;
     const slice   = hasMore ? rows.slice(0, PAGE) : rows;
@@ -613,7 +614,7 @@ export async function sendMessage(
     let replyToMessage: ReplyPreview | null = null;
     if (replyTo) {
       const replyUserAlias = alias(users, "reply_user");
-      const [replyRow] = await db
+      const [replyRow] = await withOrg(orgId, (tx) => tx
         .select({
           id:        chatMessages.id,
           content:   chatMessages.content,
@@ -627,7 +628,7 @@ export async function sendMessage(
           eq(chatMessages.conversationId, conversationId),
           isNull(chatMessages.deletedAt),
         ))
-        .limit(1);
+        .limit(1));
       if (replyRow) {
         replyToMessage = {
           id:              replyRow.id,
@@ -651,7 +652,7 @@ export async function sendMessage(
         : "file";
 
     const now = new Date();
-    const [msg, insertedAttachments] = await db.transaction(async (tx) => {
+    const [msg, insertedAttachments] = await withOrg(orgId, async (tx) => {
       const [newMsg] = await tx
         .insert(chatMessages)
         .values({
@@ -754,7 +755,7 @@ export async function editMessage(
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
 
-    const [msg] = await db
+    const [msg] = await withOrg(orgId, (tx) => tx
       .select({ conversationId: chatMessages.conversationId, senderId: chatMessages.senderId })
       .from(chatMessages)
       .innerJoin(conversations, and(
@@ -767,16 +768,16 @@ export async function editMessage(
         isNull(chatMessages.deletedAt),
         ne(chatMessages.type, "system"), // system events are immutable
       ))
-      .limit(1);
+      .limit(1));
 
     if (!msg) return { ok: false, error: "Мессеж олдсонгүй." };
     if (msg.senderId !== userId) return { ok: false, error: "Зөвхөн өөрийн мессежийг засах боломжтой." };
 
     const now = new Date();
-    await db
+    await withOrg(orgId, (tx) => tx
       .update(chatMessages)
       .set({ content: trimmed, editedAt: now })
-      .where(eq(chatMessages.id, messageId));
+      .where(eq(chatMessages.id, messageId)));
 
     const members = await db
       .select({ userId: conversationMembers.userId })
@@ -809,7 +810,7 @@ export async function deleteMessage(
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
 
-    const [msg] = await db
+    const [msg] = await withOrg(orgId, (tx) => tx
       .select({ conversationId: chatMessages.conversationId, senderId: chatMessages.senderId })
       .from(chatMessages)
       .innerJoin(conversations, and(
@@ -822,15 +823,15 @@ export async function deleteMessage(
         isNull(chatMessages.deletedAt),
         ne(chatMessages.type, "system"), // system events are immutable
       ))
-      .limit(1);
+      .limit(1));
 
     if (!msg) return { ok: false, error: "Мессеж олдсонгүй." };
     if (msg.senderId !== userId) return { ok: false, error: "Зөвхөн өөрийн мессежийг устгах боломжтой." };
 
-    await db
+    await withOrg(orgId, (tx) => tx
       .update(chatMessages)
       .set({ deletedAt: new Date() })
-      .where(eq(chatMessages.id, messageId));
+      .where(eq(chatMessages.id, messageId)));
 
     const members = await db
       .select({ userId: conversationMembers.userId })
@@ -937,7 +938,7 @@ export async function searchMessages(
 
     const escaped = trimmed.replace(/%/g, "\\%").replace(/_/g, "\\_");
 
-    const rows = await db
+    const rows = await withOrg(orgId, (tx) => tx
       .select({
         id:        chatMessages.id,
         senderId:  chatMessages.senderId,
@@ -959,7 +960,7 @@ export async function searchMessages(
         ilike(chatMessages.content, `%${escaped}%`),
       ))
       .orderBy(desc(chatMessages.createdAt))
-      .limit(50);
+      .limit(50));
 
     return {
       ok: true,
@@ -1047,7 +1048,7 @@ export async function toggleReaction(
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
 
-    const [msgRow] = await db
+    const [msgRow] = await withOrg(orgId, (tx) => tx
       .select({ conversationId: chatMessages.conversationId, orgId: chatMessages.organizationId })
       .from(chatMessages)
       .where(and(
@@ -1056,7 +1057,7 @@ export async function toggleReaction(
         isNull(chatMessages.deletedAt),
         ne(chatMessages.type, "system"), // system events are immutable
       ))
-      .limit(1);
+      .limit(1));
 
     if (!msgRow) return { ok: false, error: "Мессеж олдсонгүй." };
 

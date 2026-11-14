@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/db";
+import { withOrg, type OrgTx } from "@/db/with-org";
 import {
   conversations, conversationMembers, chatMessages, users,
 } from "@/db/schema";
@@ -20,7 +21,7 @@ export type GroupMember = {
   joinedAt: string;
 };
 
-type DbExecutor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+type DbExecutor = typeof db | OrgTx;
 
 // ── Helper: resolve membership + role ────────────────────────────────
 
@@ -54,7 +55,7 @@ async function fetchName(exec: DbExecutor, userId: string): Promise<string> {
 // ── System message: insert + bump conversation, return the row ────────
 
 async function postSystemMessage(
-  exec: DbExecutor,
+  exec: OrgTx, // RLS: chat_messages insert needs the withOrg transaction
   conversationId: string,
   orgId: string,
   actorId: string,
@@ -147,7 +148,7 @@ export async function createGroupConversation(
       return { ok: false, error: "Зарим хэрэглэгч энэ байгууллагад байхгүй эсвэл идэвхгүй байна." };
     }
 
-    const conversationId = await db.transaction(async (tx) => {
+    const conversationId = await withOrg(orgId, async (tx) => {
       const [conv] = await tx
         .insert(conversations)
         .values({ organizationId: orgId, type: "group", name: trimmedName, createdBy: userId })
@@ -272,7 +273,7 @@ export async function addGroupMember(
 
     const targetName = `${targetUser.lastName} ${targetUser.firstName}`.trim();
 
-    const sysMsg = await db.transaction(async (tx) => {
+    const sysMsg = await withOrg(orgId, async (tx) => {
       await tx.insert(conversationMembers).values({
         conversationId, userId: targetUserId, role: "member",
       });
@@ -319,7 +320,7 @@ export async function removeGroupMember(
 
     const targetName = await fetchName(db, targetUserId);
 
-    const removed = await db.transaction(async (tx) => {
+    const removed = await withOrg(orgId, async (tx) => {
       const del = await tx
         .delete(conversationMembers)
         .where(and(
@@ -367,7 +368,7 @@ export async function setMemberRole(
     if (!membership)                 return { ok: false, error: "Энэ чатад хандах эрхгүй." };
     if (membership.role !== "admin") return { ok: false, error: "Зөвхөн админ эрх өөрчилж болно." };
 
-    const result = await db.transaction(async (tx) => {
+    const result = await withOrg(orgId, async (tx) => {
       // Serialize membership/role mutations per conversation so the
       // "at least one admin" invariant cannot be broken by concurrent demotes.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${conversationId}))`);
@@ -467,7 +468,7 @@ export async function leaveGroup(
     const membership = await getMembership(conversationId, userId, orgId);
     if (!membership) return { ok: false, error: "Энэ чатад хандах эрхгүй." };
 
-    const outcome = await db.transaction(async (tx) => {
+    const outcome = await withOrg(orgId, async (tx) => {
       // Serialize with other membership/role mutations on this conversation.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${conversationId}))`);
 
@@ -544,7 +545,7 @@ export async function leaveGroupWithSuccessor(
     if (!membership)                 return { ok: false, error: "Энэ чатад хандах эрхгүй." };
     if (membership.role !== "admin") return { ok: false, error: "Зөвхөн админ эрх шилжүүлж болно." };
 
-    const result = await db.transaction(async (tx) => {
+    const result = await withOrg(orgId, async (tx) => {
       // Serialize with other membership/role mutations on this conversation.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${conversationId}))`);
 

@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { notifications, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { formatActorLabel, shouldSkipSelfNotify } from "@/lib/notifications/actor-label";
@@ -32,14 +33,17 @@ export async function notify(params: NotifyParams): Promise<void> {
       bodyText = params.body;
     }
 
-    await db.insert(notifications).values({
-      organizationId: params.organizationId,
-      userId:         params.userId,
-      type:           params.type,
-      title:          params.title,
-      body:           bodyText,
-      link:           params.link ?? null,
-    });
+    // RLS: the notification is written in the target organization's context.
+    await withOrg(params.organizationId, (tx) =>
+      tx.insert(notifications).values({
+        organizationId: params.organizationId,
+        userId:         params.userId,
+        type:           params.type,
+        title:          params.title,
+        body:           bodyText,
+        link:           params.link ?? null,
+      }),
+    );
   } catch {
     // Notification failures must not surface to the user
   }

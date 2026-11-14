@@ -1,9 +1,9 @@
 import ExcelJS from "exceljs";
 import { NextRequest } from "next/server";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
-import { db } from "@/db";
+import { withOrgOrSystem } from "@/db/with-org";
 import { auditLogs } from "@/db/schema";
-import { desc, and, eq, gte, lte, ilike, or } from "drizzle-orm";
+import { desc, and, eq, gte, lte, ilike, or, type SQL } from "drizzle-orm";
 import { getAuditLabel, getTargetTypeLabel } from "@/lib/audit-labels";
 import { formatDateTime } from "@/lib/utils/format";
 
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
   const from    = searchParams.get("from")    ?? undefined;
   const to      = searchParams.get("to")      ?? undefined;
 
-  const conditions = [];
+  const conditions: SQL[] = [];
   if (orgId)    conditions.push(eq(auditLogs.organizationId, orgId));
   if (action)  conditions.push(eq(auditLogs.action, action));
   if (actorId) conditions.push(eq(auditLogs.actorUserId, actorId));
@@ -51,7 +51,8 @@ export async function GET(req: NextRequest) {
     conditions.push(or(ilike(auditLogs.actorName, pattern), ilike(auditLogs.summary, pattern))!);
   }
 
-  const rows = await db
+  // RLS: org context for org users; super-admin (orgId null) exports every org via dbSystem.
+  const rows = await withOrgOrSystem(orgId, (c) => c
     .select({
       createdAt:   auditLogs.createdAt,
       actorName:   auditLogs.actorName,
@@ -65,7 +66,7 @@ export async function GET(req: NextRequest) {
     .from(auditLogs)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(auditLogs.createdAt))
-    .limit(5000);
+    .limit(5000));
 
   const workbook  = new ExcelJS.Workbook();
   workbook.creator = "TaskFlow";

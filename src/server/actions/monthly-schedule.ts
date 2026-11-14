@@ -4,6 +4,7 @@ import { eq, and, or, isNull, isNotNull, gte, lte, inArray, exists, sql } from "
 import { calcNightHours } from "@/lib/utils/night-hours";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { requirePermission, requireSession, getSessionOrgId } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
@@ -374,7 +375,7 @@ export async function getOrCreateScheduleMatrix(
       .orderBy(shiftTypes.name),
 
     employeeIds.length > 0
-      ? db
+      ? withOrg(orgId, (tx) => tx
           .select({
             employeeId: annualLeaveRequests.employeeId,
             startDate:  annualLeaveRequests.startDate,
@@ -389,7 +390,7 @@ export async function getOrCreateScheduleMatrix(
               lte(annualLeaveRequests.startDate, lastDay),
               gte(annualLeaveRequests.endDate, firstDay),
             ),
-          )
+          ))
       : Promise.resolve([]),
   ]);
 
@@ -489,7 +490,7 @@ export async function setScheduleEntry(
   // Guard + INSERT in one transaction to close the TOCTOU window:
   // a concurrent leave approval between check and write cannot sneak through.
   let leaveConflict = false;
-  await db.transaction(async (tx) => {
+  await withOrg(orgId, async (tx) => {
     const [activeLeave] = await tx
       .select({ id: annualLeaveRequests.id })
       .from(annualLeaveRequests)
@@ -614,7 +615,7 @@ export async function bulkSetEntries(
   // Fetch approved leaves for all relevant employees × dates to block in one query
   const firstDay = entries.reduce((a, e) => (e.workDate < a ? e.workDate : a), entries[0].workDate);
   const lastDay  = entries.reduce((a, e) => (e.workDate > a ? e.workDate : a), entries[0].workDate);
-  const rawLeaves = await db
+  const rawLeaves = await withOrg(orgId, (tx) => tx
     .select({
       employeeId: annualLeaveRequests.employeeId,
       startDate:  annualLeaveRequests.startDate,
@@ -629,7 +630,7 @@ export async function bulkSetEntries(
         lte(annualLeaveRequests.startDate, lastDay),
         gte(annualLeaveRequests.endDate, firstDay),
       ),
-    );
+    ));
 
   // Build Set<"employeeId|workDate"> for O(1) lookup
   const leaveBlocked = new Set<string>();

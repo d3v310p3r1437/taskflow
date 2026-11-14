@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   repositoryFiles,
   folders,
@@ -22,12 +23,13 @@ interface Params {
   params: Promise<{ fileId: string }>;
 }
 
-async function resolveUserPermissions(userId: string): Promise<string[]> {
-  const roleIdRows = await db
+async function resolveUserPermissions(userId: string, userOrgId: string): Promise<string[]> {
+  // RLS: the user's roles are read in the user's own organization context.
+  const roleIdRows = await withOrg(userOrgId, (tx) => tx
     .select({ roleId: userRoles.roleId, roleName: roles.name, isSystem: roles.isSystem })
     .from(userRoles)
     .innerJoin(roles, eq(userRoles.roleId, roles.id))
-    .where(eq(userRoles.userId, userId));
+    .where(eq(userRoles.userId, userId)));
 
   if (roleIdRows.some((r) => r.isSystem && r.roleName === "super-admin")) return ["*"];
   if (roleIdRows.length === 0) return [];
@@ -144,7 +146,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 
   if (!file) return new NextResponse("Файл олдсонгүй.", { status: 404 });
 
-  const userPerms = await resolveUserPermissions(session.user.id);
+  const userPerms = await resolveUserPermissions(session.user.id, orgId);
   const canManage = userPerms.includes("*") || userPerms.includes("files:manage");
   const hasAccess = canManage || (await canUserViewFolder(session.user.id, orgId, file.folderId));
 

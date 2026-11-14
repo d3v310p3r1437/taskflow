@@ -3,6 +3,7 @@
 
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   users, feedPosts, notifications,
   badgeHistory, badgeDefinitions, badgeTiers, userBadgeSettings,
@@ -102,14 +103,14 @@ async function announceBadgeTiers(orgId: string): Promise<void> {
     //    ажилтан цол авсанаа мэдэхгүй, хэзээ ч идэвхжүүлэхгүй). Дедуп нь announced_at
     //    атомик эзэмшил — history мөр бүрийг НЭГ л удаа боловсруулна. Систем мэдэгдэл
     //    тул actor байхгүй → notify() биш, шууд insert.
-    await db.insert(notifications).values({
+    await withOrg(orgId, (tx) => tx.insert(notifications).values({
       organizationId: orgId,
       userId:         p.userId,
       type:           "badge_tier",
       title:          "Шинэ цол",
       body:           `Та "${p.badgeName}" цолны "${p.tierName}" түвшинд хүрлээ. Профайлаасаа идэвхжүүлж бусдад харуулах боломжтой.`,
       link:           "/my-profile",
-    });
+    }));
 
     // Feed зарлал — ЗӨВХОН ажилтан цолоо идэвхжүүлсэн (opt-in) үед
     if (p.badgesVisible !== true) continue;

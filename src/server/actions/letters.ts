@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, asc, desc, eq, isNull, ne, sql, count } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   letters,
   letterRecipients,
@@ -168,7 +169,7 @@ export async function sendLetter(data: {
 
     const deduped = dedupeRecipients(recipients);
 
-    const [created] = await db.transaction(async (tx) => {
+    const [created] = await withOrg(orgId, async (tx) => {
       const [row] = await tx
         .insert(letters)
         .values({
@@ -245,11 +246,11 @@ export async function sendLetterReply(
     }
     const trimmedBody = replyBody.body;
 
-    const [letter] = await db
+    const [letter] = await withOrg(orgId, (tx) => tx
       .select({ id: letters.id, senderId: letters.senderId, subject: letters.subject })
       .from(letters)
       .where(and(eq(letters.id, letterId), eq(letters.organizationId, orgId)))
-      .limit(1);
+      .limit(1));
 
     if (!letter) return { ok: false, error: "Захидал олдсонгүй." };
 
@@ -347,7 +348,7 @@ export async function getReceivedLetters(
   const senderAlias = alias(users, "sender_u");
 
   // Letters sent to me
-  const regularRows = await db
+  const regularRows = await withOrg(orgId, (tx) => tx
     .select({
       id:              letters.id,
       subject:         letters.subject,
@@ -367,11 +368,11 @@ export async function getReceivedLetters(
         eq(letterRecipients.organizationId, orgId),
       ),
     )
-    .orderBy(desc(letters.sentAt), desc(letters.id));
+    .orderBy(desc(letters.sentAt), desc(letters.id)));
 
   // Letters I sent that received at least one reply
   const meSenderAlias = alias(users, "me_sender");
-  const replyThreadRows = await db
+  const replyThreadRows = await withOrg(orgId, (tx) => tx
     .selectDistinct({
       id:              letters.id,
       subject:         letters.subject,
@@ -387,7 +388,7 @@ export async function getReceivedLetters(
       letterReplies,
       and(eq(letterReplies.letterId, letters.id), eq(letterReplies.organizationId, orgId)),
     )
-    .where(and(eq(letters.senderId, session.user.id), eq(letters.organizationId, orgId)));
+    .where(and(eq(letters.senderId, session.user.id), eq(letters.organizationId, orgId))));
 
   // Recipient counts for all collected letter IDs
   const allIds = [...new Set([...regularRows.map((r) => r.id), ...replyThreadRows.map((r) => r.id)])];
@@ -489,7 +490,7 @@ export async function getSentLetters(
   const LIMIT   = opts?.limit ?? 20;
   const OFFSET  = opts?.offset ?? 0;
 
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({
       id:              letters.id,
       subject:         letters.subject,
@@ -502,7 +503,7 @@ export async function getSentLetters(
     .from(letters)
     .innerJoin(users, eq(users.id, letters.senderId))
     .where(and(eq(letters.senderId, session.user.id), eq(letters.organizationId, orgId)))
-    .orderBy(desc(letters.sentAt), desc(letters.id));
+    .orderBy(desc(letters.sentAt), desc(letters.id)));
 
   const ids = rows.map((r) => r.id);
   if (ids.length === 0) return { items: [], hasMore: false };
@@ -564,7 +565,7 @@ export async function getLetterById(
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
-    const [row] = await db
+    const [row] = await withOrg(orgId, (tx) => tx
       .select({
         id:              letters.id,
         subject:         letters.subject,
@@ -582,7 +583,7 @@ export async function getLetterById(
           eq(letters.organizationId, orgId),
         ),
       )
-      .limit(1);
+      .limit(1));
 
     if (!row) return { ok: false, error: "Захидал олдсонгүй." };
 

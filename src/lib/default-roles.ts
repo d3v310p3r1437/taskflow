@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrg, type OrgTx } from "@/db/with-org";
 import { permissions, roles, rolePermissions } from "@/db/schema";
 import { QUIZ_TAKE_PERM, QUIZ_TAKER_ROLE_NAME } from "@/lib/quiz-taker-guard";
 
@@ -38,7 +39,7 @@ const HR_PERMISSION_KEYS = ["hr:read", "hr:write", "employee:read-own"];
 const QUIZ_TAKER_PERMISSION_KEYS = [QUIZ_TAKE_PERM];
 
 async function ensureRoleWithPerms(
-  tx: typeof db,
+  tx: OrgTx,
   orgId: string,
   name: string,
   description: string,
@@ -85,11 +86,12 @@ export async function createDefaultRolesForOrg(orgId: string): Promise<void> {
   const allPerms = await db.select().from(permissions);
   const permMap = Object.fromEntries(allPerms.map((p) => [p.key, p.id]));
 
-  await Promise.all([
-    ensureRoleWithPerms(db, orgId, "org-admin", "Байгууллагын администратор", ORG_ADMIN_PERMISSION_KEYS, permMap),
-    ensureRoleWithPerms(db, orgId, "Хүний нөөцийн ажилтан", "Хүний нөөцийн модулийн бүрэн эрх", HR_PERMISSION_KEYS, permMap),
-    ensureRoleWithPerms(db, orgId, QUIZ_TAKER_ROLE_NAME, "Зөвхөн өөрт оногдсон тест өгөх (системийн бусад хэсэгт хандахгүй)", QUIZ_TAKER_PERMISSION_KEYS, permMap),
-  ]);
+  // RLS: roles are written in the new organization's context (sequential — one tx connection).
+  await withOrg(orgId, async (tx) => {
+    await ensureRoleWithPerms(tx, orgId, "org-admin", "Байгууллагын администратор", ORG_ADMIN_PERMISSION_KEYS, permMap);
+    await ensureRoleWithPerms(tx, orgId, "Хүний нөөцийн ажилтан", "Хүний нөөцийн модулийн бүрэн эрх", HR_PERMISSION_KEYS, permMap);
+    await ensureRoleWithPerms(tx, orgId, QUIZ_TAKER_ROLE_NAME, "Зөвхөн өөрт оногдсон тест өгөх (системийн бусад хэсэгт хандахгүй)", QUIZ_TAKER_PERMISSION_KEYS, permMap);
+  });
 }
 
 export { ORG_ADMIN_PERMISSION_KEYS, HR_PERMISSION_KEYS, QUIZ_TAKER_PERMISSION_KEYS };

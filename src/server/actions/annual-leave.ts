@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, or, desc, asc, gte, lte, inArray, isNull, sql } from "drizzle-orm";
+import { eq, and, or, desc, asc, gte, lte, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
+// RLS: org-scoped queries run in withOrg; withOrgOrSystem → dbSystem only for a super-admin (orgId null) acting across orgs.
+import { withOrg, withOrgOrSystem } from "@/db/with-org";
 import {
   annualLeaveRequests,
   employeeProfiles,
@@ -123,11 +125,11 @@ async function hasActiveDisabilityInYear(employeeId: string, year: number): Prom
 }
 
 /** Тухайн жилийн approved + pending хүсэлтийн ажлын өдрийн нийлбэр. */
-async function getYearUsage(profileId: string, year: number) {
+async function getYearUsage(profileId: string, year: number, orgId: string) {
   const yearStart = `${year}-01-01`;
   const yearEnd   = `${year}-12-31`;
 
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({ status: annualLeaveRequests.status, workDays: annualLeaveRequests.workDays })
     .from(annualLeaveRequests)
     .where(and(
@@ -135,7 +137,7 @@ async function getYearUsage(profileId: string, year: number) {
       gte(annualLeaveRequests.startDate, yearStart),
       lte(annualLeaveRequests.startDate, yearEnd),
       inArray(annualLeaveRequests.status, ["approved", "pending"]),
-    ));
+    )));
 
   return sumYearUsage(rows);
 }
@@ -172,8 +174,8 @@ async function getEarliestAppointedDate(profileId: string, orgId: string): Promi
 }
 
 /** Сүүлийн approved ээлжийн амралтын end_date буцаана. */
-async function getLastApprovedLeaveEnd(profileId: string): Promise<string | null> {
-  const [row] = await db
+async function getLastApprovedLeaveEnd(profileId: string, orgId: string): Promise<string | null> {
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({ endDate: annualLeaveRequests.endDate })
     .from(annualLeaveRequests)
     .where(and(
@@ -181,7 +183,7 @@ async function getLastApprovedLeaveEnd(profileId: string): Promise<string | null
       eq(annualLeaveRequests.status, "approved"),
     ))
     .orderBy(desc(annualLeaveRequests.endDate))
-    .limit(1);
+    .limit(1));
   return row?.endDate ?? null;
 }
 
@@ -199,7 +201,7 @@ type EligibilityResult =
 async function checkEligibility(profileId: string, orgId: string): Promise<EligibilityResult> {
   const [earliestApt, lastLeaveEnd] = await Promise.all([
     getEarliestAppointedDate(profileId, orgId),
-    getLastApprovedLeaveEnd(profileId),
+    getLastApprovedLeaveEnd(profileId, orgId),
   ]);
 
   const today = new Date();
@@ -248,7 +250,7 @@ export async function getMyLeaveEntitlement(): Promise<LeaveEntitlementInfo> {
   const year = currentYearUB();
   const [serviceYears, { usedDays, pendingDays }, eligibility, orgHolidaySet, disabledInYear] = await Promise.all([
     calcServiceYears(profile.id),
-    getYearUsage(profile.id, year),
+    getYearUsage(profile.id, year, profile.organizationId),
     checkEligibility(profile.id, profile.organizationId),
     getOrgHolidaySet(profile.organizationId, year),
     hasActiveDisabilityInYear(profile.id, year),
@@ -282,7 +284,7 @@ export async function getMyLeaveRequests(): Promise<LeaveRequestRow[]> {
   const profile = await resolveMyProfile(session.user.id);
   if (!profile) return [];
 
-  return db
+  return withOrg(profile.organizationId, (tx) => tx
     .select({
       id:              annualLeaveRequests.id,
       startDate:       annualLeaveRequests.startDate,
@@ -298,7 +300,7 @@ export async function getMyLeaveRequests(): Promise<LeaveRequestRow[]> {
     })
     .from(annualLeaveRequests)
     .where(eq(annualLeaveRequests.employeeId, profile.id))
-    .orderBy(desc(annualLeaveRequests.createdAt));
+    .orderBy(desc(annualLeaveRequests.createdAt)));
 }
 
 export async function listLeaveRequests(statusFilter?: string): Promise<LeaveRequestRow[]> {
@@ -306,11 +308,11 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
 
-  const conditions = [];
+  const conditions: SQL[] = [];
   if (orgId) conditions.push(eq(annualLeaveRequests.organizationId, orgId));
   if (statusFilter) conditions.push(eq(annualLeaveRequests.status, statusFilter));
 
-  const requestRows = await db
+  const requestRows = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       id:              annualLeaveRequests.id,
       employeeId:      annualLeaveRequests.employeeId,
@@ -330,7 +332,7 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
     })
     .from(annualLeaveRequests)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(annualLeaveRequests.createdAt));
+    .orderBy(desc(annualLeaveRequests.createdAt)));
 
   if (requestRows.length === 0) return [];
 
@@ -432,7 +434,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   }
 
   // ── 2. 6 сарын зайн дүрэм (ХАТУУ) ──────────────────────────
-  const lastLeaveEnd = await getLastApprovedLeaveEnd(profile.id);
+  const lastLeaveEnd = await getLastApprovedLeaveEnd(profile.id, profile.organizationId);
   if (lastLeaveEnd) {
     const nextEligible = gapNextEligible(lastLeaveEnd);
     const requestStart = new Date(startDate + "T00:00:00");
@@ -470,7 +472,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   // ── 4. Эрхийн хязгаар + давхцал шалгалт (transaction дотор lock) ─
   let newLeaveId: string | undefined;
   try {
-    await db.transaction(async (tx) => {
+    await withOrg(profile.organizationId, async (tx) => {
       // Нэг ажилтны concurrent хүсэлтийг serialization хийнэ
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${profile.id})::bigint)`);
 
@@ -551,7 +553,7 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
 
-  const [req] = await db
+  const [req] = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       id:             annualLeaveRequests.id,
       organizationId: annualLeaveRequests.organizationId,
@@ -563,7 +565,7 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
     })
     .from(annualLeaveRequests)
     .where(eq(annualLeaveRequests.id, id))
-    .limit(1);
+    .limit(1));
 
   if (!req) return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
@@ -573,7 +575,7 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
 
   // Balance check + status update — нэг transaction дотор (concurrent approve/grant → overbooking хаана)
   // Entitlement тооцоо advisory lock-ийн дараа (concurrent empProfile өөрчлөлтөд хуучин утга хэрэглэхгүйн тулд)
-  const txResult = await db.transaction(async (tx) => {
+  const txResult = await withOrg(req.organizationId, async (tx) => {
     // request/approve/grant гурав нэг lock domain дотор serialize болно
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${req.employeeId})::bigint)`);
 
@@ -687,7 +689,7 @@ export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> 
   }
   const { id, reviewNote } = parsed.data;
 
-  const [req] = await db
+  const [req] = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       id:             annualLeaveRequests.id,
       organizationId: annualLeaveRequests.organizationId,
@@ -696,16 +698,16 @@ export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> 
     })
     .from(annualLeaveRequests)
     .where(eq(annualLeaveRequests.id, id))
-    .limit(1);
+    .limit(1));
 
   if (!req) return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
   if (req.status !== "pending") return { ok: false, error: "Зөвхөн хүлээгдэж буй хүсэлтийг татгалзах боломжтой." };
 
-  await db
+  await withOrg(req.organizationId, (tx) => tx
     .update(annualLeaveRequests)
     .set({ status: "rejected", reviewedBy: session.user.id, reviewedAt: new Date(), reviewNote, updatedAt: new Date() })
-    .where(eq(annualLeaveRequests.id, id));
+    .where(eq(annualLeaveRequests.id, id)));
 
   const [profile] = await db
     .select({ userId: employeeProfiles.userId })
@@ -811,11 +813,11 @@ export async function getLeaveCalendarData(params: {
     : and(eq(employeeLeaves.status, "active"), lte(employeeLeaves.startDate, monthEnd), lifecycleEndCond);
 
   const [annualRows, lifecycleRows, orgHolidaySet] = await Promise.all([
-    db.select({
+    withOrgOrSystem(orgId, (tx) => tx.select({
       id: annualLeaveRequests.id, employeeId: annualLeaveRequests.employeeId,
       startDate: annualLeaveRequests.startDate, endDate: annualLeaveRequests.endDate,
       workDays: annualLeaveRequests.workDays,
-    }).from(annualLeaveRequests).where(orgAnnualCond),
+    }).from(annualLeaveRequests).where(orgAnnualCond)),
 
     db.select({
       id: employeeLeaves.id, profileId: employeeLeaves.profileId,
@@ -985,7 +987,7 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
       orgUnitId: employeeAppointments.orgUnitId, positionId: employeeAppointments.positionId,
     }).from(employeeAppointments).where(inArray(employeeAppointments.employeeId, allProfileIds)),
 
-    db.select({
+    withOrgOrSystem(orgId, (tx) => tx.select({
       employeeId: annualLeaveRequests.employeeId,
       status: annualLeaveRequests.status, workDays: annualLeaveRequests.workDays,
     })
@@ -995,7 +997,7 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
       inArray(annualLeaveRequests.status, ["approved", "pending"]),
       gte(annualLeaveRequests.startDate, `${currentYear}-01-01`),
       lte(annualLeaveRequests.startDate, `${currentYear}-12-31`),
-    )),
+    ))),
 
     // Бүх ажилтны хөдөлмөрийн чадвар алдалтын бичлэг — НЭГ query (N+1 биш).
     db.select({
@@ -1128,7 +1130,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
       }
     }
 
-    const lastLeaveEnd = await getLastApprovedLeaveEnd(profile.id);
+    const lastLeaveEnd = await getLastApprovedLeaveEnd(profile.id, profile.organizationId);
     if (lastLeaveEnd) {
       const nextEligible = gapNextEligible(lastLeaveEnd);
       const requestStart = new Date(startDate + "T00:00:00");
@@ -1171,7 +1173,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
   );
 
   try {
-    await db.transaction(async (tx) => {
+    await withOrg(profile.organizationId, async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${profile.id})::bigint)`);
 
       const rows = await tx
@@ -1247,21 +1249,21 @@ export async function cancelLeaveRequest(id: string): Promise<ActionResult> {
   const profile = await resolveMyProfile(session.user.id);
   if (!profile) return { ok: false, error: "Ажилтны профайл олдсонгүй." };
 
-  const [req] = await db
+  const [req] = await withOrg(profile.organizationId, (tx) => tx
     .select({ id: annualLeaveRequests.id, employeeId: annualLeaveRequests.employeeId, status: annualLeaveRequests.status })
     .from(annualLeaveRequests)
     .where(eq(annualLeaveRequests.id, id))
-    .limit(1);
+    .limit(1));
 
   if (!req)                          return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (req.employeeId !== profile.id) return { ok: false, error: "Энэ хүсэлтийг цуцлах эрх байхгүй." };
   if (req.status !== "pending")      return { ok: false, error: "Зөвхөн хүлээгдэж буй хүсэлтийг цуцлах боломжтой." };
 
-  const [cancelled] = await db
+  const [cancelled] = await withOrg(profile.organizationId, (tx) => tx
     .update(annualLeaveRequests)
     .set({ status: "cancelled", updatedAt: new Date() })
     .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "pending")))
-    .returning({ id: annualLeaveRequests.id });
+    .returning({ id: annualLeaveRequests.id }));
 
   if (!cancelled) {
     return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
@@ -1294,7 +1296,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
   }
   const { id, cancelDate } = parsed.data;
 
-  const [req] = await db
+  const [req] = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       id:              annualLeaveRequests.id,
       organizationId:  annualLeaveRequests.organizationId,
@@ -1307,7 +1309,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
     })
     .from(annualLeaveRequests)
     .where(eq(annualLeaveRequests.id, id))
-    .limit(1);
+    .limit(1));
 
   if (!req) return { ok: false, error: "Амралтын хүсэлт олдсонгүй." };
   if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
@@ -1359,7 +1361,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
       if (newWorkDays > 0) {
         // Жинхэнэ хэсэгчилсэн цуцлалт — ажлын өдөр байна
         isActualPartial = true;
-        const [updated] = await db
+        const [updated] = await withOrg(req.organizationId, (tx) => tx
           .update(annualLeaveRequests)
           .set({
             endDate:         newEndDate,
@@ -1370,7 +1372,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
             updatedAt:       new Date(),
           })
           .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "approved")))
-          .returning({ id: annualLeaveRequests.id });
+          .returning({ id: annualLeaveRequests.id }));
         if (!updated) isActualPartial = false;
       }
       // newWorkDays = 0: тухайн хугацаанд ажлын өдөр байхгүй (амралт/бямба/ням) → бүрэн цуцлах
@@ -1380,14 +1382,14 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
 
   if (!isActualPartial) {
     // Бүрэн цуцлалт: pending, future approved, cancelDate ирмэг, эсвэл range дотор ажлын өдөр 0
-    const [cancelled] = await db
+    const [cancelled] = await withOrg(req.organizationId, (tx) => tx
       .update(annualLeaveRequests)
       .set({ status: "cancelled", updatedAt: new Date() })
       .where(and(
         eq(annualLeaveRequests.id, id),
         inArray(annualLeaveRequests.status, ["pending", "approved"]),
       ))
-      .returning({ id: annualLeaveRequests.id });
+      .returning({ id: annualLeaveRequests.id }));
     if (!cancelled) return { ok: false, error: "Амралт аль хэдийн өөр төлөвт шилжсэн байна." };
   }
 
@@ -1445,7 +1447,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
   const scopeIds   = isScoped && orgId ? await getUnitScopeIds(session.user.id, orgId) : null;
   const unitSet    = yearlyStatsUnitFilter(unitId, scopeIds);
 
-  const leaves = await db
+  const leaves = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       employeeId: annualLeaveRequests.employeeId,
       startDate:  annualLeaveRequests.startDate,
@@ -1458,7 +1460,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
       // Жилтэй давхцах бүх амралт (жилийн зааг давсаныг ч оруулна)
       lte(annualLeaveRequests.startDate, `${year}-12-31`),
       gte(annualLeaveRequests.endDate,   `${year}-01-01`),
-    ));
+    )));
 
   // unitId шүүлтүүр (scope-той бол scope-ийн нэгжүүд): тухайн нэгжийн ажилтнуудыг л тооцно
   let allowedProfileIds: Set<string> | null = unitSet ? new Set<string>() : null;

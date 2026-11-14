@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrg, withOrgOrSystem } from "@/db/with-org";
 import { roles, permissions, rolePermissions, userRoles, users } from "@/db/schema";
-import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser, getMyPermissions } from "@/lib/rbac";
+import { requirePermission, getSessionOrgId, getUserOrgId, isSuperAdmin, assertMayManageUser, getMyPermissions } from "@/lib/rbac";
 import { findUngrantableKeys } from "@/lib/rbac/catalog";
 import { roleFormSchema, setPermissionsSchema } from "@/lib/validators/roles";
 import { writeAuditLog } from "@/lib/audit";
@@ -14,6 +15,18 @@ import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import { actionErrorMessage, logActionError } from "./types";
 
+/**
+ * Role by id. RLS: read in the session org's context (own + system roles); a super-admin may act
+ * on any organization's role, so the lookup goes through dbSystem for them (withOrgOrSystem).
+ */
+async function findRoleById(id: string, superAdmin: boolean) {
+  const orgId = superAdmin ? null : await getSessionOrgId();
+  const [role] = await withOrgOrSystem(orgId, (c) =>
+    c.select().from(roles).where(eq(roles.id, id)).limit(1),
+  );
+  return role;
+}
+
 // ── Read ────────────────────────────────────────────────────
 
 export async function getRoles() {
@@ -21,7 +34,8 @@ export async function getRoles() {
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
 
-  const rows = await db
+  // RLS: own org's roles; super-admin (orgId null) lists every org's roles via dbSystem.
+  const rows = await withOrgOrSystem(orgId, (c) => c
     .select({
       id:             roles.id,
       organizationId: roles.organizationId,
@@ -31,7 +45,7 @@ export async function getRoles() {
       createdAt:      roles.createdAt,
     })
     .from(roles)
-    .orderBy(roles.isSystem, roles.name);
+    .orderBy(roles.isSystem, roles.name));
 
   const filtered = superAdmin
     ? rows
@@ -61,11 +75,7 @@ export async function getRoleById(id: string) {
   const session = await requirePermission("roles:list");
   const superAdmin = await isSuperAdmin(session.user.id);
 
-  const [role] = await db
-    .select()
-    .from(roles)
-    .where(eq(roles.id, id))
-    .limit(1);
+  const role = await findRoleById(id, superAdmin);
 
   if (!role) return null;
 
@@ -101,7 +111,10 @@ export async function getUserRoles(userId: string) {
     if (!target || target.organizationId !== (await getSessionOrgId())) return [];
   }
 
-  const rows = await db
+  // RLS: the target user's roles are read in that user's organization context.
+  const targetOrgId = await getUserOrgId(userId);
+  if (!targetOrgId) return [];
+  const rows = await withOrg(targetOrgId, (tx) => tx
     .select({
       id:     userRoles.id,
       roleId: userRoles.roleId,
@@ -112,7 +125,7 @@ export async function getUserRoles(userId: string) {
     .from(userRoles)
     .innerJoin(roles, eq(userRoles.roleId, roles.id))
     .where(eq(userRoles.userId, userId))
-    .orderBy(roles.isSystem, roles.name);
+    .orderBy(roles.isSystem, roles.name));
 
   return rows;
 }
@@ -141,28 +154,32 @@ export async function createRole(
       };
     }
 
-    const [existing] = await db
-      .select({ id: roles.id })
-      .from(roles)
-      .where(and(eq(roles.organizationId, orgId), eq(roles.name, parsed.data.name)))
-      .limit(1);
-    if (existing) {
+    const created = await withOrg(orgId, async (tx) => {
+      const [existing] = await tx
+        .select({ id: roles.id })
+        .from(roles)
+        .where(and(eq(roles.organizationId, orgId), eq(roles.name, parsed.data.name)))
+        .limit(1);
+      if (existing) return null;
+
+      const [row] = await tx
+        .insert(roles)
+        .values({
+          organizationId: orgId,
+          name:           parsed.data.name,
+          description:    parsed.data.description || null,
+          isSystem:       false,
+        })
+        .returning({ id: roles.id });
+      return row;
+    });
+    if (!created) {
       return {
         ok: false,
         error: "Ийм нэртэй дүр аль хэдийн бүртгэлтэй байна.",
         fieldErrors: { name: "Ийм нэртэй дүр аль хэдийн бүртгэлтэй байна." },
       };
     }
-
-    const [created] = await db
-      .insert(roles)
-      .values({
-        organizationId: orgId,
-        name:           parsed.data.name,
-        description:    parsed.data.description || null,
-        isSystem:       false,
-      })
-      .returning({ id: roles.id });
 
     void writeAuditLog({
       organizationId: orgId,
@@ -193,13 +210,10 @@ export async function updateRole(
     const session = await requirePermission("roles:update");
     const superAdmin = await isSuperAdmin(session.user.id);
 
-    const [current] = await db
-      .select()
-      .from(roles)
-      .where(eq(roles.id, id))
-      .limit(1);
+    const current = await findRoleById(id, superAdmin);
     if (!current) return { ok: false, error: "Дүр олдсонгүй." };
     if (current.isSystem) return { ok: false, error: "Системийн дүрийг засах боломжгүй." };
+    const roleOrgId = current.organizationId!;
 
     if (!superAdmin) {
       const orgId = await getSessionOrgId();
@@ -221,7 +235,7 @@ export async function updateRole(
     }
 
     if (parsed.data.name !== current.name) {
-      const [taken] = await db
+      const [taken] = await withOrg(roleOrgId, (tx) => tx
         .select({ id: roles.id })
         .from(roles)
         .where(
@@ -230,7 +244,7 @@ export async function updateRole(
             eq(roles.name, parsed.data.name)
           )
         )
-        .limit(1);
+        .limit(1));
       if (taken) {
         return {
           ok: false,
@@ -240,14 +254,14 @@ export async function updateRole(
       }
     }
 
-    await db
+    await withOrg(roleOrgId, (tx) => tx
       .update(roles)
       .set({
         name:        parsed.data.name,
         description: parsed.data.description || null,
         updatedAt:   new Date(),
       })
-      .where(eq(roles.id, id));
+      .where(eq(roles.id, id)));
 
     void writeAuditLog({
       organizationId: current.organizationId!,
@@ -276,11 +290,7 @@ export async function deleteRole(id: string): Promise<ActionResult> {
     const session = await requirePermission("roles:delete");
     const superAdmin = await isSuperAdmin(session.user.id);
 
-    const [current] = await db
-      .select()
-      .from(roles)
-      .where(eq(roles.id, id))
-      .limit(1);
+    const current = await findRoleById(id, superAdmin);
     if (!current) return { ok: false, error: "Дүр олдсонгүй." };
     if (current.isSystem) return { ok: false, error: "Системийн дүрийг устгах боломжгүй." };
 
@@ -293,7 +303,7 @@ export async function deleteRole(id: string): Promise<ActionResult> {
 
     const roleName = current.name;
     const roleOrgId = current.organizationId!;
-    await db.delete(roles).where(eq(roles.id, id));
+    await withOrg(roleOrgId, (tx) => tx.delete(roles).where(eq(roles.id, id)));
 
     void writeAuditLog({
       organizationId: roleOrgId,
@@ -329,11 +339,7 @@ export async function setRolePermissions(
       return { ok: false, error: "Буруу өгөгдөл." };
     }
 
-    const [role] = await db
-      .select()
-      .from(roles)
-      .where(eq(roles.id, roleId))
-      .limit(1);
+    const role = await findRoleById(roleId, superAdmin);
     if (!role) return { ok: false, error: "Дүр олдсонгүй." };
     if (role.isSystem) return { ok: false, error: "Системийн дүрийн эрхийг өөрчлөх боломжгүй." };
 
@@ -431,11 +437,12 @@ export async function assignRoleToUser(
       }
     }
 
-    const [role] = await db
+    // RLS: looked up in the target user's org context (its own roles + system roles).
+    const [role] = await withOrg(user.organizationId, (tx) => tx
       .select({ organizationId: roles.organizationId, isSystem: roles.isSystem, name: roles.name })
       .from(roles)
       .where(eq(roles.id, roleId))
-      .limit(1);
+      .limit(1));
     if (!role) return { ok: false, error: "Дүр олдсонгүй." };
 
     // Non-super-admin cannot assign system roles
@@ -461,14 +468,18 @@ export async function assignRoleToUser(
       }
     }
 
-    const [existing] = await db
-      .select({ id: userRoles.id })
-      .from(userRoles)
-      .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, roleId)))
-      .limit(1);
-    if (existing) return { ok: false, error: "Энэ дүр аль хэдийн оноогдсон байна." };
+    const inserted = await withOrg(user.organizationId, async (tx) => {
+      const [existing] = await tx
+        .select({ id: userRoles.id })
+        .from(userRoles)
+        .where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, roleId)))
+        .limit(1);
+      if (existing) return false;
+      await tx.insert(userRoles).values({ userId, roleId }).onConflictDoNothing();
+      return true;
+    });
+    if (!inserted) return { ok: false, error: "Энэ дүр аль хэдийн оноогдсон байна." };
 
-    await db.insert(userRoles).values({ userId, roleId }).onConflictDoNothing();
     await revokeUserSessions([userId]); // role change → sign out everywhere (Q-23)
 
     void writeAuditLog({
@@ -498,11 +509,13 @@ export async function removeRoleFromUser(
     const session = await requirePermission("users:update");
     const superAdmin = await isSuperAdmin(session.user.id);
 
-    const [row] = await db
+    // RLS: session org context; a super-admin may act on any org's user (dbSystem lookup).
+    const lookupOrgId = superAdmin ? null : await getSessionOrgId();
+    const [row] = await withOrgOrSystem(lookupOrgId, (c) => c
       .select({ userId: userRoles.userId, roleId: userRoles.roleId })
       .from(userRoles)
       .where(eq(userRoles.id, userRoleId))
-      .limit(1);
+      .limit(1));
     if (!row) return { ok: false, error: "Дүрийн бүртгэл олдсонгүй." };
     await assertMayManageUser(session.user.id, row.userId); // SEC-005
 
@@ -520,14 +533,19 @@ export async function removeRoleFromUser(
       }
     }
 
-    // Fetch role name before deletion for the audit log
-    const [roleInfo] = await db
-      .select({ name: roles.name, organizationId: roles.organizationId })
-      .from(roles)
-      .where(eq(roles.id, row.roleId))
-      .limit(1);
+    if (!targetUser) return { ok: false, error: "Дүрийн бүртгэл олдсонгүй." };
 
-    await db.delete(userRoles).where(eq(userRoles.id, userRoleId));
+    const roleInfo = await withOrg(targetUser.organizationId, async (tx) => {
+      // Fetch role name before deletion for the audit log
+      const [info] = await tx
+        .select({ name: roles.name, organizationId: roles.organizationId })
+        .from(roles)
+        .where(eq(roles.id, row.roleId))
+        .limit(1);
+
+      await tx.delete(userRoles).where(eq(userRoles.id, userRoleId));
+      return info;
+    });
     await revokeUserSessions([row.userId]); // role change → sign out everywhere (Q-23)
 
     // Always audit — even when roleInfo is missing (concurrent delete)

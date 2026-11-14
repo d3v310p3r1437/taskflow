@@ -4,6 +4,7 @@
 import { and, eq, lt, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   employeeLeaves,
   employeeProfiles,
@@ -24,7 +25,7 @@ const orgDailyCache = new Map<string, string>(); // orgId → "YYYY-MM-DD"
 
 // ХН хэрэглэгчид (hr:write) — автомат эргэлтийн мэдэгдэл хүлээн авагчид
 async function getHrUserIds(orgId: string): Promise<string[]> {
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .selectDistinct({ userId: userRoles.userId })
     .from(userRoles)
     .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
@@ -36,7 +37,7 @@ async function getHrUserIds(orgId: string): Promise<string[]> {
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
       ),
-    );
+    ));
   return rows.map((r) => r.userId);
 }
 
@@ -154,15 +155,15 @@ export async function checkLeaveReturns(
           : `${returnedNames.length} ажилтны чөлөө автоматаар дуусч идэвхтэй боллоо (${returnedNames.join(", ")}). Бүртгэлийг шалгана уу.`;
 
       const hrIds = await getHrUserIds(orgId);
-      for (const uid of hrIds) {
-        await db.insert(notifications).values({
+      if (hrIds.length > 0) {
+        await withOrg(orgId, (tx) => tx.insert(notifications).values(hrIds.map((uid) => ({
           organizationId: orgId,
           userId:         uid,
           type:           "leave_auto_return",
           title:          "Чөлөө автоматаар дуусав",
           body,
           link:           "/hr",
-        });
+        }))));
       }
 
       revalidatePath("/hr");

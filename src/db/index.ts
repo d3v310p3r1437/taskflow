@@ -2,17 +2,46 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
 
-const connectionString = process.env.DATABASE_URL!;
+/**
+ * Two connections (RLS stage 1, D-24 / docs/improvement/research/RLS_DESIGN.md):
+ *
+ * - `DATABASE_URL` — owner role (`taskflow`, BYPASSRLS). Used by `dbSystem`, `migrationDb`
+ *   and scripts.
+ * - `DATABASE_URL_APP` — app role (`taskflow_app`, NOBYPASSRLS, not owner). Used by `db`.
+ *   Falls back to `DATABASE_URL` until every environment (CI, scripts) sets it.
+ */
+const ownerConnectionString = process.env.DATABASE_URL!;
+const appConnectionString = process.env.DATABASE_URL_APP ?? ownerConnectionString;
 
 // For migrations and one-off queries (max 1 connection)
-const migrationClient = postgres(connectionString, { max: 1 });
+const migrationClient = postgres(ownerConnectionString, { max: 1 });
 
 // For the app (pooled)
-const queryClient = postgres(connectionString, {
+const queryClient = postgres(appConnectionString, {
   max: 20,          // layout renders many parallel queries — default 10 is too low
   idle_timeout: 30, // drop idle connections after 30s to avoid stale ones after long uploads
   connect_timeout: 10,
 });
 
+// Owner pool for the few code paths that have no organization context by nature.
+const systemClient = postgres(ownerConnectionString, {
+  max: 5,
+  idle_timeout: 30,
+  connect_timeout: 10,
+});
+
+/**
+ * App client (RLS applies). Tables under RLS (user_roles, roles, notifications, audit_logs,
+ * chat_messages, letters, annual_leave_requests) must be queried through `withOrg()`
+ * (`src/db/with-org.ts`) — outside an org context they return 0 rows and refuse writes.
+ */
 export const db = drizzle(queryClient, { schema });
+
+/**
+ * Owner client — bypasses RLS. Only for code with no organization context by nature
+ * (auth hooks before sign-in, background jobs spanning orgs). Every use carries a comment
+ * saying why; `tests/unit/rls-access.test.ts` tracks it.
+ */
+export const dbSystem = drizzle(systemClient, { schema });
+
 export const migrationDb = drizzle(migrationClient, { schema });

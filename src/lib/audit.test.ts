@@ -3,7 +3,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const insertValues = vi.fn();
 const insert = vi.fn(() => ({ values: insertValues }));
 
-vi.mock("@/db", () => ({ db: { insert: (...a: unknown[]) => (insert as (...x: unknown[]) => unknown)(...a) } }));
+// RLS: writeAuditLog writes through withOrg(organizationId, tx => …).
+const withOrgSpy = vi.fn();
+vi.mock("@/db/with-org", () => ({
+  withOrg: (orgId: string, fn: (tx: unknown) => Promise<unknown>) => {
+    withOrgSpy(orgId);
+    return fn({ insert: (...a: unknown[]) => (insert as (...x: unknown[]) => unknown)(...a) });
+  },
+}));
 
 import { writeAuditLog } from "./audit";
 
@@ -18,6 +25,7 @@ beforeEach(() => {
 describe("writeAuditLog", () => {
   it("Q-61: хамгийн бага оролтоор бичиж, үлдсэн талбарыг null, result='success' болгоно", async () => {
     await writeAuditLog({ organizationId: ORG, action: "task.created" });
+    expect(withOrgSpy).toHaveBeenCalledWith(ORG);
     expect(insertValues).toHaveBeenCalledTimes(1);
     expect(insertValues).toHaveBeenCalledWith({
       organizationId: ORG,

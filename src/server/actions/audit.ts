@@ -1,7 +1,7 @@
 "use server";
 
 import { desc, and, eq, gte, lte, ilike, or, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { withOrgOrSystem } from "@/db/with-org";
 import { auditLogs } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 
@@ -66,8 +66,9 @@ export async function getAuditLogs(params?: {
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const [rawRows, countResult] = await Promise.all([
-    db
+  // RLS: org context for org users; super-admin (orgId null) reads every org via dbSystem.
+  const [rawRows, countResult] = await withOrgOrSystem(orgId, (c) => Promise.all([
+    c
       .select({
         id:          auditLogs.id,
         actorUserId: auditLogs.actorUserId,
@@ -88,11 +89,11 @@ export async function getAuditLogs(params?: {
       .limit(limit)
       .offset(offset),
 
-    db
+    c
       .select({ count: sql<number>`count(*)::int` })
       .from(auditLogs)
       .where(where),
-  ]);
+  ]));
 
   const rows: AuditLogRow[] = rawRows.map((r) => ({
     ...r,
@@ -112,8 +113,9 @@ export async function getAuditFilterOptions(): Promise<{
 
   const orgCondition = orgId ? eq(auditLogs.organizationId, orgId) : undefined;
 
-  const [actorRows, actionRows] = await Promise.all([
-    db
+  // RLS: org context for org users; super-admin (orgId null) reads every org via dbSystem.
+  const [actorRows, actionRows] = await withOrgOrSystem(orgId, (c) => Promise.all([
+    c
       .selectDistinct({
         id:   auditLogs.actorUserId,
         name: auditLogs.actorName,
@@ -128,12 +130,12 @@ export async function getAuditFilterOptions(): Promise<{
       )
       .orderBy(auditLogs.actorName),
 
-    db
+    c
       .selectDistinct({ action: auditLogs.action })
       .from(auditLogs)
       .where(orgCondition)
       .orderBy(auditLogs.action),
-  ]);
+  ]));
 
   return {
     actors:  actorRows.filter((r) => r.id && r.name).map((r) => ({ id: r.id!, name: r.name! })),

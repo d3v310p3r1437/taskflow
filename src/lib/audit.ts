@@ -1,4 +1,4 @@
-import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { auditLogs } from "@/db/schema";
 
 export interface WriteAuditLogParams {
@@ -18,7 +18,8 @@ export interface WriteAuditLogParams {
  *  Use from auth hooks or any context without Next.js session. */
 export async function writeAuditLog(params: WriteAuditLogParams): Promise<void> {
   try {
-    await db.insert(auditLogs).values({
+    // RLS: written in the log's own organization context.
+    await withOrg(params.organizationId, (tx) => tx.insert(auditLogs).values({
       organizationId: params.organizationId,
       actorUserId:    params.actorUserId ?? null,
       actorName:      params.actorName ?? null,
@@ -30,7 +31,7 @@ export async function writeAuditLog(params: WriteAuditLogParams): Promise<void> 
       metadata:       params.metadata ?? null,
       result:         params.result ?? "success",
       ipAddress:      null,
-    });
+    }));
   } catch {
     // Audit failures must not surface to the user
   }

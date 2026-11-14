@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   users, roles, userRoles, rolePermissions, permissions,
   messageAttachments, chatMessages, conversationMembers,
@@ -17,7 +18,8 @@ import { and, eq, inArray } from "drizzle-orm";
  * Холбогдоогүй (илгээгдээгүй) файл → татгалзана.
  */
 async function isChatFileVisible(fileUrl: string, userId: string, orgId: string): Promise<boolean> {
-  const [row] = await db
+  // RLS: chat_messages is read in the file's organization context.
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({ id: messageAttachments.id })
     .from(messageAttachments)
     .innerJoin(chatMessages, eq(chatMessages.id, messageAttachments.messageId))
@@ -26,16 +28,17 @@ async function isChatFileVisible(fileUrl: string, userId: string, orgId: string)
       eq(conversationMembers.userId, userId),
     ))
     .where(and(eq(messageAttachments.organizationId, orgId), eq(messageAttachments.fileUrl, fileUrl)))
-    .limit(1);
+    .limit(1));
   return !!row;
 }
 
-async function resolveUserPermissions(userId: string): Promise<string[]> {
-  const roleRows = await db
+async function resolveUserPermissions(userId: string, userOrgId: string): Promise<string[]> {
+  // RLS: the user's roles are read in the user's own organization context.
+  const roleRows = await withOrg(userOrgId, (tx) => tx
     .select({ roleId: userRoles.roleId, roleName: roles.name, isSystem: roles.isSystem })
     .from(userRoles)
     .innerJoin(roles, eq(userRoles.roleId, roles.id))
-    .where(eq(userRoles.userId, userId));
+    .where(eq(userRoles.userId, userId)));
 
   if (roleRows.some((r) => r.isSystem && r.roleName === "super-admin")) return ["*"];
   if (roleRows.length === 0) return [];
@@ -92,7 +95,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   }
 
   // Resolve permissions once
-  const perms = await resolveUserPermissions(session.user.id);
+  const perms = await resolveUserPermissions(session.user.id, userRow.organizationId);
   const isSuperAdmin = perms.includes("*");
 
   // Org isolation — file must belong to the session's org (super-admin bypasses)

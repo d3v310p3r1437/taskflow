@@ -10,6 +10,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { users, organizations, userRoles, roles, rolePermissions, permissions, userOrgUnits, orgUnits } from "@/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { collectUnitTreeIds } from "@/lib/org-structure/tree";
@@ -23,6 +24,29 @@ export class AuthError extends Error {
     super(message);
     this.name = "AuthError";
   }
+}
+
+/**
+ * The organization a user belongs to (users is not under RLS), or null for an unknown id.
+ * RLS on user_roles/roles needs it: role lookups run inside `withOrg(<user's org>)`.
+ */
+export const getUserOrgId = cache(async (userId: string): Promise<string | null> => {
+  const [row] = await db
+    .select({ organizationId: users.organizationId })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return row?.organizationId ?? null;
+});
+
+/** Role ids held by a user, read in the user's own org context (RLS on user_roles). */
+async function getUserRoleIds(userId: string): Promise<string[]> {
+  const orgId = await getUserOrgId(userId);
+  if (!orgId) return [];
+  const rows = await withOrg(orgId, (tx) =>
+    tx.select({ roleId: userRoles.roleId }).from(userRoles).where(eq(userRoles.userId, userId)),
+  );
+  return rows.map((r) => r.roleId);
 }
 
 /**
@@ -87,20 +111,25 @@ export async function requireSession(opts?: { allowPendingPasswordChange?: boole
  * Super-admins bypass per-org scope restrictions.
  */
 export async function isSuperAdmin(userId: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: roles.id })
-    .from(userRoles)
-    .innerJoin(roles, eq(userRoles.roleId, roles.id))
-    .where(eq(userRoles.userId, userId))
-    .limit(20);
+  const orgId = await getUserOrgId(userId);
+  if (!orgId) return false;
+  // System roles (organization_id NULL) are readable from any org context.
+  const systemRoles = await withOrg(orgId, async (tx) => {
+    const rows = await tx
+      .select({ id: roles.id })
+      .from(userRoles)
+      .innerJoin(roles, eq(userRoles.roleId, roles.id))
+      .where(eq(userRoles.userId, userId))
+      .limit(20);
 
-  // Fetch role details to check is_system + name
-  if (rows.length === 0) return false;
-  const roleIds = rows.map((r) => r.id);
-  const systemRoles = await db
-    .select({ name: roles.name, isSystem: roles.isSystem })
-    .from(roles)
-    .where(inArray(roles.id, roleIds));
+    // Fetch role details to check is_system + name
+    if (rows.length === 0) return [];
+    const roleIds = rows.map((r) => r.id);
+    return tx
+      .select({ name: roles.name, isSystem: roles.isSystem })
+      .from(roles)
+      .where(inArray(roles.id, roleIds));
+  });
 
   return hasSuperAdminRole(systemRoles);
 }
@@ -111,12 +140,9 @@ export async function isSuperAdmin(userId: string): Promise<boolean> {
  */
 export const getSessionOrgId = cache(async (): Promise<string> => {
   const session = await requireSession();
-  const [row] = await db
-    .select({ organizationId: users.organizationId })
-    .from(users)
-    .where(eq(users.id, session.user.id))
-    .limit(1);
-  return row.organizationId;
+  const orgId = await getUserOrgId(session.user.id);
+  if (!orgId) throw new AuthError("UNAUTHENTICATED", "Нэвтрэх шаардлагатай.");
+  return orgId;
 });
 
 /**
@@ -133,14 +159,9 @@ export const getMyPermissions = cache(async (): Promise<string[]> => {
     const userId = session.user.id;
     if (await isSuperAdmin(userId)) return ["*"];
 
-    const userRoleRows = await db
-      .select({ roleId: userRoles.roleId })
-      .from(userRoles)
-      .where(eq(userRoles.userId, userId));
+    const roleIds = await getUserRoleIds(userId);
+    if (roleIds.length === 0) return [];
 
-    if (userRoleRows.length === 0) return [];
-
-    const roleIds = userRoleRows.map((r) => r.roleId);
     const granted = await db
       .select({ key: permissions.key })
       .from(rolePermissions)
@@ -205,16 +226,11 @@ export async function requireAnyPermission(permissionKeys: string[]) {
 
   if (await isSuperAdmin(userId)) return { session, grantedKeys: permissionKeys };
 
-  const userRoleRows = await db
-    .select({ roleId: userRoles.roleId })
-    .from(userRoles)
-    .where(eq(userRoles.userId, userId));
-
-  if (userRoleRows.length === 0) {
+  const roleIds = await getUserRoleIds(userId);
+  if (roleIds.length === 0) {
     throw new AuthError("FORBIDDEN", "Энэ үйлдлийг гүйцэтгэх эрх байхгүй.");
   }
 
-  const roleIds = userRoleRows.map((r) => r.roleId);
   const granted = await db
     .select({ key: permissions.key })
     .from(rolePermissions)
@@ -261,16 +277,11 @@ export async function requirePermission(permissionKey: string) {
   // Super-admins bypass all permission checks
   if (await isSuperAdmin(userId)) return session;
 
-  const userRoleRows = await db
-    .select({ roleId: userRoles.roleId })
-    .from(userRoles)
-    .where(eq(userRoles.userId, userId));
-
-  if (userRoleRows.length === 0) {
+  const roleIds = await getUserRoleIds(userId);
+  if (roleIds.length === 0) {
     throw new AuthError("FORBIDDEN", "Энэ үйлдлийг гүйцэтгэх эрх байхгүй.");
   }
 
-  const roleIds = userRoleRows.map((r) => r.roleId);
   const granted = await db
     .select({ key: permissions.key })
     .from(rolePermissions)

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq, and, desc } from "drizzle-orm";
-import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { notifications } from "@/db/schema";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import type { ActionResult } from "./types";
@@ -24,7 +24,7 @@ export async function getMyNotifications(limit = 50): Promise<NotificationRow[]>
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
-  return db
+  return withOrg(orgId, (tx) => tx
     .select({
       id:        notifications.id,
       type:      notifications.type,
@@ -42,14 +42,14 @@ export async function getMyNotifications(limit = 50): Promise<NotificationRow[]>
       )
     )
     .orderBy(desc(notifications.createdAt))
-    .limit(limit);
+    .limit(limit));
 }
 
 export async function getUnreadCount(): Promise<number> {
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({ id: notifications.id })
     .from(notifications)
     .where(
@@ -58,7 +58,7 @@ export async function getUnreadCount(): Promise<number> {
         eq(notifications.organizationId, orgId),
         eq(notifications.isRead, false)
       )
-    );
+    ));
 
   return rows.length;
 }
@@ -68,21 +68,27 @@ export async function getUnreadCount(): Promise<number> {
 export async function markAsRead(id: string): Promise<ActionResult> {
   try {
     const session = await requireSession();
+    const orgId = await getSessionOrgId();
 
-    const [row] = await db
-      .select({ userId: notifications.userId })
-      .from(notifications)
-      .where(eq(notifications.id, id))
-      .limit(1);
+    const found = await withOrg(orgId, async (tx) => {
+      const [row] = await tx
+        .select({ userId: notifications.userId })
+        .from(notifications)
+        .where(eq(notifications.id, id))
+        .limit(1);
 
-    if (!row || row.userId !== session.user.id) {
+      if (!row || row.userId !== session.user.id) return false;
+
+      await tx
+        .update(notifications)
+        .set({ isRead: true })
+        .where(eq(notifications.id, id));
+      return true;
+    });
+
+    if (!found) {
       return { ok: false, error: "Мэдэгдэл олдсонгүй." };
     }
-
-    await db
-      .update(notifications)
-      .set({ isRead: true })
-      .where(eq(notifications.id, id));
 
     revalidatePath("/notifications");
     return { ok: true, data: undefined };
@@ -97,7 +103,7 @@ export async function markAllAsRead(): Promise<ActionResult> {
     const session = await requireSession();
     const orgId = await getSessionOrgId();
 
-    await db
+    await withOrg(orgId, (tx) => tx
       .update(notifications)
       .set({ isRead: true })
       .where(
@@ -106,7 +112,7 @@ export async function markAllAsRead(): Promise<ActionResult> {
           eq(notifications.organizationId, orgId),
           eq(notifications.isRead, false)
         )
-      );
+      ));
 
     revalidatePath("/notifications");
     return { ok: true, data: undefined };
