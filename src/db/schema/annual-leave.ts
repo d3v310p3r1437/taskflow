@@ -4,6 +4,7 @@ import {
 import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
 import { employeeProfiles } from "./employee-profiles";
+import { orgIsolation } from "./rls";
 
 // ── Public holidays (per organization) ───────────────────────────
 export const publicHolidays = pgTable("public_holidays", {
@@ -50,7 +51,7 @@ export const annualLeaveRequests = pgTable("annual_leave_requests", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]).enableRLS();
 
 export type AnnualLeaveRequest    = typeof annualLeaveRequests.$inferSelect;
 export type NewAnnualLeaveRequest = typeof annualLeaveRequests.$inferInsert;

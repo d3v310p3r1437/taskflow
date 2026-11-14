@@ -1,6 +1,7 @@
 import { pgTable, uuid, varchar, text, timestamp, jsonb, index } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
+import { orgIsolation } from "./rls";
 
 export const auditLogs = pgTable("audit_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -21,4 +22,5 @@ export const auditLogs = pgTable("audit_logs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("audit_logs_org_created_idx").on(t.organizationId, t.createdAt),
-]);
+  orgIsolation(),
+]).enableRLS();

@@ -3,6 +3,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
+import { orgIsolation } from "./rls";
 
 export const LETTER_TARGET_TYPES = ["user", "position", "unit"] as const;
 export type LetterTargetType = (typeof LETTER_TARGET_TYPES)[number];
@@ -17,7 +18,7 @@ export const letters = pgTable("letters", {
   sentAt:         timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]).enableRLS();
 
 export const letterRecipients = pgTable(
   "letter_recipients",

@@ -2,6 +2,8 @@
 -- Prerequisites on production: role taskflow_app (NOBYPASSRLS) with grants — see
 -- docs/improvement/research/RLS_DESIGN.md §5 — and DATABASE_URL_APP in .env.production.
 -- The owner role (taskflow, superuser in the docker image) keeps bypassing RLS (dbSystem, scripts).
+-- The same policies are declared in src/db/schema (rls.ts, rbac.ts, …) so drizzle-kit push keeps them;
+-- FORCE is set only here (drizzle-kit does not manage it).
 BEGIN;
 
 -- organization_id tables
@@ -37,7 +39,9 @@ CREATE POLICY org_isolation ON user_roles
   USING (EXISTS (SELECT 1 FROM users u WHERE u.id = user_roles.user_id
                  AND u.organization_id = nullif(current_setting('app.org_id', true), '')::uuid))
   WITH CHECK (EXISTS (SELECT 1 FROM users u WHERE u.id = user_roles.user_id
-                 AND u.organization_id = nullif(current_setting('app.org_id', true), '')::uuid));
+                 AND u.organization_id = nullif(current_setting('app.org_id', true), '')::uuid)
+          AND EXISTS (SELECT 1 FROM roles r WHERE r.id = user_roles.role_id
+                 AND (r.organization_id IS NULL OR r.organization_id = nullif(current_setting('app.org_id', true), '')::uuid)));
 
 COMMIT;
 

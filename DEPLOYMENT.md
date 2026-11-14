@@ -187,3 +187,29 @@ Docker Compose нь named volume бүрд **project нэрийг prefix** бол
   ганц instance-д зөвшөөрөгдөнө; image-ийг гадагш түгээхгүй.
 - Secret солих (rotation) → бүх session/form эвдэрнэ. Зөвхөн зайлшгүй үед.
 - DB порт LAN-д нээлттэй биш (127.0.0.1 only).
+
+## Сайжруулалтын 3-р үе шат — production-д хэрэгжүүлэх (нэг удаа, дарааллыг баримтална)
+Эх сурвалж: `docs/improvement/migrations/phase3-rbac.sql`, `phase3-rls.sql`, `docs/improvement/research/RLS_DESIGN.md`.
+Доорх SQL-ийг host дээрээс `psql`-ээр (эсвэл `docker exec -it taskflow-db psql -U taskflow -d taskflow`) ажиллуулна.
+
+1. **Backup:** `scripts/backup-db.ps1` (эсвэл `.sh`).
+2. **Зөвхөн уншдаг тайлан:** `ALLOW_PROD_READONLY=1 DATABASE_URL=<prod owner url> npx tsx scripts/dry-run/rbac-integrity.ts`. Устгагдах мөрүүдийг харна.
+3. **Шинэ кодыг deploy** (`docker compose --env-file .env.production up -d --build`). `DATABASE_URL_APP`-гүйгээр owner-оор ажиллана. Хуучин код хасагдах баганыг уншдаг тул SQL-ээс **өмнө** deploy хийнэ.
+4. **RBAC migration:** `phase3-rbac.sql`, дараа нь `DATABASE_URL=<prod owner url> npx tsx scripts/backfill-permissions.ts`.
+5. **RLS app role:**
+   ```sql
+   CREATE ROLE taskflow_app LOGIN NOBYPASSRLS PASSWORD '<шинэ хүчтэй нууц үг>';
+   GRANT CONNECT ON DATABASE taskflow TO taskflow_app;
+   GRANT USAGE ON SCHEMA public TO taskflow_app;
+   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO taskflow_app;
+   GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO taskflow_app;
+   ALTER DEFAULT PRIVILEGES FOR ROLE taskflow IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO taskflow_app;
+   ALTER DEFAULT PRIVILEGES FOR ROLE taskflow IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO taskflow_app;
+   ```
+6. **RLS policy:** `phase3-rls.sql`.
+7. **`.env.production`-д** `DATABASE_URL_APP=postgresql://taskflow_app:<нууц үг>@db:5432/taskflow` нэмж `docker compose ... up -d`. Логт `[db] DATABASE_URL_APP is not set` гарахгүй байх ёстой.
+8. **Шалгах:** нэвтэрч хэд хэдэн хуудас нээгээд `SELECT usename, count(*) FROM pg_stat_activity WHERE datname='taskflow' GROUP BY 1;` ажиллуулна. Апп `taskflow_app`-аар холбогдсон байх ёстой.
+
+**Анхаар:** `db:push` нь policy-г хадгална (schema-д зарласан), `FORCE ROW LEVEL SECURITY`-д хүрдэггүй. Шинэ RLS хүснэгт нэмэх бүрт SQL файл болон schema-г хамт шинэчилнэ.
+
+**Буцаах:** `.env.production`-оос `DATABASE_URL_APP`-ийг хасаж restart хийвэл апп owner-оор (RLS-гүй) ажиллана. Бүтцийн rollback нь SQL файл бүрийн төгсгөлд байгаа.

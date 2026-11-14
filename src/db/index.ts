@@ -13,6 +13,16 @@ import * as schema from "./schema";
 const ownerConnectionString = process.env.DATABASE_URL!;
 const appConnectionString = process.env.DATABASE_URL_APP ?? ownerConnectionString;
 
+// Without the app role the owner connection is used and RLS is bypassed (fail-open) — say so loudly
+// at runtime in production (not during `next build`, which also loads this module).
+if (
+  process.env.NODE_ENV === "production" &&
+  process.env.NEXT_PHASE !== "phase-production-build" &&
+  !process.env.DATABASE_URL_APP
+) {
+  console.error("[db] DATABASE_URL_APP is not set: the app runs as the owner role and Postgres RLS is NOT enforced.");
+}
+
 // For migrations and one-off queries (max 1 connection)
 const migrationClient = postgres(ownerConnectionString, { max: 1 });
 

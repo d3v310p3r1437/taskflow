@@ -3,6 +3,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
+import { orgIsolation } from "./rls";
 
 export const conversations = pgTable(
   "conversations",
@@ -64,8 +65,9 @@ export const chatMessages = pgTable(
   },
   (t) => [
     index("chat_msg_conv_created_idx").on(t.conversationId, t.createdAt),
+    orgIsolation(),
   ]
-);
+).enableRLS();
 
 export const messageAttachments = pgTable(
   "message_attachments",

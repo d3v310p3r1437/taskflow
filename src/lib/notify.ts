@@ -44,7 +44,8 @@ export async function notify(params: NotifyParams): Promise<void> {
         link:           params.link ?? null,
       }),
     );
-  } catch {
-    // Notification failures must not surface to the user
+  } catch (err) {
+    // Notification failures must not surface to the user, but must not vanish either.
+    console.error("[notify] failed:", err);
   }
 }

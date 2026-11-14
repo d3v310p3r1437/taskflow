@@ -32,7 +32,8 @@ export async function writeAuditLog(params: WriteAuditLogParams): Promise<void> 
       result:         params.result ?? "success",
       ipAddress:      null,
     }));
-  } catch {
-    // Audit failures must not surface to the user
+  } catch (err) {
+    // Audit failures must not surface to the user, but must not vanish either (e.g. a broken RLS grant).
+    console.error("[audit] writeAuditLog failed:", err);
   }
 }
