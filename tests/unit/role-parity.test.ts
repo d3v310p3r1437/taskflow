@@ -1,19 +1,17 @@
-// EVAL-007: org-admin gets the same permissions whether the org comes from the seed, the backfill
-// script or the in-app "create organization" flow (src/lib/default-roles.ts). Phase 4's catalog
-// replaces the three lists; until then they must not drift.
+// EVAL-007 → phase 4.1: org-admin gets the same permissions whether the org comes from the seed,
+// the backfill script or the in-app "create organization" flow, because all three read the
+// catalog (src/lib/rbac/catalog.ts). Guard: no hand-maintained permission lists come back.
 import fs from "node:fs";
 import { expect, it } from "vitest";
 
-function keysOf(file: string, start: string): string[] {
-  const src = fs.readFileSync(file, "utf8");
-  const i = src.indexOf(start);
-  if (i < 0) throw new Error(`${start} not found in ${file}`);
-  const body = src.slice(i, src.indexOf("];", i));
-  return [...body.matchAll(/"([a-z0-9:-]+)"/g)].map((m) => m[1]).sort();
-}
+const FILES = ["scripts/seed.ts", "scripts/backfill-permissions.ts", "scripts/lib/rbac-sync.ts", "src/lib/default-roles.ts"];
 
-it("org-admin permission lists match across seed, backfill and default roles", () => {
-  const defaults = keysOf("src/lib/default-roles.ts", "const ORG_ADMIN_PERMISSION_KEYS = [");
-  expect(keysOf("scripts/seed.ts", "const orgAdminKeys = [")).toEqual(defaults);
-  expect(keysOf("scripts/backfill-permissions.ts", "const ORG_ADMIN_KEYS = [")).toEqual(defaults);
+it("seed, backfill and default roles take keys from the catalog (no literal key lists)", () => {
+  for (const f of FILES) {
+    const src = fs.readFileSync(f, "utf8");
+    expect(src, f).toMatch(/rbac\/catalog/);
+    // a literal array of 3+ permission keys = a copy that can drift (rbac-sync holds the one-off
+    // Q-21 transition list, which is not a role definition)
+    if (f !== "scripts/lib/rbac-sync.ts") expect(src, f).not.toMatch(/\[\s*(?:"[a-z-]+:[a-z:-]+",?\s*){3,}/);
+  }
 });

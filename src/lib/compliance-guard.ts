@@ -9,10 +9,10 @@ import { quizzes, quizTargets, quizAttempts } from "@/db/schema/quiz";
 //  - "*"                  → super-admin (систем түгжихээс сэргийлнэ)
 //  - "quiz:manage"        → compliance тест удирдагч. org-admin роль үүнийг АВТОМАТААР
 //                           авдаг (default-roles.ts) тул org-admin бас чөлөөлөгдөнө.
-//  - "organizations:update" → org-admin маркер (custom role-д quiz:manage байхгүй ч
-//                           байгууллага удирддаг хүнийг чөлөөлнө).
+//  - "compliance:exempt"  → Q-21 тодорхой эрх (org-admin анхдагчаар авна; өмнөх
+//                           organizations:update маркерыг орлосон — migration-аар шилжсэн).
 // ЧУХАЛ: guarded layout болон sidebar collapse ХОЁУЛАА энэ ганц функцийг дуудна (тууштай).
-const COMPLIANCE_EXEMPT_PERMS = ["quiz:manage", "organizations:update"] as const;
+const COMPLIANCE_EXEMPT_PERMS = ["quiz:manage", "compliance:exempt"] as const;
 
 export function isComplianceExempt(permissions: string[]): boolean {
   return permissions.includes("*") || COMPLIANCE_EXEMPT_PERMS.some((p) => permissions.includes(p));

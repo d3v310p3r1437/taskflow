@@ -69,9 +69,9 @@ export function checkApprovedExtensionDate(newDueDate: Date, now: Date): string 
     : null;
 }
 
-/** Байгууллагын хэмжээнд даалгавар өгөх эрх (одоогоор `organizations:update` нууц тэмдэг). */
+/** Байгууллагын хэмжээнд (дурын нэгжид) даалгавар өгөх эрх — Q-21 тодорхой эрх `tasks:assign:org`. */
 export function hasOrgWideAssignPermission(perms: string[]): boolean {
-  return perms.includes("organizations:update");
+  return perms.includes("tasks:assign:org");
 }
 
 /** Даалгаврын дэлгэрэнгүйг харах: тал мөн эсэх. */

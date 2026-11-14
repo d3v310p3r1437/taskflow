@@ -2,41 +2,14 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { withOrg, type OrgTx } from "@/db/with-org";
 import { permissions, roles, rolePermissions } from "@/db/schema";
-import { QUIZ_TAKE_PERM, QUIZ_TAKER_ROLE_NAME } from "@/lib/quiz-taker-guard";
+import { QUIZ_TAKER_ROLE_NAME } from "@/lib/quiz-taker-guard";
+import { DEFAULT_ROLES, HR_ROLE_NAME, ORG_ADMIN_ROLE_NAME, PERMISSIONS } from "@/lib/rbac/catalog";
 
-const ORG_ADMIN_PERMISSION_KEYS = [
-  "organizations:list", "organizations:update",
-  "units:list", "units:create", "units:update", "units:toggle",
-  "unit-types:list", "unit-types:create", "unit-types:update",
-  "users:list", "users:create", "users:update", "users:toggle",
-  "positions:list", "positions:create", "positions:update", "positions:delete",
-  "roles:list", "roles:create", "roles:update",
-  "hr:read", "hr:write", "hr:read-sensitive",
-  "meetings:list", "meetings:create", "meetings:update",
-  "evaluation-config:read", "evaluation-config:update",
-  "announcement:manage",
-  "safety:manage",
-  "audit:read",
-  "feed:moderate",
-  "values:manage",
-  "quiz:manage",
-  "crossword:manage",
-  "wordsearch:manage",
-  "survey:manage",
-  "review:manage",
-  "kpi:manage",
-  "okr:manage",
-  "badge:manage",
-  // EVAL-007: parity across seed / backfill / default roles
-  "tasks:assign", "leave:manage", "meeting:manage", "meeting:evaluate", "evaluation:manage", "schedule:manage", "files:manage",
-];
-
-const HR_PERMISSION_KEYS = ["hr:read", "hr:write", "employee:read-own"];
-
-// Зориулалтын "Тест өгөгч" role — ЗӨВХӨН тест өгөх эрх. Org-admin/бусад role-д
-// quiz:take олгогдохгүй (тусдаа, зорилготой). Хэрэглэгчийг энэ role-той болгоход л
-// систем зөвхөн /quiz руу хумигдана (src/lib/quiz-taker-guard.ts).
-const QUIZ_TAKER_PERMISSION_KEYS = [QUIZ_TAKE_PERM];
+// Single source: src/lib/rbac/catalog.ts (phase 4.1)
+const roleKeys = (name: string): string[] => [...DEFAULT_ROLES.find((r) => r.name === name)!.keys];
+const ORG_ADMIN_PERMISSION_KEYS = roleKeys(ORG_ADMIN_ROLE_NAME);
+const HR_PERMISSION_KEYS = roleKeys(HR_ROLE_NAME);
+const QUIZ_TAKER_PERMISSION_KEYS = roleKeys(QUIZ_TAKER_ROLE_NAME);
 
 async function ensureRoleWithPerms(
   tx: OrgTx,
@@ -79,18 +52,23 @@ async function ensureRoleWithPerms(
 }
 
 /**
- * Idempotent — safe to call multiple times. Creates org-admin and HR roles
- * for the given org if they don't exist, then ensures their permissions are complete.
+ * Idempotent — safe to call multiple times. Creates the catalog DEFAULT_ROLES (org-admin, HR,
+ * Ажилтан, Тест өгөгч) for the org if missing, then ensures their permissions are complete.
  */
 export async function createDefaultRolesForOrg(orgId: string): Promise<void> {
+  // permissions is a global table (no RLS): make sure every catalog key exists first
+  await db
+    .insert(permissions)
+    .values(PERMISSIONS.map(({ key, description }) => ({ key, description })))
+    .onConflictDoNothing();
   const allPerms = await db.select().from(permissions);
   const permMap = Object.fromEntries(allPerms.map((p) => [p.key, p.id]));
 
   // RLS: roles are written in the new organization's context (sequential — one tx connection).
   await withOrg(orgId, async (tx) => {
-    await ensureRoleWithPerms(tx, orgId, "org-admin", "Байгууллагын администратор", ORG_ADMIN_PERMISSION_KEYS, permMap);
-    await ensureRoleWithPerms(tx, orgId, "Хүний нөөцийн ажилтан", "Хүний нөөцийн модулийн бүрэн эрх", HR_PERMISSION_KEYS, permMap);
-    await ensureRoleWithPerms(tx, orgId, QUIZ_TAKER_ROLE_NAME, "Зөвхөн өөрт оногдсон тест өгөх (системийн бусад хэсэгт хандахгүй)", QUIZ_TAKER_PERMISSION_KEYS, permMap);
+    for (const role of DEFAULT_ROLES) {
+      await ensureRoleWithPerms(tx, orgId, role.name, role.description, [...role.keys], permMap);
+    }
   });
 }
 

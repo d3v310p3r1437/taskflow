@@ -4,9 +4,7 @@ import { db } from "@/db";
 import { users } from "@/db/schema/users";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 
-// Keys seeded by src/lib/default-roles.ts (org-admin role) plus module-level seeds
-// (meeting:manage/evaluate, tasks:assign, leave:manage, plans:manage, evaluations:create,
-// safety:manage:unit, briefing:report:unit). Keep in sync with those seed files.
+// Management-level keys from the permission catalog (src/lib/rbac/catalog.ts; checked by its test).
 const MANAGEMENT_PERMS = [
   "hr:read", "hr:write", "hr:read:unit",
   "organizations:update", "organizations:list",
@@ -14,8 +12,7 @@ const MANAGEMENT_PERMS = [
   "meeting:manage", "meeting:evaluate",
   "tasks:assign",
   "leave:manage", "leave:manage:unit",
-  "plans:manage",
-  "evaluations:create", "evaluation-config:update",
+  "evaluation-config:update",
   "safety:manage", "safety:manage:unit",
   "briefing:report:unit",
 ] as const;

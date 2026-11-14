@@ -92,7 +92,7 @@ describe("даалгаврын эрх / хүрээ", () => {
     expect(hasOrgWideAssignPermission(["tasks:assign"])).toBe(false);
   });
 
-  knownBug("Q-21", "tasks:assign:org нь байгууллагын хэмжээний эрх; organizations:update нууц тэмдэг биш", () => {
+  it("Q-21 · tasks:assign:org нь байгууллагын хэмжээний эрх; organizations:update нууц тэмдэг биш", () => {
     expect(hasOrgWideAssignPermission(["tasks:assign:org"])).toBe(true);
     expect(hasOrgWideAssignPermission(["organizations:update"])).toBe(false);
   });

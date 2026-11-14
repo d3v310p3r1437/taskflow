@@ -19,7 +19,7 @@ const SETTINGS_CARDS = [
     label:         "Алсын харааны тохиргоо",
     description:   "Байгууллагын алсын харааны болон эрхэм зорилгын мэдэгдлийг тохируулах.",
     icon:          Target,
-    permission:    "organizations:update" as string,
+    permission:    "vision:manage" as string,
     anyPermission: null as string[] | null,
   },
   {

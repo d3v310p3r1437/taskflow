@@ -2,7 +2,7 @@
 
 Автоматаар үүсгэсэн: `node docs/improvement/tools/known-bugs.mjs`. Засвар хийгдэхэд тест улаан болно → жирийн тест болгож шилжүүлээд энэ файлыг дахин үүсгэнэ.
 
-Нийт: 27 тест, 23 олдвор.
+Нийт: 26 тест, 22 олдвор.
 
 | ID | Төрөл | Тест | Файл |
 |---|---|---|---|
@@ -25,7 +25,6 @@
 | LET-002 | unit | Q-29: хүлээн авагч ≤500 | `src/lib/letters/rules.test.ts` |
 | MEET-003 | unit | Q-04: зөвхөн үнэлэгдсэнийг дундажлана (null = хасна) | `src/lib/meetings/status.test.ts` |
 | MEET-007 | unit | өөрийгөө үнэлэхийг хориглоно | `src/lib/meetings/status.test.ts` |
-| Q-21 | unit | tasks:assign:org нь байгууллагын хэмжээний эрх; organizations:update нууц тэмдэг биш | `src/lib/tasks/rules.test.ts` |
 | Q-34 | unit | захидлын хариу ≤20 000 тэмдэгт | `src/lib/letters/rules.test.ts` |
 | R360-003 | unit | Q-15: текстийн хаалганд менежер тоологдохгүй (нэргүй бүлгийн доод хязгаар 3) | `src/lib/review/gates.test.ts` |
 | REQ-003 | e2e |  | `` |

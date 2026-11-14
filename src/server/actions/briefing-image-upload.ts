@@ -12,7 +12,7 @@ export async function uploadBriefingImage(
     const perms = await getMyPermissions();
     const allowed =
       perms.includes("*") ||
-      perms.includes("organizations:update") ||
+      perms.includes("vision:manage") ||
       perms.includes("safety:manage");
     if (!allowed) return { ok: false, error: "Зураг хуулах эрх байхгүй." };
     const orgId = await getSessionOrgId();

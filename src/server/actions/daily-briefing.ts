@@ -211,7 +211,7 @@ export async function acknowledgeBriefing(): Promise<ActionResult> {
 
 export async function upsertVision(input: unknown): Promise<ActionResult> {
   try {
-    const session = await requirePermission("organizations:update");
+    const session = await requirePermission("vision:manage"); // Q-21
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
 
@@ -371,7 +371,7 @@ export async function getSafetyBriefings(): Promise<{
 // ── getVision ──────────────────────────────────────────────────
 
 export async function getVision(): Promise<VisionData | null> {
-  await requirePermission("organizations:update");
+  await requirePermission("vision:manage"); // Q-21
   const orgId = await getSessionOrgId();
   const [row] = await db
     .select()

@@ -71,7 +71,7 @@ async function resolveAssignerScope(
   if (await isSuperAdmin(userId)) return { type: "wide" };
 
   const perms = await getMyPermissions();
-  // org-admin indicator: has organizations:update (only org-admin has this outside super-admin)
+  // Q-21: org-wide assignment is its own permission (tasks:assign:org)
   if (hasOrgWideAssignPermission(perms)) return { type: "wide" };
 
   const [primary] = await db
