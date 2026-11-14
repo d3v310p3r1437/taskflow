@@ -9,8 +9,9 @@
  *  2. one-off transition grants (TRANSITIONS), applied ONLY in the run that creates the key (so an
  *     admin can later remove it from a role without the next sync re-adding it): Q-21 explicit
  *     keys ← organizations:update, D-17 files:admin → org-admin, D-28 module scopes ← hr:read(:unit).
- *  3. default roles (catalog DEFAULT_ROLES) exist in every organization and hold at least their
- *     keys (missing keys added, nothing removed).
+ *  3. default roles (catalog DEFAULT_ROLES) exist in every organization; a role created now gets
+ *     its keys, an existing org-admin is topped up with missing keys (nothing removed); other
+ *     existing default roles are not touched (the organization may have customised them).
  *  4. the system super-admin role holds every catalog key.
  *  5. retired keys: their role_permissions rows and permission rows are deleted.
  * Connection: owner role (bypasses RLS) — a maintenance script, never app code.
@@ -102,8 +103,9 @@ export async function planRbacSync(sql: Sql): Promise<RbacSyncPlan> {
       if (!role) {
         plan.createRoles.push({ organizationId: org.id, orgName: org.name, name: def.name, description: def.description });
         addGrant(null, org.id, def.name, [...def.keys], "анхдагч дүр (шинэ)");
-      } else {
-        // keys already planned above for this role count as present
+      } else if (def.name === ORG_ADMIN_ROLE_NAME) {
+        // Existing org-admin roles are topped up every run (EVAL-007 parity, as the old backfill did).
+        // Other existing default roles are left as the organization edited them.
         const planned = new Set(plan.grants.filter((g) => g.roleId === role.id).flatMap((g) => g.keys));
         addGrant(role.id, org.id, def.name, def.keys.filter((k) => !planned.has(k)), "анхдагч дүрийн эрх");
       }

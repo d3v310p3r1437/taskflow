@@ -1,9 +1,9 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { withOrg, type OrgTx } from "@/db/with-org";
 import { permissions, roles, rolePermissions } from "@/db/schema";
 import { QUIZ_TAKER_ROLE_NAME } from "@/lib/quiz-taker-guard";
-import { DEFAULT_ROLES, HR_ROLE_NAME, ORG_ADMIN_ROLE_NAME, PERMISSIONS } from "@/lib/rbac/catalog";
+import { DEFAULT_ROLES, HR_ROLE_NAME, ORG_ADMIN_ROLE_NAME } from "@/lib/rbac/catalog";
 
 // Single source: src/lib/rbac/catalog.ts (phase 4.1)
 const roleKeys = (name: string): string[] => [...DEFAULT_ROLES.find((r) => r.name === name)!.keys];
@@ -56,11 +56,8 @@ async function ensureRoleWithPerms(
  * Ажилтан, Тест өгөгч) for the org if missing, then ensures their permissions are complete.
  */
 export async function createDefaultRolesForOrg(orgId: string): Promise<void> {
-  // permissions is a global table (no RLS): make sure every catalog key exists first
-  await db
-    .insert(permissions)
-    .values(PERMISSIONS.map(({ key, description }) => ({ key, description })))
-    .onConflictDoNothing();
+  // Keys are created ONLY by the catalog sync (scripts/backfill-permissions.ts), whose one-off
+  // transition grants run in the pass that creates a key; keys not yet synced are skipped here.
   const allPerms = await db.select().from(permissions);
   const permMap = Object.fromEntries(allPerms.map((p) => [p.key, p.id]));
 

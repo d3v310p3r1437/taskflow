@@ -168,7 +168,7 @@ const navGroups: NavGroup[] = [
     label: "KPI",
     items: [
       { href: "/kpi",        label: "Миний KPI",    icon: Target },
-      { href: "/kpi/report", label: "KPI тайлан",   icon: BarChart3, anyPermission: ["hr:read", "hr:read:unit", "kpi:manage"] },
+      { href: "/kpi/report", label: "KPI тайлан",   icon: BarChart3, anyPermission: ["kpi:read", "kpi:read:unit", "kpi:manage"] },
       { href: "/kpi/manage", label: "KPI тохиргоо", icon: Wrench,    permission: "kpi:manage" },
     ],
   },

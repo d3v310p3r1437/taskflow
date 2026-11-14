@@ -166,6 +166,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
 export const RETIRED_PERMISSION_KEYS: readonly string[] = [
   "meetings:list", "meetings:create", "meetings:update", // superseded by meeting:manage / meeting:evaluate
   "users:delete",                                        // users are deactivated, never deleted
+  "meeting:assign",                                      // obsolete; was only cleaned by scripts/seed.ts
 ];
 
 export const PERMISSION_BY_KEY: ReadonlyMap<string, PermissionDef> = new Map(PERMISSIONS.map((p) => [p.key, p]));

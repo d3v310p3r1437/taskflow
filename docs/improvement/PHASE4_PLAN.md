@@ -160,3 +160,9 @@ Branch: `improve/phase-4-logic` (master `61c4fa8`-аас).
 - **4.4:** амралтын модулийн серверийн «өнөөдөр» local TZ-ээр (`annual-leave.ts` `setHours(0,0,0,0)`, `toLocalDateStr`, `public-holidays.ts` `getFullYear()`).
 - **4.8 (FEED-005-тай хамт):** `feed-auto.ts`-ийн шинэ ажилтан/томилгооны `eventDate` UTC, харин харагдах цонх UB `CURRENT_DATE` — dedup түлхүүр өөрчлөгдөх тул давхар постоос сэргийлж хамт засна.
 - **8-р үе шат:** `review-cycles.ts` start-ийн мэдэгдлийн `void (async…)()` `.catch`-гүй; static date guard өргөтгөх (`new Date(x).toISOString().slice`, `getFullYear()` сервер талд).
+
+## 4.1-ийн давхар шалгалтаас
+- **4.6 (OKR):** OKR тайлан хүрээгээ `hr:read`-ээс зээлсээр (`okr.ts` тайлан, sidebar `/okr/report`) — D-28-ийн дагуу OKR-ийн өөрийн эрхээр (`okr:manage(:unit)` эсвэл шинэ `okr:read`) шийднэ.
+- **4.2 (Q-35):** идэвхгүй болсон эзэнтэй хувийн OKR-ийг менежер рүү шилжүүлэх (OKR-004 зөвхөн эзэн NULL тохиолдлыг хаасан).
+- **4.9 (DEPLOYMENT):** эрхийн catalog sync (`scripts/backfill-permissions.ts`)-ийг deploy-той нэг алхамд, апп ачаалахаас өмнө ажиллуулна — эс бөгөөс хооронд нь шинэ эрх (kpi:read г.м.) хэнд ч байхгүй. Өмнө нь `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/rbac-catalog-sync.ts`.
+- Release note: sync байгаа байгууллагуудад дутуу «Хүний нөөцийн ажилтан», «Ажилтан», «Тест өгөгч» дүрийг үүсгэнэ (эрх оноогоогүй).

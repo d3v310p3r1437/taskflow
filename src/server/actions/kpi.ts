@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { kpiDefinitions, kpiValues } from "@/db/schema/kpi";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { users, userOrgUnits } from "@/db/schema/users";
-import { positions, orgUnits } from "@/db/schema/organizations";
+import { positions } from "@/db/schema/organizations";
 import {
   requireSession,
   requirePermission,

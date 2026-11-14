@@ -302,13 +302,13 @@ export async function initiateEvaluation(
     if (!emp) return { ok: false, error: "Ажилтан олдсонгүй." };
 
     if (scoped) {
+      // EVAL-008 / Q-31: same rule as the list — any membership in scope
       const [inScope] = await db
         .select({ orgUnitId: userOrgUnits.orgUnitId })
         .from(userOrgUnits)
         .where(
           and(
             eq(userOrgUnits.userId, emp.userId),
-            eq(userOrgUnits.isPrimary, true),
             inArray(userOrgUnits.orgUnitId, scopeUnitIds),
           ),
         )
