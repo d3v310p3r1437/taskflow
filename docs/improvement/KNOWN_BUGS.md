@@ -2,7 +2,7 @@
 
 Автоматаар үүсгэсэн: `node docs/improvement/tools/known-bugs.mjs`. Засвар хийгдэхэд тест улаан болно → жирийн тест болгож шилжүүлээд энэ файлыг дахин үүсгэнэ.
 
-Нийт: 26 тест, 22 олдвор.
+Нийт: 25 тест, 21 олдвор.
 
 | ID | Төрөл | Тест | Файл |
 |---|---|---|---|
@@ -30,5 +30,4 @@
 | REQ-003 | e2e |  | `` |
 | REQ-003 | unit | Q-47: хүсэлтийг нээх (GET-render) нь төлвийг өөрчлөхгүй; 'Хүлээн авлаа' товчоор л in_progress болно | `src/lib/requests/rules.test.ts` |
 | SCHED-005 | unit | Q-54: 'өдрийн цаг' сөрөг болохгүй | `src/lib/work-schedule/schedule.test.ts` |
-| TASK-004 | unit | үндсэн нэгжгүй авагч нэгжийн хүрээний шалгалтыг тойрч болохгүй | `src/lib/tasks/rules.test.ts` |
 | TASK-008 | unit | Q-44: буцаасан (returned) даалгаврыг өгөгч цуцалж болно | `src/lib/tasks/rules.test.ts` |

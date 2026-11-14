@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
-import { eq, and, inArray, notInArray, ne, desc } from "drizzle-orm";
+import { eq, and, or, inArray, notInArray, ne, desc } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -21,9 +21,10 @@ import {
   isSuperAdmin,
   getMyPermissions,
   getSessionOrgId,
+  getUnitScopeIds,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
-import { collectDescendantUnitIds } from "@/server/queries/org-units";
+import { usersInUnits } from "@/server/queries/scope";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { privateStorage, validateUpload, UPLOAD_PRESETS, parseOwnedUploadUrl } from "@/lib/storage";
 import {
@@ -74,15 +75,9 @@ async function resolveAssignerScope(
   // Q-21: org-wide assignment is its own permission (tasks:assign:org)
   if (hasOrgWideAssignPermission(perms)) return { type: "wide" };
 
-  const [primary] = await db
-    .select({ orgUnitId: userOrgUnits.orgUnitId })
-    .from(userOrgUnits)
-    .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)))
-    .limit(1);
-
-  if (!primary) return { type: "none" };
-
-  const unitIds = await collectDescendantUnitIds(orgId, [primary.orgUnitId]);
+  // Q-31: every membership (primary or secondary) + descendants, same as other modules
+  const unitIds = await getUnitScopeIds(userId, orgId);
+  if (unitIds.length === 0) return { type: "none" };
   return { type: "unit", unitIds };
 }
 
@@ -110,6 +105,9 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
   if (scope.type === "none") return { scope: "none", users: [] };
 
   const activeProfile = activeProfileFilter;
+  // Q-31: anyone with a membership in the scope (the list still shows their primary unit)
+  const scopeUserIds = scope.type === "unit" ? await usersInUnits(orgId, scope.unitIds) : [];
+  if (scope.type === "unit" && scopeUserIds.length === 0) return { scope: "unit", users: [] };
   const baseCondition =
     scope.type === "wide"
       ? and(eq(users.organizationId, orgId), eq(users.isActive, true), ne(users.id, session.user.id), activeProfile)
@@ -117,7 +115,7 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
           eq(users.organizationId, orgId),
           eq(users.isActive, true),
           ne(users.id, session.user.id),
-          inArray(userOrgUnits.orgUnitId, scope.unitIds),
+          inArray(users.id, scopeUserIds),
           activeProfile,
         );
 
@@ -303,12 +301,16 @@ export async function getUnitTasks(): Promise<GetUnitTasksResult> {
   const assigner = alias(users, "assigner");
   const assignee = alias(users, "assignee");
 
+  // Same rule as getTaskById (TASK-005): the task's unit is in scope, or its assignee is (Q-31)
+  const scopeUserIds = scope.type === "unit" ? await usersInUnits(orgId, scope.unitIds) : [];
   const condition =
     scope.type === "wide"
       ? eq(tasks.organizationId, orgId)
       : and(
           eq(tasks.organizationId, orgId),
-          inArray(tasks.orgUnitId, scope.unitIds)
+          scopeUserIds.length > 0
+            ? or(inArray(tasks.orgUnitId, scope.unitIds), inArray(tasks.assignedTo, scopeUserIds))
+            : inArray(tasks.orgUnitId, scope.unitIds),
         );
 
   const rows = await db
@@ -390,6 +392,7 @@ export async function getTaskById(
       createdAt:        tasks.createdAt,
       assignedBy:       tasks.assignedBy,
       assignedTo:       tasks.assignedTo,
+      orgUnitId:        tasks.orgUnitId,
       unitName:         orgUnits.name,
     })
     .from(tasks)
@@ -399,13 +402,17 @@ export async function getTaskById(
 
   if (!row) return null;
 
-  // Access check: must be assignee, assigner, or have tasks:assign in same org
+  // Access check: a party, or an assigner whose scope covers this task (TASK-005 / Q-31)
   const uid = session.user.id;
   const isParty = isTaskParty(uid, row);
   if (!isParty) {
-    const perms = await getMyPermissions();
-    const canSeeAll = hasTaskOverviewPermission(perms);
-    if (!canSeeAll) return null;
+    if (!hasTaskOverviewPermission(await getMyPermissions())) return null;
+    const scope = await resolveAssignerScope(uid, orgId);
+    if (scope.type === "none") return null;
+    if (scope.type === "unit") {
+      const inUnit = row.orgUnitId !== null && scope.unitIds.includes(row.orgUnitId);
+      if (!inUnit && !(await usersInUnits(orgId, scope.unitIds)).includes(row.assignedTo)) return null;
+    }
   }
 
   // Fetch assigner + assignee names
@@ -543,7 +550,7 @@ export async function createTasks(
     return { ok: false, error: "Танд нэгж тодорхойлогдоогүй тул даалгавар өгөх боломжгүй." };
   }
   if (scope.type === "unit") {
-    const outOfScope = findOutOfScopeAssignees(validAssignees, scope.unitIds);
+    const outOfScope = findOutOfScopeAssignees(validAssignees, await usersInUnits(orgId, scope.unitIds));
     if (outOfScope.length > 0) {
       return { ok: false, error: "Зарим хүн таны нэгжийн хамрах хүрээнд ороогүй байна." };
     }

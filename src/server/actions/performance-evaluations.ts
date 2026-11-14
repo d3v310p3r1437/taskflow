@@ -141,14 +141,14 @@ async function getScopedEmployeeProfileIds(
   orgId: string,
 ): Promise<string[]> {
   if (scopeUnitIds.length === 0) return [];
+  // EVAL-008 / Q-31: any membership (primary or secondary) puts the employee in scope
   const rows = await db
-    .select({ id: employeeProfiles.id })
+    .selectDistinct({ id: employeeProfiles.id })
     .from(employeeProfiles)
     .innerJoin(
       userOrgUnits,
       and(
         eq(userOrgUnits.userId, employeeProfiles.userId),
-        eq(userOrgUnits.isPrimary, true),
         inArray(userOrgUnits.orgUnitId, scopeUnitIds),
       ),
     )

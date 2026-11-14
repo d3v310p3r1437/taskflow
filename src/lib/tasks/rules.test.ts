@@ -97,15 +97,14 @@ describe("даалгаврын эрх / хүрээ", () => {
     expect(hasOrgWideAssignPermission(["organizations:update"])).toBe(false);
   });
 
-  it("Q-31: нэгжийн хүрээнээс гадуурх авагчийг илрүүлнэ", () => {
-    const list = [{ id: "a", unitId: "u1" }, { id: "b", unitId: "u2" }];
-    expect(findOutOfScopeAssignees(list, ["u1"])).toEqual([{ id: "b", unitId: "u2" }]);
-    expect(findOutOfScopeAssignees(list, ["u1", "u2"])).toEqual([]);
+  it("Q-31: нэгжийн хүрээнээс гадуурх авагчийг илрүүлнэ (хүрээнд = аль нэг гишүүнчлэлтэй хүн)", () => {
+    const list = [{ id: "a" }, { id: "b" }];
+    expect(findOutOfScopeAssignees(list, ["a"])).toEqual([{ id: "b" }]);
+    expect(findOutOfScopeAssignees(list, ["a", "b"])).toEqual([]);
   });
 
-  knownBug("TASK-004", "үндсэн нэгжгүй авагч нэгжийн хүрээний шалгалтыг тойрч болохгүй", () => {
-    const list = [{ id: "a", unitId: null as string | null }];
-    expect(findOutOfScopeAssignees(list, ["u1"])).toHaveLength(1);
+  it("TASK-004 · нэгжгүй авагч нэгжийн хүрээний шалгалтыг тойрч болохгүй", () => {
+    expect(findOutOfScopeAssignees([{ id: "a" }], [])).toHaveLength(1);
   });
 });
 

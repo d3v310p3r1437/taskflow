@@ -87,13 +87,16 @@ export function hasTaskOverviewPermission(perms: string[]): boolean {
   return perms.includes("*") || perms.includes("tasks:assign");
 }
 
-/** Нэгжийн хүрээний шалгалт: үндсэн нэгжтэй, гэхдээ хүрээнээс гадуурх авагчид. */
-export function findOutOfScopeAssignees<T extends { unitId: string | null }>(
+/**
+ * Нэгжийн хүрээний шалгалт (Q-31): хүрээнд багтах хүмүүс = хүрээний нэгжүүдэд аль нэг гишүүнчлэлтэй
+ * (`usersInUnits`). Түүнд ороогүй бүх авагч — нэгжгүй хүн ч (TASK-004) — хүрээнээс гадуур.
+ */
+export function findOutOfScopeAssignees<T extends { id: string }>(
   assignees: T[],
-  scopeUnitIds: string[],
+  inScopeUserIds: Iterable<string>,
 ): T[] {
-  const scopeSet = new Set(scopeUnitIds);
-  return assignees.filter((u) => u.unitId && !scopeSet.has(u.unitId));
+  const inScope = new Set(inScopeUserIds);
+  return assignees.filter((u) => !inScope.has(u.id));
 }
 
 /** "Хугацаа дөхж байна" мэдэгдлийн үлдсэн хугацааны текст. */

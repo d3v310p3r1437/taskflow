@@ -123,7 +123,11 @@ function canManageObjective(
   userId: string,
   scope: OkrScope,
 ): boolean {
-  if (obj.level === "user") return obj.ownerUserId === userId;
+  if (obj.level === "user") {
+    // OKR-004: an orphaned personal objective (owner deleted → NULL) is manageable by okr:manage
+    if (obj.ownerUserId === null) return scope.hasManage;
+    return obj.ownerUserId === userId;
+  }
   if (scope.hasManage) return true;                       // super-admin эсвэл okr:manage
   if (obj.level === "unit" && obj.ownerUnitId && scope.unitScope) {
     return scope.unitScope.has(obj.ownerUnitId);          // :unit менежер — өөрийн нэгж + удам
