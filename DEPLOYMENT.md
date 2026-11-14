@@ -210,6 +210,7 @@ Docker Compose нь named volume бүрд **project нэрийг prefix** бол
 6. **RLS policy:** `phase3-rls.sql`.
 7. **`.env.production`-д** `DATABASE_URL_APP=postgresql://taskflow_app:<нууц үг>@db:5432/taskflow` нэмж `docker compose ... up -d`. Логт `[db] DATABASE_URL_APP is not set` гарахгүй байх ёстой.
 8. **Шалгах:** нэвтэрч хэд хэдэн хуудас нээгээд `SELECT usename, count(*) FROM pg_stat_activity WHERE datname='taskflow' GROUP BY 1;` ажиллуулна. Апп `taskflow_app`-аар холбогдсон байх ёстой.
+9. **Build cache:** өмнөх image-д `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` build arg байдлаар шингэсэн. `docker image prune` + `docker builder prune` хийнэ. Боломжтой бол түлхүүрийг шинээр үүсгэнэ (солих үед нээлттэй form/session нэг удаа эвдэрнэ).
 
 **Анхаар:** `db:push` нь policy-г хадгална (schema-д зарласан), `FORCE ROW LEVEL SECURITY`-д хүрдэггүй. Шинэ RLS хүснэгт нэмэх бүрт SQL файл болон schema-г хамт шинэчилнэ.
 

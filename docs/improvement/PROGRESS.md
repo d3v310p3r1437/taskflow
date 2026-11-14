@@ -115,3 +115,5 @@
 - ✅ 3.6 хуудасны хамгаалалт (77308f6 + 9d1d1c6): админ хуудсууд эрхээ эхэнд шалгадаг, race засагдсан, HR-014/LEAVE-008/QUIZ-010, `(guarded)/error.tsx`; baseline 36 өөрчлөлт; guard-setup нь тасарсан ажиллуулалтын E2E· үлдэгдлийг цэвэрлэдэг.
 - ✅ 3.7 RLS 1-р шат (1922fca + 43e0d17, D-24): 7 хүснэгт ENABLE+FORCE RLS, `taskflow_app` (NOBYPASSRLS), `withOrg`/`dbSystem`, policy-ууд schema-д (db:push хадгална), CI-д RLS идэвхтэй. Production-д: `DEPLOYMENT.md`-ийн «Сайжруулалтын 3-р үе шат» хэсэг.
 - Дараагийнх: 3.8 (D-18 upload route, security header, Dockerfile, rate-limit IP) → `PR_phase-3.md`.
+- ✅ 3.8 ops (fa3b684): `/api/uploads` (D-18), security header + CSP, Docker HEALTHCHECK/runtime түлхүүр, rate-limit IP. Шийдвэр D-25, D-26.
+- ✅ **3-р үе шат дууссан** (2026-11-14). `PR_phase-3.md` бэлэн. Дараагийнх: хэрэглэгч PR-ийг хянаж master-т merge хийх → **4-р үе шат** (бизнес логик), branch `improve/phase-4-logic` master-аас.
