@@ -636,10 +636,13 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
       }
     }
 
-    await tx
+    // LEAVE-005: decide only a still-pending request (concurrent approve/reject/cancel)
+    const [approved] = await tx
       .update(annualLeaveRequests)
       .set({ status: "approved", reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
-      .where(eq(annualLeaveRequests.id, id));
+      .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "pending")))
+      .returning({ id: annualLeaveRequests.id });
+    if (!approved) return { ok: false as const, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
     return { ok: true as const };
   });
@@ -704,10 +707,12 @@ export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> 
   if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
   if (req.status !== "pending") return { ok: false, error: "Зөвхөн хүлээгдэж буй хүсэлтийг татгалзах боломжтой." };
 
-  await withOrg(req.organizationId, (tx) => tx
+  const [rejected] = await withOrg(req.organizationId, (tx) => tx
     .update(annualLeaveRequests)
     .set({ status: "rejected", reviewedBy: session.user.id, reviewedAt: new Date(), reviewNote, updatedAt: new Date() })
-    .where(eq(annualLeaveRequests.id, id)));
+    .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "pending")))
+    .returning({ id: annualLeaveRequests.id }));
+  if (!rejected) return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
   const [profile] = await db
     .select({ userId: employeeProfiles.userId })

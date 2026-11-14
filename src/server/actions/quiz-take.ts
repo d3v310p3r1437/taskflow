@@ -112,11 +112,23 @@ async function finalizeAttempt(
   orgId: string,
   status: "submitted" | "expired",
 ): Promise<{ score: number; maxScore: number; percentage: number; passed: boolean }> {
+  // QUIZ-013: lock the attempt; a concurrent submit/expiry that already finalized it wins and its
+  // stored result is returned unchanged (no second scoring, no status overwrite).
   const [attempt] = await tx
-    .select({ quizId: quizAttempts.quizId, passThreshold: sql<number>`0`.as("ph") })
+    .select({
+      quizId: quizAttempts.quizId, status: quizAttempts.status,
+      score: quizAttempts.score, maxScore: quizAttempts.maxScore,
+      percentage: quizAttempts.percentage, passed: quizAttempts.passed,
+    })
     .from(quizAttempts)
     .where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.organizationId, orgId)))
-    .limit(1);
+    .for("update");
+  if (attempt.status !== "in_progress") {
+    return {
+      score: attempt.score ?? 0, maxScore: attempt.maxScore ?? 0,
+      percentage: attempt.percentage ?? 0, passed: attempt.passed ?? false,
+    };
+  }
 
   const [quizRow] = await tx
     .select({ passThreshold: quizzes.passThreshold })

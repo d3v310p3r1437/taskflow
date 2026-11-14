@@ -15,6 +15,7 @@ import { resolveSurveyTargetUserIds } from "@/lib/survey/targeting";
 import { publishSurveyStatusError, closeSurveyStatusError } from "@/lib/survey/transitions";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { surveyFormSchema, type SurveyFormInput } from "@/lib/validators/survey";
+import { STALE_STATE_MESSAGE } from "@/lib/state-guard";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -462,10 +463,13 @@ export async function publishSurvey(id: string): Promise<ActionResult> {
       .where(and(eq(surveyQuestions.surveyId, id), eq(surveyQuestions.organizationId, orgId)));
     if ((cnt ?? 0) === 0) return { ok: false, error: "Асуултгүй судалгаа нийтлэх боломжгүй." };
 
-    await db
+    // SURV-004: atomic check-and-set
+    const [published] = await db
       .update(surveys)
       .set({ status: "published", updatedAt: new Date() })
-      .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId)));
+      .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId), eq(surveys.status, survey.status)))
+      .returning({ id: surveys.id });
+    if (!published) return { ok: false, error: STALE_STATE_MESSAGE };
 
     void writeAuditLog({
       organizationId: orgId,
@@ -529,10 +533,12 @@ export async function closeSurvey(id: string): Promise<ActionResult> {
       if (statusError) return { ok: false, error: statusError };
     }
 
-    await db
+    const [closed] = await db
       .update(surveys)
       .set({ status: "closed", updatedAt: new Date() })
-      .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId)));
+      .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId), eq(surveys.status, survey.status)))
+      .returning({ id: surveys.id });
+    if (!closed) return { ok: false, error: STALE_STATE_MESSAGE };
 
     void writeAuditLog({
       organizationId: orgId,

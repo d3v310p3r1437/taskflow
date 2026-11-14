@@ -11,6 +11,7 @@ import {
 } from "@/db/schema/review360";
 import { users, userOrgUnits } from "@/db/schema/users";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
+import { expectTransitioned, isStaleStateError } from "@/lib/state-guard";
 import { requireSession, getSessionOrgId, AuthError } from "@/lib/rbac";
 import { checkStartCycle, checkCloseCycle } from "@/lib/review/gates";
 import {
@@ -20,7 +21,7 @@ import {
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
-import { zodFieldErrors, type ActionResult } from "./types";
+import { actionErrorMessage, zodFieldErrors, type ActionResult } from "./types";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -764,7 +765,10 @@ export async function startReviewCycle(cycleId: string): Promise<ActionResult> {
     await db
       .update(reviewCycles)
       .set({ status: "active", updatedAt: new Date() })
-      .where(and(eq(reviewCycles.id, cycleId), eq(reviewCycles.organizationId, orgId)));
+      // R360-005: only from the state that was checked
+      .where(and(eq(reviewCycles.id, cycleId), eq(reviewCycles.organizationId, orgId), eq(reviewCycles.status, cycle.status)))
+      .returning({ id: reviewCycles.id })
+      .then(expectTransitioned);
 
     void writeAuditLog({
       organizationId: orgId,
@@ -801,6 +805,7 @@ export async function startReviewCycle(cycleId: string): Promise<ActionResult> {
     revalidatePath(`/evaluations/360/${cycleId}`);
     return { ok: true, data: undefined };
   } catch (err) {
+    if (isStaleStateError(err)) return { ok: false, error: actionErrorMessage(err) };
     if (err instanceof AuthError && err.code === "FORBIDDEN") {
       return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
     }
@@ -823,7 +828,9 @@ export async function closeReviewCycle(cycleId: string): Promise<ActionResult> {
     await db
       .update(reviewCycles)
       .set({ status: "closed", updatedAt: new Date() })
-      .where(and(eq(reviewCycles.id, cycleId), eq(reviewCycles.organizationId, orgId)));
+      .where(and(eq(reviewCycles.id, cycleId), eq(reviewCycles.organizationId, orgId), eq(reviewCycles.status, cycle.status)))
+      .returning({ id: reviewCycles.id })
+      .then(expectTransitioned);
 
     void writeAuditLog({
       organizationId: orgId,
@@ -840,6 +847,7 @@ export async function closeReviewCycle(cycleId: string): Promise<ActionResult> {
     revalidatePath(`/evaluations/360/${cycleId}`);
     return { ok: true, data: undefined };
   } catch (err) {
+    if (isStaleStateError(err)) return { ok: false, error: actionErrorMessage(err) };
     if (err instanceof AuthError && err.code === "FORBIDDEN") {
       return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
     }

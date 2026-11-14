@@ -37,6 +37,7 @@ import {
 import { getPeriodLabel } from "@/lib/utils/period";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
 
 const EVAL_PERMS = ["evaluation:manage", "evaluation:manage:unit"] as const;
 
@@ -594,7 +595,8 @@ export async function submitSelfEvaluation(
     if (!selfCheck.ok) return { ok: false, error: selfCheck.error };
     const newStatus = selfCheck.newStatus;
 
-    await db
+    // EVAL-001: write only over the state that was checked (no lost update of a finalized evaluation)
+    const selfWrite = await staleAsResult(async () => expectTransitioned(await db
       .update(performanceEvaluations)
       .set({
         selfScore:       score,
@@ -606,7 +608,10 @@ export async function submitSelfEvaluation(
       .where(and(
         eq(performanceEvaluations.id, evaluationId),
         eq(performanceEvaluations.organizationId, orgId),
-      ));
+        eq(performanceEvaluations.status, row.status),
+      ))
+      .returning({ id: performanceEvaluations.id })));
+    if (!selfWrite.ok) return selfWrite;
 
     const periodLabel = getPeriodLabel(row.periodType, row.periodStart, row.periodEnd);
     void notify({
@@ -701,7 +706,7 @@ export async function finalizeEvaluation(
 
     const wasCompleted = finalizeCheck.wasCompleted;
 
-    await db
+    const finalWrite = await staleAsResult(async () => expectTransitioned(await db
       .update(performanceEvaluations)
       .set({
         finalScore:   score,
@@ -714,7 +719,10 @@ export async function finalizeEvaluation(
       .where(and(
         eq(performanceEvaluations.id, evaluationId),
         eq(performanceEvaluations.organizationId, orgId),
-      ));
+        eq(performanceEvaluations.status, row.status),
+      ))
+      .returning({ id: performanceEvaluations.id })));
+    if (!finalWrite.ok) return finalWrite;
 
     const periodLabel = getPeriodLabel(row.periodType, row.periodStart, row.periodEnd);
     void notify({

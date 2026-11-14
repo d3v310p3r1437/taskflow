@@ -520,6 +520,14 @@ export async function approveChangeRequest(
   const now      = new Date();
 
   const txResult = await db.transaction(async (tx) => {
+    // HR-004: lock the request and require it to be still pending (concurrent approve/reject)
+    const [claim] = await tx
+      .select({ id: employeeChangeRequests.id })
+      .from(employeeChangeRequests)
+      .where(and(eq(employeeChangeRequests.id, id), eq(employeeChangeRequests.status, "pending")))
+      .for("update");
+    if (!claim) return { ok: false as const, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
+
     // ── Stale check: detect concurrent direct edits ───────────
     const targetId = request.targetId;
     const isUpdate = request.action === "update" || request.entityType === "profile";
@@ -818,7 +826,7 @@ export async function rejectChangeRequest(
 
   const now = new Date();
 
-  await db
+  const [rejected] = await db
     .update(employeeChangeRequests)
     .set({
       status:     "rejected",
@@ -827,7 +835,9 @@ export async function rejectChangeRequest(
       reviewNote: note.trim(),
       updatedAt:  now,
     })
-    .where(eq(employeeChangeRequests.id, id));
+    .where(and(eq(employeeChangeRequests.id, id), eq(employeeChangeRequests.status, "pending")))
+    .returning({ id: employeeChangeRequests.id });
+  if (!rejected) return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
   const [profileRow] = await db
     .select({ userId: employeeProfiles.userId, organizationId: employeeProfiles.organizationId })

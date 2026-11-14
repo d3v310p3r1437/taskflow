@@ -229,7 +229,17 @@ export async function submitReview(
     const strengths    = parsed.data.strengths?.trim() || null;
     const improvements = parsed.data.improvements?.trim() || null;
 
-    await db.transaction(async (tx) => {
+    const written = await db.transaction(async (tx) => {
+      // R360-005: the cycle must still be active at write time (a concurrent close wins)
+      const [cycleRow] = await tx
+        .select({ status: reviewCycles.status })
+        .from(reviewCycles)
+        .innerJoin(reviewSubjects, eq(reviewSubjects.cycleId, reviewCycles.id))
+        .innerJoin(reviewAssignments, eq(reviewAssignments.subjectId, reviewSubjects.id))
+        .where(and(eq(reviewAssignments.id, assignmentId), eq(reviewAssignments.organizationId, orgId)))
+        .for("share", { of: reviewCycles });
+      if (cycleRow?.status !== "active") return false;
+
       // answers — устгаад дахин бичих (upsert)
       await tx.delete(reviewAnswers).where(eq(reviewAnswers.assignmentId, assignmentId));
       await tx.insert(reviewAnswers).values(
@@ -254,7 +264,9 @@ export async function submitReview(
         .update(reviewAssignments)
         .set({ status: "submitted" })
         .where(and(eq(reviewAssignments.id, assignmentId), eq(reviewAssignments.organizationId, orgId)));
+      return true;
     });
+    if (!written) return { ok: false, error: "Мөчлөг идэвхтэй биш тул санал хадгалах боломжгүй." };
 
     revalidatePath("/evaluations/360/my");
     return { ok: true, data: undefined };

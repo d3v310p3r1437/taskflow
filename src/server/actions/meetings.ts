@@ -35,6 +35,7 @@ import {
 import { eq, and, or, inArray, desc, sql, gte, lte, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ubToday } from "@/lib/utils/tz";
+import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
 
 // ── Shared sort helper for unit/position ordering ─────────────
 
@@ -1068,10 +1069,12 @@ export async function writeFulfillment(
 
   if (writeMode.ok && writeMode.mode === "draft") {
     // Normal draft write — no status change, no eval invalidation
-    await db
+    const draft = await staleAsResult(async () => expectTransitioned(await db
       .update(meetingAssignmentTargets)
       .set({ fulfillmentText: parsed.data.text, updatedAt: new Date() })
-      .where(eq(meetingAssignmentTargets.id, targetId));
+      .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.status, "assigned")))
+      .returning({ id: meetingAssignmentTargets.id })));
+    if (!draft.ok) return draft;
 
     if (assignment && isDelegated) {
       void notify({
@@ -1086,8 +1089,8 @@ export async function writeFulfillment(
     }
   } else if (writeMode.ok && writeMode.mode === "reedit") {
     // Re-edit after evaluation: invalidate eval, revert to submitted, consume edit slot.
-    await db.transaction(async (tx) => {
-      await tx
+    const reedit = await staleAsResult(() => db.transaction(async (tx) => {
+      expectTransitioned(await tx
         .update(meetingAssignmentTargets)
         .set({
           fulfillmentText: parsed.data.text,
@@ -1099,8 +1102,14 @@ export async function writeFulfillment(
           editAllowed:     false,
           updatedAt:       new Date(),
         })
-        .where(eq(meetingAssignmentTargets.id, targetId));
-    });
+        .where(and(
+          eq(meetingAssignmentTargets.id, targetId),
+          eq(meetingAssignmentTargets.status, "evaluated"),
+          eq(meetingAssignmentTargets.editAllowed, true),
+        ))
+        .returning({ id: meetingAssignmentTargets.id }));
+    }));
+    if (!reedit.ok) return reedit;
 
     // Notify evaluator that evaluation was invalidated
     if (target.evaluatedBy) {
@@ -1197,10 +1206,12 @@ export async function delegateFulfillment(
     .limit(1);
   if (!inUnit) return { ok: false, error: "Мэргэжилтэн таны харьяа нэгжид байхгүй байна." };
 
-  await db
+  const delegated = await staleAsResult(async () => expectTransitioned(await db
     .update(meetingAssignmentTargets)
     .set({ delegatedToUserId: specialistId, updatedAt: new Date() })
-    .where(eq(meetingAssignmentTargets.id, targetId));
+    .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.status, "assigned")))
+    .returning({ id: meetingAssignmentTargets.id })));
+  if (!delegated.ok) return delegated;
 
   const [assignment] = await db
     .select({ meetingId: meetingAssignments.meetingId })
@@ -1260,10 +1271,12 @@ export async function submitFulfillment(
     .where(eq(meetingAssignments.id, target.assignmentId))
     .limit(1);
 
-  await db
+  const submitted = await staleAsResult(async () => expectTransitioned(await db
     .update(meetingAssignmentTargets)
     .set({ status: "submitted", submittedAt: new Date(), updatedAt: new Date() })
-    .where(eq(meetingAssignmentTargets.id, targetId));
+    .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.status, "assigned")))
+    .returning({ id: meetingAssignmentTargets.id })));
+  if (!submitted.ok) return submitted;
 
   // Notify assignment creator
   if (assignment) {
@@ -1317,7 +1330,8 @@ export async function evaluateTarget(
 
   const isReEval = evalCheck.isReEval === true;
 
-  await db
+  // MEET-006: evaluate the state that was checked — a concurrent re-edit (evaluated → submitted) wins.
+  const evaluated = await staleAsResult(async () => expectTransitioned(await db
     .update(meetingAssignmentTargets)
     .set({
       status:      "evaluated",
@@ -1328,7 +1342,9 @@ export async function evaluateTarget(
       editAllowed: true,   // opens one re-edit slot for the assignee
       updatedAt:   new Date(),
     })
-    .where(eq(meetingAssignmentTargets.id, targetId));
+    .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.status, target.status)))
+    .returning({ id: meetingAssignmentTargets.id })));
+  if (!evaluated.ok) return evaluated;
 
   void writeAuditLog({
     organizationId: orgId,

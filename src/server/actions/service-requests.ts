@@ -35,6 +35,7 @@ import {
 } from "@/lib/requests/rules";
 import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
 import { parseUbDay } from "@/lib/utils/tz";
+import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
 
 /** REQ-005: нэг хүсэлтийн хавсралтын дээд тоо */
 const MAX_REQUEST_ATTACHMENTS = 10;
@@ -467,10 +468,13 @@ export async function completeRequest(
     if (completeError) return { ok: false, error: completeError };
 
     const now = new Date();
-    await db
+    // REQ-001: change only the state that was checked
+    const done = await staleAsResult(async () => expectTransitioned(await db
       .update(serviceRequests)
       .set({ status: "completed", completionNote, completedAt: now, updatedAt: now })
-      .where(eq(serviceRequests.id, id));
+      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, row.status)))
+      .returning({ id: serviceRequests.id })));
+    if (!done.ok) return done;
 
     const [actorRow] = await db
       .select({ lastName: users.lastName, firstName: users.firstName })
@@ -541,10 +545,12 @@ export async function rejectRequest(
     if (rejectError) return { ok: false, error: rejectError };
 
     const now = new Date();
-    await db
+    const rejected = await staleAsResult(async () => expectTransitioned(await db
       .update(serviceRequests)
       .set({ status: "rejected", rejectionReason, rejectedAt: now, updatedAt: now })
-      .where(eq(serviceRequests.id, id));
+      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, row.status)))
+      .returning({ id: serviceRequests.id })));
+    if (!rejected.ok) return rejected;
 
     const [actorRow] = await db
       .select({ lastName: users.lastName, firstName: users.firstName })
