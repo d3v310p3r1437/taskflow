@@ -76,18 +76,23 @@ test("Q-23: a revoked session lands on /login (no redirect loop with the stale c
   }
 });
 
-test("D-26: the 5th wrong password locks the account for 15 minutes, even the right password is refused", async ({ request }) => {
+test("D-26: after 5 attempts the next one locks the account for 15 minutes, even the right password is refused", async ({ request }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const email = "emp3.a@test.local";
   const origin = new URL(test.info().project.use.baseURL ?? "http://localhost:3001").origin;
   try {
     await sql`update users set failed_login_count = 4, locked_until = null where email = ${email}`;
     await pause();
-    const wrong = await request.post("/api/auth/sign-in/email", {
+    const fifth = await request.post("/api/auth/sign-in/email", {
       data: { email, password: "definitely-wrong" },
       headers: { Origin: origin },
     });
-    expect(wrong.status()).toBe(401);
+    expect(fifth.status()).toBe(401); // 5th attempt: password still checked
+    const sixth = await request.post("/api/auth/sign-in/email", {
+      data: { email, password: "definitely-wrong" },
+      headers: { Origin: origin },
+    });
+    expect(sixth.status()).toBe(403); // 6th attempt: locked before the password check
     const [row] = await sql<{ locked_until: Date | null; failed_login_count: number }[]>`
       select locked_until, failed_login_count from users where email = ${email}`;
     expect(row.locked_until).not.toBeNull();

@@ -538,7 +538,7 @@ export async function terminateEmployment(
     const names = await buildHistoryNames(profile.orgId, apt.orgUnitId, apt.positionId);
     const histIdx = await nextHistoryOrderIndex(profileId);
 
-    await db.transaction(async tx => {
+    const archived = await db.transaction(async tx => {
       // Close any active leave — terminated employee's leave ends on the termination date
       await tx
         .update(employeeLeaves)
@@ -596,13 +596,16 @@ export async function terminateEmployment(
           eq(userOrgUnits.orgUnitId, apt.orgUnitId),
         ));
       }
+      return !otherActive;
     });
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     // Q-35 / HR-003: handover list to the unit's managers (HR when none); access ends on the
     // departure date — today/past now, a future date via the daily checkDepartures sweep.
-    if (profile.userId) {
+    // Only when the person actually leaves (no other current appointment); a failed immediate
+    // deactivation never undoes the committed termination — the daily sweep retries it.
+    if (profile.userId && archived) {
       const [person] = await db.select({ lastName: users.lastName, firstName: users.firstName }).from(users).where(eq(users.id, profile.userId)).limit(1);
       const [actor] = await db.select({ lastName: users.lastName, firstName: users.firstName }).from(users).where(eq(users.id, actorId)).limit(1);
       void notifyHandover({
@@ -612,7 +615,8 @@ export async function terminateEmployment(
         orgUnitId: apt.orgUnitId ?? null,
         actorName: actor ? formatShortName(actor.lastName, actor.firstName) : null,
       });
-      await deactivateDeparted(profile.orgId, [profile.userId]);
+      await deactivateDeparted(profile.orgId, [profile.userId])
+        .catch((e) => console.error("[departures] immediate deactivation failed:", e));
     }
     return { ok: true, data: undefined };
   } catch (err) {

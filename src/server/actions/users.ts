@@ -527,6 +527,7 @@ export async function toggleUserActive(id: string): Promise<ActionResult> {
 
 /** Clears a sign-in lockout before it expires. Same authority as a password reset (SEC-005). */
 export async function unlockUser(id: string): Promise<ActionResult> {
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "Хэрэглэгч олдсонгүй." };
   try {
     const session = await requirePermission("users:update");
     const superAdmin = await isSuperAdmin(session.user.id);
@@ -624,7 +625,7 @@ export async function resetUserPassword(
 
       await tx
         .update(users)
-        .set({ mustChangePassword: true, updatedAt: new Date() })
+        .set({ mustChangePassword: true, failedLoginCount: 0, lockedUntil: null, updatedAt: new Date() }) // a reset also lifts a D-26 lock
         .where(eq(users.id, id));
 
 

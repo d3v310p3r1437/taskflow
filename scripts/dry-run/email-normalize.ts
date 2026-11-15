@@ -6,7 +6,7 @@
  *   npx tsx scripts/dry-run/email-normalize.ts --apply   → normalize (refused while duplicates exist)
  *
  * Production: report only with ALLOW_PROD_READONLY=1; --apply is never allowed there from this
- * script (run docs/improvement/migrations/phase4-email-normalize.sql after review instead).
+ * script (run docs/improvement/migrations/phase4-auth.sql after review instead).
  */
 import "dotenv/config";
 import postgres from "postgres";

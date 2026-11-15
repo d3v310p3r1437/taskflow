@@ -105,12 +105,21 @@ export async function deactivateDeparted(orgId: string, onlyUserIds?: string[]):
   const departed = await findDeparted(orgId, onlyUserIds);
   if (departed.length === 0) return [];
   const ids = departed.map((d) => d.id);
-  await db.transaction(async (tx) => {
-    await tx.update(users).set({ isActive: false, updatedAt: new Date() })
-      .where(and(inArray(users.id, ids), eq(users.isActive, true)));
-    await revokeUserSessions(ids, tx); // Q-23: signed out everywhere
+  const changedIds = await db.transaction(async (tx) => {
+    // Re-check at write time: a re-hire (new current appointment) in between keeps the user active
+    const changed = await tx.update(users).set({ isActive: false, updatedAt: new Date() })
+      .where(and(
+        inArray(users.id, ids),
+        eq(users.isActive, true),
+        sql`not exists (select 1 from employee_profiles p join employee_appointments a on a.employee_id = p.id
+                        where p.user_id = ${users.id} and a.is_current)`,
+      ))
+      .returning({ id: users.id });
+    await revokeUserSessions(changed.map((c) => c.id), tx); // Q-23: signed out everywhere
+    return changed.map((c) => c.id);
   });
-  for (const d of departed) {
+  const done = departed.filter((d) => changedIds.includes(d.id));
+  for (const d of done) {
     void writeAuditLog({
       organizationId: orgId,
       actorUserId: null,
@@ -123,7 +132,7 @@ export async function deactivateDeparted(orgId: string, onlyUserIds?: string[]):
       metadata: { reason: "departure_date" },
     });
   }
-  return departed;
+  return done;
 }
 
 /** Daily lazy sweep per organization (no job queue — same pattern as checkLeaveReturns). */

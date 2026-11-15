@@ -6,78 +6,109 @@ import { db, dbSystem } from "@/db";
 import * as schema from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
 import { notifySystem } from "@/lib/notify";
-import { afterFailedSignIn, isLocked, lockedMessage, LOCK_MINUTES } from "@/lib/auth/lockout";
+import { beforeSignInAttempt, lockedMessage, LOCK_MINUTES, MAX_FAILED_SIGN_INS, type AttemptDecision } from "@/lib/auth/lockout";
+import { withOrg } from "@/db/with-org";
 import { usersWithPermission } from "@/server/queries/permission-holders";
 
+type LockUser = { id: string; organizationId: string; name: string | null };
+
 /**
- * D-26: count a wrong password for an existing account; on the 5th, lock it for 15 minutes,
- * audit it and tell the user and the organization's user admins. Never throws.
+ * D-26: count this sign-in attempt BEFORE the password is checked, row-locked so parallel
+ * requests serialize (4.2 review). Returns the decision, or null for an unknown e-mail.
  */
-async function recordFailedSignIn(email: string): Promise<void> {
-  try {
-    const result = await db.transaction(async (tx) => {
-      const [u] = await tx
-        .select({
-          id: schema.users.id,
-          organizationId: schema.users.organizationId,
-          name: schema.users.name,
-          failedLoginCount: schema.users.failedLoginCount,
-        })
-        .from(schema.users)
-        .where(sql`lower(${schema.users.email}) = ${email}`)
-        .for("update");
-      if (!u) return null;
-      const next = afterFailedSignIn(u.failedLoginCount);
-      await tx
-        .update(schema.users)
-        .set({ failedLoginCount: next.failedCount, ...(next.lockedNow ? { lockedUntil: next.lockedUntil } : {}) })
+async function registerSignInAttempt(email: string): Promise<{ user: LockUser; decision: AttemptDecision } | null> {
+  return db.transaction(async (tx) => {
+    const [u] = await tx
+      .select({
+        id: schema.users.id,
+        organizationId: schema.users.organizationId,
+        name: schema.users.name,
+        failedLoginCount: schema.users.failedLoginCount,
+        lockedUntil: schema.users.lockedUntil,
+      })
+      .from(schema.users)
+      .where(sql`lower(${schema.users.email}) = ${email}`)
+      .for("update");
+    if (!u) return null;
+    const decision = beforeSignInAttempt({ failedCount: u.failedLoginCount, lockedUntil: u.lockedUntil });
+    if (decision.kind === "proceed") {
+      await tx.update(schema.users).set({ failedLoginCount: decision.failedCount }).where(eq(schema.users.id, u.id));
+    } else if (decision.kind === "lockedNow") {
+      await tx.update(schema.users)
+        .set({ failedLoginCount: 0, lockedUntil: decision.lockedUntil })
         .where(eq(schema.users.id, u.id));
-      return { user: u, next };
-    });
-    if (!result) return;
-    const { user, next } = result;
+    }
+    return { user: { id: u.id, organizationId: u.organizationId, name: u.name }, decision };
+  });
+}
+
+/** D-26: audit the lock and notify the user; admins at most once an hour per user (no spam). */
+async function onAccountLocked(user: LockUser): Promise<void> {
+  try {
+    const [recent] = await withOrg(user.organizationId, (tx) => tx
+      .select({ id: schema.auditLogs.id })
+      .from(schema.auditLogs)
+      .where(and(
+        eq(schema.auditLogs.action, "auth.locked"),
+        eq(schema.auditLogs.targetId, user.id),
+        sql`${schema.auditLogs.createdAt} > now() - interval '1 hour'`,
+      ))
+      .limit(1));
     void writeAuditLog({
       organizationId: user.organizationId,
       actorUserId:    user.id,
       actorName:      user.name ?? null,
-      action:         "auth.login_failed",
+      action:         "auth.locked",
       targetType:     "user",
       targetId:       user.id,
       targetLabel:    user.name ?? null,
-      summary:        `Нэвтрэлт амжилтгүй (буруу нууц үг)${next.lockedNow ? "" : `, ${next.failedCount}-р оролдлого`}`,
+      summary:        `Олон удаа буруу нууц үг оруулсан тул бүртгэл ${LOCK_MINUTES} минут түгжигдлээ`,
       result:         "failure",
     });
-    if (next.lockedNow) {
-      void writeAuditLog({
-        organizationId: user.organizationId,
-        actorUserId:    user.id,
-        actorName:      user.name ?? null,
-        action:         "auth.locked",
-        targetType:     "user",
-        targetId:       user.id,
-        targetLabel:    user.name ?? null,
-        summary:        `Олон удаа буруу нууц үг оруулсан тул бүртгэл ${LOCK_MINUTES} минут түгжигдлээ`,
-        result:         "failure",
-      });
-      const admins = await usersWithPermission(user.organizationId, "users:update");
-      void notifySystem({
-        organizationId: user.organizationId,
-        userIds:        [user.id],
-        type:           "auth_locked",
-        title:          "Бүртгэл түр түгжигдлээ",
-        body:           `Таны бүртгэлд олон удаа буруу нууц үгээр нэвтрэх оролдлого хийгдсэн тул ${LOCK_MINUTES} минут түгжигдлээ. Та өөрөө биш бол администраторт мэдэгдэнэ үү.`,
-      });
-      void notifySystem({
-        organizationId: user.organizationId,
-        userIds:        admins.filter((id) => id !== user.id),
-        type:           "auth_locked",
-        title:          "Хэрэглэгчийн бүртгэл түгжигдлээ",
-        body:           `${user.name || "Хэрэглэгч"}-ийн бүртгэл олон удаагийн буруу нууц үгийн улмаас ${LOCK_MINUTES} минут түгжигдлээ.`,
-        link:           `/users/${user.id}/edit`,
-      });
-    }
+    void notifySystem({
+      organizationId: user.organizationId,
+      userIds:        [user.id],
+      type:           "auth_locked",
+      title:          "Бүртгэл түр түгжигдлээ",
+      body:           `Таны бүртгэлд олон удаа буруу нууц үгээр нэвтрэх оролдлого хийгдсэн тул ${LOCK_MINUTES} минут түгжигдлээ. Та өөрөө биш бол администраторт мэдэгдэнэ үү.`,
+    });
+    if (recent) return;
+    const admins = await usersWithPermission(user.organizationId, "users:update");
+    void notifySystem({
+      organizationId: user.organizationId,
+      userIds:        admins.filter((id) => id !== user.id),
+      type:           "auth_locked",
+      title:          "Хэрэглэгчийн бүртгэл түгжигдлээ",
+      body:           `${user.name || "Хэрэглэгч"}-ийн бүртгэл олон удаагийн буруу нууц үгийн улмаас ${LOCK_MINUTES} минут түгжигдлээ.`,
+      link:           `/users/${user.id}/edit`,
+    });
   } catch (err) {
-    console.error("[auth] failed to record a failed sign-in:", err);
+    console.error("[auth] lock notice failed:", err);
+  }
+}
+
+/** Audit a wrong password for an existing account (counting happened in the before-hook). */
+async function auditFailedSignIn(email: string): Promise<void> {
+  try {
+    const [u] = await db
+      .select({ id: schema.users.id, organizationId: schema.users.organizationId, name: schema.users.name, failedLoginCount: schema.users.failedLoginCount })
+      .from(schema.users)
+      .where(sql`lower(${schema.users.email}) = ${email}`)
+      .limit(1);
+    if (!u) return;
+    void writeAuditLog({
+      organizationId: u.organizationId,
+      actorUserId:    u.id,
+      actorName:      u.name ?? null,
+      action:         "auth.login_failed",
+      targetType:     "user",
+      targetId:       u.id,
+      targetLabel:    u.name ?? null,
+      summary:        `Нэвтрэлт амжилтгүй (буруу нууц үг), ${u.failedLoginCount}/${MAX_FAILED_SIGN_INS} оролдлого`,
+      result:         "failure",
+    });
+  } catch (err) {
+    console.error("[auth] failed sign-in audit failed:", err);
   }
 }
 
@@ -168,9 +199,13 @@ export const auth = betterAuth({
               message: "Таны бүртгэл идэвхгүй байна. Байгууллагын администратортай холбогдоно уу.",
             });
           }
-          // D-26: while locked the password is not even checked
-          if (user && isLocked(user.lockedUntil)) {
-            throw new APIError("FORBIDDEN", { message: lockedMessage(user.lockedUntil!) });
+          // D-26: count the attempt before the password is checked; refuse while locked
+          if (user) {
+            const attempt = await registerSignInAttempt(email.trim().toLowerCase());
+            if (attempt && attempt.decision.kind === "lockedNow") void onAccountLocked(attempt.user);
+            if (attempt && attempt.decision.kind !== "proceed") {
+              throw new APIError("FORBIDDEN", { message: lockedMessage(attempt.decision.lockedUntil) });
+            }
           }
         }
       }
@@ -211,7 +246,7 @@ export const auth = betterAuth({
       const returned = ctx.context?.returned;
       const email = (ctx.body?.email as string | undefined)?.trim().toLowerCase();
       if (email && returned instanceof APIError && returned.statusCode === 401) {
-        await recordFailedSignIn(email);
+        await auditFailedSignIn(email);
       }
     },
   },
