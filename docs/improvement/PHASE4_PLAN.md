@@ -166,3 +166,8 @@ Branch: `improve/phase-4-logic` (master `61c4fa8`-аас).
 - **4.2 (Q-35):** идэвхгүй болсон эзэнтэй хувийн OKR-ийг менежер рүү шилжүүлэх (OKR-004 зөвхөн эзэн NULL тохиолдлыг хаасан).
 - **4.9 (DEPLOYMENT):** эрхийн catalog sync (`scripts/backfill-permissions.ts`)-ийг deploy-той нэг алхамд, апп ачаалахаас өмнө ажиллуулна — эс бөгөөс хооронд нь шинэ эрх (kpi:read г.м.) хэнд ч байхгүй. Өмнө нь `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/rbac-catalog-sync.ts`.
 - Release note: sync байгаа байгууллагуудад дутуу «Хүний нөөцийн ажилтан», «Ажилтан», «Тест өгөгч» дүрийг үүсгэнэ (эрх оноогоогүй).
+
+## 4.2a AUTH-009 үлдэгдэл — чөлөө/compliance gate-ийг action түвшинд (тусдаа дэд багц)
+- Асуудал: чөлөөтэй (удирдлага биш) болон compliance-аар хаагдсан ажилтныг layout л /my-profile, /quiz руу хумидаг; server action-ийг шууд дуудахад шалгалт алга.
+- URL-ийн замаар шалгах боломжгүй: action ID глобал, дурын замд POST хийж тойрно.
+- Дизайн: `requireSession` client-ээс дуудсан action-д (`next-action` header) gate-ийг мөрдүүлнэ; зөвшөөрөгдсөн action-ууд `requireSession({ allowGated: true })`-ээр тэмдэглэгдэнэ (мэдэгдэл, нууц үг солих, өөрийн профайл + өөрчлөлтийн хүсэлт, тест өгөх/дадлага/live, header-ийн уншилтууд). Эхлээд /my-profile, /quiz, header-ийн бүх client action-ийн жагсаалтыг (дамжуулж ашигладаг HR компонентуудыг оруулан) гаргаж, e2e-ээр (чөлөөтэй хэрэглэгч, compliance-аар хаагдсан хэрэглэгч) батална.

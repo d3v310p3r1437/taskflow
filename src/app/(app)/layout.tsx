@@ -16,6 +16,7 @@ import { checkDueSoonNotifications, getOverdueTasks } from "@/server/jobs/tasks-
 import { checkAutoFeedPosts } from "@/server/jobs/feed-auto";
 import { checkBadgesDaily } from "@/server/jobs/badges-auto";
 import { checkLeaveReturns } from "@/server/jobs/leave-auto";
+import { checkDepartures } from "@/server/jobs/departures";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { getUnreadLetterCount } from "@/server/actions/letters";
@@ -51,7 +52,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
     // Fetch permissions, branding, overdue tasks, and send due-soon notifications in parallel
     const orgId = userRow?.organizationId ?? "";
-    const [permissions, branding, overdueTasks, , , , , unreadAnnouncementCount, briefingData, unreadLetterCount, unreadRequestCount] = await Promise.all([
+    const [permissions, branding, overdueTasks, , , , , , unreadAnnouncementCount, briefingData, unreadLetterCount, unreadRequestCount] = await Promise.all([
       getMyPermissions(),
       getOrgBrandingByUserId(session.user.id),
       orgId ? getOverdueTasks(session.user.id, orgId) : Promise.resolve([]),
@@ -59,6 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       orgId ? checkAutoFeedPosts(session.user.id, orgId) : Promise.resolve(),
       orgId ? checkBadgesDaily(session.user.id, orgId) : Promise.resolve(),
       orgId ? checkLeaveReturns(session.user.id, orgId) : Promise.resolve(),
+      orgId ? checkDepartures(session.user.id, orgId) : Promise.resolve(),
       getUnreadAnnouncementCount(),
       getMyBriefing().catch(() => null),
       getUnreadLetterCount(),

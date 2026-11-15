@@ -66,7 +66,9 @@ export const checkComplianceGate = cache(async (
       .limit(1);
 
     return row ?? null;
-  } catch {
+  } catch (err) {
+    // Q-26: fail-open, but never silently (QUIZ-007)
+    console.error("[compliance-gate] check failed — access left open:", err);
     return null; // fail-safe: эргэлзвэл НЭЭХ
   }
 });

@@ -28,6 +28,8 @@ import {
 } from "@/lib/validators/employee-employment";
 import type { EmployeeLeave } from "@/db/schema";
 import { allInOrg } from "@/server/queries/same-org";
+import { deactivateDeparted, notifyHandover } from "@/server/jobs/departures";
+import { formatShortName } from "@/lib/utils/format-short-name";
 import { zodFieldErrors, actionErrorMessage } from "./types";
 import type { ActionResult } from "./types";
 
@@ -598,6 +600,20 @@ export async function terminateEmployment(
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
+    // Q-35 / HR-003: handover list to the unit's managers (HR when none); access ends on the
+    // departure date — today/past now, a future date via the daily checkDepartures sweep.
+    if (profile.userId) {
+      const [person] = await db.select({ lastName: users.lastName, firstName: users.firstName }).from(users).where(eq(users.id, profile.userId)).limit(1);
+      const [actor] = await db.select({ lastName: users.lastName, firstName: users.firstName }).from(users).where(eq(users.id, actorId)).limit(1);
+      void notifyHandover({
+        orgId: profile.orgId,
+        userId: profile.userId,
+        personName: person ? formatShortName(person.lastName, person.firstName) : "Ажилтан",
+        orgUnitId: apt.orgUnitId ?? null,
+        actorName: actor ? formatShortName(actor.lastName, actor.firstName) : null,
+      });
+      await deactivateDeparted(profile.orgId, [profile.userId]);
+    }
     return { ok: true, data: undefined };
   } catch (err) {
     return { ok: false, error: actionErrorMessage(err) };
