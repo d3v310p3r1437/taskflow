@@ -602,7 +602,7 @@ export async function terminateEmployment(
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     // Q-35 / HR-003: handover list to the unit's managers (HR when none); access ends on the
-    // departure date — today/past now, a future date via the daily checkDepartures sweep.
+    // day after the departure date (D-30) — at once when that is already past, otherwise by the daily sweep.
     // Only when the person actually leaves (no other current appointment); a failed immediate
     // deactivation never undoes the committed termination — the daily sweep retries it.
     if (profile.userId && archived) {

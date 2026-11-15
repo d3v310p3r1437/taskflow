@@ -3,7 +3,7 @@
 // server layout (daily sweep) and from terminateEmployment.
 //
 // - Departure date = latest employment_history.end_date of a termination; the profile is archived
-//   and no current appointment remains. Once that date is today or past (UB, the DB session zone):
+//   and no current appointment remains. From the day AFTER that date (D-30; UB, the DB session zone):
 //   users.is_active = false + every session revoked + audit. Historic scores stay untouched.
 // - Handover (at termination): counts of the person's open tasks, meeting assignments, requests
 //   and personal OKRs go to the managers (is_manager) of the unit they left, or HR when it has none.
@@ -91,7 +91,7 @@ async function findDeparted(orgId: string, onlyUserIds?: string[]): Promise<Depa
       and p.profile_status = 'archive'
       and not exists (select 1 from employee_appointments a where a.employee_id = p.id and a.is_current)
       and (select max(h.end_date) from employment_history h
-           where h.employee_id = p.id and h.termination_type is not null) <= CURRENT_DATE
+           where h.employee_id = p.id and h.termination_type is not null) < CURRENT_DATE  -- D-30: the last day is still worked
       and not exists (select 1 from user_roles ur join roles r on r.id = ur.role_id
                       where ur.user_id = u.id and r.is_system and r.name = 'super-admin')
       ${onlyUserIds?.length ? sql`and u.id in (${sql.join(onlyUserIds.map((id) => sql`${id}::uuid`), sql`, `)})` : sql``}
