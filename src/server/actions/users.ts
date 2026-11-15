@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomInt } from "crypto";
-import { eq, and, inArray, sql } from "drizzle-orm";
+import { eq, and, inArray, sql, ne } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 import { db } from "@/db";
@@ -107,8 +107,25 @@ export async function getUserById(id: string) {
   const session = await requirePermission("users:list");
   const superAdmin = await isSuperAdmin(session.user.id);
 
+  // Explicit columns: the row goes to a client form — never ship password_hash (or other
+  // credential fields) to the browser (found in 4.2 review).
   const [row] = await db
-    .select()
+    .select({
+      id:                    users.id,
+      organizationId:        users.organizationId,
+      lastName:              users.lastName,
+      firstName:             users.firstName,
+      registerNo:            users.registerNo,
+      isForeign:             users.isForeign,
+      foreignDocumentNumber: users.foreignDocumentNumber,
+      gender:                users.gender,
+      birthDate:             users.birthDate,
+      phone:                 users.phone,
+      email:                 users.email,
+      avatarUrl:             users.avatarUrl,
+      isActive:              users.isActive,
+      lockedUntil:           users.lockedUntil,
+    })
     .from(users)
     .where(eq(users.id, id))
     .limit(1);
@@ -182,7 +199,7 @@ export async function createUser(
     const [emailExists] = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.email, parsed.data.email))
+      .where(sql`lower(${users.email}) = ${parsed.data.email}`)
       .limit(1);
     if (emailExists) {
       return {
@@ -367,7 +384,7 @@ export async function updateUser(
       const [taken] = await db
         .select({ id: users.id })
         .from(users)
-        .where(eq(users.email, parsed.data.email))
+        .where(and(sql`lower(${users.email}) = ${parsed.data.email}`, ne(users.id, id)))
         .limit(1);
       if (taken) {
         return {
@@ -506,6 +523,46 @@ export async function toggleUserActive(id: string): Promise<ActionResult> {
 // Админ хэрэглэгчийн нууц үгийг шинэчилнэ. customPassword хоосон бол сервер
 // санамсаргүй түр нууц үг үүсгэнэ. Дараагийн нэвтрэлтэд ЗААВАЛ солих (mustChangePassword).
 // Буцаах утга: tempPassword — админд НЭГ УДАА харуулна (audit-д хадгалахгүй).
+// ── Unlock (D-26) ───────────────────────────────────────────
+
+/** Clears a sign-in lockout before it expires. Same authority as a password reset (SEC-005). */
+export async function unlockUser(id: string): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("users:update");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    await assertMayManageUser(session.user.id, id); // SEC-005
+
+    const [current] = await db
+      .select({ organizationId: users.organizationId, lastName: users.lastName, firstName: users.firstName })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Хэрэглэгч олдсонгүй." };
+    if (!superAdmin && current.organizationId !== (await getSessionOrgId())) {
+      return { ok: false, error: "Энэ хэрэглэгчийн түгжээг тайлах эрх байхгүй." };
+    }
+
+    await db.update(users).set({ failedLoginCount: 0, lockedUntil: null, updatedAt: new Date() }).where(eq(users.id, id));
+
+    const label = `${current.lastName} ${current.firstName}`.trim();
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "auth.unlocked",
+      targetType:     "user",
+      targetId:       id,
+      targetLabel:    label,
+      summary:        `${label}-ийн нэвтрэлтийн түгжээг тайллаа`,
+    });
+    revalidatePath(`/users/${id}/edit`);
+    return { ok: true, data: undefined };
+  } catch (err) {
+    logActionError("unlockUser", err);
+    return { ok: false, error: actionErrorMessage(err) };
+  }
+}
+
 export async function resetUserPassword(
   id: string,
   customPassword?: string

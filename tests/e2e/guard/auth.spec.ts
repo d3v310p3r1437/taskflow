@@ -75,3 +75,33 @@ test("Q-23: a revoked session lands on /login (no redirect loop with the stale c
     await sql.end();
   }
 });
+
+test("D-26: the 5th wrong password locks the account for 15 minutes, even the right password is refused", async ({ request }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const email = "emp3.a@test.local";
+  const origin = new URL(test.info().project.use.baseURL ?? "http://localhost:3001").origin;
+  try {
+    await sql`update users set failed_login_count = 4, locked_until = null where email = ${email}`;
+    await pause();
+    const wrong = await request.post("/api/auth/sign-in/email", {
+      data: { email, password: "definitely-wrong" },
+      headers: { Origin: origin },
+    });
+    expect(wrong.status()).toBe(401);
+    const [row] = await sql<{ locked_until: Date | null; failed_login_count: number }[]>`
+      select locked_until, failed_login_count from users where email = ${email}`;
+    expect(row.locked_until).not.toBeNull();
+    expect(row.failed_login_count).toBe(0);
+    const minutes = (row.locked_until!.getTime() - Date.now()) / 60_000;
+    expect(minutes).toBeGreaterThan(14);
+    expect(minutes).toBeLessThanOrEqual(15);
+
+    await pause();
+    const right = await signIn(request, email);
+    expect(right.status()).toBe(403);
+    expect(await right.text()).toContain("түгжигдсэн");
+  } finally {
+    await sql`update users set failed_login_count = 0, locked_until = null where email = ${email}`;
+    await sql.end();
+  }
+});

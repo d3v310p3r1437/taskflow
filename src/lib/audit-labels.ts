@@ -3,6 +3,8 @@ export const AUDIT_LABELS: Record<string, string> = {
   "auth.login":                    "Нэвтэрсэн",
   "auth.logout":                   "Гарсан",
   "auth.login_failed":             "Нэвтрэлт амжилтгүй",
+  "auth.locked":                   "Бүртгэл түгжигдсэн",
+  "auth.unlocked":                 "Түгжээ тайлсан",
 
   // Employee / HR
   "employee.created":              "Ажилтан бүртгэсэн",

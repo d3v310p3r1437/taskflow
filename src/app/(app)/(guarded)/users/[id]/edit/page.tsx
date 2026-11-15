@@ -15,6 +15,8 @@ import { UserForm } from "../../_components/UserForm";
 import { AssignmentsSection } from "./_components/AssignmentsSection";
 import { UserRolesSection } from "./_components/UserRolesSection";
 import { PasswordResetSection } from "./_components/PasswordResetSection";
+import { LockoutSection } from "./_components/LockoutSection";
+import { isLocked } from "@/lib/auth/lockout";
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -52,6 +54,11 @@ export default async function EditUserPage({ params }: Props) {
         ]}
       />
       <UserForm user={user} isSuperAdmin={superAdmin} organizations={orgOptions} />
+      {user.lockedUntil && isLocked(user.lockedUntil) && (
+        <PermissionGate permission="users:update">
+          <LockoutSection userId={id} userName={`${user.lastName} ${user.firstName}`} lockedUntil={user.lockedUntil.toISOString()} />
+        </PermissionGate>
+      )}
       <PermissionGate permission="users:update">
         <PasswordResetSection
           userId={id}

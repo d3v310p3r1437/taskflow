@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, sql, inArray } from "drizzle-orm";
+import { eq, and, sql, inArray, ne } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "@/db";
 import {
@@ -236,7 +236,7 @@ export async function createEmployee(
         const [emailExists] = await tx
           .select({ id: users.id })
           .from(users)
-          .where(eq(users.email, d.email))
+          .where(sql`lower(${users.email}) = ${d.email}`)
           .limit(1);
         if (emailExists) throw new Error("DUP_EMAIL");
 
@@ -407,7 +407,7 @@ export async function updateEmployee(
       const [taken] = await db
         .select({ id: users.id })
         .from(users)
-        .where(eq(users.email, d.email))
+        .where(and(sql`lower(${users.email}) = ${d.email}`, ne(users.id, id)))
         .limit(1);
       if (taken) {
         return {
