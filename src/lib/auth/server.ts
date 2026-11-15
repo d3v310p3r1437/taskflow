@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { and, eq, sql } from "drizzle-orm";
 import { db, dbSystem } from "@/db";
 import * as schema from "@/db/schema";
@@ -239,16 +239,17 @@ export const auth = betterAuth({
         }
       }
     },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    after: async (ctx: any) => {
+    // createAuthMiddleware is required here: Better-Auth reads `.headers` from an after-hook's
+    // result, so a bare async function returning undefined breaks every auth request (e2e).
+    after: createAuthMiddleware(async (ctx) => {
       // D-26: a wrong password comes back as an UNAUTHORIZED APIError from /sign-in/email
       if (ctx.path !== "/sign-in/email") return;
-      const returned = ctx.context?.returned;
+      const returned = ctx.context.returned;
       const email = (ctx.body?.email as string | undefined)?.trim().toLowerCase();
       if (email && returned instanceof APIError && returned.statusCode === 401) {
         await auditFailedSignIn(email);
       }
-    },
+    }),
   },
   databaseHooks: {
     session: {
