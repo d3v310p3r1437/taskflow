@@ -2,7 +2,7 @@
 // directly (forged Next-Action POST), while the actions a gated user needs keep working and the
 // page re-render after an allowed action does not break.
 import fs from "node:fs";
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect, type APIRequestContext, type BrowserContext } from "@playwright/test";
 import { login } from "../../helpers";
 import { asUser } from "../fixtures";
 import { openAs, connect, runStart, cleanSideEffects, E2E, type Sql } from "./_db";
@@ -19,6 +19,8 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await sql`delete from quizzes where title like ${E2E + "%"}`;
+  await sql`delete from unit_types where name like ${E2E + "%"}`;
+  await sql`delete from roles where name like ${E2E + "%"}`;
   await sql`delete from employee_change_requests where payload->>'phone2' like ${E2E + "%"}`;
   await cleanSideEffects(sql, since);
   await sql.end();
@@ -58,6 +60,48 @@ test("AUTH-009: чөлөөтэй ажилтан зөвшөөрөгдөөгүй a
     expect(await call(ctx.request, "quiz-take", "getMyQuizzes")).toBe(false);           // quiz ≠ leave
   } finally {
     await ctx.close();
+  }
+});
+
+/** A no-JS form post: multipart, NO Next-Action header — React's decodeAction runs it with (formData).
+ *  Sent to a page whose worker holds the action; the action runs before that page's layout redirects. */
+async function formPost(ctx: BrowserContext, page: string, file: string, name: string, fields: Record<string, string>) {
+  // built by the browser's FormData (Playwright's multipart encoding is rejected by Next's MPA check)
+  const p = await ctx.newPage();
+  await p.goto("/my-profile");
+  const id = actionId(`src/server/actions/${file}.ts`, name);
+  await p.evaluate(async ({ page, id, fields }) => {
+    const fd = new FormData();
+    fd.append(`$ACTION_ID_${id}`, "");
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+    await fetch(page, { method: "POST", body: fd, redirect: "manual" });
+  }, { page, id, fields });
+  await p.close();
+}
+
+test("AUTH-009: JS-гүй form POST (Next-Action header-гүй) ч хаагдана", async ({ browser }) => {
+  // Give both users a non-management permission that lets them create a unit type, so the only
+  // thing standing between emp3.a (on leave) and the write is the gate.
+  const [org] = await sql`select id from organizations where slug = 'taskflow-demo'`;
+  const [role] = await sql`insert into roles (organization_id, name, is_system) values (${org.id}, ${`${E2E}unit-types`}, false) returning id`;
+  await sql`insert into role_permissions (role_id, permission_id) select ${role.id}, id from permissions where key = 'unit-types:create'`;
+  await sql`insert into user_roles (user_id, role_id)
+            select id, ${role.id} from users where email in ('emp3.a@test.local', 'emp1.a@test.local')`;
+  const gatedName = `${E2E}gated ${Date.now()}`;
+  const okName = `${E2E}control ${Date.now()}`;
+
+  const gated = await login(browser, "emp3.a@test.local");
+  const control = await asUser(browser, "emp1.a");
+  try {
+    await formPost(gated, "/units/types/new", "unit-types", "createUnitType", { name: gatedName, orderIndex: "0", isActive: "true" });
+    await formPost(control, "/units/types/new", "unit-types", "createUnitType", { name: okName, orderIndex: "0", isActive: "true" });
+    // control proves the form path really runs the action; the gated one must not have written
+    await expect.poll(async () => (await sql`select count(*)::int as n from unit_types where name = ${okName}`)[0].n).toBe(1);
+    const [{ n }] = await sql`select count(*)::int as n from unit_types where name = ${gatedName}`;
+    expect(n).toBe(0);
+  } finally {
+    await gated.close();
+    await control.close();
   }
 });
 

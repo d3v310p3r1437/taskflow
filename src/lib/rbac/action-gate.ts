@@ -6,9 +6,13 @@
 // the few that a gated user still needs mark themselves first: allowWhileGated("self" | "quiz").
 //
 // Only the action itself is gated: after an action Next re-renders the page in the SAME request
-// ("render" phase) and those layouts/pages must keep working. Next 16 exposes that phase only on
-// its internal request store; if it can't be read we fail open (log) rather than break pages —
-// the e2e flow (tests/e2e/guard/flows/action-gate.spec.ts) catches a Next upgrade changing it.
+// and those layouts/pages must keep working. "Inside an action" = Next's action store says
+// isAction (and not a route handler) AND the request store is in the "action" phase. This covers
+// both fetch actions (Next-Action header) and no-JS form posts (multipart, decoded by
+// decodeAction — no header!). The fetch re-render runs under actionAsyncStorage.exit and the form
+// re-render after handleAction returns, so neither is gated. Both stores are Next internals: if
+// they can't be read we fail open and log rather than break pages — the e2e flow
+// (tests/e2e/guard/flows/action-gate.spec.ts) catches a Next upgrade changing them.
 import { headers } from "next/headers";
 
 export type GateKind = "leave" | "compliance";
@@ -30,7 +34,14 @@ export const GATE_MESSAGES: Record<GateKind, string> = {
 };
 
 type Store = { type?: string; phase?: string };
+type ActionStore = { isAction?: boolean; isAppRoute?: boolean };
 let warned = false;
+
+function warnOnce(msg: string, err?: unknown) {
+  if (warned) return;
+  warned = true;
+  console.error(`[action-gate] ${msg} — gate left open`, err ?? "");
+}
 
 function requestStore(): Store | null {
   try {
@@ -41,10 +52,20 @@ function requestStore(): Store | null {
     const store = mod.workUnitAsyncStorage?.getStore();
     return store && store.type === "request" ? store : null;
   } catch (err) {
-    if (!warned) {
-      warned = true;
-      console.error("[action-gate] request store unavailable — gate left open:", err);
-    }
+    warnOnce("request store unavailable", err);
+    return null;
+  }
+}
+
+function actionStore(): ActionStore | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require("next/dist/server/app-render/action-async-storage.external") as {
+      actionAsyncStorage?: { getStore(): ActionStore | undefined };
+    };
+    return mod.actionAsyncStorage?.getStore() ?? null;
+  } catch (err) {
+    warnOnce("action store unavailable", err);
     return null;
   }
 }
@@ -67,8 +88,15 @@ export function allowWhileGated(...scopes: GateScope[]): void {
 /** The scopes the current action marked, or null when this is not a server-action call. */
 export async function currentActionScopes(): Promise<ReadonlySet<GateScope> | null> {
   const store = requestStore();
-  if (!store || store.phase !== "action") return null;
-  if (!(await headers()).has("next-action")) return null; // route handlers also run in "action" phase
+  const action = actionStore();
+  if (!store) {
+    // Not in a request — unless the internals moved: a fetch action still carries its header.
+    if ((await headers()).has("next-action")) warnOnce("Next request store not readable inside an action");
+    return null;
+  }
+  if (!action) return null; // render (incl. the post-action re-render under actionAsyncStorage.exit)
+  // route handlers run with isAppRoute (and phase "action"); renders are outside the action store
+  if (!action.isAction || action.isAppRoute || store.phase !== "action") return null;
   return allowed.get(store) ?? new Set();
 }
 

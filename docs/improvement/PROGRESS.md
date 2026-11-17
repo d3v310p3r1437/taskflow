@@ -172,3 +172,8 @@
   - Visual snapshot `/hr` шинэчлэгдсэн (шинэ шошгууд).
   - Production HR-009 dry-run (2026-11-17, хэрэглэгч ажиллуулсан, backup авсан): A 1, B 1, C/D 0 → гараар засах зүйлгүй. **phase4-hr.sql production-д 2026-11-17 хэрэгжсэн** (backup taskflow_20261117_2318, INSERT 0 1) — 4.9-д дахин ажиллуулах шаардлагагүй (идемпотент, ажиллуулбал INSERT 0 0).
 - Дараагийнх: 4.2a эсвэл 4.4 амралт/хуваарь.
+- ✅ 4.2a AUTH-009 action түвшний gate (2026-11-18):
+  - d40146f + дараагийн commit — `requireSession` нь хаагдсан (чөлөөтэй/удирдлага биш, эсвэл заавал тест хэтэрсэн/хасагдаагүй) хэрэглэгчийн server action-ийг татгалзана, `allowWhileGated("self"|"quiz")`-ээр тэмдэглэснийг л зөвшөөрнө (чөлөөтэй → self; тест → self + quiz). Зөвхөн action үе (Next `actionAsyncStorage.isAction` ∧ !isAppRoute ∧ phase "action") — хуудас, layout, action-ий дараах рендер, route handler хөндөгдөхгүй.
+  - Давхар шалгалт (opus) **ноцтой цоорхой** барьсан: JS-гүй (MPA multipart) form POST `Next-Action` header-гүй тул эхний хувилбарыг тойрдог байсан → action store-оор засаж, e2e-д хамруулсан.
+  - Шийдвэр: чат зөвшөөрнө (харагдах UI), тоглоом хаана (layout-тай нийцтэй).
+  - e2e `action-gate.spec.ts` 6/6; тест хийх үед зогсоосон verify-ийн `next start` :3001-д үлдэж хуучин build-ийг ашиглуулсныг илрүүлж зассан (сургамж: TaskStop-ийн дараа порт шалгах).
