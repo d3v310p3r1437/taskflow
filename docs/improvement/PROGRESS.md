@@ -170,5 +170,5 @@
   - 9dde661 — давхар шалгалтын (opus) засвар: terminate CAS, орлон авсан (hunii_oron_tur) ажилтан эзэн нь буцахад архивлагдаж гарна (departure sweep), stale-ийг харсан УТГААР баталгаажуулна, Zod, audit (томилгоо нэмэх/засах/шилжүүлэх), e2e `phase4-hr.spec.ts`.
   - **Production-д:** `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/hr-009-hunii-oron-tur.ts` → C/D зөрчлийг ХН гараар → `docs/improvement/migrations/phase4-hr.sql` (4.9-д DEPLOYMENT-д нэмнэ).
   - Visual snapshot `/hr` шинэчлэгдсэн (шинэ шошгууд).
-  - Production HR-009 dry-run (2026-11-17, хэрэглэгч ажиллуулсан, backup авсан): A 1, B 1, C/D 0 → гараар засах зүйлгүй; deploy-ийн дараа phase4-hr.sql (эсвэл ХН тухайн хүнд үндсэн нэгжийг /users-ээс өмнө нь оноож болно).
+  - Production HR-009 dry-run (2026-11-17, хэрэглэгч ажиллуулсан, backup авсан): A 1, B 1, C/D 0 → гараар засах зүйлгүй. **phase4-hr.sql production-д 2026-11-17 хэрэгжсэн** (backup taskflow_20261117_2318, INSERT 0 1) — 4.9-д дахин ажиллуулах шаардлагагүй (идемпотент, ажиллуулбал INSERT 0 0).
 - Дараагийнх: 4.2a эсвэл 4.4 амралт/хуваарь.
