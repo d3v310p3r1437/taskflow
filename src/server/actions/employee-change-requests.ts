@@ -25,6 +25,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { contactAddressSchema, getEntityPayloadSchema } from "@/lib/validators/employee-change-requests";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
+import { staleFields, isOwnRequest, canCancel } from "@/lib/hr/change-request-rules";
 import { zodFieldErrors, actionErrorMessage } from "./types";
 import type { ActionResult } from "./types";
 
@@ -52,6 +53,13 @@ export type ChangeRequestRow = {
   reviewedAt:      Date | null;
   employeeName:    string;
   requestedByName: string;
+  /** Q-46(3): the record now (null = no record) and the fields that changed since filing */
+  current:         Record<string, string | null> | null;
+  staleKeys:       string[];
+  /** an update/delete target that no longer exists */
+  targetMissing:   boolean;
+  /** Q-46(2): the viewer filed this request or it is about their own record — they may not review it */
+  isOwn:           boolean;
 };
 
 // ── Helpers ────────────────────────────────────────────────────
@@ -112,6 +120,138 @@ async function supersedePending(
     .update(employeeChangeRequests)
     .set({ status: "superseded", updatedAt: new Date() })
     .where(and(...conditions));
+}
+
+type Q = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * The record a request is about, in the same string shape as `oldPayload`.
+ * `null` = the row does not exist (deleted meanwhile, or military not created yet).
+ */
+async function loadSnapshot(
+  q: Q,
+  entityType: string,
+  employeeId: string,
+  targetId:   string | null,
+): Promise<Record<string, string | null> | null> {
+  if (entityType === "profile") {
+    const [r] = await q.select({
+      phone2:                   employeeProfiles.phone2,
+      emergencyContactName:     employeeProfiles.emergencyContactName,
+      emergencyContactRelation: employeeProfiles.emergencyContactRelation,
+      emergencyContactPhone:    employeeProfiles.emergencyContactPhone,
+      permanentAddress:         employeeProfiles.permanentAddress,
+      temporaryAddress:         employeeProfiles.temporaryAddress,
+    }).from(employeeProfiles).where(eq(employeeProfiles.id, employeeId)).limit(1);
+    if (!r) return null;
+    return {
+      phone2:                   r.phone2                   ?? null,
+      emergencyContactName:     r.emergencyContactName     ?? null,
+      emergencyContactRelation: r.emergencyContactRelation ?? null,
+      emergencyContactPhone:    r.emergencyContactPhone    ?? null,
+      permanentAddress:         r.permanentAddress         ?? null,
+      temporaryAddress:         r.temporaryAddress         ?? null,
+    };
+  }
+  if (entityType === "military") {
+    const [row] = await q.select().from(employeeMilitary)
+      .where(eq(employeeMilitary.employeeId, employeeId)).limit(1);
+    if (!row) return null;
+    return {
+      served:       row.served ? "true" : "false",
+      militaryIdNo: row.militaryIdNo ?? null,
+      serviceType:  row.serviceType  ?? null,
+    };
+  }
+  if (!targetId) return null;
+  switch (entityType) {
+    case "language": {
+      const [row] = await q.select().from(employeeLanguages)
+        .where(and(eq(employeeLanguages.id, targetId), eq(employeeLanguages.employeeId, employeeId))).limit(1);
+      if (!row) return null;
+      return {
+        language:  row.language,
+        listening: row.listening  ?? null,
+        speaking:  row.speaking   ?? null,
+        reading:   row.reading    ?? null,
+        writing:   row.writing    ?? null,
+        examName:  row.examName   ?? null,
+        examScore: row.examScore  ?? null,
+        examDate:  row.examDate   ?? null,
+      };
+    }
+    case "family": {
+      const [row] = await q.select().from(employeeFamily)
+        .where(and(eq(employeeFamily.id, targetId), eq(employeeFamily.employeeId, employeeId))).limit(1);
+      if (!row) return null;
+      return {
+        category:     row.category,
+        relationType: row.relationType,
+        name:         row.name,
+        birthYear:    row.birthYear?.toString() ?? null,
+        birthPlace:   row.birthPlace  ?? null,
+        occupation:   row.occupation  ?? null,
+      };
+    }
+    case "award": {
+      const [row] = await q.select().from(employeeAwards)
+        .where(and(eq(employeeAwards.id, targetId), eq(employeeAwards.employeeId, employeeId))).limit(1);
+      if (!row) return null;
+      return {
+        awardType:    row.awardType,
+        awardName:    row.awardName,
+        orderNo:      row.orderNo      ?? null,
+        awardedDate:  row.awardedDate  ?? null,
+        awardFileUrl: row.awardFileUrl ?? null,
+      };
+    }
+    case "work": {
+      const [row] = await q.select().from(employeeWorks)
+        .where(and(eq(employeeWorks.id, targetId), eq(employeeWorks.employeeId, employeeId))).limit(1);
+      if (!row) return null;
+      return {
+        workTitle:     row.workTitle,
+        workType:      row.workType,
+        publishedDate: row.publishedDate  ?? null,
+        description:   row.description    ?? null,
+      };
+    }
+    case "children": {
+      const [row] = await q.select().from(employeeChildren)
+        .where(and(eq(employeeChildren.id, targetId), eq(employeeChildren.employeeId, employeeId))).limit(1);
+      if (!row) return null;
+      return {
+        lastName:              row.lastName,
+        firstName:             row.firstName,
+        registrationNo:        row.registrationNo ?? null,
+        isForeign:             row.isForeign ? "true" : "false",
+        foreignDocumentNumber: row.foreignDocumentNumber ?? null,
+        birthDate:             row.birthDate      ?? null,
+        gender:                row.gender         ?? null,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Q-46(3) / HR-016: the record now and which of the request's fields changed since filing.
+ * Only requests that overwrite or remove an existing record are compared (profile, military 1:1
+ * upsert, update, delete). `targetMissing` = an update/delete target that no longer exists.
+ */
+async function staleInfo(
+  q: Q,
+  r: { entityType: string; action: string; employeeId: string; targetId: string | null; oldPayload: Record<string, string | null> },
+): Promise<{ current: Record<string, string | null> | null; staleKeys: string[]; targetMissing: boolean }> {
+  const touchesExisting = r.entityType === "profile" || r.entityType === "military"
+    || r.action === "update" || r.action === "delete";
+  if (!touchesExisting) return { current: null, staleKeys: [], targetMissing: false };
+  const current = await loadSnapshot(q, r.entityType, r.employeeId, r.targetId);
+  if (!current) {
+    // military first-time request: no record then, none now → nothing to compare
+    return { current: null, staleKeys: [], targetMissing: Object.keys(r.oldPayload).length > 0 };
+  }
+  return { current, staleKeys: staleFields(r.oldPayload, current), targetMissing: false };
 }
 
 // ── Employee: request a contact/address change (profile/update) ─
@@ -221,11 +361,12 @@ export async function requestEntityChange(
   const profile = await getOwnProfile(userId);
   if (!profile) return { ok: false, error: "Таны ажилтны бүртгэл олдсонгүй." };
 
-  // Validate payload for add/update (delete payload is for audit display only)
+  // Validate add/update payloads and store the parsed data, not the raw input (HR-004).
+  // A delete request stores the record snapshot as its payload (display only).
+  if (!getEntityPayloadSchema(entityType)) return { ok: false, error: "Тодорхойгүй entity төрөл." };
+  let cleanPayload: Record<string, string | null> = {};
   if (action !== "delete") {
-    const schema = getEntityPayloadSchema(entityType);
-    if (!schema) return { ok: false, error: "Тодорхойгүй entity төрөл." };
-    const parsedPayload = schema.safeParse(payload);
+    const parsedPayload = getEntityPayloadSchema(entityType)!.safeParse(payload);
     if (!parsedPayload.success) {
       return {
         ok: false,
@@ -233,110 +374,24 @@ export async function requestEntityChange(
         fieldErrors: zodFieldErrors(parsedPayload.error.issues),
       };
     }
+    cleanPayload = Object.fromEntries(
+      Object.entries(parsedPayload.data as Record<string, unknown>)
+        .map(([k, v]) => [k, v == null ? null : String(v)]),
+    );
   }
 
-  // Build oldPayload by fetching the current record
+  // Snapshot of the current record (oldPayload) for update/delete
   let oldPayload: Record<string, string | null> = {};
-
   if (action !== "add") {
     if (!targetId && entityType !== "military") {
       return { ok: false, error: "Бичлэгийн ID олдсонгүй." };
     }
-
-    switch (entityType) {
-      case "language": {
-        const [row] = await db.select().from(employeeLanguages)
-          .where(and(eq(employeeLanguages.id, targetId!), eq(employeeLanguages.employeeId, profile.id)))
-          .limit(1);
-        if (!row) return { ok: false, error: "Хэлний бичлэг олдсонгүй." };
-        oldPayload = {
-          language:  row.language,
-          listening: row.listening  ?? null,
-          speaking:  row.speaking   ?? null,
-          reading:   row.reading    ?? null,
-          writing:   row.writing    ?? null,
-          examName:  row.examName   ?? null,
-          examScore: row.examScore  ?? null,
-          examDate:  row.examDate   ?? null,
-        };
-        break;
-      }
-      case "family": {
-        const [row] = await db.select().from(employeeFamily)
-          .where(and(eq(employeeFamily.id, targetId!), eq(employeeFamily.employeeId, profile.id)))
-          .limit(1);
-        if (!row) return { ok: false, error: "Гэр бүлийн бичлэг олдсонгүй." };
-        oldPayload = {
-          category:     row.category,
-          relationType: row.relationType,
-          name:         row.name,
-          birthYear:    row.birthYear?.toString() ?? null,
-          birthPlace:   row.birthPlace  ?? null,
-          occupation:   row.occupation  ?? null,
-        };
-        break;
-      }
-      case "military": {
-        const [row] = await db.select().from(employeeMilitary)
-          .where(eq(employeeMilitary.employeeId, profile.id))
-          .limit(1);
-        // military may not exist yet (first-time request) — oldPayload stays {}
-        if (row) {
-          oldPayload = {
-            served:       row.served ? "true" : "false",
-            militaryIdNo: row.militaryIdNo ?? null,
-            serviceType:  row.serviceType  ?? null,
-          };
-        }
-        break;
-      }
-      case "award": {
-        const [row] = await db.select().from(employeeAwards)
-          .where(and(eq(employeeAwards.id, targetId!), eq(employeeAwards.employeeId, profile.id)))
-          .limit(1);
-        if (!row) return { ok: false, error: "Шагналын бичлэг олдсонгүй." };
-        oldPayload = {
-          awardType:    row.awardType,
-          awardName:    row.awardName,
-          orderNo:      row.orderNo      ?? null,
-          awardedDate:  row.awardedDate  ?? null,
-          awardFileUrl: row.awardFileUrl ?? null,
-        };
-        break;
-      }
-      case "work": {
-        const [row] = await db.select().from(employeeWorks)
-          .where(and(eq(employeeWorks.id, targetId!), eq(employeeWorks.employeeId, profile.id)))
-          .limit(1);
-        if (!row) return { ok: false, error: "Бүтээлийн бичлэг олдсонгүй." };
-        oldPayload = {
-          workTitle:     row.workTitle,
-          workType:      row.workType,
-          publishedDate: row.publishedDate  ?? null,
-          description:   row.description    ?? null,
-        };
-        break;
-      }
-      case "children": {
-        const [row] = await db.select().from(employeeChildren)
-          .where(and(eq(employeeChildren.id, targetId!), eq(employeeChildren.employeeId, profile.id)))
-          .limit(1);
-        if (!row) return { ok: false, error: "Хүүхдийн бичлэг олдсонгүй." };
-        oldPayload = {
-          lastName:              row.lastName,
-          firstName:             row.firstName,
-          registrationNo:        row.registrationNo ?? null,
-          isForeign:             row.isForeign ? "true" : "false",
-          foreignDocumentNumber: row.foreignDocumentNumber ?? null,
-          birthDate:             row.birthDate      ?? null,
-          gender:                row.gender         ?? null,
-        };
-        break;
-      }
-      default:
-        return { ok: false, error: "Тодорхойгүй entity төрөл." };
-    }
+    const snap = await loadSnapshot(db, entityType, profile.id, targetId);
+    // military may not exist yet (first-time request) — oldPayload stays {}
+    if (!snap && entityType !== "military") return { ok: false, error: "Бичлэг олдсонгүй." };
+    oldPayload = snap ?? {};
   }
+  if (action === "delete") cleanPayload = oldPayload;
 
   await db.transaction(async (tx) => {
     // Supersede for update/delete (add requests don't supersede each other)
@@ -350,7 +405,7 @@ export async function requestEntityChange(
       entityType,
       action,
       targetId:       targetId ?? undefined,
-      payload,
+      payload:        cleanPayload,
       oldPayload,
       status: "pending",
     });
@@ -413,7 +468,7 @@ export async function getMyPendingChangeRequests(): Promise<PendingRequestRef[]>
 // ── HR: list pending change requests ──────────────────────────
 
 export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
-  await requirePermission("hr:write");
+  const session = await requirePermission("hr:write");
   const orgId = await getSessionOrgId();
 
   const empUser = alias(users, "emp_user");
@@ -436,6 +491,8 @@ export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
       empFirstName: empUser.firstName,
       reqLastName:  reqUser.lastName,
       reqFirstName: reqUser.firstName,
+      requestedBy:  employeeChangeRequests.requestedBy,
+      ownerUserId:  employeeProfiles.userId,
     })
     .from(employeeChangeRequests)
     .innerJoin(employeeProfiles, eq(employeeChangeRequests.employeeId, employeeProfiles.id))
@@ -449,7 +506,7 @@ export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
     )
     .orderBy(desc(employeeChangeRequests.createdAt));
 
-  return rows.map((r) => ({
+  return Promise.all(rows.map(async (r) => ({
     id:              r.id,
     employeeId:      r.employeeId,
     entityType:      r.entityType,
@@ -463,7 +520,9 @@ export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
     reviewedAt:      r.reviewedAt,
     employeeName:    `${r.empLastName ?? ""} ${r.empFirstName ?? ""}`.trim(),
     requestedByName: `${r.reqLastName ?? ""} ${r.reqFirstName ?? ""}`.trim(),
-  }));
+    ...(await staleInfo(db, r)),
+    isOwn:           isOwnRequest(r, r.ownerUserId, session.user.id),
+  })));
 }
 
 // ── HR: get pending count (used by layout badge) ───────────────
@@ -487,7 +546,9 @@ export async function getPendingChangeRequestsCount(): Promise<number> {
 
 export async function approveChangeRequest(
   id:    string,
-  note?: string
+  note?: string,
+  /** Q-46(3): stale fields the reviewer saw in the diff and accepts overwriting */
+  acknowledgedStale: string[] = [],
 ): Promise<ActionResult> {
   const session = await requirePermission("hr:write");
   const orgId   = await getSessionOrgId();
@@ -508,6 +569,10 @@ export async function approveChangeRequest(
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, request.employeeId))
     .limit(1);
+  // Q-46(2): no reviewing your own request
+  if (isOwnRequest(request, owner?.userId, session.user.id)) {
+    return { ok: false, error: "Өөрийн хүсэлтийг өөрөө шийдвэрлэх боломжгүй. Өөр ХН-ийн ажилтан шийдвэрлэнэ." };
+  }
   if (owner?.userId) {
     try {
       await assertMayManageUser(session.user.id, owner.userId);
@@ -528,27 +593,18 @@ export async function approveChangeRequest(
       .for("update");
     if (!claim) return { ok: false as const, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
-    // ── Stale check: detect concurrent direct edits ───────────
-    const targetId = request.targetId;
-    const isUpdate = request.action === "update" || request.entityType === "profile";
-    if (isUpdate) {
-      let entityUpdatedAt: Date | null = null;
-      if (request.entityType === "profile") {
-        const [r] = await tx.select({ u: employeeProfiles.updatedAt }).from(employeeProfiles).where(eq(employeeProfiles.id, request.employeeId)).limit(1);
-        entityUpdatedAt = r?.u ?? null;
-      } else if (targetId && request.action === "update") {
-        switch (request.entityType) {
-          case "language": { const [r] = await tx.select({ u: employeeLanguages.updatedAt }).from(employeeLanguages).where(eq(employeeLanguages.id, targetId)).limit(1); entityUpdatedAt = r?.u ?? null; break; }
-          case "family":   { const [r] = await tx.select({ u: employeeFamily.updatedAt   }).from(employeeFamily  ).where(eq(employeeFamily.id,    targetId)).limit(1); entityUpdatedAt = r?.u ?? null; break; }
-          case "award":    { const [r] = await tx.select({ u: employeeAwards.updatedAt   }).from(employeeAwards  ).where(eq(employeeAwards.id,    targetId)).limit(1); entityUpdatedAt = r?.u ?? null; break; }
-          case "work":     { const [r] = await tx.select({ u: employeeWorks.updatedAt    }).from(employeeWorks   ).where(eq(employeeWorks.id,     targetId)).limit(1); entityUpdatedAt = r?.u ?? null; break; }
-          case "children": { const [r] = await tx.select({ u: employeeChildren.updatedAt }).from(employeeChildren).where(eq(employeeChildren.id,  targetId)).limit(1); entityUpdatedAt = r?.u ?? null; break; }
-        }
-      }
-      if (entityUpdatedAt && entityUpdatedAt > request.createdAt) {
-        return { ok: false as const, error: "Өгөгдөл өөрчлөгдсөн байна. Хүсэлтийг дахин шалгаад батална уу." };
-      }
+    // ── Q-46(3) / HR-016: field-level stale check ─────────────
+    // The record changed on fields this request overwrites → HR must have seen the diff
+    // (the list shows it) and confirm those exact fields; unrelated edits never block.
+    const info = await staleInfo(tx, request);
+    if (info.targetMissing) {
+      return { ok: false as const, error: "Хүсэлтэд хамаарах бичлэг устгагдсан байна. Хүсэлтийг татгалзана уу." };
     }
+    const unacknowledged = info.staleKeys.filter((k) => !acknowledgedStale.includes(k));
+    if (unacknowledged.length > 0) {
+      return { ok: false as const, error: "Хүсэлт гаргаснаас хойш мэдээлэл өөрчлөгдсөн байна. Зөрүүг шалгаад дахин батална уу." };
+    }
+    const targetId = request.targetId;
 
     // ── Apply payload to the correct table ───────────────────
     switch (request.entityType) {
@@ -824,6 +880,16 @@ export async function rejectChangeRequest(
   if (request.organizationId !== orgId) return { ok: false, error: "Зөвшөөрөлгүй." };
   if (request.status !== "pending")     return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
+  const [owner] = await db
+    .select({ userId: employeeProfiles.userId })
+    .from(employeeProfiles)
+    .where(eq(employeeProfiles.id, request.employeeId))
+    .limit(1);
+  // Q-46(2): no reviewing your own request (the requester cancels instead)
+  if (isOwnRequest(request, owner?.userId, session.user.id)) {
+    return { ok: false, error: "Өөрийн хүсэлтийг өөрөө шийдвэрлэх боломжгүй. Өөр ХН-ийн ажилтан шийдвэрлэнэ." };
+  }
+
   const now = new Date();
 
   const [rejected] = await db
@@ -868,5 +934,45 @@ export async function rejectChangeRequest(
     metadata: { entityType: request.entityType, action: request.action },
   });
 
+  return { ok: true, data: undefined };
+}
+
+// ── Employee: cancel own pending request (Q-46(1)) ─────────────
+
+export async function cancelChangeRequest(id: string): Promise<ActionResult> {
+  const session = await requireSession();
+  const [request] = await db
+    .select()
+    .from(employeeChangeRequests)
+    .where(eq(employeeChangeRequests.id, id))
+    .limit(1);
+  if (!request || request.requestedBy !== session.user.id) return { ok: false, error: "Хүсэлт олдсонгүй." };
+  if (!canCancel(request, session.user.id)) return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
+
+  const now = new Date();
+  const [cancelled] = await db
+    .update(employeeChangeRequests)
+    .set({ status: "cancelled", updatedAt: now })
+    .where(and(
+      eq(employeeChangeRequests.id, id),
+      eq(employeeChangeRequests.requestedBy, session.user.id),
+      eq(employeeChangeRequests.status, "pending"),
+    ))
+    .returning({ id: employeeChangeRequests.id });
+  if (!cancelled) return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
+
+  void writeAuditLog({
+    organizationId: request.organizationId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "change_request.cancelled",
+    targetType: "change_request",
+    targetId: id,
+    summary: "Өөрчлөлтийн хүсэлтийг гаргагч цуцаллаа",
+    metadata: { entityType: request.entityType, action: request.action },
+  });
+
+  revalidatePath("/my-profile");
+  revalidatePath("/hr/change-requests");
   return { ok: true, data: undefined };
 }

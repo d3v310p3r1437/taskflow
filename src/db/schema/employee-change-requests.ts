@@ -19,7 +19,7 @@ export const employeeChangeRequests = pgTable("employee_change_requests", {
   targetId: uuid("target_id"),
   payload: jsonb("payload").notNull().$type<Record<string, string | null>>(),
   oldPayload: jsonb("old_payload").notNull().$type<Record<string, string | null>>(),
-  // pending | approved | rejected | superseded
+  // pending | approved | rejected | superseded | cancelled
   status: varchar("status", { length: 20 }).notNull().default("pending"),
   reviewedBy: uuid("reviewed_by").references(() => users.id),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
