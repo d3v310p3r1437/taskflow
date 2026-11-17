@@ -74,7 +74,42 @@ async function checkUnitPositionInOrg(
 }
 
 // Subtypes that can coexist with a primary appointment (don't displace it)
-import { PRIMARY_SUBTYPES, isPrimarySubtype } from "@/lib/hr/appointment-subtype";
+import { PRIMARY_SUBTYPES, COVER_SUBTYPES, isPrimarySubtype } from "@/lib/hr/appointment-subtype";
+import { StaleStateError } from "@/lib/state-guard";
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * HR-005: point the user's primary unit at orgUnitId (null = no primary unit).
+ * The manager flag survives when the unit stays the same (position change, edit); a move to a
+ * different unit does not make the person that unit's manager.
+ */
+async function setPrimaryUnit(tx: Tx, userId: string, orgUnitId: string | null, positionId: string | null) {
+  const old = await tx
+    .select({ orgUnitId: userOrgUnits.orgUnitId, isManager: userOrgUnits.isManager })
+    .from(userOrgUnits)
+    .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)))
+    .for("update");
+  const keepManager = !!orgUnitId && old.some((o) => o.orgUnitId === orgUnitId && o.isManager);
+  await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)));
+  if (orgUnitId) {
+    await tx.insert(userOrgUnits).values({ userId, orgUnitId, positionId, isPrimary: true, isManager: keepManager });
+  }
+}
+
+/** HR-017: end a current appointment exactly once (a double submit finds it already ended). */
+async function endCurrentAppointment(tx: Tx, appointmentId: string, profileId: string, endDate: string) {
+  const [ended] = await tx
+    .update(employeeAppointments)
+    .set({ isCurrent: false, endDate, updatedAt: new Date() })
+    .where(and(
+      eq(employeeAppointments.id, appointmentId),
+      eq(employeeAppointments.employeeId, profileId),
+      eq(employeeAppointments.isCurrent, true),
+    ))
+    .returning({ id: employeeAppointments.id });
+  if (!ended) throw new StaleStateError("Томилгоо аль хэдийн өөрчлөгдсөн байна. Хуудсыг шинэчилнэ үү.");
+}
 
 // ─────────────────────────────────────────────────────────────
 // ORG UNIT + POSITION LISTS (for appointment form selects)
@@ -406,10 +441,9 @@ export async function upsertAppointment(
         if (profile.userId) {
           const newIsPrimary = data.isCurrent && isPrimarySubtype(data.appointmentSubtype);
           if (newIsPrimary) {
-            await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, profile.userId), eq(userOrgUnits.isPrimary, true)));
-            if (data.orgUnitId) await tx.insert(userOrgUnits).values({ userId: profile.userId, orgUnitId: data.orgUnitId, positionId: data.positionId ?? null, isPrimary: true, isManager: false });
+            await setPrimaryUnit(tx, profile.userId, data.orgUnitId ?? null, data.positionId ?? null);
           } else if (oldWasPrimary) {
-            await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, profile.userId), eq(userOrgUnits.isPrimary, true)));
+            await setPrimaryUnit(tx, profile.userId, null, null);
           }
         }
 
@@ -440,8 +474,7 @@ export async function upsertAppointment(
         .returning({ id: employeeAppointments.id });
 
       if (data.isCurrent && profile.userId && isPrimarySubtype(data.appointmentSubtype)) {
-        await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, profile.userId), eq(userOrgUnits.isPrimary, true)));
-        if (data.orgUnitId) await tx.insert(userOrgUnits).values({ userId: profile.userId, orgUnitId: data.orgUnitId, positionId: data.positionId ?? null, isPrimary: true, isManager: false });
+        await setPrimaryUnit(tx, profile.userId, data.orgUnitId ?? null, data.positionId ?? null);
       }
 
       return { ok: true as const, data: { id: inserted.id } };
@@ -468,25 +501,21 @@ export async function deleteAppointment(
     }
     if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
-    const [apt] = await db
-      .select({ isCurrent: employeeAppointments.isCurrent })
-      .from(employeeAppointments)
-      .where(and(eq(employeeAppointments.id, id), eq(employeeAppointments.employeeId, employeeProfileId)))
-      .limit(1);
+    // HR-005 / HR-017: one transaction; only a current *primary* appointment owns the primary unit
+    // (deleting a havsran / tur_orlon appointment keeps the person's own unit and manager flag)
+    await db.transaction(async (tx) => {
+      const [apt] = await tx
+        .delete(employeeAppointments)
+        .where(and(
+          eq(employeeAppointments.id, id),
+          eq(employeeAppointments.employeeId, employeeProfileId),
+        ))
+        .returning({ isCurrent: employeeAppointments.isCurrent, subtype: employeeAppointments.appointmentSubtype });
 
-    await db
-      .delete(employeeAppointments)
-      .where(and(
-        eq(employeeAppointments.id, id),
-        eq(employeeAppointments.employeeId, employeeProfileId),
-      ));
-
-    if (apt?.isCurrent && profile.userId) {
-      await db.delete(userOrgUnits).where(and(
-        eq(userOrgUnits.userId, profile.userId),
-        eq(userOrgUnits.isPrimary, true),
-      ));
-    }
+      if (apt?.isCurrent && isPrimarySubtype(apt.subtype) && profile.userId) {
+        await setPrimaryUnit(tx, profile.userId, null, null);
+      }
+    });
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
@@ -524,6 +553,7 @@ export async function terminateEmployment(
         positionId:    employeeAppointments.positionId,
         appointedDate: employeeAppointments.appointedDate,
         orderNo:       employeeAppointments.orderNo,
+        subtype:       employeeAppointments.appointmentSubtype,
       })
       .from(employeeAppointments)
       .where(and(
@@ -657,6 +687,7 @@ export async function transferAppointment(
         positionId:    employeeAppointments.positionId,
         appointedDate: employeeAppointments.appointedDate,
         orderNo:       employeeAppointments.orderNo,
+        subtype:       employeeAppointments.appointmentSubtype,
       })
       .from(employeeAppointments)
       .where(and(
@@ -673,10 +704,7 @@ export async function transferAppointment(
     const aptIdx  = await nextAppointmentOrderIndex(profileId);
 
     await db.transaction(async tx => {
-      await tx
-        .update(employeeAppointments)
-        .set({ isCurrent: false, endDate, updatedAt: new Date() })
-        .where(eq(employeeAppointments.id, appointmentId));
+      await endCurrentAppointment(tx, appointmentId, profileId, endDate);
 
       await tx.insert(employmentHistory).values({
         employeeId:       profileId,
@@ -709,18 +737,10 @@ export async function transferAppointment(
       });
 
       if (profile.userId) {
-        await tx.delete(userOrgUnits).where(and(
-          eq(userOrgUnits.userId, profile.userId),
-          eq(userOrgUnits.isPrimary, true),
-        ));
-        if (newOrgUnitId) {
-          await tx.insert(userOrgUnits).values({
-            userId:     profile.userId,
-            orgUnitId:  newOrgUnitId,
-            positionId: newPositionId ?? null,
-            isPrimary:  true,
-            isManager:  false,
-          });
+        if (isPrimarySubtype(newSubtype)) {
+          await setPrimaryUnit(tx, profile.userId, newOrgUnitId ?? null, newPositionId ?? null);
+        } else if (isPrimarySubtype(apt.subtype)) {
+          await setPrimaryUnit(tx, profile.userId, null, null);
         }
       }
     });
@@ -1015,6 +1035,7 @@ export async function changePositionAppointment(
         positionId:    employeeAppointments.positionId,
         appointedDate: employeeAppointments.appointedDate,
         orderNo:       employeeAppointments.orderNo,
+        subtype:       employeeAppointments.appointmentSubtype,
       })
       .from(employeeAppointments)
       .where(and(
@@ -1031,10 +1052,7 @@ export async function changePositionAppointment(
     const aptIdx  = await nextAppointmentOrderIndex(profileId);
 
     await db.transaction(async tx => {
-      await tx
-        .update(employeeAppointments)
-        .set({ isCurrent: false, endDate: appointedDate, updatedAt: new Date() })
-        .where(eq(employeeAppointments.id, appointmentId));
+      await endCurrentAppointment(tx, appointmentId, profileId, appointedDate);
 
       await tx.insert(employmentHistory).values({
         employeeId:       profileId,
@@ -1067,17 +1085,11 @@ export async function changePositionAppointment(
       });
 
       if (profile.userId && apt.orgUnitId) {
-        await tx.delete(userOrgUnits).where(and(
-          eq(userOrgUnits.userId, profile.userId),
-          eq(userOrgUnits.isPrimary, true),
-        ));
-        await tx.insert(userOrgUnits).values({
-          userId:     profile.userId,
-          orgUnitId:  apt.orgUnitId,
-          positionId: newPositionId ?? null,
-          isPrimary:  true,
-          isManager:  false,
-        });
+        if (isPrimarySubtype(newSubtype)) {
+          await setPrimaryUnit(tx, profile.userId, apt.orgUnitId, newPositionId ?? null);
+        } else if (isPrimarySubtype(apt.subtype)) {
+          await setPrimaryUnit(tx, profile.userId, null, null);
+        }
       }
     });
 
@@ -1146,6 +1158,7 @@ export async function getActiveSubstitutes(coveredProfileId: string): Promise<{
   substituteFirstName:  string;
   orgUnitId:            string | null;
   positionId:           string | null;
+  subtype:              string | null;
 }[]> {
   const { orgId } = await getReadScope();
   const profile = await resolveProfile(coveredProfileId);
@@ -1159,6 +1172,7 @@ export async function getActiveSubstitutes(coveredProfileId: string): Promise<{
       substituteFirstName: users.firstName,
       orgUnitId:           employeeAppointments.orgUnitId,
       positionId:          employeeAppointments.positionId,
+      subtype:             employeeAppointments.appointmentSubtype,
     })
     .from(employeeAppointments)
     .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
@@ -1166,6 +1180,7 @@ export async function getActiveSubstitutes(coveredProfileId: string): Promise<{
     .where(and(
       eq(employeeAppointments.coversUserId, coveredProfileId),
       eq(employeeAppointments.isCurrent, true),
+      inArray(employeeAppointments.appointmentSubtype, [...COVER_SUBTYPES]), // HR-007: only stand-in subtypes
     ));
 }
 

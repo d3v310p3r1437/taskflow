@@ -39,6 +39,7 @@ import {
 } from "@/db/schema/employee-employment";
 import type { TerminationType, LeaveType } from "@/db/schema/employee-employment";
 import { calcServiceDuration, type AppointmentRow } from "@/lib/utils/service-duration";
+import { COVER_SUBTYPES, SUBSTITUTE_KIND_LABELS, coverLabel } from "@/lib/hr/appointment-subtype";
 import type { EmploymentHistory, EmployeeLeave } from "@/db/schema";
 
 // ─────────────────────────────────────────────────────────────
@@ -462,8 +463,8 @@ function HistoryDialog({
 // ─────────────────────────────────────────────────────────────
 
 // Орлох томилгооны дэд төрлүүд
-const SECONDARY_SUBTYPES = new Set(["havsran", "tur_orlon", "hunii_oron_tur"]);
-function isSecondarySubtype(s: string) { return SECONDARY_SUBTYPES.has(s); }
+// Subtypes that stand in for a person ("Хэний оронд" applies) — Q-37
+function isSecondarySubtype(s: string) { return (COVER_SUBTYPES as readonly string[]).includes(s); }
 
 type AptFields = {
   id?: string;
@@ -938,11 +939,11 @@ function AppointmentItem({
             {[posName, unitName].filter(Boolean).join(" · ")}
           </p>
         )}
-        {row.coversUserId && (row.coversUserLastName || row.coversUserFirstName) && (
-          <p className="mt-0.5 text-xs text-blue-600 dark:text-blue-400">
-            {row.coversUserLastName} {row.coversUserFirstName}-ийн оронд
-          </p>
-        )}
+        {row.coversUserId && (() => {
+          // HR-007 / U-13: label by subtype — havsran is not "…-ийн оронд"
+          const label = coverLabel(row.appointmentSubtype, [row.coversUserLastName, row.coversUserFirstName].filter(Boolean).join(" "));
+          return label ? <p className="mt-0.5 text-xs text-blue-600 dark:text-blue-400">{label}</p> : null;
+        })()}
         <p className="mt-1.5 text-xs text-muted-foreground">
           {row.appointedDate ?? "—"}
           {" "}<ChevronRight className="inline h-3 w-3" />{" "}
@@ -1248,7 +1249,8 @@ function ReturnFromLeaveDialog({
                     htmlFor={`sub-${s.appointmentId}`}
                     className="font-normal cursor-pointer text-sm"
                   >
-                    <span className="font-medium">{s.substituteLastName} {s.substituteFirstName}</span>-н орлох томилгоог дуусгах
+                    <span className="font-medium">{s.substituteLastName} {s.substituteFirstName}</span>
+                    {s.subtype && SUBSTITUTE_KIND_LABELS[s.subtype] ? ` (${SUBSTITUTE_KIND_LABELS[s.subtype]})` : ""}-н орлох томилгоог дуусгах
                   </Label>
                 </div>
               ))}

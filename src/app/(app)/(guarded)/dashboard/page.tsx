@@ -10,6 +10,7 @@ import { eq, and, count, countDistinct, or, isNull, inArray, sql } from "drizzle
 import { alias } from "drizzle-orm/pg-core";
 import { getSessionOrgId } from "@/lib/rbac";
 import { headcountWhere } from "@/server/queries/headcount";
+import { PRIMARY_SUBTYPES } from "@/lib/hr/appointment-subtype";
 import { MetricCard } from "./_components/MetricCard";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 
@@ -55,7 +56,7 @@ export default async function DashboardPage() {
           eq(employeeAppointments.isCurrent, true),
           or(
             isNull(employeeAppointments.appointmentSubtype),
-            inArray(employeeAppointments.appointmentSubtype, ["undsen", "geree", "turshilt"])
+            inArray(employeeAppointments.appointmentSubtype, [...PRIMARY_SUBTYPES])
           )
         )
       )

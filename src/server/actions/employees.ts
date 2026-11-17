@@ -18,6 +18,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { revokeUserSessions } from "@/lib/auth/revoke";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
+import { PRIMARY_SUBTYPES_SQL_LIST } from "@/lib/hr/appointment-subtype";
 import { employeeCreateSchema, employeeUpdateSchema } from "@/lib/validators/employees";
 import { m } from "@/lib/validators/messages";
 import { isUserInUnitScope } from "@/server/queries/unit-scope";
@@ -59,7 +60,7 @@ export async function getEmployees() {
         JOIN org_units ou ON ou.id = ea.org_unit_id
         WHERE ea.employee_id = ${employeeProfiles.id}
           AND ea.is_current = true
-          AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN ('undsen','geree','turshilt'))
+          AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN (${sql.raw(PRIMARY_SUBTYPES_SQL_LIST)}))
         LIMIT 1
       ))`,
       positionName: sql<string | null>`COALESCE(${positions.name}, (
@@ -67,27 +68,51 @@ export async function getEmployees() {
         JOIN positions p ON p.id = ea.position_id
         WHERE ea.employee_id = ${employeeProfiles.id}
           AND ea.is_current = true
-          AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN ('undsen','geree','turshilt'))
+          AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN (${sql.raw(PRIMARY_SUBTYPES_SQL_LIST)}))
         LIMIT 1
       ))`,
-      coversFirstName: sql<string | null>`(
-        SELECT u2.first_name
+      // HR-007 / U-13: whom this person stands in for, and how (only cover subtypes count;
+      // deterministic pick). The label is built from the subtype (coverLabel).
+      coversName: sql<string | null>`(
+        SELECT u2.last_name || ' ' || u2.first_name
         FROM employee_appointments ea2
         JOIN employee_profiles ep2 ON ep2.id = ea2.covers_user_id
         JOIN users u2 ON u2.id = ep2.user_id
         WHERE ea2.employee_id = ${employeeProfiles.id}
           AND ea2.is_current = true
-          AND ea2.covers_user_id IS NOT NULL
+          AND ea2.appointment_subtype IN ('tur_orlon','hunii_oron_tur','havsran')
+        ORDER BY ea2.appointed_date DESC NULLS LAST, ea2.id
         LIMIT 1
       )`,
-      coversLastName: sql<string | null>`(
-        SELECT u2.last_name
+      coversSubtype: sql<string | null>`(
+        SELECT ea2.appointment_subtype
         FROM employee_appointments ea2
-        JOIN employee_profiles ep2 ON ep2.id = ea2.covers_user_id
-        JOIN users u2 ON u2.id = ep2.user_id
         WHERE ea2.employee_id = ${employeeProfiles.id}
           AND ea2.is_current = true
           AND ea2.covers_user_id IS NOT NULL
+          AND ea2.appointment_subtype IN ('tur_orlon','hunii_oron_tur','havsran')
+        ORDER BY ea2.appointed_date DESC NULLS LAST, ea2.id
+        LIMIT 1
+      )`,
+      // Q-38: who stands in for this (absent) person
+      substituteName: sql<string | null>`(
+        SELECT u3.last_name || ' ' || u3.first_name
+        FROM employee_appointments ea3
+        JOIN employee_profiles ep3 ON ep3.id = ea3.employee_id
+        JOIN users u3 ON u3.id = ep3.user_id
+        WHERE ea3.covers_user_id = ${employeeProfiles.id}
+          AND ea3.is_current = true
+          AND ea3.appointment_subtype IN ('tur_orlon','hunii_oron_tur','havsran')
+        ORDER BY ea3.appointed_date DESC NULLS LAST, ea3.id
+        LIMIT 1
+      )`,
+      substituteSubtype: sql<string | null>`(
+        SELECT ea3.appointment_subtype
+        FROM employee_appointments ea3
+        WHERE ea3.covers_user_id = ${employeeProfiles.id}
+          AND ea3.is_current = true
+          AND ea3.appointment_subtype IN ('tur_orlon','hunii_oron_tur','havsran')
+        ORDER BY ea3.appointed_date DESC NULLS LAST, ea3.id
         LIMIT 1
       )`,
     })

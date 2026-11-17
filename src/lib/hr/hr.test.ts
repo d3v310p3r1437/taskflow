@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
-import { isPrimarySubtype } from "./appointment-subtype";
+import { isPrimarySubtype, coverLabel, substituteLabel } from "./appointment-subtype";
 import { calcHeadcount } from "./headcount";
 import { calcAge, threshDate, RETIREMENT_AGE_FEMALE, RETIREMENT_AGE_MALE } from "./retirement";
 
@@ -12,8 +11,24 @@ describe("томилгооны төрөл (Q-37)", () => {
     expect(isPrimarySubtype("havsran")).toBe(false);
     expect(isPrimarySubtype("tur_orlon")).toBe(false);
   });
-  knownBug("HR-009", "Q-37: hunii_oron_tur нь шинэ ажилтны үндсэн томилгоо", () => {
+  it("HR-009 · Q-37: hunii_oron_tur нь шинэ ажилтны үндсэн томилгоо", () => {
     expect(isPrimarySubtype("hunii_oron_tur")).toBe(true);
+  });
+});
+
+describe("орлох шошго (U-13 / Q-37 / Q-38)", () => {
+  it("HR-007: зөвхөн tur_orlon/hunii_oron_tur «оронд», havsran тусдаа шошго", () => {
+    expect(coverLabel("tur_orlon", "Б.Бат")).toBe("Б.Бат-ийн оронд");
+    expect(coverLabel("hunii_oron_tur", "Б.Бат")).toBe("Б.Бат-ийн оронд (түр)");
+    expect(coverLabel("havsran", "Б.Бат")).toBe("Б.Бат-ийн ажлыг хавсран");
+    expect(coverLabel("undsen", "Б.Бат")).toBeNull();
+    expect(coverLabel("tur_orlon", null)).toBeNull();
+  });
+  it("HR-009 · Q-38: чөлөөтэй хүний мөрөнд «Орлогч: … (төрөл)»", () => {
+    expect(substituteLabel("tur_orlon", "Д.Дорж")).toBe("Орлогч: Д.Дорж (түр орлон)");
+    expect(substituteLabel("havsran", "Д.Дорж")).toBe("Орлогч: Д.Дорж (хавсран)");
+    expect(substituteLabel("hunii_oron_tur", "Д.Дорж")).toBe("Орлогч: Д.Дорж (хүний оронд түр)");
+    expect(substituteLabel(null, "")).toBeNull();
   });
 });
 
