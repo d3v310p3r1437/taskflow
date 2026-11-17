@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "taskflow-dev-build",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/with-dev-env.mjs", "npx", "next", "start", "-p", "3001"],
+      "port": 3001
+    }
+  ]
+}
