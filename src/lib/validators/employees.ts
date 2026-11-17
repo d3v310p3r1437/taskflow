@@ -58,7 +58,6 @@ export const employeeProfileSchema = z.object({
   emergencyContactPhone:    optStr(20),
   maritalStatus:            optEnum(["single", "married", "other"] as const),
   socialInsuranceNo:        optStr(20),
-  profileStatus:            z.enum(["active", "archive"]).default("active"),
 });
 
 // ── Монгол / Гадаад нөхцөлт шалгалт ──────────────────────────

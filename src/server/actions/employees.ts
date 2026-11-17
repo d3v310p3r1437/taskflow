@@ -229,7 +229,6 @@ export async function createEmployee(
       emergencyContactPhone:    formData.get("emergencyContactPhone") || undefined,
       maritalStatus:            formData.get("maritalStatus") || undefined,
       socialInsuranceNo:        formData.get("socialInsuranceNo") || undefined,
-      profileStatus:            formData.get("profileStatus") || "active",
     };
 
     const parsed = employeeCreateSchema.safeParse(raw);
@@ -323,7 +322,7 @@ export async function createEmployee(
           emergencyContactPhone:   d.emergencyContactPhone || null,
           maritalStatus:           d.maritalStatus || null,
           socialInsuranceNo:       d.socialInsuranceNo || null,
-          profileStatus:           d.profileStatus,
+          profileStatus:           "active",
         });
 
         return user;
@@ -406,7 +405,6 @@ export async function updateEmployee(
       emergencyContactPhone:    formData.get("emergencyContactPhone") || undefined,
       maritalStatus:            formData.get("maritalStatus") || undefined,
       socialInsuranceNo:        formData.get("socialInsuranceNo") || undefined,
-      profileStatus:            formData.get("profileStatus") || "active",
     };
 
     const parsed = employeeUpdateSchema.safeParse(raw);
@@ -503,7 +501,8 @@ export async function updateEmployee(
       emergencyContactPhone:   d.emergencyContactPhone || null,
       maritalStatus:           d.maritalStatus || null,
       socialInsuranceNo:       d.socialInsuranceNo || null,
-      profileStatus:           d.profileStatus,
+      // HR-011: profile_status is never edited here — only the lifecycle actions change it
+      // (terminate → archive, leave → on_leave/active, a new current primary appointment → active)
       updatedAt:               new Date(),
     };
 
@@ -519,7 +518,7 @@ export async function updateEmployee(
         .set(profilePayload)
         .where(eq(employeeProfiles.userId, id));
     } else {
-      await db.insert(employeeProfiles).values(profilePayload);
+      await db.insert(employeeProfiles).values({ ...profilePayload, profileStatus: "active" });
     }
 
     void writeAuditLog({

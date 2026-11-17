@@ -97,6 +97,17 @@ async function setPrimaryUnit(tx: Tx, userId: string, orgUnitId: string | null, 
   }
 }
 
+/**
+ * HR-011 (decision 1a): re-hire = a new current primary appointment on an archived profile.
+ * The profile becomes active again; users.is_active stays HR's manual step (4.2).
+ */
+async function reactivateIfArchived(tx: Tx, profileId: string) {
+  await tx
+    .update(employeeProfiles)
+    .set({ profileStatus: "active", updatedAt: new Date() })
+    .where(and(eq(employeeProfiles.id, profileId), eq(employeeProfiles.profileStatus, "archive")));
+}
+
 /** HR-017: end a current appointment exactly once (a double submit finds it already ended). */
 async function endCurrentAppointment(tx: Tx, appointmentId: string, profileId: string, endDate: string) {
   const [ended] = await tx
@@ -442,6 +453,7 @@ export async function upsertAppointment(
           const newIsPrimary = data.isCurrent && isPrimarySubtype(data.appointmentSubtype);
           if (newIsPrimary) {
             await setPrimaryUnit(tx, profile.userId, data.orgUnitId ?? null, data.positionId ?? null);
+            if (!wasCurrent) await reactivateIfArchived(tx, employeeProfileId);
           } else if (oldWasPrimary) {
             await setPrimaryUnit(tx, profile.userId, null, null);
           }
@@ -473,8 +485,9 @@ export async function upsertAppointment(
         .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
         .returning({ id: employeeAppointments.id });
 
-      if (data.isCurrent && profile.userId && isPrimarySubtype(data.appointmentSubtype)) {
-        await setPrimaryUnit(tx, profile.userId, data.orgUnitId ?? null, data.positionId ?? null);
+      if (data.isCurrent && isPrimarySubtype(data.appointmentSubtype)) {
+        if (profile.userId) await setPrimaryUnit(tx, profile.userId, data.orgUnitId ?? null, data.positionId ?? null);
+        await reactivateIfArchived(tx, employeeProfileId);
       }
 
       return { ok: true as const, data: { id: inserted.id } };

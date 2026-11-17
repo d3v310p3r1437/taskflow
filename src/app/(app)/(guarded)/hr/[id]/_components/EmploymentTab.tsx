@@ -1807,6 +1807,13 @@ export function EmploymentTab({
           )}
         </div>
 
+        {profileStatus === "archive" && canWrite && (
+          <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            Архивласан ажилтан. Дахин ажилд авахдаа одоогийн үндсэн томилгоо нэмнэ үү — бүртгэл идэвхтэй болно.
+            Системд нэвтрэх эрхийг хэрэглэгчийн хэсгээс тусад нь сэргээнэ.
+          </p>
+        )}
+
         {sortedApts.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
             Томилгоо, цол зэрэгний мэдээлэл бүртгэгдээгүй байна.
