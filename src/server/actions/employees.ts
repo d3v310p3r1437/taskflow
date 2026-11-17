@@ -84,12 +84,14 @@ export async function getEmployees() {
         ORDER BY ea2.appointed_date DESC NULLS LAST, ea2.id
         LIMIT 1
       )`,
+      // identical FROM/WHERE/ORDER BY as coversName → both come from the same appointment
       coversSubtype: sql<string | null>`(
         SELECT ea2.appointment_subtype
         FROM employee_appointments ea2
+        JOIN employee_profiles ep2 ON ep2.id = ea2.covers_user_id
+        JOIN users u2 ON u2.id = ep2.user_id
         WHERE ea2.employee_id = ${employeeProfiles.id}
           AND ea2.is_current = true
-          AND ea2.covers_user_id IS NOT NULL
           AND ea2.appointment_subtype IN ('tur_orlon','hunii_oron_tur','havsran')
         ORDER BY ea2.appointed_date DESC NULLS LAST, ea2.id
         LIMIT 1
@@ -109,6 +111,8 @@ export async function getEmployees() {
       substituteSubtype: sql<string | null>`(
         SELECT ea3.appointment_subtype
         FROM employee_appointments ea3
+        JOIN employee_profiles ep3 ON ep3.id = ea3.employee_id
+        JOIN users u3 ON u3.id = ep3.user_id
         WHERE ea3.covers_user_id = ${employeeProfiles.id}
           AND ea3.is_current = true
           AND ea3.appointment_subtype IN ('tur_orlon','hunii_oron_tur','havsran')

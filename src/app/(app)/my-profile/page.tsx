@@ -190,9 +190,10 @@ export default async function MyProfilePage() {
       {/* Нууц үг солих */}
       <ChangePasswordSection />
 
-      {/* Миний цол */}
+      {/* Q-46(1): хүлээгдэж буй хүсэлт — цуцлах */}
       <MyPendingRequests requests={pendingRequests} />
 
+      {/* Миний цол */}
       {myBadges && <MyBadgesSection initial={myBadges} />}
 
       {/* Tabs — read-only except own contact/address */}

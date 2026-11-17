@@ -25,7 +25,12 @@ import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { contactAddressSchema, getEntityPayloadSchema } from "@/lib/validators/employee-change-requests";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
-import { staleFields, isOwnRequest, canCancel } from "@/lib/hr/change-request-rules";
+import { z } from "zod";
+import { staleFields, isOwnRequest, canCancel, unacknowledgedStale } from "@/lib/hr/change-request-rules";
+
+const idSchema = z.string().uuid();
+/** Q-46(3): stale field → the current value the reviewer saw in the diff */
+const ackSchema = z.record(z.string(), z.string().nullable()).default({});
 import { zodFieldErrors, actionErrorMessage } from "./types";
 import type { ActionResult } from "./types";
 
@@ -547,11 +552,13 @@ export async function getPendingChangeRequestsCount(): Promise<number> {
 export async function approveChangeRequest(
   id:    string,
   note?: string,
-  /** Q-46(3): stale fields the reviewer saw in the diff and accepts overwriting */
-  acknowledgedStale: string[] = [],
+  /** Q-46(3): stale field → the current value the reviewer saw in the diff and accepts overwriting */
+  acknowledgedStale: Record<string, string | null> = {},
 ): Promise<ActionResult> {
   const session = await requirePermission("hr:write");
   const orgId   = await getSessionOrgId();
+  const ack = ackSchema.safeParse(acknowledgedStale);
+  if (!idSchema.safeParse(id).success || !ack.success) return { ok: false, error: "Хүсэлт олдсонгүй." };
 
   const [request] = await db
     .select()
@@ -600,7 +607,7 @@ export async function approveChangeRequest(
     if (info.targetMissing) {
       return { ok: false as const, error: "Хүсэлтэд хамаарах бичлэг устгагдсан байна. Хүсэлтийг татгалзана уу." };
     }
-    const unacknowledged = info.staleKeys.filter((k) => !acknowledgedStale.includes(k));
+    const unacknowledged = unacknowledgedStale(info.staleKeys, info.current, ack.data);
     if (unacknowledged.length > 0) {
       return { ok: false as const, error: "Хүсэлт гаргаснаас хойш мэдээлэл өөрчлөгдсөн байна. Зөрүүг шалгаад дахин батална уу." };
     }
@@ -868,6 +875,7 @@ export async function rejectChangeRequest(
   const session = await requirePermission("hr:write");
   const orgId   = await getSessionOrgId();
 
+  if (!idSchema.safeParse(id).success) return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (!note?.trim()) return { ok: false, error: "Татгалзах шалтгааныг оруулна уу." };
 
   const [request] = await db
@@ -941,6 +949,7 @@ export async function rejectChangeRequest(
 
 export async function cancelChangeRequest(id: string): Promise<ActionResult> {
   const session = await requireSession();
+  if (!idSchema.safeParse(id).success) return { ok: false, error: "Хүсэлт олдсонгүй." };
   const [request] = await db
     .select()
     .from(employeeChangeRequests)

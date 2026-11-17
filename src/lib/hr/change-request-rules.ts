@@ -15,6 +15,18 @@ export function staleFields(oldPayload: Snapshot, current: Snapshot): string[] {
   return [...keys].filter((k) => norm(oldPayload[k]) !== norm(current[k]));
 }
 
+/**
+ * Q-46(3): every field that changed since filing must have been acknowledged with the value the
+ * reviewer actually saw — a field that changed AGAIN after the diff was shown is not acknowledged.
+ */
+export function unacknowledgedStale(
+  staleKeys: string[],
+  current: Snapshot | null,
+  acknowledged: Snapshot,
+): string[] {
+  return staleKeys.filter((k) => !(k in acknowledged) || norm(acknowledged[k]) !== norm(current?.[k]));
+}
+
 /** Q-46(2): nobody reviews a request they filed or one about their own record. */
 export function isOwnRequest(
   req: { requestedBy: string },

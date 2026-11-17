@@ -232,12 +232,13 @@ interface ReviewDialogProps {
   onOpenChange: (v: boolean) => void;
   mode:         "approve" | "reject";
   requestId:    string;
-  /** Q-46(3): fields changed since filing — approving needs an explicit acknowledgement */
+  /** Q-46(3): fields changed since filing and the current values shown — approving needs an explicit acknowledgement */
   staleKeys:    string[];
+  current:      Record<string, string | null> | null;
   onDone:       () => void;
 }
 
-function ReviewDialog({ open, onOpenChange, mode, requestId, staleKeys, onDone }: ReviewDialogProps) {
+function ReviewDialog({ open, onOpenChange, mode, requestId, staleKeys, current, onDone }: ReviewDialogProps) {
   const [note, setNote]           = useState("");
   const [ack, setAck]             = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -259,7 +260,11 @@ function ReviewDialog({ open, onOpenChange, mode, requestId, staleKeys, onDone }
     startTransition(async () => {
       const result = isReject
         ? await rejectChangeRequest(requestId, note)
-        : await approveChangeRequest(requestId, note || undefined, ack ? staleKeys : []);
+        : await approveChangeRequest(
+            requestId,
+            note || undefined,
+            ack ? Object.fromEntries(staleKeys.map((k) => [k, current?.[k] ?? null])) : {},
+          );
 
       if (result.ok) {
         toast.success(isReject ? "Хүсэлт татгалзагдлаа." : "Хүсэлт батлагдлаа.");
@@ -353,10 +358,11 @@ export function ChangeRequestsTable({ requests: initial }: Props) {
     mode:      "approve" | "reject";
     requestId: string;
     staleKeys: string[];
-  }>({ open: false, mode: "approve", requestId: "", staleKeys: [] });
+    current:   Record<string, string | null> | null;
+  }>({ open: false, mode: "approve", requestId: "", staleKeys: [], current: null });
 
   function openDialog(mode: "approve" | "reject", req: ChangeRequestRow) {
-    setDialogState({ open: true, mode, requestId: req.id, staleKeys: req.staleKeys });
+    setDialogState({ open: true, mode, requestId: req.id, staleKeys: req.staleKeys, current: req.current });
   }
 
   function onDone() {
@@ -443,6 +449,7 @@ export function ChangeRequestsTable({ requests: initial }: Props) {
         mode={dialogState.mode}
         requestId={dialogState.requestId}
         staleKeys={dialogState.staleKeys}
+        current={dialogState.current}
         onDone={onDone}
       />
     </>

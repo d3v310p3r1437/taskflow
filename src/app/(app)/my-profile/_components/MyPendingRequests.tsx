@@ -30,7 +30,7 @@ export function MyPendingRequests({ requests }: { requests: PendingRequestRef[] 
   async function confirmCancel() {
     if (!target) return;
     const id = target.id;
-    const result = await cancelChangeRequest(id);
+    const result = await cancelChangeRequest(id).catch(() => ({ ok: false as const, error: "Алдаа гарлаа. Дахин оролдоно уу." }));
     if (result.ok) {
       toast.success("Хүсэлт цуцлагдлаа.");
       startTransition(() => router.refresh());

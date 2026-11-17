@@ -30,7 +30,6 @@ import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { mergeAndSumMonths, monthsBetween } from "@/lib/utils/service-duration";
 import { disabilityOverlapsYear } from "@/lib/utils/leave-entitlement";
 
-// Тэтгэврийн нас: эм=60, эр=65. Анхааруулга босго: 2 жилийн өмнө → 58/63.
 import { calcHeadcount } from "@/lib/hr/headcount";
 import { MIN_RETIREMENT_AGE, RETIREMENT_WARN_YEARS, yearsBefore, calcAge, retirementStatus } from "@/lib/hr/retirement";
 import { headcountWhere } from "@/server/queries/headcount";

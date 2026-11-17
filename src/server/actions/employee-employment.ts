@@ -504,6 +504,15 @@ export async function upsertAppointment(
     });
 
     if (!txResult.ok) return txResult;
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         id ? "appointment.updated" : "appointment.created",
+      targetType:     "employee_profile",
+      targetId:       employeeProfileId,
+      summary:        id ? "Томилгоо засагдлаа" : "Томилгоо нэмэгдлээ",
+      metadata:       { appointmentId: txResult.data.id, subtype: data.appointmentSubtype ?? null, isCurrent: data.isCurrent },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return txResult;
@@ -610,10 +619,8 @@ export async function terminateEmployment(
           eq(employeeLeaves.status, "active"),
         ));
 
-      await tx
-        .update(employeeAppointments)
-        .set({ isCurrent: false, endDate, updatedAt: new Date() })
-        .where(eq(employeeAppointments.id, appointmentId));
+      // HR-017: a double submit finds the appointment already ended (no second history row)
+      await endCurrentAppointment(tx, appointmentId, profileId, endDate);
 
       await tx.insert(employmentHistory).values({
         employeeId:       profileId,
@@ -786,6 +793,15 @@ export async function transferAppointment(
       }
     });
 
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "appointment.transferred",
+      targetType:     "employee_profile",
+      targetId:       profileId,
+      summary:        "Өөр нэгж/албан тушаалд шилжүүллээ",
+      metadata:       { appointmentId, newOrgUnitId: newOrgUnitId ?? null, newPositionId: newPositionId ?? null },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -1013,6 +1029,22 @@ export async function returnFromLeave(
             .set({ isCurrent: false, endDate: actualEndDate, updatedAt: new Date() })
             .where(eq(employeeAppointments.id, terminateSubstituteApptId));
 
+          // Q-37: a hunii_oron_tur hire's only job ends when the absent person returns → they
+          // leave (archived + a termination row, so the Q-35/D-30 departure sweep ends access).
+          // Someone who still holds another current appointment just loses this one.
+          const [otherCurrent] = await tx
+            .select({ id: employeeAppointments.id })
+            .from(employeeAppointments)
+            .where(and(eq(employeeAppointments.employeeId, subData.employeeId), eq(employeeAppointments.isCurrent, true)))
+            .limit(1);
+          const leaves = subData.subtype === "hunii_oron_tur" && !otherCurrent;
+          if (leaves) {
+            await tx
+              .update(employeeProfiles)
+              .set({ profileStatus: "archive", updatedAt: new Date() })
+              .where(eq(employeeProfiles.id, subData.employeeId));
+          }
+
           await tx.insert(employmentHistory).values({
             employeeId:       subData.employeeId,
             organizationId:   profile.orgId,
@@ -1024,6 +1056,8 @@ export async function returnFromLeave(
             startDate:        subData.appointedDate ?? actualEndDate,
             startOrderNo:     subData.orderNo ?? null,
             endDate:          actualEndDate,
+            terminationType:  leaves ? "dismissed" : null,
+            reason:           leaves ? "Орлож байсан ажилтан ажилдаа эргэн орсон" : null,
             isCurrent:        false,
             isInternal:       true,
             orderIndex:       subData.histIdx,
