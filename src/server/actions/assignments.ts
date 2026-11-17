@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { userOrgUnits, orgUnits, positions, users } from "@/db/schema";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { addAssignmentSchema } from "@/lib/validators/assignments";
 import { allInOrg } from "@/server/queries/same-org";
+import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -23,6 +24,16 @@ async function assertUserInOrg(
     .where(eq(users.id, userId))
     .limit(1);
   return u?.orgId === sessionOrgId;
+}
+
+/** The target user's org + display name (audit log context). */
+async function targetUser(userId: string) {
+  const [u] = await db
+    .select({ orgId: users.organizationId, lastName: users.lastName, firstName: users.firstName })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return u ?? null;
 }
 
 
@@ -89,32 +100,43 @@ export async function addAssignment(
     return { ok: false, error: "Албан тушаал энэ байгууллагад харьяалагддаггүй." };
   }
 
-  // Ensure not already assigned to this unit
-  const [existing] = await db
-    .select({ id: userOrgUnits.id })
-    .from(userOrgUnits)
-    .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.orgUnitId, orgUnitId)))
-    .limit(1);
-  if (existing) {
-    return { ok: false, error: "Хэрэглэгч энэ нэгжид аль хэдийн бүртгэлтэй байна." };
-  }
+  // ORG-004: duplicate check, primary switch and insert in one transaction
+  const added = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: userOrgUnits.id })
+      .from(userOrgUnits)
+      .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.orgUnitId, orgUnitId)))
+      .limit(1);
+    if (existing) return false;
 
-  // If marking as primary, clear existing primary
-  if (isPrimary) {
-    await db
-      .update(userOrgUnits)
-      .set({ isPrimary: false })
-      .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)));
-  }
+    if (isPrimary) {
+      await tx
+        .update(userOrgUnits)
+        .set({ isPrimary: false })
+        .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)));
+    }
 
-  await db.insert(userOrgUnits).values({
-    userId,
-    orgUnitId,
-    positionId: positionId || null,
-    isPrimary,
-    isManager,
+    await tx.insert(userOrgUnits).values({
+      userId,
+      orgUnitId,
+      positionId: positionId || null,
+      isPrimary,
+      isManager,
+    });
+    return true;
   });
+  if (!added) return { ok: false, error: "Хэрэглэгч энэ нэгжид аль хэдийн бүртгэлтэй байна." };
 
+  void writeAuditLog({
+    organizationId: target.orgId,
+    actorUserId:    session.user.id,
+    actorName:      session.user.name ?? null,
+    action:         "assignment.added",
+    targetType:     "user",
+    targetId:       userId,
+    summary:        "Нэгжийн оноолт нэмэгдлээ",
+    metadata:       { orgUnitId, positionId: positionId || null, isPrimary, isManager },
+  });
   revalidatePath(`/users/${userId}/edit`);
   return { ok: true, data: undefined };
 }
@@ -131,10 +153,25 @@ export async function removeAssignment(
     return { ok: false, error: "Хэрэглэгч энэ байгууллагад харьяалагддаггүй." };
   }
 
-  await db.delete(userOrgUnits).where(
+  const [removed] = await db.delete(userOrgUnits).where(
     and(eq(userOrgUnits.id, assignmentId), eq(userOrgUnits.userId, userId))
-  );
+  ).returning({ orgUnitId: userOrgUnits.orgUnitId, isPrimary: userOrgUnits.isPrimary, isManager: userOrgUnits.isManager });
+  if (!removed) return { ok: false, error: "Оноолт олдсонгүй." };
 
+  const u = await targetUser(userId);
+  if (u?.orgId) {
+    void writeAuditLog({
+      organizationId: u.orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "assignment.removed",
+      targetType:     "user",
+      targetId:       userId,
+      targetLabel:    `${u.lastName} ${u.firstName}`,
+      summary:        "Нэгжийн оноолт хасагдлаа",
+      metadata:       removed,
+    });
+  }
   revalidatePath(`/users/${userId}/edit`);
   return { ok: true, data: undefined };
 }
@@ -151,18 +188,41 @@ export async function setPrimaryAssignment(
     return { ok: false, error: "Хэрэглэгч энэ байгууллагад харьяалагддаггүй." };
   }
 
-  // Clear all primary flags for this user
-  await db
-    .update(userOrgUnits)
-    .set({ isPrimary: false })
-    .where(eq(userOrgUnits.userId, userId));
+  // ORG-004: the chosen assignment must be this user's — checked before anything is cleared,
+  // and clear + set run in one transaction (a bad id never leaves the user without a primary unit)
+  const switched = await db.transaction(async (tx) => {
+    const [chosen] = await tx
+      .select({ id: userOrgUnits.id, orgUnitId: userOrgUnits.orgUnitId })
+      .from(userOrgUnits)
+      .where(and(eq(userOrgUnits.id, assignmentId), eq(userOrgUnits.userId, userId)))
+      .for("update");
+    if (!chosen) return null;
+    await tx
+      .update(userOrgUnits)
+      .set({ isPrimary: false })
+      .where(and(eq(userOrgUnits.userId, userId), ne(userOrgUnits.id, assignmentId)));
+    await tx
+      .update(userOrgUnits)
+      .set({ isPrimary: true })
+      .where(eq(userOrgUnits.id, assignmentId));
+    return chosen;
+  });
+  if (!switched) return { ok: false, error: "Оноолт олдсонгүй." };
 
-  // Set the chosen one as primary
-  await db
-    .update(userOrgUnits)
-    .set({ isPrimary: true })
-    .where(and(eq(userOrgUnits.id, assignmentId), eq(userOrgUnits.userId, userId)));
-
+  const u = await targetUser(userId);
+  if (u?.orgId) {
+    void writeAuditLog({
+      organizationId: u.orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "assignment.primary_changed",
+      targetType:     "user",
+      targetId:       userId,
+      targetLabel:    `${u.lastName} ${u.firstName}`,
+      summary:        "Үндсэн нэгж солигдлоо",
+      metadata:       { orgUnitId: switched.orgUnitId },
+    });
+  }
   revalidatePath(`/users/${userId}/edit`);
   return { ok: true, data: undefined };
 }

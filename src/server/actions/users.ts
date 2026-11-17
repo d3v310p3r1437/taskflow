@@ -249,39 +249,59 @@ export async function createUser(
 
     const displayName = `${parsed.data.lastName} ${parsed.data.firstName}`;
 
-    const [created] = await db
-      .insert(users)
-      .values({
-        organizationId: orgId,
-        lastName: parsed.data.lastName,
-        firstName: parsed.data.firstName,
-        registerNo: registerNo,
-        isForeign,
-        foreignDocumentNumber,
-        birthDate,
-        gender,
-        phone: parsed.data.phone || null,
-        email: parsed.data.email,
-        avatarUrl: avatarUrl ?? null,
-        isActive: parsed.data.isActive,
-        mustChangePassword: true,
-        // Better-Auth compat fields
-        name: displayName,
-        image: avatarUrl ?? null,
-        emailVerified: false,
-      })
-      .returning({ id: users.id });
-
-    // Create credential account so the user can sign in
+    // ORG-005: user + credential account in one transaction (a failed account insert must not
+    // leave a user who cannot sign in and whose e-mail now reads as "taken")
     const passwordHash = await hashPassword(parsed.data.initialPassword);
-    await db.insert(accounts).values({
-      id: crypto.randomUUID(),
-      userId: created.id,
-      accountId: created.id,
-      providerId: "credential",
-      password: passwordHash,
+    const created = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(users)
+        .values({
+          organizationId: orgId,
+          lastName: parsed.data.lastName,
+          firstName: parsed.data.firstName,
+          registerNo: registerNo,
+          isForeign,
+          foreignDocumentNumber,
+          birthDate,
+          gender,
+          phone: parsed.data.phone || null,
+          email: parsed.data.email,
+          avatarUrl: avatarUrl ?? null,
+          isActive: parsed.data.isActive,
+          mustChangePassword: true,
+          // Better-Auth compat fields
+          name: displayName,
+          image: avatarUrl ?? null,
+          emailVerified: false,
+        })
+        .returning({ id: users.id });
+
+      // Create credential account so the user can sign in
+      await tx.insert(accounts).values({
+        id: crypto.randomUUID(),
+        userId: created.id,
+        accountId: created.id,
+        providerId: "credential",
+        password: passwordHash,
+      });
+      return created;
+    }).catch((err) => {
+      const key = avatarUrl ? storageKeyFromUrl(avatarUrl) : null;
+      if (key) void storage.deleteFile(key);
+      throw err;
     });
 
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "user.created",
+      targetType:     "user",
+      targetId:       created.id,
+      targetLabel:    displayName,
+      summary:        `Хэрэглэгч ${displayName} үүслээ`,
+      metadata:       { isActive: parsed.data.isActive },
+    });
     revalidatePath("/users");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
@@ -474,6 +494,18 @@ export async function updateUser(
     if (oldAvatarKey) void storage.deleteFile(oldAvatarKey);
     if (!parsed.data.isActive) await revokeUserSessions([id]); // Q-23
 
+    void writeAuditLog({
+      organizationId: targetOrgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "user.updated",
+      targetType:     "user",
+      targetId:       id,
+      targetLabel:    displayName,
+      summary:        `Хэрэглэгч ${displayName}-ийн мэдээлэл шинэчлэгдлээ`,
+      metadata:       { isActive: parsed.data.isActive, orgChanged: targetOrgId !== current.organizationId },
+    });
+
     revalidatePath("/users");
     revalidatePath(`/users/${id}/edit`);
     return { ok: true, data: undefined };
@@ -511,6 +543,17 @@ export async function toggleUserActive(id: string): Promise<ActionResult> {
       .where(eq(users.id, id));
     if (current.isActive) await revokeUserSessions([id]); // deactivated → sign out everywhere (Q-23)
 
+    if (current.organizationId) {
+      void writeAuditLog({
+        organizationId: current.organizationId,
+        actorUserId:    session.user.id,
+        actorName:      session.user.name ?? null,
+        action:         current.isActive ? "user.deactivated" : "user.activated",
+        targetType:     "user",
+        targetId:       id,
+        summary:        current.isActive ? "Хэрэглэгчийг идэвхгүй болголоо" : "Хэрэглэгчийг идэвхжүүллээ",
+      });
+    }
     revalidatePath("/users");
     return { ok: true, data: undefined };
   } catch (err: unknown) {

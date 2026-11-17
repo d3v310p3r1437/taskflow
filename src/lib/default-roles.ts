@@ -55,18 +55,23 @@ async function ensureRoleWithPerms(
  * Idempotent — safe to call multiple times. Creates the catalog DEFAULT_ROLES (org-admin, HR,
  * Ажилтан, Тест өгөгч) for the org if missing, then ensures their permissions are complete.
  */
-export async function createDefaultRolesForOrg(orgId: string): Promise<void> {
+/**
+ * Seeds the default roles. Pass `tx` (already in the org's context, e.g. a `withOrg` transaction)
+ * to make it part of a larger atomic flow (ORG-005); otherwise it opens its own.
+ */
+export async function createDefaultRolesForOrg(orgId: string, tx?: OrgTx): Promise<void> {
   // Keys are created ONLY by the catalog sync (scripts/backfill-permissions.ts), whose one-off
   // transition grants run in the pass that creates a key; keys not yet synced are skipped here.
-  const allPerms = await db.select().from(permissions);
-  const permMap = Object.fromEntries(allPerms.map((p) => [p.key, p.id]));
-
-  // RLS: roles are written in the new organization's context (sequential — one tx connection).
-  await withOrg(orgId, async (tx) => {
+  const run = async (t: OrgTx) => {
+    const allPerms = await t.select().from(permissions);
+    const permMap = Object.fromEntries(allPerms.map((p) => [p.key, p.id]));
     for (const role of DEFAULT_ROLES) {
-      await ensureRoleWithPerms(tx, orgId, role.name, role.description, [...role.keys], permMap);
+      await ensureRoleWithPerms(t, orgId, role.name, role.description, [...role.keys], permMap);
     }
-  });
+  };
+  // RLS: roles are written in the new organization's context (sequential — one tx connection).
+  if (tx) await run(tx);
+  else await withOrg(orgId, run);
 }
 
 export { ORG_ADMIN_PERMISSION_KEYS, HR_PERMISSION_KEYS, QUIZ_TAKER_PERMISSION_KEYS };
