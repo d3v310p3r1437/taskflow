@@ -161,3 +161,13 @@
   - `verify --e2e` ногоон (39/39).
   - 4.2a (AUTH-009 action түвшний gate) — тусдаа дэд багц, дизайн PHASE4_PLAN-д. D-30 (дараагийн өдрөөс хаах) хэрэгжсэн, dev дээр хилийг шалгасан.
 - Дараагийнх: 4.2a эсвэл 4.3 ХН ба бүтэц.
+- ✅ 4.3 ХН ба бүтэц (2026-11-17), шийдвэр: 1а (дахин ажилд авах = архивласан профайлд одоогийн үндсэн томилгоо → active), 2а (HR-009 dry-run), 3а (албан тушаал ашиглагдаж байвал устгахгүй):
+  - c451666 — 4.3a HR-004/HR-016 (Q-46): өөрийн хүсэлтийг шийдэхгүй, ажилтан цуцална (/my-profile), талбар бүрийн stale + зөрүү UI + баталгаажуулалт, Zod-оор шалгасан payload хадгална.
+  - 8d0b2d1 — 4.3b HR-005 (`setPrimaryUnit`: ижил нэгжид is_manager хадгална), HR-009 (`hunii_oron_tur` үндсэн), HR-007 (subtype-аар шошго), Q-38 «Орлогч: … (…)», HR-017 CAS. Dry-run `scripts/dry-run/hr-009-hunii-oron-tur.ts` + `migrations/phase4-hr.sql` (dev: хэрэгжүүлэх 0, зөрчил D 2 — тест өгөгдөл).
+  - a2f4a1c — 4.3c HR-011 (төлөвийг формоос хассан), HR-012 (НДТХ 5 төрсөн оноор, дөхсөн/хүрсэн, гадаад иргэн хасна), HR дашбоардын задаргаа headcountWhere + distinct, DASH-002 үлдэгдэл.
+  - b17050d — 4.3d ORG-004 (оноолт атомик), ORG-005 (байгууллагыг нэг withOrg tx-д seed-тэй нь, user+account атомик, isActive зөвхөн super-admin), ORG-006.
+  - 7cadb30 — 4.3e AUD-001: 24 action-д audit, static guard baseline хоосон.
+  - 9dde661 — давхар шалгалтын (opus) засвар: terminate CAS, орлон авсан (hunii_oron_tur) ажилтан эзэн нь буцахад архивлагдаж гарна (departure sweep), stale-ийг харсан УТГААР баталгаажуулна, Zod, audit (томилгоо нэмэх/засах/шилжүүлэх), e2e `phase4-hr.spec.ts`.
+  - **Production-д:** `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/hr-009-hunii-oron-tur.ts` → C/D зөрчлийг ХН гараар → `docs/improvement/migrations/phase4-hr.sql` (4.9-д DEPLOYMENT-д нэмнэ).
+  - Visual snapshot `/hr` шинэчлэгдсэн (шинэ шошгууд).
+- Дараагийнх: 4.2a эсвэл 4.4 амралт/хуваарь.
