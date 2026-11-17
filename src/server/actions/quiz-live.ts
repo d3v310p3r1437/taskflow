@@ -8,7 +8,7 @@ import {
   liveParticipants, liveAnswers, quizAnswers, quizQuestions, quizCategories,
 } from "@/db/schema/quiz";
 import { users } from "@/db/schema/users";
-import { requireSession, getSessionOrgId, requirePermission } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, requirePermission, allowWhileGated } from "@/lib/rbac";
 import { zodFieldErrors, actionErrorMessage, logActionError, type ActionResult } from "./types";
 import { createLiveSessionSchema, type CreateLiveSessionInput, type LiveSessionQuestionRowInput } from "@/lib/validators/quiz";
 import { ensureLiveQuizTickRunning, doStartSession } from "@/lib/live-quiz-tick";
@@ -204,6 +204,7 @@ export async function createLiveSession(
 export async function joinLiveSession(
   sessionId: string,
 ): Promise<ActionResult<{ participantId: string; alreadyJoined: boolean }>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -368,6 +369,7 @@ export async function startLiveSession(
 export async function leaveLiveSession(
   sessionId: string,
 ): Promise<ActionResult> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const authSession = await requireSession();
     const orgId       = await getSessionOrgId();
@@ -480,6 +482,7 @@ export async function submitLiveAnswer(
   questionId: string,
   answerId: string,
 ): Promise<ActionResult<{ confirmed: true }>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const authSession = await requireSession();
     const orgId       = await getSessionOrgId();
@@ -596,6 +599,7 @@ export async function submitLiveAnswer(
 export async function getLiveSessionState(
   sessionId: string,
 ): Promise<ActionResult<LiveStatePayload>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const authSession = await requireSession();
     const userId      = authSession.user.id;
@@ -676,6 +680,7 @@ export type LiveReviewItem = {
 export async function getLiveReview(
   sessionId: string,
 ): Promise<ActionResult<LiveReviewItem[]>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const authSession = await requireSession();
     const orgId       = await getSessionOrgId();

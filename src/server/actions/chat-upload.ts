@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { messageAttachments } from "@/db/schema";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import {
   privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS,
 } from "@/lib/storage";
@@ -17,6 +17,7 @@ const CHAT_TYPES = UPLOAD_PRESETS.chat;
  * FILE-006: мессежид аль хэдийн хавсаргагдсан файлыг устгахгүй.
  */
 export async function deleteChatFile(url: string): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     await requireSession();
     const orgId = await getSessionOrgId();

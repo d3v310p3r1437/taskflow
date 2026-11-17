@@ -6,7 +6,7 @@ import {
   quizzes, quizComposition, quizTargets, quizAttempts, quizAttemptQuestions,
   quizQuestions, quizAnswers,
 } from "@/db/schema/quiz";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 
 // ── Public types ───────────────────────────────────────────────
@@ -42,6 +42,7 @@ const NOT_PRACTICE = "Энэ нь дадлагын тест биш байна.";
 // ── getMyPracticeQuizzes ───────────────────────────────────────
 
 export async function getMyPracticeQuizzes(): Promise<ActionResult<MyPracticeItem[]>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -127,6 +128,7 @@ export async function getMyPracticeQuizzes(): Promise<ActionResult<MyPracticeIte
 // Хязгааргүй оролдлого (max_attempts шалгахгүй). in_progress байвал үргэлжлүүлнэ.
 
 export async function startPracticeAttempt(quizId: string): Promise<ActionResult<{ attemptId: string }>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -255,6 +257,7 @@ export async function submitPracticeAnswer(
   attemptQuestionId: string,
   answerId: string,
 ): Promise<ActionResult<PracticeAnswerResult>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -360,6 +363,7 @@ export async function submitPracticeAnswer(
 export async function finishPracticeAttempt(
   attemptId: string,
 ): Promise<ActionResult<PracticeFinishResult>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();

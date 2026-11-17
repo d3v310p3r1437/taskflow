@@ -27,7 +27,7 @@ import {
   COMPETENCY_KEYS,
 } from "@/db/schema";
 import type { CompetencyKey } from "@/db/schema";
-import { requireSession } from "@/lib/rbac";
+import { requireSession, allowWhileGated } from "@/lib/rbac";
 import type { ActionResult } from "./types";
 import type { CompetencyEntry } from "./employee-details";
 import type { AppointmentWithNames } from "./employee-employment";
@@ -51,6 +51,7 @@ async function getOwnProfileId(): Promise<{ profileId: string; userId: string } 
 // ── Full profile data for /my-profile ─────────────────────────
 
 export async function getMyFullEmployeeData() {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   const userId = session.user.id;
 
@@ -215,6 +216,7 @@ export async function getMyFullEmployeeData() {
 export async function uploadMyPhoto(
   formData: FormData,
 ): Promise<ActionResult<{ url: string }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId = session.user.id;
@@ -257,6 +259,7 @@ export async function uploadMyPhoto(
 // ── updateHideBirthday ────────────────────────────────────────
 
 export async function updateHideBirthday(hide: boolean): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const own = await getOwnProfileId();
     if (!own) return { ok: false, error: "Таны хувийн хэрэг олдсонгүй." };

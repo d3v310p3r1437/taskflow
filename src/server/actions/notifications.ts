@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and, desc } from "drizzle-orm";
 import { withOrg } from "@/db/with-org";
 import { notifications } from "@/db/schema";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import type { ActionResult } from "./types";
 import { actionErrorMessage, logActionError } from "./types";
 
@@ -21,6 +21,7 @@ export type NotificationRow = {
 // ── Read ──────────────────────────────────────────────────────
 
 export async function getMyNotifications(limit = 50): Promise<NotificationRow[]> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
@@ -46,6 +47,7 @@ export async function getMyNotifications(limit = 50): Promise<NotificationRow[]>
 }
 
 export async function getUnreadCount(): Promise<number> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
@@ -66,6 +68,7 @@ export async function getUnreadCount(): Promise<number> {
 // ── Mutations ─────────────────────────────────────────────────
 
 export async function markAsRead(id: string): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId = await getSessionOrgId();
@@ -99,6 +102,7 @@ export async function markAsRead(id: string): Promise<ActionResult> {
 }
 
 export async function markAllAsRead(): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId = await getSessionOrgId();

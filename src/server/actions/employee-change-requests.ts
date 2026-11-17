@@ -20,7 +20,7 @@ import {
   permissions,
 } from "@/db/schema";
 import { revalidatePath } from "next/cache";
-import { requireSession, requirePermission, getSessionOrgId, assertMayManageUser } from "@/lib/rbac";
+import { requireSession, requirePermission, getSessionOrgId, assertMayManageUser, allowWhileGated } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { contactAddressSchema, getEntityPayloadSchema } from "@/lib/validators/employee-change-requests";
@@ -264,6 +264,7 @@ async function staleInfo(
 export async function requestProfileChange(
   data: unknown
 ): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   const userId  = session.user.id;
 
@@ -360,6 +361,7 @@ export async function requestEntityChange(
   targetId:   string | null,
   payload:    Record<string, string | null>
 ): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   const userId  = session.user.id;
 
@@ -446,6 +448,7 @@ export async function requestEntityChange(
 // ── Employee: get own pending change requests ──────────────────
 
 export async function getMyPendingChangeRequests(): Promise<PendingRequestRef[]> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   const profile = await getOwnProfile(session.user.id);
   if (!profile) return [];
@@ -948,6 +951,7 @@ export async function rejectChangeRequest(
 // ── Employee: cancel own pending request (Q-46(1)) ─────────────
 
 export async function cancelChangeRequest(id: string): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   if (!idSchema.safeParse(id).success) return { ok: false, error: "Хүсэлт олдсонгүй." };
   const [request] = await db

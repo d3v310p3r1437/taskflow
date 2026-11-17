@@ -22,6 +22,7 @@ import {
   getMyPermissions,
   getUnitScopeIds,
   AuthError,
+  allowWhileGated,
 } from "@/lib/rbac";
 import { z } from "zod";
 import { upsertVisionSchema, upsertSafetyBriefingSchema } from "@/lib/validators/briefings";
@@ -78,6 +79,7 @@ function hasBriefingContent(b: BriefingData | null): boolean {
 // ── getMyBriefing ──────────────────────────────────────────────
 
 export async function getMyBriefing(): Promise<MyBriefingData> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
@@ -148,6 +150,7 @@ export async function getMyBriefing(): Promise<MyBriefingData> {
 // ── acknowledgeBriefing ────────────────────────────────────────
 
 export async function acknowledgeBriefing(): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;

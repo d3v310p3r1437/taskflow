@@ -11,7 +11,7 @@ import {
   type QuizDifficulty,
 } from "@/db/schema/quiz";
 import { users } from "@/db/schema/users";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import { scoreAttemptQuestions } from "@/lib/quiz/attempt-scoring";
 import { mayRevealAnswers } from "@/lib/quiz/answer-reveal";
@@ -192,6 +192,7 @@ async function finalizeAttempt(
 // ── getMyQuizzes ───────────────────────────────────────────────
 
 export async function getMyQuizzes(): Promise<ActionResult<MyQuizItem[]>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -287,6 +288,7 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
   durationMinutes: number;
   questions: AttemptQuestion[];
 }>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -442,6 +444,7 @@ export async function submitAnswer(
   attemptQuestionId: string,
   answerId: string | null,
 ): Promise<ActionResult> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -522,6 +525,7 @@ export async function submitAttempt(attemptId: string): Promise<ActionResult<{
   percentage: number;
   passed: boolean;
 }>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -577,6 +581,7 @@ export async function submitAttempt(attemptId: string): Promise<ActionResult<{
 // ── getAttemptResult ───────────────────────────────────────────
 
 export async function getAttemptResult(attemptId: string): Promise<ActionResult<AttemptResult>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -685,6 +690,7 @@ export async function getAttemptResult(attemptId: string): Promise<ActionResult<
 // хамааран). locked=true нь due_at хэтэрсэн ба тэнцээгүйг илэрхийлнэ.
 
 export async function getMyComplianceQuizzes(): Promise<ActionResult<MyComplianceItem[]>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();

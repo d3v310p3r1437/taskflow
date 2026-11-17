@@ -15,6 +15,11 @@ import { users, organizations, userRoles, roles, rolePermissions, permissions, u
 import { and, eq, inArray } from "drizzle-orm";
 import { collectUnitTreeIds } from "@/lib/org-structure/tree";
 import { hasSuperAdminRole, isPermissionGranted, isAnyPermissionGranted } from "./match";
+import { currentActionScopes, isAllowedWhileGated, memoGateKind, GATE_MESSAGES, type GateKind } from "./action-gate";
+import { getProfileStatus, isManagementUser } from "@/lib/leave-guard";
+import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
+
+export { allowWhileGated } from "./action-gate";
 
 export class AuthError extends Error {
   constructor(
@@ -103,7 +108,35 @@ export async function requireSession(opts?: { allowPendingPasswordChange?: boole
     throw new AuthError("UNAUTHENTICATED", "Нэвтрэх шаардлагатай.");
   }
   if (!opts?.allowPendingPasswordChange) await assertPasswordSettled(session.user.id);
+  await assertActionAllowed(session.user.id);
   return session;
+}
+
+/**
+ * Which layout gate holds this user right now (same rules as the layouts): on leave without a
+ * management permission, or locked by an overdue compliance quiz without an exempt permission.
+ */
+async function gateKindOf(userId: string): Promise<GateKind | null> {
+  const perms = (await isSuperAdmin(userId)) ? ["*"] : await getPermissionKeys(userId);
+  if ((await getProfileStatus(userId)) === "on_leave" && !isManagementUser(perms)) return "leave";
+  if (!isComplianceExempt(perms)) {
+    const orgId = await getUserOrgId(userId);
+    if (orgId && (await checkComplianceGate(userId, orgId))) return "compliance";
+  }
+  return null;
+}
+
+/**
+ * AUTH-009 (4.2a): a gated user may run only the server actions marked allowWhileGated(...).
+ * No-op outside a server action (pages, layouts, the post-action re-render, route handlers).
+ */
+async function assertActionAllowed(userId: string): Promise<void> {
+  const scopes = await currentActionScopes();
+  if (!scopes) return;
+  const kind = await memoGateKind(() => gateKindOf(userId));
+  if (kind && !isAllowedWhileGated(kind, scopes)) {
+    throw new AuthError("FORBIDDEN", GATE_MESSAGES[kind]);
+  }
 }
 
 /**

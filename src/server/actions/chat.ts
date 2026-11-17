@@ -6,7 +6,7 @@ import {
   conversations, conversationMembers, chatMessages,
   messageAttachments, messageReactions, users,
 } from "@/db/schema";
-import { requireSession, getSessionOrgId, getMyPermissions } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, getMyPermissions, allowWhileGated } from "@/lib/rbac";
 import { allInOrg } from "@/server/queries/same-org";
 import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
 
@@ -99,6 +99,7 @@ export type OrgUserForChat = {
 export async function getOrCreateDirectConversation(
   otherUserId: string,
 ): Promise<ActionResult<{ conversationId: string; isNew: boolean }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -198,6 +199,7 @@ export async function getOrCreateDirectConversation(
 // ── getMyConversations ────────────────────────────────────────────────
 
 export async function getMyConversations(): Promise<ActionResult<ConversationListItem[]>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -339,6 +341,7 @@ export async function getMessages(
   conversationId: string,
   cursor?: string,
 ): Promise<ActionResult<{ messages: MessageItem[]; hasMore: boolean; memberLastReadAt: Record<string, string | null> }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -536,6 +539,7 @@ export async function sendMessage(
   replyTo?: string,
   mentions?: MessageMention[],
 ): Promise<ActionResult<MessageItem>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -746,6 +750,7 @@ export async function editMessage(
   messageId: string,
   content: string,
 ): Promise<ActionResult<{ conversationId: string; editedAt: string }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const trimmed = content.trim();
     if (!trimmed) return { ok: false, error: "Мессеж хоосон байж болохгүй." };
@@ -805,6 +810,7 @@ export async function editMessage(
 export async function deleteMessage(
   messageId: string,
 ): Promise<ActionResult<{ conversationId: string }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -855,6 +861,7 @@ export async function deleteMessage(
 // ── sendTyping ────────────────────────────────────────────────────────
 
 export async function sendTyping(conversationId: string): Promise<void> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -910,6 +917,7 @@ export async function searchMessages(
   conversationId: string,
   query: string,
 ): Promise<ActionResult<MessageItem[]>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const trimmed = query.trim();
     if (!trimmed || trimmed.length < 2) {
@@ -990,6 +998,7 @@ export async function searchMessages(
 // ── markAsRead ────────────────────────────────────────────────────────
 
 export async function markAsRead(conversationId: string): Promise<void> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -1041,6 +1050,7 @@ export async function toggleReaction(
   messageId: string,
   emoji: string,
 ): Promise<ActionResult<{ reactions: ReactionSummary[]; conversationId: string }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     if (!emoji || emoji.length > 16) return { ok: false, error: "Буруу emoji." };
 
@@ -1140,6 +1150,7 @@ export async function toggleReaction(
 // ── getOrgUsersForChat ────────────────────────────────────────────────
 
 export async function getOrgUsersForChat(): Promise<ActionResult<OrgUserForChat[]>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
