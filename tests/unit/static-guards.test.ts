@@ -172,18 +172,8 @@ describe("audit coverage (Q-61 / AUD-001)", () => {
     "employee-employment#terminateEmployment", "employee-employment#changePositionAppointment",
     "employee-employment#deleteAppointment", "employee-employment#deleteEmploymentHistory",
   ];
-  // Gaps at the start of phase 4 — shrinks as module batches add writeAuditLog (4.3). Never grows.
-  const MISSING_BASELINE = new Set([
-    "organizations#createOrganization", "organizations#updateOrganization", "organizations#toggleOrganizationActive",
-    "users#createUser", "users#updateUser", "users#toggleUserActive",
-    "org-units#createOrgUnit", "org-units#updateOrgUnit", "org-units#toggleOrgUnitActive", "org-units#moveOrgUnit",
-    "positions#createPosition", "positions#updatePosition", "positions#deletePosition",
-    "unit-types#createUnitType", "unit-types#updateUnitType", "unit-types#deleteUnitType",
-    "unit-types#toggleUnitTypeActive",
-    "assignments#addAssignment", "assignments#removeAssignment", "assignments#setPrimaryAssignment",
-    "employee-employment#terminateEmployment", "employee-employment#changePositionAppointment",
-    "employee-employment#deleteAppointment", "employee-employment#deleteEmploymentHistory",
-  ]);
+  // Phase 4.3 closed every gap — a new required action without writeAuditLog fails here.
+  const MISSING_BASELINE = new Set<string>([]);
 
   it("every required action exists and writes an audit log (baseline gaps only)", () => {
     const missing: string[] = [];

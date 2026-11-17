@@ -17,6 +17,7 @@ import {
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
+import { writeAuditLog } from "@/lib/audit";
 import {
   employmentHistorySchema,
   appointmentSchema,
@@ -322,6 +323,15 @@ export async function deleteEmploymentHistory(
         eq(employmentHistory.id, id),
         eq(employmentHistory.employeeId, employeeProfileId),
       ));
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "employment_history.deleted",
+      targetType:     "employee_profile",
+      targetId:       employeeProfileId,
+      summary:        "Ажлын түүхийн бичлэг устгагдлаа",
+      metadata:       { historyId: id },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны ажлын туршлагын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -530,6 +540,15 @@ export async function deleteAppointment(
       }
     });
 
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "appointment.deleted",
+      targetType:     "employee_profile",
+      targetId:       employeeProfileId,
+      summary:        "Томилгоо устгагдлаа",
+      metadata:       { appointmentId: id },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -642,6 +661,15 @@ export async function terminateEmployment(
       return !otherActive;
     });
 
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "appointment.terminated",
+      targetType:     "employee_profile",
+      targetId:       profileId,
+      summary:        "Томилгоо дуусгавар болж, ажлаас чөлөөлөгдлөө",
+      metadata:       { archived },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     // Q-35 / HR-003: handover list to the unit's managers (HR when none); access ends on the
@@ -1106,6 +1134,15 @@ export async function changePositionAppointment(
       }
     });
 
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "appointment.position_changed",
+      targetType:     "employee_profile",
+      targetId:       profileId,
+      summary:        "Албан тушаал өөрчлөгдлөө",
+      metadata:       { appointmentId, newPositionId: newPositionId ?? null },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
