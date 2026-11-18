@@ -14,11 +14,25 @@ COMMIT;
 -- 4.4b / ХТХ 97.1 (LEAVE-003/007). FIRST the report:
 --   ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/holidays-4.4.ts
 BEGIN;
--- Наадам 7/10 (2023 amendment) for the remaining years up to 2030, every organization
+-- Fixed law holidays (97.1, incl. Наадам 7/10 from the 2023 amendment) still missing from today up to 2030
 INSERT INTO public_holidays (organization_id, holiday_date, name)
-SELECT o.id, make_date(y, 7, 10), 'Үндэсний их баяр наадам'
-FROM organizations o, generate_series(extract(year FROM (now() AT TIME ZONE 'Asia/Ulaanbaatar'))::int, 2030) AS y
-WHERE make_date(y, 7, 10) >= (now() AT TIME ZONE 'Asia/Ulaanbaatar')::date
+SELECT o.id, to_date(y || '-' || h.mmdd, 'YYYY-MM-DD'), h.name
+FROM organizations o
+CROSS JOIN generate_series(extract(year FROM (now() AT TIME ZONE 'Asia/Ulaanbaatar'))::int, 2030) AS y
+CROSS JOIN (VALUES
+  ('01-01', 'Шинэ жил'),
+  ('03-08', 'Олон улсын эмэгтэйчүүдийн өдөр'),
+  ('06-01', 'Хүүхдийн баяр'),
+  ('07-10', 'Үндэсний их баяр наадам'),
+  ('07-11', 'Үндэсний их баяр наадам'),
+  ('07-12', 'Үндэсний их баяр наадам'),
+  ('07-13', 'Үндэсний их баяр наадам'),
+  ('07-14', 'Үндэсний их баяр наадам'),
+  ('07-15', 'Үндэсний их баяр наадам'),
+  ('11-26', 'Бүгд Найрамдах Улс тунхагласан өдөр'),
+  ('12-29', 'Үндэсний эрх чөлөө, тусгаар тогтнолоо сэргээсний баярын өдөр')
+) AS h(mmdd, name)
+WHERE to_date(y || '-' || h.mmdd, 'YYYY-MM-DD') >= (now() AT TIME ZONE 'Asia/Ulaanbaatar')::date
 ON CONFLICT (organization_id, holiday_date) DO NOTHING;
 -- wrong seed label → the law's name (97.1.4)
 UPDATE public_holidays SET name = 'Бурхан багшийн Их дүйчин өдөр' WHERE name = 'Их дэлхийн гэгээрэл';
