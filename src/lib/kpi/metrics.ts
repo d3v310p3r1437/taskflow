@@ -418,7 +418,7 @@ export async function buildUsersMetricResolver(
       case "quiz_avg":          return quizMap.get(userId)?.avgScorePct ?? null;
       case "attendance": {
         const empId = employeeIdByUser.get(userId) ?? null;
-        return empId ? (schedMap.get(empId)?.workDayCount ?? 0) : 0;
+        return empId ? (schedMap.get(empId)?.workDayCount ?? 0) : null; // KPI-004: no profile → no data
       }
       default: return null;
     }
@@ -440,7 +440,7 @@ const METRIC_REGISTRY: Record<AutoMetric, MetricCompute> = {
   request_completed: async (ctx) => (await getServiceRequestStats(ctx)).completedCount,
   request_rate: async (ctx) => (await getServiceRequestStats(ctx)).completionRate,
   quiz_avg: async (ctx) => (await getQuizStats(ctx)).avgScorePct,
-  attendance: async (ctx) => (await getScheduleStats(ctx)).workDayCount,
+  attendance: async (ctx) => (ctx.employeeId ? (await getScheduleStats(ctx)).workDayCount : null),
 };
 
 /** Автомат метрикийн бодит утгыг эх сурвалжаас тооцно. Тодорхойгүй метрик → null. */

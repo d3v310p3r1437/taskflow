@@ -17,6 +17,7 @@ import {
   createKpiDefinition, updateKpiDefinition, setKpiDefinitionActive, enterKpiValue,
   type KpiDefinitionRow, type KpiScopeOptions,
 } from "@/server/actions/kpi";
+import { PeriodPicker } from "../../_components/PeriodPicker";
 import { AUTO_METRICS, getAutoMetricDef, METRIC_BASIS_LABELS } from "@/lib/kpi/metric-defs";
 import { computePeriodDates } from "@/lib/utils/period";
 import { formatKpiValue } from "../../_components/grade";
@@ -441,14 +442,10 @@ function ManualValueDialog({
             </Select>
           </Field>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Эхлэх огноо" error={fe.periodStart}>
-              <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
-            </Field>
-            <Field label="Дуусах огноо" error={fe.periodEnd}>
-              <Input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
-            </Field>
-          </div>
+          {/* KPI-002 / Q-10: fixed cycles only (month / quarter / year) */}
+          <Field label="Мөчлөг" error={fe.periodStart}>
+            <PeriodPicker standardOnly onChange={(s, e) => { setStart(s); setEnd(e); }} />
+          </Field>
 
           <Field label="Бодит утга" error={fe.actualValue}>
             <Input type="number" value={actualValue} onChange={(e) => setActual(e.target.value)} min={0} />

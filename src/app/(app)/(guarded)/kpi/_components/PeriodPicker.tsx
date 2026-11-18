@@ -34,10 +34,15 @@ const YEAR_OPTIONS = [currentYear - 2, currentYear - 1, currentYear, currentYear
 
 interface Props {
   onChange: (periodStart: string, periodEnd: string) => void;
+  /** KPI-002: manual values — month / quarter / year only */
+  standardOnly?: boolean;
 }
 
 /** Мөчлөг сонгогч — сонголт өөрчлөгдөх бүрт onChange(periodStart, periodEnd) дуудна. */
-export function PeriodPicker({ onChange }: Props) {
+export function PeriodPicker({ onChange, standardOnly = false }: Props) {
+  const typeOptions = standardOnly
+    ? PERIOD_TYPE_OPTIONS.filter((o) => o.value === "month" || o.value === "quarter" || o.value === "year")
+    : PERIOD_TYPE_OPTIONS;
   const [periodType, setPeriodType]   = useState<PeriodType>("month");
   const [year, setYear]               = useState(currentYear);
   const [subPeriod, setSubPeriod]     = useState(currentMonth);
@@ -65,7 +70,7 @@ export function PeriodPicker({ onChange }: Props) {
         >
           <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
           <SelectContent>
-            {PERIOD_TYPE_OPTIONS.map((o) => (
+            {typeOptions.map((o) => (
               <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
             ))}
           </SelectContent>

@@ -21,6 +21,7 @@ import { kpiDefinitionSchema, kpiValueSchema } from "@/lib/validators/kpi";
 import { getAutoMetricDef, KPI_GRADE_LABELS } from "@/lib/kpi/metric-defs";
 import { computeUserKpi, computeUsersKpi, isKpiApplicable, type UserKpiSummary } from "@/lib/kpi/compute";
 import { KPI_GRADE, type KpiGrade, type KpiDefinition } from "@/db/schema/kpi";
+import { isStandardKpiPeriod } from "@/lib/kpi/period";
 import { and, eq, inArray, desc } from "drizzle-orm";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
@@ -49,6 +50,7 @@ export type KpiReportRow = {
   totalScore: number | null;
   grade:      KpiGrade | null;
   kpiCount:   number;
+  weightWarning: boolean;
 };
 
 export type KpiReportData = {
@@ -267,6 +269,11 @@ export async function enterKpiValue(raw: unknown): Promise<ActionResult> {
     if (!validatePeriod(periodStart, periodEnd)) {
       return { ok: false, error: "Хугацааны интервал буруу байна." };
     }
+    // KPI-002 / Q-10: only whole months, quarters or years — otherwise the value never matches a view
+    if (!isStandardKpiPeriod(periodStart, periodEnd)) {
+      const msg = "Гар утгыг зөвхөн бүтэн сар, улирал эсвэл жилээр оруулна.";
+      return { ok: false, error: msg, fieldErrors: { periodStart: msg } };
+    }
 
     // Тодорхойлолт нь энэ org-д, manual эх сурвалжтай эсэх
     const [def] = await db
@@ -482,6 +489,7 @@ export async function getKpiReport(periodStart: string, periodEnd: string): Prom
         totalScore: s?.totalScore ?? null,
         grade:      s?.totalGrade ?? null,
         kpiCount:   s?.kpiCount ?? 0,
+        weightWarning: s?.weightWarning ?? false,
       };
     });
     rows.sort((a, b) => (b.totalScore ?? -1) - (a.totalScore ?? -1));
