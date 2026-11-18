@@ -215,3 +215,40 @@ Docker Compose нь named volume бүрд **project нэрийг prefix** бол
 **Анхаар:** `db:push` нь policy-г хадгална (schema-д зарласан), `FORCE ROW LEVEL SECURITY`-д хүрдэггүй. Шинэ RLS хүснэгт нэмэх бүрт SQL файл болон schema-г хамт шинэчилнэ.
 
 **Буцаах:** `.env.production`-оос `DATABASE_URL_APP`-ийг хасаж restart хийвэл апп owner-оор (RLS-гүй) ажиллана. Бүтцийн rollback нь SQL файл бүрийн төгсгөлд байгаа.
+
+## Сайжруулалтын 4-р үе шат — production-д хэрэгжүүлэх (нэг удаа, дарааллыг баримтална)
+Эх сурвалж: `docs/improvement/migrations/phase4-*.sql`, `scripts/dry-run/*`, `docs/improvement/PROGRESS.md` (4.0–4.8). 3-р үе шатны алхмууд (дээрх хэсэг) өмнө нь хэрэгжсэн байх ёстой.
+Бүх schema өөрчлөлт нэмэлт (ADD COLUMN IF NOT EXISTS) тул **SQL-ийг шинэ кодыг асаахаас ӨМНӨ** ажиллуулна (шинэ код шинэ баганыг уншина; хуучин код тэдгээрийг үл тооно). Эрхийн sync мөн апп асахаас өмнө — эс бөгөөс шинэ эрх (okr:read, request:manage г.м.) хэнд ч байхгүй тул зарим хуудас түр `/forbidden` болно.
+`DATABASE_URL=<prod owner url>` (taskflow_app биш) ашиглана. Скриптүүдийг repo-ийн шинэ checkout-оос `npx tsx`-ээр ажиллуулна.
+
+1. **Backup:** `scripts/backup-db.ps1` (эсвэл `.sh`). Сэргээх журам: дээрх «Сэргээх».
+2. **Зөвхөн уншдаг тайлангууд** (`ALLOW_PROD_READONLY=1`; юу ч өөрчлөхгүй) — гаралтыг хадгалж, хянана:
+   - `scripts/dry-run/rbac-catalog-sync.ts` — нэмэгдэх эрх, дүр бүрт олгогдох шилжилтийн эрх (okr:read, request:manage, schedule:manage:unit, announcement:manage:unit г.м.);
+   - `scripts/dry-run/email-normalize.ts` — том үсэгтэй имэйл (AUTH-006); давхардал гарвал SQL-ээс өмнө гараар шийднэ;
+   - `scripts/dry-run/leave-entitlement-4.4.ts`, `scripts/dry-run/holidays-4.4.ts` — амралтын эрх, баярын жагсаалт (24 тогтмол баяр, нэр засвар, ХН шалгах билгийн тооллын мөрүүд);
+   - `scripts/dry-run/meeting-scores-4.5.ts` — хурлын дундаж оноо;
+   - `scripts/dry-run/kpi-4.6.ts`, `review360-4.6.ts`, `badges-4.6.ts` — KPI нийт оноо, 360 нуугдах үр дүн, 0 босготой цол (буцаах эсэхийг Тохиргоо → «Цол буцаах»-аар шийднэ);
+   - `scripts/dry-run/quiz-games-4.7.ts` — **3-р хэсэг:** «Бүгд» аудиторитой заавал тест динамик болоход хугацаа нь өнгөрсөн шинэ ажилтнууд deploy-ийн даруйд хаагдана → тоог урьдчилан ажилтнуудад мэдэгдэнэ;
+   - `scripts/dry-run/communication-4.8.ts` — давхар авто пост (устгахгүй), давхар нэртэй файл, эзэнгүй файл, урт зарлал/чат.
+   - Мөн: `select max(length(body)) from letters; select max(length(body)) from letter_replies;` (Q-34: 20 000-аас урт бол хэрэглэгчид мэдэгдэнэ — хуучин бичлэг уншигдана, шинэ бичилт л хязгаарлагдана).
+   - Ажлаас гарах sweep (4.2, `src/server/jobs/departures.ts`-тэй ижил нөхцөл) — эдгээр хэрэглэгч deploy-ийн дараах эхний хүсэлтээр идэвхгүй болж session нь устна:
+     ```sql
+     select count(*) from users u join employee_profiles p on p.user_id = u.id
+     where u.is_active and p.profile_status = 'archive'
+       and not exists (select 1 from employee_appointments a where a.employee_id = p.id and a.is_current)
+       and (select max(h.end_date) from employment_history h where h.employee_id = p.id and h.termination_type is not null) < current_date;
+     ```
+3. **Schema/өгөгдлийн SQL** (дарааллаар, тус бүр нэг транзакц, idempotent):
+   `phase4-auth.sql` → `phase4-leave-schedule.sql` → `phase4-meetings.sql` → `phase4-evaluation.sql` → `phase4-quiz.sql` → `phase4-communication.sql`.
+   (`phase4-hr.sql` 2026-11-17-нд хэрэгжсэн — дахин ажиллуулбал `INSERT 0 0`.)
+4. **Эрхийн sync:** `npx tsx scripts/backfill-permissions.ts` (2-р алхмын `rbac-catalog-sync` тайлантай тулгана).
+5. **Шинэ кодыг deploy:** `docker compose --env-file .env.production up -d --build`.
+6. **Шалгах:**
+   - нэвтрэх (5 буруу оролдлого → 15 мин түгжээ, админ «Түгжээ тайлах»);
+   - зарлал (нэгжийн удирдлагаар «Шинэ зарлал» — «Бүх ажилтан» сонголтгүй), чат mention мэдэгдэл;
+   - тест өгөх (дуусгах, үр дүн), live тэмцээн (restart-ийн дараа ч үргэлжилнэ — `[live-quiz-tick] starting` лог);
+   - ээлжийн амралтын хуанли (баяр DB-ээс), сарын хуваарь батлах;
+   - логт `[compliance-gate]`, `[db]` алдаа гараагүй байх.
+7. **ХН-ийн гар ажил:** билгийн тооллын баяруудыг (Цагаан сар г.м.) жил бүр «Баярын өдрүүд»-д оруулна (кодод таамаглахгүй, 4.4b).
+
+**Буцаах:** schema өөрчлөлтүүд нэмэлт тул хуучин image-ийг асаахад ажиллана (шинэ багана үл тоогдоно). Бүтцийн rollback SQL файл бүрийн төгсгөлд. Өгөгдлийн засварууд (имэйл нормчлол, баяр, хаагдсан тоглоомын гацсан оролдлого, судалгаа хаах) бизнес дүрмийн засвар тул буцаахгүй — шаардлагатай бол backup-аас.

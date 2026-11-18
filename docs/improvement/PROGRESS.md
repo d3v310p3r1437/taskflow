@@ -234,3 +234,10 @@
   - E2E шинэ: `flows/phase4-communication.spec.ts`; access baseline: manager.a `/announcements/new|manage` ok (D-29).
   - **Production-д (4.9):** dry-run (ALLOW_PROD_READONLY=1) → `phase4-communication.sql` → `rbac-catalog-sync` dry-run → `backfill-permissions.ts` (announcement:manage:unit).
   - Дараагийнх: 4.9 хаалт (DEPLOYMENT, PR тайлбар).
+- ✅ 4.9 Хаалт (2026-11-19):
+  - `tools/finding-status.mjs` → `FINDING_STATUS.md`: 219 олдвор — засагдсан 179 (Ноцтой 34/34), хойшилсон 36 (Д→5, DEP→7, Ж→8; LEAVE-009 → LEAVE-004 дэд багц), эерэг 4, нээлттэй 0. Sweep нээлттэй үлдсэн 2-ыг илрүүлж зассан (f93314a): BRIEF-004 (тайлан аль ч томилгоогоор), LEAVE-010 (хуанли зөвхөн DB баяр).
+  - `tools/flow-status.mjs`: audit/sections урсгалын хүснэгт — 124 мөр «Засагдсан», 5 «Хэсэгчлэн» (үлдсэн нь 5/8-р үе шат), ID-гүй Бага 7 мөр хэвээр.
+  - `KNOWN_BUGS.md`: 0 тест (бүх known-bug жирийн тест болсон).
+  - `DEPLOYMENT.md` «Сайжруулалтын 4-р үе шат» (backup → dry-run-ууд → 6 SQL → эрхийн sync → deploy → шалгах), `PR_phase-4.md`.
+  - Нээлттэй: branch push + GitHub CI (хэрэглэгчийн зөвшөөрлөөр).
+  - Дараагийнх: PR хянаж master руу merge → 5-р үе шат (dark/light, UI) шинэ branch-аар; эсвэл LEAVE-004 дэд багц.
