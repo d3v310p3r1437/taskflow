@@ -17,6 +17,7 @@ import {
   Home,
   Trash2,
   Pencil,
+  UserCog,
   Download,
   FolderOpen,
   Users,
@@ -36,6 +37,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { CreateFolderDialog } from "./create-folder-dialog";
 import { UploadFileDialog } from "./upload-file-dialog";
 import { RenameDialog } from "./rename-dialog";
+import { TransferOwnerDialog } from "./transfer-owner-dialog";
 import { FolderSharesDialog } from "./folder-shares-dialog";
 import { FilePreviewDialog } from "./file-preview-dialog";
 import { MoveDialog } from "./move-dialog";
@@ -61,6 +63,8 @@ interface FilesExplorerProps {
   files: FileItem[];
   canManage: boolean;
   currentUserId: string;
+  /** FILE-002 / D-17: files:admin — бусдын/эзэнгүй зүйлийг удирдах, эзэмшил шилжүүлэх */
+  isFilesAdmin?: boolean;
 }
 
 type RenameTarget = { type: "folder" | "file"; id: string; name: string } | null;
@@ -88,8 +92,11 @@ export function FilesExplorer({
   files,
   canManage,
   currentUserId,
+  isFilesAdmin = false,
 }: FilesExplorerProps) {
   const router = useRouter();
+  const canEditItem = (ownerId: string | null) => isFilesAdmin || ownerId === currentUserId;
+  const [transferTarget, setTransferTarget] = useState<{ kind: "folder" | "file"; id: string; name: string } | null>(null);
 
   const [createFolderOpen, setCreateFolderOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -329,18 +336,17 @@ export function FilesExplorer({
                           </span>
                         </button>
 
-                        {folder.createdBy === currentUserId && (
+                        {canEditItem(folder.createdBy) && (
                           <div className="flex items-center gap-0.5">
                             {cascadeLoading ? (
                               <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                             ) : (
                               <ItemMenu
-                                onRename={folder.createdBy === currentUserId ? () =>
-                                  setRenameTarget({ type: "folder", id: folder.id, name: folder.name })
-                                : undefined}
-                                onDelete={folder.createdBy === currentUserId ? () => handleFolderDeleteClick(folder) : undefined}
-                                onShare={folder.createdBy === currentUserId ? () => setShareTarget({ id: folder.id, name: folder.name }) : undefined}
-                                onMove={folder.createdBy === currentUserId ? () =>
+                                onRename={() => setRenameTarget({ type: "folder", id: folder.id, name: folder.name })}
+                                onDelete={() => handleFolderDeleteClick(folder)}
+                                onShare={() => setShareTarget({ id: folder.id, name: folder.name })}
+                                onTransfer={isFilesAdmin ? () => setTransferTarget({ kind: "folder", id: folder.id, name: folder.name }) : undefined}
+                                onMove={canEditItem(folder.createdBy) ? () =>
                                   setMoveTarget({
                                     type: "folder",
                                     id: folder.id,
@@ -371,7 +377,8 @@ export function FilesExplorer({
                       <FileRow
                         key={file.id}
                         file={file}
-                        isOwner={file.uploadedBy === currentUserId}
+                        isOwner={canEditItem(file.uploadedBy)}
+                        onTransfer={isFilesAdmin ? () => setTransferTarget({ kind: "file", id: file.id, name: file.name }) : undefined}
                         canManage={canManage}
                         formatSize={formatSize}
                         onPreview={() =>
@@ -417,6 +424,16 @@ export function FilesExplorer({
           open={uploadOpen}
           onOpenChange={setUploadOpen}
           folderId={currentFolderId}
+        />
+      )}
+
+      {transferTarget && (
+        <TransferOwnerDialog
+          open={!!transferTarget}
+          onOpenChange={(v) => { if (!v) { setTransferTarget(null); router.refresh(); } }}
+          kind={transferTarget.kind}
+          id={transferTarget.id}
+          name={transferTarget.name}
         />
       )}
 
@@ -556,9 +573,11 @@ function FileRow({
   onRename,
   onDelete,
   onMove,
+  onTransfer,
 }: {
   file: FileItem;
   isOwner: boolean;
+  onTransfer?: () => void;
   canManage: boolean;
   formatSize: (b: number | null) => string;
   onPreview: () => void;
@@ -608,6 +627,7 @@ function FileRow({
             onRename={onRename}
             onDelete={onDelete}
             onMove={onMove}
+            onTransfer={onTransfer}
           />
         )}
       </div>
@@ -622,14 +642,29 @@ function ItemMenu({
   onDelete,
   onShare,
   onMove,
+  onTransfer,
 }: {
   onRename?: () => void;
   onDelete?: () => void;
   onShare?: () => void;
   onMove?: () => void;
+  onTransfer?: () => void;
 }) {
   return (
     <div className="flex items-center gap-0.5">
+      {onTransfer && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onTransfer(); }}
+          title="Эзэмшил шилжүүлэх"
+          aria-label="Эзэмшил шилжүүлэх"
+          className={cn(
+            "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
+            "text-muted-foreground hover:text-foreground hover:bg-muted"
+          )}
+        >
+          <UserCog className="h-3.5 w-3.5" />
+        </button>
+      )}
       {onShare && (
         <button
           onClick={(e) => { e.stopPropagation(); onShare(); }}

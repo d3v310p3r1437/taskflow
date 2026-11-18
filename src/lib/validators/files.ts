@@ -53,3 +53,11 @@ export const registerRepositoryFileSchema = z.object({
   fileUrl: z.string().min(1, m.required).max(1000, m.max(1000)),
   fileName: z.string().min(1, m.required).max(255, m.max(255)),
 });
+
+// FILE-002 / Q-27: эзэмшил шилжүүлэх (зөвхөн files:admin)
+export const transferOwnershipSchema = z.object({
+  kind:       z.enum(["folder", "file"]),
+  id:         z.string().uuid(),
+  newOwnerId: z.string().uuid(),
+});
+export type TransferOwnershipInput = z.output<typeof transferOwnershipSchema>;
