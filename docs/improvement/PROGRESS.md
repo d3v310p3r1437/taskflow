@@ -196,3 +196,13 @@
   - Dry-run `scripts/dry-run/meeting-scores-4.5.ts` (dev): 2 тест хурал 0 → «—», `approved` мөр 0. Захидлын урт (Q-34): dev-д захидал байхгүй тул хэмжээгүй — production-д deploy-ийн өмнө `select max(length(body)) from letters / letter_replies` шалгах (>20 000 бол хэрэглэгчид мэдэгдэх; хуучин бичлэг хэвээр уншигдана, зөвхөн шинэ бичилт хязгаарлагдана).
   - E2E: шинэ — даалгавар дахин нээх, даатгагдсан мэргэжилтэн хурал нээх (өмнө /forbidden), устгах хориг, soft delete, «Хүлээн авлаа». `verify --e2e` ногоон (60/60).
   - **Production-д (4.9):** `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/meeting-scores-4.5.ts` → `phase4-meetings.sql` (апп эхлэхээс өмнө) → `npx tsx scripts/backfill-permissions.ts` (request:manage).
+- ✅ 4.6 Үнэлгээ, KPI, OKR, 360, цол (2026-11-18). Төлөвлөгөө ба 8 шийдвэр: PHASE4_PLAN «4.6 — батлагдсан».
+  - dc4864e 4.6a EVAL-002 (reopenEvaluation, org evaluation:manage), EVAL-004 (≥90/<60, оноор), EVAL-005 (self хүлээх, active, isConsistentPeriod), EVAL-006 (reference_snapshot jsonb).
+  - d05401f 4.6b KPI-001 (нийтэд ≤120%, Σжин≠100 анхааруулга), KPI-002 (гар утга сар/улирал/жил), KPI-004, KPI-007 (ажиллаагүй үед null).
+  - 57b0af4 4.6c OKR-001 (advisory lock, нэг active, reopenOkrCycle), OKR-002, OKR-003, OKR-005, OKR тайлан `okr:read(:unit)` (D-28 шилжилт).
+  - 4d20196 4.6d R360-002/003/004/006/007 (нэргүй бүлэг ≥3, менежер нэртэй, expired, ур чадвар түгжих, «Миний 360°»).
+  - 94e716d 4.6e BADGE-001..004 (зөвхөн автомат цолд босго ≥1 — гар цолын seed 0 босготой гэдгийг dry-run илрүүлсэн; revokeBadge; after()).
+  - 66e43cd давхар шалгалтын (opus) засвар: OKR тайлангийн навчийн тодорхойлолт (өөрийн KR-тай эцэг хасагддаг байсан), цолны алдаатай ажлыг 15 мин тутам, revokeBadge AuthError, tier дарааллыг түгжээтэй, snapshot default.
+  - Schema: `performance_evaluations.reference_snapshot(_at)` — dev-д SQL-ээр (`migrations/phase4-evaluation.sql`). Dev-д okr:read sync (HR ×2, org-admin ×2, нэгжийн удирдлага ×2 → okr:read:unit).
+  - Dry-run (dev, бүгд 0): `scripts/dry-run/kpi-4.6.ts`, `review360-4.6.ts`, `badges-4.6.ts`.
+  - **Production-д (4.9):** дээрх 3 dry-run (ALLOW_PROD_READONLY=1) → `phase4-evaluation.sql` → `backfill-permissions.ts` (okr:read — апп эхлэхээс ӨМНӨ, эс бөгөөс hr:read-тэй дүрүүд OKR тайлангаа алдана).

@@ -216,3 +216,11 @@ Branch: `improve/phase-4-logic` (master `61c4fa8`-аас).
 - OKR-001: draft→active→closed хүснэгт, `reopenOkrCycle` (audit), нэг л active. OKR-002: status WHERE guard, check-in-тэй KR устгахгүй, deleteObjective tx + дэд зорилготой бол хориг. OKR-003: лавлагаанд KR-ийн мөчлөгийн хугацаа.
 - R360: min 3 (peer/report бүлэг тус бүр, текст ч), менежерт «нэртэй» тэмдэглэл, эхлэхэд subject бүр ≥1 manager (peer дутуу бол анхааруулга), хаахад pending→expired, /evaluations/360/my «Миний үр дүн».
 - BADGE: босго ≥1 + өсөх дараалал, revoke (audit), kudos_received устгасан постыг хасах, daily cache амжилтын дараа + лог + after(), UPDATE GREATEST.
+
+## 4.6-ийн давхар шалгалтаас (засагдаагүй, бүртгэв)
+- **Шийдвэр хүлээж буй:** `initiated` үнэлгээ ажилтан гарсан/урт чөлөө авсан үед үүрд гацна (self алгасахгүй болсон, цуцлах үйлдэл байхгүй) → `cancelEvaluation` (org evaluation:manage, шалтгаан, audit) эсвэл эрхтэй хүнд self-ийг шалтгаантай алгасах.
+- okr:read шилжилтийн олголт зөвхөн түлхүүрийг үүсгэсэн sync-д ажилладаг — deploy-д `backfill-permissions.ts`-ийг апп эхлэхээс өмнө (4.9 DEPLOYMENT).
+- `startReviewCycle` менежерийн шалгалт ба update нэг tx-д биш (draft үед зэрэгцээ менежер хасах — бага магадлал); ур чадварын түгжээ tx-гүй.
+- 360 үр дүнд менежерийн сэтгэгдэл нэргүй пулд шошгогүй холилдоно (Q-15 «нэртэй» — UI-д тусад нь харуулах) → 5-р үе шат.
+- `MyReviewsClient`-ийн «Хугацаа дууссан» badge харагдахгүй (жагсаалт зөвхөн active мөчлөг).
+- KPI-007 нь зөвхөн count биш бүх авто метрикийг ажиллаагүй үед null болгоно (шийдвэр 3-аас өргөн, чиглэл ижил).
