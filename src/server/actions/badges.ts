@@ -10,7 +10,7 @@ import {
   badgeDefinitions, badgeTiers, employeeBadges, badgeHistory, users,
   BADGE_TIER_COLORS,
 } from "@/db/schema";
-import { requirePermission, getSessionOrgId } from "@/lib/rbac";
+import { requirePermission, getSessionOrgId, AuthError } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { computeBadgesForUsers } from "@/lib/badges/compute";
 import { getBadgeMetricDef } from "@/lib/badges/metric-defs";
@@ -207,17 +207,20 @@ export async function updateBadgeTier(
       .where(and(eq(badgeTiers.id, id), eq(badgeTiers.organizationId, orgId)))
       .limit(1);
     if (!cur) return { ok: false, error: "Түвшин олдсонгүй." };
-    const siblings = await db
+    // the badge's tiers are locked so two concurrent tier edits cannot break the order together
+    const outcome = await db.transaction(async (tx) => {
+    const siblings = await tx
       .select({ tierLevel: badgeTiers.tierLevel, threshold: badgeTiers.thresholdValue })
       .from(badgeTiers)
-      .where(and(eq(badgeTiers.badgeDefinitionId, cur.badgeDefinitionId), eq(badgeTiers.organizationId, orgId)));
+      .where(and(eq(badgeTiers.badgeDefinitionId, cur.badgeDefinitionId), eq(badgeTiers.organizationId, orgId)))
+      .for("update");
     const orderErr = cur.metricSource !== "auto" ? null : checkTierThresholds(siblings.map((t) => ({
       tierLevel: t.tierLevel,
       threshold: t.tierLevel === cur.tierLevel ? parsed.data.thresholdValue : Number(t.threshold),
     })));
-    if (orderErr) return { ok: false, error: orderErr, fieldErrors: { thresholdValue: orderErr } };
+    if (orderErr) return { orderErr };
 
-    const [row] = await db
+    const [updated] = await tx
       .update(badgeTiers)
       .set({
         name:           parsed.data.name,
@@ -228,6 +231,12 @@ export async function updateBadgeTier(
       })
       .where(and(eq(badgeTiers.id, id), eq(badgeTiers.organizationId, orgId)))
       .returning({ id: badgeTiers.id });
+    return { row: updated };
+    });
+    if ("orderErr" in outcome && outcome.orderErr) {
+      return { ok: false, error: outcome.orderErr, fieldErrors: { thresholdValue: outcome.orderErr } };
+    }
+    const row = "row" in outcome ? outcome.row : undefined;
 
     if (!row) return { ok: false, error: "Түвшин олдсонгүй." };
 
@@ -471,7 +480,8 @@ export async function revokeBadge(raw: unknown): Promise<ActionResult> {
     revalidatePath("/settings/badges");
     revalidatePath("/my-profile");
     return { ok: true, data: undefined };
-  } catch {
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
     return { ok: false, error: "Цол буцаахад алдаа гарлаа." };
   }
 }

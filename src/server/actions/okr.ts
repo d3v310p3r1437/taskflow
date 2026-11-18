@@ -1200,7 +1200,9 @@ export async function getOkrReport(cycleId: string): Promise<ActionResult<OkrRep
     const active = scoped.filter((n) => n.status !== "cancelled");
     // OKR-005: the overall average and distribution count each piece of work once — leaf objectives
     // only (a parent's progress is derived from its children). Per-level averages stay per level.
-    const progressVals = leafProgressValues(active.map((n) => ({ ...n, children: n.children.filter((c) => c.status !== "cancelled") })));
+    // children limited to the in-scope, non-cancelled nodes (an out-of-scope child does not hide its parent)
+    const activeIds = new Set(active.map((n) => n.id));
+    const progressVals = leafProgressValues(active.map((n) => ({ ...n, children: n.children.filter((c) => activeIds.has(c.id)) })));
 
     const byLevel = OKR_LEVEL.map((level) => {
       const nodes = active.filter((n) => n.level === level);

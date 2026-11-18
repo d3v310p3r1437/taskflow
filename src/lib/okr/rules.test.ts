@@ -41,10 +41,15 @@ describe("OKR тайлан", () => {
     expect(okrReportScope(["okr:manage:unit"], false)).toBe("unit");
     expect(okrReportScope([], true)).toBe("org");
   });
-  it("OKR-005: дундажид зөвхөн навч зорилго", () => {
-    const leafA = { progress: 80, children: [] };
-    const leafB = { progress: 40, children: [] };
-    const parent = { progress: 60, children: [leafA, leafB] };
+  it("OKR-005: KR-гүй эцэг дэд зорилгоосоо бодогддог тул давхар тоолохгүй", () => {
+    const leafA = { progress: 80, keyResults: [1], children: [] };
+    const leafB = { progress: 40, keyResults: [1], children: [] };
+    const parent = { progress: 60, keyResults: [], children: [leafA, leafB] };
     expect(leafProgressValues([parent, leafA, leafB])).toEqual([80, 40]);
+  });
+  it("OKR-005: өөрийн KR-тай эцэг өөрийн ахицаараа тоологдоно", () => {
+    const child = { progress: 90, keyResults: [1], children: [] };
+    const parent = { progress: 20, keyResults: [1, 2], children: [child] };
+    expect(leafProgressValues([parent, child])).toEqual([20, 90]);
   });
 });

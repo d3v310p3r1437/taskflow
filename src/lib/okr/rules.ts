@@ -43,7 +43,14 @@ export function okrReportScope(perms: string[], superAdmin: boolean): "org" | "u
   return "self";
 }
 
-/** OKR-005: нэгдсэн дундажид зөвхөн навч зорилго (дэд зорилгогүй) — эцэг нь дэд зорилгоос бодогддог тул давхар тоолохгүй. */
-export function leafProgressValues<T extends { progress: number | null; children: unknown[] }>(nodes: T[]): number[] {
-  return nodes.filter((n) => n.children.length === 0).map((n) => n.progress).filter((p): p is number => p != null);
+/**
+ * OKR-005: count each piece of work once. An objective's progress comes from its OWN key results;
+ * only an objective without KRs derives it from its children (objectiveProgress) — so it counts
+ * when it has KRs, or when it has no (in-scope) children. A KR-less parent is skipped (its children count).
+ */
+export function leafProgressValues<T extends { progress: number | null; keyResults: unknown[]; children: unknown[] }>(nodes: T[]): number[] {
+  return nodes
+    .filter((n) => n.keyResults.length > 0 || n.children.length === 0)
+    .map((n) => n.progress)
+    .filter((p): p is number => p != null);
 }

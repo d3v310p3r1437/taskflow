@@ -18,6 +18,8 @@ import { revalidatePath } from "next/cache";
 // Cache сервер restart дээр цэвэрлэгдэнэ — upsert/onConflictDoNothing давталтад аюулгүй.
 const orgDailyCache = new Map<string, string>(); // orgId → "YYYY-MM-DD" of the last SUCCESSFUL run
 const inFlight = new Map<string, Promise<void>>();   // orgId → run in progress (one per org)
+const lastFailure = new Map<string, number>();       // orgId → time of the last failed run
+const RETRY_AFTER_MS = 15 * 60 * 1000;               // a failing run is retried at most every 15 min
 
 /**
  * Called from the layout through after() (BADGE-003): runs once per org per day after the response,
@@ -28,6 +30,8 @@ export async function checkBadgesDaily(_userId: string, orgId: string): Promise<
   if (!orgId) return;
   const running = inFlight.get(orgId);
   if (running) return running;
+  const failedAt = lastFailure.get(orgId);
+  if (failedAt && Date.now() - failedAt < RETRY_AFTER_MS) return;
   const run = (async () => {
     try {
       const pgResult = await db.execute(sql`SELECT CURRENT_DATE::text AS today`);
@@ -44,8 +48,10 @@ export async function checkBadgesDaily(_userId: string, orgId: string): Promise<
       // Шинэ tier-үүдийг feed-д зарлана (opt-out хүндэтгэнэ, давхардахгүй)
       await announceBadgeTiers(orgId);
       orgDailyCache.set(orgId, today);
+      lastFailure.delete(orgId);
     } catch (err) {
-      console.error("[badges-auto] daily badge run failed — will retry on the next request", err);
+      lastFailure.set(orgId, Date.now());
+      console.error("[badges-auto] daily badge run failed — retrying in 15 minutes at the earliest", err);
     } finally {
       inFlight.delete(orgId);
     }

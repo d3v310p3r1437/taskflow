@@ -221,6 +221,19 @@ async function getEvaluationReferences(
   };
 }
 
+/** EVAL-006: an older snapshot may lack sections added later — fill them so the page never breaks. */
+function withReferenceDefaults(s: Partial<EvaluationReferences>): EvaluationReferences {
+  return {
+    tasks:           { closedCount: 0, avgStarRating: null, ...s.tasks },
+    meetingTargets:  { evaluatedCount: 0, avgScore: null, ...s.meetingTargets },
+    schedule:        { workDayCount: 0, totalWorkHours: 0, ...s.schedule },
+    serviceRequests: { completedCount: 0, rejectedCount: 0, receivedCount: 0, inProgressCount: 0, completionRate: null, ...s.serviceRequests },
+    quiz:            { quizCount: 0, passedCount: 0, avgScorePct: null, ...s.quiz },
+    kpi:             { totalScore: null, kpiCount: 0, grade: null, ...s.kpi },
+    okr:             { objectiveCount: 0, achievedCount: 0, avgProgress: null, objectives: [], ...s.okr },
+  };
+}
+
 // ── Server Actions ────────────────────────────────────────────────
 
 export async function getActiveEmployeesForEval(): Promise<ActionResult<EmployeeOption[]>> {
@@ -521,7 +534,7 @@ export async function getEvaluationById(
     // EVAL-006: a completed evaluation shows the references frozen at finalize
     const frozen = row.status === "completed" && row.referenceSnapshot != null;
     const references = frozen
-      ? (row.referenceSnapshot as EvaluationReferences)
+      ? withReferenceDefaults(row.referenceSnapshot as Partial<EvaluationReferences>)
       : await getEvaluationReferences(row.employeeId, row.employeeUserId, row.periodStart, row.periodEnd, orgId);
 
     return {
