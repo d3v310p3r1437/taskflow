@@ -177,7 +177,7 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/okr",        label: "Зорилгын мод", icon: Target },
       { href: "/okr/my",     label: "Миний OKR",    icon: UserRound },
-      { href: "/okr/report", label: "OKR тайлан",   icon: BarChart3, anyPermission: ["hr:read", "okr:manage", "okr:manage:unit"] },
+      { href: "/okr/report", label: "OKR тайлан",   icon: BarChart3, anyPermission: ["okr:read", "okr:read:unit", "okr:manage", "okr:manage:unit"] },
       { href: "/okr/manage", label: "OKR тохиргоо", icon: Settings2, permission: "okr:manage" },
     ],
   },

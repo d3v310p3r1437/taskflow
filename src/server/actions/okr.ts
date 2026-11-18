@@ -1,7 +1,12 @@
 "use server";
 
+import {
+  checkCycleTransition, checkReopenCycle, checkObjectiveStatusChange, checkDeleteKeyResult,
+  okrReportScope, leafProgressValues,
+} from "@/lib/okr/rules";
+
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, desc, sql } from "drizzle-orm";
+import { and, eq, inArray, desc, sql, ne } from "drizzle-orm";
 import { db } from "@/db";
 import {
   okrCycles, okrObjectives, okrKeyResults, okrCheckins,
@@ -22,8 +27,9 @@ import { getAutoMetricDef } from "@/lib/kpi/metric-defs";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
   okrCycleSchema, okrObjectiveSchema, okrObjectiveUpdateSchema, okrObjectiveStatusSchema,
-  okrKeyResultSchema, okrKeyResultEditSchema, okrCheckinSchema,
+  okrKeyResultSchema, okrKeyResultEditSchema, okrCheckinSchema, okrReopenCycleSchema,
 } from "@/lib/validators/okr";
+import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
 
 // ── Types ─────────────────────────────────────────────────────
 export type OkrKrNode = {
@@ -483,22 +489,47 @@ export async function createOkrCycle(raw: unknown): Promise<ActionResult<{ id: s
   }
 }
 
-async function setCycleStatus(id: string, status: OkrCycleStatus, actionLabel: string): Promise<ActionResult> {
+async function countOtherActiveCycles(tx: Pick<typeof db, "select">, orgId: string, exceptId: string): Promise<number> {
+  const [r] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(okrCycles)
+    .where(and(eq(okrCycles.organizationId, orgId), eq(okrCycles.status, "active"), ne(okrCycles.id, exceptId)));
+  return r?.n ?? 0;
+}
+
+/**
+ * OKR-001 / Q-49: guarded transition (draft → active → closed), one active cycle per organization.
+ * The org-wide advisory lock serializes concurrent activations (two drafts activated at once).
+ */
+async function setCycleStatus(id: string, status: OkrCycleStatus, actionLabel: string, reason?: string): Promise<ActionResult> {
   try {
     const session = await requirePermission("okr:manage");
     const orgId   = await getSessionOrgId();
 
-    const [row] = await db
-      .update(okrCycles)
-      .set({ status, updatedAt: new Date() })
-      .where(and(eq(okrCycles.id, id), eq(okrCycles.organizationId, orgId)))
-      .returning({ id: okrCycles.id, title: okrCycles.title });
-    if (!row) return { ok: false, error: "Мөчлөг олдсонгүй." };
+    const outcome = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('okr-cycle-active:' || ${orgId}))`);
+      const [cur] = await tx
+        .select({ status: okrCycles.status, title: okrCycles.title })
+        .from(okrCycles)
+        .where(and(eq(okrCycles.id, id), eq(okrCycles.organizationId, orgId)))
+        .for("update");
+      if (!cur) return { ok: false as const, error: "Мөчлөг олдсонгүй." };
+      const others = status === "active" ? await countOtherActiveCycles(tx, orgId, id) : 0;
+      const check = reason !== undefined
+        ? checkReopenCycle(cur.status, others)
+        : checkCycleTransition(cur.status, status, others);
+      if (!check.ok) return check;
+      await tx.update(okrCycles).set({ status, updatedAt: new Date() })
+        .where(and(eq(okrCycles.id, id), eq(okrCycles.status, cur.status)));
+      return { ok: true as const, title: cur.title, from: cur.status };
+    });
+    if (!outcome.ok) return { ok: false, error: outcome.error };
+    const row = { title: outcome.title };
 
     void writeAuditLog({
       organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
-      action: `okr.cycle.${status}`, targetType: "okr_cycle", targetId: id,
-      summary: `OKR мөчлөг "${row.title}" ${actionLabel}`, metadata: { status },
+      action: reason !== undefined ? "okr.cycle.reopened" : `okr.cycle.${status}`, targetType: "okr_cycle", targetId: id,
+      summary: `OKR мөчлөг "${row.title}" ${actionLabel}`, metadata: { status, from: outcome.from, ...(reason !== undefined ? { reason } : {}) },
     });
 
     revalidatePath("/okr");
@@ -515,6 +546,12 @@ export async function activateOkrCycle(id: string): Promise<ActionResult> {
 }
 export async function closeOkrCycle(id: string): Promise<ActionResult> {
   return setCycleStatus(id, "closed", "хаав");
+}
+/** OKR-001: reopen a closed cycle (okr:manage, reason in audit). */
+export async function reopenOkrCycle(id: string, raw: unknown): Promise<ActionResult> {
+  const parsed = okrReopenCycleSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Дахин нээх шалтгаан оруулна уу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  return setCycleStatus(id, "active", "дахин нээв", parsed.data.reason);
 }
 
 // ── Дотоод: parent align баталгаажуулах (cycle guard + түвшин) ──
@@ -701,16 +738,21 @@ export async function setObjectiveStatus(id: string, raw: unknown): Promise<Acti
     const loaded = await loadOwnedObjective(id, orgId, session.user.id, scope);
     if (!loaded.ok) return loaded;
     if (loaded.cycleStatus === "closed") return { ok: false, error: CLOSED_CYCLE_ERR };
+    const statusCheck = checkObjectiveStatusChange(loaded.obj.status, parsed.data.status);
+    if (!statusCheck.ok) return statusCheck;
 
-    await db
+    // OKR-002: change only the state that was read (a concurrent change wins)
+    const changed = await staleAsResult(async () => expectTransitioned(await db
       .update(okrObjectives)
       .set({ status: parsed.data.status, updatedAt: new Date() })
-      .where(and(eq(okrObjectives.id, id), eq(okrObjectives.organizationId, orgId)));
+      .where(and(eq(okrObjectives.id, id), eq(okrObjectives.organizationId, orgId), eq(okrObjectives.status, loaded.obj.status)))
+      .returning({ id: okrObjectives.id })));
+    if (!changed.ok) return changed;
 
     void writeAuditLog({
       organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
       action: "okr.objective.status", targetType: "okr_objective", targetId: id,
-      summary: `OKR зорилго "${loaded.obj.title}" төлөв → ${parsed.data.status}`, metadata: { status: parsed.data.status },
+      summary: `OKR зорилго "${loaded.obj.title}" төлөв → ${parsed.data.status}`, metadata: { status: parsed.data.status, from: loaded.obj.status },
     });
 
     revalidatePath("/okr");
@@ -769,27 +811,38 @@ export async function deleteObjective(id: string): Promise<ActionResult> {
     if (!loaded.ok) return loaded;
     if (loaded.cycleStatus === "closed") return { ok: false, error: CLOSED_CYCLE_ERR };
 
-    // Дэд зорилготой бол устгахгүй
-    const [childCount] = await db
-      .select({ cnt: sql<number>`count(*)::int` })
-      .from(okrObjectives)
-      .where(and(eq(okrObjectives.organizationId, orgId), eq(okrObjectives.parentObjectiveId, id)));
-    if ((childCount?.cnt ?? 0) > 0) {
-      return { ok: false, error: "Эхлээд дэд зорилгуудыг зөөх эсвэл устгана уу." };
-    }
+    // OKR-002: checks and DELETE in one transaction. Locking the objective and its KRs (FOR UPDATE)
+    // waits for an in-flight check-in insert (its FK takes KEY SHARE on the KR), so the count sees it.
+    const blocked = await db.transaction(async (tx) => {
+      await tx.select({ id: okrObjectives.id }).from(okrObjectives)
+        .where(and(eq(okrObjectives.id, id), eq(okrObjectives.organizationId, orgId))).for("update");
+      await tx.select({ id: okrKeyResults.id }).from(okrKeyResults)
+        .where(and(eq(okrKeyResults.objectiveId, id), eq(okrKeyResults.organizationId, orgId))).for("update");
 
-    // Ахицын түүхтэй бол HARD delete хориглоно — зөвхөн цуцлах
-    const [checkinCount] = await db
-      .select({ cnt: sql<number>`count(*)::int` })
-      .from(okrCheckins)
-      .innerJoin(okrKeyResults, eq(okrCheckins.keyResultId, okrKeyResults.id))
-      .where(and(eq(okrKeyResults.organizationId, orgId), eq(okrKeyResults.objectiveId, id)));
-    if ((checkinCount?.cnt ?? 0) > 0) {
-      return { ok: false, error: "Ахицын түүхтэй зорилгыг устгах боломжгүй. Цуцлах уу?", isWarning: true };
-    }
+      // Дэд зорилготой бол устгахгүй
+      const [childCount] = await tx
+        .select({ cnt: sql<number>`count(*)::int` })
+        .from(okrObjectives)
+        .where(and(eq(okrObjectives.organizationId, orgId), eq(okrObjectives.parentObjectiveId, id)));
+      if ((childCount?.cnt ?? 0) > 0) {
+        return { ok: false as const, error: "Эхлээд дэд зорилгуудыг зөөх эсвэл устгана уу." };
+      }
 
-    // Түүхгүй — HARD delete (KR-ууд cascade-аар устна)
-    await db.delete(okrObjectives).where(and(eq(okrObjectives.id, id), eq(okrObjectives.organizationId, orgId)));
+      // Ахицын түүхтэй бол HARD delete хориглоно — зөвхөн цуцлах
+      const [checkinCount] = await tx
+        .select({ cnt: sql<number>`count(*)::int` })
+        .from(okrCheckins)
+        .innerJoin(okrKeyResults, eq(okrCheckins.keyResultId, okrKeyResults.id))
+        .where(and(eq(okrKeyResults.organizationId, orgId), eq(okrKeyResults.objectiveId, id)));
+      if ((checkinCount?.cnt ?? 0) > 0) {
+        return { ok: false as const, error: "Ахицын түүхтэй зорилгыг устгах боломжгүй. Цуцлах уу?", isWarning: true };
+      }
+
+      // Түүхгүй — HARD delete (KR-ууд cascade-аар устна)
+      await tx.delete(okrObjectives).where(and(eq(okrObjectives.id, id), eq(okrObjectives.organizationId, orgId)));
+      return null;
+    });
+    if (blocked) return blocked;
 
     void writeAuditLog({
       organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
@@ -1029,7 +1082,18 @@ export async function deleteKeyResult(krId: string): Promise<ActionResult> {
     if (!loaded.ok) return loaded;
     if (loaded.cycleStatus === "closed") return { ok: false, error: CLOSED_CYCLE_ERR };
 
-    await db.delete(okrKeyResults).where(and(eq(okrKeyResults.id, krId), eq(okrKeyResults.organizationId, orgId)));
+    // OKR-002: a KR with check-in history is not deleted (CASCADE would erase the history and bypass
+    // the objective's own "history → cancel instead" rule). Checked and deleted under the KR row lock.
+    const blocked = await db.transaction(async (tx) => {
+      await tx.select({ id: okrKeyResults.id }).from(okrKeyResults)
+        .where(and(eq(okrKeyResults.id, krId), eq(okrKeyResults.organizationId, orgId))).for("update");
+      const [c] = await tx.select({ n: sql<number>`count(*)::int` }).from(okrCheckins).where(eq(okrCheckins.keyResultId, krId));
+      const check = checkDeleteKeyResult(c?.n ?? 0);
+      if (!check.ok) return check;
+      await tx.delete(okrKeyResults).where(and(eq(okrKeyResults.id, krId), eq(okrKeyResults.organizationId, orgId)));
+      return null;
+    });
+    if (blocked) return blocked;
 
     void writeAuditLog({
       organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
@@ -1075,9 +1139,10 @@ export async function getOkrReport(cycleId: string): Promise<ActionResult<OkrRep
     // Хамрах хүрээ — super-admin-ийг ЯЛГААТАЙ isSuperAdmin()-ээр (implicit зан үйлд найдахгүй)
     const superAdmin = await isSuperAdmin(userId);
     const perms      = await getMyPermissions();
-    const hasOrg     = superAdmin || perms.includes("hr:read") || perms.includes("okr:manage");
-    const hasUnit    = !hasOrg && perms.includes("okr:manage:unit");
-    const reportScope: OkrReportData["scope"] = hasOrg ? "org" : hasUnit ? "unit" : "self";
+    // D-28: OKR's own permissions (okr:read / okr:manage, :unit) — no longer borrowed from hr:read
+    const reportScope: OkrReportData["scope"] = okrReportScope(perms, superAdmin);
+    const hasOrg     = reportScope === "org";
+    const hasUnit    = reportScope === "unit";
     const unitScopeIds = hasUnit ? new Set(await getUnitScopeIds(userId, orgId)) : new Set<string>();
 
     const [cycle] = await db
@@ -1094,7 +1159,7 @@ export async function getOkrReport(cycleId: string): Promise<ActionResult<OkrRep
     if (hasUnit && unitScopeIds.size === 0) return { ok: true, data: emptyOkrReport("unit", cycleInfo) };
 
     // Модыг ачаалж (авто KR тооцоо оруулж) бүх зангилааг flat болгоно.
-    // NOTE: энд node.canManage үнэн гарч болзошгүй (hr:read → hasManage=true), гэвч тайлан
+    // NOTE: энд node.canManage үнэн гарч болзошгүй (okr:read → hasManage=true), гэвч тайлан
     // зөвхөн aggregate буцаадаг, tree node гадагш ГАРДАГГҮЙ тул аюулгүй. Хэрэв ирээдүйд
     // тайланд edit үйлдэл нэмбэл canManage-ыг дахин шалгах шаардлагатай.
     const scopeForTree: OkrScope = { superAdmin, hasManage: hasOrg, unitScope: hasUnit ? unitScopeIds : null };
@@ -1133,7 +1198,9 @@ export async function getOkrReport(cycleId: string): Promise<ActionResult<OkrRep
 
     // Цуцлагдаагүй зорилгууд дээр л статистик
     const active = scoped.filter((n) => n.status !== "cancelled");
-    const progressVals = active.map((n) => n.progress).filter((p): p is number => p != null);
+    // OKR-005: the overall average and distribution count each piece of work once — leaf objectives
+    // only (a parent's progress is derived from its children). Per-level averages stay per level.
+    const progressVals = leafProgressValues(active.map((n) => ({ ...n, children: n.children.filter((c) => c.status !== "cancelled") })));
 
     const byLevel = OKR_LEVEL.map((level) => {
       const nodes = active.filter((n) => n.level === level);

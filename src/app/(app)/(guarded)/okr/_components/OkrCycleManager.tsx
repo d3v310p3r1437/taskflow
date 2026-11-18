@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Loader2, Play, Lock } from "lucide-react";
+import { Plus, Loader2, Play, Lock, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -16,7 +18,7 @@ import { StatusBadge, EmptyState, DataCardField } from "@/components/shared";
 import {
   OKR_PERIOD_TYPE, OKR_PERIOD_TYPE_LABELS, OKR_CYCLE_STATUS_LABELS, type OkrCycleStatus, type OkrPeriodType,
 } from "@/db/schema/okr";
-import { createOkrCycle, activateOkrCycle, closeOkrCycle } from "@/server/actions/okr";
+import { createOkrCycle, activateOkrCycle, closeOkrCycle, reopenOkrCycle } from "@/server/actions/okr";
 import { formatDate } from "@/lib/utils/format";
 
 type Cycle = { id: string; title: string; periodType: string; periodStart: string; periodEnd: string; status: OkrCycleStatus };
@@ -30,8 +32,17 @@ export function OkrCycleManager({ cycles }: { cycles: Cycle[] }) {
   const [open, setOpen] = useState(false);
   const [isPending, startTr] = useTransition();
 
-  function transition(fn: () => Promise<{ ok: boolean; error?: string }>) {
-    startTr(async () => { await fn(); router.refresh(); });
+  const [reopenId, setReopenId] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+
+  // OKR-001: the server refuses invalid transitions (e.g. a second active cycle) — show why
+  function transition(fn: () => Promise<{ ok: boolean; error?: string }>, onDone?: () => void) {
+    startTr(async () => {
+      const r = await fn();
+      if (!r.ok) { toast.error(r.error ?? "Алдаа гарлаа."); return; }
+      onDone?.();
+      router.refresh();
+    });
   }
 
   // Мөчлөгийн үйлдэл — хүснэгт ба картад ижил.
@@ -50,11 +61,39 @@ export function OkrCycleManager({ cycles }: { cycles: Cycle[] }) {
         </Button>
       );
     }
-    return null;
+    return (
+      <Button size="sm" variant="ghost" disabled={isPending} onClick={() => { setReason(""); setReopenId(c.id); }}>
+        <RotateCcw className="h-3.5 w-3.5 mr-1" /> Дахин нээх
+      </Button>
+    );
   }
 
   return (
     <div className="space-y-3">
+      <Dialog open={reopenId !== null} onOpenChange={(v) => !v && setReopenId(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Хаагдсан мөчлөгийг дахин нээх</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <p className="text-sm text-muted-foreground">
+              Мөчлөг идэвхтэй болж, зорилго, ахицыг дахин засах боломжтой болно. Өөр идэвхтэй мөчлөг байвал нээгдэхгүй. Шалтгаан бүртгэгдэнэ.
+            </p>
+            <Label htmlFor="okr-reopen-reason">Шалтгаан</Label>
+            <Textarea id="okr-reopen-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={1000} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReopenId(null)} disabled={isPending}>Болих</Button>
+            <Button
+              disabled={isPending || !reason.trim()}
+              onClick={() => reopenId && transition(() => reopenOkrCycle(reopenId, { reason }), () => setReopenId(null))}
+            >
+              {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Дахин нээх"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold text-foreground">Мөчлөгүүд</h2>
         <Button size="sm" onClick={() => setOpen(true)}>

@@ -44,6 +44,9 @@ const TRANSITIONS: Record<string, { from?: string; orgAdmin?: true; reason: stri
   "quiz:report:unit":    { from: "hr:read:unit", reason: "D-28: hr:read:unit-ээс зээлсэн хүрээг орлох" },
   "request:report":      { from: "hr:read",      reason: "D-28: hr:read-ээс зээлсэн хүрээг орлох" },
   "request:report:unit": { from: "hr:read:unit", reason: "D-28: hr:read:unit-ээс зээлсэн хүрээг орлох" },
+  // 4.6c: OKR report scope, formerly borrowed from hr:read
+  "okr:read":            { from: "hr:read",      reason: "D-28: hr:read-ээс зээлсэн хүрээг орлох (OKR тайлан)" },
+  "okr:read:unit":       { from: "hr:read:unit", reason: "D-28: hr:read:unit-ээс зээлсэн хүрээг орлох (OKR тайлан)" },
 };
 
 export type RbacSyncPlan = {

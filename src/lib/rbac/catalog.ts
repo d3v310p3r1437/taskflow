@@ -128,6 +128,8 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("kpi:read:unit", "kpi", "KPI тайлан — зөвхөн өөрийн нэгж + дэд нэгжийн ажилтан"),
   P("okr:manage", "okr", "OKR — байгууллага/нэгжийн зорилго, мөчлөг удирдах"),
   P("okr:manage:unit", "okr", "OKR — зөвхөн өөрийн нэгж + удам дахь зорилго удирдах"),
+  P("okr:read", "okr", "OKR тайлан — бүх ажилтан"),
+  P("okr:read:unit", "okr", "OKR тайлан — зөвхөн өөрийн нэгж + дэд нэгжийн ажилтан"),
   P("review:manage", "review", "360° санал — мөчлөг, ур чадвар, үнэлэгч томилох"),
   P("review:manage:unit", "review", "360° санал — зөвхөн өөрийн нэгж + удам дахь ажилтны мөчлөг удирдах"),
   // Харилцаа
@@ -187,7 +189,7 @@ export const QUIZ_TAKER_ROLE = "Тест өгөгч";
  */
 const HR_ROLE_KEYS: readonly string[] = [
   "hr:read", "hr:write", "employee:read-own",
-  "leave:read", "children:read", "briefing:report", "kpi:read", "quiz:report", "request:report",
+  "leave:read", "children:read", "briefing:report", "kpi:read", "quiz:report", "request:report", "okr:read",
 ];
 
 export type DefaultRoleDef = { name: string; description: string; keys: readonly string[] };

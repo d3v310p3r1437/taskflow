@@ -55,7 +55,7 @@ export async function getUserOkrEvalStats(
 ): Promise<OkrEvalStats> {
   // Давхцах мөчлөгүүд: cycle.period_start <= evalEnd AND cycle.period_end >= evalStart
   const cycles = await db
-    .select({ id: okrCycles.id })
+    .select({ id: okrCycles.id, periodStart: okrCycles.periodStart, periodEnd: okrCycles.periodEnd })
     .from(okrCycles)
     .where(
       and(
@@ -71,6 +71,7 @@ export async function getUserOkrEvalStats(
   const objs = await db
     .select({
       id:          okrObjectives.id,
+      cycleId:     okrObjectives.cycleId,
       level:       okrObjectives.level,
       ownerUnitId: okrObjectives.ownerUnitId,
       ownerUserId: okrObjectives.ownerUserId,
@@ -112,13 +113,22 @@ export async function getUserOkrEvalStats(
 
   // Авто KR-уудын одоогийн утга — мөчлөгийн хугацаанд batch (зөвхөн энэ ажилтны
   // user-level O тул нэг хэрэглэгчээр хязгаарлагдана, N+1 гарахгүй).
-  const autoValues = await resolveAutoKrValues(
-    orgId,
-    objs.map((o) => ({ id: o.id, level: o.level, ownerUnitId: o.ownerUnitId, ownerUserId: o.ownerUserId })),
-    krs.map((k) => ({ id: k.id, objectiveId: k.objectiveId, source: k.source, autoMetric: k.autoMetric })),
-    periodStart,
-    periodEnd,
-  );
+  // OKR-003: an auto KR is measured over ITS cycle (as on the OKR page), not the evaluation period,
+  // so the same KR shows the same value in both places.
+  const autoValues = new Map<string, number | null>();
+  for (const c of cycles) {
+    const cObjs = objs.filter((o) => o.cycleId === c.id);
+    if (cObjs.length === 0) continue;
+    const cObjIds = new Set(cObjs.map((o) => o.id));
+    const vals = await resolveAutoKrValues(
+      orgId,
+      cObjs.map((o) => ({ id: o.id, level: o.level, ownerUnitId: o.ownerUnitId, ownerUserId: o.ownerUserId })),
+      krs.filter((k) => cObjIds.has(k.objectiveId)).map((k) => ({ id: k.id, objectiveId: k.objectiveId, source: k.source, autoMetric: k.autoMetric })),
+      c.periodStart,
+      c.periodEnd,
+    );
+    for (const [k, v] of vals) autoValues.set(k, v);
+  }
 
   // KR ахиц objective-оор бүлэглэх (loadTree-тэй ижил логик)
   const krProgressByObj = new Map<string, (number | null)[]>();
