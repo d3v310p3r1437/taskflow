@@ -209,3 +209,16 @@
   - `verify --e2e` ногоон (60/60), давхар шалгалтын засвар + цуцлахыг хамарсан.
   - Дараагийнх: 4.7 тест, тоглоом, судалгаа.
   - **Production-д (4.9):** дээрх 3 dry-run (ALLOW_PROD_READONLY=1) → `phase4-evaluation.sql` → `backfill-permissions.ts` (okr:read — апп эхлэхээс ӨМНӨ, эс бөгөөс hr:read-тэй дүрүүд OKR тайлангаа алдана).
+- ✅ 4.7 Тест, тоглоом, судалгаа (2026-11-18). Төлөвлөгөө ба 6 шийдвэр: PHASE4_PLAN «4.7 — батлагдсан».
+  - 3a09d28 4.7d CW-001/WS-001 (raw SQL Date → ISO ::timestamptz), CW-002 (хаахад бүх in_progress, хоосон=0), CW-003 (оролдлоготой бол draft-гүй), CW-004 (нэгдсэн үүсгэгч жагсаалтад), crossword нээлттэй үед буруу үгийн хариулт нууна. Static guard baseline хоосон.
+  - c22487c 4.7a QUIZ-005 (хариултын id хадгална, ашиглагдсан хариулт устгахгүй, илгээхэд points_possible + correct_answer_id snapshot, review snapshot-оос, regrade CLI `scripts/quiz-regrade.ts`), QUIZ-001 (expired-ийг mount дээр илгээнэ), QUIZ-013 (яг харьцаагаар тэнцэнэ, хувь доош, нэг устгалд ашиглалт шалгана, хариулт асуултынх эсэх), QUIZ-009 (дутуу найрлага → алдаа, нийтлэхэд мөр бүр, идэвхгүй болгоход анхааруулга).
+  - 524d1ea 4.7b QUIZ-008 динамик заавал тестийн аудитори (`src/lib/quiz/compliance-audience.ts`): «Бүгд» динамик, шинэ тестэд түүхий сонголт, хуучин нь snapshot; хувь хүний хугацаа = max(due, ажилд орсон + N), N тест бүрт (анхдагч 14).
+  - b52fc31 4.7c QUIZ-012 (`src/instrumentation.ts` + SSE дээр tick сэргээнэ, advisory lock), answer_confirmed оноогүй + явагдаж буй асуултын оноог leaderboard-оос хасна, дадлагын сан нээлттэй жинхэнэ тестийн ангилал+түвшнийг хасна.
+  - abb28cc 4.7e SURV-001 (текст), SURV-002 (нэргүйд <5 бол нууна, текст холино), SURV-003 (lazy auto-close + audit).
+  - d302109 давхар шалгалтын (opus) засвар: ноцтой 0; Дунд — ажилд орсон өдөр шилжүүлэлтээр шинэчлэгддэг байсан (тасралтгүй үеийн эхлэл болгосон), найрлага дутуу заавал тестээр системийг түгжихгүй (gate хасна), gate-ийн SQL урьдчилсан шүүлт; Бага — unpublish түгжээтэй, submitAnswer FOR SHARE, «Миний тэмцээн» оноог асуулт явагдаж байхад нууна, асуулт тус бүрийн нэргүй босго, regrade тойруулгын сануулга, migration total_letters_count.
+  - Schema (зөвшөөрөгдсөн): `quiz_attempt_questions.points_possible/correct_answer_id`, `quizzes.audience_selection/compliance_grace_days` — dev-д SQL-ээр (`migrations/phase4-quiz.sql`).
+  - Dry-run (dev, бүгд 0): `scripts/dry-run/quiz-games-4.7.ts`.
+  - E2E шинэ: `flows/phase4-games.spec.ts` (CW-003, хаах CW-001/002, SURV-002/003).
+  - Засагдаагүй, бүртгэв (Бага): тест нийтлэгдэхээс өмнө эхэлсэн дадлагын оролдлого үргэлжилнэ; админы тестийн дэлгэрэнгүйн targetCount snapshot (шинэ ажилтныг тоолохгүй); SURV-002 5→6 хариултын зөрүүгээр таах боломж (угийн шинж); QuizForm-ын шинэ талбар гар validation (хуучин хэв маяг).
+  - **Production-д (4.9):** `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/quiz-games-4.7.ts` → 3-р хэсэг: «Бүгд» заавал тест динамик болоход хугацаа нь өнгөрсөн шинэ ажилтнууд deploy-ийн даруйд түгжигдэнэ — тоог хэрэглэгчид мэдэгдэх → `phase4-quiz.sql` (апп эхлэхээс өмнө).
+  - Дараагийнх: 4.8 харилцаа (зарлал, чат, feed, файл).
