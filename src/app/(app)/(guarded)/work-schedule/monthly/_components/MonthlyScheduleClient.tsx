@@ -431,13 +431,13 @@ export function MonthlyScheduleClient({
       <div className="flex flex-wrap items-center gap-3">
         {/* Month navigator */}
         <div className="flex items-center gap-1 rounded-lg border px-1 py-0.5">
-          <Button variant="ghost" size="icon" className="size-7" onClick={prevMonth}>
+          <Button variant="ghost" size="icon" className="size-7" onClick={prevMonth} aria-label="Өмнөх сар">
             <ChevronLeft className="size-4" />
           </Button>
           <span className="min-w-28 text-center text-sm font-medium">
             {year} оны {MONTH_LABELS[month]}
           </span>
-          <Button variant="ghost" size="icon" className="size-7" onClick={nextMonth}>
+          <Button variant="ghost" size="icon" className="size-7" onClick={nextMonth} aria-label="Дараагийн сар">
             <ChevronRight className="size-4" />
           </Button>
         </div>

@@ -191,8 +191,8 @@ export async function acknowledgeBriefing(
 
       // BRIEF-002: record what was SEEN — if an admin published a newer version while the modal was
       // open, the older seen version is stored and the modal shows again with the new content.
-      const pick = (current: number | null, saw: number | null | undefined) =>
-        current === null ? null : typeof saw === "number" ? Math.min(current, saw) : current;
+      const pick = (current: number | null, saw: unknown) =>
+        current === null ? null : (typeof saw === "number" && Number.isInteger(saw) && saw >= 0) ? Math.min(current, saw) : current;
       const visionVersion   = pick(visionRow?.version ?? null, seen?.visionVersion);
       const briefingVersion = pick(briefingRow?.version ?? null, seen?.briefingVersion);
 

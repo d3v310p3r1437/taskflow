@@ -137,7 +137,7 @@ async function departedOn(employeeIds: string[]): Promise<Map<string, string>> {
     .select({
       id: employeeProfiles.id,
       lastDay: sql<string | null>`(
-        select max(a.end_date)::text from employee_appointments a where a.employee_id = ${employeeProfiles.id}
+        select max(coalesce(a.end_date, a.appointed_date))::text from employee_appointments a where a.employee_id = ${employeeProfiles.id}
       )`,
     })
     .from(employeeProfiles)
@@ -197,6 +197,11 @@ async function snapshotEntries(scheduleId: string, only?: Array<{ employeeId: st
   }
   for (const c of only) {
     await db.execute(sql`${base} and se.employee_id = ${c.employeeId} and se.work_date = ${c.workDate}::date`);
+    // N8: a cell changed to a day off / no shift keeps no stale times
+    await db.execute(sql`
+      update schedule_entries set snap_start_time = null, snap_end_time = null, snap_work_hours = null
+       where schedule_id = ${scheduleId} and employee_id = ${c.employeeId} and work_date = ${c.workDate}::date
+         and shift_type_id is null`);
   }
 }
 
@@ -818,9 +823,11 @@ export async function bulkSetEntries(
   if (blocked.length > 0)
     return { ok: false, error: `${blocked.length} өдөр зөвшөөрөгдсөн амралттай давхцаж байна.` };
 
-  await db.transaction(async (tx) => {
+  // N1: only the cells actually written (existing ones are skipped) drive snapshot / notice / audit
+  const written = await db.transaction(async (tx) => {
+    const out: typeof entries = [];
     for (const e of entries) {
-      await tx
+      const [row] = await tx
         .insert(scheduleEntries)
         .values({
           organizationId: orgId,
@@ -831,8 +838,11 @@ export async function bulkSetEntries(
           isDayOff: e.isDayOff,
           note: e.note ?? null,
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ id: scheduleEntries.id });
+      if (row) out.push(e);
     }
+    return out;
   });
 
   void writeAuditLog({
@@ -846,7 +856,7 @@ export async function bulkSetEntries(
     metadata: { entryCount: entries.length, year: sched.year, month: sched.month, scheduleId },
   });
   await afterApprovedChange(orgId, { id: session.user.id, name: session.user.name ?? null }, sched,
-    entries.map((e) => ({ employeeId: e.employeeId, workDate: e.workDate, shiftTypeId: e.shiftTypeId ?? null, isDayOff: e.isDayOff })));
+    written.map((e) => ({ employeeId: e.employeeId, workDate: e.workDate, shiftTypeId: e.shiftTypeId ?? null, isDayOff: e.isDayOff })));
   return { ok: true, data: undefined };
 }
 

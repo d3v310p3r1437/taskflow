@@ -1279,6 +1279,11 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
       if (alreadyUsed + workDays > entitlementDays) {
         throw new Error(`OVER_LIMIT:${Math.max(0, entitlementDays - alreadyUsed)}`);
       }
+      // N5 / ХТХ 99.8: HR is warned too (and may confirm over it)
+      if (!forceOverride && violatesSplitRule({
+        workDays, entitlement: entitlementDays, usedOrPending: alreadyUsed,
+        hasLongPart: rows.some((r) => r.workDays >= MIN_SPLIT_PART_DAYS),
+      })) throw new Error("SPLIT");
 
       const [overlap] = await tx
         .select({ id: annualLeaveRequests.id })
@@ -1307,6 +1312,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     if (msg === "OVERLAP") {
       return { ok: false, error: "Сонгосон хугацаанд ажилтны өөр амралт байна." };
     }
+    if (msg === "SPLIT") return { ok: false, error: `${SPLIT_MESSAGE} Үргэлжлүүлэх үү?`, isWarning: true };
     throw err;
   }
 
@@ -1415,38 +1421,38 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
   if (req.status === "approved" && req.endDate < todayISO) {
     return { ok: false, error: "Бүрэн эдэлсэн амралтыг цуцлах боломжгүй." };
   }
-  const today     = new Date(todayISO + "T00:00:00");
   const startDate = new Date(req.startDate + "T00:00:00");
-  const endDate   = new Date(req.endDate   + "T00:00:00");
 
-  // Тохиолдол 1: pending бүгд ЭСВЭЛ approved + эхлээгүй (future) → бүрэн цуцлах
-  // Тохиолдол 2: approved + эхэлсэн (startDate <= today < endDate) → хэсэгчилсэн
-  // cancelDate = startDate тохиолдолд (ирмэг) → бүрэн цуцлах руу чиглүүл
+  // Case 1: pending, or approved and not started yet → full cancel
+  // Case 2: approved and started → partial (cut from the cancel date; default today)
 
-  const isInProgress =
-    req.status === "approved" &&
-    startDate <= today &&
-    today < endDate;
+  // N2: a leave that has STARTED is never fully cancelled — the days already taken stay used.
+  // Without a cancel date it is cut from today; cutting on its first day leaves nothing taken.
+  const started = req.status === "approved" && req.startDate <= todayISO;
+  const effectiveCancel = started ? (cancelDate ?? todayISO) : cancelDate;
+  if (started && effectiveCancel !== undefined && effectiveCancel <= req.startDate && todayISO > req.startDate) {
+    return { ok: false, error: "Эхэлсэн амралтыг эхний өдрөөс нь цуцлах боломжгүй — эдэлсэн өдрүүд хадгалагдана. Цуцлах огноог өнөөдөр эсвэл түүнээс өмнөх (эхэлснээс хойших) өдрөөр сонгоно уу." };
+  }
 
   const shouldPartial =
-    isInProgress &&
-    cancelDate !== undefined &&
-    cancelDate > req.startDate; // cancelDate > startDate → хэсэгчилсэн
+    started &&
+    effectiveCancel !== undefined &&
+    effectiveCancel > req.startDate; // cancel date after the start → partial
 
   // isActualPartial: хэсэгчилсэн цуцлалт болсон эсэх (false = бүрэн цуцлалт)
   let isActualPartial = false;
 
-  if (shouldPartial && cancelDate) {
-    // Server-side: cancelDate ирээдүйд байж болохгүй (амрсан хэсэг л хамаарна)
-    if (cancelDate > todayISO) {
+  if (shouldPartial && effectiveCancel) {
+    // Server-side: the cancel date can't be in the future (only the part already taken counts)
+    if (effectiveCancel > todayISO) {
       return { ok: false, error: "Цуцлах огноо өнөөдрөөс хэтэрч болохгүй." };
     }
-    if (cancelDate >= req.endDate) {
-      return { ok: false, error: "Цуцлах огноо амралтын дуусах огнооноос өмнө байх ёстой." };
+    if (effectiveCancel > req.endDate) {
+      return { ok: false, error: "Цуцлах огноо амралтын дуусах огнооноос хойш байж болохгүй." };
     }
 
-    // newEndDate = cancelDate − 1 хуанлийн өдөр
-    const cancelD    = new Date(cancelDate + "T00:00:00");
+    // newEndDate = cancel date − 1 calendar day
+    const cancelD    = new Date(effectiveCancel + "T00:00:00");
     cancelD.setDate(cancelD.getDate() - 1);
     const newEndDate = toLocalDateStr(cancelD);
 
@@ -1471,7 +1477,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
           .returning({ id: annualLeaveRequests.id }));
         if (!updated) isActualPartial = false;
       }
-      // newWorkDays = 0: тухайн хугацаанд ажлын өдөр байхгүй (амралт/бямба/ням) → бүрэн цуцлах
+      // newWorkDays = 0: no working day was taken (weekend / holiday only) → full cancel is safe
     }
     // newEndDate < req.startDate (cancelDate = startDate ирмэг) → бүрэн цуцлах
   }
@@ -1503,9 +1509,9 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
     targetType:     "leave_request",
     targetId:       id,
     summary:        isActualPartial
-      ? `HR ажилтны амралтыг ${cancelDate}-аас хэсэгчилэн цуцлалаа`
+      ? `HR ажилтны амралтыг ${effectiveCancel}-аас хэсэгчилэн цуцлалаа`
       : "HR ажилтны амралтыг цуцлалаа",
-    metadata:       { isPartial: isActualPartial, cancelDate: cancelDate ?? null },
+    metadata:       { isPartial: isActualPartial, cancelDate: effectiveCancel ?? null },
   });
 
   if (profile?.userId) {
@@ -1516,7 +1522,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
       type:           "leave_cancelled",
       title:          isActualPartial ? "Ээлжийн амралт хэсэгчилэн цуцлагдлаа" : "Ээлжийн амралт цуцлагдлаа",
       body:           isActualPartial
-        ? (actor) => `${actor} таны ээлжийн амралтыг ${cancelDate}-аас цуцлалаа.`
+        ? (actor) => `${actor} таны ээлжийн амралтыг ${effectiveCancel}-аас цуцлалаа.`
         : (actor) => `${actor} таны ээлжийн амралтын хүсэлтийг цуцлалаа.`,
       link:           "/leave",
     });

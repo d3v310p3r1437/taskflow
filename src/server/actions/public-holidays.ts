@@ -8,6 +8,7 @@ import { publicHolidays, annualLeaveRequests, employeeProfiles, users } from "@/
 import { requirePermission, requireAnyPermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { addPublicHolidaySchema, replacePublicHolidaySchema } from "@/lib/validators/public-holidays";
 import { computeHolidayRecalc } from "@/lib/leave/holiday-recalc";
+import { z } from "zod";
 import { ubToday, ubYear } from "@/lib/utils/tz";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
@@ -281,7 +282,10 @@ export async function deletePublicHoliday(id: string): Promise<ActionResult> {
   return { ok: true, data: undefined };
 }
 
-export async function deletePublicHolidays(ids: string[]): Promise<ActionResult> {
+export async function deletePublicHolidays(rawIds: string[]): Promise<ActionResult> {
+  const idsParsed = z.array(z.string().uuid()).max(500).safeParse(rawIds);
+  if (!idsParsed.success) return { ok: false, error: "Оруулсан мэдээлэл буруу байна." };
+  const ids = idsParsed.data;
   if (ids.length === 0) return { ok: true, data: undefined };
 
   const session    = await requirePermission("hr:write");
@@ -289,10 +293,11 @@ export async function deletePublicHolidays(ids: string[]): Promise<ActionResult>
   const orgId      = superAdmin ? null : await getSessionOrgId();
 
   // Устгахаас өмнө бүх нөлөөлсөн org-ийг тодорхойлно (super-admin олон org-ийн баяр нэгэн зэрэг устгаж болно)
+  // N3: only the caller's own organization is touched (no recalc / notices in other tenants)
   const existingOrgs = await db
     .select({ organizationId: publicHolidays.organizationId })
     .from(publicHolidays)
-    .where(inArray(publicHolidays.id, ids));
+    .where(orgId ? and(inArray(publicHolidays.id, ids), eq(publicHolidays.organizationId, orgId)) : inArray(publicHolidays.id, ids));
   const affectedOrgIds = [...new Set(existingOrgs.map((r) => r.organizationId))];
 
   const outcomes = await db.transaction(async (tx) => {
@@ -352,6 +357,9 @@ export async function confirmLeaveRecalc(id: string): Promise<ActionResult> {
   const applied = await withOrg(orgId, async (tx) => {
     const match = (await staleLeaves(tx, orgId, "approved")).find((x) => x.r.id === id);
     if (!match) return null;
+    const [own] = await tx.select({ userId: employeeProfiles.userId }).from(employeeProfiles)
+      .where(eq(employeeProfiles.id, match.r.employeeId)).limit(1);
+    if (own?.userId === session.user.id) return "own" as const; // nobody decides their own leave
     const [row] = await tx
       .update(annualLeaveRequests)
       .set({ ...match.patch, updatedAt: new Date() })
@@ -359,6 +367,7 @@ export async function confirmLeaveRecalc(id: string): Promise<ActionResult> {
       .returning({ id: annualLeaveRequests.id });
     return row ? match : null;
   });
+  if (applied === "own") return { ok: false, error: "Өөрийн амралтыг өөрөө баталгаажуулах боломжгүй. Өөр ХН-ийн ажилтан эсвэл админ баталгаажуулна." };
   if (!applied) return { ok: false, error: "Энэ амралтыг дахин тооцох шаардлагагүй болсон байна." };
 
   const [owner] = await db.select({ userId: employeeProfiles.userId }).from(employeeProfiles)
