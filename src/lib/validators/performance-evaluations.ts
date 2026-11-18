@@ -29,3 +29,9 @@ export const finalizeEvaluationSchema = z.object({
   comment: z.string().max(1000, "1000 тэмдэгтээс хэтрэхгүй.").optional(),
 });
 export type FinalizeEvaluationInput = z.output<typeof finalizeEvaluationSchema>;
+
+/** EVAL-002 / Q-07: reopening a completed evaluation needs a reason (audit). */
+export const reopenEvaluationSchema = z.object({
+  reason: z.string().trim().min(1, m.required).max(1000, m.max(1000)),
+});
+export type ReopenEvaluationInput = z.output<typeof reopenEvaluationSchema>;

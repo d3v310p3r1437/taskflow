@@ -204,3 +204,15 @@ Branch: `improve/phase-4-logic` (master `61c4fa8`-аас).
 - Устгасан хурлыг сэргээх UI байхгүй (Q-45 зөвхөн soft delete) — шаардлагатай бол ROADMAP.
 - KPI-005: өмнө нь re-edit хийгдэж дахин үнэлэгдсэн хуучин мөрүүдийн `evaluated_at` аль хэдийн шилжсэн — түүх байхгүй тул сэргээхгүй.
 - Хурлын `addTargets`-ийн мэдэгдэл `onConflictDoNothing`-оор алгассан хүнд ч очдог, audit-гүй target mutation-ууд (G3 «Бага») — 8-р үе шат.
+
+## 4.6 — батлагдсан хэрэгжүүлэх төлөвлөгөө (хэрэглэгч 2026-11-18 баталсан)
+Дэд багц: 4.6a үнэлгээ → 4.6b KPI → 4.6c OKR → 4.6d 360 → 4.6e цол; тус бүр commit.
+- Schema: `performance_evaluations.reference_snapshot jsonb`, `reference_snapshot_at timestamptz` (`migrations/phase4-evaluation.sql`).
+- Эрх: `okr:read`, `okr:read:unit` + шилжилтийн олголт `hr:read`/`hr:read:unit`-тэй дүрүүдэд (dry-run).
+- Dry-run: KPI-001 (нийт оноо), KPI-002 (стандарт бус гар утга), R360-003 (нуугдах үр дүн), BADGE-001 (0 босгоор олгогдсон цол — буцаах эсэхийг тайлангийн дараа).
+- Шийдвэр: (1) reopenEvaluation зөвхөн org `evaluation:manage`, төлөв → `self_evaluated`, өмнөх оноо формд үлдэнэ; (2) self алгасахгүй; (3) KPI-007 count метрик: хугацаанд ажиллаагүй (hire_date > periodEnd) эсвэл профайлгүй → null, бусад 0; (4) check-in түүхтэй KR устгахыг хориглоно; (5) OKR тайлан түвшин бүрээр тусад нь; (6) OKR тайлан `okr:read(:unit)`; (7) 360 админ: peer/report-д нэрс харагдана, илгээсэн эсэх зөвхөн тоогоор; manager/self төлөв хэвээр; (8) идэвхтэй мөчлөгт ур чадвар засахыг хориглоно (snapshot хүснэгтгүй), босго ур чадвар тус бүрийн хариултын тоогоор.
+- EVAL-004 босго: Шилдэг ≥90, Анхаарал <60, хугацааны шүүлт. EVAL-005: self хүлээх, active (profile_status=active) шаардах, period төрөл↔огноо серверт.
+- KPI-001: нийт оноонд min(pct,120), мөрөнд бодит %; Σжин≠100 анхааруулга ажилтан тус бүрээр. KPI-002: гар утга зөвхөн сар/улирал/жилийн хил. KPI-004: «Хуваарьт ажлын өдөр», профайлгүйд null.
+- OKR-001: draft→active→closed хүснэгт, `reopenOkrCycle` (audit), нэг л active. OKR-002: status WHERE guard, check-in-тэй KR устгахгүй, deleteObjective tx + дэд зорилготой бол хориг. OKR-003: лавлагаанд KR-ийн мөчлөгийн хугацаа.
+- R360: min 3 (peer/report бүлэг тус бүр, текст ч), менежерт «нэртэй» тэмдэглэл, эхлэхэд subject бүр ≥1 manager (peer дутуу бол анхааруулга), хаахад pending→expired, /evaluations/360/my «Миний үр дүн».
+- BADGE: босго ≥1 + өсөх дараалал, revoke (audit), kudos_received устгасан постыг хасах, daily cache амжилтын дараа + лог + after(), UPDATE GREATEST.

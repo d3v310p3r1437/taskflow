@@ -54,6 +54,27 @@ export function computePeriodDates(
 }
 
 /**
+ * Q-07 / EVAL-005: төрөл ба огноо нийцэх эсэх (сервер шалгалт). custom-д зөвхөн эхлэх ≤ дуусах;
+ * бусад нь тухайн төрлийн стандарт хил (сар/улирал/хагас жил/жил)-тэй яг таарах ёстой.
+ */
+export function isConsistentPeriod(periodType: string, periodStart: string, periodEnd: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(periodStart) || !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd)) return false;
+  if (periodStart > periodEnd) return false;
+  if (periodType === "custom") return true;
+  const year = Number(periodStart.slice(0, 4));
+  const month = Number(periodStart.slice(5, 7));
+  const sub =
+    periodType === "month" ? month
+    : periodType === "quarter" ? Math.ceil(month / 3)
+    : periodType === "half_year" ? (month <= 6 ? 1 : 2)
+    : periodType === "year" ? undefined
+    : null;
+  if (sub === null) return false;
+  const expected = computePeriodDates(periodType as PeriodType, year, sub);
+  return expected.periodStart === periodStart && expected.periodEnd === periodEnd;
+}
+
+/**
  * Мөчлөгийн хэрэглэгчид харагдах label буцаана.
  * Жишээ: "2026 оны 7-р сар", "2026 оны 2-р улирал", "2026-01-01 — 2026-06-30"
  */

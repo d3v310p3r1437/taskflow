@@ -1,4 +1,5 @@
 import { CheckSquare, Presentation, Clock, ClipboardList, GraduationCap, Target, Goal, Info } from "lucide-react";
+import { formatDateTime } from "@/lib/utils/format";
 import type { EvaluationReferences } from "@/server/actions/performance-evaluations";
 import { scoreTextClass } from "@/lib/utils/grade";
 
@@ -35,7 +36,7 @@ interface Props {
   refs: EvaluationReferences;
 }
 
-export function EvaluationReferenceCards({ refs }: Props) {
+export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date | null }) {
   const { tasks, meetingTargets, schedule, serviceRequests, quiz, kpi, okr } = refs;
 
   return (
@@ -45,6 +46,7 @@ export function EvaluationReferenceCards({ refs }: Props) {
       </h3>
       <p className="text-xs text-muted-foreground -mt-1">
         Эдгээр тоо нь зөвхөн лавлагаа бөгөөд эцсийн үнэлгээний оноонд автоматаар нөлөөлөхгүй.
+        {asOf && <> Эцэслэх үеийн байдлаар ({formatDateTime(asOf)}) хадгалагдсан.</>}
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">

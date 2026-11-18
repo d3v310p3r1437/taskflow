@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, timestamp, integer, date, unique,
+  pgTable, uuid, varchar, text, timestamp, integer, date, unique, jsonb,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -44,6 +44,9 @@ export const performanceEvaluations = pgTable(
     evaluatedBy:     uuid("evaluated_by")
       .references(() => users.id, { onDelete: "set null" }),
     evaluatedAt:     timestamp("evaluated_at", { withTimezone: true }),
+    // EVAL-006: references (KPI/meeting/OKR/…) frozen at finalize; a completed evaluation shows these.
+    referenceSnapshot:   jsonb("reference_snapshot"),
+    referenceSnapshotAt: timestamp("reference_snapshot_at", { withTimezone: true }),
     initiatedBy:     uuid("initiated_by").notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt:       timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

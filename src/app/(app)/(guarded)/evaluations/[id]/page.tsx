@@ -7,6 +7,7 @@ import { PERF_EVAL_STATUS_LABELS } from "@/db/schema/performance-evaluations";
 import { EvaluationReferenceCards } from "./_components/EvaluationReferenceCards";
 import { SelfEvaluationPanel } from "./_components/SelfEvaluationPanel";
 import { FinalEvaluationPanel } from "./_components/FinalEvaluationPanel";
+import { hasOrgEvaluationManage } from "@/lib/evaluations/transitions";
 import { formatDate } from "@/lib/utils/format";
 import { StatusBadge } from "@/components/shared";
 import type { StatusVariant } from "@/components/shared";
@@ -112,7 +113,7 @@ export default async function EvaluationDetailPage({
       </div>
 
       {/* Автомат лавлагаа */}
-      <EvaluationReferenceCards refs={ev.references} />
+      <EvaluationReferenceCards refs={ev.references} asOf={ev.referencesAsOf} />
 
       {/* Ажилтны өөрийн үнэлгээний хэсэг */}
       {isEmployee && (
@@ -142,6 +143,7 @@ export default async function EvaluationDetailPage({
             evaluatedByFirstName: ev.evaluatedByFirstName,
             evaluatedAt:          ev.evaluatedAt,
           }}
+          canReopen={hasOrgEvaluationManage(perms)}
         />
       )}
     </div>

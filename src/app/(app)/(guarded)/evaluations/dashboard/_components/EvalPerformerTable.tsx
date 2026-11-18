@@ -17,7 +17,7 @@ function PerformerList({
   if (performers.length === 0) {
     return (
       <p className="text-xs text-muted-foreground py-4 text-center">
-        Дууссан үнэлгээ байхгүй.
+        Шалгуур хангасан ажилтан байхгүй.
       </p>
     );
   }
@@ -49,18 +49,13 @@ export function EvalPerformerTable({ performers }: { performers: EvalPerformer[]
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs font-semibold text-muted-foreground mb-1">Шилдэг ажилтнууд</p>
+        <p className="text-xs font-semibold text-muted-foreground mb-1">Шилдэг ажилтнууд (≥90)</p>
         <PerformerList performers={top} startRank={1} />
       </div>
-      {bottom.length > 0 && (
-        <div>
-          <p className="text-xs font-semibold text-muted-foreground mb-1">Анхаарал шаардсан</p>
-          <PerformerList
-            performers={bottom}
-            startRank={top.length + 1}
-          />
-        </div>
-      )}
+      <div>
+        <p className="text-xs font-semibold text-muted-foreground mb-1">Анхаарал шаардсан (&lt;60)</p>
+        <PerformerList performers={bottom} startRank={1} />
+      </div>
     </div>
   );
 }

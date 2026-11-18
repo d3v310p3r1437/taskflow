@@ -13,13 +13,37 @@ export function checkSelfEvaluation(input: { status: string; employeeUserId: str
   return { ok: true, newStatus: input.status === "initiated" ? "self_evaluated" : input.status };
 }
 
-export type FinalizeCheck = { ok: true; wasCompleted: boolean } | { ok: false; error: string };
-
+export type FinalizeCheck = { ok: true } | { ok: false; error: string };
+/**
+ * Q-07 / EVAL-002 / EVAL-005: эцэслэх нь зөвхөн self_evaluated төлөвөөс (ажилтан өөрийгөө үнэлсний дараа).
+ * Дууссан үнэлгээ түгжигдсэн — өөрчлөхийн тулд эхлээд reopenEvaluation.
+ */
 export function checkFinalize(input: { status: string; employeeUserId: string; sessionUserId: string }): FinalizeCheck {
   if (input.employeeUserId === input.sessionUserId) {
     return { ok: false, error: "Өөрийн үнэлгээг эцэслэх боломжгүй." };
   }
-  return { ok: true, wasCompleted: input.status === "completed" };
+  if (input.status === "completed") {
+    return { ok: false, error: "Үнэлгээ дууссан тул түгжигдсэн. Өөрчлөх бол эхлээд дахин нээнэ үү." };
+  }
+  if (input.status !== "self_evaluated") {
+    return { ok: false, error: "Ажилтан өөрийгөө үнэлсний дараа эцэслэнэ." };
+  }
+  return { ok: true };
+}
+
+/** Q-07 / EVAL-002: дахин нээх — зөвхөн дууссан үнэлгээ; эрх нь байгууллагын evaluation:manage (тусад нь). */
+export function checkReopen(
+  status: string,
+  hasSelfScore = true,
+): { ok: true; newStatus: "self_evaluated" | "initiated" } | { ok: false; error: string } {
+  if (status !== "completed") return { ok: false, error: "Зөвхөн дууссан үнэлгээг дахин нээнэ." };
+  // a legacy evaluation finalized without a self-evaluation goes back to waiting for it (Q-07)
+  return { ok: true, newStatus: hasSelfScore ? "self_evaluated" : "initiated" };
+}
+
+/** Байгууллагын хэмжээний evaluation:manage (эсвэл *) — :unit хангалтгүй. */
+export function hasOrgEvaluationManage(perms: string[]): boolean {
+  return perms.includes("*") || perms.includes("evaluation:manage");
 }
 
 export const SCORE_BUCKETS = [
@@ -40,10 +64,13 @@ export function bucketScores(scores: (number | null)[]): { label: string; min: n
   return buckets;
 }
 
-/** Dashboard: эрэмбэлэгдсэн жагсаалтыг эхний 5 (Шилдэг) ба үлдсэн (Анхаарал шаардсан) болгон хуваана. */
-export function splitPerformers<T>(performers: T[]): { top: T[]; bottom: T[] } {
+/** Q-06 / EVAL-004: оноон босго — Шилдэг ≥90, Анхаарал шаардсан <60 (эрэмбийн хэсэг биш). */
+export const TOP_PERFORMER_MIN = 90;
+export const ATTENTION_BELOW = 60;
+
+export function splitPerformers<T extends { avgScore: number }>(performers: T[]): { top: T[]; bottom: T[] } {
   return {
-    top: performers.slice(0, 5),
-    bottom: performers.length > 5 ? performers.slice(5) : [],
+    top: performers.filter((p) => p.avgScore >= TOP_PERFORMER_MIN),
+    bottom: performers.filter((p) => p.avgScore < ATTENTION_BELOW),
   };
 }
