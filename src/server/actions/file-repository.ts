@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { folders, repositoryFiles, folderShares, orgUnits, userOrgUnits, users, positions, permissions, rolePermissions, userRoles } from "@/db/schema";
 import { notify } from "@/lib/notify";
 import { requirePermission, requireSession, getMyPermissions, getSessionOrgId, getAuthContext, AuthError } from "@/lib/rbac";
@@ -1332,7 +1333,8 @@ export async function getTransferCandidates(): Promise<ActionResult<TransferCand
   try {
     await requirePermission("files:admin");
     const orgId = await getSessionOrgId();
-    const rows = await db
+    // RLS: user_roles/role_permissions нь RLS хүснэгт — withOrg дотор уншина
+    const rows = await withOrg(orgId, (tx) => tx
       .selectDistinct({ id: users.id, lastName: users.lastName, firstName: users.firstName })
       .from(users)
       .innerJoin(userRoles, eq(userRoles.userId, users.id))
@@ -1342,7 +1344,7 @@ export async function getTransferCandidates(): Promise<ActionResult<TransferCand
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
         inArray(permissions.key, ["files:manage", "files:admin"]),
-      ));
+      )));
     return {
       ok: true,
       data: rows
