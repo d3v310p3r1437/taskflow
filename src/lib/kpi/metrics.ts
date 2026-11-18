@@ -11,6 +11,7 @@
 import { db } from "@/db";
 import { tasks } from "@/db/schema/tasks";
 import { meetingAssignmentTargets } from "@/db/schema/meetings";
+import { liveMeetingTarget } from "@/lib/meetings/live";
 import { serviceRequests } from "@/db/schema/service-requests";
 import { quizAttempts, quizzes } from "@/db/schema/quiz";
 import { scheduleEntries, shiftTypes } from "@/db/schema/shift-types";
@@ -74,6 +75,7 @@ export async function getMeetingStats(ctx: MetricCtx): Promise<MeetingStats> {
         eq(meetingAssignmentTargets.organizationId, orgId),
         eq(meetingAssignmentTargets.assigneeUserId, userId),
         eq(meetingAssignmentTargets.status, "evaluated"),
+        liveMeetingTarget, // MEET-004: soft-deleted meetings do not count
         sql`${meetingAssignmentTargets.evaluatedAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date`,
       ),
     );
@@ -241,6 +243,7 @@ export async function getMeetingStatsBatch(
         eq(meetingAssignmentTargets.organizationId, orgId),
         inArray(meetingAssignmentTargets.assigneeUserId, userIds),
         eq(meetingAssignmentTargets.status, "evaluated"),
+        liveMeetingTarget, // MEET-004: soft-deleted meetings do not count
         sql`${meetingAssignmentTargets.evaluatedAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date`,
       ),
     )

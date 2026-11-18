@@ -60,3 +60,27 @@ test("tasks: manager.a төлөвийг харж, од өгөөд хаана", a
   await expect(page.getByRole("button", { name: "Биелэлт илгээх" })).toHaveCount(0);
   await ctx.close();
 });
+
+// TASK-008 / Q-44: the assigner reopens a closed task with a reason; the star rating is cleared, audited
+test("tasks: manager.a хаасан даалгаврыг шалтгаантай дахин нээнэ", async ({ browser }) => {
+  const { ctx, page } = await openAs(browser, "manager.a");
+  await page.goto(taskUrl);
+  await page.getByRole("button", { name: "Дахин нээх" }).click();
+  await page.getByLabel(/Шалтгаан/).fill("E2E·Нэмэлт засвар шаардлагатай");
+  await page.getByRole("dialog").getByRole("button", { name: "Дахин нээх" }).click();
+  await expect(page.getByText("Даалгавар дахин нээгдлээ.")).toBeVisible();
+  const [t] = await sql`select status, star_rating, closed_at from tasks where title = ${title}`;
+  expect(t).toMatchObject({ status: "in_progress", star_rating: null, closed_at: null });
+  await expect.poll(async () => {
+    const [a] = await sql`select count(*)::int as n from audit_logs where action = 'task.reopened' and created_at >= ${since}`;
+    return a.n;
+  }).toBeGreaterThan(0);
+  await ctx.close();
+});
+
+test("tasks: emp1.a дахин нээгдсэн даалгаварт биелэлт илгээх боломжтой", async ({ browser }) => {
+  const { ctx, page } = await openAs(browser, "emp1.a");
+  await page.goto(taskUrl);
+  await expect(page.getByRole("button", { name: "Биелэлт илгээх" })).toBeVisible();
+  await ctx.close();
+});

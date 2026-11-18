@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
-import { dedupeRecipients, normalizeReplyBody } from "./rules";
+import { dedupeRecipients, normalizeReplyBody, checkRecipientCount } from "./rules";
 import { sendLetterSchema } from "@/lib/validators/letters";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -37,13 +36,15 @@ describe("sendLetterSchema", () => {
     expect(sendLetterSchema.safeParse({ ...base, targetType: "all" }).success).toBe(false);
     expect(sendLetterSchema.safeParse({ ...base, targetIds: ["x"] }).success).toBe(false);
   });
-  knownBug("LET-002", "Q-29/Q-34: захидлын агуулга ≤20 000 тэмдэгт", () => {
+  it("LET-002 · Q-29/Q-34: захидлын агуулга ≤20 000 тэмдэгт", () => {
     expect(sendLetterSchema.safeParse({ ...base, body: "x".repeat(20_001) }).success).toBe(false);
     expect(sendLetterSchema.safeParse({ ...base, body: "x".repeat(20_000) }).success).toBe(true);
   });
-  knownBug("LET-002", "Q-29: хүлээн авагч ≤500", () => {
+  it("LET-002 · Q-29: хүлээн авагч ≤500 (сонголт ба нэгж/албан тушаалаас шийдвэрлэсэн тоо)", () => {
     const ids = Array.from({ length: 501 }, (_, i) => uuid(i + 1));
     expect(sendLetterSchema.safeParse({ ...base, targetIds: ids }).success).toBe(false);
+    expect(checkRecipientCount(500)).toBeNull();
+    expect(checkRecipientCount(501)).toMatch(/500/);
   });
 });
 
@@ -55,7 +56,7 @@ describe("normalizeReplyBody", () => {
     expect(normalizeReplyBody("   ")).toEqual({ ok: false, error: "Хариуны агуулга хоосон байна." });
     expect(normalizeReplyBody("")).toEqual({ ok: false, error: "Хариуны агуулга хоосон байна." });
   });
-  knownBug("Q-34", "захидлын хариу ≤20 000 тэмдэгт", () => {
+  it("Q-34 · захидлын хариу ≤20 000 тэмдэгт", () => {
     expect(normalizeReplyBody("x".repeat(20_001)).ok).toBe(false);
     expect(normalizeReplyBody("x".repeat(20_000)).ok).toBe(true);
   });

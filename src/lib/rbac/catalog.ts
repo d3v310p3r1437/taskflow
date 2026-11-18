@@ -158,6 +158,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   // Хүсэлт
   P("request:report", "requests", "Хүсэлтийн тайлан — бүх ажилтан"),
   P("request:report:unit", "requests", "Хүсэлтийн тайлан — зөвхөн өөрийн нэгж + дэд нэгжийн ажилтан"),
+  P("request:manage", "requests", "Бүх хүсэлтийг харах, хүлээн авагчийг солих (Q-28)"),
 ];
 
 /**
@@ -214,7 +215,7 @@ const ORG_ADMIN_KEYS: readonly string[] = [
   "files:manage", "files:admin",
   "quiz:manage", "quiz:report", "compliance:exempt", "crossword:manage", "wordsearch:manage", "survey:manage",
   "badge:manage",
-  "audit:read", "request:report",
+  "audit:read", "request:report", "request:manage",
 ];
 
 export const DEFAULT_ROLES: readonly DefaultRoleDef[] = [

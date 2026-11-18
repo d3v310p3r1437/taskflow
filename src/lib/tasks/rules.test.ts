@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
 import {
-  checkStartTask, checkSubmitTask, checkReturnTask, checkCloseTask, checkCancelTask,
+  checkSubmitTask, checkReopenTask, canTransitionTask, autoStartStatus, checkReturnTask, checkCloseTask, checkCancelTask,
   checkRequestExtension, checkExtensionPending, checkExtensionReviewer, checkApprovedExtensionDate,
   hasOrgWideAssignPermission, isTaskParty, hasTaskOverviewPermission, findOutOfScopeAssignees,
   formatDueSoonRemaining,
@@ -12,10 +11,25 @@ const ASSIGNEE = "emp";
 const t = (status: string) => ({ assignedBy: ASSIGNER, assignedTo: ASSIGNEE, status });
 
 describe("Q-44/Q-49: даалгаврын төлөв шилжилт", () => {
-  it("Q-44: авагч зөвхөн new-ийг эхлүүлнэ", () => {
-    expect(checkStartTask(ASSIGNEE, t("new"))).toBeNull();
-    expect(checkStartTask(ASSIGNEE, t("in_progress"))).toBe("Зөвхөн шинэ статустай даалгаврыг эхлүүлж болно.");
-    expect(checkStartTask(ASSIGNER, t("new"))).toBe("Зөвхөн авагч эхлүүлж болно.");
+  it("Q-44: in_progress нь авто (сунгалтын хүсэлт new-оос) — тусдаа эхлүүлэх үйлдэл байхгүй", () => {
+    expect(autoStartStatus("new")).toBe("in_progress");
+    for (const s of ["in_progress", "returned", "submitted", "closed"]) expect(autoStartStatus(s)).toBeNull();
+  });
+
+  it("Q-49: терминал (cancelled) хаашаа ч шилжихгүй; closed зөвхөн in_progress руу", () => {
+    for (const to of ["new", "in_progress", "submitted", "returned", "closed"]) {
+      expect(canTransitionTask("cancelled", to)).toBe(false);
+    }
+    expect(canTransitionTask("closed", "in_progress")).toBe(true);
+    expect(canTransitionTask("closed", "submitted")).toBe(false);
+  });
+
+  it("Q-44: өгөгч хаасан даалгаврыг дахин нээнэ; авагч эсвэл бусад төлөвөөс үгүй", () => {
+    expect(checkReopenTask(ASSIGNER, t("closed"))).toBeNull();
+    expect(checkReopenTask(ASSIGNEE, t("closed"))).toBe("Зөвхөн өгөгч дахин нээж болно.");
+    for (const s of ["new", "in_progress", "submitted", "returned", "cancelled"]) {
+      expect(checkReopenTask(ASSIGNER, t(s))).toBe("Зөвхөн хаагдсан даалгаврыг дахин нээж болно.");
+    }
   });
 
   it("Q-49: биелэлтийг new/in_progress/returned-оос л илгээнэ, зөвхөн авагч", () => {
@@ -37,7 +51,7 @@ describe("Q-44/Q-49: даалгаврын төлөв шилжилт", () => {
     expect(checkCloseTask(ASSIGNEE, t("submitted"))).toBe("Зөвхөн өгөгч хааж болно.");
   });
 
-  it("Q-49: цуцлах нь new/in_progress үед, зөвхөн өгөгч; терминал төлөв буцахгүй", () => {
+  it("Q-49: цуцлах нь new/in_progress/returned үед, зөвхөн өгөгч; терминал төлөв буцахгүй", () => {
     expect(checkCancelTask(ASSIGNER, t("new"))).toBeNull();
     expect(checkCancelTask(ASSIGNER, t("in_progress"))).toBeNull();
     for (const s of ["submitted", "closed", "cancelled"]) {
@@ -46,7 +60,7 @@ describe("Q-44/Q-49: даалгаврын төлөв шилжилт", () => {
     expect(checkCancelTask(ASSIGNEE, t("new"))).toBe("Зөвхөн өгөгч цуцалж болно.");
   });
 
-  knownBug("TASK-008", "Q-44: буцаасан (returned) даалгаврыг өгөгч цуцалж болно", () => {
+  it("TASK-008 · Q-44: буцаасан (returned) даалгаврыг өгөгч цуцалж болно", () => {
     expect(checkCancelTask(ASSIGNER, t("returned"))).toBeNull();
   });
 

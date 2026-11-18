@@ -65,6 +65,7 @@ export default async function MeetingsPage() {
                   <DataCardField label="Хариуцагч">{m.targetCount}</DataCardField>
                   <DataCardField label="Дундаж үнэлгээ">
                     {m.avgScore !== null ? <AvgScoreBadge score={m.avgScore} /> : "—"}
+                    <span className="ml-1.5 text-xs text-muted-foreground">({m.evaluatedCount}/{m.targetCount} үнэлэгдсэн)</span>
                   </DataCardField>
                 </div>
               </div>
@@ -140,7 +141,10 @@ export default async function MeetingsPage() {
                   </td>
                   <td className="px-4 py-3 text-center hidden xl:table-cell">
                     {m.avgScore !== null ? (
-                      <AvgScoreBadge score={m.avgScore} />
+                      <span title="Зөвхөн үнэлэгдсэн хариуцагчдын дундаж">
+                        <AvgScoreBadge score={m.avgScore} />
+                        <span className="ml-1 text-xs text-muted-foreground">({m.evaluatedCount}/{m.targetCount})</span>
+                      </span>
                     ) : (
                       <span className="text-muted-foreground/40 text-xs">—</span>
                     )}

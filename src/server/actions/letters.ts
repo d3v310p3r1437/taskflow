@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, asc, desc, eq, isNull, ne, sql, count } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { z } from "zod";
 import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
 import {
@@ -19,7 +20,7 @@ import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { sendLetterSchema } from "@/lib/validators/letters";
-import { dedupeRecipients, normalizeReplyBody } from "@/lib/letters/rules";
+import { dedupeRecipients, normalizeReplyBody, checkRecipientCount } from "@/lib/letters/rules";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import { actionErrorMessage, logActionError } from "./types";
@@ -71,6 +72,8 @@ export type LetterDetail = {
   senderId:    string;
   senderName:  string;
   isSender:    boolean;
+  /** LET-003: the viewer is a recipient who has not opened it yet — the page marks it read from the client. */
+  viewerUnread: boolean;
   recipients:  LetterRecipientRow[]; // only populated when isSender=true
   attachments: { id: string; fileUrl: string; fileName: string; fileType: string; fileSize: string }[];
   replies:     LetterReplyRow[];
@@ -168,6 +171,9 @@ export async function sendLetter(data: {
     }
 
     const deduped = dedupeRecipients(recipients);
+    // LET-002 / Q-29: a unit/position selection can expand to the whole organization
+    const countError = checkRecipientCount(deduped.length);
+    if (countError) return { ok: false, error: countError };
 
     const [created] = await withOrg(orgId, async (tx) => {
       const [row] = await tx
@@ -588,10 +594,11 @@ export async function getLetterById(
     if (!row) return { ok: false, error: "Захидал олдсонгүй." };
 
     const isSender = row.senderId === session.user.id;
+    let viewerUnread = false;
 
     if (!isSender) {
       const [recipientRow] = await db
-        .select({ id: letterRecipients.id })
+        .select({ id: letterRecipients.id, readAt: letterRecipients.readAt })
         .from(letterRecipients)
         .where(
           and(
@@ -602,18 +609,8 @@ export async function getLetterById(
         )
         .limit(1);
       if (!recipientRow) return { ok: false, error: "Энэ захидлыг харах эрхгүй." };
-
-      // Auto mark as read (only for recipients, not sender)
-      await db
-        .update(letterRecipients)
-        .set({ readAt: new Date() })
-        .where(
-          and(
-            eq(letterRecipients.letterId, letterId),
-            eq(letterRecipients.userId,   session.user.id),
-            isNull(letterRecipients.readAt),
-          ),
-        );
+      // LET-003: no write during render (prefetch / bots); markLetterRead runs from the client.
+      viewerUnread = recipientRow.readAt === null;
     }
 
     // Aliases for double join on users in replies
@@ -682,6 +679,7 @@ export async function getLetterById(
         senderId:   row.senderId,
         senderName: `${row.senderLastName.charAt(0)}.${row.senderFirstName}`,
         isSender,
+        viewerUnread,
         recipients: recipientsRows.map((r) => ({
           userId:     r.userId,
           name:       `${r.lastName.charAt(0)}.${r.firstName}`,
@@ -702,6 +700,34 @@ export async function getLetterById(
     };
   } catch (err: unknown) {
     logActionError("letters#getLetterById", err);
+    return { ok: false, error: actionErrorMessage(err) };
+  }
+}
+
+// ── Mark Read ─────────────────────────────────────────────────
+// LET-003: called by the detail page after render; refreshes the list / sidebar unread count.
+
+export async function markLetterRead(letterId: string): Promise<ActionResult> {
+  try {
+    if (!z.string().uuid().safeParse(letterId).success) return { ok: false, error: "Захидал олдсонгүй." };
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const marked = await db
+      .update(letterRecipients)
+      .set({ readAt: new Date() })
+      .where(
+        and(
+          eq(letterRecipients.letterId,       letterId),
+          eq(letterRecipients.userId,         session.user.id),
+          eq(letterRecipients.organizationId, orgId),
+          isNull(letterRecipients.readAt),
+        ),
+      )
+      .returning({ id: letterRecipients.id });
+    if (marked.length > 0) revalidatePath("/letters");
+    return { ok: true, data: undefined };
+  } catch (err: unknown) {
+    logActionError("letters#markLetterRead", err);
     return { ok: false, error: actionErrorMessage(err) };
   }
 }

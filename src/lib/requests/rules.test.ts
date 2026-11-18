@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
 import {
-  checkCompleteRequest, checkRejectRequest, shouldAutoStartOnOpen, requestAttachmentPrefix,
+  checkCompleteRequest, checkRejectRequest, shouldMarkRead, requestAttachmentPrefix,
+  checkAcceptRequest, canManageRequests, checkReassignRequest,
 } from "./rules";
 import { createRequestSchema, completeRequestSchema, rejectRequestSchema } from "@/lib/validators/service-requests";
 
@@ -30,12 +30,36 @@ describe("Q-47: хүсэлтийн төлөвийн шилжилт", () => {
     expect(checkCompleteRequest("other", row("completed"))).toBe("Зөвхөн хүлээн авагч гүйцэтгэж болно.");
     expect(checkRejectRequest("other", row("new"))).toBe("Зөвхөн хүлээн авагч татгалзаж болно.");
   });
-  knownBug("REQ-003", "Q-47: хүсэлтийг нээх (GET-render) нь төлвийг өөрчлөхгүй; 'Хүлээн авлаа' товчоор л in_progress болно", () => {
-    expect(shouldAutoStartOnOpen(true, "new")).toBe(false);
+  it("REQ-003 · Q-47: нээх нь зөвхөн read_at (хүлээн авагч, анх удаа); төлөв 'Хүлээн авлаа' товчоор", () => {
+    expect(shouldMarkRead(true, null)).toBe(true);
+    expect(shouldMarkRead(true, new Date())).toBe(false);
+    expect(shouldMarkRead(false, null)).toBe(false);
   });
-  it("хүсэлт илгээгч нээхэд төлөв өөрчлөгдөхгүй; in_progress-д дахин шилжихгүй", () => {
-    expect(shouldAutoStartOnOpen(false, "new")).toBe(false);
-    expect(shouldAutoStartOnOpen(true, "in_progress")).toBe(false);
+  it("Q-47: 'Хүлээн авлаа' — зөвхөн хүлээн авагч, зөвхөн new", () => {
+    expect(checkAcceptRequest(ASSIGNEE, row("new"))).toBeNull();
+    expect(checkAcceptRequest("other", row("new"))).toBe("Зөвхөн хүлээн авагч хүлээн авч болно.");
+    for (const s of ["in_progress", "completed", "rejected"]) {
+      expect(checkAcceptRequest(ASSIGNEE, row(s))).toBe("Зөвхөн шинэ хүсэлтийг хүлээн авна.");
+    }
+  });
+});
+
+describe("REQ-004 · Q-28: request:manage, хүлээн авагч солих", () => {
+  const r = (status: string) => ({ assigneeId: "a", requesterId: "q", status });
+  it("эрх: request:manage эсвэл *", () => {
+    expect(canManageRequests(["request:manage"])).toBe(true);
+    expect(canManageRequests(["*"])).toBe(true);
+    expect(canManageRequests(["request:report"])).toBe(false);
+  });
+  it("идэвхтэй хүсэлтийг өөр хүнд шилжүүлнэ", () => {
+    expect(checkReassignRequest(r("new"), "b")).toBeNull();
+    expect(checkReassignRequest(r("in_progress"), "b")).toBeNull();
+  });
+  it("дууссан/татгалзсан, ижил хүн, илгээгч рүү — үгүй", () => {
+    expect(checkReassignRequest(r("completed"), "b")).not.toBeNull();
+    expect(checkReassignRequest(r("rejected"), "b")).not.toBeNull();
+    expect(checkReassignRequest(r("new"), "a")).toBe("Хүсэлт аль хэдийн энэ хүнд байна.");
+    expect(checkReassignRequest(r("new"), "q")).toBe("Хүсэлтийг илгээгчид нь шилжүүлэх боломжгүй.");
   });
 });
 

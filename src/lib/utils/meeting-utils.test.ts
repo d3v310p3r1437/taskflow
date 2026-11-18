@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { calcAssignmentScore } from "./meeting-utils";
 
 // ── calcAssignmentScore ──────────────────────────────────────────────────────
-// Дүрэм: үнэлэгдээгүй (null score) = 0 гэж тооцно; бүх target-ийн дундаж; бүхэл тоо руу дугуйлна.
+// Дүрэм (Q-04/Q-05, MEET-003): зөвхөн үнэлэгдсэнийг дундажлана (null = хасна); бүхэл тоо руу дугуйлна.
 
 describe("calcAssignmentScore", () => {
   it("хоосон жагсаалт → null", () => {
@@ -13,17 +13,16 @@ describe("calcAssignmentScore", () => {
     expect(calcAssignmentScore([{ score: 80 }])).toBe(80);
   });
 
-  it("нэг target, үнэлэгдээгүй (null) → 0", () => {
-    expect(calcAssignmentScore([{ score: null }])).toBe(0);
+  it("нэг target, үнэлэгдээгүй (null) → null (оноо байхгүй)", () => {
+    expect(calcAssignmentScore([{ score: null }])).toBeNull();
   });
 
-  it("бүх target үнэлэгдээгүй → 0", () => {
-    expect(calcAssignmentScore([{ score: null }, { score: null }, { score: null }])).toBe(0);
+  it("бүх target үнэлэгдээгүй → null", () => {
+    expect(calcAssignmentScore([{ score: null }, { score: null }, { score: null }])).toBeNull();
   });
 
-  it("холимог: null болон тоон утга — null = 0 гэж тооцно", () => {
-    // (0 + 90) / 2 = 45
-    expect(calcAssignmentScore([{ score: null }, { score: 90 }])).toBe(45);
+  it("холимог: үнэлэгдээгүйг дундажаас хасна", () => {
+    expect(calcAssignmentScore([{ score: null }, { score: 90 }])).toBe(90);
   });
 
   it("олон target, яг дундаж", () => {

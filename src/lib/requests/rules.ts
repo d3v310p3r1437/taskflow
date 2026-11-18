@@ -26,9 +26,38 @@ export function checkRejectRequest(
   return null;
 }
 
-/** getRequest: хүлээн авагч "new" хүсэлтийг нээхэд автоматаар in_progress болгох эсэх. */
-export function shouldAutoStartOnOpen(isAssignee: boolean, status: string): boolean {
-  return isAssignee && status === "new";
+/**
+ * Q-47 / REQ-003: хүсэлтийг нээх нь төлвийг өөрчлөхгүй — зөвхөн уншсан огноо (read_at) тэмдэглэнэ,
+ * түүнийг ч render дотор биш, клиентийн action-аар (prefetch/bot GET "уншсан" болгохгүй).
+ */
+export function shouldMarkRead(isAssignee: boolean, readAt: Date | null): boolean {
+  return isAssignee && readAt === null;
+}
+
+/** Q-47: "Хүлээн авлаа" — зөвхөн хүлээн авагч, зөвхөн new → in_progress. */
+export function checkAcceptRequest(
+  sessionUserId: string,
+  row: { assigneeId: string; status: string },
+): string | null {
+  if (row.assigneeId !== sessionUserId) return "Зөвхөн хүлээн авагч хүлээн авч болно.";
+  if (row.status !== "new") return "Зөвхөн шинэ хүсэлтийг хүлээн авна.";
+  return null;
+}
+
+/** Q-28: request:manage (эсвэл *) — бүх хүсэлтийг харах, хүлээн авагчийг солих. */
+export function canManageRequests(perms: string[]): boolean {
+  return perms.includes("*") || perms.includes("request:manage");
+}
+
+/** Q-28 / REQ-004: хүлээн авагчийг солих шалгалт (эрх нь canManageRequests-ээр тусад нь). */
+export function checkReassignRequest(
+  row: { assigneeId: string; requesterId: string; status: string },
+  newAssigneeId: string,
+): string | null {
+  if (FINAL_STATUSES.includes(row.status)) return "Дууссан буюу татгалзсан хүсэлтийг шилжүүлэх боломжгүй.";
+  if (newAssigneeId === row.assigneeId) return "Хүсэлт аль хэдийн энэ хүнд байна.";
+  if (newAssigneeId === row.requesterId) return "Хүсэлтийг илгээгчид нь шилжүүлэх боломжгүй.";
+  return null;
 }
 
 /** Хавсралтын URL-ын зөвшөөрөгдсөн угтвар (өөрийн байгууллагын хавтас). */

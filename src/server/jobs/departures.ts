@@ -19,6 +19,7 @@ import { revokeUserSessions } from "@/lib/auth/revoke";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import { usersWithPermission } from "@/server/queries/permission-holders";
 import { handoverSummary, type OpenItems } from "@/lib/hr/handover";
+import { liveMeetingTarget } from "@/lib/meetings/live";
 
 const orgDailyCache = new Map<string, string>(); // orgId → UB "YYYY-MM-DD"
 
@@ -33,7 +34,7 @@ export async function countOpenItems(orgId: string, userId: string): Promise<Ope
     db.select({ n: count }).from(tasks)
       .where(and(eq(tasks.organizationId, orgId), eq(tasks.assignedBy, userId), inArray(tasks.status, [...OPEN_TASK]))),
     db.select({ n: count }).from(meetingAssignmentTargets)
-      .where(and(eq(meetingAssignmentTargets.organizationId, orgId), eq(meetingAssignmentTargets.assigneeUserId, userId), ne(meetingAssignmentTargets.status, "evaluated"))),
+      .where(and(eq(meetingAssignmentTargets.organizationId, orgId), eq(meetingAssignmentTargets.assigneeUserId, userId), ne(meetingAssignmentTargets.status, "evaluated"), liveMeetingTarget)),
     db.select({ n: count }).from(serviceRequests)
       .where(and(eq(serviceRequests.organizationId, orgId), eq(serviceRequests.assigneeId, userId), inArray(serviceRequests.status, ["new", "in_progress"]))),
     db.select({ n: count }).from(okrObjectives)

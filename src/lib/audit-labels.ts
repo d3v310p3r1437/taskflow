@@ -17,6 +17,13 @@ export const AUDIT_LABELS: Record<string, string> = {
   "change_request.approved":       "Өөрчлөлтийн хүсэлт зөвшөөрсөн",
   "change_request.rejected":       "Өөрчлөлтийн хүсэлт татгалзсан",
 
+  // Service requests
+  "service_request.created":       "Үйлчилгээний хүсэлт илгээсэн",
+  "service_request.accepted":      "Үйлчилгээний хүсэлт хүлээн авсан",
+  "service_request.completed":     "Үйлчилгээний хүсэлт гүйцэтгэсэн",
+  "service_request.rejected":      "Үйлчилгээний хүсэлт татгалзсан",
+  "service_request.reassigned":    "Үйлчилгээний хүсэлтийн хүлээн авагч сольсон",
+
   // Children
   "child.created":                 "Хүүхдийн бүртгэл нэмсэн",
   "child.updated":                 "Хүүхдийн бүртгэл зассан",
@@ -33,6 +40,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   // Tasks
   "task.created":                  "Даалгавар үүсгэсэн",
   "task.started":                  "Даалгавар эхэлсэн",
+  "task.reopened":                 "Даалгавар дахин нээсэн",
   "task.submitted":                "Даалгавар гүйцэтгэсэн",
   "task.returned":                 "Даалгавар буцаасан",
   "task.closed":                   "Даалгавар хаасан",

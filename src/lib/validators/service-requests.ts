@@ -22,6 +22,13 @@ export const rejectRequestSchema = z.object({
   rejectionReason: z.string().min(1, m.required).max(2000, m.max(2000)),
 });
 
+/** Q-28 / REQ-004: хүлээн авагчийг солих (шалтгаан audit-д). */
+export const reassignRequestSchema = z.object({
+  assigneeId: z.string().uuid(m.uuid),
+  reason:     z.string().trim().min(1, m.required).max(2000, m.max(2000)),
+});
+
 export type CreateRequestInput   = z.output<typeof createRequestSchema>;
+export type ReassignRequestInput = z.output<typeof reassignRequestSchema>;
 export type CompleteRequestInput = z.output<typeof completeRequestSchema>;
 export type RejectRequestInput   = z.output<typeof rejectRequestSchema>;

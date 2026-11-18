@@ -193,6 +193,9 @@ export default async function MeetingDetailPage({
                               )}
                               <span>
                                 {evaluatedCount}/{a.targets.length} үнэлэгдсэн
+                                {a.targets.length > evaluatedCount && combinedScore !== null && (
+                                  <> · дундажид зөвхөн үнэлэгдсэн</>
+                                )}
                               </span>
                             </span>
                           )}
@@ -204,7 +207,7 @@ export default async function MeetingDetailPage({
                         {canManage && (
                           <>
                             <EditAssignmentDialog assignment={a} />
-                            <DeleteAssignmentButton assignmentId={a.id} />
+                            <DeleteAssignmentButton assignmentId={a.id} hasEvaluated={evaluatedCount > 0} />
                           </>
                         )}
                         <AddTargetsDialog

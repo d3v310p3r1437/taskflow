@@ -3,7 +3,7 @@
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Paperclip, Send, RotateCcw, CheckCircle, XCircle, CalendarPlus, ThumbsUp, ThumbsDown } from "lucide-react";
+import { Paperclip, Send, RotateCcw, CheckCircle, XCircle, CalendarPlus, ThumbsUp, ThumbsDown, Undo2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -15,11 +15,13 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { ubToday } from "@/lib/utils/tz";
+import { canTransitionTask } from "@/lib/tasks/rules";
 import {
   submitTask,
   returnTask,
   closeTask,
   cancelTask,
+  reopenTask,
   uploadSubmissionFile,
   requestExtension,
   reviewExtensionRequest,
@@ -95,6 +97,11 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
   // Cancel dialog state
   const [cancelOpen, setCancelOpen]     = useState(false);
   const [cancelling, setCancelling]     = useState(false);
+
+  // Reopen dialog state (assigner, closed task)
+  const [reopenOpen,   setReopenOpen]   = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  const [reopening,    setReopening]    = useState(false);
 
   // Extension request dialog state (assignee)
   const [extOpen,     setExtOpen]       = useState(false);
@@ -203,6 +210,27 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
     }
   }
 
+  async function handleReopen() {
+    if (!reopenReason.trim()) {
+      toast.error("Дахин нээх шалтгаан заавал шаардлагатай.");
+      return;
+    }
+    setReopening(true);
+    try {
+      const result = await reopenTask({ taskId: task.id, reason: reopenReason });
+      if (result.ok) {
+        toast.success("Даалгавар дахин нээгдлээ.");
+        setReopenOpen(false);
+        setReopenReason("");
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
+    } finally {
+      setReopening(false);
+    }
+  }
+
   async function handleRequestExtension() {
     if (!extDate) { toast.error("Шинэ хугацаа сонгоно уу."); return; }
     if (!extReason.trim()) { toast.error("Шалтгаан заавал шаардлагатай."); return; }
@@ -260,10 +288,12 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
 
   // ── Determine which buttons to show ─────────────────────────
 
-  const showSubmit  = isAssignee && ["new", "in_progress", "returned"].includes(task.status);
-  const showReturn  = isAssigner && task.status === "submitted";
-  const showClose   = isAssigner && task.status === "submitted";
-  const showCancel  = isAssigner && ["new", "in_progress"].includes(task.status);
+  // Q-44: the same transition table the server enforces
+  const showSubmit  = isAssignee && canTransitionTask(task.status, "submitted");
+  const showReturn  = isAssigner && canTransitionTask(task.status, "returned");
+  const showClose   = isAssigner && canTransitionTask(task.status, "closed");
+  const showCancel  = isAssigner && canTransitionTask(task.status, "cancelled");
+  const showReopen  = isAssigner && task.status === "closed";
 
   const hasPendingExtension = extensionRequest?.status === "pending";
   const showExtRequest = isAssignee &&
@@ -271,7 +301,7 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
     !hasPendingExtension;
   const showExtReview = isAssigner && hasPendingExtension;
 
-  const hasActions = showSubmit || showReturn || showClose || showCancel || showExtRequest || showExtReview;
+  const hasActions = showSubmit || showReturn || showClose || showCancel || showReopen || showExtRequest || showExtReview;
   if (!hasActions) return null;
 
   return (
@@ -302,6 +332,13 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
           <Button variant="destructive" size="sm" onClick={() => setCancelOpen(true)}>
             <XCircle className="h-4 w-4 mr-1.5" />
             Цуцлах
+          </Button>
+        )}
+
+        {showReopen && (
+          <Button variant="outline" size="sm" onClick={() => setReopenOpen(true)}>
+            <Undo2 className="h-4 w-4 mr-1.5" />
+            Дахин нээх
           </Button>
         )}
 
@@ -476,6 +513,40 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
             </Button>
             <Button variant="destructive" onClick={handleCancel} disabled={cancelling}>
               {cancelling ? "Цуцалж байна..." : "Цуцлах"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Reopen dialog (assigner) ───────────────────────── */}
+      <Dialog open={reopenOpen} onOpenChange={setReopenOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Даалгаврыг дахин нээх</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1.5 py-2">
+            <p className="text-sm text-muted-foreground">
+              Өгсөн одны үнэлгээ цуцлагдаж, даалгавар “Хийгдэж байна” төлөвт шилжинэ. Авагчид мэдэгдэл очно.
+            </p>
+            <label htmlFor="reopen-reason" className="text-sm font-medium">
+              Шалтгаан <span className="text-destructive">*</span>
+            </label>
+            <Textarea
+              id="reopen-reason"
+              value={reopenReason}
+              onChange={(e) => setReopenReason(e.target.value)}
+              placeholder="Яагаад дахин нээж байгааг тодорхойлно уу..."
+              rows={4}
+              maxLength={2000}
+              disabled={reopening}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReopenOpen(false)} disabled={reopening}>
+              Болих
+            </Button>
+            <Button onClick={handleReopen} disabled={reopening}>
+              {reopening ? "Нээж байна..." : "Дахин нээх"}
             </Button>
           </DialogFooter>
         </DialogContent>

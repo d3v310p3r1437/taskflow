@@ -11,7 +11,9 @@ import { orgUnits, positions } from "@/db/schema/organizations";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import {
   requireSession,
+  requirePermission,
   getSessionOrgId,
+  getMyPermissions,
   AuthError,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
@@ -23,13 +25,17 @@ import {
   createRequestSchema,
   completeRequestSchema,
   rejectRequestSchema,
+  reassignRequestSchema,
 } from "@/lib/validators/service-requests";
-import { eq, and, desc, count, sql, inArray } from "drizzle-orm";
+import { eq, and, desc, count, sql, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { z } from "zod";
 import {
   checkCompleteRequest,
   checkRejectRequest,
-  shouldAutoStartOnOpen,
+  checkAcceptRequest,
+  canManageRequests,
+  checkReassignRequest,
 } from "@/lib/requests/rules";
 import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
 import { parseUbDay } from "@/lib/utils/tz";
@@ -90,6 +96,8 @@ export type RequestDetail = {
   assigneeFirstName:  string;
   assigneeAvatar:     string | null;
   attachments:     RequestAttachment[];
+  /** Q-28: the viewer holds request:manage (sees it as an overseer, may reassign). */
+  viewerCanManage: boolean;
 };
 
 export type OrgUserOption = {
@@ -101,6 +109,31 @@ export type OrgUserOption = {
   unitName:       string | null;
   unitOrderIndex: number | null;
 };
+
+/**
+ * REQ-004: the assignee must be an active employee of this organization, not on leave/archived.
+ * Returns a specific reason instead of a generic "not found".
+ */
+async function checkAssignee(
+  assigneeId: string,
+  orgId: string,
+): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+  const [u] = await db
+    .select({
+      lastName: users.lastName, firstName: users.firstName, isActive: users.isActive,
+      profileStatus: employeeProfiles.profileStatus,
+    })
+    .from(users)
+    .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+    .where(and(eq(users.id, assigneeId), eq(users.organizationId, orgId)))
+    .limit(1);
+  if (!u) return { ok: false, error: "Хүлээн авагч олдсонгүй." };
+  if (!u.isActive) return { ok: false, error: "Хүлээн авагчийн эрх идэвхгүй байна. Өөр хүн сонгоно уу." };
+  if (u.profileStatus && u.profileStatus !== "active") {
+    return { ok: false, error: "Хүлээн авагч чөлөөтэй эсвэл ажлаас гарсан байна. Өөр хүн сонгоно уу." };
+  }
+  return { ok: true, name: formatShortName(u.lastName, u.firstName) };
+}
 
 // ── createRequest ─────────────────────────────────────────────
 
@@ -146,21 +179,10 @@ export async function createRequest(
       return { ok: false, error: "Өөртөө хүсэлт илгээх боломжгүй.", fieldErrors: { assigneeId: "Өөртөө хүсэлт илгээх боломжгүй." } };
     }
 
-    // Verify assignee belongs to same org and is active
-    const [assigneeRow] = await db
-      .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
-      .from(users)
-      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
-      .where(and(
-        eq(users.id, assigneeId),
-        eq(users.organizationId, orgId),
-        eq(users.isActive, true),
-        activeProfileFilter,
-      ))
-      .limit(1);
-
-    if (!assigneeRow) {
-      return { ok: false, error: "Хүлээн авагч олдсонгүй.", fieldErrors: { assigneeId: "Хүлээн авагч олдсонгүй." } };
+    // Verify assignee belongs to same org and is active (REQ-004: specific reason)
+    const assigneeCheck = await checkAssignee(assigneeId, orgId);
+    if (!assigneeCheck.ok) {
+      return { ok: false, error: assigneeCheck.error, fieldErrors: { assigneeId: assigneeCheck.error } };
     }
 
     const [requesterRow] = await db
@@ -343,7 +365,7 @@ export async function getUnreadRequestCount(): Promise<number> {
 }
 
 // ── getRequestById ────────────────────────────────────────────
-// Also auto-transitions "new" → "in_progress" when opened by assignee.
+// Read-only (REQ-003): no status change or read_at write during render — see markRequestRead / acceptRequest.
 
 export async function getRequestById(
   id: string,
@@ -392,24 +414,9 @@ export async function getRequestById(
 
     const isRequester = row.requesterId === session.user.id;
     const isAssignee  = row.assigneeId  === session.user.id;
-    if (!isRequester && !isAssignee) {
+    const viewerCanManage = canManageRequests(await getMyPermissions()); // Q-28
+    if (!isRequester && !isAssignee && !viewerCanManage) {
       return { ok: false, error: "Хандах эрхгүй." };
-    }
-
-    // Auto-transition: assignee opens a "new" request → "in_progress"
-    if (shouldAutoStartOnOpen(isAssignee, row.status)) {
-      const now = new Date();
-      // REQ-001: only from "new" (a concurrent complete/reject is not overwritten). REQ-003 (4.5) removes this.
-      await db
-        .update(serviceRequests)
-        .set({ status: "in_progress", readAt: now, updatedAt: now })
-        .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, "new")));
-
-      row.status = "in_progress";
-      row.readAt = now;
-
-      revalidatePath("/requests");
-      revalidatePath(`/requests/${id}`);
     }
 
     const attachments = await db
@@ -428,10 +435,223 @@ export async function getRequestById(
 
     return {
       ok:   true,
-      data: { ...row, attachments },
+      data: { ...row, attachments, viewerCanManage },
     };
   } catch {
     return { ok: false, error: "Хүсэлт уншихад алдаа гарлаа." };
+  }
+}
+
+// ── markRequestRead ───────────────────────────────────────────
+// Q-47 / REQ-003: opening a request records read_at only — from the client after render,
+// never inside the GET render (prefetch / bots must not mark it read or change its status).
+
+export async function markRequestRead(id: string): Promise<ActionResult> {
+  try {
+    if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "Хүсэлт олдсонгүй." };
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const marked = await db
+      .update(serviceRequests)
+      .set({ readAt: new Date() })
+      .where(and(
+        eq(serviceRequests.id, id),
+        eq(serviceRequests.organizationId, orgId),
+        eq(serviceRequests.assigneeId, session.user.id),
+        isNull(serviceRequests.readAt),
+      ))
+      .returning({ id: serviceRequests.id });
+    if (marked.length > 0) revalidatePath("/requests");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Алдаа гарлаа." };
+  }
+}
+
+// ── acceptRequest ─────────────────────────────────────────────
+// Q-47: the assignee's "Хүлээн авлаа" button — new → in_progress, requester is notified.
+
+export async function acceptRequest(id: string): Promise<ActionResult> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+
+    const [row] = await db
+      .select({
+        id: serviceRequests.id, title: serviceRequests.title, assigneeId: serviceRequests.assigneeId,
+        requesterId: serviceRequests.requesterId, status: serviceRequests.status, readAt: serviceRequests.readAt,
+      })
+      .from(serviceRequests)
+      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.organizationId, orgId)))
+      .limit(1);
+    if (!row) return { ok: false, error: "Хүсэлт олдсонгүй." };
+    const acceptError = checkAcceptRequest(session.user.id, row);
+    if (acceptError) return { ok: false, error: acceptError };
+
+    const now = new Date();
+    const accepted = await staleAsResult(async () => expectTransitioned(await db
+      .update(serviceRequests)
+      .set({ status: "in_progress", readAt: row.readAt ?? now, updatedAt: now })
+      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, "new"), eq(serviceRequests.assigneeId, session.user.id)))
+      .returning({ id: serviceRequests.id })));
+    if (!accepted.ok) return accepted;
+
+    void notify({
+      organizationId: orgId,
+      userId:         row.requesterId,
+      actorId:        session.user.id,
+      type:           "service_request",
+      title:          "Хүсэлт хүлээн авлаа",
+      body:           (actor) => `${actor} таны "${row.title}" хүсэлтийг хүлээн авлаа.`,
+      link:           `/requests/${id}`,
+    });
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "service_request.accepted",
+      targetType:     "service_request",
+      targetId:       id,
+      targetLabel:    row.title,
+      summary:        `"${row.title}" хүсэлтийг хүлээн авлаа.`,
+    });
+
+    revalidatePath("/requests");
+    revalidatePath(`/requests/${id}`);
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Хүсэлт хүлээн авахад алдаа гарлаа." };
+  }
+}
+
+// ── reassignRequest ───────────────────────────────────────────
+// Q-28 / REQ-004: request:manage moves an open request to another active employee (audited).
+// The new assignee starts from "new" (unread) and must accept it.
+
+export async function reassignRequest(id: string, raw: unknown): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("request:manage");
+    const orgId   = await getSessionOrgId();
+
+    const parsed = reassignRequestSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+    const { assigneeId, reason } = parsed.data;
+
+    const [row] = await db
+      .select({
+        id: serviceRequests.id, title: serviceRequests.title, assigneeId: serviceRequests.assigneeId,
+        requesterId: serviceRequests.requesterId, status: serviceRequests.status, updatedAt: serviceRequests.updatedAt,
+      })
+      .from(serviceRequests)
+      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.organizationId, orgId)))
+      .limit(1);
+    if (!row) return { ok: false, error: "Хүсэлт олдсонгүй." };
+    const reassignError = checkReassignRequest(row, assigneeId);
+    if (reassignError) return { ok: false, error: reassignError, fieldErrors: { assigneeId: reassignError } };
+
+    const assigneeCheck = await checkAssignee(assigneeId, orgId);
+    if (!assigneeCheck.ok) return { ok: false, error: assigneeCheck.error, fieldErrors: { assigneeId: assigneeCheck.error } };
+
+    const now = new Date();
+    const moved = await staleAsResult(async () => expectTransitioned(await db
+      .update(serviceRequests)
+      .set({ assigneeId, status: "new", readAt: null, updatedAt: now })
+      .where(and(
+        eq(serviceRequests.id, id),
+        eq(serviceRequests.assigneeId, row.assigneeId),
+        eq(serviceRequests.status, row.status),
+      ))
+      .returning({ id: serviceRequests.id })));
+    if (!moved.ok) return moved;
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "service_request.reassigned",
+      targetType:     "service_request",
+      targetId:       id,
+      targetLabel:    row.title,
+      summary:        `"${row.title}" хүсэлтийн хүлээн авагчийг ${assigneeCheck.name} болгож солилоо.`,
+      metadata:       { fromAssigneeId: row.assigneeId, toAssigneeId: assigneeId, previousStatus: row.status, reason },
+    });
+    void notify({
+      organizationId: orgId,
+      userId:         assigneeId,
+      actorId:        session.user.id,
+      type:           "service_request",
+      title:          "Танд хүсэлт шилжүүлэгдлээ",
+      body:           (actor) => `${actor} "${row.title}" хүсэлтийг танд шилжүүллээ.`,
+      link:           `/requests/${id}`,
+    });
+    void notify({
+      organizationId: orgId,
+      userId:         row.assigneeId,
+      actorId:        session.user.id,
+      type:           "service_request",
+      title:          "Хүсэлт өөр хүнд шилжлээ",
+      body:           (actor) => `${actor} "${row.title}" хүсэлтийг ${assigneeCheck.name}-д шилжүүллээ.`,
+      link:           "/requests",
+    });
+    void notify({
+      organizationId: orgId,
+      userId:         row.requesterId,
+      actorId:        session.user.id,
+      type:           "service_request",
+      title:          "Хүсэлтийн хүлээн авагч солигдлоо",
+      body:           (actor) => `${actor} таны "${row.title}" хүсэлтийг ${assigneeCheck.name}-д шилжүүллээ.`,
+      link:           `/requests/${id}`,
+    });
+
+    revalidatePath("/requests");
+    revalidatePath(`/requests/${id}`);
+    return { ok: true, data: undefined };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: err.message };
+    return { ok: false, error: "Хүсэлт шилжүүлэхэд алдаа гарлаа." };
+  }
+}
+
+// ── getAllRequests ────────────────────────────────────────────
+// Q-28: request:manage sees every request of the organization (others: requester/assignee only).
+
+export async function getAllRequests(): Promise<ActionResult<RequestListItem[]>> {
+  try {
+    await requirePermission("request:manage");
+    const orgId = await getSessionOrgId();
+
+    const requester = alias(users, "requester");
+    const assignee  = alias(users, "assignee");
+
+    const rows = await db
+      .select({
+        id:                 serviceRequests.id,
+        title:              serviceRequests.title,
+        priority:           serviceRequests.priority,
+        status:             serviceRequests.status,
+        requesterId:        serviceRequests.requesterId,
+        requesterLastName:  requester.lastName,
+        requesterFirstName: requester.firstName,
+        requesterAvatar:    requester.avatarUrl,
+        assigneeId:         serviceRequests.assigneeId,
+        assigneeLastName:   assignee.lastName,
+        assigneeFirstName:  assignee.firstName,
+        assigneeAvatar:     assignee.avatarUrl,
+        createdAt:          serviceRequests.createdAt,
+        completedAt:        serviceRequests.completedAt,
+        rejectedAt:         serviceRequests.rejectedAt,
+      })
+      .from(serviceRequests)
+      .innerJoin(requester, eq(requester.id, serviceRequests.requesterId))
+      .innerJoin(assignee,  eq(assignee.id,  serviceRequests.assigneeId))
+      .where(eq(serviceRequests.organizationId, orgId))
+      .orderBy(desc(serviceRequests.createdAt));
+
+    return { ok: true, data: rows };
+  } catch {
+    return { ok: false, error: "Хүсэлтүүдийг уншихад алдаа гарлаа." };
   }
 }
 

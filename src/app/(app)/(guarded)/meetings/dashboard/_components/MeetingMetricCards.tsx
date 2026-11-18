@@ -11,7 +11,7 @@ function scoreColor(score: number | null): string {
 }
 
 export function MeetingMetricCards({ summary }: Props) {
-  const { totalMeetings, totalAssignments, totalTargets, avgScore, evaluatedCount, overdueCount } =
+  const { totalMeetings, totalAssignments, totalTargets, avgScore, evaluatedCount, unevaluatedCount, overdueCount } =
     summary;
 
   const evalPct =
@@ -39,7 +39,7 @@ export function MeetingMetricCards({ summary }: Props) {
     {
       label: "Дундаж оноо",
       value: avgScore !== null ? `${avgScore}` : "—",
-      sub:   "үнэлэгдээгүй = 0 тооцно",
+      sub:   unevaluatedCount > 0 ? `зөвхөн үнэлэгдсэн · ${unevaluatedCount} үнэлэгдээгүй` : "зөвхөн үнэлэгдсэн",
       color: scoreColor(avgScore),
     },
     {

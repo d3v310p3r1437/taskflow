@@ -62,6 +62,13 @@ export const cancelTaskSchema = z.object({
   taskId: z.string().uuid(m.uuid),
 });
 
+/** Q-44: хаасан даалгаврыг дахин нээх — шалтгаан заавал (audit). */
+export const reopenTaskSchema = z.object({
+  taskId: z.string().uuid(m.uuid),
+  reason: z.string().trim().min(1, m.required).max(2000, m.max(2000)),
+});
+
+export type ReopenTaskInput = z.output<typeof reopenTaskSchema>;
 export type SubmitTaskInput = z.output<typeof submitTaskSchema>;
 export type ReturnTaskInput = z.output<typeof returnTaskSchema>;
 export type CloseTaskInput  = z.output<typeof closeTaskSchema>;

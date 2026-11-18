@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { knownBugE2E } from "../fixtures";
 import { openAs, connect, runStart, cleanSideEffects, stamp, E2E, type Sql } from "./_db";
 
 let sql: Sql;
@@ -35,13 +34,20 @@ test("requests: emp1.a хүсэлт гаргаж hr.a-д илгээнэ", async 
   await ctx.close();
 });
 
-// First open by the assignee auto-starts the request during GET render (REQ-003); observed: that first render
-// answers 404 (the action swallows an error after the status update) — the 2nd open works.
-test("requests: хариуцагч шинэ хүсэлтийг анх нээхэд хуудас харагдана [known-bug REQ-003]", async ({ browser }) => {
-  knownBugE2E("REQ-003");
+// REQ-003 / Q-47: opening does not change the status (only read_at, from the client);
+// the "Хүлээн авлаа" button moves new → in_progress.
+test("requests: хариуцагч нээхэд төлөв өөрчлөгдөхгүй, 'Хүлээн авлаа'-аар in_progress болно", async ({ browser }) => {
   const { ctx, page } = await openAs(browser, "hr.a");
   await page.goto(reqUrl);
   await expect(page.getByText(title).first()).toBeVisible({ timeout: 5000 });
+  await expect.poll(async () => {
+    const [r] = await sql`select status, read_at from service_requests where title = ${title}`;
+    return { status: r.status, read: r.read_at !== null };
+  }).toEqual({ status: "new", read: true });
+  await page.getByRole("button", { name: "Хүлээн авлаа" }).click();
+  await expect(page.getByText("Хүсэлтийг хүлээн авлаа.")).toBeVisible();
+  const [r] = await sql`select status from service_requests where title = ${title}`;
+  expect(r.status).toBe("in_progress");
   await ctx.close();
 });
 
@@ -49,7 +55,7 @@ test("requests: hr.a хүсэлтийг гүйцэтгэж төлөв шилжү
   const { ctx, page } = await openAs(browser, "hr.a");
   await page.goto("/requests");
   await expect(page.getByRole("link", { name: new RegExp(title) }).first()).toBeVisible();
-  await page.goto(reqUrl); // status is already in_progress after the first (404) open
+  await page.goto(reqUrl);
   await page.getByRole("button", { name: "Гүйцэтгэсэн" }).click();
   await page.getByPlaceholder("Юу хийснийг тайлбарлана уу...").fill("E2E·Гүйцэтгэл бичигдлээ");
   await page.getByRole("button", { name: "Гүйцэтгэлээ" }).click();

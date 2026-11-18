@@ -20,7 +20,7 @@ function scoreColor(score: number | null): string {
 export function TopPerformersTable({ performers }: Props) {
   if (performers.length === 0) {
     return (
-      <p className="py-6 text-center text-sm text-muted-foreground">Хариуцагч байхгүй.</p>
+      <p className="py-6 text-center text-sm text-muted-foreground">Шалгуур хангасан хариуцагч байхгүй.</p>
     );
   }
 
@@ -36,7 +36,7 @@ export function TopPerformersTable({ performers }: Props) {
               <span className="text-muted-foreground">{i + 1}.</span> {p.name}
             </p>
             <div className="mt-1 border-t border-border pt-1">
-              <DataCardField label="Үүрэг тоо">{p.targetCount}</DataCardField>
+              <DataCardField label="Үнэлэгдсэн / нийт">{p.evaluatedCount} / {p.targetCount}</DataCardField>
               <DataCardField label="Дундаж оноо">
                 <span className={cn("font-semibold", scoreColor(p.avgScore))}>
                   {p.avgScore !== null ? p.avgScore : "—"}
@@ -58,7 +58,7 @@ export function TopPerformersTable({ performers }: Props) {
           <tr className="border-b border-border text-left">
             <th className="pb-2 pr-3 text-xs font-medium text-muted-foreground w-8">#</th>
             <th className="pb-2 pr-3 text-xs font-medium text-muted-foreground">Нэр</th>
-            <th className="pb-2 pr-3 text-xs font-medium text-muted-foreground text-right">Үүрэг тоо</th>
+            <th className="pb-2 pr-3 text-xs font-medium text-muted-foreground text-right">Үнэлэгдсэн / нийт</th>
             <th className="pb-2 pr-3 text-xs font-medium text-muted-foreground text-right">Дундаж оноо</th>
             <th className="pb-2 text-xs font-medium text-muted-foreground text-center">Зэрэг</th>
           </tr>
@@ -70,7 +70,7 @@ export function TopPerformersTable({ performers }: Props) {
               <tr key={p.userId} className="hover:bg-muted/50 transition-colors">
                 <td className="py-2.5 pr-3 text-xs text-muted-foreground">{i + 1}</td>
                 <td className="py-2.5 pr-3 font-medium text-foreground">{p.name}</td>
-                <td className="py-2.5 pr-3 text-right text-foreground">{p.targetCount}</td>
+                <td className="py-2.5 pr-3 text-right text-foreground">{p.evaluatedCount} / {p.targetCount}</td>
                 <td className={cn("py-2.5 pr-3 text-right font-semibold", scoreColor(p.avgScore))}>
                   {p.avgScore !== null ? p.avgScore : "—"}
                 </td>

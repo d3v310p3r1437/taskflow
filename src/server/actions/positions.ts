@@ -9,6 +9,7 @@ import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { positionFormSchema } from "@/lib/validators/positions";
 import { allInOrg } from "@/server/queries/same-org";
 import { zodFieldErrors } from "./types";
+import { liveMeetingTarget } from "@/lib/meetings/live";
 import type { ActionResult } from "./types";
 import { actionErrorMessage, logActionError } from "./types";
 
@@ -298,7 +299,7 @@ async function positionUsages(id: string): Promise<string[]> {
   const [[uou], [apt], [mt], [shift]] = await Promise.all([
     db.select({ n: count() }).from(userOrgUnits).where(eq(userOrgUnits.positionId, id)),
     db.select({ n: count() }).from(employeeAppointments).where(eq(employeeAppointments.positionId, id)),
-    db.select({ n: count() }).from(meetingAssignmentTargets).where(eq(meetingAssignmentTargets.sourcePositionId, id)),
+    db.select({ n: count() }).from(meetingAssignmentTargets).where(and(eq(meetingAssignmentTargets.sourcePositionId, id), liveMeetingTarget)),
     db.select({ n: count() }).from(positionShiftTypes).where(eq(positionShiftTypes.positionId, id)),
   ]);
   const out: string[] = [];

@@ -6,6 +6,7 @@ import { formatDateTime } from "@/lib/utils/format";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 import { LetterRecipientsSection } from "../_components/LetterRecipientsSection";
 import { LetterReplySection } from "../_components/LetterReplySection";
+import { MarkLetterRead } from "../_components/MarkLetterRead";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -21,6 +22,7 @@ export default async function LetterDetailPage({ params }: Props) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
+      {letter.viewerUnread && <MarkLetterRead letterId={letter.id} />}
       {/* Back */}
       <div className="flex items-center gap-3">
         <Link

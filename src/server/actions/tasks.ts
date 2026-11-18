@@ -33,6 +33,7 @@ import {
   returnTaskSchema,
   closeTaskSchema,
   cancelTaskSchema,
+  reopenTaskSchema,
   requestExtensionSchema,
   reviewExtensionSchema,
 } from "@/lib/validators/tasks";
@@ -43,7 +44,8 @@ import { writeAuditLog } from "@/lib/audit";
 import { ubEndOfDay } from "@/lib/utils/tz";
 import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
 import {
-  checkStartTask,
+  checkReopenTask,
+  autoStartStatus,
   checkSubmitTask,
   checkReturnTask,
   checkCloseTask,
@@ -626,23 +628,40 @@ export async function uploadSubmissionFile(
 
 // ── Task lifecycle mutations ─────────────────────────────────
 
-export async function startTask(taskId: string): Promise<ActionResult<void>> {
+/**
+ * Q-44: өгөгч хаасан даалгаврыг шалтгаантай дахин нээнэ (closed → in_progress).
+ * Одны үнэлгээ, хаасан огноо цэвэрлэгдэнэ; өмнөх үнэлгээ audit-д хадгалагдана.
+ */
+export async function reopenTask(input: unknown): Promise<ActionResult<void>> {
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
+  const parsed = reopenTaskSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Оролт буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+  const { taskId, reason } = parsed.data;
+
   const [task] = await db
-    .select({ assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status, title: tasks.title })
+    .select({
+      assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status,
+      title: tasks.title, starRating: tasks.starRating, closedAt: tasks.closedAt,
+    })
     .from(tasks)
     .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  const startError = checkStartTask(session.user.id, task);
-  if (startError) return { ok: false, error: startError };
+  const reopenError = checkReopenTask(session.user.id, task);
+  if (reopenError) return { ok: false, error: reopenError };
 
   const txResult = await staleAsResult(() => db.transaction(async (tx) => {
-    expectTransitioned(await tx.update(tasks).set({ status: "in_progress", updatedAt: new Date() }).where(and(eq(tasks.id, taskId), eq(tasks.status, task.status))).returning({ id: tasks.id }));
-    await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "started" });
+    expectTransitioned(await tx
+      .update(tasks)
+      .set({ status: "in_progress", starRating: null, closedAt: null, updatedAt: new Date() })
+      .where(and(eq(tasks.id, taskId), eq(tasks.status, "closed")))
+      .returning({ id: tasks.id }));
+    await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "reopened", note: reason });
   }));
   if (!txResult.ok) return txResult;
 
@@ -650,14 +669,26 @@ export async function startTask(taskId: string): Promise<ActionResult<void>> {
     organizationId: orgId,
     actorUserId: session.user.id,
     actorName: session.user.name ?? null,
-    action: "task.started",
+    action: "task.reopened",
     targetType: "task",
     targetId: taskId,
     targetLabel: task.title,
-    summary: `"${task.title}" даалгавар эхэллээ`,
+    summary: `"${task.title}" даалгавар дахин нээгдлээ`,
+    metadata: { reason, previousStarRating: task.starRating, previousClosedAt: task.closedAt },
   });
+  void notify({
+    organizationId: orgId,
+    userId:   task.assignedTo,
+    actorId:  session.user.id,
+    type:     "task_reopened",
+    title:    "Даалгавар дахин нээгдлээ",
+    body:     (actor) => `[${actor}] "${task.title}" даалгаврыг дахин нээлээ: ${reason}`,
+    link:     `/tasks/${taskId}`,
+  });
+
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks/my");
+  revalidatePath("/tasks/assigned");
   revalidatePath("/tasks/unit");
   return { ok: true, data: undefined };
 }
@@ -963,13 +994,17 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
 
   // TASK-006: the task row lock serializes concurrent requests, so "one pending" holds.
   const inserted = await db.transaction(async (tx) => {
-    await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, taskId)).for("update");
+    const [locked] = await tx.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskId)).for("update");
+    // Q-44: re-check under the row lock (a concurrent submit/cancel wins)
+    if (!locked) return "Даалгавар олдсонгүй.";
+    const lockedError = checkRequestExtension(session.user.id, { ...task, status: locked.status });
+    if (lockedError) return lockedError;
     const [pending] = await tx
       .select({ id: taskExtensionRequests.id })
       .from(taskExtensionRequests)
       .where(and(eq(taskExtensionRequests.taskId, taskId), eq(taskExtensionRequests.status, "pending")))
       .limit(1);
-    if (pending) return false;
+    if (pending) return "Аль хэдийн хүлээгдэж буй сунгалтын хүсэлт байна.";
     await tx.insert(taskExtensionRequests).values({
       organizationId: orgId,
       taskId,
@@ -978,9 +1013,16 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
       reason,
       status:         "pending",
     });
-    return true;
+    // Q-44: the assignee's first non-submit action moves a new task to in_progress (no separate "start").
+    const autoStatus = autoStartStatus(locked.status);
+    if (autoStatus) {
+      await tx.update(tasks).set({ status: autoStatus, updatedAt: new Date() })
+        .where(and(eq(tasks.id, taskId), eq(tasks.status, locked.status)));
+      await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "started" });
+    }
+    return null;
   });
-  if (!inserted) return { ok: false, error: "Аль хэдийн хүлээгдэж буй сунгалтын хүсэлт байна." };
+  if (inserted) return { ok: false, error: inserted };
 
   void writeAuditLog({
     organizationId: orgId,
@@ -1003,6 +1045,9 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
   });
 
   revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/tasks/my");
+  revalidatePath("/tasks/assigned");
+  revalidatePath("/tasks/unit");
   return { ok: true, data: undefined };
 }
 

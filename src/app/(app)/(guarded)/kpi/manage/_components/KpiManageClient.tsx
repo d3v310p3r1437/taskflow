@@ -17,7 +17,7 @@ import {
   createKpiDefinition, updateKpiDefinition, setKpiDefinitionActive, enterKpiValue,
   type KpiDefinitionRow, type KpiScopeOptions,
 } from "@/server/actions/kpi";
-import { AUTO_METRICS, getAutoMetricDef } from "@/lib/kpi/metric-defs";
+import { AUTO_METRICS, getAutoMetricDef, METRIC_BASIS_LABELS } from "@/lib/kpi/metric-defs";
 import { computePeriodDates } from "@/lib/utils/period";
 import { formatKpiValue } from "../../_components/grade";
 import type { KpiSource, KpiUnit, KpiScopeType } from "@/db/schema/kpi";
@@ -288,6 +288,9 @@ function DefinitionDialog({
           {source === "auto" && autoMetric && (
             <p className="text-xs text-muted-foreground -mt-2">
               {getAutoMetricDef(autoMetric)?.description} · нэгж: {effectiveUnit === "percent" ? "%" : "ш"}
+              {getAutoMetricDef(autoMetric) && (
+                <> · хэмжих суурь: {METRIC_BASIS_LABELS[getAutoMetricDef(autoMetric)!.basis]}</>
+              )}
             </p>
           )}
 

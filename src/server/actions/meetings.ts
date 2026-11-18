@@ -18,7 +18,8 @@ import {
   AuthError,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
-import { resolveWriteMode, checkSubmit, checkEvaluate, isTargetOverdue } from "@/lib/meetings/status";
+import { resolveWriteMode, checkSubmit, checkEvaluate, isTargetOverdue, canViewAllMeetings, checkDeletable } from "@/lib/meetings/status";
+import { summarizeScores, TOP_PERFORMER_MIN_EVALUATED } from "@/lib/utils/meeting-utils";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
@@ -32,10 +33,10 @@ import {
   delegateFulfillmentSchema,
   evaluateTargetSchema,
 } from "@/lib/validators/meetings";
-import { eq, and, or, inArray, desc, sql, gte, lte, ne } from "drizzle-orm";
+import { eq, and, or, inArray, desc, sql, gte, lte, ne, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ubToday } from "@/lib/utils/tz";
-import { expectTransitioned, staleAsResult, unchangedSince } from "@/lib/state-guard";
+import { expectTransitioned, staleAsResult, unchangedSince, StaleStateError } from "@/lib/state-guard";
 
 // ── Shared sort helper for unit/position ordering ─────────────
 
@@ -67,7 +68,9 @@ export type MeetingListItem = {
   createdAt: Date;
   assignmentCount: number;
   targetCount: number;
+  /** Q-04: зөвхөн үнэлэгдсэнүүдийн дундаж; үнэлэгдсэн байхгүй бол null. */
   avgScore: number | null;
+  evaluatedCount: number;
 };
 
 export type AssignmentTarget = {
@@ -81,7 +84,6 @@ export type AssignmentTarget = {
   status: string;
   fulfillmentText: string | null;
   submittedAt: Date | null;
-  approvedAt: Date | null;
   score: number | null;
   evalNote: string | null;
   evaluatedAt: Date | null;
@@ -123,6 +125,13 @@ export type OrgUserOption = { id: string; lastName: string; firstName: string };
 function canManageMeetings(perms: string[]): boolean {
   return perms.includes("*") || perms.includes("meeting:manage");
 }
+
+// MEET-004 / Q-45: soft delete — every reader filters deleted meetings/assignments.
+const liveMeeting    = isNull(meetings.deletedAt);
+const liveAssignment = isNull(meetingAssignments.deletedAt);
+
+// Q-04/Q-05: one score formula — average of evaluated targets only (same as KPI meeting_score).
+const evaluatedFilter = sql`${meetingAssignmentTargets.status} = 'evaluated' AND ${meetingAssignmentTargets.score} IS NOT NULL`;
 
 // ── createMeeting ──────────────────────────────────────────────
 
@@ -190,7 +199,7 @@ export async function updateMeeting(
   const [existing] = await db
     .select({ id: meetings.id })
     .from(meetings)
-    .where(and(eq(meetings.id, id), eq(meetings.organizationId, orgId)))
+    .where(and(eq(meetings.id, id), eq(meetings.organizationId, orgId), liveMeeting))
     .limit(1);
   if (!existing) return { ok: false, error: "Хурал олдсонгүй." };
 
@@ -203,7 +212,7 @@ export async function updateMeeting(
       note:        d.note || null,
       updatedAt:   new Date(),
     })
-    .where(eq(meetings.id, id));
+    .where(and(eq(meetings.id, id), liveMeeting));
 
   void writeAuditLog({
     organizationId: orgId,
@@ -223,7 +232,7 @@ export async function updateMeeting(
       meetingAssignments,
       eq(meetingAssignmentTargets.assignmentId, meetingAssignments.id),
     )
-    .where(eq(meetingAssignments.meetingId, id));
+    .where(and(eq(meetingAssignments.meetingId, id), liveAssignment));
 
   for (const { userId } of targetRows) {
     void notify({
@@ -264,7 +273,7 @@ export async function addAssignment(
   const [meeting] = await db
     .select({ id: meetings.id })
     .from(meetings)
-    .where(and(eq(meetings.id, d.meetingId), eq(meetings.organizationId, orgId)))
+    .where(and(eq(meetings.id, d.meetingId), eq(meetings.organizationId, orgId), liveMeeting))
     .limit(1);
   if (!meeting) return { ok: false, error: "Хурал олдсонгүй." };
 
@@ -355,7 +364,11 @@ export async function addAssignment(
   }
 
   // Transaction: assignment + targets
-  const assignment = await db.transaction(async (tx) => {
+  const created = await staleAsResult(() => db.transaction(async (tx) => {
+    // MEET-004: the meeting must still be live (a concurrent soft delete wins)
+    const [live] = await tx.select({ id: meetings.id }).from(meetings)
+      .where(and(eq(meetings.id, d.meetingId), liveMeeting)).for("share");
+    if (!live) throw new StaleStateError("Хурал устгагдсан байна.");
     const [a] = await tx
       .insert(meetingAssignments)
       .values({
@@ -382,7 +395,9 @@ export async function addAssignment(
       .onConflictDoNothing();
 
     return a;
-  });
+  }));
+  if (!created.ok) return created;
+  const assignment = created.value;
 
   void writeAuditLog({
     organizationId: orgId,
@@ -436,8 +451,9 @@ export async function updateAssignment(
   const [existing] = await db
     .select({ id: meetingAssignments.id, meetingId: meetingAssignments.meetingId })
     .from(meetingAssignments)
+    .innerJoin(meetings, and(eq(meetings.id, meetingAssignments.meetingId), liveMeeting))
     .where(
-      and(eq(meetingAssignments.id, id), eq(meetingAssignments.organizationId, orgId)),
+      and(eq(meetingAssignments.id, id), eq(meetingAssignments.organizationId, orgId), liveAssignment),
     )
     .limit(1);
   if (!existing) return { ok: false, error: "Үүрэг олдсонгүй." };
@@ -445,7 +461,7 @@ export async function updateAssignment(
   await db
     .update(meetingAssignments)
     .set({ content: d.content, dueDate: d.dueDate || null, updatedAt: new Date() })
-    .where(eq(meetingAssignments.id, id));
+    .where(and(eq(meetingAssignments.id, id), liveAssignment));
 
   // Notify all targets of this assignment
   const targetRows = await db
@@ -475,9 +491,9 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const perms = await getMyPermissions();
-  const canManage = canManageMeetings(perms);
+  const canViewAll = canViewAllMeetings(perms); // MEET-008: evaluators see every meeting too
 
-  if (canManage) {
+  if (canViewAll) {
     const rows = await db
       .select({
         id:          meetings.id,
@@ -488,21 +504,16 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
         createdAt:   meetings.createdAt,
         assignmentCount: sql<string>`cast(count(distinct ${meetingAssignments.id}) as integer)`,
         targetCount:     sql<string>`cast(count(distinct ${meetingAssignmentTargets.id}) as integer)`,
-        avgScore: sql<string | null>`
-          CASE WHEN COUNT(DISTINCT ${meetingAssignmentTargets.id}) = 0 THEN NULL
-          ELSE ROUND(
-            SUM(COALESCE(${meetingAssignmentTargets.score}, 0))::numeric /
-            NULLIF(COUNT(DISTINCT ${meetingAssignmentTargets.id}), 0)
-          )::integer END
-        `,
+        avgScore: sql<string | null>`ROUND(AVG(${meetingAssignmentTargets.score}) FILTER (WHERE ${evaluatedFilter}))::integer`,
+        evaluatedCount: sql<string>`cast(count(distinct ${meetingAssignmentTargets.id}) FILTER (WHERE ${evaluatedFilter}) as integer)`,
       })
       .from(meetings)
-      .leftJoin(meetingAssignments, eq(meetingAssignments.meetingId, meetings.id))
+      .leftJoin(meetingAssignments, and(eq(meetingAssignments.meetingId, meetings.id), liveAssignment))
       .leftJoin(
         meetingAssignmentTargets,
         eq(meetingAssignmentTargets.assignmentId, meetingAssignments.id),
       )
-      .where(eq(meetings.organizationId, orgId))
+      .where(and(eq(meetings.organizationId, orgId), liveMeeting))
       .groupBy(meetings.id)
       .orderBy(desc(meetings.meetingDate));
 
@@ -513,11 +524,12 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
         assignmentCount: Number(r.assignmentCount),
         targetCount:     Number(r.targetCount),
         avgScore:        r.avgScore !== null ? Number(r.avgScore) : null,
+        evaluatedCount:  Number(r.evaluatedCount),
       })),
     };
   }
 
-  // Non-manager: only meetings where user is a target
+  // Others: meetings where the user is a target or the delegated specialist (MEET-001)
   const myMeetingIdRows = await db
     .selectDistinct({ meetingId: meetingAssignments.meetingId })
     .from(meetingAssignmentTargets)
@@ -525,7 +537,14 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
       meetingAssignments,
       eq(meetingAssignmentTargets.assignmentId, meetingAssignments.id),
     )
-    .where(eq(meetingAssignmentTargets.assigneeUserId, session.user.id));
+    .innerJoin(meetings, and(eq(meetings.id, meetingAssignments.meetingId), liveMeeting))
+    .where(and(
+      liveAssignment,
+      or(
+        eq(meetingAssignmentTargets.assigneeUserId, session.user.id),
+        eq(meetingAssignmentTargets.delegatedToUserId, session.user.id),
+      ),
+    ));
 
   const myIds = myMeetingIdRows.map((r) => r.meetingId);
   if (myIds.length === 0) return { ok: true, data: [] };
@@ -541,21 +560,17 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
       assignmentCount: sql<string>`cast(count(distinct ${meetingAssignments.id}) as integer)`,
       targetCount:     sql<string>`cast(count(distinct ${meetingAssignmentTargets.id}) as integer)`,
       // MEET-002: a non-manager's average covers only their own targets, not colleagues' scores
-      avgScore: sql<string | null>`
-        CASE WHEN COUNT(DISTINCT ${meetingAssignmentTargets.id}) FILTER (WHERE ${meetingAssignmentTargets.assigneeUserId} = ${session.user.id}) = 0 THEN NULL
-        ELSE ROUND(
-          (SUM(COALESCE(${meetingAssignmentTargets.score}, 0)) FILTER (WHERE ${meetingAssignmentTargets.assigneeUserId} = ${session.user.id}))::numeric /
-          NULLIF(COUNT(DISTINCT ${meetingAssignmentTargets.id}) FILTER (WHERE ${meetingAssignmentTargets.assigneeUserId} = ${session.user.id}), 0)
-        )::integer END
-      `,
+      // Q-04: evaluated targets only
+      avgScore: sql<string | null>`ROUND(AVG(${meetingAssignmentTargets.score}) FILTER (WHERE ${evaluatedFilter} AND ${meetingAssignmentTargets.assigneeUserId} = ${session.user.id}))::integer`,
+      evaluatedCount: sql<string>`cast(count(distinct ${meetingAssignmentTargets.id}) FILTER (WHERE ${evaluatedFilter} AND ${meetingAssignmentTargets.assigneeUserId} = ${session.user.id}) as integer)`,
     })
     .from(meetings)
-    .leftJoin(meetingAssignments, eq(meetingAssignments.meetingId, meetings.id))
+    .leftJoin(meetingAssignments, and(eq(meetingAssignments.meetingId, meetings.id), liveAssignment))
     .leftJoin(
       meetingAssignmentTargets,
       eq(meetingAssignmentTargets.assignmentId, meetingAssignments.id),
     )
-    .where(and(eq(meetings.organizationId, orgId), inArray(meetings.id, myIds)))
+    .where(and(eq(meetings.organizationId, orgId), inArray(meetings.id, myIds), liveMeeting))
     .groupBy(meetings.id)
     .orderBy(desc(meetings.meetingDate));
 
@@ -566,6 +581,7 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
       assignmentCount: Number(r.assignmentCount),
       targetCount:     Number(r.targetCount),
       avgScore:        r.avgScore !== null ? Number(r.avgScore) : null,
+      evaluatedCount:  Number(r.evaluatedCount),
     })),
   };
 }
@@ -578,18 +594,28 @@ export async function getMeetingById(
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const perms = await getMyPermissions();
-  const canManage = canManageMeetings(perms);
+  const canViewAll = canViewAllMeetings(perms); // MEET-008
 
   const [meeting] = await db
-    .select()
+    .select({
+      id:             meetings.id,
+      organizationId: meetings.organizationId,
+      title:          meetings.title,
+      meetingDate:    meetings.meetingDate,
+      meetingNo:      meetings.meetingNo,
+      note:           meetings.note,
+      createdBy:      meetings.createdBy,
+      createdAt:      meetings.createdAt,
+      updatedAt:      meetings.updatedAt,
+    })
     .from(meetings)
-    .where(and(eq(meetings.id, id), eq(meetings.organizationId, orgId)))
+    .where(and(eq(meetings.id, id), eq(meetings.organizationId, orgId), liveMeeting))
     .limit(1);
 
   if (!meeting) return { ok: false, error: "Хурал олдсонгүй." };
 
-  // Access check: manager sees all; others must be a target
-  if (!canManage) {
+  // Access check: managers/evaluators see all; others must be a target or its delegated specialist (MEET-001)
+  if (!canViewAll) {
     const [target] = await db
       .select({ id: meetingAssignmentTargets.id })
       .from(meetingAssignmentTargets)
@@ -600,7 +626,11 @@ export async function getMeetingById(
       .where(
         and(
           eq(meetingAssignments.meetingId, id),
-          eq(meetingAssignmentTargets.assigneeUserId, session.user.id),
+          liveAssignment,
+          or(
+            eq(meetingAssignmentTargets.assigneeUserId, session.user.id),
+            eq(meetingAssignmentTargets.delegatedToUserId, session.user.id),
+          ),
         ),
       )
       .limit(1);
@@ -610,7 +640,7 @@ export async function getMeetingById(
   const assignmentRows = await db
     .select()
     .from(meetingAssignments)
-    .where(eq(meetingAssignments.meetingId, id))
+    .where(and(eq(meetingAssignments.meetingId, id), liveAssignment))
     .orderBy(meetingAssignments.createdAt);
 
   if (assignmentRows.length === 0) {
@@ -633,7 +663,6 @@ export async function getMeetingById(
       status:               meetingAssignmentTargets.status,
       fulfillmentText:      meetingAssignmentTargets.fulfillmentText,
       submittedAt:          meetingAssignmentTargets.submittedAt,
-      approvedAt:           meetingAssignmentTargets.approvedAt,
       score:                meetingAssignmentTargets.score,
       evalNote:             meetingAssignmentTargets.evalNote,
       evaluatedAt:          meetingAssignmentTargets.evaluatedAt,
@@ -650,7 +679,7 @@ export async function getMeetingById(
       inArray(meetingAssignmentTargets.assignmentId, assignmentIds),
       // MEET-002: a non-manager sees only their own (or delegated-to-them) targets —
       // never colleagues' fulfillment text, scores or evaluation notes. Evaluators see all.
-      canManage || perms.includes("meeting:evaluate")
+      canViewAll
         ? undefined
         : or(
             eq(meetingAssignmentTargets.assigneeUserId, session.user.id),
@@ -684,25 +713,33 @@ export async function deleteMeeting(id: string): Promise<ActionResult<void>> {
   const session = await requirePermission("meeting:manage");
   const orgId = await getSessionOrgId();
 
-  const [existing] = await db
-    .select({ id: meetings.id })
-    .from(meetings)
-    .where(and(eq(meetings.id, id), eq(meetings.organizationId, orgId)))
-    .limit(1);
-  if (!existing) return { ok: false, error: "Хурал олдсонгүй." };
+  // MEET-004 / Q-45: soft delete; refused while any (live) assignment has an evaluated score.
+  // The meeting row lock (FOR UPDATE) conflicts with evaluateTarget's FOR SHARE, so the
+  // "no evaluated scores" check cannot race a concurrent evaluation.
+  const outcome = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: meetings.id, title: meetings.title })
+      .from(meetings)
+      .where(and(eq(meetings.id, id), eq(meetings.organizationId, orgId), liveMeeting))
+      .for("update");
+    if (!existing) return { ok: false as const, error: "Хурал олдсонгүй." };
 
-  // Collect targets before deletion for notifications
-  const targetRows = await db
-    .selectDistinct({ userId: meetingAssignmentTargets.assigneeUserId })
-    .from(meetingAssignmentTargets)
-    .innerJoin(
-      meetingAssignments,
-      eq(meetingAssignmentTargets.assignmentId, meetingAssignments.id),
-    )
-    .where(eq(meetingAssignments.meetingId, id));
+    const targetRows = await tx
+      .select({ userId: meetingAssignmentTargets.assigneeUserId, status: meetingAssignmentTargets.status })
+      .from(meetingAssignmentTargets)
+      .innerJoin(meetingAssignments, eq(meetingAssignmentTargets.assignmentId, meetingAssignments.id))
+      .where(and(eq(meetingAssignments.meetingId, id), liveAssignment));
 
-  // Hard delete — cascade removes assignments and targets
-  await db.delete(meetings).where(eq(meetings.id, id));
+    const deletable = checkDeletable(targetRows.filter((t) => t.status === "evaluated").length, "meeting");
+    if (!deletable.ok) return deletable;
+
+    await tx
+      .update(meetings)
+      .set({ deletedAt: new Date(), deletedBy: session.user.id, updatedAt: new Date() })
+      .where(eq(meetings.id, id));
+    return { ok: true as const, title: existing.title, userIds: [...new Set(targetRows.map((t) => t.userId))] };
+  });
+  if (!outcome.ok) return { ok: false, error: outcome.error };
 
   void writeAuditLog({
     organizationId: orgId,
@@ -711,21 +748,24 @@ export async function deleteMeeting(id: string): Promise<ActionResult<void>> {
     action: "meeting.deleted",
     targetType: "meeting",
     targetId: id,
-    summary: `Хурал устгагдлаа`,
+    targetLabel: outcome.title,
+    summary: `"${outcome.title}" хурал устгагдлаа`,
+    metadata: { softDelete: true, targetCount: outcome.userIds.length },
   });
-  for (const { userId } of targetRows) {
+  for (const userId of outcome.userIds) {
     void notify({
       organizationId: orgId,
       userId,
       actorId: session.user.id,
       type:    "meeting_deleted",
       title:   "Хурал устгагдлаа",
-      body:    (actor) => `${actor} хурлыг устгав. Холбогдох үүргүүд устсан.`,
+      body:    (actor) => `${actor} "${outcome.title}" хурлыг устгав. Холбогдох үүргүүд хаагдсан.`,
       link:    "/meetings",
     });
   }
 
   revalidatePath("/meetings");
+  revalidatePath("/meetings/dashboard");
   return { ok: true, data: undefined };
 }
 
@@ -735,20 +775,31 @@ export async function deleteAssignment(id: string): Promise<ActionResult<void>> 
   const session = await requirePermission("meeting:manage");
   const orgId = await getSessionOrgId();
 
-  const [existing] = await db
-    .select({ id: meetingAssignments.id, meetingId: meetingAssignments.meetingId })
-    .from(meetingAssignments)
-    .where(and(eq(meetingAssignments.id, id), eq(meetingAssignments.organizationId, orgId)))
-    .limit(1);
-  if (!existing) return { ok: false, error: "Үүрэг олдсонгүй." };
+  // MEET-004: soft delete (like meetings); refused while a target has an evaluated score.
+  const outcome = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: meetingAssignments.id, meetingId: meetingAssignments.meetingId })
+      .from(meetingAssignments)
+      .innerJoin(meetings, and(eq(meetings.id, meetingAssignments.meetingId), liveMeeting))
+      .where(and(eq(meetingAssignments.id, id), eq(meetingAssignments.organizationId, orgId), liveAssignment))
+      .for("update", { of: meetingAssignments });
+    if (!existing) return { ok: false as const, error: "Үүрэг олдсонгүй." };
 
-  const targetRows = await db
-    .select({ userId: meetingAssignmentTargets.assigneeUserId })
-    .from(meetingAssignmentTargets)
-    .where(eq(meetingAssignmentTargets.assignmentId, id));
+    const targetRows = await tx
+      .select({ userId: meetingAssignmentTargets.assigneeUserId, status: meetingAssignmentTargets.status })
+      .from(meetingAssignmentTargets)
+      .where(eq(meetingAssignmentTargets.assignmentId, id));
 
-  // Hard delete — cascade removes targets
-  await db.delete(meetingAssignments).where(eq(meetingAssignments.id, id));
+    const deletable = checkDeletable(targetRows.filter((t) => t.status === "evaluated").length, "assignment");
+    if (!deletable.ok) return deletable;
+
+    await tx
+      .update(meetingAssignments)
+      .set({ deletedAt: new Date(), deletedBy: session.user.id, updatedAt: new Date() })
+      .where(eq(meetingAssignments.id, id));
+    return { ok: true as const, meetingId: existing.meetingId, userIds: targetRows.map((t) => t.userId) };
+  });
+  if (!outcome.ok) return { ok: false, error: outcome.error };
 
   void writeAuditLog({
     organizationId: orgId,
@@ -756,11 +807,11 @@ export async function deleteAssignment(id: string): Promise<ActionResult<void>> 
     actorName: session.user.name ?? null,
     action: "meeting.assignment_deleted",
     targetType: "meeting",
-    targetId: existing.meetingId,
+    targetId: outcome.meetingId,
     summary: `Хурлын үүрэг устгагдлаа`,
-    metadata: { assignmentId: id },
+    metadata: { assignmentId: id, softDelete: true, targetCount: outcome.userIds.length },
   });
-  for (const { userId } of targetRows) {
+  for (const userId of outcome.userIds) {
     void notify({
       organizationId: orgId,
       userId,
@@ -768,11 +819,12 @@ export async function deleteAssignment(id: string): Promise<ActionResult<void>> 
       type:    "meeting_assignment_deleted",
       title:   "Хурлын үүрэг устгагдлаа",
       body:    (actor) => `${actor} хурлын үүргийг устгав.`,
-      link:    `/meetings/${existing.meetingId}`,
+      link:    `/meetings/${outcome.meetingId}`,
     });
   }
 
-  revalidatePath(`/meetings/${existing.meetingId}`);
+  revalidatePath(`/meetings/${outcome.meetingId}`);
+  revalidatePath("/meetings");
   return { ok: true, data: undefined };
 }
 
@@ -799,7 +851,8 @@ export async function addTargets(
   const [assignment] = await db
     .select({ id: meetingAssignments.id, meetingId: meetingAssignments.meetingId })
     .from(meetingAssignments)
-    .where(and(eq(meetingAssignments.id, assignmentId), eq(meetingAssignments.organizationId, orgId)))
+    .innerJoin(meetings, and(eq(meetings.id, meetingAssignments.meetingId), liveMeeting))
+    .where(and(eq(meetingAssignments.id, assignmentId), eq(meetingAssignments.organizationId, orgId), liveAssignment))
     .limit(1);
   if (!assignment) return { ok: false, error: "Үүрэг олдсонгүй." };
 
@@ -888,19 +941,28 @@ export async function addTargets(
     return { ok: false, error: "Хариуцагч олдсонгүй эсвэл тохирох хүн байхгүй." };
   }
 
-  await db
-    .insert(meetingAssignmentTargets)
-    .values(
-      targetValues.map((t) => ({
-        organizationId:   orgId,
-        assignmentId:     assignmentId,
-        assigneeUserId:   t.assigneeUserId,
-        sourceType:       t.sourceType,
-        sourcePositionId: t.sourcePositionId,
-        status:           "assigned",
-      })),
-    )
-    .onConflictDoNothing();
+  // MEET-004: insert only while the assignment and meeting are still live (a concurrent soft delete wins)
+  const inserted = await staleAsResult(() => db.transaction(async (tx) => {
+    const [live] = await tx.select({ id: meetingAssignments.id }).from(meetingAssignments)
+      .innerJoin(meetings, eq(meetings.id, meetingAssignments.meetingId))
+      .where(and(eq(meetingAssignments.id, assignmentId), liveAssignment, liveMeeting))
+      .for("share");
+    if (!live) throw new StaleStateError("Хурал эсвэл үүрэг устгагдсан байна.");
+    await tx
+      .insert(meetingAssignmentTargets)
+      .values(
+        targetValues.map((t) => ({
+          organizationId:   orgId,
+          assignmentId:     assignmentId,
+          assigneeUserId:   t.assigneeUserId,
+          sourceType:       t.sourceType,
+          sourcePositionId: t.sourcePositionId,
+          status:           "assigned",
+        })),
+      )
+      .onConflictDoNothing();
+  }));
+  if (!inserted.ok) return inserted;
 
   for (const t of targetValues) {
     void notify({
@@ -1044,6 +1106,9 @@ export async function writeFulfillment(
       evaluatedBy:       meetingAssignmentTargets.evaluatedBy,
     })
     .from(meetingAssignmentTargets)
+    // MEET-004: a target of a deleted assignment/meeting is gone for every action
+    .innerJoin(meetingAssignments, and(eq(meetingAssignments.id, meetingAssignmentTargets.assignmentId), liveAssignment))
+    .innerJoin(meetings, and(eq(meetings.id, meetingAssignments.meetingId), liveMeeting))
     .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.organizationId, orgId)))
     .limit(1);
 
@@ -1098,7 +1163,8 @@ export async function writeFulfillment(
           score:           null,
           evalNote:        null,
           evaluatedBy:     null,
-          evaluatedAt:     null,
+          // KPI-005: evaluated_at stays as the first-evaluation anchor, so re-edit + re-evaluate
+          // does not move the score into another KPI period.
           editAllowed:     false,
           updatedAt:       new Date(),
         })
@@ -1167,6 +1233,9 @@ export async function delegateFulfillment(
       assignmentId:   meetingAssignmentTargets.assignmentId,
     })
     .from(meetingAssignmentTargets)
+    // MEET-004: a target of a deleted assignment/meeting is gone for every action
+    .innerJoin(meetingAssignments, and(eq(meetingAssignments.id, meetingAssignmentTargets.assignmentId), liveAssignment))
+    .innerJoin(meetings, and(eq(meetings.id, meetingAssignments.meetingId), liveMeeting))
     .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.organizationId, orgId)))
     .limit(1);
 
@@ -1253,6 +1322,9 @@ export async function submitFulfillment(
       assignmentId:    meetingAssignmentTargets.assignmentId,
     })
     .from(meetingAssignmentTargets)
+    // MEET-004: a target of a deleted assignment/meeting is gone for every action
+    .innerJoin(meetingAssignments, and(eq(meetingAssignments.id, meetingAssignmentTargets.assignmentId), liveAssignment))
+    .innerJoin(meetings, and(eq(meetings.id, meetingAssignments.meetingId), liveMeeting))
     .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.organizationId, orgId)))
     .limit(1);
 
@@ -1321,25 +1393,41 @@ export async function evaluateTarget(
       assignmentId:      meetingAssignmentTargets.assignmentId,
     })
     .from(meetingAssignmentTargets)
+    // MEET-004: a target of a deleted assignment/meeting is gone for every action
+    .innerJoin(meetingAssignments, and(eq(meetingAssignments.id, meetingAssignmentTargets.assignmentId), liveAssignment))
+    .innerJoin(meetings, and(eq(meetings.id, meetingAssignments.meetingId), liveMeeting))
     .where(and(eq(meetingAssignmentTargets.id, targetId), eq(meetingAssignmentTargets.organizationId, orgId)))
     .limit(1);
 
   if (!target) return { ok: false, error: "Target олдсонгүй." };
-  // Only submitted targets can be evaluated (approved skipped in Phase 2; re-evaluate if already evaluated)
-  const evalCheck = checkEvaluate({ status: target.status, evaluatorUserId: session.user.id, assigneeUserId: target.assigneeUserId });
+  // Only submitted targets can be evaluated (re-evaluate if already evaluated)
+  const evalCheck = checkEvaluate({
+    status: target.status,
+    evaluatorUserId: session.user.id,
+    assigneeUserId: target.assigneeUserId,
+    delegatedToUserId: target.delegatedToUserId, // MEET-007
+  });
   if (!evalCheck.ok) return { ok: false, error: evalCheck.error };
 
   const isReEval = evalCheck.isReEval === true;
 
   // MEET-006: evaluate the state that was checked — a concurrent re-edit (evaluated → submitted) wins.
-  const evaluated = await staleAsResult(async () => expectTransitioned(await db
+  const evaluated = await staleAsResult(() => db.transaction(async (tx) => {
+    // MEET-004: lock the parents (FOR SHARE) so a concurrent soft delete cannot slip past "no evaluated scores"
+    const [live] = await tx.select({ id: meetingAssignments.id }).from(meetingAssignments)
+      .innerJoin(meetings, eq(meetings.id, meetingAssignments.meetingId))
+      .where(and(eq(meetingAssignments.id, target.assignmentId), liveAssignment, liveMeeting))
+      .for("share");
+    if (!live) throw new StaleStateError("Хурал эсвэл үүрэг устгагдсан байна.");
+    return expectTransitioned(await tx
     .update(meetingAssignmentTargets)
     .set({
       status:      "evaluated",
       score:       parsed.data.score,
       evalNote:    parsed.data.note || null,
       evaluatedBy: session.user.id,
-      evaluatedAt: new Date(),
+      // KPI-005: the first evaluation date anchors the KPI period (re-evaluation keeps it)
+      evaluatedAt: sql`coalesce(${meetingAssignmentTargets.evaluatedAt}, now())`,
       editAllowed: true,   // opens one re-edit slot for the assignee
       updatedAt:   new Date(),
     })
@@ -1348,7 +1436,8 @@ export async function evaluateTarget(
       eq(meetingAssignmentTargets.status, target.status),
       unchangedSince(meetingAssignmentTargets.updatedAt, target.updatedAt), // re-evaluate: second writer loses
     ))
-    .returning({ id: meetingAssignmentTargets.id })));
+    .returning({ id: meetingAssignmentTargets.id }));
+  }));
   if (!evaluated.ok) return evaluated;
 
   void writeAuditLog({
@@ -1396,14 +1485,18 @@ export type MeetingDashboardData = {
     totalMeetings:    number;
     totalAssignments: number;
     totalTargets:     number;
+    /** Q-04: зөвхөн үнэлэгдсэнүүдийн дундаж */
     avgScore:         number | null;
     evaluatedCount:   number;
+    unevaluatedCount: number;
     overdueCount:     number;
   };
   statusBreakdown:   { status: string; label: string; count: number }[];
   monthlyTrend:      { month: string; meetingCount: number; avgScore: number | null }[];
   scoreDistribution: { range: string; count: number }[];
-  topPerformers:     { userId: string; name: string; targetCount: number; avgScore: number | null }[];
+  /** Q-04: үнэлэгдсэн үүрэг ≥ TOP_PERFORMER_MIN_EVALUATED хүмүүс л орно. */
+  topPerformers:     { userId: string; name: string; targetCount: number; evaluatedCount: number; avgScore: number | null }[];
+  topPerformersMinEvaluated: number;
   units:             { id: string; name: string }[];
 };
 
@@ -1413,7 +1506,7 @@ function emptyDashboard(
   return {
     summary: {
       totalMeetings: 0, totalAssignments: 0, totalTargets: 0,
-      avgScore: null, evaluatedCount: 0, overdueCount: 0,
+      avgScore: null, evaluatedCount: 0, unevaluatedCount: 0, overdueCount: 0,
     },
     statusBreakdown: [
       { status: "assigned",  label: "Хуваарилагдсан", count: 0 },
@@ -1429,6 +1522,7 @@ function emptyDashboard(
       { range: "A 90–100", count: 0 },
     ],
     topPerformers: [],
+    topPerformersMinEvaluated: TOP_PERFORMER_MIN_EVALUATED,
     units,
   };
 }
@@ -1481,7 +1575,7 @@ export async function getMeetingDashboard(filters: {
   }
 
   // Meeting date range conditions
-  const meetingConds = [eq(meetings.organizationId, orgId)];
+  const meetingConds = [eq(meetings.organizationId, orgId), liveMeeting];
   if (filters.startDate) meetingConds.push(gte(meetings.meetingDate, filters.startDate));
   if (filters.endDate)   meetingConds.push(lte(meetings.meetingDate, filters.endDate));
 
@@ -1504,7 +1598,7 @@ export async function getMeetingDashboard(filters: {
       score:        meetingAssignmentTargets.score,
     })
     .from(meetings)
-    .innerJoin(meetingAssignments, eq(meetingAssignments.meetingId, meetings.id))
+    .innerJoin(meetingAssignments, and(eq(meetingAssignments.meetingId, meetings.id), liveAssignment))
     .innerJoin(meetingAssignmentTargets, targetJoinCond)
     .where(and(...meetingConds));
 
@@ -1518,17 +1612,13 @@ export async function getMeetingDashboard(filters: {
   const uniqueMeetings    = new Set(targets.map((t) => t.meetingId));
   const uniqueAssignments = new Set(targets.map((t) => t.assignmentId));
 
-  // ── Summary (avgScore: unevaluated = 0) ───────────────────────
-  const totalScoreSum = targets.reduce((s, t) => s + (t.score ?? 0), 0);
-  const avgScore      = targets.length > 0
-    ? Math.round(totalScoreSum / targets.length)
-    : null;
-  const evaluatedCount = targets.filter((t) => t.status === "evaluated").length;
+  // ── Summary (Q-04: evaluated only; unevaluated counted separately) ──
+  const { avg: avgScore, evaluatedCount, unevaluatedCount } = summarizeScores(targets);
   const overdueCount   = targets.filter(
     (t) => isTargetOverdue(t.dueDate, t.status, today),
   ).length;
 
-  // ── Status breakdown (3 statuses; approved excluded) ─────────
+  // ── Status breakdown ─────────────────────────────────────────
   const statusCounts: Record<string, number> = {};
   for (const t of targets) statusCounts[t.status] = (statusCounts[t.status] ?? 0) + 1;
   const statusBreakdown = [
@@ -1537,23 +1627,22 @@ export async function getMeetingDashboard(filters: {
     { status: "evaluated", label: "Үнэлэгдсэн",      count: statusCounts["evaluated"] ?? 0 },
   ];
 
-  // ── Monthly trend (same avgScore formula as summary) ──────────
-  type MonthEntry = { meetingIds: Set<string>; scoreSum: number; count: number };
+  // ── Monthly trend (same formula as summary) ───────────────────
+  type MonthEntry = { meetingIds: Set<string>; targets: typeof targets };
   const monthMap = new Map<string, MonthEntry>();
   for (const t of targets) {
     const month = (t.meetingDate as string).substring(0, 7);
-    if (!monthMap.has(month)) monthMap.set(month, { meetingIds: new Set(), scoreSum: 0, count: 0 });
+    if (!monthMap.has(month)) monthMap.set(month, { meetingIds: new Set(), targets: [] });
     const e = monthMap.get(month)!;
     e.meetingIds.add(t.meetingId);
-    e.scoreSum += t.score ?? 0;
-    e.count++;
+    e.targets.push(t);
   }
   const monthlyTrend = [...monthMap.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, { meetingIds: mids, scoreSum: ms, count: mc }]) => ({
+    .map(([month, e]) => ({
       month,
-      meetingCount: mids.size,
-      avgScore:     mc > 0 ? Math.round(ms / mc) : null,
+      meetingCount: e.meetingIds.size,
+      avgScore:     summarizeScores(e.targets).avg,
     }));
 
   // ── Score distribution (buckets of targets with score) ────────
@@ -1568,37 +1657,40 @@ export async function getMeetingDashboard(filters: {
   const scoreDistribution = scoreDist.map((b) => ({
     range: b.range,
     count: targets.filter(
-      (t) => t.score !== null && t.score >= b.min && t.score <= b.max,
+      (t) => t.status === "evaluated" && t.score !== null && t.score >= b.min && t.score <= b.max,
     ).length,
   }));
 
-  // ── Top performers (same avgScore formula: unevaluated = 0) ───
-  type PerfEntry = { scoreSum: number; count: number };
-  const perfMap = new Map<string, PerfEntry>();
+  // ── Top performers (same formula; min evaluated count so one 100-score target does not lead) ──
+  const perfMap = new Map<string, typeof targets>();
   for (const t of targets) {
-    if (!perfMap.has(t.assigneeId)) perfMap.set(t.assigneeId, { scoreSum: 0, count: 0 });
-    const p = perfMap.get(t.assigneeId)!;
-    p.scoreSum += t.score ?? 0;
-    p.count++;
+    if (!perfMap.has(t.assigneeId)) perfMap.set(t.assigneeId, []);
+    perfMap.get(t.assigneeId)!.push(t);
   }
+  const perfSummary = new Map(
+    [...perfMap.entries()]
+      .map(([userId, ts]) => [userId, { targetCount: ts.length, ...summarizeScores(ts) }] as const)
+      .filter(([, s]) => s.evaluatedCount >= TOP_PERFORMER_MIN_EVALUATED),
+  );
 
-  const perfIds   = [...perfMap.keys()];
-  const perfUsers = await db
+  const perfIds   = [...perfSummary.keys()];
+  const perfUsers = perfIds.length === 0 ? [] : await db
     .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
     .from(users)
     .where(and(inArray(users.id, perfIds), eq(users.organizationId, orgId)));
 
   const topPerformers = perfUsers
     .map((u) => {
-      const p = perfMap.get(u.id)!;
+      const p = perfSummary.get(u.id)!;
       return {
-        userId:      u.id,
-        name:        `${u.lastName.charAt(0)}. ${u.firstName}`,
-        targetCount: p.count,
-        avgScore:    p.count > 0 ? Math.round(p.scoreSum / p.count) : null,
+        userId:         u.id,
+        name:           `${u.lastName.charAt(0)}. ${u.firstName}`,
+        targetCount:    p.targetCount,
+        evaluatedCount: p.evaluatedCount,
+        avgScore:       p.avg,
       };
     })
-    .sort((a, b) => (b.avgScore ?? 0) - (a.avgScore ?? 0))
+    .sort((a, b) => (b.avgScore ?? 0) - (a.avgScore ?? 0) || b.evaluatedCount - a.evaluatedCount)
     .slice(0, 10);
 
   return {
@@ -1608,12 +1700,14 @@ export async function getMeetingDashboard(filters: {
       totalTargets:     targets.length,
       avgScore,
       evaluatedCount,
+      unevaluatedCount,
       overdueCount,
     },
     statusBreakdown,
     monthlyTrend,
     scoreDistribution,
     topPerformers,
+    topPerformersMinEvaluated: TOP_PERFORMER_MIN_EVALUATED,
     units,
   };
 }
