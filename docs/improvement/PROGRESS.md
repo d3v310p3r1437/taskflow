@@ -184,5 +184,5 @@
   - 8f0035d — 4.4d: BRIEF-001/002/003, Q-40 амралттай давхцал анхааруулга (даалгавар, хурлын үүрэг).
   - 22d195a — давхар шалгалтын (opus) засвар: эхэлсэн амралтыг ХН бүрэн цуцлахад эдэлсэн өдөр буцдаг байсан (N2), batch бөглөлт snapshot дардаг байсан (N1), баяр устгахад өөр байгууллагад нөлөөлөх (N3) г.м.
   - Schema (зөвшөөрөгдсөн): `organizations.leave_min_gap_months`, `monthly_schedules` status/approved_*/locked_*, `schedule_entries` snap_*. drizzle push нь хуучин pg_stat_statements зөрүүгээс болж унадаг тул dev-д SQL-ээр хэрэгжүүлсэн.
-  - Dev dry-run: амралтын эрх өөрчлөгдөх 0 (16 ажилтан); баяр — байгууллага бүрт 24 тогтмол баяр нэмэгдэх, 5 нэр засагдах, ХН шалгах ирээдүйн билгийн тооллын 10 мөр (dev-д хэрэгжүүлээгүй — хэрэглэгчийн зөвшөөрөл хүлээж байна).
+  - Dev dry-run: амралтын эрх өөрчлөгдөх 0 (16 ажилтан); баяр — байгууллага бүрт 24 тогтмол баяр нэмэгдэх, 5 нэр засагдах, ХН шалгах ирээдүйн билгийн тооллын 10 мөр — хэрэглэгчийн зөвшөөрлөөр dev-д хэрэгжсэн (48 баяр, 10 нэр; дахин тайлан 0/0).
   - **Production-д (4.9):** `docs/improvement/migrations/phase4-leave-schedule.sql` (backup-ын дараа, апп эхлэхээс өмнө) + өмнө нь `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/leave-entitlement-4.4.ts`, `…/holidays-4.4.ts`, дараа нь `npx tsx scripts/backfill-permissions.ts` (schedule:manage:unit).
