@@ -9,6 +9,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { FormField, FormActions, inputClass } from "@/components/shared";
+import { LeaveOverlapNotice } from "@/components/shared/LeaveOverlapNotice";
 import { createTasksSchema } from "@/lib/validators/tasks";
 import { createTasks, uploadTaskFile } from "@/server/actions/tasks";
 import { TASK_PRIORITY, TASK_PRIORITY_LABELS } from "@/db/schema/tasks";
@@ -171,6 +172,11 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
             className={inputClass}
           />
         </FormField>
+
+        {/* LEAVE-011 / Q-40 */}
+        <div className="sm:col-span-2 -mt-3 empty:hidden">
+          <LeaveOverlapNotice dueDate={form.watch("dueDate")} userIds={[...selectedIds]} />
+        </div>
 
         {/* Зэрэг */}
         <FormField name="priority" label="Зэрэг" required>

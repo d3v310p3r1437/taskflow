@@ -23,13 +23,19 @@ interface Props {
 export function DailyBriefingModal({ data, orgName, orgLogoUrl }: Props) {
   const [open, setOpen]       = useState(data.shouldShow);
   const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
   if (!data.shouldShow) return null;
 
+  // BRIEF-002: send the versions shown here, and close only when the acknowledgement was saved
   const handleAck = () => {
     startTransition(async () => {
-      await acknowledgeBriefing();
-      setOpen(false);
+      const result = await acknowledgeBriefing({
+        visionVersion:   data.vision?.version ?? null,
+        briefingVersion: data.briefing?.version ?? null,
+      }).catch(() => ({ ok: false as const, error: "Алдаа гарлаа. Дахин оролдоно уу." }));
+      if (result.ok) setOpen(false);
+      else setError(result.error);
     });
   };
 
@@ -109,6 +115,7 @@ export function DailyBriefingModal({ data, orgName, orgLogoUrl }: Props) {
 
         {/* Footer */}
         <DialogFooter className="flex-shrink-0 border-t border-border px-6 py-4">
+          {error && <p role="alert" className="mr-auto self-center text-sm text-destructive">{error}</p>}
           <Button onClick={handleAck} disabled={isPending} className="gap-2">
             <CheckCircle className="h-4 w-4" />
             {isPending ? "Бүртгэж байна..." : "Танилцсан"}

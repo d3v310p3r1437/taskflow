@@ -13,6 +13,7 @@ import {
   users,
   employeeProfiles,
   positions,
+  publicHolidays,
 } from "@/db/schema";
 import {
   requirePermission,
@@ -30,6 +31,7 @@ import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { formatDate } from "@/lib/utils/format";
+import { isValidDateStr } from "@/lib/utils/tz";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { generateDates, calcBriefingStats } from "@/lib/briefing/report-stats";
 
@@ -149,7 +151,10 @@ export async function getMyBriefing(): Promise<MyBriefingData> {
 
 // ── acknowledgeBriefing ────────────────────────────────────────
 
-export async function acknowledgeBriefing(): Promise<ActionResult> {
+export async function acknowledgeBriefing(
+  /** BRIEF-002: the versions the user actually saw in the modal */
+  seen?: { visionVersion?: number | null; briefingVersion?: number | null },
+): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
@@ -184,8 +189,12 @@ export async function acknowledgeBriefing(): Promise<ActionResult> {
           : Promise.resolve(null),
       ]);
 
-      const visionVersion   = visionRow?.version   ?? null;
-      const briefingVersion = briefingRow?.version  ?? null;
+      // BRIEF-002: record what was SEEN — if an admin published a newer version while the modal was
+      // open, the older seen version is stored and the modal shows again with the new content.
+      const pick = (current: number | null, saw: number | null | undefined) =>
+        current === null ? null : typeof saw === "number" ? Math.min(current, saw) : current;
+      const visionVersion   = pick(visionRow?.version ?? null, seen?.visionVersion);
+      const briefingVersion = pick(briefingRow?.version ?? null, seen?.briefingVersion);
 
       await tx
         .insert(briefingAcknowledgments)
@@ -388,8 +397,9 @@ export async function getVision(): Promise<VisionData | null> {
 // ── getBriefingReport ──────────────────────────────────────────
 
 const briefingReportInputSchema = z.object({
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  endDate:   z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  // BRIEF-001: a real calendar date (the regex alone let 2025-13-45 through)
+  startDate: z.string().refine(isValidDateStr),
+  endDate:   z.string().refine(isValidDateStr),
   unitId:    z.string().uuid().optional().nullable(),
 });
 
@@ -592,7 +602,17 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
   const totalEmployees = empRows.length;
   const today = todayStr();
 
-  const { dailyStats, avgPct, todayAcked, todayPct } = calcBriefingStats(dates, dayAckCount, totalEmployees, today);
+  const holidayRows = await db
+    .select({ d: publicHolidays.holidayDate })
+    .from(publicHolidays)
+    .where(and(
+      eq(publicHolidays.organizationId, orgId),
+      gte(publicHolidays.holidayDate, startDate),
+      lte(publicHolidays.holidayDate, endDate),
+    ));
+  const { dailyStats, avgPct, todayAcked, todayPct } = calcBriefingStats(
+    dates, dayAckCount, totalEmployees, today, new Set(holidayRows.map((h) => h.d)),
+  );
 
   const employees: EmployeeRow[] = empRows.map((e) => ({
     userId:     e.userId,
