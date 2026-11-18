@@ -35,3 +35,9 @@ export const reopenEvaluationSchema = z.object({
   reason: z.string().trim().min(1, m.required).max(1000, m.max(1000)),
 });
 export type ReopenEvaluationInput = z.output<typeof reopenEvaluationSchema>;
+
+/** Cancelling an unfinished evaluation needs a reason (audit). */
+export const cancelEvaluationSchema = z.object({
+  reason: z.string().trim().min(1, m.required).max(1000, m.max(1000)),
+});
+export type CancelEvaluationInput = z.output<typeof cancelEvaluationSchema>;

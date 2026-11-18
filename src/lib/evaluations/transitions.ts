@@ -10,6 +10,9 @@ export function checkSelfEvaluation(input: { status: string; employeeUserId: str
   if (input.status === "completed") {
     return { ok: false, error: "Үнэлгээ дууссан тул өөрийн үнэлгээг засах боломжгүй." };
   }
+  if (input.status === "cancelled") {
+    return { ok: false, error: "Үнэлгээ цуцлагдсан байна." };
+  }
   return { ok: true, newStatus: input.status === "initiated" ? "self_evaluated" : input.status };
 }
 
@@ -39,6 +42,16 @@ export function checkReopen(
   if (status !== "completed") return { ok: false, error: "Зөвхөн дууссан үнэлгээг дахин нээнэ." };
   // a legacy evaluation finalized without a self-evaluation goes back to waiting for it (Q-07)
   return { ok: true, newStatus: hasSelfScore ? "self_evaluated" : "initiated" };
+}
+
+/**
+ * Цуцлах (4.6 follow-up): дуусаагүй үнэлгээг (initiated / self_evaluated) шалтгаантай цуцална —
+ * ажилтан гарсан, урт чөлөө авсан г.м. үед үүрд гацахгүй. Дууссаныг цуцлахгүй (эхлээд reopen).
+ */
+export function checkCancel(status: string): { ok: true } | { ok: false; error: string } {
+  if (status === "cancelled") return { ok: false, error: "Үнэлгээ аль хэдийн цуцлагдсан." };
+  if (status === "completed") return { ok: false, error: "Дууссан үнэлгээг цуцлах боломжгүй." };
+  return { ok: true };
 }
 
 /** Байгууллагын хэмжээний evaluation:manage (эсвэл *) — :unit хангалтгүй. */

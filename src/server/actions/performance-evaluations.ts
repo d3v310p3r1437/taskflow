@@ -27,7 +27,7 @@ import {
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
 import {
-  checkSelfEvaluation, checkFinalize, checkReopen, hasOrgEvaluationManage, bucketScores, SCORE_BUCKETS,
+  checkSelfEvaluation, checkFinalize, checkReopen, checkCancel, hasOrgEvaluationManage, bucketScores, SCORE_BUCKETS,
 } from "@/lib/evaluations/transitions";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
@@ -36,6 +36,7 @@ import {
   selfEvaluationSchema,
   finalizeEvaluationSchema,
   reopenEvaluationSchema,
+  cancelEvaluationSchema,
 } from "@/lib/validators/performance-evaluations";
 import { getPeriodLabel, isConsistentPeriod } from "@/lib/utils/period";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
@@ -359,12 +360,37 @@ export async function initiateEvaluation(
       .onConflictDoNothing()
       .returning({ id: performanceEvaluations.id });
 
-    if (!row) {
-      return {
-        ok:    false,
-        error: "Энэ ажилтанд тухайн хугацааны үнэлгээ аль хэдийн үүссэн байна.",
-      };
+    let restarted = false;
+    let created = row;
+    if (!created) {
+      // A cancelled evaluation of the same period is restarted fresh (the period stays unique)
+      const [again] = await db
+        .update(performanceEvaluations)
+        .set({
+          periodType, status: "initiated", initiatedBy: session.user.id,
+          selfScore: null, selfComment: null, selfEvaluatedAt: null,
+          finalScore: null, finalComment: null, evaluatedBy: null, evaluatedAt: null,
+          referenceSnapshot: null, referenceSnapshotAt: null,
+          createdAt: new Date(), updatedAt: new Date(),
+        })
+        .where(and(
+          eq(performanceEvaluations.organizationId, orgId),
+          eq(performanceEvaluations.employeeId, employeeId),
+          eq(performanceEvaluations.periodStart, periodStart),
+          eq(performanceEvaluations.periodEnd, periodEnd),
+          eq(performanceEvaluations.status, "cancelled"),
+        ))
+        .returning({ id: performanceEvaluations.id });
+      if (!again) {
+        return {
+          ok:    false,
+          error: "Энэ ажилтанд тухайн хугацааны үнэлгээ аль хэдийн үүссэн байна.",
+        };
+      }
+      created = again;
+      restarted = true;
     }
+    const row2 = created;
 
     const periodLabel = getPeriodLabel(periodType, periodStart, periodEnd);
     void notify({
@@ -375,7 +401,7 @@ export async function initiateEvaluation(
       title:          "Гүйцэтгэлийн үнэлгээ эхэллээ",
       body:           (actor) =>
         `${actor} таны ${periodLabel}-н гүйцэтгэлийн үнэлгээг эхлүүллээ.`,
-      link: `/evaluations/${row.id}`,
+      link: `/evaluations/${row2.id}`,
     });
     void writeAuditLog({
       organizationId: orgId,
@@ -383,13 +409,13 @@ export async function initiateEvaluation(
       actorName: session.user.name ?? null,
       action: "evaluation.initiated",
       targetType: "performance_evaluation",
-      targetId: row.id,
+      targetId: row2.id,
       summary: `${periodLabel} гүйцэтгэлийн үнэлгээ эхлүүллээ`,
-      metadata: { employeeId, periodType },
+      metadata: { employeeId, periodType, restartedAfterCancel: restarted },
     });
 
     revalidatePath("/evaluations");
-    return { ok: true, data: { id: row.id } };
+    return { ok: true, data: { id: row2.id } };
   } catch (err) {
     if (err instanceof AuthError && err.code === "FORBIDDEN") {
       return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
@@ -883,6 +909,85 @@ export async function reopenEvaluation(evaluationId: string, raw: unknown): Prom
   }
 }
 
+// ── Cancel (4.6 follow-up) ────────────────────────────────────────
+// An unfinished evaluation (initiated / self_evaluated) is withdrawn with a reason — e.g. the
+// employee left or is on long leave — so it does not stay pending forever. Org-wide
+// evaluation:manage only; the same period can be started again later.
+
+export async function cancelEvaluation(evaluationId: string, raw: unknown): Promise<ActionResult> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    if (!hasOrgEvaluationManage(await getMyPermissions())) {
+      return { ok: false, error: "Үнэлгээг цуцлах эрхгүй (байгууллагын үнэлгээний удирдлагын эрх шаардлагатай)." };
+    }
+
+    const parsed = cancelEvaluationSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: "Оруулсан мэдээлэл буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+    const { reason } = parsed.data;
+
+    const [row] = await db
+      .select({
+        status:         performanceEvaluations.status,
+        updatedAt:      performanceEvaluations.updatedAt,
+        selfScore:      performanceEvaluations.selfScore,
+        periodType:     performanceEvaluations.periodType,
+        periodStart:    performanceEvaluations.periodStart,
+        periodEnd:      performanceEvaluations.periodEnd,
+        employeeUserId: employeeProfiles.userId,
+      })
+      .from(performanceEvaluations)
+      .innerJoin(employeeProfiles, eq(performanceEvaluations.employeeId, employeeProfiles.id))
+      .where(and(eq(performanceEvaluations.id, evaluationId), eq(performanceEvaluations.organizationId, orgId)))
+      .limit(1);
+    if (!row) return { ok: false, error: "Үнэлгээ олдсонгүй." };
+    if (row.employeeUserId === session.user.id) return { ok: false, error: "Өөрийн үнэлгээг цуцлах боломжгүй." };
+    const check = checkCancel(row.status);
+    if (!check.ok) return { ok: false, error: check.error };
+
+    const cancelled = await staleAsResult(async () => expectTransitioned(await db
+      .update(performanceEvaluations)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(and(
+        eq(performanceEvaluations.id, evaluationId),
+        eq(performanceEvaluations.status, row.status),
+        unchangedSince(performanceEvaluations.updatedAt, row.updatedAt),
+      ))
+      .returning({ id: performanceEvaluations.id })));
+    if (!cancelled.ok) return cancelled;
+
+    const periodLabel = getPeriodLabel(row.periodType, row.periodStart, row.periodEnd);
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "evaluation.cancelled",
+      targetType: "performance_evaluation",
+      targetId: evaluationId,
+      summary: `${periodLabel} үнэлгээ цуцлагдлаа`,
+      metadata: { reason, previousStatus: row.status, selfScore: row.selfScore },
+    });
+    void notify({
+      organizationId: orgId,
+      userId:         row.employeeUserId,
+      actorId:        session.user.id,
+      type:           "evaluation_cancelled",
+      title:          "Үнэлгээ цуцлагдлаа",
+      body:           (actor) => `${actor} таны ${periodLabel}-н гүйцэтгэлийн үнэлгээг цуцаллаа: ${reason}`,
+      link:           `/evaluations/${evaluationId}`,
+    });
+
+    revalidatePath("/evaluations");
+    revalidatePath(`/evaluations/${evaluationId}`);
+    return { ok: true, data: undefined };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
+    return { ok: false, error: "Үнэлгээг цуцлахад алдаа гарлаа." };
+  }
+}
+
 // ── Dashboard ─────────────────────────────────────────────────────
 
 export type EvalPerformer = {
@@ -964,14 +1069,14 @@ export async function getEvaluationDashboard(filters?: { year?: number }): Promi
     const [statsRow, trendRows, scoreRows, performerRows] = await Promise.all([
       db
         .select({
-          total:         sql<number>`COUNT(*)::int`,
+          total:         sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.status} <> 'cancelled')::int`,
           completed:     sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.status} = 'completed')::int`,
           pending:       sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.status} IN ('initiated','self_evaluated'))::int`,
           selfEvaluated: sql<number>`COUNT(*) FILTER (WHERE ${performanceEvaluations.selfScore} IS NOT NULL)::int`,
           avgFinal:      sql<number | null>`ROUND(AVG(${performanceEvaluations.finalScore}) FILTER (WHERE ${performanceEvaluations.status} = 'completed'), 1)`,
           avgSelf:       sql<number | null>`ROUND(AVG(${performanceEvaluations.selfScore}) FILTER (WHERE ${performanceEvaluations.selfScore} IS NOT NULL), 1)`,
           scoreDelta:    sql<number | null>`ROUND(AVG(${performanceEvaluations.selfScore} - ${performanceEvaluations.finalScore}) FILTER (WHERE ${performanceEvaluations.status} = 'completed' AND ${performanceEvaluations.selfScore} IS NOT NULL AND ${performanceEvaluations.finalScore} IS NOT NULL), 1)`,
-          employeeCount: sql<number>`COUNT(DISTINCT ${performanceEvaluations.employeeId})::int`,
+          employeeCount: sql<number>`COUNT(DISTINCT ${performanceEvaluations.employeeId}) FILTER (WHERE ${performanceEvaluations.status} <> 'cancelled')::int`,
         })
         .from(performanceEvaluations)
         .where(baseWhere)

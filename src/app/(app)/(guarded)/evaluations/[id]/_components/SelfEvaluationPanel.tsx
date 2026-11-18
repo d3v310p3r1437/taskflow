@@ -31,7 +31,7 @@ export function SelfEvaluationPanel({ evaluation }: Props) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // completed болохоос өмнө (initiated/self_evaluated) засаж болно
-  const canSubmit = evaluation.status !== "completed";
+  const canSubmit = evaluation.status !== "completed" && evaluation.status !== "cancelled";
 
   function handleSubmit() {
     setError(null);
@@ -58,6 +58,9 @@ export function SelfEvaluationPanel({ evaluation }: Props) {
       </div>
 
       <div className="p-5">
+        {evaluation.status === "cancelled" && (
+          <p className="mb-3 text-sm text-muted-foreground">Энэ үнэлгээ цуцлагдсан тул өөрийн үнэлгээ өгөх шаардлагагүй.</p>
+        )}
         {canSubmit ? (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">

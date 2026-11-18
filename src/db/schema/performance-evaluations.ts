@@ -15,12 +15,14 @@ export const PERF_EVAL_PERIOD_TYPE_LABELS: Record<PerfEvalPeriodType, string> = 
   custom:    "Тодорхой хугацаа",
 };
 
-export const PERF_EVAL_STATUS = ["initiated", "self_evaluated", "completed"] as const;
+// "cancelled" (4.6 follow-up): an unfinished evaluation withdrawn with a reason (e.g. the employee left)
+export const PERF_EVAL_STATUS = ["initiated", "self_evaluated", "completed", "cancelled"] as const;
 export type PerfEvalStatus = (typeof PERF_EVAL_STATUS)[number];
 export const PERF_EVAL_STATUS_LABELS: Record<PerfEvalStatus, string> = {
   initiated:      "Эхлүүлсэн",
   self_evaluated: "Өөрийгөө үнэлсэн",
   completed:      "Дууссан",
+  cancelled:      "Цуцалсан",
 };
 
 export const performanceEvaluations = pgTable(

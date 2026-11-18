@@ -2,12 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Award, Loader2, RotateCcw, Hourglass } from "lucide-react";
+import { Award, Loader2, RotateCcw, Hourglass, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { finalizeEvaluation, reopenEvaluation } from "@/server/actions/performance-evaluations";
+import { finalizeEvaluation, reopenEvaluation, cancelEvaluation } from "@/server/actions/performance-evaluations";
 import { formatDateTime } from "@/lib/utils/format";
 import type { EvaluationDetail } from "@/server/actions/performance-evaluations";
 import { scoreBgClass } from "@/lib/utils/grade";
@@ -32,6 +32,7 @@ interface Props {
 
 export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
   const isCompleted = evaluation.status === "completed";
+  const isCancelled = evaluation.status === "cancelled";
   // EVAL-005 / Q-07: finalize only after the employee's self-evaluation
   const awaitingSelf = evaluation.status === "initiated";
 
@@ -39,6 +40,8 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
   const [isPending, startTrans] = useTransition();
   const [reopenOpen, setReopenOpen]     = useState(false);
   const [reopenReason, setReopenReason] = useState("");
+  const [cancelOpen, setCancelOpen]     = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
   const [score, setScore]       = useState(
     evaluation.finalScore !== null ? String(evaluation.finalScore) : "",
   );
@@ -58,6 +61,21 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
         setError(result.error);
         if (result.fieldErrors) setFieldErrors(result.fieldErrors);
       } else {
+        router.refresh();
+      }
+    });
+  }
+
+  function handleCancel() {
+    setError(null);
+    if (!cancelReason.trim()) { setError("Цуцлах шалтгаан оруулна уу."); return; }
+    startTrans(async () => {
+      const result = await cancelEvaluation(evaluation.id, { reason: cancelReason });
+      if (!result.ok) {
+        setError(result.error);
+      } else {
+        setCancelOpen(false);
+        setCancelReason("");
         router.refresh();
       }
     });
@@ -85,6 +103,17 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
           <Award className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold text-foreground">Эцсийн үнэлгээ</h2>
         </div>
+        {!isCompleted && !isCancelled && canReopen && !cancelOpen && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => { setError(null); setCancelOpen(true); }}
+            className="h-7 gap-1.5 text-xs text-muted-foreground"
+          >
+            <Ban className="h-3 w-3" />
+            Цуцлах
+          </Button>
+        )}
         {isCompleted && canReopen && !reopenOpen && (
           <Button
             variant="ghost"
@@ -150,7 +179,36 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
           </div>
         )}
 
-        {awaitingSelf ? (
+        {cancelOpen && (
+          <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
+            <p className="text-sm text-foreground">
+              Дуусаагүй үнэлгээг цуцална (жишээ нь ажилтан ажлаас гарсан эсвэл урт чөлөө авсан). Шалтгаан бүртгэгдэж, ажилтанд мэдэгдэл очно. Тухайн хугацааны үнэлгээг дараа нь дахин эхлүүлж болно.
+            </p>
+            <Label htmlFor="cancel-reason">Шалтгаан</Label>
+            <Textarea
+              id="cancel-reason"
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              rows={3}
+              maxLength={1000}
+              placeholder="Яагаад цуцалж байгааг бичнэ үү..."
+            />
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <div className="flex gap-2">
+              <Button size="sm" variant="destructive" onClick={handleCancel} disabled={isPending}>
+                {isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Цуцалж байна...</> : "Үнэлгээг цуцлах"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setCancelOpen(false)} disabled={isPending}>Болих</Button>
+            </div>
+          </div>
+        )}
+
+        {isCancelled ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Ban className="h-4 w-4" />
+            Энэ үнэлгээ цуцлагдсан. Шаардлагатай бол тухайн хугацааны үнэлгээг дахин эхлүүлнэ үү.
+          </p>
+        ) : awaitingSelf ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Hourglass className="h-4 w-4" />
             Ажилтан өөрийгөө үнэлсний дараа эцсийн үнэлгээ өгнө.

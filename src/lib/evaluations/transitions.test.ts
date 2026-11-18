@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkSelfEvaluation, checkFinalize, checkReopen, hasOrgEvaluationManage, bucketScores, splitPerformers } from "./transitions";
+import { checkSelfEvaluation, checkFinalize, checkReopen, checkCancel, hasOrgEvaluationManage, bucketScores, splitPerformers } from "./transitions";
 import { isConsistentPeriod } from "@/lib/utils/period";
 
 describe("self үнэлгээ", () => {
@@ -38,6 +38,14 @@ describe("эцэслэх", () => {
     expect(checkReopen("completed", false)).toEqual({ ok: true, newStatus: "initiated" });
     expect(hasOrgEvaluationManage(["evaluation:manage"])).toBe(true);
     expect(hasOrgEvaluationManage(["evaluation:manage:unit"])).toBe(false);
+  });
+  it("цуцлах: дуусаагүй үнэлгээ л; цуцалсныг self/эцэслэхгүй", () => {
+    expect(checkCancel("initiated").ok).toBe(true);
+    expect(checkCancel("self_evaluated").ok).toBe(true);
+    expect(checkCancel("completed").ok).toBe(false);
+    expect(checkCancel("cancelled").ok).toBe(false);
+    expect(checkSelfEvaluation({ employeeUserId: "u1", sessionUserId: "u1", status: "cancelled" }).ok).toBe(false);
+    expect(checkFinalize({ employeeUserId: "u1", sessionUserId: "m1", status: "cancelled" }).ok).toBe(false);
   });
   it("EVAL-005 · Q-07: хугацааны төрөл ↔ огноо нийцнэ", () => {
     expect(isConsistentPeriod("month", "2026-02-01", "2026-02-28")).toBe(true);

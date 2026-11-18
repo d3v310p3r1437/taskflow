@@ -78,6 +78,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "evaluation.self_evaluated":     "Өөрийн үнэлгээ өгсөн",
   "evaluation.finalized":          "Үнэлгээ эцэслэсэн",
   "evaluation.reopened":           "Үнэлгээ дахин нээсэн",
+  "evaluation.cancelled":          "Үнэлгээ цуцалсан",
 
   // Files
   "file.uploaded":                 "Файл хавсаргасан",
