@@ -59,13 +59,16 @@ export function countWorkDays(start: Date, end: Date, orgHolidays?: ReadonlySet<
 
 // ── Хуулийн хүснэгт: нэмэгдэл өдрүүд ───────────────────────────
 // [minYears, maxYears (inclusive), normalDays, harmfulDays]
+// ХТХ 99.5/99.6 by COMPLETED years of service (serviceYears = floor(months / 12)):
+// "6 дахь жилийн эхнээс 10 дахь жилийг дуусталх" = the 6th year has begun = 5 years completed …
+// "32 дахь жилээс" = 31 years completed. [minCompleted, maxCompleted, normal, abnormal]
 const ADDITIONAL_DAYS: ReadonlyArray<[number, number, number, number]> = [
-  [6,  10, 3,  5],
-  [11, 15, 5,  7],
-  [16, 20, 7,  9],
-  [21, 25, 9,  12],
-  [26, 31, 11, 15],
-  [32, Infinity, 14, 18],
+  [5,  9,  3,  5],
+  [10, 14, 5,  7],
+  [15, 19, 7,  9],
+  [20, 24, 9,  12],
+  [25, 30, 11, 15],
+  [31, Infinity, 14, 18],
 ];
 
 export type WorkCondition = "normal" | "harmful";

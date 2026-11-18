@@ -44,13 +44,14 @@ describe("monthsBetween", () => {
     expect(monthsBetween(new Date("2020-01-01"), new Date("2020-07-01"))).toBe(6);
   });
 
-  it("rounds down when end day < start day", () => {
-    // 2020-01-15 → 2021-01-14: 12 calendar months but end.day < start.day → 11
-    expect(monthsBetween(new Date("2020-01-15"), new Date("2021-01-14"))).toBe(11);
+  it("LEAVE-002: end day is inclusive (01-15 → next 01-14 = 12)", () => {
+    expect(monthsBetween(new Date("2020-01-15"), new Date("2021-01-14"))).toBe(12);
+    expect(monthsBetween(new Date("2020-01-15"), new Date("2021-01-13"))).toBe(11);
   });
 
-  it("same month → 0", () => {
-    expect(monthsBetween(new Date("2020-06-01"), new Date("2020-06-30"))).toBe(0);
+  it("whole calendar month worked → 1, partial → 0", () => {
+    expect(monthsBetween(new Date("2020-06-01"), new Date("2020-06-30"))).toBe(1);
+    expect(monthsBetween(new Date("2020-06-01"), new Date("2020-06-29"))).toBe(0);
   });
 
   it("end before start → 0", () => {

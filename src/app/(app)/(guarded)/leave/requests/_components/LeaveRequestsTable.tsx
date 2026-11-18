@@ -162,19 +162,25 @@ function ApproveButton({ row, onDone }: { row: LeaveRequestRow; onDone: () => vo
     }
   }
 
-  async function doApprove() {
+  /** override = HR saw the overlap-rule conflict in the dialog and approves anyway (Q-41) */
+  async function doApprove(override = false) {
     setState("approving");
+    let reopen = false;
     try {
-      const result = await approveLeaveRequest(row.id);
-      if (!result.ok) {
-        toast.error(result.error);
-      } else {
+      const result = await approveLeaveRequest(row.id, override);
+      if (result.ok) {
         toast.success("Амралтын хүсэлт зөвшөөрөгдлөө.");
         onDone();
+      } else if (result.isWarning) {
+        // a blocking conflict the pre-check did not show (data changed meanwhile) → ask HR again
+        toast.warning(result.error);
+        reopen = true;
+      } else {
+        toast.error(result.error);
       }
     } finally {
       setState("idle");
-      setConfirmOpen(false);
+      setConfirmOpen(reopen);
     }
   }
 
@@ -223,7 +229,7 @@ function ApproveButton({ row, onDone }: { row: LeaveRequestRow; onDone: () => vo
                 Болих
               </button>
               <button
-                onClick={doApprove}
+                onClick={() => doApprove(true)}
                 disabled={isLoading}
                 className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 transition-colors"
               >

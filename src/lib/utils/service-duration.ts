@@ -16,7 +16,12 @@ function parseDate(s: string | null | undefined): Date | null {
   return isNaN(d.getTime()) ? null : d;
 }
 
-/** Overlapping интервалуудыг нэгтгэж буцаана. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Overlapping OR adjacent intervals are merged (LEAVE-002: 06-30 → 07-01 is continuous work;
+ * end dates are the last day worked, inclusive).
+ */
 function mergeIntervals(intervals: Interval[]): Interval[] {
   if (intervals.length === 0) return [];
   const sorted = [...intervals].sort((a, b) => a.start.getTime() - b.start.getTime());
@@ -24,7 +29,7 @@ function mergeIntervals(intervals: Interval[]): Interval[] {
   for (let i = 1; i < sorted.length; i++) {
     const last = merged[merged.length - 1];
     const curr = sorted[i];
-    if (curr.start <= last.end) {
+    if (curr.start.getTime() <= last.end.getTime() + DAY_MS + 60 * 60 * 1000 /* DST slack */) {
       if (curr.end > last.end) last.end = curr.end;
     } else {
       merged.push({ start: curr.start, end: curr.end });
@@ -34,13 +39,14 @@ function mergeIntervals(intervals: Interval[]): Interval[] {
 }
 
 /**
- * Хоёр огноо хоорондын бүтэн саруудыг тооцно.
- * Жишээ: 2020-01-15 → 2023-04-15 = 39 сар
+ * Full months worked from `start` through `end` INCLUSIVE (end = last day worked, Q-42/LEAVE-002).
+ * 2020-01-01 → 2020-12-31 = 12; 2020-01-15 → 2021-01-14 = 12; 2020-06-01 → 2020-06-30 = 1.
  */
 export function monthsBetween(start: Date, end: Date): number {
-  let months = (end.getFullYear() - start.getFullYear()) * 12
-    + (end.getMonth() - start.getMonth());
-  if (end.getDate() < start.getDate()) months -= 1;
+  const next = new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1); // day after the last day
+  let months = (next.getFullYear() - start.getFullYear()) * 12
+    + (next.getMonth() - start.getMonth());
+  if (next.getDate() < start.getDate()) months -= 1;
   return Math.max(0, months);
 }
 
