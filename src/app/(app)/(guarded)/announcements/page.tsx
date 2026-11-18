@@ -13,7 +13,7 @@ export default async function AnnouncementsPage() {
     getMyPermissions(),
   ]);
 
-  const canManage = permissions.includes("*") || permissions.includes("announcement:manage");
+  const canManage = permissions.includes("*") || permissions.includes("announcement:manage") || permissions.includes("announcement:manage:unit");
 
   const pinned  = announcements.filter((a) => a.isPinned);
   const rest    = announcements.filter((a) => !a.isPinned);

@@ -47,6 +47,8 @@ const TRANSITIONS: Record<string, { from?: string; orgAdmin?: true; reason: stri
   // 4.6c: OKR report scope, formerly borrowed from hr:read
   "okr:read":            { from: "hr:read",      reason: "D-28: hr:read-ээс зээлсэн хүрээг орлох (OKR тайлан)" },
   "okr:read:unit":       { from: "hr:read:unit", reason: "D-28: hr:read:unit-ээс зээлсэн хүрээг орлох (OKR тайлан)" },
+  // 4.8 / D-29: unit-scoped announcements for unit leadership (roles holding hr:read:unit)
+  "announcement:manage:unit": { from: "hr:read:unit", reason: "D-29: нэгжийн удирдлагад өөрийн нэгжийн зарлал" },
 };
 
 export type RbacSyncPlan = {

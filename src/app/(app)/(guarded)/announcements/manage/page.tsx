@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Pencil, Pin, Users, Calendar, ClipboardList } from "lucide-react";
 import { PageHeader, StatusBadge, DataCardField } from "@/components/shared";
 import type { StatusVariant } from "@/components/shared";
-import { requirePermission } from "@/lib/rbac";
+import { requireAnyPermission } from "@/lib/rbac";
 import { guard } from "@/lib/rbac";
 import { listManagedAnnouncements } from "@/server/actions/announcements";
 import {
@@ -25,7 +25,7 @@ function fmtAnnouncementDate(value: Date | string) {
 }
 
 export default async function ManageAnnouncementsPage() {
-  await guard(requirePermission("announcement:manage"));
+  await guard(requireAnyPermission(["announcement:manage", "announcement:manage:unit"]));
 
   const rows = await listManagedAnnouncements();
 

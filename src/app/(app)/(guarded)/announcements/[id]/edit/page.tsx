@@ -17,10 +17,11 @@ export default async function EditAnnouncementPage({
   if (!announcement) notFound();
 
   const isAuthor    = session.user.id === announcement.authorId;
-  const canManage   = perms.includes("*") || perms.includes("announcement:manage");
+  // D-29: нэгжийн эрхтэй бол хүрээг сервер (updateAnnouncement) шалгана
+  const canManage   = perms.includes("*") || perms.includes("announcement:manage") || perms.includes("announcement:manage:unit");
   if (!isAuthor && !canManage) redirect("/forbidden");
 
-  const { units, users } = await getAnnouncementFormData();
+  const { units, users, allowAll } = await getAnnouncementFormData();
 
   return (
     <div className="space-y-6">
@@ -39,6 +40,7 @@ export default async function EditAnnouncementPage({
             announcement={announcement}
             units={units}
             users={users}
+            allowAll={allowAll}
           />
         </div>
       </div>

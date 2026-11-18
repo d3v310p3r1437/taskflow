@@ -134,6 +134,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("review:manage:unit", "review", "360° санал — зөвхөн өөрийн нэгж + удам дахь ажилтны мөчлөг удирдах"),
   // Харилцаа
   P("announcement:manage", "communication", "Зарлал нийтлэх, засах"),
+  P("announcement:manage:unit", "communication", "Зарлал — зөвхөн өөрийн нэгж, доод нэгж рүү нийтлэх, засах (D-29)"),
   P("feed:moderate", "communication", "Мэдээллийн урсгалаас дурын пост/сэтгэгдэл устгах"),
   P("values:manage", "communication", "Байгууллагын үнэт зүйлс удирдах"),
   // Өдрийн мэдээ, ХАБЭА

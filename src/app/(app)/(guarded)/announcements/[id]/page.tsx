@@ -5,7 +5,6 @@ import type { StatusVariant } from "@/components/shared";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import {
   getAnnouncementById,
-  markAnnouncementRead,
   checkCanReact,
   getReactionSummary,
 } from "@/server/actions/announcements";
@@ -19,6 +18,7 @@ import { AnnouncementActions } from "../_components/AnnouncementActions";
 import { ReadStatusSection } from "../_components/ReadStatusSection";
 import { AnnouncementReactionsBar } from "../_components/AnnouncementReactionsBar";
 import { ReactionDetailsSection } from "../_components/ReactionDetailsSection";
+import { MarkAnnouncementRead } from "../_components/MarkAnnouncementRead";
 
 const PRIORITY_VARIANT: Record<AnnouncementPriority, StatusVariant> = {
   normal:    "neutral",
@@ -41,15 +41,14 @@ export default async function AnnouncementDetailPage({
 
   if (!announcement) notFound();
 
-  await markAnnouncementRead(id);
-
   const [canReact, reactionSummary] = await Promise.all([
     checkCanReact(id),
     getReactionSummary(id),
   ]);
 
   const isAuthor         = session.user.id === announcement.authorId;
-  const canManage        = perms.includes("*") || perms.includes("announcement:manage");
+  // Товч л харуулна — эрх (D-29 нэгжийн хүрээ г.м.)-ийг server action бүр шалгана.
+  const canManage        = perms.includes("*") || perms.includes("announcement:manage") || perms.includes("announcement:manage:unit");
   const isAuthorOrManage = isAuthor || canManage;
 
   const priorityKey = announcement.priority as AnnouncementPriority;
@@ -57,6 +56,7 @@ export default async function AnnouncementDetailPage({
 
   return (
     <div className="space-y-6">
+      {!announcement.isRead && <MarkAnnouncementRead announcementId={id} />}
       <PageHeader
         title={announcement.title}
         breadcrumbs={[

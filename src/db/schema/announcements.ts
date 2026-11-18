@@ -62,6 +62,8 @@ export const announcementTargets = pgTable("announcement_targets", {
   announcementId: uuid("announcement_id").notNull().references(() => announcements.id, { onDelete: "cascade" }),
   orgUnitId:      uuid("org_unit_id").references(() => orgUnits.id, { onDelete: "cascade" }),
   userId:         uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  // ANN-005 / Q-30: нэгжийн зорилтод дэд нэгжүүдийг оруулах (анхдагч — зөвхөн сонгосон нэгж)
+  includeSubunits: boolean("include_subunits").notNull().default(false),
 });
 
 export const announcementReads = pgTable(

@@ -19,6 +19,11 @@ interface Props {
   onTargetIdsChange: (ids: string[]) => void;
   audienceError?: string;
   targetError?:  string;
+  /** ANN-005 / Q-30 */
+  includeSubunits: boolean;
+  onIncludeSubunitsChange: (v: boolean) => void;
+  /** D-29: нэгжийн эрхтэй бол false */
+  allowAll?: boolean;
 }
 
 function MultiSelect({
@@ -112,12 +117,15 @@ export function AudienceSelector({
   onTargetIdsChange,
   audienceError,
   targetError,
+  includeSubunits,
+  onIncludeSubunitsChange,
+  allowAll = true,
 }: Props) {
   return (
     <div className="space-y-3">
       {/* Audience type radio */}
       <div className="flex flex-wrap gap-2">
-        {ANNOUNCEMENT_AUDIENCE.map((type) => (
+        {ANNOUNCEMENT_AUDIENCE.filter((t) => allowAll || t !== "all").map((type) => (
           <button
             key={type}
             type="button"
@@ -145,6 +153,15 @@ export function AudienceSelector({
             placeholder="Нэгж сонгох..."
           />
           {targetError && <p className="mt-1 text-xs text-destructive">{targetError}</p>}
+          <label className="mt-2 flex items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={includeSubunits}
+              onChange={(e) => onIncludeSubunitsChange(e.target.checked)}
+              className="h-4 w-4 rounded border-input accent-primary"
+            />
+            Дэд нэгжүүдийг оруулах
+          </label>
         </div>
       )}
 
