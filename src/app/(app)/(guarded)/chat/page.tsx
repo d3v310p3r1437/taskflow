@@ -2,8 +2,9 @@ import { requireSession } from "@/lib/rbac";
 import { getMyConversations, getOrgUsersForChat } from "@/server/actions/chat";
 import { ChatClient } from "./_components/ChatClient";
 
-export default async function ChatPage() {
+export default async function ChatPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const session = await requireSession();
+  const { c } = await searchParams;
 
   const [convsResult, usersResult] = await Promise.all([
     getMyConversations(),
@@ -20,6 +21,7 @@ export default async function ChatPage() {
         initialConversations={initialConversations}
         currentUserId={session.user.id}
         orgUsers={orgUsers}
+        initialSelectedId={c && initialConversations.some((x) => x.id === c) ? c : null}
       />
     </div>
   );

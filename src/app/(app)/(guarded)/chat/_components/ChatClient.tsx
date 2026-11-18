@@ -20,9 +20,11 @@ interface Props {
   initialConversations: ConversationListItem[];
   currentUserId: string;
   orgUsers: OrgUserForChat[];
+  /** Мэдэгдлийн холбоос (/chat?c=…) — тухайн харилцааг шууд нээнэ (CHAT-006). */
+  initialSelectedId?: string | null;
 }
 
-export function ChatClient({ initialConversations, currentUserId, orgUsers }: Props) {
+export function ChatClient({ initialConversations, currentUserId, orgUsers, initialSelectedId = null }: Props) {
   const { conversations, setConversations, subscribeSSE } = useChatContext();
 
   const [selectedId,        setSelectedId]        = useState<string | null>(null);
@@ -224,6 +226,14 @@ export function ChatClient({ initialConversations, currentUserId, orgUsers }: Pr
       prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
     );
   }, [setConversations]);
+
+  // Мэдэгдлээс ирсэн бол (/chat?c=…) тухайн харилцааг нэг удаа нээнэ.
+  const openedInitial = useRef(false);
+  useEffect(() => {
+    if (openedInitial.current || !initialSelectedId) return;
+    openedInitial.current = true;
+    void selectConversation(initialSelectedId);
+  }, [initialSelectedId, selectConversation]);
 
   const loadMore = useCallback(async () => {
     if (!selectedIdRef.current || !cursorRef.current || loadingMore || !hasMore) return;

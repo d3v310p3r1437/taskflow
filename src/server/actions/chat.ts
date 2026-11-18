@@ -19,6 +19,9 @@ import { alias } from "drizzle-orm/pg-core";
 import type { ActionResult } from "./types";
 import type { MessageMention } from "@/db/schema/chat";
 import { formatShortName } from "@/lib/utils/format-short-name";
+import { notify } from "@/lib/notify";
+
+const CHAT_MESSAGE_MAX = 5000; // Q-34
 
 // ── Exported types ────────────────────────────────────────────────────
 
@@ -550,6 +553,8 @@ export async function sendMessage(
     if (!trimmed && !hasAttach) {
       return { ok: false, error: "Мессеж хоосон байж болохгүй." };
     }
+    // CHAT-005 / Q-34: засахтай ижил 5 000 тэмдэгтийн хязгаар
+    if (trimmed.length > CHAT_MESSAGE_MAX) return { ok: false, error: "Мессеж хэт урт байна (дээд тал нь 5 000 тэмдэгт)." };
 
     const [membership] = await db
       .select({ id: conversationMembers.id, convType: conversations.type })
@@ -735,8 +740,21 @@ export async function sendMessage(
       chatEmitter.emit(memberId, payload);
     }
 
-    // @mention нь зөвхөн highlight + autocomplete + jsonb хадгалалт үлдэнэ.
-    // Мэдэгдэл (хонх/toast) явуулахгүй (бүтээгдэхүүний шийдвэр).
+    // CHAT-006 / Q-60: дурдагдсан хүнд мэдэгдэл (@everyone-д үгүй, өөрийгөө хасна). Засахад mention
+    // өөрчлөгддөггүй тул зөвхөн илгээх үед.
+    const snippet = trimmed.length > 120 ? trimmed.slice(0, 120) + "…" : trimmed;
+    for (const mm of validMentions) {
+      if (mm.id === "everyone" || mm.id === userId) continue;
+      void notify({
+        organizationId: orgId,
+        userId:         mm.id,
+        actorId:        userId,
+        type:           "chat_mention",
+        title:          "Таныг чатад дурдлаа",
+        body:           (actorLabel) => `${actorLabel}: ${snippet}`,
+        link:           `/chat?c=${conversationId}`,
+      });
+    }
 
     return { ok: true, data: messageItem };
   } catch {
@@ -754,7 +772,7 @@ export async function editMessage(
   try {
     const trimmed = content.trim();
     if (!trimmed) return { ok: false, error: "Мессеж хоосон байж болохгүй." };
-    if (trimmed.length > 5000) return { ok: false, error: "Мессеж хэт урт байна." };
+    if (trimmed.length > CHAT_MESSAGE_MAX) return { ok: false, error: "Мессеж хэт урт байна (дээд тал нь 5 000 тэмдэгт)." };
 
     const session = await requireSession();
     const userId  = session.user.id;
