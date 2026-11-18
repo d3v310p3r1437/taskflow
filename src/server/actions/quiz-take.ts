@@ -14,6 +14,7 @@ import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import { scoreAttemptQuestions } from "@/lib/quiz/attempt-scoring";
+import { getUserComplianceQuizzes, isQuizTakeMember } from "@/lib/quiz/compliance-audience";
 import { mayRevealAnswers } from "@/lib/quiz/answer-reveal";
 
 // ── Public types ───────────────────────────────────────────────
@@ -307,13 +308,10 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
     if (now < quiz.availableFrom)      return { ok: false, error: "Тест эхэлх хугацаа болоогүй байна." };
     if (now > quiz.availableTo)        return { ok: false, error: "Тестийн хугацаа дууссан байна." };
 
-    // Check user is in targets
-    const [target] = await db
-      .select({ id: quizTargets.id })
-      .from(quizTargets)
-      .where(and(eq(quizTargets.quizId, quizId), eq(quizTargets.userId, userId)))
-      .limit(1);
-    if (!target) return { ok: false, error: "Энэ тест танд оногдоогүй байна." };
+    // QUIZ-008: compliance тестийн аудитори динамик (шинэ ажилтан), бусад нь quiz_targets
+    if (!(await isQuizTakeMember(quizId, quiz.mode, userId, orgId))) {
+      return { ok: false, error: "Энэ тест танд оногдоогүй байна." };
+    }
 
     // Composition rows — published тест дээр өөрчлөгдөхгүй, lock-оос өмнө авна
     const compRows = await db
@@ -712,25 +710,16 @@ export async function getMyComplianceQuizzes(): Promise<ActionResult<MyComplianc
     const userId  = session.user.id;
     const now     = new Date();
 
-    const targeted = await db
-      .select({ quizId: quizTargets.quizId })
-      .from(quizTargets)
-      .where(and(
-        eq(quizTargets.userId, userId),
-        eq(quizTargets.organizationId, orgId),
-      ));
-    if (targeted.length === 0) return { ok: true, data: [] };
-    const quizIds = targeted.map((r) => r.quizId);
+    // QUIZ-008 / Q-32: динамик аудитори + хувь хүний эцсийн хугацаа
+    const mine = await getUserComplianceQuizzes(userId, orgId);
+    if (mine.length === 0) return { ok: true, data: [] };
+    const quizIds = mine.map((q) => q.id);
+    const dueById = new Map(mine.map((q) => [q.id, q.dueAt]));
 
     const rows = await db
       .select()
       .from(quizzes)
-      .where(and(
-        inArray(quizzes.id, quizIds),
-        eq(quizzes.organizationId, orgId),
-        eq(quizzes.status, "published"),
-        eq(quizzes.mode, "compliance"),
-      ))
+      .where(and(inArray(quizzes.id, quizIds), eq(quizzes.organizationId, orgId)))
       .orderBy(desc(quizzes.complianceDueAt));
 
     if (rows.length === 0) return { ok: true, data: [] };
@@ -763,7 +752,8 @@ export async function getMyComplianceQuizzes(): Promise<ActionResult<MyComplianc
         const done       = list.filter((a) => a.status !== "in_progress");
         const inProgress = list.find((a) => a.status === "in_progress");
         const anyPassed  = done.some((a) => a.passed);
-        const overdue    = q.complianceDueAt != null && now > q.complianceDueAt;
+        const dueAt      = dueById.get(q.id) ?? q.complianceDueAt;
+        const overdue    = dueAt != null && now > dueAt;
 
         return {
           id:                  q.id,
@@ -772,7 +762,7 @@ export async function getMyComplianceQuizzes(): Promise<ActionResult<MyComplianc
           durationMinutes:     q.durationMinutes,
           passThreshold:       q.passThreshold,
           certificateEnabled:  q.certificateEnabled,
-          complianceDueAt:     q.complianceDueAt,
+          complianceDueAt:     dueAt,
           attemptCount:        done.length,
           bestPercentage:      done.length > 0 ? Math.max(...done.map((a) => a.percentage)) : null,
           passed:              anyPassed,

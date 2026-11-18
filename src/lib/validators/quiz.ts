@@ -78,6 +78,8 @@ export const quizFormSchema = z.object({
   liveScheduledAt:    z.string().optional().or(z.literal("")),
   // Compliance (заавал) тест: тэнцэх эцсийн хугацаа (datetime-local string).
   complianceDueAt:    z.string().optional().or(z.literal("")),
+  // QUIZ-008: шинэ ажилтанд ажилд орсон өдрөөс өгөх хоног (заавал тест)
+  complianceGraceDays: z.coerce.number({ message: m.number }).int(m.integer).min(1, m.minNumber(1)).max(365, m.maxNumber(365)).optional(),
   compositions:       z.array(quizCompositionRowSchema).default([]),
 }).refine(
   // Standard ба compliance: тоолуур заавал (≥5 мин). Практис тоолуургүй (0), live огт хамаагүй.

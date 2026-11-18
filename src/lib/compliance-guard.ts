@@ -1,7 +1,8 @@
 import { cache } from "react";
-import { and, eq, lt, isNotNull, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { quizzes, quizTargets, quizAttempts } from "@/db/schema/quiz";
+import { quizAttempts } from "@/db/schema/quiz";
+import { getUserComplianceQuizzes } from "@/lib/quiz/compliance-audience";
 
 // ── Compliance хаалтаас ЧӨЛӨӨЛӨГДӨХ эрхүүд ─────────────────────
 // Эдгээрийн аль нэгтэй УДИРДЛАГА хэзээ ч хаагдахгүй (системээ удирдах шаардлагатай).
@@ -25,7 +26,7 @@ export function isComplianceExempt(permissions: string[]): boolean {
 //
 // БОЛГООМЖ:
 //  - super-admin шалгалтыг ДУУДАГЧ (layout) хийнэ — энд super-admin-г хасахгүй.
-//  - Хугацаа хэтрээгүй бол хаахгүй (lt(complianceDueAt, now)).
+//  - Хувь хүний хугацаа хэтрээгүй бол хаахгүй (QUIZ-008: max(тестийн хугацаа, ажилд орсон + N)).
 //  - try/catch → алдаа гарвал null (fail-safe: эргэлзвэл НЭЭХ, ажилтан ажиллана).
 //  - React cache() — нэг хүсэлт дэх (app)/layout + (guarded)/layout давхар дуудалтыг нэгтгэнэ.
 //
@@ -38,34 +39,23 @@ export const checkComplianceGate = cache(async (
   try {
     const now = new Date();
 
-    // Тухайн quiz-д тухайн хүн тэнцсэн (passed) attempt байгаа эсэх дэд асуулга
-    const passedSub = db
-      .select({ one: sql`1` })
+    // QUIZ-008 / Q-32: аудитори динамик, хугацаа хувь хүнээр (ажилд орсон өдөр + N хоног).
+    const overdue = (await getUserComplianceQuizzes(userId, orgId))
+      .filter((q) => q.dueAt != null && q.dueAt < now);
+    if (overdue.length === 0) return null;
+
+    const passed = await db
+      .select({ quizId: quizAttempts.quizId })
       .from(quizAttempts)
       .where(and(
-        eq(quizAttempts.quizId, quizzes.id),
+        inArray(quizAttempts.quizId, overdue.map((q) => q.id)),
         eq(quizAttempts.userId, userId),
         eq(quizAttempts.organizationId, orgId),
         eq(quizAttempts.passed, true),
       ));
-
-    const [row] = await db
-      .select({ quizId: quizzes.id, title: quizzes.title })
-      .from(quizTargets)
-      .innerJoin(quizzes, eq(quizzes.id, quizTargets.quizId))
-      .where(and(
-        eq(quizTargets.userId, userId),
-        eq(quizTargets.organizationId, orgId),
-        eq(quizzes.organizationId, orgId),
-        eq(quizzes.mode, "compliance"),
-        eq(quizzes.status, "published"),
-        isNotNull(quizzes.complianceDueAt),
-        lt(quizzes.complianceDueAt, now),
-        notExists(passedSub),
-      ))
-      .limit(1);
-
-    return row ?? null;
+    const passedIds = new Set(passed.map((p) => p.quizId));
+    const row = overdue.find((q) => !passedIds.has(q.id));
+    return row ? { quizId: row.id, title: row.title } : null;
   } catch (err) {
     // Q-26: fail-open, but never silently (QUIZ-007)
     console.error("[compliance-gate] check failed — access left open:", err);
