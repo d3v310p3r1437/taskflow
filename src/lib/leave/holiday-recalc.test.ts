@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
 import { computeHolidayRecalc } from "./holiday-recalc";
-import { STANDARD_HOLIDAY_YEARS } from "@/lib/mn-holiday-data";
+import { STANDARD_HOLIDAY_YEARS, buildHolidayRows, missingLunarHolidays } from "@/lib/mn-holiday-data";
 
 const base = { startDate: "2026-06-01", endDate: "2026-06-05", workDays: 5, earlyTerminated: false };
 
@@ -26,11 +25,18 @@ describe("баяр өөрчлөгдөхөд амралтын дахин тооц
   });
 });
 
-describe("баярын өгөгдөл", () => {
-  it("Q-57: стандарт баяр 2024-2028", () => {
-    expect([...STANDARD_HOLIDAY_YEARS]).toEqual([2024, 2025, 2026, 2027, 2028]);
-  });
-  knownBug("LEAVE-007", "Q-57: 2029 оны баярын өгөгдөл бэлэн байх", () => {
+describe("баярын өгөгдөл (ХТХ 97.1)", () => {
+  it("LEAVE-007 · Q-57: 2029 оны баярын өгөгдөл бэлэн байх (тогтмол баяр)", () => {
     expect((STANDARD_HOLIDAY_YEARS as readonly number[]).includes(2029)).toBe(true);
+  });
+  it("97.1.6: Наадам 7/10–7/15 (6 өдөр), Их дэлхийн гэгээрэл гэсэн нэр байхгүй", () => {
+    const rows = buildHolidayRows("org", [2027]);
+    expect(rows.filter((r) => r.holidayDate.startsWith("2027-07-")).map((r) => r.holidayDate))
+      .toEqual(["2027-07-10", "2027-07-11", "2027-07-12", "2027-07-13", "2027-07-14", "2027-07-15"]);
+    expect(rows.some((r) => /гэгээрэл/i.test(r.name))).toBe(false);
+  });
+  it("билгийн тооллын баярыг кодод таамаглахгүй — ХН бүртгэнэ, дутууг сануулна", () => {
+    expect(buildHolidayRows("org", [2027]).some((r) => r.name === "Цагаан сар")).toBe(false);
+    expect(missingLunarHolidays(2027, ["Цагаан сар", "Цагаан сар"])).toEqual(["Бурхан багшийн Их дүйчин өдөр", "Их Эзэн Чингис хааны өдөр"]);
   });
 });

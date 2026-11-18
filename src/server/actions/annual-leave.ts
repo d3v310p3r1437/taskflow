@@ -34,6 +34,7 @@ import {
 import { ubToday } from "@/lib/utils/tz";
 import { checkConflictsCore, isBlockingConflict, primaryUnitOf } from "@/server/queries/leave-conflicts";
 import { hrWriteUserIds } from "@/server/queries/hr-recipients";
+import { computeHolidayRecalc } from "@/lib/leave/holiday-recalc";
 import { organizations } from "@/db/schema";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -729,10 +730,16 @@ export async function approveLeaveRequest(
       }
     }
 
+    // LEAVE-003: a pending request follows the current holiday list — its end date is recomputed now
+    const holidayPatch = computeHolidayRecalc(
+      { startDate: req.startDate, endDate: req.endDate, workDays: req.workDays, earlyTerminated: false },
+      await getOrgHolidaySet(req.organizationId, leaveYear),
+    ) ?? {};
+
     // LEAVE-005: decide only a still-pending request (concurrent approve/reject/cancel)
     const [approved] = await tx
       .update(annualLeaveRequests)
-      .set({ status: "approved", reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
+      .set({ status: "approved", ...holidayPatch, reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
       .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "pending")))
       .returning({ id: annualLeaveRequests.id });
     if (!approved) return { ok: false as const, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };

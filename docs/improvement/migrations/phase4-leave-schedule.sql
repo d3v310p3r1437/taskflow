@@ -10,3 +10,18 @@ COMMIT;
 
 -- Rollback:
 --   ALTER TABLE organizations DROP COLUMN IF EXISTS leave_min_gap_months;
+
+-- 4.4b / ХТХ 97.1 (LEAVE-003/007). FIRST the report:
+--   ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/holidays-4.4.ts
+BEGIN;
+-- Наадам 7/10 (2023 amendment) for the remaining years up to 2030, every organization
+INSERT INTO public_holidays (organization_id, holiday_date, name)
+SELECT o.id, make_date(y, 7, 10), 'Үндэсний их баяр наадам'
+FROM organizations o, generate_series(extract(year FROM (now() AT TIME ZONE 'Asia/Ulaanbaatar'))::int, 2030) AS y
+WHERE make_date(y, 7, 10) >= (now() AT TIME ZONE 'Asia/Ulaanbaatar')::date
+ON CONFLICT (organization_id, holiday_date) DO NOTHING;
+-- wrong seed label → the law's name (97.1.4)
+UPDATE public_holidays SET name = 'Бурхан багшийн Их дүйчин өдөр' WHERE name = 'Их дэлхийн гэгээрэл';
+COMMIT;
+-- Then HR: /leave/requests → confirm approved leaves listed as moved; /leave/holidays → check the
+-- future lunar holidays the report listed (old seed dates were unverified).
