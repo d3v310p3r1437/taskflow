@@ -900,7 +900,7 @@ export async function closeWordSearch(id: string): Promise<ActionResult<{ autoFi
       );
       const claimedRes = await tx.execute(sql`
         UPDATE wordsearch_attempts AS wa
-        SET status = 'submitted', submitted_at = ${now}, auto_finished = true, score = v.score
+        SET status = 'submitted', submitted_at = ${now.toISOString()}::timestamptz, auto_finished = true, score = v.score
         FROM (VALUES ${valuesSql}) AS v(id, score)
         WHERE wa.id = v.id AND wa.organization_id = ${orgId} AND wa.status = 'in_progress'
         RETURNING wa.id AS id, wa.user_id AS "userId"

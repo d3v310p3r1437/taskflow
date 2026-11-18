@@ -1,21 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
-import { isFinalizableDraft } from "./close";
+import { draftAnswerMap } from "./close";
 import { gradeCrosswordAnswers } from "./grading";
 import { computeCrosswordPhase } from "./phase";
 import { normalizeCrosswordStatus } from "./status";
 
 describe("crossword close sweep (Q-17)", () => {
-  it("Q-17: бичсэн үгтэй draft-ыг дуусгана", () => {
-    expect(isFinalizableDraft({ p1: "АБВ", p2: "" })).toBe(true);
+  const placements = [{ id: "p1", word: "АБВ" }, { id: "p2", word: "ГД" }];
+  it("Q-17: бичсэн үгтэй draft-ыг бичсэн хэмжээгээр дуусгана", () => {
+    expect(gradeCrosswordAnswers(placements, draftAnswerMap({ p1: "АБВ", p2: "" })).correctLettersCount).toBe(3);
   });
-
-  // CW-002: each case pinned separately so a partial fix turns exactly one red.
-  knownBug("CW-002", "Q-17: хоосон утгатай draft-тай оролдлогыг 0 оноогоор дуусгана", () => {
-    expect(isFinalizableDraft({ p1: "", p2: "  " })).toBe(true);
+  // CW-002 (fixed in 4.7)
+  it("CW-002: хоосон утгатай draft-тай оролдлогыг 0 оноогоор дуусгана", () => {
+    expect(gradeCrosswordAnswers(placements, draftAnswerMap({ p1: "", p2: "  " })).correctLettersCount).toBe(0);
   });
-  knownBug("CW-002", "Q-17: draft_answers NULL оролдлогыг 0 оноогоор дуусгана", () => {
-    expect(isFinalizableDraft(null)).toBe(true);
+  it("CW-002: draft_answers NULL оролдлогыг 0 оноогоор дуусгана", () => {
+    expect(gradeCrosswordAnswers(placements, draftAnswerMap(null)).correctLettersCount).toBe(0);
   });
 });
 

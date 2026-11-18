@@ -58,7 +58,7 @@ export function CrosswordResultClient({ result, leaderboard }: Props) {
       // null, эсвэл хоосон мөр). Ийм үед бүх нүдийг өнгөгүй, энгийн харуулна.
       const isEmpty = !w.submittedWord || w.submittedWord.length === 0;
       const status: CellStatus = isEmpty ? "empty" : w.isCorrect ? "correct" : "wrong";
-      for (let i = 0; i < w.word.length; i++) {
+      for (let i = 0; i < w.wordLength; i++) {
         const r = w.row + dr * i;
         const c = w.col + dc * i;
         maxRow = Math.max(maxRow, r);
@@ -69,7 +69,7 @@ export function CrosswordResultClient({ result, leaderboard }: Props) {
           // Буруу үгийн хувьд ХЭРЭГЛЭГЧИЙН БОДИТ бичсэн үсгийг (w.submittedWord) харуулна —
           // зөв хариултын үсгийг (w.word) биш, эс бол улаанаар тэмдэглэсэн ч зөв үсэг
           // харагдаад хэрэглэгчийг андуурдаг байсан. Хоосон нүдэнд ямар ч үсэг харуулахгүй.
-          const letter = status === "empty" ? "" : status === "correct" ? w.word[i] : (w.submittedWord?.[i] ?? "");
+          const letter = status === "empty" ? "" : status === "correct" ? (w.word ?? w.submittedWord ?? "")[i] ?? "" : (w.submittedWord?.[i] ?? "");
           cells.set(key, { letter, status });
         }
       }
@@ -190,7 +190,10 @@ export function CrosswordResultClient({ result, leaderboard }: Props) {
                   {w.question}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Зөв хариулт: <span className="font-medium text-foreground">{w.word}</span>
+                  Зөв хариулт:{" "}
+                  {w.word !== null
+                    ? <span className="font-medium text-foreground">{w.word}</span>
+                    : <span className="italic">тоглоом хаагдсаны дараа харагдана</span>}
                   {!w.isCorrect && w.submittedWord && (
                     <> · Таны хариулт: <span className="text-red-600 dark:text-red-400">{w.submittedWord}</span></>
                   )}

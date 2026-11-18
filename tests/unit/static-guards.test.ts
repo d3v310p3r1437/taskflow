@@ -210,8 +210,7 @@ describe("notifications (Q-60 / NOTIF-002)", () => {
 describe("raw SQL parameters (CW-001 class)", () => {
   // postgres-js rejects a JS Date as an untyped sql`` parameter (500 at runtime). Pass
   // `x.toISOString()` with a ::timestamptz cast, or use drizzle operators (eq/gt/…) instead.
-  // Baseline = open known bugs CW-001 / WS-001 (fixed in 4.7). Never grows.
-  const KNOWN = new Set(["src/server/actions/crossword.ts ${now}", "src/server/actions/wordsearch.ts ${now}"]);
+  const KNOWN = new Set<string>(); // CW-001 / WS-001 fixed in 4.7 — keep empty
 
   it("no bare Date-like variable interpolated into sql`` templates", () => {
     const hits: string[] = [];

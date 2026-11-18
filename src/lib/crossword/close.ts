@@ -1,6 +1,6 @@
-// closeCrossword (auto-finish sweep): ямар in_progress оролдлогыг дуусгахыг шийднэ.
-// draft_answers огт хадгалагдаагүй ЭСВЭЛ бүх нүд хоосон бол дуусгахгүй (in_progress хэвээр).
+// closeCrossword (auto-finish sweep, Q-17 / CW-002): бүх in_progress оролдлогыг дуусгана.
+// Хадгалсан хариулт (draft_answers) байхгүй эсвэл хоосон бол хоосон map → 0 оноо.
 
-export function isFinalizableDraft(draftAnswers: Record<string, string> | null): boolean {
-  return draftAnswers !== null && Object.values(draftAnswers).some((v) => v.trim().length > 0);
+export function draftAnswerMap(draftAnswers: Record<string, string> | null): Map<string, string> {
+  return new Map(Object.entries(draftAnswers ?? {}));
 }

@@ -73,10 +73,9 @@ export function CrosswordManageClient({ crosswords }: Props) {
     start(async () => {
       const res = await closeCrossword(id);
       if (!res.ok) { toast.error(res.error); return; }
-      const { autoFinishedCount, skippedCount } = res.data;
+      const { autoFinishedCount } = res.data;
       const parts: string[] = ["Хаагдлаа."];
       if (autoFinishedCount > 0) parts.push(`${autoFinishedCount} хэрэглэгчийн явц автоматаар дуусгагдлаа.`);
-      if (skippedCount > 0) parts.push(`${skippedCount} оролдлого хадгалсан хариултгүй тул дуусгагдаагүй (тухайн хэрэглэгч өөрөө илгээх боломжтой хэвээр).`);
       toast.success(parts.join(" "));
       setConfirmClose(null);
       refresh();
