@@ -26,7 +26,11 @@ import {
   allowWhileGated,
 } from "@/lib/rbac";
 import { z } from "zod";
+import { alias } from "drizzle-orm/pg-core";
 import { upsertVisionSchema, upsertSafetyBriefingSchema } from "@/lib/validators/briefings";
+
+/** BRIEF-004: аль ч томилгоо (үндсэн join-оос тусдаа) */
+const anyMembership = alias(userOrgUnits, "any_membership");
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import { sanitizeHtml } from "@/lib/sanitize";
@@ -562,10 +566,14 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
       and(
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
+        // BRIEF-004 / Q-31: нэгжийн шүүлт аль ч томилгоогоор (dropdown-ы тоотой ижил); харуулах нэгж = үндсэн
         isSelf
           ? eq(users.id, userId)
           : effectiveUnitIds !== null
-            ? inArray(userOrgUnits.orgUnitId, effectiveUnitIds)
+            ? (effectiveUnitIds.length === 0
+                ? sql`false`
+                : inArray(users.id, db.select({ id: anyMembership.userId }).from(anyMembership)
+                    .where(inArray(anyMembership.orgUnitId, effectiveUnitIds))))
             : undefined,
       )
     )
