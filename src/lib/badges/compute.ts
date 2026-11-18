@@ -5,7 +5,7 @@
  * fail-safe (метрик null → олгохгүй), badge_history-д tier бүрийг нэг удаа тэмдэглэнэ.
  */
 import { db } from "@/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   badgeDefinitions, badgeTiers, employeeBadges, badgeHistory,
 } from "@/db/schema/badges";
@@ -132,7 +132,8 @@ export async function computeBadgesForUsers(orgId: string, userIds: string[]): P
     for (const u of updates) {
       await tx
         .update(employeeBadges)
-        .set({ tierLevel: u.tierLevel, currentValue: u.currentValue, updatedAt: new Date() })
+        // BADGE-004 / Q-18: a concurrent run that already raised the tier is never lowered
+        .set({ tierLevel: sql`GREATEST(${employeeBadges.tierLevel}, ${u.tierLevel})`, currentValue: u.currentValue, updatedAt: new Date() })
         .where(eq(employeeBadges.id, u.id));
     }
     if (historyInserts.length > 0) {

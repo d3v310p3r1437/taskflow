@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { eq, and, count } from "drizzle-orm";
 import { AppShell } from "@/components/layout/app-shell";
@@ -58,7 +59,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       orgId ? getOverdueTasks(session.user.id, orgId) : Promise.resolve([]),
       orgId ? checkDueSoonNotifications(session.user.id, orgId) : Promise.resolve(),
       orgId ? checkAutoFeedPosts(session.user.id, orgId) : Promise.resolve(),
-      orgId ? checkBadgesDaily(session.user.id, orgId) : Promise.resolve(),
+      Promise.resolve(), // BADGE-003: badges run after the response (after() below), not in the render path
       orgId ? checkLeaveReturns(session.user.id, orgId) : Promise.resolve(),
       orgId ? checkDepartures(session.user.id, orgId) : Promise.resolve(),
       getUnreadAnnouncementCount(),
@@ -66,6 +67,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       getUnreadLetterCount(),
       getUnreadRequestCount(),
     ]);
+
+    if (orgId) after(() => checkBadgesDaily(session.user.id, orgId));
 
     // Header аватарын featured tier (db:push хийгдээгүй/алдаа ч гэсэн header эвдрэхгүй)
     const headerTier = orgId

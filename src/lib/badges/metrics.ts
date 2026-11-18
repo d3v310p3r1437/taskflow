@@ -112,6 +112,8 @@ async function getKudosReceivedBatch(orgId: string, userIds: string[]): Promise<
   const rows = await db
     .select({ userId: kudosRecipients.userId, cnt: sql<number>`COUNT(*)::int` })
     .from(kudosRecipients)
+    // BADGE-002 / Q-18: a deleted kudos post no longer counts (same as kudos_given)
+    .innerJoin(feedPosts, and(eq(feedPosts.id, kudosRecipients.postId), isNull(feedPosts.deletedAt)))
     .where(and(eq(kudosRecipients.organizationId, orgId), inArray(kudosRecipients.userId, userIds)))
     .groupBy(kudosRecipients.userId);
   for (const r of rows) map.set(r.userId, r.cnt ?? 0);

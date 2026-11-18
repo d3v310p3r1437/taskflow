@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
-import { resolveTier, decideBadge } from "./tier-decision";
+import { resolveTier, decideBadge, checkTierThresholds } from "./tier-decision";
 
 const tiers = [{ tierLevel: 1, threshold: 1 }, { tierLevel: 2, threshold: 5 }, { tierLevel: 3, threshold: 10 }];
 
@@ -26,7 +25,13 @@ describe("decideBadge (Q-18)", () => {
   it("өөрчлөлтгүй → changed=false", () => {
     expect(decideBadge(tiers, 5, { tierLevel: 2, currentValue: 5 })).toMatchObject({ changed: false });
   });
-  knownBug("BADGE-001", "босго 0 tier бүх ажилтанд олгогдохгүй байх ёстой (босго ≥1)", () => {
+  it("BADGE-001 · босго 0 tier бүх ажилтанд олгогдохгүй байх ёстой (босго ≥1)", () => {
     expect(decideBadge([{ tierLevel: 1, threshold: 0 }], 0, undefined)).toEqual({ kind: "skip" });
+    expect(decideBadge([{ tierLevel: 1, threshold: 0 }], 5, undefined)).toEqual({ kind: "skip" });
+  });
+  it("BADGE-001 · босго ≥1, түвшин өсөх тусам өснө", () => {
+    expect(checkTierThresholds([{ tierLevel: 1, threshold: 1 }, { tierLevel: 2, threshold: 3 }])).toBeNull();
+    expect(checkTierThresholds([{ tierLevel: 1, threshold: 0 }])).toMatch(/багагүй/);
+    expect(checkTierThresholds([{ tierLevel: 2, threshold: 3 }, { tierLevel: 1, threshold: 3 }])).toMatch(/их байх/);
   });
 });

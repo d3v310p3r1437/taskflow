@@ -16,30 +16,42 @@ import { revalidatePath } from "next/cache";
 // Per org, per process: өдөрт нэг л удаа бүх ажилтныг batch тооцно.
 // Эхний зочин тухайн өдрийн тооцоог өдөөнө, дараагийнх алгасна.
 // Cache сервер restart дээр цэвэрлэгдэнэ — upsert/onConflictDoNothing давталтад аюулгүй.
-const orgDailyCache = new Map<string, string>(); // orgId → "YYYY-MM-DD"
+const orgDailyCache = new Map<string, string>(); // orgId → "YYYY-MM-DD" of the last SUCCESSFUL run
+const inFlight = new Map<string, Promise<void>>();   // orgId → run in progress (one per org)
 
-/** Layout-д дуудагдана. Алдааг хэзээ ч гадагш гаргахгүй. */
+/**
+ * Called from the layout through after() (BADGE-003): runs once per org per day after the response,
+ * never blocking a page. The day is marked done only after a successful run, so a failure is retried
+ * by the next request (and logged) instead of being skipped until the process restarts.
+ */
 export async function checkBadgesDaily(_userId: string, orgId: string): Promise<void> {
-  try {
-    if (!orgId) return;
-    const pgResult = await db.execute(sql`SELECT CURRENT_DATE::text AS today`);
-    const today: string = (pgResult[0] as { today: string }).today;
+  if (!orgId) return;
+  const running = inFlight.get(orgId);
+  if (running) return running;
+  const run = (async () => {
+    try {
+      const pgResult = await db.execute(sql`SELECT CURRENT_DATE::text AS today`);
+      const today: string = (pgResult[0] as { today: string }).today;
+      if (orgDailyCache.get(orgId) === today) return;
 
-    if (orgDailyCache.get(orgId) === today) return;
-    orgDailyCache.set(orgId, today);
+      const rows = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)));
 
-    const rows = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)));
+      await computeBadgesForUsers(orgId, rows.map((r) => r.id));
 
-    await computeBadgesForUsers(orgId, rows.map((r) => r.id));
-
-    // Шинэ tier-үүдийг feed-д зарлана (opt-out хүндэтгэнэ, давхардахгүй)
-    await announceBadgeTiers(orgId);
-  } catch {
-    // Never surface errors to the layout
-  }
+      // Шинэ tier-үүдийг feed-д зарлана (opt-out хүндэтгэнэ, давхардахгүй)
+      await announceBadgeTiers(orgId);
+      orgDailyCache.set(orgId, today);
+    } catch (err) {
+      console.error("[badges-auto] daily badge run failed — will retry on the next request", err);
+    } finally {
+      inFlight.delete(orgId);
+    }
+  })();
+  inFlight.set(orgId, run);
+  return run;
 }
 
 /**
@@ -53,8 +65,12 @@ export async function checkBadgesDaily(_userId: string, orgId: string): Promise<
  * Opt-out/идэвхгүй мөр эзэмшигдэнэ ч постгүй (үер сэргийлэх — дахин скан хийхгүй).
  */
 async function announceBadgeTiers(orgId: string): Promise<void> {
+  // BADGE-003: claim + feed posts in ONE transaction — a failure rolls the claim back, so the
+  // announcement is retried instead of being lost. Notifications go out after the commit.
+  const toNotify: { userId: string; badgeName: string; tierName: string }[] = [];
+  const posted = await db.transaction(async (tx) => {
   // 1. Атомоор эзэмших (нэг удаагийн урсгалын аюулгүйн дээд хязгаар 200)
-  const claimedRes = await db.execute(sql`
+  const claimedRes = await tx.execute(sql`
     UPDATE badge_history SET announced_at = now()
     WHERE id IN (
       SELECT id FROM badge_history
@@ -65,10 +81,10 @@ async function announceBadgeTiers(orgId: string): Promise<void> {
     RETURNING id
   `);
   const claimedIds = (claimedRes as unknown as { id: string }[]).map((r) => r.id);
-  if (claimedIds.length === 0) return;
+  if (claimedIds.length === 0) return false;
 
   // 2. Эзэмшсэн мөрүүдийн харагдах мэдээлэл (нэр/цол/tier/visibility)
-  const info = await db
+  const info = await tx
     .select({
       userId:            badgeHistory.userId,
       badgeDefinitionId: badgeHistory.badgeDefinitionId,
@@ -103,20 +119,13 @@ async function announceBadgeTiers(orgId: string): Promise<void> {
     //    ажилтан цол авсанаа мэдэхгүй, хэзээ ч идэвхжүүлэхгүй). Дедуп нь announced_at
     //    атомик эзэмшил — history мөр бүрийг НЭГ л удаа боловсруулна. Систем мэдэгдэл
     //    тул actor байхгүй → notifySystem (Q-60).
-    void notifySystem({
-      organizationId: orgId,
-      userIds:        [p.userId],
-      type:           "badge_tier",
-      title:          "Шинэ цол",
-      body:           `Та "${p.badgeName}" цолны "${p.tierName}" түвшинд хүрлээ. Профайлаасаа идэвхжүүлж бусдад харуулах боломжтой.`,
-      link:           "/my-profile",
-    });
+    toNotify.push({ userId: p.userId, badgeName: p.badgeName, tierName: p.tierName });
 
     // Feed зарлал — ЗӨВХОН ажилтан цолоо идэвхжүүлсэн (opt-in) үед
     if (p.badgesVisible !== true) continue;
 
     const name = formatShortName(p.lastName, p.firstName);
-    await db
+    await tx
       .insert(feedPosts)
       .values({
         organizationId: orgId,
@@ -132,6 +141,18 @@ async function announceBadgeTiers(orgId: string): Promise<void> {
       .onConflictDoNothing();
     posted = true;
   }
+  return posted;
+  });
 
+  for (const n of toNotify) {
+    void notifySystem({
+      organizationId: orgId,
+      userIds:        [n.userId],
+      type:           "badge_tier",
+      title:          "Шинэ цол",
+      body:           `Та "${n.badgeName}" цолны "${n.tierName}" түвшинд хүрлээ. Профайлаасаа идэвхжүүлж бусдад харуулах боломжтой.`,
+      link:           "/my-profile",
+    });
+  }
   if (posted) revalidatePath("/feed");
 }

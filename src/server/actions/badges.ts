@@ -1,5 +1,7 @@
 "use server";
 
+import { checkTierThresholds } from "@/lib/badges/tier-decision";
+
 import { revalidatePath } from "next/cache";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -64,6 +66,8 @@ const tierUpdateSchema = z.object({
   name:           z.string().min(1, "Нэр оруулна уу.").max(100, "Нэр хамгийн ихдээ 100 тэмдэгт."),
   color:          colorSchema,
   icon:           z.string().max(50).optional(),
+  // BADGE-001: ≥1 and increasing is enforced for AUTOMATIC badges in updateBadgeTier (a manual
+  // badge is awarded by hand; its threshold is not used)
   thresholdValue: z.coerce.number({ message: "Босго тоо байх ёстой." }).min(0, "Босго 0-ээс багагүй."),
 });
 
@@ -71,7 +75,7 @@ const tierCreateSchema = z.object({
   name:      z.string().min(1, "Tier нэр оруулна уу.").max(100),
   color:     colorSchema,
   icon:      z.string().max(50).optional(),
-  threshold: z.coerce.number({ message: "Босго тоо байх ёстой." }).min(0),
+  threshold: z.coerce.number({ message: "Босго тоо байх ёстой." }).min(0), // create = manual badges only
 });
 
 const createSchema = z.object({
@@ -79,6 +83,12 @@ const createSchema = z.object({
   description: z.string().max(300).optional(),
   icon:        z.string().max(50).optional(),
   tiers:       z.array(tierCreateSchema).min(1, "Дор хаяж нэг түвшин.").max(4, "Хамгийн ихдээ 4 түвшин."),
+});
+
+const revokeSchema = z.object({
+  userId:  z.string().uuid("Буруу ажилтны ID."),
+  badgeId: z.string().uuid("Буруу цолны ID."),
+  reason:  z.string().trim().min(1, "Шалтгаан оруулна уу.").max(500, "Шалтгаан хамгийн ихдээ 500 тэмдэгт."),
 });
 
 const reorderSchema = z.array(z.string().uuid("Буруу ID.")).min(1, "Хоосон жагсаалт.");
@@ -188,6 +198,24 @@ export async function updateBadgeTier(
     if (!parsed.success) {
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
+
+    // BADGE-001: the new threshold must keep the tiers strictly increasing
+    const [cur] = await db
+      .select({ badgeDefinitionId: badgeTiers.badgeDefinitionId, tierLevel: badgeTiers.tierLevel, metricSource: badgeDefinitions.metricSource })
+      .from(badgeTiers)
+      .innerJoin(badgeDefinitions, eq(badgeDefinitions.id, badgeTiers.badgeDefinitionId))
+      .where(and(eq(badgeTiers.id, id), eq(badgeTiers.organizationId, orgId)))
+      .limit(1);
+    if (!cur) return { ok: false, error: "Түвшин олдсонгүй." };
+    const siblings = await db
+      .select({ tierLevel: badgeTiers.tierLevel, threshold: badgeTiers.thresholdValue })
+      .from(badgeTiers)
+      .where(and(eq(badgeTiers.badgeDefinitionId, cur.badgeDefinitionId), eq(badgeTiers.organizationId, orgId)));
+    const orderErr = cur.metricSource !== "auto" ? null : checkTierThresholds(siblings.map((t) => ({
+      tierLevel: t.tierLevel,
+      threshold: t.tierLevel === cur.tierLevel ? parsed.data.thresholdValue : Number(t.threshold),
+    })));
+    if (orderErr) return { ok: false, error: orderErr, fieldErrors: { thresholdValue: orderErr } };
 
     const [row] = await db
       .update(badgeTiers)
@@ -398,6 +426,53 @@ export async function awardManualBadge(
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Цол олгоход алдаа гарлаа." };
+  }
+}
+
+// ── Revoke (BADGE-001) ─────────────────────────────────────────
+// Removes an employee's badge (e.g. one awarded through a 0 threshold). History rows stay, so a
+// later legitimate award is not announced twice. An automatic badge comes back on the next daily
+// run only if the employee really reaches the (corrected) threshold.
+
+export async function revokeBadge(raw: unknown): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("badge:manage");
+    const orgId = await getSessionOrgId();
+
+    const parsed = revokeSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    }
+    const { userId: uid, badgeId: bid, reason } = parsed.data;
+
+    const [deleted] = await db
+      .delete(employeeBadges)
+      .where(and(
+        eq(employeeBadges.organizationId, orgId),
+        eq(employeeBadges.userId, uid),
+        eq(employeeBadges.badgeDefinitionId, bid),
+      ))
+      .returning({ tierLevel: employeeBadges.tierLevel, currentValue: employeeBadges.currentValue });
+    if (!deleted) return { ok: false, error: "Энэ ажилтанд тухайн цол байхгүй." };
+
+    const [def] = await db
+      .select({ name: badgeDefinitions.name })
+      .from(badgeDefinitions)
+      .where(and(eq(badgeDefinitions.id, bid), eq(badgeDefinitions.organizationId, orgId)))
+      .limit(1);
+
+    void writeAuditLog({
+      organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: "badge.revoked", targetType: "badge_definition", targetId: bid, targetLabel: def?.name ?? null,
+      summary: `"${def?.name ?? "Цол"}" цолыг ажилтнаас буцаалаа`,
+      metadata: { userId: uid, previousTier: deleted.tierLevel, previousValue: deleted.currentValue, reason },
+    });
+
+    revalidatePath("/settings/badges");
+    revalidatePath("/my-profile");
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Цол буцаахад алдаа гарлаа." };
   }
 }
 
