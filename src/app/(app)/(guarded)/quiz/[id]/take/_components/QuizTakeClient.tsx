@@ -66,7 +66,9 @@ export function QuizTakeClient({
   }, [attemptId, router]);
 
   useEffect(() => {
-    if (expired) return;
+    // QUIZ-001: хугацаа нь аль хэдийн дууссан оролдлогыг (мэдэгдэл/refresh-ээр ирсэн)
+    // mount дээр шууд илгээнэ — interval хэзээ ч эхлэхгүй тул өмнө нь overlay-д гацдаг байсан.
+    if (expired) { void doAutoSubmit(); return; }
     const tick = setInterval(() => {
       const rem = expiresAt.current - Date.now();
       setRemaining(rem);

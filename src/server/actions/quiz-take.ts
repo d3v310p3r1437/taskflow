@@ -178,7 +178,8 @@ async function finalizeAttempt(
   await Promise.all([
     ...updates.map((u) =>
       tx.update(quizAttemptQuestions)
-        .set({ isCorrect: u.isCorrect, pointsEarned: u.pointsEarned })
+        // QUIZ-005 / Q-14: оноо ба зөв хариултыг илгээх мөчид snapshot-лоно
+        .set({ isCorrect: u.isCorrect, pointsEarned: u.pointsEarned, pointsPossible: u.pointsPossible, correctAnswerId: u.correctAnswerId })
         .where(eq(quizAttemptQuestions.id, u.id))
     ),
     tx.update(quizAttempts)
@@ -391,6 +392,10 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
           .orderBy(sql`random()`)
           .limit(comp.questionCount);
 
+        // QUIZ-009: найрлага дутвал чимээгүй цөөн асуулттай оролдлого үүсгэхгүй —
+        // дутуу асуулттай «тэнцсэн» дүн буруу тул алдаа өгнө.
+        if (available.length < comp.questionCount) return { kind: "noqs" as const };
+
         for (const q of available) {
           selectedQuestions.push({ questionId: q.id, sortOrder: globalOrder++ });
         }
@@ -485,7 +490,7 @@ export async function submitAnswer(
 
     // Validate question belongs to this attempt
     const [aq] = await db
-      .select({ id: quizAttemptQuestions.id })
+      .select({ id: quizAttemptQuestions.id, questionId: quizAttemptQuestions.questionId })
       .from(quizAttemptQuestions)
       .where(and(
         eq(quizAttemptQuestions.id, attemptQuestionId),
@@ -493,6 +498,16 @@ export async function submitAnswer(
       ))
       .limit(1);
     if (!aq) return { ok: false, error: "Асуулт олдсонгүй." };
+
+    // QUIZ-013: сонгосон хариулт тухайн асуултынх эсэх
+    if (answerId !== null) {
+      const [chosen] = await db
+        .select({ id: quizAnswers.id })
+        .from(quizAnswers)
+        .where(and(eq(quizAnswers.id, answerId), eq(quizAnswers.questionId, aq.questionId), eq(quizAnswers.organizationId, orgId)))
+        .limit(1);
+      if (!chosen) return { ok: false, error: "Хариулт олдсонгүй." };
+    }
 
     // QUIZ-013: write only while the attempt is still open. FOR SHARE conflicts with
     // finalizeAttempt's FOR UPDATE, so an answer can't land after scoring.
@@ -786,6 +801,7 @@ async function loadAttemptQuestions(
       selectedAnswerId:  quizAttemptQuestions.selectedAnswerId,
       isCorrect:         quizAttemptQuestions.isCorrect,
       pointsEarned:      quizAttemptQuestions.pointsEarned,
+      correctAnswerSnap: quizAttemptQuestions.correctAnswerId,
       sortOrder:         quizAttemptQuestions.sortOrder,
       questionText:      quizQuestions.text,
       questionImageUrl:  quizQuestions.imageUrl,
@@ -824,7 +840,8 @@ async function loadAttemptQuestions(
   return rows.map((r) => {
     const qAnswers = answersByQ.get(r.questionId) ?? [];
     const correctAnswerId = includeCorrect
-      ? (qAnswers.find((a) => a.isCorrect)?.id ?? null)
+      // QUIZ-005: илгээх үеийн snapshot (NULL бол 4.7-оос өмнөх оролдлого → одоогийн)
+      ? (r.correctAnswerSnap ?? qAnswers.find((a) => a.isCorrect)?.id ?? null)
       : null;
 
     const base: AttemptQuestion = {

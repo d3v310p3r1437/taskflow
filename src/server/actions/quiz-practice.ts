@@ -8,6 +8,7 @@ import {
 } from "@/db/schema/quiz";
 import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { type ActionResult } from "./types";
+import { attemptPercentage } from "@/lib/quiz/attempt-scoring";
 
 // ── Public types ───────────────────────────────────────────────
 // Дадлагын тест: сурах зорилготой, хязгааргүй оролдлого, дүн үнэлгээнд ОРОХГҮЙ
@@ -345,7 +346,7 @@ export async function submitPracticeAnswer(
 
     await db
       .update(quizAttemptQuestions)
-      .set({ selectedAnswerId: answerId, isCorrect, pointsEarned })
+      .set({ selectedAnswerId: answerId, isCorrect, pointsEarned, pointsPossible: pts, correctAnswerId }) // QUIZ-005 snapshot
       .where(eq(quizAttemptQuestions.id, attemptQuestionId));
 
     return {
@@ -386,6 +387,7 @@ export async function finishPracticeAttempt(
         isCorrect:    quizAttemptQuestions.isCorrect,
         pointsEarned: quizAttemptQuestions.pointsEarned,
         points:       quizQuestions.points,
+        pointsPossible: quizAttemptQuestions.pointsPossible,
       })
       .from(quizAttemptQuestions)
       .innerJoin(quizQuestions, eq(quizAttemptQuestions.questionId, quizQuestions.id))
@@ -394,11 +396,11 @@ export async function finishPracticeAttempt(
     let score = 0, maxScore = 0, correctCount = 0;
     for (const r of rows) {
       score    += r.pointsEarned;
-      maxScore += r.points ?? 1;
+      maxScore += r.pointsPossible ?? r.points ?? 1;
       if (r.isCorrect) correctCount++;
     }
     const totalCount = rows.length;
-    const percentage = maxScore === 0 ? 0 : Math.round((score / maxScore) * 100);
+    const percentage = attemptPercentage(score, maxScore); // QUIZ-013
 
     // Аль хэдийн дууссан бол хадгалсныг буцаана (давхар дуудалт хамгаалалт)
     if (attempt.status === "in_progress") {

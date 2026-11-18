@@ -14,6 +14,7 @@ import { QUIZ_DIFFICULTY, QUIZ_DIFFICULTY_LABELS } from "@/db/schema/quiz";
 import { QuizImageUpload } from "./QuizImageUpload";
 
 interface AnswerRow {
+  id?:       string; // QUIZ-005: existing answer id — kept on edit
   text:      string;
   imageUrl:  string;
   isCorrect: boolean;
@@ -49,6 +50,7 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
       setDifficulty(initial.difficulty as "easy" | "medium" | "hard");
       setExplanation(initial.explanation ?? "");
       setAnswers(initial.answers.map((a) => ({
+        id:        a.id,
         text:      a.text,
         imageUrl:  a.imageUrl ?? "",
         isCorrect: a.isCorrect,
@@ -106,6 +108,7 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
         difficulty,
         explanation: explanation.trim() || undefined,
         answers: answers.map((a) => ({
+          id:        a.id,
           text:      a.text.trim(),
           imageUrl:  a.imageUrl || undefined,
           isCorrect: a.isCorrect,

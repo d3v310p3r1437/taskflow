@@ -20,6 +20,7 @@ export type CategoryFormInput = z.output<typeof categoryFormSchema>;
 // ── Answer row inside question form ───────────────────────────
 
 export const answerSchema = z.object({
+  id:        z.string().uuid(m.uuid).optional(), // QUIZ-005: existing answer (edit keeps its id)
   text:      z.string().min(1, m.required),
   imageUrl:  z.string().max(500).optional().or(z.literal("")),
   isCorrect: z.boolean(),

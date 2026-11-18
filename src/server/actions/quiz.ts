@@ -14,6 +14,7 @@ import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { getQuizAudienceUserIds } from "@/lib/quiz/audience";
+import { getCompositionShortfalls } from "@/lib/quiz/feasibility";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
   quizFormSchema,
@@ -518,6 +519,13 @@ export async function publishQuiz(id: string): Promise<ActionResult> {
       const totalAvailable = comps.reduce((sum, c) => sum + (availMap.get(`${c.categoryId}:${c.difficulty}`) ?? 0), 0);
       if (totalAvailable === 0) {
         return { ok: false, error: "Заавал тестийн найрлагад тохирох идэвхтэй асуулт алга. Асуулт нэмээгүй тест нийтлэвэл ажилтан тэнцэх боломжгүй болно." };
+      }
+    }
+    // QUIZ-009: найрлага бүрт хангалттай идэвхтэй асуулт байх ёстой (дутвал оролдлого эхлэхгүй).
+    if (quiz.mode === "standard" || quiz.mode === "compliance") {
+      const short = await getCompositionShortfalls(orgId, id);
+      if (short.length > 0) {
+        return { ok: false, error: `Найрлагад идэвхтэй асуулт хүрэлцэхгүй байна (${short.map((s) => `${s.have}/${s.need}`).join(", ")}). Асуулт нэмэх эсвэл найрлагыг багасгана уу.` };
       }
     }
 
