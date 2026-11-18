@@ -209,7 +209,7 @@
     "/": "redirect",
     "/announcements": "ok",
     "/announcements/[id]": "ok",
-    "/announcements/[id]/edit": "ok",
+    "/announcements/[id]/edit": "forbidden",
     "/announcements/manage": "ok",
     "/announcements/new": "ok",
     "/audit-logs": "forbidden",
