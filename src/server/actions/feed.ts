@@ -246,9 +246,9 @@ async function assembleReactions(
 // ── createPost ────────────────────────────────────────────────
 
 const createPostSchema = z.object({
+  // FEED-001: зөвхөн зураг/видеотой пост зөвшөөрнө — хоосон эсэхийг медиатай нь хамт доор шалгана
   content: z
     .string()
-    .min(1, "Пост хоосон байж болохгүй.")
     .max(5000, "Пост хамгийн ихдээ 5000 тэмдэгт байна."),
 });
 
@@ -264,9 +264,15 @@ export async function createPost(
     if (!parsed.success) {
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
+    if (!parsed.data.content.trim() && (rawMedia?.length ?? 0) === 0) {
+      return { ok: false, error: "Пост хоосон байж болохгүй." };
+    }
     const resolved = await resolveFeedMedia(rawMedia ?? [], orgId);
     if (!resolved.ok) return { ok: false, error: resolved.error };
     const media = resolved.media;
+    if (!parsed.data.content.trim() && media.length === 0) {
+      return { ok: false, error: "Пост хоосон байж болохгүй." };
+    }
 
     const [authorRow] = await db
       .select({ lastName: users.lastName, firstName: users.firstName, avatarUrl: users.avatarUrl })
@@ -1274,8 +1280,16 @@ export async function addComment(
 
 // ── getComments ───────────────────────────────────────────────
 
-export async function getComments(postId: string): Promise<ActionResult<CommentRow[]>> {
+const COMMENTS_PAGE = 50;
+
+/**
+ * FEED-003: хамгийн шинэ 50 сэтгэгдэл (хуучнаас шинэ рүү эрэмбэлж буцаана); `before` (ISO) өгвөл
+ * түүнээс өмнөх 50. `hasMore` — цааш хуучин сэтгэгдэл байгаа эсэх.
+ */
+export async function getComments(postId: string, before?: string): Promise<ActionResult<{ comments: CommentRow[]; hasMore: boolean }>> {
   try {
+    const beforeDate = before ? new Date(before) : null;
+    if (beforeDate && Number.isNaN(beforeDate.getTime())) return { ok: false, error: "Буруу өгөгдөл." };
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
     const moderate = await hasFeedModerate();
@@ -1297,14 +1311,17 @@ export async function getComments(postId: string): Promise<ActionResult<CommentR
           eq(feedComments.postId, postId),
           eq(feedComments.organizationId, orgId),
           isNull(feedComments.deletedAt),
+          ...(beforeDate ? [lt(feedComments.createdAt, beforeDate)] : []),
         )
       )
-      .orderBy(asc(feedComments.createdAt))
-      .limit(50);
+      .orderBy(desc(feedComments.createdAt), desc(feedComments.id))
+      .limit(COMMENTS_PAGE + 1);
 
+    const hasMore = rows.length > COMMENTS_PAGE;
+    const page = rows.slice(0, COMMENTS_PAGE).reverse();
     return {
       ok: true,
-      data: rows.map((c) => ({
+      data: { hasMore, comments: page.map((c) => ({
         id:        c.id,
         content:   c.content,
         createdAt: c.createdAt,
@@ -1314,7 +1331,7 @@ export async function getComments(postId: string): Promise<ActionResult<CommentR
           avatarUrl:   c.authorAvatarUrl,
         },
         canDelete: c.authorId === session.user.id || moderate,
-      })),
+      })) },
     };
   } catch {
     return { ok: false, error: "Сэтгэгдэл ачаалахад алдаа гарлаа." };
