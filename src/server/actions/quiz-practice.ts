@@ -1,6 +1,6 @@
 "use server";
 
-import { eq, and, inArray, sql, desc } from "drizzle-orm";
+import { eq, and, inArray, sql, desc, lte, gte } from "drizzle-orm";
 import { db } from "@/db";
 import {
   quizzes, quizComposition, quizTargets, quizAttempts, quizAttemptQuestions,
@@ -9,6 +9,7 @@ import {
 import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import { attemptPercentage } from "@/lib/quiz/attempt-scoring";
+import { excludeProtectedCombos } from "@/lib/quiz/practice-pool";
 
 // ── Public types ───────────────────────────────────────────────
 // Дадлагын тест: сурах зорилготой, хязгааргүй оролдлого, дүн үнэлгээнд ОРОХГҮЙ
@@ -161,6 +162,24 @@ export async function startPracticeAttempt(quizId: string): Promise<ActionResult
       .where(eq(quizComposition.quizId, quizId));
     if (compRows.length === 0) return { ok: false, error: "Тестийн найрлага хоосон байна." };
 
+    // Шийдвэр 5 (4.7): нийтлэгдсэн жинхэнэ/заавал тестийн найрлагад орсон ангилал+түвшний асуултыг
+    // дадлагад сугалахгүй — эс бол дадлагаар хариултыг цуглуулж болно.
+    const protectedRows = await db
+      .select({ categoryId: quizComposition.categoryId, difficulty: quizComposition.difficulty })
+      .from(quizComposition)
+      .innerJoin(quizzes, eq(quizzes.id, quizComposition.quizId))
+      .where(and(
+        eq(quizzes.organizationId, orgId),
+        eq(quizzes.status, "published"),
+        inArray(quizzes.mode, ["standard", "compliance"]),
+        lte(quizzes.availableFrom, now),
+        gte(quizzes.availableTo, now),
+      ));
+    const practiceComps = excludeProtectedCombos(compRows, protectedRows);
+    if (practiceComps.length === 0) {
+      return { ok: false, error: "Энэ дадлагын асуултууд одоо явагдаж буй тесттэй давхцаж байгаа тул түр боломжгүй. Тест дууссаны дараа дахин оролдоно уу." };
+    }
+
     type TxResult =
       | { kind: "resume"; attemptId: string }
       | { kind: "new";    attemptId: string }
@@ -198,7 +217,7 @@ export async function startPracticeAttempt(quizId: string): Promise<ActionResult
 
       const selectedQuestions: { questionId: string; sortOrder: number }[] = [];
       let globalOrder = 0;
-      for (const comp of compRows) {
+      for (const comp of practiceComps) {
         const available: { id: string }[] = await tx
           .select({ id: quizQuestions.id })
           .from(quizQuestions)

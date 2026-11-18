@@ -13,7 +13,7 @@ import { zodFieldErrors, actionErrorMessage, logActionError, type ActionResult }
 import { createLiveSessionSchema, type CreateLiveSessionInput, type LiveSessionQuestionRowInput } from "@/lib/validators/quiz";
 import { ensureLiveQuizTickRunning, doStartSession } from "@/lib/live-quiz-tick";
 import { liveQuizEmitter } from "@/lib/live-quiz-emitter";
-import { getLeaderboard, getLiveSessionStatePayload, type LiveStatePayload } from "@/lib/live-quiz-queries";
+import { getLeaderboard, getActiveQuestionId, getLiveSessionStatePayload, type LiveStatePayload } from "@/lib/live-quiz-queries";
 import { getQuizAudienceUserIds, isQuizAudienceMember } from "@/lib/quiz/audience";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
@@ -86,7 +86,7 @@ export async function createLiveSession(
       scheduledStartAt = dt;
     }
 
-    // Check for already active/lobby session
+    // Check for already active/lobby session (fast path; re-checked under a lock below — QUIZ-012)
     const [existingSession] = await db
       .select({ id: liveSessions.id, status: liveSessions.status })
       .from(liveSessions)
@@ -140,6 +140,15 @@ export async function createLiveSession(
     }
 
     const sessionId = await db.transaction(async (tx) => {
+      // QUIZ-012: нэг тестэд зэрэг хоёр сесс үүсэхээс сэргийлж quizId-аар serialize хийнэ.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"live-session:" + quizId})::bigint)`);
+      const [dup] = await tx
+        .select({ id: liveSessions.id })
+        .from(liveSessions)
+        .where(and(eq(liveSessions.quizId, quizId), inArray(liveSessions.status, ["lobby", "active", "question_result"])))
+        .limit(1);
+      if (dup) return null;
+
       const [newSession] = await tx
         .insert(liveSessions)
         .values({
@@ -165,6 +174,7 @@ export async function createLiveSession(
 
       return newSession.id;
     });
+    if (!sessionId) return { ok: false, error: "Энэ тестийн идэвхтэй сесс аль хэдийн байна." };
 
     ensureLiveQuizTickRunning();
 
@@ -581,11 +591,11 @@ export async function submitLiveAnswer(
     // Confirm to user. Оноог зөвхөн ТУХАЙН хэрэглэгчид (emitToUser) дамжуулна — клиент
     // үүнийг stash хийж, question_result дээр л харуулна (answer phase-д UI-д isCorrect
     // задлахгүй). Ингэснээр myScore нь tick-ийн scores query timing/алдагдлаас хамаарахгүй.
+    // Оноо (= зөв эсэх) асуулт дуусахаас өмнө илгээгдэхгүй — question_result-ийн scores-оор л очно.
     liveQuizEmitter.emitToUser(sessionId, userId, {
       type:       "answer_confirmed",
       questionId,
       answerId,
-      score,
     });
 
     return { ok: true, data: { confirmed: true } };
@@ -649,7 +659,7 @@ export async function getLiveLeaderboard(
       .limit(1);
     if (!belongs) return { ok: false, error: "Сесс олдсонгүй." };
 
-    const leaderboard = await getLeaderboard(sessionId, 50);
+    const leaderboard = await getLeaderboard(sessionId, 50, await getActiveQuestionId(sessionId));
     const myEntry     = leaderboard.find((e) => e.userId === userId);
     const myRank      = myEntry?.rank ?? null;
 

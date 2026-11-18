@@ -7,6 +7,7 @@ import { liveQuizEmitter } from "@/lib/live-quiz-emitter";
 import { getActiveSession } from "@/lib/rbac";
 import { isStreamSessionValid, startStreamSessionWatch } from "@/lib/sse/stream-session";
 import { getLiveSessionStatePayload } from "@/lib/live-quiz-queries";
+import { ensureLiveQuizTickRunning } from "@/lib/live-quiz-tick";
 
 interface Params {
   params: Promise<{ sessionId: string }>;
@@ -52,6 +53,9 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!participant) {
     return new Response("Та уралдаанд нэгдээгүй байна.", { status: 403 });
   }
+
+  // QUIZ-012: сервер дахин асахад in-memory tick устдаг — холбогдох бүрт idempotent сэргээнэ.
+  ensureLiveQuizTickRunning();
 
   // Build initial state for reconnect
   const initialState = await getLiveSessionStatePayload(

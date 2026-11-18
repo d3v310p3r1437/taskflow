@@ -124,26 +124,53 @@ export async function getLobbyInfo(sessionId: string, orgId: string): Promise<Lo
   };
 }
 
-export async function getLeaderboard(sessionId: string, limit: number): Promise<LeaderboardEntry[]> {
+/** status="active" сессийн явагдаж буй асуултын id (бусад төлөвт undefined). */
+export async function getActiveQuestionId(sessionId: string): Promise<string | undefined> {
+  const [s] = await db
+    .select({ status: liveSessions.status, idx: liveSessions.currentQuestionIndex })
+    .from(liveSessions)
+    .where(eq(liveSessions.id, sessionId))
+    .limit(1);
+  if (s?.status !== "active") return undefined;
+  const [cur] = await db
+    .select({ questionId: liveSessionQuestions.questionId })
+    .from(liveSessionQuestions)
+    .where(eq(liveSessionQuestions.sessionId, sessionId))
+    .orderBy(asc(liveSessionQuestions.sortOrder))
+    .offset(s.idx)
+    .limit(1);
+  return cur?.questionId;
+}
+
+/**
+ * @param hideQuestionId явагдаж буй асуулт — түүний оноо/зөв-буруу тоог хасна, эс бол refresh хийхэд
+ *   өөрийн оноо өссөнөөр хариулт зөв эсэх асуулт дуусахаас өмнө ил гарна (3.5-аас шилжсэн дүрэм).
+ */
+export async function getLeaderboard(sessionId: string, limit: number, hideQuestionId?: string): Promise<LeaderboardEntry[]> {
+  const counted = hideQuestionId ? sql`${liveAnswers.questionId} <> ${hideQuestionId}` : sql`true`;
+  const hiddenScore = hideQuestionId
+    ? sql<number>`coalesce(sum(${liveAnswers.score}) filter (where ${liveAnswers.questionId} = ${hideQuestionId}), 0)`
+    : sql<number>`0`;
+  const visibleScore = sql<number>`cast(${liveParticipants.totalScore} - ${hiddenScore} as integer)`;
   // Хариулаагүй = нийт асуулт − (зөв + буруу). Сессийн нийт асуултын тоог 1 query-ээр
   // (N+1-гүй) авч мөр бүрд ижлээр хэрэглэнэ.
   const [rows, totalRows] = await Promise.all([
     db
       .select({
         userId:       liveParticipants.userId,
-        totalScore:   liveParticipants.totalScore,
+        totalScore:   visibleScore,
         firstName:    users.firstName,
         lastName:     users.lastName,
         avatarUrl:    users.avatarUrl,
-        correctCount: sql<number>`cast(count(*) filter (where ${liveAnswers.isCorrect} = true) as integer)`,
-        wrongCount:   sql<number>`cast(count(*) filter (where ${liveAnswers.isCorrect} = false) as integer)`,
+        correctCount: sql<number>`cast(count(*) filter (where ${liveAnswers.isCorrect} = true and ${counted}) as integer)`,
+        wrongCount:   sql<number>`cast(count(*) filter (where ${liveAnswers.isCorrect} = false and ${counted}) as integer)`,
       })
       .from(liveParticipants)
       .innerJoin(users, eq(liveParticipants.userId, users.id))
       .leftJoin(liveAnswers, eq(liveAnswers.participantId, liveParticipants.id))
       .where(eq(liveParticipants.sessionId, sessionId))
       .groupBy(liveParticipants.id, liveParticipants.userId, liveParticipants.totalScore, users.firstName, users.lastName, users.avatarUrl)
-      .orderBy(desc(liveParticipants.totalScore))
+      .orderBy(desc(visibleScore))
       .limit(limit),
     db
       .select({ cnt: sql<number>`cast(count(*) as integer)` })
@@ -243,7 +270,9 @@ export async function getLiveSessionStatePayload(
     .where(eq(liveSessionQuestions.sessionId, sessionId));
   const total = sqRows.length;
 
-  const participants = await getLeaderboard(sessionId, 100);
+  // Явагдаж буй асуултын оноог leaderboard-оос хасна (хариулт эрт ил гарахгүй).
+  const activeQuestionId = await getActiveQuestionId(sessionId);
+  const participants = await getLeaderboard(sessionId, 100, activeQuestionId);
   const now = new Date();
   const isHost = session.createdBy === hostUserId;
 
