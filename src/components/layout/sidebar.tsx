@@ -186,8 +186,8 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/work-schedule",          label: "Цагийн төрлүүд",         icon: Clock,        permission: "schedule:manage" },
       { href: "/work-schedule/positions", label: "Албан тушаалын тохиргоо", icon: Clock,       permission: "schedule:manage" },
-      { href: "/work-schedule/monthly",  label: "Сарын хуваарь",          icon: CalendarDays, permission: "schedule:manage" },
-      { href: "/work-schedule/report",   label: "Цагийн тайлан",           icon: BarChart3,    permission: "schedule:manage" },
+      { href: "/work-schedule/monthly",  label: "Сарын хуваарь",          icon: CalendarDays, anyPermission: ["schedule:manage", "schedule:manage:unit"] },
+      { href: "/work-schedule/report",   label: "Цагийн тайлан",           icon: BarChart3,    anyPermission: ["schedule:manage", "schedule:manage:unit"] },
     ],
   },
 ];

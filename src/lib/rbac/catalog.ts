@@ -110,6 +110,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("leave:read:unit", "leave", "Амралтын календарь + үлдэгдэл — зөвхөн өөрийн нэгж scope"),
   // Цагийн хуваарь
   P("schedule:manage", "schedule", "Цагийн хуваарийн тохиргоо (цагийн төрөл, тохируулга)"),
+  P("schedule:manage:unit", "schedule", "Сарын хуваарь — зөвхөн өөрийн нэгж, доод нэгжийн ажилтан (D-29)"),
   // Даалгавар
   P("tasks:assign", "tasks", "Даалгавар өгөх"),
   P("tasks:assign:org", "tasks", "Байгууллагын хэмжээнд (дурын нэгжид) даалгавар өгөх", { implies: ["tasks:assign"] }),

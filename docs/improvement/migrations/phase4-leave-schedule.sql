@@ -39,3 +39,18 @@ UPDATE public_holidays SET name = 'Бурхан багшийн Их дүйчин
 COMMIT;
 -- Then HR: /leave/requests → confirm approved leaves listed as moved; /leave/holidays → check the
 -- future lunar holidays the report listed (old seed dates were unverified).
+
+-- 4.4c / Q-53, SCHED-008: monthly schedule status + approval snapshot (user-approved schema)
+BEGIN;
+ALTER TABLE monthly_schedules ADD COLUMN IF NOT EXISTS status varchar(20) NOT NULL DEFAULT 'draft';
+ALTER TABLE monthly_schedules ADD COLUMN IF NOT EXISTS approved_at timestamptz;
+ALTER TABLE monthly_schedules ADD COLUMN IF NOT EXISTS approved_by uuid REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE monthly_schedules ADD COLUMN IF NOT EXISTS locked_at timestamptz;
+ALTER TABLE monthly_schedules ADD COLUMN IF NOT EXISTS locked_by uuid REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE schedule_entries ADD COLUMN IF NOT EXISTS snap_start_time time;
+ALTER TABLE schedule_entries ADD COLUMN IF NOT EXISTS snap_end_time time;
+ALTER TABLE schedule_entries ADD COLUMN IF NOT EXISTS snap_work_hours double precision;
+COMMIT;
+-- Existing months stay 'draft' (no snapshot) — HR approves them going forward.
+-- D-29: the catalog sync creates schedule:manage:unit (granted to nobody automatically):
+--   npx tsx scripts/backfill-permissions.ts

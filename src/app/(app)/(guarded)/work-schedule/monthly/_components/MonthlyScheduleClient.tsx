@@ -17,6 +17,8 @@ import {
   setScheduleEntry,
   clearScheduleEntry,
   bulkSetEntries,
+  approveSchedule,
+  lockSchedule,
   type ScheduleMatrixData,
   type OrgUnitOption,
   type PositionOption,
@@ -36,6 +38,8 @@ function computeCycleDates(startDate: string, year: number, month: number): stri
   return dates;
 }
 import { ScheduleMatrix } from "./ScheduleMatrix";
+import { ConfirmDialog, StatusBadge } from "@/components/shared";
+import { SCHEDULE_STATUS_LABELS } from "@/lib/work-schedule/rules";
 
 const MONTH_LABELS = [
   "", "1-р сар", "2-р сар", "3-р сар", "4-р сар",
@@ -110,6 +114,29 @@ export function MonthlyScheduleClient({
     return { ...matrix, employees: matrix.employees.filter((e) => e.positionId === positionId) };
   }, [matrix, positionId]);
 
+  /** Q-53 / SCHED-002: why a cell can't be changed (the server enforces the same), or null. */
+  const cellBlocked = (employeeId: string, date: string): string | null => {
+    if (!matrix) return null;
+    if (matrix.status === "locked" && !matrix.hasOrgScope) {
+      return "Хуваарь түгжигдсэн тул зөвхөн байгууллагын хуваарийн эрхтэй хэрэглэгч засна.";
+    }
+    const until = matrix.readOnlyAfter[employeeId];
+    if (until && date > until) return `Ажилтан ${until}-нд гарсан эсвэл шилжсэн тул түүнээс хойших нүдийг засахгүй.`;
+    return null;
+  };
+
+  const [transition, setTransition] = useState<"approve" | "lock" | null>(null);
+  async function runTransition() {
+    if (!matrix || !transition) return;
+    const result = transition === "approve" ? await approveSchedule(matrix.scheduleId) : await lockSchedule(matrix.scheduleId);
+    if (result.ok) {
+      toast.success(transition === "approve" ? "Хуваарь батлагдаж, ажилтнуудад мэдэгдлээ." : "Хуваарь түгжигдлээ.");
+      loadMatrix(year, month, unitId);
+    } else {
+      toast.error(result.error);
+    }
+  }
+
   const handleCellSelect = async (
     employeeId: string,
     date: string,
@@ -117,6 +144,8 @@ export function MonthlyScheduleClient({
     isDayOff: boolean,
   ) => {
     if (!matrix) return;
+    const blocked = cellBlocked(employeeId, date);
+    if (blocked) { toast.error(blocked); return; }
     const key = `${employeeId}_${date}`;
 
     // Capture state before optimistic update to determine auto-cycle eligibility
@@ -217,6 +246,8 @@ export function MonthlyScheduleClient({
 
   const handleCellClear = async (employeeId: string, date: string) => {
     if (!matrix) return;
+    const blocked = cellBlocked(employeeId, date);
+    if (blocked) { toast.error(blocked); return; }
     const key = `${employeeId}_${date}`;
 
     setMatrix((prev) => {
@@ -495,6 +526,38 @@ export function MonthlyScheduleClient({
           АМ — Зөвшөөрөгдсөн амралт
         </span>
       </div>
+
+      {/* Q-53: status + approve / lock (organization-wide schedule:manage only) */}
+      {matrix && !loading && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm">
+          <span className="text-muted-foreground">Төлөв:</span>
+          <StatusBadge
+            variant={matrix.status === "draft" ? "neutral" : matrix.status === "approved" ? "success" : "info"}
+            label={SCHEDULE_STATUS_LABELS[matrix.status]}
+          />
+          <span className="text-xs text-muted-foreground">
+            {matrix.status === "draft" && "Батлахад хуваарьтай ажилтнуудад мэдэгдэл очиж, ээлжийн цаг хадгалагдана."}
+            {matrix.status === "approved" && "Өөрчлөлт бүрийг ажилтанд мэдэгдэж, бүртгэнэ."}
+            {matrix.status === "locked" && "Зөвхөн байгууллагын хуваарийн эрхтэй хэрэглэгч засна (бүртгэгдэнэ)."}
+          </span>
+          {matrix.hasOrgScope && matrix.status !== "locked" && (
+            <Button size="sm" className="ml-auto" onClick={() => setTransition(matrix.status === "draft" ? "approve" : "lock")}>
+              {matrix.status === "draft" ? "Батлах" : "Түгжих"}
+            </Button>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={transition !== null}
+        onOpenChange={(v) => { if (!v) setTransition(null); }}
+        title={transition === "approve" ? "Сарын хуваарийг батлах уу?" : "Сарын хуваарийг түгжих үү?"}
+        description={transition === "approve"
+          ? "Хуваарьтай бүх ажилтанд мэдэгдэл очно. Ээлжийн цагийг одоогийн байдлаар хадгална (тайлан өөрчлөгдөхгүй)."
+          : "Түгжсэний дараа зөвхөн байгууллагын хуваарийн эрхтэй хэрэглэгч засна."}
+        confirmLabel={transition === "approve" ? "Батлах" : "Түгжих"}
+        cancelLabel="Болих"
+        onConfirm={runTransition}
+      />
 
       {/* Matrix */}
       {loading ? (
