@@ -581,6 +581,28 @@ export async function getAnnouncementReadStatus(
   }
 }
 
+/**
+ * Дэлгэрэнгүй хуудасны удирдах хэсэг (засах/архив, уншсан, reaction-ий дэлгэрэнгүй)-ийг харуулах эсэх —
+ * server action-уудын requireAuthorOrManage-тэй яг ижил дүрэм (D-29 хүрээнээс гадуурх зарлал дээр
+ * нэгжийн удирдлагад харуулахгүй — эс бол хэсгүүд нь FORBIDDEN шидэж хуудас унана).
+ */
+export async function canManageAnnouncement(id: string): Promise<boolean> {
+  try {
+    const session = await requireSession();
+    const orgId = await getSessionOrgId();
+    const [ann] = await db
+      .select({ id: announcements.id, authorId: announcements.authorId, audienceType: announcements.audienceType })
+      .from(announcements)
+      .where(and(eq(announcements.id, id), eq(announcements.organizationId, orgId)))
+      .limit(1);
+    if (!ann) return false;
+    await requireAuthorOrManage(ann, session.user.id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ── Manage list ───────────────────────────────────────────────
 
 export async function listManagedAnnouncements(): Promise<ManagedAnnouncementRow[]> {
@@ -619,8 +641,11 @@ export async function listManagedAnnouncements(): Promise<ManagedAnnouncementRow
     : withTargets.filter(({ r, t }) => r.authorId === session.user.id || canPublishTo(authority, r.audienceType, t));
 
   // ANN-007: «Уншсан» = аудиторид багтах хүмүүсийн уншилт (аудиторийн гадуурх менежерийн нээлт тоологдохгүй)
+  let allRecipients: Promise<string[]> | null = null; // «Бүх ажилтан» зарлалуудад нэг л удаа
   return Promise.all(visibleRows.map(async ({ r, t }) => {
-    const recipients = await resolveAnnouncementRecipients(orgId, r.audienceType, t);
+    const recipients = r.audienceType === "all"
+      ? await (allRecipients ??= resolveAnnouncementRecipients(orgId, "all", t))
+      : await resolveAnnouncementRecipients(orgId, r.audienceType, t);
     let readCount = 0;
     if (recipients.length > 0) {
       const [c] = await db
@@ -666,7 +691,8 @@ export async function updateAnnouncement(
     const attachment = await resolveAttachmentUrl(formData.get("attachmentUrl"), orgId, ann.attachmentUrl);
     if (!attachment.ok) return { ok: false, error: attachment.error, fieldErrors: { attachmentUrl: attachment.error } };
 
-    const oldRecipientIds = await resolveAnnouncementRecipients(orgId, ann.audienceType, await loadAnnouncementTargets(id));
+    const oldTargets = await loadAnnouncementTargets(id);
+    const oldRecipientIds = await resolveAnnouncementRecipients(orgId, ann.audienceType, oldTargets);
     const oldRecipientSet = new Set(oldRecipientIds);
 
     const raw = {
@@ -730,10 +756,15 @@ export async function updateAnnouncement(
       userIds: audienceType === "users" ? validTargetIds : [],
       includeSubunits: audienceType === "units" && includeSubunits,
     };
-    // D-29: зохиогч ч нэгжийн эрхтэй бол шинэ аудитори хүрээнд байх ёстой (org эрхгүй зохиогч бол
-    // өмнөх шигээ өөрийн зарлалыг засна, гэхдээ хүрээнээс гадуур тэлэхгүй)
+    // D-29: байгууллагын эрхгүй бол шинэ аудитори нэгжийн хүрээнд байх ёстой. Эрхээ алдсан зохиогч
+    // өөрийн зарлалын агуулгыг засаж болно, гэхдээ аудиторийг өөрчлөхгүй (хэзээ ч «all» болгож тэлэхгүй).
     const authority = await getAnnouncementAuthority();
-    if (!authority.org && authority.unitScope && !canPublishTo(authority, audienceType, newTargets)) {
+    const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+    const audienceUnchanged = audienceType === ann.audienceType
+      && sameIds(newTargets.unitIds, oldTargets.unitIds)
+      && sameIds(newTargets.userIds, oldTargets.userIds)
+      && newTargets.includeSubunits === oldTargets.includeSubunits;
+    if (!authority.org && !audienceUnchanged && !canPublishTo(authority, audienceType, newTargets)) {
       return { ok: false, error: OUT_OF_SCOPE };
     }
 
@@ -1137,7 +1168,11 @@ export async function getAnnouncementFormData(): Promise<{
   /** D-29: нэгжийн эрхтэй бол «Бүх ажилтан» сонголтгүй, сонголт хүрээнийх л. */
   allowAll: boolean;
 }> {
-  await requireSession();
+  // Зөвхөн зарлал нийтлэх/засах эрхтэй хүнд (өмнө нь дурын хэрэглэгч бүх ажилтны жагсаалт авч болдог байсан).
+  // Эрхээ алдсан зохиогч өөрийн зарлалаа засах үед хоосон жагсаалт (аудитори өөрчлөхгүй).
+  const ctx = await getAuthContext();
+  const canPublish = ctx.isSuperAdmin || ctx.perms.has("announcement:manage") || ctx.perms.has("announcement:manage:unit");
+  if (!canPublish) return { units: [], users: [], allowAll: false };
   const orgId = await getSessionOrgId();
   const authority = await getAnnouncementAuthority();
 

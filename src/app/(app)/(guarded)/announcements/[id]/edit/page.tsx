@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/shared";
-import { getAnnouncementById, getAnnouncementFormData } from "@/server/actions/announcements";
-import { requireSession, getMyPermissions } from "@/lib/rbac";
+import { getAnnouncementById, getAnnouncementFormData, canManageAnnouncement } from "@/server/actions/announcements";
+import { requireSession } from "@/lib/rbac";
 import { EditAnnouncementForm } from "../../_components/EditAnnouncementForm";
 
 export default async function EditAnnouncementPage({
@@ -11,15 +11,13 @@ export default async function EditAnnouncementPage({
 }) {
   const { id } = await params;
 
-  const [session, perms] = await Promise.all([requireSession(), getMyPermissions()]);
+  await requireSession();
 
   const announcement = await getAnnouncementById(id);
   if (!announcement) notFound();
 
-  const isAuthor    = session.user.id === announcement.authorId;
-  // D-29: нэгжийн эрхтэй бол хүрээг сервер (updateAnnouncement) шалгана
-  const canManage   = perms.includes("*") || perms.includes("announcement:manage") || perms.includes("announcement:manage:unit");
-  if (!isAuthor && !canManage) redirect("/forbidden");
+  // Зохиогч, байгууллагын эрх, эсвэл (D-29) аудитори нь өөрийн нэгжийн хүрээнд багтах зарлал
+  if (!(await canManageAnnouncement(id))) redirect("/forbidden");
 
   const { units, users, allowAll } = await getAnnouncementFormData();
 

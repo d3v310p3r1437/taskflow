@@ -745,6 +745,7 @@ export async function sendMessage(
     const snippet = trimmed.length > 120 ? trimmed.slice(0, 120) + "…" : trimmed;
     for (const mm of validMentions) {
       if (mm.id === "everyone" || mm.id === userId) continue;
+      if (!trimmed.includes(`@${mm.label}`)) continue; // текстэд байхгүй mention-ээр мэдэгдэл цацахгүй
       void notify({
         organizationId: orgId,
         userId:         mm.id,

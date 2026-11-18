@@ -2,10 +2,11 @@ import { notFound } from "next/navigation";
 import { Pin, Paperclip, Calendar, User } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import type { StatusVariant } from "@/components/shared";
-import { requireSession, getMyPermissions } from "@/lib/rbac";
+import { requireSession } from "@/lib/rbac";
 import {
   getAnnouncementById,
   checkCanReact,
+  canManageAnnouncement,
   getReactionSummary,
 } from "@/server/actions/announcements";
 import {
@@ -33,23 +34,19 @@ export default async function AnnouncementDetailPage({
 }) {
   const { id } = await params;
 
-  const [session, perms, announcement] = await Promise.all([
+  const [, announcement] = await Promise.all([
     requireSession(),
-    getMyPermissions(),
     getAnnouncementById(id),
   ]);
 
   if (!announcement) notFound();
 
-  const [canReact, reactionSummary] = await Promise.all([
+  const [canReact, reactionSummary, isAuthorOrManage] = await Promise.all([
     checkCanReact(id),
     getReactionSummary(id),
+    canManageAnnouncement(id),
   ]);
 
-  const isAuthor         = session.user.id === announcement.authorId;
-  // Товч л харуулна — эрх (D-29 нэгжийн хүрээ г.м.)-ийг server action бүр шалгана.
-  const canManage        = perms.includes("*") || perms.includes("announcement:manage") || perms.includes("announcement:manage:unit");
-  const isAuthorOrManage = isAuthor || canManage;
 
   const priorityKey = announcement.priority as AnnouncementPriority;
   const audienceKey = announcement.audienceType as AnnouncementAudience;

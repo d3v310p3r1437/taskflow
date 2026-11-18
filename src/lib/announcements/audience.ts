@@ -5,6 +5,7 @@
 //   - "users" → нэрээр сонгосон.
 // "use server" биш — server action болж ил гарахгүй.
 
+import { cache } from "react";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { announcements, announcementTargets, users, userOrgUnits } from "@/db/schema";
@@ -43,6 +44,12 @@ export async function unitsWithAncestors(orgId: string, unitIds: readonly string
   return (rows as unknown as { id: string }[]).map((r) => r.id);
 }
 
+/** Нэг хүсэлтэд (layout + хуудас) нэг л удаа тооцно. */
+const userUnitFacts = cache(async (userId: string, orgId: string) => {
+  const mine = await myUnitIds(userId);
+  return { mine, ancestors: await unitsWithAncestors(orgId, mine) };
+});
+
 /** Хэрэглэгчийн аль ч томилгоотой нэгжүүд (Q-31). */
 async function myUnitIds(userId: string): Promise<string[]> {
   const rows = await db.select({ id: userOrgUnits.orgUnitId }).from(userOrgUnits).where(eq(userOrgUnits.userId, userId));
@@ -54,8 +61,7 @@ async function myUnitIds(userId: string): Promise<string[]> {
  * Хэрэглэгчийн нэгж ба дээд нэгжүүдийг урьдчилан тооцож, зарлал бүрт рекурсив query хийхгүй.
  */
 export async function announcementVisibleTo(userId: string, orgId: string): Promise<SQL> {
-  const mine = await myUnitIds(userId);
-  const ancestors = await unitsWithAncestors(orgId, mine);
+  const { mine, ancestors } = await userUnitFacts(userId, orgId);
   const unitMatch = mine.length === 0 ? sql`false` : sql`(
     t.org_unit_id = ANY(${uuidArray(mine)})
     OR (t.include_subunits AND t.org_unit_id = ANY(${uuidArray(ancestors)}))
