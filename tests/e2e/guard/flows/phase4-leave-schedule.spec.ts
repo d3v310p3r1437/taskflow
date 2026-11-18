@@ -29,6 +29,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await sql`delete from annual_leave_requests where reason like ${E2E + "%"}`;
   await sql`delete from monthly_schedules where year = ${YEAR} and month = ${MONTH}`;
+  await sql`delete from shift_types where name like ${E2E + "%"}`;
   await sql`update organizations set leave_min_gap_months = 0 where slug = 'taskflow-demo'`;
   await cleanSideEffects(sql, since);
   await sql.end();
@@ -57,8 +58,9 @@ test("Q-53: сарын хуваарийг батлахад төлөв, snapshot,
   const [org] = await sql`select id from organizations where slug = 'taskflow-demo'`;
   const [admin] = await sql`select id from users where email = 'admin.a@test.local'`;
   const [emp] = await sql`select ep.id, ep.user_id from employee_profiles ep join users u on u.id = ep.user_id where u.email = 'emp1.a@test.local'`;
-  const [st] = await sql`select id, start_time::text as start, work_hours from shift_types where organization_id = ${org.id} limit 1`;
-  test.skip(!st, "no shift type in the seed");
+  const [st] = await sql`insert into shift_types (organization_id, name, start_time, end_time, break_minutes, is_rotating, work_hours)
+                         values (${org.id}, ${`${E2E}Ээлж`}, '08:00', '20:00', 60, true, 11)
+                         returning id, start_time::text as start, work_hours`;
   const [sched] = await sql`insert into monthly_schedules (organization_id, year, month, created_by) values (${org.id}, ${YEAR}, ${MONTH}, ${admin.id}) returning id`;
   await sql`insert into schedule_entries (organization_id, schedule_id, employee_id, work_date, shift_type_id)
             values (${org.id}, ${sched.id}, ${emp.id}, ${`${YEAR}-0${MONTH}-03`}, ${st.id})`;
