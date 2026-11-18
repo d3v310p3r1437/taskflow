@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, inArray, asc, desc } from "drizzle-orm";
 import { db } from "@/db";
+import { closeExpiredSurveys } from "@/lib/survey/auto-close";
 import {
   surveys, surveyQuestions, surveyQuestionOptions, surveyResponses, surveyAnswers,
   type SurveyAudienceType, type SurveyQuestionType,
@@ -69,6 +70,7 @@ export async function getMySurveys(): Promise<ActionResult<MySurveyItem[]>> {
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
+    await closeExpiredSurveys(orgId); // SURV-003 lazy auto-close
     const userId  = session.user.id;
     const now     = new Date();
 
@@ -154,6 +156,7 @@ export async function getSurveyForResponse(surveyId: string): Promise<ActionResu
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
+    await closeExpiredSurveys(orgId); // SURV-003 lazy auto-close
     const userId  = session.user.id;
     const now     = new Date();
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import { db } from "@/db";
+import { closeExpiredSurveys } from "@/lib/survey/auto-close";
 import {
   surveys, surveyQuestions, surveyQuestionOptions, surveyTargets,
   type SurveyAudienceType, type SurveyQuestionType, type SurveyTargetType,
@@ -598,6 +599,7 @@ export async function getSurveys(): Promise<ActionResult<SurveyListItem[]>> {
   try {
     await requirePermission("survey:manage");
     const orgId = await getSessionOrgId();
+    await closeExpiredSurveys(orgId); // SURV-003 lazy auto-close
 
     const rows = await db
       .select()
@@ -651,6 +653,7 @@ export async function getSurveyDetail(id: string): Promise<ActionResult<SurveyDe
   try {
     await requirePermission("survey:manage");
     const orgId = await getSessionOrgId();
+    await closeExpiredSurveys(orgId); // SURV-003 lazy auto-close
 
     const detail = await loadSurveyDetail(id, orgId);
     if (!detail) return { ok: false, error: "Судалгаа олдсонгүй." };

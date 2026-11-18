@@ -23,16 +23,24 @@ export function SurveyReportClient({ data }: Props) {
       {data.isAnonymous && (
         <div className="rounded-lg border border-border bg-muted/30 px-4 py-3 flex items-center gap-2 text-sm text-muted-foreground">
           <EyeOff className="h-4 w-4 shrink-0" />
-          Энэ судалгаа нэр нууц. Хэн юу хариулсныг харуулахгүй — зөвхөн нэгдсэн үр дүн.
+          Энэ судалгаа нэр нууц. Тайланд хэн юу хариулсныг харуулахгүй — зөвхөн нэгдсэн үр дүн
+          (текст хариултууд холилдсон дарааллаар).
         </div>
       )}
 
-      {/* Асуулт бүрээр */}
-      <div className="space-y-5">
-        {data.questions.map((q, i) => (
-          <QuestionReport key={q.id} index={i + 1} q={q} isAnonymous={data.isAnonymous} />
-        ))}
-      </div>
+      {data.belowAnonThreshold ? (
+        <div className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
+          Нэр нууц судалгааны үр дүн хамгийн багадаа {data.anonThreshold} хүн хариулсны дараа харагдана
+          (одоо {data.respondedCount}). Цөөн хариулттай үед хариулагчийг таних боломжтой тул нууцлав.
+        </div>
+      ) : (
+        /* Асуулт бүрээр */
+        <div className="space-y-5">
+          {data.questions.map((q, i) => (
+            <QuestionReport key={q.id} index={i + 1} q={q} isAnonymous={data.isAnonymous} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

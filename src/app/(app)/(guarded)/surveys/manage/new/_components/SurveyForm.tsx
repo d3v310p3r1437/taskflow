@@ -175,7 +175,7 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
             <p className="text-sm font-medium text-foreground flex items-center gap-1.5">
               <EyeOff className="h-3.5 w-3.5" /> Нэр нууцлах
             </p>
-            <p className="text-xs text-muted-foreground">Хариултыг хэн өгснийг бүртгэхгүй (анонимаар).</p>
+            <p className="text-xs text-muted-foreground">Тайланд хэн юу хариулсныг харуулахгүй, 5-аас цөөн хариулттай бол үр дүнг нууна. Хэн хариулсныг системд хадгална (давхар бөглөлтөөс сэргийлэх).</p>
           </div>
         </label>
 
