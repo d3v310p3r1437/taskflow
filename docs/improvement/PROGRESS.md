@@ -239,5 +239,6 @@
   - `tools/flow-status.mjs`: audit/sections урсгалын хүснэгт — 124 мөр «Засагдсан», 5 «Хэсэгчлэн» (үлдсэн нь 5/8-р үе шат), ID-гүй Бага 7 мөр хэвээр.
   - `KNOWN_BUGS.md`: 0 тест (бүх known-bug жирийн тест болсон).
   - `DEPLOYMENT.md` «Сайжруулалтын 4-р үе шат» (backup → dry-run-ууд → 6 SQL → эрхийн sync → deploy → шалгах), `PR_phase-4.md`.
+  - `verify --e2e` ногоон (69/69), BRIEF-004/LEAVE-010 засварыг opus давхар шалгасан (бүрэн, шинэ Ноцтой/Дунд 0).
   - Нээлттэй: branch push + GitHub CI (хэрэглэгчийн зөвшөөрлөөр).
   - Дараагийнх: PR хянаж master руу merge → 5-р үе шат (dark/light, UI) шинэ branch-аар; эсвэл LEAVE-004 дэд багц.
