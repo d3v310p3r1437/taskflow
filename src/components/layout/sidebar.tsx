@@ -129,7 +129,7 @@ const navGroups: NavGroup[] = [
       { href: "/evaluations",           label: "Гүйцэтгэлийн үнэлгээ", icon: TrendingUp, anyPermission: ["evaluation:manage", "evaluation:manage:unit"] },
       { href: "/evaluations/dashboard", label: "Үнэлгээний тайлан",     icon: BarChart3,  anyPermission: ["evaluation:manage", "evaluation:manage:unit"] },
       { href: "/evaluations/360",       label: "360° санал",            icon: Sparkles,   anyPermission: ["review:manage", "review:manage:unit"] },
-      { href: "/evaluations/360/my",    label: "Миний үнэлэх санал",     icon: Sparkles },
+      { href: "/evaluations/360/my",    label: "Миний 360°",             icon: Sparkles },
       { href: "/my-evaluations",        label: "Миний үнэлгээ",          icon: BarChart2 },
     ],
   },

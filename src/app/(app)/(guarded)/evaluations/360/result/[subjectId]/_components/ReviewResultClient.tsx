@@ -46,7 +46,7 @@ export function ReviewResultClient({ data }: Props) {
 
   return (
     <div className="space-y-6">
-      <Link href="/evaluations/360" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={data.isSelfView ? "/evaluations/360/my" : "/evaluations/360"} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> 360° мөчлөгүүд
       </Link>
 

@@ -13,7 +13,7 @@ import { users, userOrgUnits } from "@/db/schema/users";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { expectTransitioned, isStaleStateError } from "@/lib/state-guard";
 import { requireSession, getSessionOrgId, AuthError } from "@/lib/rbac";
-import { checkStartCycle, checkCloseCycle } from "@/lib/review/gates";
+import { checkStartCycle, checkCloseCycle, peerShortageWarning, effectiveMinResponses } from "@/lib/review/gates";
 import {
   resolveReviewScope, isReviewManager, filterUsersInScope, isSubjectInScope,
   type ReviewScope,
@@ -45,7 +45,8 @@ export type ReviewAssignmentItem = {
   lastName: string;
   firstName: string;
   relationship: ReviewRelationship;
-  status: string;
+  /** R360-002: null for anonymous groups (peer / report) — who submitted is shown only as a count */
+  status: string | null;
 };
 
 export type ReviewSubjectItem = {
@@ -54,6 +55,8 @@ export type ReviewSubjectItem = {
   lastName: string;
   firstName: string;
   assignments: ReviewAssignmentItem[];
+  /** R360-002: submitted / assigned per group (self excluded) */
+  progress: { relationship: ReviewRelationship; submitted: number; total: number }[];
 };
 
 export type ReviewCycleDetail = {
@@ -77,7 +80,7 @@ const cycleSchema = z
     periodEnd:    z.string().min(1, "Дуусах огноо оруулна уу."),
     // Доод хязгаар 2 — 1 бол peer/report бүлгийн нуулт хэзээ ч идэвхжихгүй тул ганц
     // үнэлэгчийн оноо групп avg болж шууд илэрхийлэгдэнэ (деанонимжина).
-    minResponses: z.coerce.number().int("Бүхэл тоо байна.").min(2, "Хамгийн багадаа 2.").max(50, "Хамгийн ихдээ 50."),
+    minResponses: z.coerce.number().int("Бүхэл тоо байна.").min(3, "Хамгийн багадаа 3 (Q-15).").max(50, "Хамгийн ихдээ 50."),
   })
   .refine((d) => d.periodEnd >= d.periodStart, {
     message: "Дуусах огноо эхлэхээс өмнө байж болохгүй.",
@@ -323,16 +326,27 @@ export async function getReviewCycleById(id: string): Promise<ActionResult<Revie
       : [];
 
     const asgnBySubject = new Map<string, ReviewAssignmentItem[]>();
+    const progressBySubject = new Map<string, Map<ReviewRelationship, { submitted: number; total: number }>>();
     for (const a of asgnRows) {
+      const rel = a.relationship as ReviewRelationship;
       if (!asgnBySubject.has(a.subjectId)) asgnBySubject.set(a.subjectId, []);
       asgnBySubject.get(a.subjectId)!.push({
         id:             a.id,
         reviewerUserId: a.reviewerUserId,
         lastName:       a.lastName,
         firstName:      a.firstName,
-        relationship:   a.relationship as ReviewRelationship,
-        status:         a.status,
+        relationship:   rel,
+        // R360-002 / Q-15: per-person status only for the named roles; anonymous groups as counts
+        status:         rel === "peer" || rel === "report" ? null : a.status,
       });
+      if (rel !== "self") {
+        const m = progressBySubject.get(a.subjectId) ?? new Map();
+        const g = m.get(rel) ?? { submitted: 0, total: 0 };
+        g.total++;
+        if (a.status === "submitted") g.submitted++;
+        m.set(rel, g);
+        progressBySubject.set(a.subjectId, m);
+      }
     }
 
     return {
@@ -352,6 +366,7 @@ export async function getReviewCycleById(id: string): Promise<ActionResult<Revie
           lastName:      s.lastName,
           firstName:     s.firstName,
           assignments:   asgnBySubject.get(s.subjectId) ?? [],
+          progress: [...(progressBySubject.get(s.subjectId) ?? new Map()).entries()].map(([relationship, g]) => ({ relationship, ...g })),
         })),
       },
     };
@@ -743,7 +758,7 @@ export async function setReviewers(
 
 // ── startReviewCycle — draft → active (+ notify бүх үнэлэгчид) ──
 
-export async function startReviewCycle(cycleId: string): Promise<ActionResult> {
+export async function startReviewCycle(cycleId: string): Promise<ActionResult<{ warning?: string }>> {
   try {
     const { session, userId, orgId, scope } = await requireReviewManager();
 
@@ -759,8 +774,27 @@ export async function startReviewCycle(cycleId: string): Promise<ActionResult> {
       .select({ cnt: sql<number>`cast(count(*) as integer)`.as("cnt") })
       .from(reviewSubjects)
       .where(and(eq(reviewSubjects.cycleId, cycleId), eq(reviewSubjects.organizationId, orgId)));
-    const startCheck = checkStartCycle(cycle.status, cnt);
+    // Q-16 / R360-004: every subject has ≥1 manager; too few peers → warning (their group stays hidden)
+    const relRows = await db
+      .select({
+        subjectId: reviewSubjects.id,
+        lastName:  users.lastName,
+        firstName: users.firstName,
+        managers:  sql<number>`count(${reviewAssignments.id}) filter (where ${reviewAssignments.relationship} = 'manager')::int`,
+        peers:     sql<number>`count(${reviewAssignments.id}) filter (where ${reviewAssignments.relationship} = 'peer')::int`,
+      })
+      .from(reviewSubjects)
+      .innerJoin(users, eq(reviewSubjects.subjectUserId, users.id))
+      .leftJoin(reviewAssignments, eq(reviewAssignments.subjectId, reviewSubjects.id))
+      .where(and(eq(reviewSubjects.cycleId, cycleId), eq(reviewSubjects.organizationId, orgId)))
+      .groupBy(reviewSubjects.id, users.lastName, users.firstName);
+    const label = (r: { lastName: string; firstName: string }) => `${r.lastName} ${r.firstName}`.trim();
+    const startCheck = checkStartCycle(cycle.status, cnt, relRows.filter((r) => r.managers === 0).map(label));
     if (!startCheck.ok) return { ok: false, error: startCheck.error };
+    const warning = peerShortageWarning(
+      relRows.filter((r) => r.peers < effectiveMinResponses(cycle.minResponses)).map(label),
+      effectiveMinResponses(cycle.minResponses),
+    );
 
     await db
       .update(reviewCycles)
@@ -803,7 +837,7 @@ export async function startReviewCycle(cycleId: string): Promise<ActionResult> {
 
     revalidatePath("/evaluations/360");
     revalidatePath(`/evaluations/360/${cycleId}`);
-    return { ok: true, data: undefined };
+    return { ok: true, data: { warning } };
   } catch (err) {
     if (isStaleStateError(err)) return { ok: false, error: actionErrorMessage(err) };
     if (err instanceof AuthError && err.code === "FORBIDDEN") {
@@ -825,12 +859,28 @@ export async function closeReviewCycle(cycleId: string): Promise<ActionResult> {
     const closeCheck = checkCloseCycle(cycle.status);
     if (!closeCheck.ok) return { ok: false, error: closeCheck.error };
 
-    await db
-      .update(reviewCycles)
-      .set({ status: "closed", updatedAt: new Date() })
-      .where(and(eq(reviewCycles.id, cycleId), eq(reviewCycles.organizationId, orgId), eq(reviewCycles.status, cycle.status)))
-      .returning({ id: reviewCycles.id })
-      .then(expectTransitioned);
+    // Q-16 / R360-004: close and expire the unanswered assignments in one transaction
+    const expiredCount = await db.transaction(async (tx) => {
+      await tx
+        .update(reviewCycles)
+        .set({ status: "closed", updatedAt: new Date() })
+        .where(and(eq(reviewCycles.id, cycleId), eq(reviewCycles.organizationId, orgId), eq(reviewCycles.status, cycle.status)))
+        .returning({ id: reviewCycles.id })
+        .then(expectTransitioned);
+      const expired = await tx
+        .update(reviewAssignments)
+        .set({ status: "expired" })
+        .where(and(
+          eq(reviewAssignments.organizationId, orgId),
+          eq(reviewAssignments.status, "pending"),
+          inArray(
+            reviewAssignments.subjectId,
+            tx.select({ id: reviewSubjects.id }).from(reviewSubjects).where(eq(reviewSubjects.cycleId, cycleId)),
+          ),
+        ))
+        .returning({ id: reviewAssignments.id });
+      return expired.length;
+    });
 
     void writeAuditLog({
       organizationId: orgId,
@@ -841,6 +891,7 @@ export async function closeReviewCycle(cycleId: string): Promise<ActionResult> {
       targetId:       cycleId,
       targetLabel:    cycle.title,
       summary:        `"${cycle.title}" 360° мөчлөг хаагдлаа.`,
+      metadata:       { expiredAssignments: expiredCount },
     });
 
     revalidatePath("/evaluations/360");

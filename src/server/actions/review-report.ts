@@ -11,7 +11,7 @@ import {
 } from "@/db/schema/review360";
 import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
-import { isGroupHidden, isTextGateMet, checkResultVisible } from "@/lib/review/gates";
+import { isGroupHidden, isTextGateMet, checkResultVisible, effectiveMinResponses, isCompetencyGroupHidden } from "@/lib/review/gates";
 import { resolveReviewScope, isSubjectInScope } from "@/lib/review/scope";
 import { type ActionResult } from "./types";
 
@@ -122,7 +122,8 @@ export async function getReviewResult(subjectId: string): Promise<ActionResult<R
     const visible = checkResultVisible(subject.cycleStatus);
     if (!visible.ok) return visible;
 
-    const minResponses = subject.minResponses;
+    // R360-003: never below 3, even for cycles created with 2
+    const minResponses = effectiveMinResponses(subject.minResponses);
 
     // Ур чадвар (нэр/эрэмбэ) — идэвхтэй + хариулттай хуучин ур чадварыг багтаах
     const compRows = await db
@@ -206,8 +207,9 @@ export async function getReviewResult(subjectId: string): Promise<ActionResult<R
       // review:manage-д л жинхэнэ тоо буцаана. UI count-г рендэрлэдэггүй тул аюулгүй.
       const grpCount = (n: number) => (isSelfView ? 0 : n);
       const managerG: ReviewGroupScore = { avg: avg(managerScores), count: grpCount(managerScores.length), hidden: false };
-      const peerHidden   = isHidden("peer");
-      const reportHidden = isHidden("report");
+      // R360-006: also per competency — a competency added mid-cycle has fewer answers than "submitted"
+      const peerHidden   = isCompetencyGroupHidden("peer", isHidden("peer"), peerScores.length, minResponses);
+      const reportHidden = isCompetencyGroupHidden("report", isHidden("report"), reportScores.length, minResponses);
       const peerG: ReviewGroupScore = {
         avg: peerHidden ? null : avg(peerScores), count: grpCount(peerScores.length), hidden: peerHidden,
       };
@@ -218,13 +220,14 @@ export async function getReviewResult(subjectId: string): Promise<ActionResult<R
       // "бусад" = self-ээс бусад дундаж (blind spot). НУУСАН бүлгийг (peer/report босго
       // хүрээгүй) пулд ОРУУЛАХГҮЙ — эс тэгвээс бүлгийн submitted тоо + удирдлагын дунджаас
       // нуусан бүлгийн дунджийг математикаар гаргаж авах боломжтой (нэр таах эрсдэл).
-      // Нэмж нийт non-self босго давсан үед л (textGateMet).
+      // (R360-003: hidden groups are excluded above, so no extra gate is needed.)
       const othersScores = [
         ...managerScores,
         ...(peerHidden ? [] : peerScores),
         ...(reportHidden ? [] : reportScores),
       ];
-      const othersAvg = textGateMet ? avg(othersScores) : null;
+      // hidden groups are already excluded, so the remaining pool reveals no anonymous score
+      const othersAvg = othersScores.length > 0 ? avg(othersScores) : null;
       const gap = self != null && othersAvg != null ? roundOne(self - othersAvg) : null;
 
       return {
@@ -278,8 +281,9 @@ export async function getReviewResult(subjectId: string): Promise<ActionResult<R
         if (rel === "self") {
           if (s) ownStrengths = s;
           if (im) ownImprovements = im;
-        } else if (textGateMet) {
-          // non-self нэргүй пул (босго давсан үед л)
+        } else if (rel === "manager" || ((rel === "peer" || rel === "report") && !isHidden(rel))) {
+          // R360-003: an anonymous group's text only when THAT group reached the threshold;
+          // the manager is named (Q-15), so the manager's text needs no threshold.
           if (s) strengths.push(s);
           if (im) improvements.push(im);
         }
@@ -302,7 +306,7 @@ export async function getReviewResult(subjectId: string): Promise<ActionResult<R
         totalAssigned,
         totalSubmitted,
         progress,
-        textVisible:     textGateMet,
+        textVisible:     textGateMet || subCount("manager") > 0,
         ownStrengths,
         ownImprovements,
         strengths,
