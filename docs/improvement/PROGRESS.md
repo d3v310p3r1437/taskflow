@@ -205,4 +205,7 @@
   - 66e43cd давхар шалгалтын (opus) засвар: OKR тайлангийн навчийн тодорхойлолт (өөрийн KR-тай эцэг хасагддаг байсан), цолны алдаатай ажлыг 15 мин тутам, revokeBadge AuthError, tier дарааллыг түгжээтэй, snapshot default.
   - Schema: `performance_evaluations.reference_snapshot(_at)` — dev-д SQL-ээр (`migrations/phase4-evaluation.sql`). Dev-д okr:read sync (HR ×2, org-admin ×2, нэгжийн удирдлага ×2 → okr:read:unit).
   - Dry-run (dev, бүгд 0): `scripts/dry-run/kpi-4.6.ts`, `review360-4.6.ts`, `badges-4.6.ts`.
+  - 7fb475b цуцлах (хэрэглэгч баталсан): дуусаагүй үнэлгээг org evaluation:manage шалтгаантай цуцална, тухайн хугацааг дахин эхлүүлж болно.
+  - `verify --e2e` ногоон (60/60), давхар шалгалтын засвар + цуцлахыг хамарсан.
+  - Дараагийнх: 4.7 тест, тоглоом, судалгаа.
   - **Production-д (4.9):** дээрх 3 dry-run (ALLOW_PROD_READONLY=1) → `phase4-evaluation.sql` → `backfill-permissions.ts` (okr:read — апп эхлэхээс ӨМНӨ, эс бөгөөс hr:read-тэй дүрүүд OKR тайлангаа алдана).
