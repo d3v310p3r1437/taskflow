@@ -7,10 +7,10 @@ import { LeaveRequestsTable } from "./_components/LeaveRequestsTable";
 import { LeaveRecalcList } from "./_components/LeaveRecalcList";
 
 export default async function LeaveRequestsPage() {
-  const [requests, recalc] = await Promise.all([
-    guard(listLeaveRequests()),
+  const [requests, recalc] = await guard(Promise.all([
+    listLeaveRequests(),
     getLeavesNeedingRecalc().catch(() => []), // hr:write only — readers just don't see the list
-  ]);
+  ]));
 
   // Хүсэлтүүдэд байгаа бүх жилийн баяр fetch хийнэ (preview-д зөв жилийн баяр хэрэгтэй)
   const years = [...new Set(requests.map((r) => parseInt(r.startDate.slice(0, 4), 10)))];
