@@ -48,7 +48,7 @@ async function main() {
     where t.quiz_id = ${quizId} and t.status in ('submitted','expired')
     order by u.last_name, t.attempt_number`;
 
-  let changed = 0, passFlips = 0;
+  let changed = 0, passFlips = 0, roundingOnly = 0;
   await sql.begin(async (tx) => {
     for (const a of attempts) {
       const rows = await tx<{ id: string; question_id: string; selected_answer_id: string | null; points: number }[]>`
@@ -67,7 +67,11 @@ async function main() {
       if (same) continue;
       changed++;
       if (r.passed !== a.passed) passFlips++;
-      console.log(`  ${a.name}: ${a.score}/${a.max_score} (${a.percentage}%, ${a.passed ? "тэнцсэн" : "тэнцээгүй"}) → ` +
+      // Асуулт өөрчлөгдөөгүй ч 4.7-оос өмнөх тойруулгаар (79.5% → 80%) тэнцсэн оролдлого шинэ дүрмээр
+      // тэнцэхгүй болно — шийдвэр 3 (хуучныг өөрчлөхгүй)-тай зөрчилдөх тул тусад нь сануулна.
+      const roundingFlip = r.score === a.score && r.maxScore === a.max_score && r.passed !== a.passed;
+      if (roundingFlip) roundingOnly++;
+      console.log((roundingFlip ? "  ⚠ (зөвхөн тойруулгын дүрэм)" : "") +`  ${a.name}: ${a.score}/${a.max_score} (${a.percentage}%, ${a.passed ? "тэнцсэн" : "тэнцээгүй"}) → ` +
         `${r.score}/${r.maxScore} (${r.percentage}%, ${r.passed ? "тэнцсэн" : "тэнцээгүй"})`);
       if (!apply) continue;
       for (const u of r.updates) {
@@ -81,6 +85,9 @@ async function main() {
           ${`Дүн дахин тооцогдов (regrade): ${a.score}/${a.max_score} → ${r.score}/${r.maxScore}`})`;
     }
   });
+  if (roundingOnly > 0) {
+    console.log(`\n⚠ ${roundingOnly} оролдлогын тэнцэлт асуулт өөрчлөгдөөгүй ч зөвхөн тойруулгын шинэ дүрмээс болж солигдоно — --apply хийхээс өмнө шийдвэрлэнэ үү.`);
+  }
   console.log(`\nНийт ${attempts.length} оролдлого, өөрчлөгдөх ${changed}, тэнцэлт солигдох ${passFlips}.` +
     (apply ? " Хэрэгжүүлэв." : " (dry-run — юу ч өөрчлөгдөөгүй)"));
 }

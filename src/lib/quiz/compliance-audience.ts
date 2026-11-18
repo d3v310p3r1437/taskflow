@@ -12,7 +12,7 @@
 // "use server" биш — server action болж ил гарахгүй.
 
 import { db } from "@/db";
-import { and, eq, min } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { quizzes, quizTargets, type QuizAudienceSelection } from "@/db/schema/quiz";
 import { users, userOrgUnits } from "@/db/schema/users";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
@@ -49,6 +49,30 @@ export function isComplianceMember(userId: string, quiz: ComplianceQuizRow, f: U
   return false;
 }
 
+/**
+ * Pure: одоогийн ажлын тасралтгүй үеийн эхлэл (= ажилд орсон өдөр). Шилжүүлэх/дэвшүүлэхэд хуучин
+ * томилгоо хаагдаж шинэ current үүсдэг тул хамгийн сүүлийн current-аас хойш тасралтгүй (endDate нь
+ * дараагийн эхлэлээс 1 өдрөөс илүү зайгүй) үргэлжилсэн томилгоонуудын хамгийн эртнийхийг авна.
+ * Дахин ажилд орсон бол завсар үүссэн тул шинэ эхлэл. Огноо "yyyy-MM-dd".
+ */
+export function employmentRunStart(apps: { appointedDate: string; endDate: string | null; isCurrent: boolean }[]): string | null {
+  const current = apps.filter((a) => a.isCurrent);
+  if (current.length === 0) return null;
+  let start = current.map((a) => a.appointedDate).sort()[0];
+  const DAY = 24 * 60 * 60 * 1000;
+  const older = apps.filter((a) => !a.isCurrent).sort((a, b) => (a.appointedDate < b.appointedDate ? 1 : -1));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const a of older) {
+      if (a.appointedDate >= start) continue;
+      const end = a.endDate ? Date.parse(a.endDate + "T00:00:00Z") : Infinity;
+      if (end >= Date.parse(start + "T00:00:00Z") - DAY) { start = a.appointedDate; changed = true; }
+    }
+  }
+  return start;
+}
+
 /** Pure: хэрэглэгч бүрийн эцсийн хугацаа = max(тестийн хугацаа, ажилд орсон өдөр + N хоног). */
 export function personalDueAt(quiz: Pick<ComplianceQuizRow, "complianceDueAt" | "complianceGraceDays">, joinedAt: Date): Date | null {
   if (!quiz.complianceDueAt) return null;
@@ -63,13 +87,17 @@ async function loadUserFacts(userId: string, orgId: string): Promise<UserAudienc
       .from(userOrgUnits).where(eq(userOrgUnits.userId, userId)),
     db.select({ quizId: quizTargets.quizId }).from(quizTargets)
       .where(and(eq(quizTargets.userId, userId), eq(quizTargets.organizationId, orgId))),
-    db.select({ first: min(employeeAppointments.appointedDate) })
+    db.select({
+        appointedDate: sql<string>`${employeeAppointments.appointedDate}::text`,
+        endDate: sql<string | null>`${employeeAppointments.endDate}::text`,
+        isCurrent: employeeAppointments.isCurrent,
+      })
       .from(employeeAppointments)
       .innerJoin(employeeProfiles, eq(employeeProfiles.id, employeeAppointments.employeeId))
-      .where(and(eq(employeeProfiles.userId, userId), eq(employeeAppointments.organizationId, orgId), eq(employeeAppointments.isCurrent, true))),
+      .where(and(eq(employeeProfiles.userId, userId), eq(employeeAppointments.organizationId, orgId))),
     db.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, userId)).limit(1),
   ]);
-  const first = joined[0]?.first;
+  const first = employmentRunStart(joined);
   return {
     unitIds: new Set(memberships.map((m) => m.unitId)),
     positionIds: new Set(memberships.map((m) => m.positionId).filter((x): x is string => !!x)),
@@ -83,8 +111,12 @@ export interface UserComplianceQuiz extends ComplianceQuizRow {
   dueAt: Date | null;
 }
 
-/** Хэрэглэгчид хамаарах нийтлэгдсэн compliance тестүүд, хувь хүний хугацаатай нь. */
-export async function getUserComplianceQuizzes(userId: string, orgId: string): Promise<UserComplianceQuiz[]> {
+/**
+ * Хэрэглэгчид хамаарах нийтлэгдсэн compliance тестүүд, хувь хүний хугацаатай нь.
+ * @param overdueOnly gate-д: хувь хүний хугацаа ≥ тестийн хугацаа тул complianceDueAt < now-оор SQL-д
+ *   урьдчилан шүүнэ (хугацаа болоогүй тест л байвал нэмэлт query хийхгүй).
+ */
+export async function getUserComplianceQuizzes(userId: string, orgId: string, overdueOnly?: Date): Promise<UserComplianceQuiz[]> {
   const quizRows = await db
     .select({
       id: quizzes.id, title: quizzes.title, audienceType: quizzes.audienceType,
@@ -96,6 +128,7 @@ export async function getUserComplianceQuizzes(userId: string, orgId: string): P
       eq(quizzes.organizationId, orgId),
       eq(quizzes.mode, "compliance"),
       eq(quizzes.status, "published"),
+      overdueOnly ? lt(quizzes.complianceDueAt, overdueOnly) : undefined,
     ));
   if (quizRows.length === 0) return [];
   const facts = await loadUserFacts(userId, orgId);

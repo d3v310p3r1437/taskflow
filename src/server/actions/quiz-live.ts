@@ -886,6 +886,8 @@ export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionIte
       ok: true,
       data: liveQuizRows.map((q) => {
         const latest = latestByQuiz.get(q.id);
+        // Асуулт явагдаж байхад оноо/байр харуулахгүй — өсөлтөөр нь хариулт зөв эсэх ил гарна.
+        const hideScore = latest?.status === "active";
         return {
           quizId:           q.id,
           quizTitle:        q.title,
@@ -897,8 +899,8 @@ export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionIte
           questionCount:    latest ? (qCountMap.get(latest.id) ?? 0) : 0,
           participantCount: latest ? (pCountMap.get(latest.id) ?? 0) : 0,
           joined:           latest ? myPartMap.has(latest.id) : false,
-          totalScore:       latest ? (myPartMap.get(latest.id) ?? 0) : 0,
-          myRank:           latest && myPartMap.has(latest.id) ? (myRankMap.get(latest.id) ?? null) : null,
+          totalScore:       latest && !hideScore ? (myPartMap.get(latest.id) ?? 0) : 0,
+          myRank:           latest && !hideScore && myPartMap.has(latest.id) ? (myRankMap.get(latest.id) ?? null) : null,
           sessionDate:      latest?.createdAt ?? null,
         };
       }),

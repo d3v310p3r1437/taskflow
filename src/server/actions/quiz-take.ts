@@ -497,15 +497,6 @@ export async function submitAnswer(
       .limit(1);
     if (!aq) return { ok: false, error: "Асуулт олдсонгүй." };
 
-    // QUIZ-013: сонгосон хариулт тухайн асуултынх эсэх
-    if (answerId !== null) {
-      const [chosen] = await db
-        .select({ id: quizAnswers.id })
-        .from(quizAnswers)
-        .where(and(eq(quizAnswers.id, answerId), eq(quizAnswers.questionId, aq.questionId), eq(quizAnswers.organizationId, orgId)))
-        .limit(1);
-      if (!chosen) return { ok: false, error: "Хариулт олдсонгүй." };
-    }
 
     // QUIZ-013: write only while the attempt is still open. FOR SHARE conflicts with
     // finalizeAttempt's FOR UPDATE, so an answer can't land after scoring.
@@ -516,12 +507,23 @@ export async function submitAnswer(
         .where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.status, "in_progress")))
         .for("share");
       if (!open) return false;
+      // QUIZ-013: сонгосон хариулт тухайн асуултынх эсэх. FOR SHARE — updateQuestion зэрэг
+      // энэ хариултыг устгаж dangling selected_answer_id үлдээхээс сэргийлнэ.
+      if (answerId !== null) {
+        const [chosen] = await tx
+          .select({ id: quizAnswers.id })
+          .from(quizAnswers)
+          .where(and(eq(quizAnswers.id, answerId), eq(quizAnswers.questionId, aq.questionId), eq(quizAnswers.organizationId, orgId)))
+          .for("share");
+        if (!chosen) return "bad_answer" as const;
+      }
       await tx
         .update(quizAttemptQuestions)
         .set({ selectedAnswerId: answerId })
         .where(eq(quizAttemptQuestions.id, attemptQuestionId));
       return true;
     });
+    if (saved === "bad_answer") return { ok: false, error: "Хариулт олдсонгүй." };
     if (!saved) return { ok: false, error: "Оролдлого дууссан байна." };
 
     return { ok: true, data: undefined };

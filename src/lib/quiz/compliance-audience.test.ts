@@ -33,3 +33,23 @@ describe("QUIZ-008 dynamic compliance audience (Q-32)", () => {
     expect(personalDueAt({ ...base, complianceDueAt: null }, new Date())).toBeNull();
   });
 });
+
+import { employmentRunStart } from "./compliance-audience";
+
+describe("QUIZ-008 ажилд орсон өдөр (давхар шалгалтын засвар)", () => {
+  it("шилжүүлэлт/дэвшүүлэлт тасралтгүй тул анхны томилгооны өдөр хэвээр", () => {
+    expect(employmentRunStart([
+      { appointedDate: "2016-03-01", endDate: "2026-11-17", isCurrent: false },
+      { appointedDate: "2026-11-18", endDate: null, isCurrent: true },
+    ])).toBe("2016-03-01");
+  });
+  it("дахин ажилд орсон (завсартай) бол шинэ эхлэл", () => {
+    expect(employmentRunStart([
+      { appointedDate: "2016-03-01", endDate: "2020-01-31", isCurrent: false },
+      { appointedDate: "2026-11-01", endDate: null, isCurrent: true },
+    ])).toBe("2026-11-01");
+  });
+  it("одоогийн томилгоогүй бол null", () => {
+    expect(employmentRunStart([{ appointedDate: "2016-03-01", endDate: "2020-01-31", isCurrent: false }])).toBeNull();
+  });
+});

@@ -622,12 +622,23 @@ export async function unpublishCrossword(id: string): Promise<ActionResult> {
     }
     // CW-003 / Q-17: тоглосон хүнтэй бол ноорог руу буцаахгүй (closeCrossword зөвхөн
     // published-аас ажилладаг тул идэвхтэй оролдлого хэзээ ч дуусахгүй үлдэнэ).
-    if (await crosswordHasAttempts(id, orgId)) {
+    // Мөрийг FOR UPDATE түгжиж шалгана — startCrosswordAttempt мөн crossword мөрийг FOR UPDATE
+    // уншдаг тул шалгалт ба шилжилтийн хооронд шинэ оролдлого үүсэх race хаагдана.
+    const outcome = await db.transaction(async (tx) => {
+      const [locked] = await tx.select({ status: crosswords.status }).from(crosswords)
+        .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId))).for("update");
+      if (locked?.status !== "published") return "stale" as const;
+      const [att] = await tx.select({ id: crosswordAttempts.id }).from(crosswordAttempts)
+        .where(and(eq(crosswordAttempts.crosswordId, id), eq(crosswordAttempts.organizationId, orgId))).limit(1);
+      if (att) return "has_attempts" as const;
+      await tx.update(crosswords).set({ status: "draft", updatedAt: new Date() })
+        .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "published")));
+      return "ok" as const;
+    });
+    if (outcome === "has_attempts") {
       return { ok: false, error: "Аль хэдийн тоглосон хүн байгаа тул ноорог руу буцаах боломжгүй." };
     }
-
-    await db.update(crosswords).set({ status: "draft", updatedAt: new Date() })
-      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "published")));
+    if (outcome === "stale") return { ok: false, error: "Төлөв өөрчлөгдсөн байна. Хуудсыг дахин ачаална уу." };
 
     void writeAuditLog({
       organizationId: orgId,

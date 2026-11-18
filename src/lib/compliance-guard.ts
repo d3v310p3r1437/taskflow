@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { quizAttempts } from "@/db/schema/quiz";
 import { getUserComplianceQuizzes } from "@/lib/quiz/compliance-audience";
+import { getCompositionShortfalls } from "@/lib/quiz/feasibility";
 
 // ── Compliance хаалтаас ЧӨЛӨӨЛӨГДӨХ эрхүүд ─────────────────────
 // Эдгээрийн аль нэгтэй УДИРДЛАГА хэзээ ч хаагдахгүй (системээ удирдах шаардлагатай).
@@ -40,9 +41,17 @@ export const checkComplianceGate = cache(async (
     const now = new Date();
 
     // QUIZ-008 / Q-32: аудитори динамик, хугацаа хувь хүнээр (ажилд орсон өдөр + N хоног).
-    const overdue = (await getUserComplianceQuizzes(userId, orgId))
+    let overdue = (await getUserComplianceQuizzes(userId, orgId, now))
       .filter((q) => q.dueAt != null && q.dueAt < now);
     if (overdue.length === 0) return null;
+    // QUIZ-009: найрлага нь дутуу (асуулт идэвхгүй болсон/устсан) тестээр хэзээ ч тэнцэх боломжгүй тул
+    // хаахгүй — эс бол ажилтан системээс бүрэн түгжигдэнэ. Удирдлагад анхааруулах log үлдээнэ.
+    const short = new Set((await getCompositionShortfalls(orgId)).map((s) => s.quizId));
+    if (short.size > 0) {
+      for (const q of overdue) if (short.has(q.id)) console.warn(`[compliance-gate] quiz ${q.id} has a short composition — not locking`);
+      overdue = overdue.filter((q) => !short.has(q.id));
+      if (overdue.length === 0) return null;
+    }
 
     const passed = await db
       .select({ quizId: quizAttempts.quizId })

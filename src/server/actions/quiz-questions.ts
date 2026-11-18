@@ -711,8 +711,9 @@ export async function toggleQuestionActive(id: string): Promise<ActionResult<{ s
     });
 
     // QUIZ-009: идэвхгүй болгосноор нийтлэгдсэн тестийн найрлага дутвал анхааруулна.
+    // Төлөв аль хэдийн өөрчлөгдсөн тул анхааруулгын алдаа үйлдлийг «алдаа» болгохгүй.
     const shortQuizzes = q.isActive
-      ? [...new Set((await getCompositionShortfalls(orgId)).map((x) => x.title))]
+      ? await getCompositionShortfalls(orgId).then((r) => [...new Set(r.map((x) => x.title))]).catch(() => [] as string[])
       : [];
 
     revalidatePath("/quiz/bank");

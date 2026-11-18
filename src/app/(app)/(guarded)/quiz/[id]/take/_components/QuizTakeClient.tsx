@@ -57,12 +57,9 @@ export function QuizTakeClient({
     if (autoSubmitted.current) return;
     autoSubmitted.current = true;
     toast.info("Хугацаа дууслаа. Тест автоматаар илгээгдэж байна...");
-    const res = await submitAttempt(attemptId);
-    if (res.ok) {
-      router.push(`/quiz/attempts/${attemptId}`);
-    } else {
-      router.push(`/quiz/attempts/${attemptId}`);
-    }
+    // QUIZ-001: алдаа (сүлжээ г.м.) гарсан ч overlay-д гацахгүй — үр дүнгийн хуудас руу шилжинэ.
+    try { await submitAttempt(attemptId); } catch { /* result page shows the state */ }
+    router.push(`/quiz/attempts/${attemptId}`);
   }, [attemptId, router]);
 
   useEffect(() => {

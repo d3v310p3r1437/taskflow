@@ -58,7 +58,7 @@ export type SurveyReportData = {
 };
 
 /** Q-48: нэргүй судалгааны тайлангийн доод босго (цөөн хариулагчтай үед хүнийг таних эрсдэл). */
-export const SURVEY_ANON_MIN_RESPONSES = 5;
+const SURVEY_ANON_MIN_RESPONSES = 5;
 
 /** Fisher–Yates — нэргүй судалгааны текст хариултыг хариулагчийн дарааллаар холбогдохооргүй холино. */
 function shuffled<T>(xs: T[]): T[] {
@@ -159,7 +159,10 @@ export async function getSurveyReport(surveyId: string): Promise<ActionResult<Su
 
     const questions: SurveyReportQuestion[] = qRows.map((q) => {
       const type = q.type as SurveyQuestionType;
-      const qAnswers = answersByQ.get(q.id) ?? [];
+      const rawAnswers = answersByQ.get(q.id) ?? [];
+      // SURV-002: нэргүй судалгаанд асуулт тус бүрт мөн босго (заавал биш асуултад 1–2 хүн л хариулсан бол).
+      const rawCount = new Set(rawAnswers.map((a) => a.responseId)).size;
+      const qAnswers = survey.isAnonymous && rawCount < SURVEY_ANON_MIN_RESPONSES ? [] : rawAnswers;
       const respondentCount = new Set(qAnswers.map((a) => a.responseId)).size;
 
       let options: SurveyReportOption[] = [];

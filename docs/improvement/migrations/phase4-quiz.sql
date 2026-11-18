@@ -36,7 +36,9 @@ WHERE q.id = aq.question_id AND t.id = aq.attempt_id
 --    empty drafts) are finished with 0 points, like the new close sweep.
 UPDATE crossword_attempts ca
 SET status = 'submitted', submitted_at = now(), auto_finished = true, draft_answers = NULL,
-    score = 0, base_score = 0, time_bonus = 0, correct_letters_count = 0
+    score = 0, base_score = 0, time_bonus = 0, correct_letters_count = 0,
+    total_letters_count = (SELECT coalesce(sum(length(p.word)), 0) FROM crossword_placements p
+                           WHERE p.crossword_id = c.id AND p.placed)
 FROM crosswords c
 WHERE c.id = ca.crossword_id AND c.status = 'closed' AND ca.status = 'in_progress';
 
