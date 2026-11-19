@@ -87,3 +87,5 @@ COMMIT;
 |---|---|---|
 | W1 | 13:06 | ✅ backup `taskflow_20261119_1306.dump` (3845 KB) + 2 volume — БҮГД АМЖИЛТТАЙ |
 | W2 | 13:06 | ✅ `taskflow-app:pre-phase34` (= latest, ID 2fef0b30aefa); `.env.production.pre-phase34` хуулбар |
+| W3 | 13:1x | ✅ `taskflow-app` зогссон |
+| W4 | 13:1x | ✅ 6 SQL бүгд COMMIT — имэйл UPDATE 8, баяр INSERT 48 + нэр UPDATE 9, schedule 8 багана, meetings/evaluation/quiz/communication баганууд; quiz өгөгдөл UPDATE 0/0/0 |
