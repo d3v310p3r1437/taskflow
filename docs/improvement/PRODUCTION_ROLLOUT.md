@@ -24,7 +24,7 @@ Schema-ийн зөрүү (09-15 → 4-р үе шатны төгсгөл) бүг�
 |---|---|---|
 | P1.1 | `scripts/dry-run/rbac-integrity.ts` | `phase3-rbac.sql`-ийн устгах давхар/өөр байгууллагын мөрүүд — ✅ 2026-11-19 (0) |
 | P1.2 | `scripts/dry-run/rbac-catalog-sync.ts` | нэмэгдэх эрх, дүрүүдэд олгогдох шилжилтийн эрх — ✅ 2026-11-19 (шийдвэр → W6b) |
-| P1.3 | `scripts/dry-run/email-normalize.ts` | 8 том үсэгтэй имэйл — давхардал гарвал гараар шийднэ |
+| P1.3 | `scripts/dry-run/email-normalize.ts` | 8 том үсэгтэй имэйл — давхардал гарвал гараар шийднэ — ✅ 2026-11-19 (давхардал 0) |
 | P1.4 | `scripts/dry-run/leave-entitlement-4.4.ts`, `holidays-4.4.ts` | амралтын эрхийн өөрчлөлт, нэмэгдэх баяр, ХН шалгах мөрүүд |
 | P1.5 | `scripts/dry-run/meeting-scores-4.5.ts` | хурлын дундаж оноо |
 | P1.6 | `scripts/dry-run/kpi-4.6.ts`, `review360-4.6.ts`, `badges-4.6.ts` | KPI оноо, 360 нуугдах үр дүн, 0 босготой цол |
