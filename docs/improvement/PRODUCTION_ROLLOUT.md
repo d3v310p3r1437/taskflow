@@ -89,3 +89,6 @@ COMMIT;
 | W2 | 13:06 | ✅ `taskflow-app:pre-phase34` (= latest, ID 2fef0b30aefa); `.env.production.pre-phase34` хуулбар |
 | W3 | 13:1x | ✅ `taskflow-app` зогссон |
 | W4 | 13:1x | ✅ 6 SQL бүгд COMMIT — имэйл UPDATE 8, баяр INSERT 48 + нэр UPDATE 9, schedule 8 багана, meetings/evaluation/quiz/communication баганууд; quiz өгөгдөл UPDATE 0/0/0 |
+| W5 | 13:2x | ✅ `phase3-rbac.sql` — DELETE 0/0/0, 2 UNIQUE + `org_unit_id` хасагдсан |
+| W6 | 13:2x | ✅ эрхийн sync — P1.2-той ижил (18 эрх, «Ажилтан» ×2, 94 мөр, 4 хасагдсан). Эхний оролдлого `$PROD_URL` хоосон байснаас бичилтгүй унасан |
+| W6b | 13:2x | ✅ «Ажилчид болон хүүхэд харах»-аас `announcement:manage:unit` — DELETE 1 |
