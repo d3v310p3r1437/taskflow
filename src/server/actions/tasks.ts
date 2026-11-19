@@ -608,7 +608,7 @@ export async function createTasks(
     summary: `"${title}" даалгавар ${validAssignees.length} хүнд хуваарилагдлаа`,
     metadata: { batchId, count: validAssignees.length },
   });
-  revalidatePath("/tasks/assigned");
+  revalidatePath("/tasks");
   return { ok: true, data: { batchId, count: validAssignees.length } };
 }
 
@@ -687,9 +687,7 @@ export async function reopenTask(input: unknown): Promise<ActionResult<void>> {
   });
 
   revalidatePath(`/tasks/${taskId}`);
-  revalidatePath("/tasks/my");
-  revalidatePath("/tasks/assigned");
-  revalidatePath("/tasks/unit");
+  revalidatePath("/tasks");
   return { ok: true, data: undefined };
 }
 
@@ -747,9 +745,7 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
   });
 
   revalidatePath(`/tasks/${taskId}`);
-  revalidatePath("/tasks/my");
-  revalidatePath("/tasks/assigned");
-  revalidatePath("/tasks/unit");
+  revalidatePath("/tasks");
   return { ok: true, data: undefined };
 }
 
@@ -799,9 +795,7 @@ export async function returnTask(input: unknown): Promise<ActionResult<void>> {
   });
 
   revalidatePath(`/tasks/${taskId}`);
-  revalidatePath("/tasks/my");
-  revalidatePath("/tasks/assigned");
-  revalidatePath("/tasks/unit");
+  revalidatePath("/tasks");
   return { ok: true, data: undefined };
 }
 
@@ -865,9 +859,7 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
   });
 
   revalidatePath(`/tasks/${taskId}`);
-  revalidatePath("/tasks/my");
-  revalidatePath("/tasks/assigned");
-  revalidatePath("/tasks/unit");
+  revalidatePath("/tasks");
   return { ok: true, data: undefined };
 }
 
@@ -917,9 +909,7 @@ export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
   });
 
   revalidatePath(`/tasks/${taskId}`);
-  revalidatePath("/tasks/my");
-  revalidatePath("/tasks/assigned");
-  revalidatePath("/tasks/unit");
+  revalidatePath("/tasks");
   return { ok: true, data: undefined };
 }
 
@@ -1045,9 +1035,7 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
   });
 
   revalidatePath(`/tasks/${taskId}`);
-  revalidatePath("/tasks/my");
-  revalidatePath("/tasks/assigned");
-  revalidatePath("/tasks/unit");
+  revalidatePath("/tasks");
   return { ok: true, data: undefined };
 }
 

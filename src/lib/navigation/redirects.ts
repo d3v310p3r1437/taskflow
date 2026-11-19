@@ -23,4 +23,8 @@ export const NAV_REDIRECTS: NavRedirect[] = [
   // PC-24, PC-26
   { source: "/surveys/manage", destination: "/surveys?tab=manage" },
   { source: "/requests/report", destination: "/requests?tab=report" },
+  // PC-11: даалгаврын 3 жагсаалт → /tasks tab
+  { source: "/tasks/my", destination: "/tasks?tab=my" },
+  { source: "/tasks/assigned", destination: "/tasks?tab=assigned" },
+  { source: "/tasks/unit", destination: "/tasks?tab=unit" },
 ];

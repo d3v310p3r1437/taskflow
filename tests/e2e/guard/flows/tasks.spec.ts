@@ -27,7 +27,7 @@ test("tasks: manager.a даалгавар үүсгэж emp1.a-д онооно", 
   await page.getByRole("button", { name: /Болд Анар/ }).click();
   await expect(page.getByText("1 сонгосон")).toBeVisible();
   await page.getByRole("button", { name: "Даалгавар өгөх" }).click();
-  await page.waitForURL("**/tasks/assigned");
+  await page.waitForURL("**/tasks?tab=assigned");
   await page.getByRole("button", { name: new RegExp(title) }).click(); // batch row → assignees
   const link = page.getByRole("link", { name: /Болд Анар/ }).first();
   await expect(link).toBeVisible();

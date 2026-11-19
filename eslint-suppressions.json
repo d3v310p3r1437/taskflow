@@ -191,21 +191,6 @@
       "count": 5
     }
   },
-  "src/app/(app)/(guarded)/tasks/assigned/_components/BatchList.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/tasks/my/_components/MyTasksTabs.tsx": {
-    "react-hooks/purity": {
-      "count": 2
-    }
-  },
-  "src/app/(app)/(guarded)/tasks/unit/_components/UnitTasksTabs.tsx": {
-    "react-hooks/purity": {
-      "count": 2
-    }
-  },
   "src/app/(app)/(guarded)/wordsearch/_components/WordFoundToast.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -338,6 +323,21 @@
   "src/server/actions/quiz-take.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/tasks/_components/BatchList.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/tasks/_components/MyTasksTabs.tsx": {
+    "react-hooks/purity": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/tasks/_components/UnitTasksTabs.tsx": {
+    "react-hooks/purity": {
+      "count": 2
     }
   }
 }

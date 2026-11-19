@@ -27,7 +27,7 @@ export function OverdueModal({ overdueTasks }: Props) {
   const isTaskDetail =
     pathname.startsWith("/tasks/") &&
     !KNOWN_TASK_PAGES.some((p) => pathname === `/tasks/${p}` || pathname.startsWith(`/tasks/${p}/`));
-  const isSuppressed = pathname === "/tasks/my" || isTaskDetail;
+  const isSuppressed = pathname === "/tasks" || isTaskDetail;
 
   useEffect(() => {
     if (overdueTasks.length === 0) return;
@@ -41,7 +41,7 @@ export function OverdueModal({ overdueTasks }: Props) {
   const message  = isSingle
     ? `"${overdueTasks[0].title}"-ын ажлын гүйцэтгэх хугацаа дууссан. Хийж дуусгана уу.`
     : `Доорх ${overdueTasks.length} даалгаврын ажлын гүйцэтгэх хугацаа дууссан. Хийж дуусгана уу.`;
-  const targetHref = isSingle ? `/tasks/${overdueTasks[0].id}` : "/tasks/my";
+  const targetHref = isSingle ? `/tasks/${overdueTasks[0].id}` : "/tasks?tab=my";
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

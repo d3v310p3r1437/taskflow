@@ -107,12 +107,12 @@ export default async function TaskDetailPage({
         title={task.title}
         breadcrumbs={[
           from === "unit"
-            ? { label: "Нэгжийн даалгавар", href: "/tasks/unit" }
+            ? { label: "Нэгжийн даалгавар", href: "/tasks?tab=unit" }
             : currentUserId === task.assignedTo
-            ? { label: "Миний даалгавар", href: "/tasks/my" }
+            ? { label: "Миний даалгавар", href: "/tasks?tab=my" }
             : currentUserId === task.assignedBy
-            ? { label: "Өгсөн даалгавар", href: "/tasks/assigned" }
-            : { label: "Нэгжийн даалгавар", href: "/tasks/unit" },
+            ? { label: "Өгсөн даалгавар", href: "/tasks?tab=assigned" }
+            : { label: "Нэгжийн даалгавар", href: "/tasks?tab=unit" },
           { label: task.title },
         ]}
       />

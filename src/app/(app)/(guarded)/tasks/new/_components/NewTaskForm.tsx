@@ -125,7 +125,7 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
         setServerError(result.error);
         return;
       }
-      router.push("/tasks/assigned");
+      router.push("/tasks?tab=assigned");
       router.refresh();
     });
   }
@@ -316,7 +316,7 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
 
       <FormActions
         submitLabel="Даалгавар өгөх"
-        onCancel={() => router.push("/tasks/assigned")}
+        onCancel={() => router.push("/tasks?tab=assigned")}
         isLoading={isPending}
       />
     </form>

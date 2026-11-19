@@ -106,9 +106,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "ДААЛГАВАР",
     items: [
-      { href: "/tasks/my",       label: "Миний даалгавар",   icon: CheckSquare },
-      { href: "/tasks/assigned", label: "Өгсөн даалгавар",  icon: ListTodo,       permission: "tasks:assign" },
-      { href: "/tasks/unit",     label: "Нэгжийн даалгавар", icon: ClipboardCheck, permission: "tasks:assign" },
+      { href: "/tasks",          label: "Даалгавар",          icon: CheckSquare },
     ],
   },
   {
