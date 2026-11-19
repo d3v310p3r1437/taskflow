@@ -186,9 +186,9 @@
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/surveys/manage/new/_components/SurveyForm.tsx": {
-    "@next/next/no-html-link-for-pages": {
-      "count": 1
+  "src/app/(app)/(guarded)/requests/_components/RequestByAssigneeTable.tsx": {
+    "react-hooks/static-components": {
+      "count": 5
     }
   },
   "src/app/(app)/(guarded)/tasks/assigned/_components/BatchList.tsx": {
@@ -338,11 +338,6 @@
   "src/server/actions/quiz-take.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/requests/_components/RequestByAssigneeTable.tsx": {
-    "react-hooks/static-components": {
-      "count": 5
     }
   }
 }
