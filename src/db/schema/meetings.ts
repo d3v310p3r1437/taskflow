@@ -6,8 +6,9 @@ import { users } from "./users";
 
 // ── Status / source constants ──────────────────────────────────
 
+// Q-45: "approved" төлөв хасагдсан (хэзээ ч ашиглагдаагүй). approved_at багана 8-р үе шатанд устгагдана.
 export const MEETING_ASSIGNMENT_TARGET_STATUS = [
-  "assigned", "submitted", "approved", "evaluated",
+  "assigned", "submitted", "evaluated",
 ] as const;
 export type MeetingAssignmentTargetStatus =
   (typeof MEETING_ASSIGNMENT_TARGET_STATUS)[number];
@@ -17,7 +18,6 @@ export const MEETING_ASSIGNMENT_TARGET_STATUS_LABELS: Record<
 > = {
   assigned:  "Хуваарилагдсан",
   submitted: "Илгээсэн",
-  approved:  "Зөвшөөрсөн",
   evaluated: "Үнэлэгдсэн",
 };
 
@@ -37,6 +37,9 @@ export const meetings = pgTable("meetings", {
   note:           text("note"),
   createdBy:      uuid("created_by").notNull()
     .references(() => users.id, { onDelete: "restrict" }),
+  // MEET-004 / Q-45: soft delete — үнэлэгдсэн оноотой хурлыг устгахгүй; бүх уншигч deleted_at IS NULL-ээр шүүнэ.
+  deletedAt:      timestamp("deleted_at", { withTimezone: true }),
+  deletedBy:      uuid("deleted_by").references(() => users.id, { onDelete: "set null" }),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -52,6 +55,9 @@ export const meetingAssignments = pgTable("meeting_assignments", {
   dueDate:        date("due_date"),
   createdBy:      uuid("created_by").notNull()
     .references(() => users.id, { onDelete: "restrict" }),
+  // MEET-004: soft delete (хурлын адил)
+  deletedAt:      timestamp("deleted_at", { withTimezone: true }),
+  deletedBy:      uuid("deleted_by").references(() => users.id, { onDelete: "set null" }),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -75,7 +81,7 @@ export const meetingAssignmentTargets = pgTable(
     status:           varchar("status", { length: 20 }).notNull().default("assigned"),
     fulfillmentText:  text("fulfillment_text"),
     submittedAt:      timestamp("submitted_at", { withTimezone: true }),
-    approvedAt:       timestamp("approved_at", { withTimezone: true }),
+    approvedAt:       timestamp("approved_at", { withTimezone: true }), // Q-45: ашиглагдахгүй (8-р үе шатанд устгана)
     score:            integer("score"),
     evalNote:         text("eval_note"),
     evaluatedBy:      uuid("evaluated_by")

@@ -154,6 +154,105 @@ describe("styling", () => {
   });
 });
 
+describe("audit coverage (Q-61 / AUD-001)", () => {
+  // Q-61 "must log": org/user/structure administration, rights, passwords, deletions, employment.
+  const REQUIRED = [
+    "organizations#createOrganization", "organizations#updateOrganization", "organizations#toggleOrganizationActive",
+    "users#createUser", "users#updateUser", "users#toggleUserActive", "users#resetUserPassword",
+    "employees#createEmployee", "employees#updateEmployee", "employees#toggleEmployeeActive",
+    "change-password#forceChangePassword", "change-password#changeMyPassword",
+    "roles#createRole", "roles#updateRole", "roles#deleteRole", "roles#setRolePermissions",
+    "roles#assignRoleToUser", "roles#removeRoleFromUser",
+    "org-units#createOrgUnit", "org-units#updateOrgUnit", "org-units#toggleOrgUnitActive",
+    "org-units#moveOrgUnit", "org-units#deleteOrgUnit",
+    "positions#createPosition", "positions#updatePosition", "positions#deletePosition",
+    "unit-types#createUnitType", "unit-types#updateUnitType", "unit-types#deleteUnitType",
+    "unit-types#toggleUnitTypeActive",
+    "assignments#addAssignment", "assignments#removeAssignment", "assignments#setPrimaryAssignment",
+    "employee-employment#terminateEmployment", "employee-employment#changePositionAppointment",
+    "employee-employment#deleteAppointment", "employee-employment#deleteEmploymentHistory",
+  ];
+  // Phase 4.3 closed every gap — a new required action without writeAuditLog fails here.
+  const MISSING_BASELINE = new Set<string>([]);
+
+  it("every required action exists and writes an audit log (baseline gaps only)", () => {
+    const missing: string[] = [];
+    for (const k of REQUIRED) {
+      const a = byKey.get(`${k.split("#")[0]}.ts#${k.split("#")[1]}`);
+      expect(a, `action not found: ${k}`).toBeDefined();
+      if (!/\bwriteAuditLog\(/.test(a!.body)) missing.push(k);
+    }
+    expect(missing.filter((k) => !MISSING_BASELINE.has(k))).toEqual([]);
+    // fixed gaps must leave the baseline (keeps it honest)
+    expect([...MISSING_BASELINE].filter((k) => !missing.includes(k))).toEqual([]);
+  });
+});
+
+describe("notifications (Q-60 / NOTIF-002)", () => {
+  it("one path: no awaited notify(), no direct insert into notifications outside src/lib/notify.ts", () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) {
+          if (p.split(path.sep).join("/") === "src/lib/notify.ts") continue;
+          const src = fs.readFileSync(p, "utf8");
+          for (const m of src.matchAll(/\bawait\s+notify(?:System)?\(|\.insert\(\s*notifications\s*\)/g)) hits.push(`${p}: ${m[0]}`);
+        }
+      }
+    };
+    walk("src");
+    expect(hits).toEqual([]);
+  });
+});
+
+describe("raw SQL parameters (CW-001 class)", () => {
+  // postgres-js rejects a JS Date as an untyped sql`` parameter (500 at runtime). Pass
+  // `x.toISOString()` with a ::timestamptz cast, or use drizzle operators (eq/gt/…) instead.
+  const KNOWN = new Set<string>(); // CW-001 / WS-001 fixed in 4.7 — keep empty
+
+  it("no bare Date-like variable interpolated into sql`` templates", () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) {
+          const src = fs.readFileSync(p, "utf8");
+          for (const m of src.matchAll(/\bsql`([^`]*)`/g)) {
+            // bare identifiers only — `table.column` references are fine
+            for (const x of m[1].matchAll(/\$\{\s*(now|new Date\([^}]*\)|[A-Za-z_]\w*(?:At|Date|Time))\s*\}/g)) {
+              hits.push(`${p.split(path.sep).join("/")} ${x[0]}`);
+            }
+          }
+        }
+      }
+    };
+    walk("src");
+    expect(hits.filter((h) => !KNOWN.has(h))).toEqual([]);
+    expect([...KNOWN].filter((k) => !hits.includes(k))).toEqual([]);
+  });
+});
+
+describe("dates (Q-50)", () => {
+  it("no UTC 'today' via new Date().toISOString() — use ubToday() from @/lib/utils/tz", () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) {
+          const src = fs.readFileSync(p, "utf8");
+          for (const m of src.matchAll(/new Date\(\)\.toISOString\(\)\.(?:slice|substring|split)\(/g)) hits.push(`${p}: ${m[0]}`);
+        }
+      }
+    };
+    walk("src");
+    expect(hits).toEqual([]);
+  });
+});
+
 describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 / 3.6)", () => {
   const ROOT = "src/app/(app)/(guarded)";
   const pages: { route: string; file: string; src: string }[] = [];

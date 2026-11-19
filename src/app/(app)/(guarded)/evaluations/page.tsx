@@ -13,6 +13,7 @@ const STATUS_VARIANT: Record<string, StatusVariant> = {
   initiated:      "blue",
   self_evaluated: "warning",
   completed:      "success",
+  cancelled:      "neutral",
 };
 
 export default async function EvaluationsPage() {

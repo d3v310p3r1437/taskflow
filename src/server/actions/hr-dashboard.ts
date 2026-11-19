@@ -30,9 +30,10 @@ import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { mergeAndSumMonths, monthsBetween } from "@/lib/utils/service-duration";
 import { disabilityOverlapsYear } from "@/lib/utils/leave-entitlement";
 
-// Тэтгэврийн нас: эм=60, эр=65. Анхааруулга босго: 2 жилийн өмнө → 58/63.
 import { calcHeadcount } from "@/lib/hr/headcount";
-import { RETIREMENT_AGE_FEMALE, RETIREMENT_AGE_MALE, RETIREMENT_WARN_YEARS, threshDate as retirementThreshDate, calcAge } from "@/lib/hr/retirement";
+import { MIN_RETIREMENT_AGE, RETIREMENT_WARN_YEARS, yearsBefore, calcAge, retirementStatus } from "@/lib/hr/retirement";
+import { headcountWhere } from "@/server/queries/headcount";
+import { ubToday } from "@/lib/utils/tz";
 
 export type HrDashboardFilters = {
   orgUnitId?: string;
@@ -84,6 +85,9 @@ export type HrDashboardData = {
     age: number;
     unitName: string | null;
     gender: string;
+    /** Q-56: "approaching" = within 2 years, "reached" = at/over the age (not grounds for dismissal) */
+    status: "approaching" | "reached";
+    retirementDate: string;
   }[];
   // Албан тушаалын бүтэц
   positionTypeBreakdown: { type: string; label: string; count: number }[];
@@ -225,11 +229,12 @@ export async function getHrDashboardData(
   const dateCond = (col: Parameters<typeof gte>[0]) =>
     and(gte(col, filters.dateFrom), lte(col, filters.dateTo));
 
-  // Тэтгэврийн threshold огнооны утгууд
+  // Q-56 coarse pre-filter (UB today): born on/before the lowest possible warn age; the exact
+  // birth-year rule (НДТХ 5) is applied in JS (retirementStatus).
   const now = new Date();
-  const threshDate = (yearsAgo: number) => retirementThreshDate(now, yearsAgo);
-  const femRetirementThresh = threshDate(RETIREMENT_AGE_FEMALE - RETIREMENT_WARN_YEARS);
-  const malRetirementThresh = threshDate(RETIREMENT_AGE_MALE   - RETIREMENT_WARN_YEARS);
+  const today = ubToday(now);
+  const femRetirementThresh = yearsBefore(today, MIN_RETIREMENT_AGE.female - RETIREMENT_WARN_YEARS);
+  const malRetirementThresh = yearsBefore(today, MIN_RETIREMENT_AGE.male   - RETIREMENT_WARN_YEARS);
 
   const [
     snapshotRows,
@@ -262,13 +267,16 @@ export async function getHrDashboardData(
     db
       .select({
         profileStatus: employeeProfiles.profileStatus,
-        cnt: sql<number>`cast(count(*) as integer)`,
+        isActive: users.isActive,
+        // people, not join rows (a user with two primary unit rows counts once)
+        cnt: sql<number>`cast(count(distinct ${users.id}) as integer)`,
       })
       .from(users)
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
       .leftJoin(userOrgUnits, primaryUnitJoin)
       .where(and(orgFilter, genderFilter, unitFilter))
-      .groupBy(employeeProfiles.profileStatus),
+      // Q-13: is_active is part of the definition (calcHeadcount)
+      .groupBy(employeeProfiles.profileStatus, users.isActive),
 
     // 2. Subtype тус бүрийн идэвхтэй тоо — DISTINCT employee-аар
     //    Нэг хүн 2 subtype-тэй бол тус бүрийн bucket-т нэг удаа тоологдоно
@@ -397,31 +405,31 @@ export async function getHrDashboardData(
     db
       .select({
         gender: employeeProfiles.gender,
-        cnt: sql<number>`cast(count(*) as integer)`,
+        cnt: sql<number>`cast(count(distinct ${users.id}) as integer)`,
       })
       .from(users)
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
       .leftJoin(userOrgUnits, primaryUnitJoin)
-      .where(and(orgFilter, unitFilter))
+      .where(and(orgFilter, unitFilter, headcountWhere("total"))) // Q-13: current staff only
       .groupBy(employeeProfiles.gender),
 
     // 9. Насны бүтэц + profileId (стаж тооцоонд "history-гүй" ажилтан илрүүлэхэд ашиглана)
     db
-      .select({
+      .selectDistinct({
         birthDate: employeeProfiles.birthDate,
         profileId: employeeProfiles.id,
       })
       .from(users)
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
       .leftJoin(userOrgUnits, primaryUnitJoin)
-      .where(and(orgFilter, genderFilter, unitFilter)),
+      .where(and(orgFilter, genderFilter, unitFilter, headcountWhere("total"))),
 
     // 10. Нэгжийн хуваарилалт (innerJoin — зөвхөн primary unit бүхий ажилчид)
     db
       .select({
         unitId: orgUnits.id,
         unitName: orgUnits.name,
-        cnt: sql<number>`cast(count(*) as integer)`,
+        cnt: sql<number>`cast(count(distinct ${users.id}) as integer)`,
       })
       .from(users)
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
@@ -430,9 +438,9 @@ export async function getHrDashboardData(
         and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true))
       )
       .innerJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
-      .where(and(orgFilter, genderFilter, unitFilter))
+      .where(and(orgFilter, genderFilter, unitFilter, headcountWhere("total")))
       .groupBy(orgUnits.id, orgUnits.name)
-      .orderBy(sql`count(*) desc`),
+      .orderBy(sql`count(distinct ${users.id}) desc`),
 
     // 11. Боловсрол — ажилтан тус бүрийн бүх бичлэг (JS дотор хамгийн өндрийг авна)
     db
@@ -552,11 +560,10 @@ export async function getHrDashboardData(
         )
       ),
 
-    // 15. Тэтгэвэрт дөхсөн ажилтнууд
-    //   Эм: тэтгэврийн нас=60, анхааруулга 2 жил өмнө → нас≥58 (birthDate≤femThresh)
-    //   Эр: тэтгэврийн нас=65, анхааруулга 2 жил өмнө → нас≥63 (birthDate≤malThresh)
+    // 15. Тэтгэвэрт дөхсөн / хүрсэн ажилтнууд (Q-56): current staff, foreign citizens excluded;
+    //   SQL keeps everyone who could be within the warn window, JS applies the birth-year rule.
     db
-      .select({
+      .selectDistinctOn([users.id], {
         userId:    users.id,
         firstName: users.firstName,
         lastName:  users.lastName,
@@ -572,7 +579,8 @@ export async function getHrDashboardData(
         and(
           orgFilter,
           unitFilter,
-          eq(employeeProfiles.profileStatus, "active"),
+          headcountWhere("total"),
+          eq(users.isForeign, false),
           or(
             and(
               eq(employeeProfiles.gender, "female"),
@@ -585,13 +593,13 @@ export async function getHrDashboardData(
           )
         )
       )
-      .orderBy(employeeProfiles.birthDate),
+      .orderBy(users.id),
 
     // 16. Албан тушаалын бүтэц (primary позицийн positionType-аар)
     db
       .select({
         positionType: positions.positionType,
-        cnt: sql<number>`cast(count(*) as integer)`,
+        cnt: sql<number>`cast(count(distinct ${users.id}) as integer)`,
       })
       .from(users)
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
@@ -600,7 +608,7 @@ export async function getHrDashboardData(
         and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true))
       )
       .innerJoin(positions, eq(positions.id, userOrgUnits.positionId))
-      .where(and(orgFilter, genderFilter, unitFilter))
+      .where(and(orgFilter, genderFilter, unitFilter, headcountWhere("total")))
       .groupBy(positions.positionType),
 
     // 17. Даалгаврын нэгтгэл: интервал + одоогийн snapshot (нэг query, conditional aggregate)
@@ -782,19 +790,12 @@ export async function getHrDashboardData(
   // allProfileIds: стаж тооцоонд history-гүй ажилтныг илрүүлэхэд ашиглана
   const allProfileIds = new Set(birthDateRows.map((r) => r.profileId));
 
-  function calcExactAge(birthDate: string): number {
-    const y = parseInt(birthDate.substring(0, 4));
-    const m = parseInt(birthDate.substring(5, 7));
-    const d = parseInt(birthDate.substring(8, 10));
-    return now.getFullYear() - y -
-      (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0);
-  }
 
   const AGE_BUCKETS = ["25 хүртэл", "25-34", "35-44", "45-55", "56+"] as const;
   const ageGroupCounts: Record<string, number> = Object.fromEntries(AGE_BUCKETS.map(k => [k, 0]));
   for (const { birthDate } of birthDateRows) {
     if (!birthDate) continue;
-    const age = calcExactAge(birthDate);
+    const age = calcAge(birthDate, today); // UB today
     if (age < 25) ageGroupCounts["25 хүртэл"]++;
     else if (age <= 34) ageGroupCounts["25-34"]++;
     else if (age <= 44) ageGroupCounts["35-44"]++;
@@ -964,19 +965,21 @@ export async function getHrDashboardData(
 
   // ── Retirement approaching ──────────────────────────────────
   const retirementApproaching = retirementRows
-    .filter((r) => r.birthDate)
-    .map((r) => {
-      const bd = r.birthDate!;
-      const age = calcAge(bd, now);
-      return {
-        userId:    r.userId,
-        firstName: r.firstName,
-        lastName:  r.lastName,
-        age,
-        unitName:  r.unitName ?? null,
-        gender:    r.gender ?? "other",
-      };
-    });
+    .flatMap((r) => {
+      const st = r.birthDate ? retirementStatus(r.gender, r.birthDate, today) : null;
+      if (!st) return [];
+      return [{
+        userId:         r.userId,
+        firstName:      r.firstName,
+        lastName:       r.lastName,
+        age:            calcAge(r.birthDate!, today),
+        unitName:       r.unitName ?? null,
+        gender:         r.gender ?? "other",
+        status:         st.status,
+        retirementDate: st.date,
+      }];
+    })
+    .sort((a, b) => a.retirementDate.localeCompare(b.retirementDate));
 
   // ── Position type breakdown ─────────────────────────────────
   const positionTypeBreakdown = positionTypeRows

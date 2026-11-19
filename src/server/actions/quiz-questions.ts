@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, desc, asc, ilike, sql, count, inArray } from "drizzle-orm";
+import { eq, and, or, desc, asc, ilike, sql, count, inArray } from "drizzle-orm";
+import { planAnswerDiff } from "@/lib/quiz/answer-diff";
+import { getCompositionShortfalls } from "@/lib/quiz/feasibility";
 import { db } from "@/db";
 import {
   quizCategories, quizQuestions, quizAnswers,
@@ -581,7 +583,43 @@ export async function updateQuestion(id: string, input: QuestionFormInput): Prom
 
     const points = QUIZ_DIFFICULTY_POINTS[difficulty as QuizDifficulty];
 
-    await db.transaction(async (tx) => {
+    // QUIZ-005: хариултыг id-гаар нь засна (DELETE+INSERT хийвэл оролдлогын selected_answer_id
+    // хүчингүй болно). Оролдлого/live-д сонгогдсон эсвэл зөв хариултын snapshot болсон
+    // хариултыг устгахыг хориглоно — оронд нь асуултыг идэвхгүй болгоно.
+    const diffError = await db.transaction(async (tx) => {
+      await tx.select({ id: quizQuestions.id }).from(quizQuestions)
+        .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)))
+        .for("update");
+      const existingAnswers = await tx
+        .select({ id: quizAnswers.id })
+        .from(quizAnswers)
+        .where(and(eq(quizAnswers.questionId, id), eq(quizAnswers.organizationId, orgId)));
+      const existingIds = existingAnswers.map((a) => a.id);
+      const [attemptRefs, liveRefs] = existingIds.length === 0 ? [[], []] : await Promise.all([
+        tx.select({ a: quizAttemptQuestions.selectedAnswerId, c: quizAttemptQuestions.correctAnswerId })
+          .from(quizAttemptQuestions)
+          .where(and(
+            eq(quizAttemptQuestions.questionId, id),
+            or(inArray(quizAttemptQuestions.selectedAnswerId, existingIds), inArray(quizAttemptQuestions.correctAnswerId, existingIds)),
+          )),
+        tx.select({ a: liveAnswers.selectedAnswerId })
+          .from(liveAnswers)
+          .where(and(eq(liveAnswers.questionId, id), inArray(liveAnswers.selectedAnswerId, existingIds))),
+      ]);
+      const referenced = new Set<string>();
+      for (const r of attemptRefs as { a: string | null; c?: string | null }[]) {
+        if (r.a) referenced.add(r.a);
+        if (r.c) referenced.add(r.c);
+      }
+      for (const r of liveRefs as { a: string | null }[]) if (r.a) referenced.add(r.a);
+
+      const diff = planAnswerDiff(existingIds, answers, referenced);
+      if (!diff.ok) {
+        return diff.reason === "in_use"
+          ? "Устгах гэж буй хариултыг оролдлогод сонгосон тул устгах боломжгүй. Хариултын текстийг засах, эсвэл асуултыг идэвхгүй болгоод шинээр үүсгэнэ үү."
+          : "Хариултын мэдээлэл зөрүүтэй байна. Хуудсыг дахин ачаална уу.";
+      }
+
       await tx
         .update(quizQuestions)
         .set({
@@ -595,19 +633,29 @@ export async function updateQuestion(id: string, input: QuestionFormInput): Prom
         })
         .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)));
 
-      // Replace answers: delete + re-insert
-      await tx.delete(quizAnswers).where(eq(quizAnswers.questionId, id));
-      await tx.insert(quizAnswers).values(
-        answers.map((a, idx) => ({
-          questionId:     id,
-          organizationId: orgId,
-          text:           a.text,
-          imageUrl:       a.imageUrl || null,
-          isCorrect:      a.isCorrect,
-          sortOrder:      idx,
-        })),
-      );
+      if (diff.remove.length > 0) {
+        await tx.delete(quizAnswers).where(and(eq(quizAnswers.questionId, id), inArray(quizAnswers.id, diff.remove)));
+      }
+      for (const a of diff.update) {
+        await tx.update(quizAnswers)
+          .set({ text: a.text, imageUrl: a.imageUrl || null, isCorrect: a.isCorrect, sortOrder: a.sortOrder })
+          .where(and(eq(quizAnswers.id, a.id), eq(quizAnswers.questionId, id)));
+      }
+      if (diff.insert.length > 0) {
+        await tx.insert(quizAnswers).values(
+          diff.insert.map((a) => ({
+            questionId:     id,
+            organizationId: orgId,
+            text:           a.text,
+            imageUrl:       a.imageUrl || null,
+            isCorrect:      a.isCorrect,
+            sortOrder:      a.sortOrder,
+          })),
+        );
+      }
+      return null;
     });
+    if (diffError) return { ok: false, error: diffError };
 
     // Fire-and-forget cleanup of orphaned images
     const newUrlSet = new Set([imageUrl || null, ...answers.map((a) => a.imageUrl || null)]);
@@ -634,7 +682,7 @@ export async function updateQuestion(id: string, input: QuestionFormInput): Prom
   }
 }
 
-export async function toggleQuestionActive(id: string): Promise<ActionResult> {
+export async function toggleQuestionActive(id: string): Promise<ActionResult<{ shortQuizzes: string[] }>> {
   try {
     const session = await requirePermission("quiz:manage");
     const orgId = await getSessionOrgId();
@@ -662,8 +710,14 @@ export async function toggleQuestionActive(id: string): Promise<ActionResult> {
       summary:        `Асуулт ${q.isActive ? "идэвхгүй" : "идэвхтэй"} болгогдлоо.`,
     });
 
+    // QUIZ-009: идэвхгүй болгосноор нийтлэгдсэн тестийн найрлага дутвал анхааруулна.
+    // Төлөв аль хэдийн өөрчлөгдсөн тул анхааруулгын алдаа үйлдлийг «алдаа» болгохгүй.
+    const shortQuizzes = q.isActive
+      ? await getCompositionShortfalls(orgId).then((r) => [...new Set(r.map((x) => x.title))]).catch(() => [] as string[])
+      : [];
+
     revalidatePath("/quiz/bank");
-    return { ok: true, data: undefined };
+    return { ok: true, data: { shortQuizzes } };
   } catch {
     return { ok: false, error: "Асуултын төлөв өөрчлөхөд алдаа гарлаа." };
   }
@@ -680,6 +734,17 @@ export async function deleteQuestion(id: string): Promise<ActionResult> {
       .where(and(eq(quizQuestions.id, id), eq(quizQuestions.organizationId, orgId)))
       .limit(1);
     if (!q) return { ok: false, error: "Асуулт олдсонгүй." };
+
+    // QUIZ-013: оролдлого/live-д ашиглагдсан асуултыг устгахгүй (bulk устгалтай нэг дүрэм) —
+    // өмнө нь FK алдаагаар ерөнхий «алдаа гарлаа» гэж буцаадаг байсан.
+    const [usedAttempt, usedLiveQ, usedLiveA] = await Promise.all([
+      db.select({ id: quizAttemptQuestions.id }).from(quizAttemptQuestions).where(eq(quizAttemptQuestions.questionId, id)).limit(1),
+      db.select({ id: liveSessionQuestions.id }).from(liveSessionQuestions).where(eq(liveSessionQuestions.questionId, id)).limit(1),
+      db.select({ id: liveAnswers.id }).from(liveAnswers).where(eq(liveAnswers.questionId, id)).limit(1),
+    ]);
+    if (usedAttempt.length || usedLiveQ.length || usedLiveA.length) {
+      return { ok: false, error: "Энэ асуулт тест эсвэл тэмцээнд ашиглагдсан тул устгах боломжгүй. Оронд нь идэвхгүй болгоно уу." };
+    }
 
     const answerRows = await db
       .select({ imageUrl: quizAnswers.imageUrl })

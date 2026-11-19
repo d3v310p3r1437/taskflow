@@ -22,14 +22,33 @@ export function checkUploadExtension(safeName: string): string | null {
 }
 
 /**
- * Хавтас/файлыг засах, устгах, зөөх эрх. Одоогоор ЗӨВХӨН үүсгэгч (Q-27 "админ"-ы утга: DECISIONS D-17).
+ * Хавтас/файлыг засах, устгах, зөөх, хандалт тохируулах эрх: эзэмшигч, эсвэл (Q-27, D-17 / FILE-002)
+ * `files:admin` — бусдын болон эзэнгүй болсон (createdBy NULL) зүйлийг ч удирдана.
  * Дуудагч нь аль хэдийн requirePermission("files:manage") давсан.
  */
 export function canModifyRepositoryItem(args: {
   ownerId: string | null;
   sessionUserId: string;
+  isAdmin?: boolean;
 }): boolean {
-  return args.ownerId === args.sessionUserId;
+  return !!args.isAdmin || (args.ownerId !== null && args.ownerId === args.sessionUserId);
+}
+
+/**
+ * FILE-003 / Q-27: давхар нэрийг дарж бичихгүй — «нэр (2).ext», «нэр (3).ext» ... эхний чөлөөтэйг.
+ * `taken` — тухайн хавтас дахь одоогийн нэрс.
+ */
+export function uniqueRepositoryName(name: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(name)) return name;
+  const dot = name.lastIndexOf(".");
+  const hasExt = dot > 0;
+  const base = hasExt ? name.slice(0, dot) : name;
+  const ext = hasExt ? name.slice(dot) : "";
+  for (let n = 2; n < 10_000; n++) {
+    const candidate = `${base} (${n})${ext}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `${base} (${Date.now()})${ext}`;
 }
 
 /** HR файл хуулах үед клиентийн сонгож болох хавтаснууд (HR-001/PLAT-001 allowlist). */

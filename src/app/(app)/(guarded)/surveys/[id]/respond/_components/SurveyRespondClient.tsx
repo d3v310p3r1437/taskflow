@@ -101,7 +101,8 @@ export function SurveyRespondClient({ survey }: Props) {
         {survey.isAnonymous && (
           <p className="text-xs text-muted-foreground mt-3 flex items-center gap-1.5">
             <EyeOff className="h-3.5 w-3.5" />
-            Таны хариулт нэр нууцаар цуглуулагдана. Хэн юу хариулсныг харуулахгүй.
+            Тайланд таны нэр гарахгүй (хариултууд нэгдсэн дүнгээр, 5-аас доош хариулттай бол харуулахгүй).
+            Давхар бөглөлтөөс сэргийлэх зорилгоор хэн хариулсныг системд хадгална.
           </p>
         )}
       </div>

@@ -19,6 +19,7 @@ import { TopPerformersTable } from "./_components/TopPerformersTable";
 import { UnitTaskComparisonChart } from "./_components/UnitTaskComparisonChart";
 import { LeaveBreakdownCard } from "./_components/LeaveBreakdownCard";
 import { DisabilityBreakdownCard } from "./_components/DisabilityBreakdownCard";
+import { ubToday, ubYear } from "@/lib/utils/tz";
 
 interface PageProps {
   searchParams: Promise<{
@@ -30,11 +31,11 @@ interface PageProps {
 }
 
 function todayStr() {
-  return new Date().toISOString().split("T")[0];
+  return ubToday();
 }
 
 function thisYearStart() {
-  return `${new Date().getFullYear()}-01-01`;
+  return `${ubYear()}-01-01`;
 }
 
 export default async function HrDashboardPage({ searchParams }: PageProps) {

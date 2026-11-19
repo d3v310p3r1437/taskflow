@@ -1,6 +1,19 @@
 import { z } from "zod";
 import { m } from "./messages";
 import { TASK_PRIORITY } from "@/db/schema/tasks";
+import { isValidDateStr, ubToday } from "@/lib/utils/tz";
+
+/**
+ * Q-51: a task deadline is a UB calendar date ("yyyy-MM-dd"); the server stores 23:59:59 UB of
+ * that day, so it becomes overdue from the next day on. Today is allowed, the past is not.
+ */
+function checkDueDay(value: string, path: string, ctx: z.RefinementCtx): void {
+  if (!isValidDateStr(value)) {
+    ctx.addIssue({ code: "custom", path: [path], message: m.dateInvalid });
+  } else if (value < ubToday()) {
+    ctx.addIssue({ code: "custom", path: [path], message: m.datePast });
+  }
+}
 
 /**
  * Даалгаврын хавсралт: хоосон, эсвэл серверт хуулсан `/uploads/tasks/{orgId}/{uuid}.{ext}` хэлбэр.
@@ -23,14 +36,7 @@ export const createTasksSchema = z
     attachmentUrl: taskAttachmentUrlSchema,
   })
   .superRefine((data, ctx) => {
-    if (data.dueDate) {
-      const d = new Date(data.dueDate);
-      if (isNaN(d.getTime())) {
-        ctx.addIssue({ code: "custom", path: ["dueDate"], message: m.dateInvalid });
-      } else if (d <= new Date()) {
-        ctx.addIssue({ code: "custom", path: ["dueDate"], message: m.datePast });
-      }
-    }
+    if (data.dueDate) checkDueDay(data.dueDate, "dueDate", ctx);
   });
 
 export type CreateTasksInput = z.output<typeof createTasksSchema>;
@@ -56,6 +62,13 @@ export const cancelTaskSchema = z.object({
   taskId: z.string().uuid(m.uuid),
 });
 
+/** Q-44: хаасан даалгаврыг дахин нээх — шалтгаан заавал (audit). */
+export const reopenTaskSchema = z.object({
+  taskId: z.string().uuid(m.uuid),
+  reason: z.string().trim().min(1, m.required).max(2000, m.max(2000)),
+});
+
+export type ReopenTaskInput = z.output<typeof reopenTaskSchema>;
 export type SubmitTaskInput = z.output<typeof submitTaskSchema>;
 export type ReturnTaskInput = z.output<typeof returnTaskSchema>;
 export type CloseTaskInput  = z.output<typeof closeTaskSchema>;
@@ -68,12 +81,7 @@ export const requestExtensionSchema = z
     reason:     z.string().min(1, m.required),
   })
   .superRefine((data, ctx) => {
-    const d = new Date(data.newDueDate);
-    if (isNaN(d.getTime())) {
-      ctx.addIssue({ code: "custom", path: ["newDueDate"], message: m.dateInvalid });
-    } else if (d <= new Date()) {
-      ctx.addIssue({ code: "custom", path: ["newDueDate"], message: m.datePast });
-    }
+    checkDueDay(data.newDueDate, "newDueDate", ctx);
   });
 
 export const reviewExtensionSchema = z.object({

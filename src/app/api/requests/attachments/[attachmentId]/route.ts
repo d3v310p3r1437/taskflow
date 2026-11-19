@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import { db } from "@/db";
 import { users, serviceRequestAttachments, serviceRequests } from "@/db/schema";
-import { getActiveSession } from "@/lib/rbac";
+import { getActiveSession, getMyPermissions } from "@/lib/rbac";
+import { canManageRequests } from "@/lib/requests/rules";
 import {
   mimeForStoredExtension, normalizeUploadSegments, resolveInside, PRIVATE_UPLOADS_DIR,
 } from "@/lib/storage";
@@ -47,9 +48,11 @@ export async function GET(req: NextRequest, { params }: Params) {
 
   if (!row) return new NextResponse("Файл олдсонгүй.", { status: 404 });
 
-  // Only requester and assignee may download
+  // Requester, assignee, or request:manage (Q-28: sees every request of the organization)
   const isParty = row.requesterId === session.user.id || row.assigneeId === session.user.id;
-  if (!isParty) return new NextResponse("Хандах эрхгүй.", { status: 403 });
+  if (!isParty && !canManageRequests(await getMyPermissions())) {
+    return new NextResponse("Хандах эрхгүй.", { status: 403 });
+  }
 
   // fileUrl is like /uploads/service-requests/{orgId}/attachments/{filename}
   const PREFIX = "/uploads/";

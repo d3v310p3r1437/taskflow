@@ -1,16 +1,19 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/shared";
-import { requireSession } from "@/lib/rbac";
-import { getMyRequests, getAssignedRequests } from "@/server/actions/service-requests";
+import { requireSession, getMyPermissions } from "@/lib/rbac";
+import { getMyRequests, getAssignedRequests, getAllRequests } from "@/server/actions/service-requests";
+import { canManageRequests } from "@/lib/requests/rules";
 import { RequestListClient } from "./_components/RequestListClient";
 
 export default async function RequestsPage() {
   await requireSession();
 
-  const [assignedResult, sentResult] = await Promise.all([
+  const canManage = canManageRequests(await getMyPermissions()); // Q-28
+  const [assignedResult, sentResult, allResult] = await Promise.all([
     getAssignedRequests(),
     getMyRequests(),
+    canManage ? getAllRequests() : Promise.resolve(null),
   ]);
 
   const assignedItems = assignedResult.ok ? assignedResult.data : [];
@@ -37,6 +40,7 @@ export default async function RequestsPage() {
         assignedItems={assignedItems}
         sentItems={sentItems}
         unreadCount={unreadCount}
+        allItems={allResult?.ok ? allResult.data : undefined}
       />
     </div>
   );

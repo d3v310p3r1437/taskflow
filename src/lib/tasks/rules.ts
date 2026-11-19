@@ -10,15 +10,32 @@ export type TaskActorView = {
   status: string;
 };
 
-export function checkStartTask(sessionUserId: string, task: TaskActorView): string | null {
-  if (task.assignedTo !== sessionUserId) return "Зөвхөн авагч эхлүүлж болно.";
-  if (task.status !== "new") return "Зөвхөн шинэ статустай даалгаврыг эхлүүлж болно.";
-  return null;
+/**
+ * Q-44/Q-49: зөвшөөрөгдсөн шилжилтийн хүснэгт (серверийн нэг эх сурвалж).
+ * `in_progress` нь авагчийн илгээлтээс бусад анхны үйлдлээр (сунгалтын хүсэлт) эсвэл дахин нээхэд
+ * автоматаар тавигдана — тусдаа "эхлүүлэх" үйлдэл байхгүй (startTask хасагдсан).
+ */
+export const TASK_TRANSITIONS: Record<string, readonly string[]> = {
+  new:         ["in_progress", "submitted", "cancelled"],
+  in_progress: ["submitted", "cancelled"],
+  submitted:   ["returned", "closed"],
+  returned:    ["submitted", "cancelled"],
+  closed:      ["in_progress"], // зөвхөн өгөгчийн reopenTask
+  cancelled:   [],              // терминал
+};
+
+export function canTransitionTask(from: string, to: string): boolean {
+  return TASK_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
+/** Авагчийн илгээлтээс бусад анхны үйлдэл: new → in_progress авто, бусад үед өөрчлөхгүй. */
+export function autoStartStatus(status: string): "in_progress" | null {
+  return status === "new" ? "in_progress" : null;
 }
 
 export function checkSubmitTask(sessionUserId: string, task: TaskActorView): string | null {
   if (task.assignedTo !== sessionUserId) return "Зөвхөн авагч биелэлт илгээж болно.";
-  if (!["new", "in_progress", "returned"].includes(task.status)) {
+  if (!canTransitionTask(task.status, "submitted")) {
     return "Одоогийн статусаас биелэлт илгээх боломжгүй.";
   }
   return null;
@@ -26,21 +43,28 @@ export function checkSubmitTask(sessionUserId: string, task: TaskActorView): str
 
 export function checkReturnTask(sessionUserId: string, task: TaskActorView): string | null {
   if (task.assignedBy !== sessionUserId) return "Зөвхөн өгөгч буцааж болно.";
-  if (task.status !== "submitted") return "Зөвхөн илгээсэн даалгаврыг буцааж болно.";
+  if (!canTransitionTask(task.status, "returned")) return "Зөвхөн илгээсэн даалгаврыг буцааж болно.";
   return null;
 }
 
 export function checkCloseTask(sessionUserId: string, task: TaskActorView): string | null {
   if (task.assignedBy !== sessionUserId) return "Зөвхөн өгөгч хааж болно.";
-  if (task.status !== "submitted") return "Зөвхөн илгээсэн даалгаврыг хааж болно.";
+  if (!canTransitionTask(task.status, "closed")) return "Зөвхөн илгээсэн даалгаврыг хааж болно.";
   return null;
 }
 
 export function checkCancelTask(sessionUserId: string, task: TaskActorView): string | null {
   if (task.assignedBy !== sessionUserId) return "Зөвхөн өгөгч цуцалж болно.";
-  if (!["new", "in_progress"].includes(task.status)) {
-    return "Зөвхөн шинэ эсвэл хийгдэж буй даалгаврыг цуцалж болно.";
+  if (!canTransitionTask(task.status, "cancelled")) {
+    return "Зөвхөн шинэ, хийгдэж буй эсвэл буцаасан даалгаврыг цуцалж болно.";
   }
+  return null;
+}
+
+/** Q-44: өгөгч хаасан даалгаврыг дахин нээнэ (closed → in_progress). Цуцалсан нь терминал. */
+export function checkReopenTask(sessionUserId: string, task: TaskActorView): string | null {
+  if (task.assignedBy !== sessionUserId) return "Зөвхөн өгөгч дахин нээж болно.";
+  if (task.status !== "closed") return "Зөвхөн хаагдсан даалгаврыг дахин нээж болно.";
   return null;
 }
 
@@ -69,9 +93,9 @@ export function checkApprovedExtensionDate(newDueDate: Date, now: Date): string 
     : null;
 }
 
-/** Байгууллагын хэмжээнд даалгавар өгөх эрх (одоогоор `organizations:update` нууц тэмдэг). */
+/** Байгууллагын хэмжээнд (дурын нэгжид) даалгавар өгөх эрх — Q-21 тодорхой эрх `tasks:assign:org`. */
 export function hasOrgWideAssignPermission(perms: string[]): boolean {
-  return perms.includes("organizations:update");
+  return perms.includes("tasks:assign:org");
 }
 
 /** Даалгаврын дэлгэрэнгүйг харах: тал мөн эсэх. */
@@ -87,13 +111,16 @@ export function hasTaskOverviewPermission(perms: string[]): boolean {
   return perms.includes("*") || perms.includes("tasks:assign");
 }
 
-/** Нэгжийн хүрээний шалгалт: үндсэн нэгжтэй, гэхдээ хүрээнээс гадуурх авагчид. */
-export function findOutOfScopeAssignees<T extends { unitId: string | null }>(
+/**
+ * Нэгжийн хүрээний шалгалт (Q-31): хүрээнд багтах хүмүүс = хүрээний нэгжүүдэд аль нэг гишүүнчлэлтэй
+ * (`usersInUnits`). Түүнд ороогүй бүх авагч — нэгжгүй хүн ч (TASK-004) — хүрээнээс гадуур.
+ */
+export function findOutOfScopeAssignees<T extends { id: string }>(
   assignees: T[],
-  scopeUnitIds: string[],
+  inScopeUserIds: Iterable<string>,
 ): T[] {
-  const scopeSet = new Set(scopeUnitIds);
-  return assignees.filter((u) => u.unitId && !scopeSet.has(u.unitId));
+  const inScope = new Set(inScopeUserIds);
+  return assignees.filter((u) => !inScope.has(u.id));
 }
 
 /** "Хугацаа дөхж байна" мэдэгдлийн үлдсэн хугацааны текст. */

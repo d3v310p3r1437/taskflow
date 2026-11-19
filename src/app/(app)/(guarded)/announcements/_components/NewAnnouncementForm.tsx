@@ -16,16 +16,18 @@ import type { OrgUnitOption, UserOption } from "@/server/actions/announcements";
 interface Props {
   units: OrgUnitOption[];
   users: UserOption[];
+  allowAll?: boolean;
 }
 
-export function NewAnnouncementForm({ units, users }: Props) {
+export function NewAnnouncementForm({ units, users, allowAll = true }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   const [title, setTitle]             = useState("");
   const [content, setContent]         = useState("");
-  const [audienceType, setAudienceType] = useState<AnnouncementAudience>("all");
+  const [audienceType, setAudienceType] = useState<AnnouncementAudience>(allowAll ? "all" : "units");
   const [targetIds, setTargetIds]     = useState<string[]>([]);
+  const [includeSubunits, setIncludeSubunits] = useState(false);
   const [priority, setPriority]       = useState("normal");
   const [isPinned, setIsPinned]       = useState(false);
   const [expiresAt, setExpiresAt]     = useState("");
@@ -41,6 +43,7 @@ export function NewAnnouncementForm({ units, users }: Props) {
     fd.append("content", content);
     fd.append("audienceType", audienceType);
     fd.append("targetIds", JSON.stringify(targetIds));
+    fd.append("includeSubunits", String(audienceType === "units" && includeSubunits));
     fd.append("priority", priority);
     fd.append("isPinned", String(isPinned));
     fd.append("expiresAt", expiresAt || "");
@@ -101,6 +104,9 @@ export function NewAnnouncementForm({ units, users }: Props) {
           onTargetIdsChange={setTargetIds}
           audienceError={errors.audienceType}
           targetError={errors.targetIds}
+          includeSubunits={includeSubunits}
+          onIncludeSubunitsChange={setIncludeSubunits}
+          allowAll={allowAll}
         />
       </div>
 

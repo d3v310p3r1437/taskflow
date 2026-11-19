@@ -1,32 +1,30 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, or, inArray, lte, gte } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { withOrg } from "@/db/with-org";
 import {
-  annualLeaveRequests,
   leaveOverlapRules,
   leaveConflictPairs,
   employeeProfiles,
   employeeAppointments,
   orgUnits,
   users,
+  organizations,
 } from "@/db/schema";
 import { AuthError, requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { setMaxConcurrentSchema, addConflictPairSchema } from "@/lib/validators/leave-rules";
+import { checkConflictsCore, primaryUnitOf } from "@/server/queries/leave-conflicts";
+import { z } from "zod";
+import { m } from "@/lib/validators/messages";
+import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
 // ── Types ─────────────────────────────────────────────────────────
 
-export type ConflictResult = {
-  exceedsMax:          boolean;
-  approvedCount:       number;
-  pendingCount:        number;
-  maxConcurrent:       number | null;
-  conflictPairWarnings: Array<{ name: string; status: "approved" | "pending" }>;
-};
+import type { ConflictResult } from "@/server/queries/leave-conflicts";
+export type { ConflictResult };
 
 export type OverlapRulesData = {
   maxConcurrent: number | null;
@@ -65,121 +63,6 @@ async function assertUnitInScope(
   }
 }
 
-// ── Internal conflict-check core ──────────────────────────────────
-
-async function checkConflictsCore(
-  orgId:            string, // the employee's organization (RLS context for annual_leave_requests)
-  orgUnitId:        string,
-  startDate:        string,
-  endDate:          string,
-  excludeProfileId: string | null,
-): Promise<ConflictResult> {
-  // 1. Max-concurrent rule for this unit
-  const [rule] = await db
-    .select({ maxConcurrent: leaveOverlapRules.maxConcurrent })
-    .from(leaveOverlapRules)
-    .where(eq(leaveOverlapRules.orgUnitId, orgUnitId))
-    .limit(1);
-
-  const maxConcurrent = rule?.maxConcurrent ?? null;
-
-  // 2. All current employees in the unit (deduplicated, excluding self)
-  const aptRows = await db
-    .select({ employeeId: employeeAppointments.employeeId })
-    .from(employeeAppointments)
-    .where(and(
-      eq(employeeAppointments.orgUnitId, orgUnitId),
-      eq(employeeAppointments.isCurrent, true),
-    ));
-
-  const unitProfileIds = [...new Set(aptRows.map((a) => a.employeeId))]
-    .filter((id) => id !== excludeProfileId);
-
-  let approvedCount = 0;
-  let pendingCount  = 0;
-
-  if (unitProfileIds.length > 0) {
-    // 3. Overlapping approved + pending leaves (unique employees, not unique rows)
-    const leaveRows = await withOrg(orgId, (tx) => tx
-      .select({
-        employeeId: annualLeaveRequests.employeeId,
-        status:     annualLeaveRequests.status,
-      })
-      .from(annualLeaveRequests)
-      .where(and(
-        inArray(annualLeaveRequests.employeeId, unitProfileIds),
-        inArray(annualLeaveRequests.status, ["approved", "pending"]),
-        lte(annualLeaveRequests.startDate, endDate),
-        gte(annualLeaveRequests.endDate, startDate),
-      )));
-
-    const approvedProfiles = new Set(leaveRows.filter((r) => r.status === "approved").map((r) => r.employeeId));
-    const pendingProfiles  = new Set(leaveRows.filter((r) => r.status === "pending").map((r) => r.employeeId));
-    approvedCount = approvedProfiles.size;
-    pendingCount  = pendingProfiles.size;
-  }
-
-  // 4. Conflict pairs for this employee
-  const conflictPairWarnings: ConflictResult["conflictPairWarnings"] = [];
-
-  if (excludeProfileId) {
-    const pairs = await db
-      .select({ profileId1: leaveConflictPairs.profileId1, profileId2: leaveConflictPairs.profileId2 })
-      .from(leaveConflictPairs)
-      .where(and(
-        eq(leaveConflictPairs.orgUnitId, orgUnitId),
-        or(
-          eq(leaveConflictPairs.profileId1, excludeProfileId),
-          eq(leaveConflictPairs.profileId2, excludeProfileId),
-        ),
-      ));
-
-    const pairedIds = [...new Set(pairs.map((p) =>
-      p.profileId1 === excludeProfileId ? p.profileId2 : p.profileId1,
-    ))];
-
-    if (pairedIds.length > 0) {
-      const pairedLeaves = await withOrg(orgId, (tx) => tx
-        .select({ employeeId: annualLeaveRequests.employeeId, status: annualLeaveRequests.status })
-        .from(annualLeaveRequests)
-        .where(and(
-          inArray(annualLeaveRequests.employeeId, pairedIds),
-          inArray(annualLeaveRequests.status, ["approved", "pending"]),
-          lte(annualLeaveRequests.startDate, endDate),
-          gte(annualLeaveRequests.endDate, startDate),
-        )));
-
-      if (pairedLeaves.length > 0) {
-        const nameRows = await db
-          .select({ id: employeeProfiles.id, lastName: users.lastName, firstName: users.firstName })
-          .from(employeeProfiles)
-          .innerJoin(users, eq(employeeProfiles.userId, users.id))
-          .where(inArray(employeeProfiles.id, [...new Set(pairedLeaves.map((r) => r.employeeId))]));
-
-        const nameMap = new Map(nameRows.map((r) => [
-          r.id,
-          `${r.lastName?.charAt(0) ?? ""}. ${r.firstName ?? ""}`,
-        ]));
-
-        for (const leave of pairedLeaves) {
-          const name = nameMap.get(leave.employeeId);
-          if (name) {
-            conflictPairWarnings.push({ name, status: leave.status as "approved" | "pending" });
-          }
-        }
-      }
-    }
-  }
-
-  return {
-    exceedsMax: maxConcurrent !== null && approvedCount >= maxConcurrent,
-    approvedCount,
-    pendingCount,
-    maxConcurrent,
-    conflictPairWarnings,
-  };
-}
-
 // ── Public: check for the logged-in employee (request flow) ──────
 
 export async function checkLeaveConflictsAsEmployee(params: {
@@ -196,22 +79,10 @@ export async function checkLeaveConflictsAsEmployee(params: {
 
   if (!profile) return null;
 
-  // Primary org unit: prefer "undsen", fall back to first current
-  const apts = await db
-    .select({
-      orgUnitId:          employeeAppointments.orgUnitId,
-      appointmentSubtype: employeeAppointments.appointmentSubtype,
-    })
-    .from(employeeAppointments)
-    .where(and(
-      eq(employeeAppointments.employeeId, profile.id),
-      eq(employeeAppointments.isCurrent, true),
-    ));
+  const unitId = await primaryUnitOf(profile.id);
+  if (!unitId) return null;
 
-  const primary = apts.find((a) => a.appointmentSubtype === "undsen") ?? apts[0];
-  if (!primary?.orgUnitId) return null;
-
-  return checkConflictsCore(profile.organizationId, primary.orgUnitId, params.startDate, params.endDate, profile.id);
+  return checkConflictsCore(profile.organizationId, unitId, params.startDate, params.endDate, profile.id);
 }
 
 // ── Public: check for a specific profile (HR grant/approve flow) ─
@@ -237,20 +108,7 @@ export async function checkLeaveConflictsForProfile(params: {
 
   let orgUnitId = params.orgUnitId ?? null;
 
-  if (!orgUnitId) {
-    const apts = await db
-      .select({
-        orgUnitId:          employeeAppointments.orgUnitId,
-        appointmentSubtype: employeeAppointments.appointmentSubtype,
-      })
-      .from(employeeAppointments)
-      .where(and(
-        eq(employeeAppointments.employeeId, params.profileId),
-        eq(employeeAppointments.isCurrent, true),
-      ));
-    const primary = apts.find((a) => a.appointmentSubtype === "undsen") ?? apts[0];
-    orgUnitId = primary?.orgUnitId ?? null;
-  }
+  if (!orgUnitId) orgUnitId = await primaryUnitOf(params.profileId);
 
   if (!orgUnitId) return null;
 
@@ -494,5 +352,44 @@ export async function removeConflictPair(id: string): Promise<ActionResult> {
   await db.delete(leaveConflictPairs).where(eq(leaveConflictPairs.id, id));
 
   revalidatePath("/leave/rules");
+  return { ok: true, data: undefined };
+}
+
+// ── Organization setting: minimum gap between annual leaves (Q-41) ─
+
+export async function getLeaveGapMonths(): Promise<{ months: number; canEdit: boolean }> {
+  const { orgId, isScoped } = await resolveRulesScope();
+  if (!orgId) return { months: 0, canEdit: false }; // super-admin: per-org setting, edited inside the org
+  const [row] = await db
+    .select({ m: organizations.leaveMinGapMonths })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .limit(1);
+  return { months: row?.m ?? 0, canEdit: !isScoped };
+}
+
+export async function setLeaveGapMonths(input: unknown): Promise<ActionResult> {
+  const session = await requirePermission("leave:manage"); // org-level setting (not :unit)
+  const orgId = await getSessionOrgId();
+  const parsed = z.object({ months: z.coerce.number({ error: m.number }).int(m.integer).min(0, m.minNumber(0)).max(24, m.maxNumber(24)) }).safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: "Оруулсан мэдээлэл буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+  await db.update(organizations)
+    .set({ leaveMinGapMonths: parsed.data.months, updatedAt: new Date() })
+    .where(eq(organizations.id, orgId));
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId:    session.user.id,
+    actorName:      session.user.name ?? null,
+    action:         "leave.gap_setting_changed",
+    targetType:     "organization",
+    targetId:       orgId,
+    summary:        parsed.data.months > 0
+      ? `Ээлжийн амралт хоорондын доод зай ${parsed.data.months} сар болов`
+      : "Ээлжийн амралт хоорондын доод зайг идэвхгүй болгов",
+    metadata:       { months: parsed.data.months },
+  });
+  revalidatePath("/leave", "layout");
   return { ok: true, data: undefined };
 }

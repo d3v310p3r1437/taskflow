@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
 import { windowState } from "./window";
 import { publishSurveyStatusError, closeSurveyStatusError } from "./transitions";
 import { surveyFormSchema } from "@/lib/validators/survey";
@@ -28,7 +27,7 @@ describe("survey transitions (Q-49)", () => {
     expect(closeSurveyStatusError("published")).toBeNull();
     expect(closeSurveyStatusError("closed")).toBe("Судалгаа аль хэдийн хаагдсан байна.");
   });
-  knownBug("SURV-004", "Q-49: draft судалгааг шууд closed болгохыг хориглоно", () => {
+  it("SURV-004 · Q-49: draft судалгааг шууд closed болгохыг хориглоно", () => {
     expect(closeSurveyStatusError("draft")).not.toBeNull();
   });
 });

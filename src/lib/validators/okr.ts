@@ -22,6 +22,11 @@ export const okrCycleSchema = z
   });
 export type OkrCycleInput = z.output<typeof okrCycleSchema>;
 
+/** OKR-001: reopening a closed cycle needs a reason (audit). */
+export const okrReopenCycleSchema = z.object({
+  reason: z.string().trim().min(1, m.required).max(1000, m.max(1000)),
+});
+
 // ── Зорилго ────────────────────────────────────────────────────
 export const okrObjectiveSchema = z
   .object({

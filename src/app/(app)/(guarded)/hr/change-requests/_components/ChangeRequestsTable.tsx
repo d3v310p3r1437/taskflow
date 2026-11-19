@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, XCircle, Loader2, X } from "lucide-react";
+import { CheckCircle2, XCircle, Loader2, X, AlertTriangle } from "lucide-react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { approveChangeRequest, rejectChangeRequest } from "@/server/actions/employee-change-requests";
 import type { ChangeRequestRow } from "@/server/actions/employee-change-requests";
 import { StatusBadge } from "@/components/shared";
+import { formatDateTime } from "@/lib/utils/format";
 
 // ── Field label maps per entity type ─────────────────────────
 
@@ -190,6 +191,40 @@ function EntityDiff({
   );
 }
 
+
+// ── Q-46(3): what changed on the record since the request was filed ─
+
+function StaleNotice({ req }: { req: ChangeRequestRow }) {
+  if (req.targetMissing) {
+    return (
+      <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+        <span>Хүсэлтэд хамаарах бичлэг устгагдсан байна. Батлах боломжгүй — татгалзана уу.</span>
+      </div>
+    );
+  }
+  if (req.staleKeys.length === 0) return null;
+  const labels = FIELD_LABELS[req.entityType] ?? {};
+  return (
+    <div role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+      <p className="flex items-center gap-2 font-medium">
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+        Хүсэлт гаргаснаас хойш дараах мэдээлэл өөрчлөгдсөн байна
+      </p>
+      <dl className="mt-2 space-y-1.5">
+        {req.staleKeys.map((k) => (
+          <div key={k}>
+            <dt className="text-amber-800/80 dark:text-amber-300/80">{labels[k] ?? k}</dt>
+            <dd>
+              Хүсэлт гаргах үед: <b>{fmtVal(k, req.oldPayload[k])}</b> · Одоо: <b>{fmtVal(k, req.current?.[k])}</b> · Хүссэн: <b>{fmtVal(k, req.payload[k])}</b>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2">Батлавал одоогийн утгыг хүссэн утгаар солино.</p>
+    </div>
+  );
+}
 // ── Review Dialog ──────────────────────────────────────────────
 
 interface ReviewDialogProps {
@@ -197,38 +232,54 @@ interface ReviewDialogProps {
   onOpenChange: (v: boolean) => void;
   mode:         "approve" | "reject";
   requestId:    string;
+  /** Q-46(3): fields changed since filing and the current values shown — approving needs an explicit acknowledgement */
+  staleKeys:    string[];
+  current:      Record<string, string | null> | null;
   onDone:       () => void;
 }
 
-function ReviewDialog({ open, onOpenChange, mode, requestId, onDone }: ReviewDialogProps) {
+function ReviewDialog({ open, onOpenChange, mode, requestId, staleKeys, current, onDone }: ReviewDialogProps) {
   const [note, setNote]           = useState("");
+  const [ack, setAck]             = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const isReject = mode === "reject";
+  const needsAck = !isReject && staleKeys.length > 0;
+
+  function reset() { setNote(""); setAck(false); }
 
   function handleConfirm() {
     if (isReject && !note.trim()) {
       toast.error("Татгалзах шалтгааныг оруулна уу.");
       return;
     }
+    if (needsAck && !ack) {
+      toast.error("Өөрчлөгдсөн мэдээллийг шалгасан гэдгээ баталгаажуулна уу.");
+      return;
+    }
     startTransition(async () => {
       const result = isReject
         ? await rejectChangeRequest(requestId, note)
-        : await approveChangeRequest(requestId, note || undefined);
+        : await approveChangeRequest(
+            requestId,
+            note || undefined,
+            ack ? Object.fromEntries(staleKeys.map((k) => [k, current?.[k] ?? null])) : {},
+          );
 
       if (result.ok) {
         toast.success(isReject ? "Хүсэлт татгалзагдлаа." : "Хүсэлт батлагдлаа.");
         onOpenChange(false);
-        setNote("");
+        reset();
         onDone();
       } else {
         toast.error(result.error);
+        onDone(); // the record may have changed meanwhile — refresh the diff
       }
     });
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={(v) => { if (!isPending) { onOpenChange(v); if (!v) setNote(""); } }}>
+    <Dialog.Root open={open} onOpenChange={(v) => { if (!isPending) { onOpenChange(v); if (!v) reset(); } }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
@@ -253,6 +304,18 @@ function ReviewDialog({ open, onOpenChange, mode, requestId, onDone }: ReviewDia
             className="mt-4 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring resize-none"
           />
 
+          {needsAck && (
+            <label className="mt-3 flex items-start gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={ack}
+                onChange={(e) => setAck(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
+              />
+              <span>Хүсэлт гаргаснаас хойш өөрчлөгдсөн мэдээллийг шалгасан, хүссэн утгаар солихыг зөвшөөрч байна.</span>
+            </label>
+          )}
+
           <div className="mt-5 flex justify-end gap-3">
             <Dialog.Close asChild>
               <button
@@ -264,7 +327,7 @@ function ReviewDialog({ open, onOpenChange, mode, requestId, onDone }: ReviewDia
             </Dialog.Close>
             <button
               onClick={handleConfirm}
-              disabled={isPending}
+              disabled={isPending || (needsAck && !ack)}
               className={cn(
                 "flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors",
                 isReject
@@ -294,10 +357,12 @@ export function ChangeRequestsTable({ requests: initial }: Props) {
     open:      boolean;
     mode:      "approve" | "reject";
     requestId: string;
-  }>({ open: false, mode: "approve", requestId: "" });
+    staleKeys: string[];
+    current:   Record<string, string | null> | null;
+  }>({ open: false, mode: "approve", requestId: "", staleKeys: [], current: null });
 
-  function openDialog(mode: "approve" | "reject", requestId: string) {
-    setDialogState({ open: true, mode, requestId });
+  function openDialog(mode: "approve" | "reject", req: ChangeRequestRow) {
+    setDialogState({ open: true, mode, requestId: req.id, staleKeys: req.staleKeys, current: req.current });
   }
 
   function onDone() {
@@ -336,28 +401,35 @@ export function ChangeRequestsTable({ requests: initial }: Props) {
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Илгээсэн: {req.requestedByName} &middot;{" "}
-                  {new Date(req.createdAt).toLocaleDateString("mn-MN", {
-                    year: "numeric", month: "2-digit", day: "2-digit",
-                  })}
+                  {formatDateTime(req.createdAt)}
                 </p>
               </div>
+              {req.isOwn ? (
+                <p className="max-w-56 text-xs text-muted-foreground">
+                  Таны өөрийн хүсэлт тул өөр ХН-ийн ажилтан шийдвэрлэнэ.
+                </p>
+              ) : (
               <div className="flex items-center gap-2 shrink-0">
                 <button
-                  onClick={() => openDialog("reject", req.id)}
+                  onClick={() => openDialog("reject", req)}
                   className="flex items-center gap-1.5 rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors"
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   Татгалзах
                 </button>
                 <button
-                  onClick={() => openDialog("approve", req.id)}
-                  className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                  onClick={() => openDialog("approve", req)}
+                  disabled={req.targetMissing}
+                  className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Батлах
                 </button>
               </div>
+              )}
             </div>
+
+            <StaleNotice req={req} />
 
             <div className="mt-4 rounded-lg border border-border bg-muted/30 p-4">
               <EntityDiff
@@ -376,6 +448,8 @@ export function ChangeRequestsTable({ requests: initial }: Props) {
         onOpenChange={(v) => setDialogState((s) => ({ ...s, open: v }))}
         mode={dialogState.mode}
         requestId={dialogState.requestId}
+        staleKeys={dialogState.staleKeys}
+        current={dialogState.current}
         onDone={onDone}
       />
     </>

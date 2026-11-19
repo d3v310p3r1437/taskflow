@@ -60,9 +60,14 @@ export function MyKpiClient() {
                     Жин тохируулаагүй тул нийт оноо тооцогдохгүй
                   </span>
                 ) : (
-                  `${data.kpiCount} KPI · жинтэй дундаж`
+                  `${data.kpiCount} KPI · жинтэй дундаж (KPI бүр дээд тал нь 120%)`
                 )}
               </span>
+              {data.weightWarning && (
+                <span className="mt-1 text-xs text-amber-600 dark:text-amber-500">
+                  Таны KPI-уудын жингийн нийлбэр {data.weightSum} байна (100 байх ёстой). Удирдлагадаа мэдэгдэнэ үү.
+                </span>
+              )}
             </div>
 
             {/* KPI карт бүр */}

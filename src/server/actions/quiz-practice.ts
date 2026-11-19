@@ -1,13 +1,15 @@
 "use server";
 
-import { eq, and, inArray, sql, desc } from "drizzle-orm";
+import { eq, and, inArray, sql, desc, lte, gte } from "drizzle-orm";
 import { db } from "@/db";
 import {
   quizzes, quizComposition, quizTargets, quizAttempts, quizAttemptQuestions,
   quizQuestions, quizAnswers,
 } from "@/db/schema/quiz";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { type ActionResult } from "./types";
+import { attemptPercentage } from "@/lib/quiz/attempt-scoring";
+import { excludeProtectedCombos } from "@/lib/quiz/practice-pool";
 
 // ── Public types ───────────────────────────────────────────────
 // Дадлагын тест: сурах зорилготой, хязгааргүй оролдлого, дүн үнэлгээнд ОРОХГҮЙ
@@ -42,6 +44,7 @@ const NOT_PRACTICE = "Энэ нь дадлагын тест биш байна.";
 // ── getMyPracticeQuizzes ───────────────────────────────────────
 
 export async function getMyPracticeQuizzes(): Promise<ActionResult<MyPracticeItem[]>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -127,6 +130,7 @@ export async function getMyPracticeQuizzes(): Promise<ActionResult<MyPracticeIte
 // Хязгааргүй оролдлого (max_attempts шалгахгүй). in_progress байвал үргэлжлүүлнэ.
 
 export async function startPracticeAttempt(quizId: string): Promise<ActionResult<{ attemptId: string }>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -157,6 +161,24 @@ export async function startPracticeAttempt(quizId: string): Promise<ActionResult
       .from(quizComposition)
       .where(eq(quizComposition.quizId, quizId));
     if (compRows.length === 0) return { ok: false, error: "Тестийн найрлага хоосон байна." };
+
+    // Шийдвэр 5 (4.7): нийтлэгдсэн жинхэнэ/заавал тестийн найрлагад орсон ангилал+түвшний асуултыг
+    // дадлагад сугалахгүй — эс бол дадлагаар хариултыг цуглуулж болно.
+    const protectedRows = await db
+      .select({ categoryId: quizComposition.categoryId, difficulty: quizComposition.difficulty })
+      .from(quizComposition)
+      .innerJoin(quizzes, eq(quizzes.id, quizComposition.quizId))
+      .where(and(
+        eq(quizzes.organizationId, orgId),
+        eq(quizzes.status, "published"),
+        inArray(quizzes.mode, ["standard", "compliance"]),
+        lte(quizzes.availableFrom, now),
+        gte(quizzes.availableTo, now),
+      ));
+    const practiceComps = excludeProtectedCombos(compRows, protectedRows);
+    if (practiceComps.length === 0) {
+      return { ok: false, error: "Энэ дадлагын асуултууд одоо явагдаж буй тесттэй давхцаж байгаа тул түр боломжгүй. Тест дууссаны дараа дахин оролдоно уу." };
+    }
 
     type TxResult =
       | { kind: "resume"; attemptId: string }
@@ -195,7 +217,7 @@ export async function startPracticeAttempt(quizId: string): Promise<ActionResult
 
       const selectedQuestions: { questionId: string; sortOrder: number }[] = [];
       let globalOrder = 0;
-      for (const comp of compRows) {
+      for (const comp of practiceComps) {
         const available: { id: string }[] = await tx
           .select({ id: quizQuestions.id })
           .from(quizQuestions)
@@ -255,6 +277,7 @@ export async function submitPracticeAnswer(
   attemptQuestionId: string,
   answerId: string,
 ): Promise<ActionResult<PracticeAnswerResult>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -342,7 +365,7 @@ export async function submitPracticeAnswer(
 
     await db
       .update(quizAttemptQuestions)
-      .set({ selectedAnswerId: answerId, isCorrect, pointsEarned })
+      .set({ selectedAnswerId: answerId, isCorrect, pointsEarned, pointsPossible: pts, correctAnswerId }) // QUIZ-005 snapshot
       .where(eq(quizAttemptQuestions.id, attemptQuestionId));
 
     return {
@@ -360,6 +383,7 @@ export async function submitPracticeAnswer(
 export async function finishPracticeAttempt(
   attemptId: string,
 ): Promise<ActionResult<PracticeFinishResult>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -382,6 +406,7 @@ export async function finishPracticeAttempt(
         isCorrect:    quizAttemptQuestions.isCorrect,
         pointsEarned: quizAttemptQuestions.pointsEarned,
         points:       quizQuestions.points,
+        pointsPossible: quizAttemptQuestions.pointsPossible,
       })
       .from(quizAttemptQuestions)
       .innerJoin(quizQuestions, eq(quizAttemptQuestions.questionId, quizQuestions.id))
@@ -390,11 +415,11 @@ export async function finishPracticeAttempt(
     let score = 0, maxScore = 0, correctCount = 0;
     for (const r of rows) {
       score    += r.pointsEarned;
-      maxScore += r.points ?? 1;
+      maxScore += r.pointsPossible ?? r.points ?? 1;
       if (r.isCorrect) correctCount++;
     }
     const totalCount = rows.length;
-    const percentage = maxScore === 0 ? 0 : Math.round((score / maxScore) * 100);
+    const percentage = attemptPercentage(score, maxScore); // QUIZ-013
 
     // Аль хэдийн дууссан бол хадгалсныг буцаана (давхар дуудалт хамгаалалт)
     if (attempt.status === "in_progress") {

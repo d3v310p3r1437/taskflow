@@ -42,7 +42,6 @@ const uiSchema = z.object({
   emergencyContactPhone:    z.string().optional(),
   maritalStatus:            z.string().optional(),
   socialInsuranceNo:        z.string().optional(),
-  profileStatus:            z.string(),
 }).superRefine((d, ctx) => {
   if (d.isForeign) {
     if (!d.birthDate) ctx.addIssue({ code: "custom", path: ["birthDate"], message: m.required });
@@ -152,7 +151,6 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
       emergencyContactPhone:    employee?.emergencyContactPhone    ?? "",
       maritalStatus:            employee?.maritalStatus     ?? "",
       socialInsuranceNo:        employee?.socialInsuranceNo ?? "",
-      profileStatus:            employee?.profileStatus     ?? "active",
     },
   });
 
@@ -219,7 +217,6 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
     append("emergencyContactPhone",    values.emergencyContactPhone);
     append("maritalStatus",            values.maritalStatus);
     append("socialInsuranceNo",        values.socialInsuranceNo);
-    append("profileStatus",            values.profileStatus);
     if (values.initialPassword) fd.append("initialPassword", values.initialPassword);
 
     startTransition(async () => {
@@ -416,14 +413,6 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
               <FormField name="socialInsuranceNo" label="НДД дугаар">
                 <input id="socialInsuranceNo" {...form.register("socialInsuranceNo")} className={inputClass} />
               </FormField>
-              {isEdit && (
-                <FormField name="profileStatus" label="Бүртгэлийн төлөв">
-                  <select id="profileStatus" {...form.register("profileStatus")} className={inputClass}>
-                    <option value="active">Идэвхтэй</option>
-                    <option value="archive">Архив</option>
-                  </select>
-                </FormField>
-              )}
             </div>
           </div>
         </section>

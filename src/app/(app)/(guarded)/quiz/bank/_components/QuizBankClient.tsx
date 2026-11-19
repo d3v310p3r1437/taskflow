@@ -190,6 +190,9 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
       const res = await toggleQuestionActive(q.id);
       if (!res.ok) { toast.error(res.error); return; }
       toast.success(q.isActive ? "Идэвхгүй болгогдлоо." : "Идэвхтэй болгогдлоо.");
+      if (res.data.shortQuizzes.length > 0) {
+        toast.warning(`Нийтлэгдсэн тестэд асуулт хүрэлцэхгүй боллоо: ${res.data.shortQuizzes.join(", ")}. Ажилтан эдгээр тестийг эхлүүлж чадахгүй — асуулт нэмнэ үү.`, { duration: 10000 });
+      }
       applyFilters(categoryId, difficulty, search, page);
     });
   }

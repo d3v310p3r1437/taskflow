@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import { db } from "@/db";
+import { closeExpiredSurveys } from "@/lib/survey/auto-close";
 import {
   surveys, surveyQuestions, surveyQuestionOptions, surveyTargets,
   type SurveyAudienceType, type SurveyQuestionType, type SurveyTargetType,
@@ -15,6 +16,7 @@ import { resolveSurveyTargetUserIds } from "@/lib/survey/targeting";
 import { publishSurveyStatusError, closeSurveyStatusError } from "@/lib/survey/transitions";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { surveyFormSchema, type SurveyFormInput } from "@/lib/validators/survey";
+import { STALE_STATE_MESSAGE } from "@/lib/state-guard";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -462,10 +464,13 @@ export async function publishSurvey(id: string): Promise<ActionResult> {
       .where(and(eq(surveyQuestions.surveyId, id), eq(surveyQuestions.organizationId, orgId)));
     if ((cnt ?? 0) === 0) return { ok: false, error: "Асуултгүй судалгаа нийтлэх боломжгүй." };
 
-    await db
+    // SURV-004: atomic check-and-set
+    const [published] = await db
       .update(surveys)
       .set({ status: "published", updatedAt: new Date() })
-      .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId)));
+      .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId), eq(surveys.status, survey.status)))
+      .returning({ id: surveys.id });
+    if (!published) return { ok: false, error: STALE_STATE_MESSAGE };
 
     void writeAuditLog({
       organizationId: orgId,
@@ -529,10 +534,12 @@ export async function closeSurvey(id: string): Promise<ActionResult> {
       if (statusError) return { ok: false, error: statusError };
     }
 
-    await db
+    const [closed] = await db
       .update(surveys)
       .set({ status: "closed", updatedAt: new Date() })
-      .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId)));
+      .where(and(eq(surveys.id, id), eq(surveys.organizationId, orgId), eq(surveys.status, survey.status)))
+      .returning({ id: surveys.id });
+    if (!closed) return { ok: false, error: STALE_STATE_MESSAGE };
 
     void writeAuditLog({
       organizationId: orgId,
@@ -592,6 +599,7 @@ export async function getSurveys(): Promise<ActionResult<SurveyListItem[]>> {
   try {
     await requirePermission("survey:manage");
     const orgId = await getSessionOrgId();
+    await closeExpiredSurveys(orgId); // SURV-003 lazy auto-close
 
     const rows = await db
       .select()
@@ -645,6 +653,7 @@ export async function getSurveyDetail(id: string): Promise<ActionResult<SurveyDe
   try {
     await requirePermission("survey:manage");
     const orgId = await getSessionOrgId();
+    await closeExpiredSurveys(orgId); // SURV-003 lazy auto-close
 
     const detail = await loadSurveyDetail(id, orgId);
     if (!detail) return { ok: false, error: "Судалгаа олдсонгүй." };

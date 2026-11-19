@@ -9,6 +9,7 @@ import { unitTypeFormSchema } from "@/lib/validators/unit-types";
 import type { ActionResult } from "./types";
 import { actionErrorMessage, logActionError } from "./types";
 import { zodFieldErrors } from "./types";
+import { writeAuditLog } from "@/lib/audit";
 
 function revalidate() {
   revalidatePath("/units/types");
@@ -74,6 +75,16 @@ export async function createUnitType(formData: FormData): Promise<ActionResult<{
       .values({ organizationId, name: parsed.data.name, icon: parsed.data.icon || null, orderIndex: nextOrderIndex, isActive: parsed.data.isActive })
       .returning({ id: unitTypes.id });
 
+    void writeAuditLog({
+      organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "unit_type.created",
+      targetType:     "unit_type",
+      targetId:       created.id,
+      targetLabel:    parsed.data.name,
+      summary:        `Нэгжийн төрөл "${parsed.data.name}" үүслээ`,
+    });
     revalidate();
     return { ok: true, data: { id: created.id } };
   } catch (err) {
@@ -104,6 +115,16 @@ export async function updateUnitType(id: string, formData: FormData): Promise<Ac
 
     await db.update(unitTypes).set({ ...parsed.data, icon: parsed.data.icon || null, updatedAt: new Date() })
       .where(and(eq(unitTypes.id, id), eq(unitTypes.organizationId, current.organizationId)));
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "unit_type.updated",
+      targetType:     "unit_type",
+      targetId:       id,
+      targetLabel:    parsed.data.name,
+      summary:        `Нэгжийн төрөл "${parsed.data.name}" шинэчлэгдлээ`,
+    });
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
@@ -173,6 +194,16 @@ export async function deleteUnitType(id: string): Promise<ActionResult> {
     }
 
     await db.delete(unitTypes).where(and(eq(unitTypes.id, id), eq(unitTypes.organizationId, current.organizationId)));
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "unit_type.deleted",
+      targetType:     "unit_type",
+      targetId:       id,
+      targetLabel:    current.name,
+      summary:        `Нэгжийн төрөл "${current.name}" устгагдлаа`,
+    });
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
@@ -191,6 +222,16 @@ export async function toggleUnitTypeActive(id: string): Promise<ActionResult> {
 
     await db.update(unitTypes).set({ isActive: !current.isActive, updatedAt: new Date() })
       .where(and(eq(unitTypes.id, id), eq(unitTypes.organizationId, current.organizationId)));
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         current.isActive ? "unit_type.deactivated" : "unit_type.activated",
+      targetType:     "unit_type",
+      targetId:       id,
+      targetLabel:    current.name,
+      summary:        current.isActive ? `Нэгжийн төрөл "${current.name}" идэвхгүй боллоо` : `Нэгжийн төрөл "${current.name}" идэвхжлээ`,
+    });
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {

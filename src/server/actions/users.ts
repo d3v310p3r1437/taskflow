@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomInt } from "crypto";
-import { eq, and, inArray, sql } from "drizzle-orm";
+import { eq, and, inArray, sql, ne } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 import { db } from "@/db";
@@ -107,8 +107,25 @@ export async function getUserById(id: string) {
   const session = await requirePermission("users:list");
   const superAdmin = await isSuperAdmin(session.user.id);
 
+  // Explicit columns: the row goes to a client form — never ship password_hash (or other
+  // credential fields) to the browser (found in 4.2 review).
   const [row] = await db
-    .select()
+    .select({
+      id:                    users.id,
+      organizationId:        users.organizationId,
+      lastName:              users.lastName,
+      firstName:             users.firstName,
+      registerNo:            users.registerNo,
+      isForeign:             users.isForeign,
+      foreignDocumentNumber: users.foreignDocumentNumber,
+      gender:                users.gender,
+      birthDate:             users.birthDate,
+      phone:                 users.phone,
+      email:                 users.email,
+      avatarUrl:             users.avatarUrl,
+      isActive:              users.isActive,
+      lockedUntil:           users.lockedUntil,
+    })
     .from(users)
     .where(eq(users.id, id))
     .limit(1);
@@ -182,7 +199,7 @@ export async function createUser(
     const [emailExists] = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.email, parsed.data.email))
+      .where(sql`lower(${users.email}) = ${parsed.data.email}`)
       .limit(1);
     if (emailExists) {
       return {
@@ -232,39 +249,59 @@ export async function createUser(
 
     const displayName = `${parsed.data.lastName} ${parsed.data.firstName}`;
 
-    const [created] = await db
-      .insert(users)
-      .values({
-        organizationId: orgId,
-        lastName: parsed.data.lastName,
-        firstName: parsed.data.firstName,
-        registerNo: registerNo,
-        isForeign,
-        foreignDocumentNumber,
-        birthDate,
-        gender,
-        phone: parsed.data.phone || null,
-        email: parsed.data.email,
-        avatarUrl: avatarUrl ?? null,
-        isActive: parsed.data.isActive,
-        mustChangePassword: true,
-        // Better-Auth compat fields
-        name: displayName,
-        image: avatarUrl ?? null,
-        emailVerified: false,
-      })
-      .returning({ id: users.id });
-
-    // Create credential account so the user can sign in
+    // ORG-005: user + credential account in one transaction (a failed account insert must not
+    // leave a user who cannot sign in and whose e-mail now reads as "taken")
     const passwordHash = await hashPassword(parsed.data.initialPassword);
-    await db.insert(accounts).values({
-      id: crypto.randomUUID(),
-      userId: created.id,
-      accountId: created.id,
-      providerId: "credential",
-      password: passwordHash,
+    const created = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(users)
+        .values({
+          organizationId: orgId,
+          lastName: parsed.data.lastName,
+          firstName: parsed.data.firstName,
+          registerNo: registerNo,
+          isForeign,
+          foreignDocumentNumber,
+          birthDate,
+          gender,
+          phone: parsed.data.phone || null,
+          email: parsed.data.email,
+          avatarUrl: avatarUrl ?? null,
+          isActive: parsed.data.isActive,
+          mustChangePassword: true,
+          // Better-Auth compat fields
+          name: displayName,
+          image: avatarUrl ?? null,
+          emailVerified: false,
+        })
+        .returning({ id: users.id });
+
+      // Create credential account so the user can sign in
+      await tx.insert(accounts).values({
+        id: crypto.randomUUID(),
+        userId: created.id,
+        accountId: created.id,
+        providerId: "credential",
+        password: passwordHash,
+      });
+      return created;
+    }).catch((err) => {
+      const key = avatarUrl ? storageKeyFromUrl(avatarUrl) : null;
+      if (key) void storage.deleteFile(key);
+      throw err;
     });
 
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "user.created",
+      targetType:     "user",
+      targetId:       created.id,
+      targetLabel:    displayName,
+      summary:        `Хэрэглэгч ${displayName} үүслээ`,
+      metadata:       { isActive: parsed.data.isActive },
+    });
     revalidatePath("/users");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
@@ -367,7 +404,7 @@ export async function updateUser(
       const [taken] = await db
         .select({ id: users.id })
         .from(users)
-        .where(eq(users.email, parsed.data.email))
+        .where(and(sql`lower(${users.email}) = ${parsed.data.email}`, ne(users.id, id)))
         .limit(1);
       if (taken) {
         return {
@@ -457,6 +494,18 @@ export async function updateUser(
     if (oldAvatarKey) void storage.deleteFile(oldAvatarKey);
     if (!parsed.data.isActive) await revokeUserSessions([id]); // Q-23
 
+    void writeAuditLog({
+      organizationId: targetOrgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "user.updated",
+      targetType:     "user",
+      targetId:       id,
+      targetLabel:    displayName,
+      summary:        `Хэрэглэгч ${displayName}-ийн мэдээлэл шинэчлэгдлээ`,
+      metadata:       { isActive: parsed.data.isActive, orgChanged: targetOrgId !== current.organizationId },
+    });
+
     revalidatePath("/users");
     revalidatePath(`/users/${id}/edit`);
     return { ok: true, data: undefined };
@@ -494,6 +543,17 @@ export async function toggleUserActive(id: string): Promise<ActionResult> {
       .where(eq(users.id, id));
     if (current.isActive) await revokeUserSessions([id]); // deactivated → sign out everywhere (Q-23)
 
+    if (current.organizationId) {
+      void writeAuditLog({
+        organizationId: current.organizationId,
+        actorUserId:    session.user.id,
+        actorName:      session.user.name ?? null,
+        action:         current.isActive ? "user.deactivated" : "user.activated",
+        targetType:     "user",
+        targetId:       id,
+        summary:        current.isActive ? "Хэрэглэгчийг идэвхгүй болголоо" : "Хэрэглэгчийг идэвхжүүллээ",
+      });
+    }
     revalidatePath("/users");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
@@ -506,6 +566,47 @@ export async function toggleUserActive(id: string): Promise<ActionResult> {
 // Админ хэрэглэгчийн нууц үгийг шинэчилнэ. customPassword хоосон бол сервер
 // санамсаргүй түр нууц үг үүсгэнэ. Дараагийн нэвтрэлтэд ЗААВАЛ солих (mustChangePassword).
 // Буцаах утга: tempPassword — админд НЭГ УДАА харуулна (audit-д хадгалахгүй).
+// ── Unlock (D-26) ───────────────────────────────────────────
+
+/** Clears a sign-in lockout before it expires. Same authority as a password reset (SEC-005). */
+export async function unlockUser(id: string): Promise<ActionResult> {
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "Хэрэглэгч олдсонгүй." };
+  try {
+    const session = await requirePermission("users:update");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    await assertMayManageUser(session.user.id, id); // SEC-005
+
+    const [current] = await db
+      .select({ organizationId: users.organizationId, lastName: users.lastName, firstName: users.firstName })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    if (!current) return { ok: false, error: "Хэрэглэгч олдсонгүй." };
+    if (!superAdmin && current.organizationId !== (await getSessionOrgId())) {
+      return { ok: false, error: "Энэ хэрэглэгчийн түгжээг тайлах эрх байхгүй." };
+    }
+
+    await db.update(users).set({ failedLoginCount: 0, lockedUntil: null, updatedAt: new Date() }).where(eq(users.id, id));
+
+    const label = `${current.lastName} ${current.firstName}`.trim();
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "auth.unlocked",
+      targetType:     "user",
+      targetId:       id,
+      targetLabel:    label,
+      summary:        `${label}-ийн нэвтрэлтийн түгжээг тайллаа`,
+    });
+    revalidatePath(`/users/${id}/edit`);
+    return { ok: true, data: undefined };
+  } catch (err) {
+    logActionError("unlockUser", err);
+    return { ok: false, error: actionErrorMessage(err) };
+  }
+}
+
 export async function resetUserPassword(
   id: string,
   customPassword?: string
@@ -567,7 +668,7 @@ export async function resetUserPassword(
 
       await tx
         .update(users)
-        .set({ mustChangePassword: true, updatedAt: new Date() })
+        .set({ mustChangePassword: true, failedLoginCount: 0, lockedUntil: null, updatedAt: new Date() }) // a reset also lifts a D-26 lock
         .where(eq(users.id, id));
 
 

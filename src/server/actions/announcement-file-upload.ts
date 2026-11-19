@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { announcements } from "@/db/schema";
-import { requirePermission, getSessionOrgId } from "@/lib/rbac";
+import { requireAnyPermission, getSessionOrgId } from "@/lib/rbac";
 import {
   privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS,
 } from "@/lib/storage";
@@ -19,7 +19,7 @@ import type { ActionResult } from "./types";
  */
 export async function deleteAnnouncementFile(url: string): Promise<ActionResult> {
   try {
-    await requirePermission("announcement:manage");
+    await requireAnyPermission(["announcement:manage", "announcement:manage:unit"]);
     const orgId = await getSessionOrgId();
 
     const owned = parseOwnedUploadUrl(url, {

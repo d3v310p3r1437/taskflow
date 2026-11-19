@@ -11,9 +11,10 @@ import {
   type QuizDifficulty,
 } from "@/db/schema/quiz";
 import { users } from "@/db/schema/users";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import { scoreAttemptQuestions } from "@/lib/quiz/attempt-scoring";
+import { getUserComplianceQuizzes, isQuizTakeMember } from "@/lib/quiz/compliance-audience";
 import { mayRevealAnswers } from "@/lib/quiz/answer-reveal";
 
 // ── Public types ───────────────────────────────────────────────
@@ -112,11 +113,23 @@ async function finalizeAttempt(
   orgId: string,
   status: "submitted" | "expired",
 ): Promise<{ score: number; maxScore: number; percentage: number; passed: boolean }> {
+  // QUIZ-013: lock the attempt; a concurrent submit/expiry that already finalized it wins and its
+  // stored result is returned unchanged (no second scoring, no status overwrite).
   const [attempt] = await tx
-    .select({ quizId: quizAttempts.quizId, passThreshold: sql<number>`0`.as("ph") })
+    .select({
+      quizId: quizAttempts.quizId, status: quizAttempts.status,
+      score: quizAttempts.score, maxScore: quizAttempts.maxScore,
+      percentage: quizAttempts.percentage, passed: quizAttempts.passed,
+    })
     .from(quizAttempts)
     .where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.organizationId, orgId)))
-    .limit(1);
+    .for("update");
+  if (attempt.status !== "in_progress") {
+    return {
+      score: attempt.score ?? 0, maxScore: attempt.maxScore ?? 0,
+      percentage: attempt.percentage ?? 0, passed: attempt.passed ?? false,
+    };
+  }
 
   const [quizRow] = await tx
     .select({ passThreshold: quizzes.passThreshold })
@@ -166,7 +179,8 @@ async function finalizeAttempt(
   await Promise.all([
     ...updates.map((u) =>
       tx.update(quizAttemptQuestions)
-        .set({ isCorrect: u.isCorrect, pointsEarned: u.pointsEarned })
+        // QUIZ-005 / Q-14: оноо ба зөв хариултыг илгээх мөчид snapshot-лоно
+        .set({ isCorrect: u.isCorrect, pointsEarned: u.pointsEarned, pointsPossible: u.pointsPossible, correctAnswerId: u.correctAnswerId })
         .where(eq(quizAttemptQuestions.id, u.id))
     ),
     tx.update(quizAttempts)
@@ -180,6 +194,7 @@ async function finalizeAttempt(
 // ── getMyQuizzes ───────────────────────────────────────────────
 
 export async function getMyQuizzes(): Promise<ActionResult<MyQuizItem[]>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -275,6 +290,7 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
   durationMinutes: number;
   questions: AttemptQuestion[];
 }>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -292,13 +308,10 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
     if (now < quiz.availableFrom)      return { ok: false, error: "Тест эхэлх хугацаа болоогүй байна." };
     if (now > quiz.availableTo)        return { ok: false, error: "Тестийн хугацаа дууссан байна." };
 
-    // Check user is in targets
-    const [target] = await db
-      .select({ id: quizTargets.id })
-      .from(quizTargets)
-      .where(and(eq(quizTargets.quizId, quizId), eq(quizTargets.userId, userId)))
-      .limit(1);
-    if (!target) return { ok: false, error: "Энэ тест танд оногдоогүй байна." };
+    // QUIZ-008: compliance тестийн аудитори динамик (шинэ ажилтан), бусад нь quiz_targets
+    if (!(await isQuizTakeMember(quizId, quiz.mode, userId, orgId))) {
+      return { ok: false, error: "Энэ тест танд оногдоогүй байна." };
+    }
 
     // Composition rows — published тест дээр өөрчлөгдөхгүй, lock-оос өмнө авна
     const compRows = await db
@@ -377,6 +390,10 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
           .orderBy(sql`random()`)
           .limit(comp.questionCount);
 
+        // QUIZ-009: найрлага дутвал чимээгүй цөөн асуулттай оролдлого үүсгэхгүй —
+        // дутуу асуулттай «тэнцсэн» дүн буруу тул алдаа өгнө.
+        if (available.length < comp.questionCount) return { kind: "noqs" as const };
+
         for (const q of available) {
           selectedQuestions.push({ questionId: q.id, sortOrder: globalOrder++ });
         }
@@ -430,6 +447,7 @@ export async function submitAnswer(
   attemptQuestionId: string,
   answerId: string | null,
 ): Promise<ActionResult> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -470,7 +488,7 @@ export async function submitAnswer(
 
     // Validate question belongs to this attempt
     const [aq] = await db
-      .select({ id: quizAttemptQuestions.id })
+      .select({ id: quizAttemptQuestions.id, questionId: quizAttemptQuestions.questionId })
       .from(quizAttemptQuestions)
       .where(and(
         eq(quizAttemptQuestions.id, attemptQuestionId),
@@ -479,10 +497,34 @@ export async function submitAnswer(
       .limit(1);
     if (!aq) return { ok: false, error: "Асуулт олдсонгүй." };
 
-    await db
-      .update(quizAttemptQuestions)
-      .set({ selectedAnswerId: answerId })
-      .where(eq(quizAttemptQuestions.id, attemptQuestionId));
+
+    // QUIZ-013: write only while the attempt is still open. FOR SHARE conflicts with
+    // finalizeAttempt's FOR UPDATE, so an answer can't land after scoring.
+    const saved = await db.transaction(async (tx) => {
+      const [open] = await tx
+        .select({ id: quizAttempts.id })
+        .from(quizAttempts)
+        .where(and(eq(quizAttempts.id, attemptId), eq(quizAttempts.status, "in_progress")))
+        .for("share");
+      if (!open) return false;
+      // QUIZ-013: сонгосон хариулт тухайн асуултынх эсэх. FOR SHARE — updateQuestion зэрэг
+      // энэ хариултыг устгаж dangling selected_answer_id үлдээхээс сэргийлнэ.
+      if (answerId !== null) {
+        const [chosen] = await tx
+          .select({ id: quizAnswers.id })
+          .from(quizAnswers)
+          .where(and(eq(quizAnswers.id, answerId), eq(quizAnswers.questionId, aq.questionId), eq(quizAnswers.organizationId, orgId)))
+          .for("share");
+        if (!chosen) return "bad_answer" as const;
+      }
+      await tx
+        .update(quizAttemptQuestions)
+        .set({ selectedAnswerId: answerId })
+        .where(eq(quizAttemptQuestions.id, attemptQuestionId));
+      return true;
+    });
+    if (saved === "bad_answer") return { ok: false, error: "Хариулт олдсонгүй." };
+    if (!saved) return { ok: false, error: "Оролдлого дууссан байна." };
 
     return { ok: true, data: undefined };
   } catch {
@@ -498,6 +540,7 @@ export async function submitAttempt(attemptId: string): Promise<ActionResult<{
   percentage: number;
   passed: boolean;
 }>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -553,6 +596,7 @@ export async function submitAttempt(attemptId: string): Promise<ActionResult<{
 // ── getAttemptResult ───────────────────────────────────────────
 
 export async function getAttemptResult(attemptId: string): Promise<ActionResult<AttemptResult>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
@@ -661,31 +705,23 @@ export async function getAttemptResult(attemptId: string): Promise<ActionResult<
 // хамааран). locked=true нь due_at хэтэрсэн ба тэнцээгүйг илэрхийлнэ.
 
 export async function getMyComplianceQuizzes(): Promise<ActionResult<MyComplianceItem[]>> {
+  allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
     const now     = new Date();
 
-    const targeted = await db
-      .select({ quizId: quizTargets.quizId })
-      .from(quizTargets)
-      .where(and(
-        eq(quizTargets.userId, userId),
-        eq(quizTargets.organizationId, orgId),
-      ));
-    if (targeted.length === 0) return { ok: true, data: [] };
-    const quizIds = targeted.map((r) => r.quizId);
+    // QUIZ-008 / Q-32: динамик аудитори + хувь хүний эцсийн хугацаа
+    const mine = await getUserComplianceQuizzes(userId, orgId);
+    if (mine.length === 0) return { ok: true, data: [] };
+    const quizIds = mine.map((q) => q.id);
+    const dueById = new Map(mine.map((q) => [q.id, q.dueAt]));
 
     const rows = await db
       .select()
       .from(quizzes)
-      .where(and(
-        inArray(quizzes.id, quizIds),
-        eq(quizzes.organizationId, orgId),
-        eq(quizzes.status, "published"),
-        eq(quizzes.mode, "compliance"),
-      ))
+      .where(and(inArray(quizzes.id, quizIds), eq(quizzes.organizationId, orgId)))
       .orderBy(desc(quizzes.complianceDueAt));
 
     if (rows.length === 0) return { ok: true, data: [] };
@@ -718,7 +754,8 @@ export async function getMyComplianceQuizzes(): Promise<ActionResult<MyComplianc
         const done       = list.filter((a) => a.status !== "in_progress");
         const inProgress = list.find((a) => a.status === "in_progress");
         const anyPassed  = done.some((a) => a.passed);
-        const overdue    = q.complianceDueAt != null && now > q.complianceDueAt;
+        const dueAt      = dueById.get(q.id) ?? q.complianceDueAt;
+        const overdue    = dueAt != null && now > dueAt;
 
         return {
           id:                  q.id,
@@ -727,7 +764,7 @@ export async function getMyComplianceQuizzes(): Promise<ActionResult<MyComplianc
           durationMinutes:     q.durationMinutes,
           passThreshold:       q.passThreshold,
           certificateEnabled:  q.certificateEnabled,
-          complianceDueAt:     q.complianceDueAt,
+          complianceDueAt:     dueAt,
           attemptCount:        done.length,
           bestPercentage:      done.length > 0 ? Math.max(...done.map((a) => a.percentage)) : null,
           passed:              anyPassed,
@@ -756,6 +793,7 @@ async function loadAttemptQuestions(
       selectedAnswerId:  quizAttemptQuestions.selectedAnswerId,
       isCorrect:         quizAttemptQuestions.isCorrect,
       pointsEarned:      quizAttemptQuestions.pointsEarned,
+      correctAnswerSnap: quizAttemptQuestions.correctAnswerId,
       sortOrder:         quizAttemptQuestions.sortOrder,
       questionText:      quizQuestions.text,
       questionImageUrl:  quizQuestions.imageUrl,
@@ -794,7 +832,8 @@ async function loadAttemptQuestions(
   return rows.map((r) => {
     const qAnswers = answersByQ.get(r.questionId) ?? [];
     const correctAnswerId = includeCorrect
-      ? (qAnswers.find((a) => a.isCorrect)?.id ?? null)
+      // QUIZ-005: илгээх үеийн snapshot (NULL бол 4.7-оос өмнөх оролдлого → одоогийн)
+      ? (r.correctAnswerSnap ?? qAnswers.find((a) => a.isCorrect)?.id ?? null)
       : null;
 
     const base: AttemptQuestion = {

@@ -6,7 +6,9 @@ import { hashPassword } from "@better-auth/utils/password";
 import * as schema from "../src/db/schema";
 import { getDefaultUnitTypeValues } from "../src/lib/unit-types-defaults";
 import { BADGE_SEED, TIER_COLOR } from "../src/lib/badges/seed-data";
-import { QUIZ_TAKE_PERM, QUIZ_TAKER_ROLE_NAME } from "../src/lib/quiz-taker-guard";
+import { QUIZ_TAKER_ROLE_NAME } from "../src/lib/quiz-taker-guard";
+import { DEFAULT_ROLES, HR_ROLE_NAME, ORG_ADMIN_ROLE_NAME, PERMISSIONS } from "../src/lib/rbac/catalog";
+import { applyRbacSync, isEmptyPlan, planRbacSync } from "./lib/rbac-sync";
 
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema });
@@ -66,6 +68,15 @@ async function seed() {
   const typeMap = Object.fromEntries(allUnitTypes.map((t) => [t.name, t.id]));
   console.log(`ℹ️  Нэгжийн төрөл: ${allUnitTypes.length} нийт.`);
 
+  // Catalog sync first (scripts/lib/rbac-sync.ts) so its one-off transition grants run in the
+  // same pass that creates a key; the steps below are then no-ops for permissions.
+  // default roles in every org (incl. «Ажилтан»), super-admin keys, retired keys
+  const rbacPlan = await planRbacSync(client);
+  if (!isEmptyPlan(rbacPlan)) {
+    await applyRbacSync(client, rbacPlan);
+    console.log("✅ Эрхийн каталог синк хийгдлээ.");
+  }
+
   // ── 3. Permissions (key is UNIQUE — onConflictDoNothing аюулгүй) ─
 
   // meeting:assign устаршсан эрхийг DB-с цэвэрлэх (идемпотент)
@@ -80,73 +91,8 @@ async function seed() {
     console.log("✅ meeting:assign устаршсан эрхийг цэвэрлэв.");
   }
 
-  const permDefs = [
-    { key: "organizations:list",   description: "Байгууллагуудын жагсаалт харах" },
-    { key: "organizations:create", description: "Байгууллага нэмэх" },
-    { key: "organizations:update", description: "Байгууллага засах" },
-    { key: "organizations:toggle", description: "Байгууллагын төлөв өөрчлөх" },
-    { key: "units:list",           description: "Нэгжийн бүтэц харах" },
-    { key: "units:create",         description: "Нэгж нэмэх" },
-    { key: "units:update",         description: "Нэгж засах" },
-    { key: "units:toggle",         description: "Нэгжийн төлөв өөрчлөх" },
-    { key: "units:delete",         description: "Нэгж устгах" },
-    { key: "unit-types:list",      description: "Нэгжийн төрлийн жагсаалт" },
-    { key: "unit-types:create",    description: "Нэгжийн төрөл нэмэх" },
-    { key: "unit-types:update",    description: "Нэгжийн төрөл засах" },
-    { key: "unit-types:delete",    description: "Нэгжийн төрөл устгах" },
-    { key: "users:list",           description: "Хэрэглэгчдийн жагсаалт" },
-    { key: "users:create",         description: "Хэрэглэгч нэмэх" },
-    { key: "users:update",         description: "Хэрэглэгч засах" },
-    { key: "users:toggle",         description: "Хэрэглэгчийн төлөв өөрчлөх" },
-    { key: "users:delete",         description: "Хэрэглэгч устгах" },
-    { key: "positions:list",       description: "Албан тушаалын жагсаалт" },
-    { key: "positions:create",     description: "Албан тушаал нэмэх" },
-    { key: "positions:update",     description: "Албан тушаал засах" },
-    { key: "positions:delete",     description: "Албан тушаал устгах" },
-    { key: "roles:list",           description: "Дүрүүдийн жагсаалт" },
-    { key: "roles:create",         description: "Дүр нэмэх" },
-    { key: "roles:update",         description: "Дүр засах" },
-    { key: "roles:delete",         description: "Дүр устгах" },
-    { key: "hr:read",              description: "Ажилчдын жагсаалт, дэлгэрэнгүй харах" },
-    { key: "hr:write",             description: "Ажилтан нэмэх, засах, архивлах" },
-    { key: "hr:read-sensitive",    description: "Хууль зүйн мэдээлэл харах, засах (эмзэг)" },
-    { key: "employee:read-own",    description: "Өөрийн ажилтаны бүртгэл харах" },
-    { key: "meetings:list",        description: "Зөвлөлгөөний жагсаалт харах" },
-    { key: "meetings:create",      description: "Зөвлөлгөөн нэмэх" },
-    { key: "meetings:update",      description: "Зөвлөлгөөн засах" },
-    { key: "evaluation-config:read",   description: "Үнэлгээний тохиргоо харах" },
-    { key: "evaluation-config:update", description: "Үнэлгээний тохиргоо засах" },
-    { key: "tasks:assign",             description: "Даалгавар өгөх" },
-    { key: "leave:manage",             description: "Нэгжийн амралтын давхцлын дүрэм тохируулах" },
-    { key: "announcement:manage",      description: "Зарлал нийтлэх, засах" },
-    { key: "safety:manage",            description: "ХАБЭА аюулгүй ажиллагааны заавар засах" },
-    { key: "meeting:manage",           description: "Хурал болон үүрэг үүсгэх, засах, устгах (өндөр эрх)" },
-    { key: "meeting:evaluate",         description: "Хурлын үүргийн гүйцэтгэлийг үнэлэх" },
-    { key: "evaluation:manage",        description: "Гүйцэтгэлийн үнэлгээ эхлүүлэх, удирдах (бүх org)" },
-    { key: "evaluation:manage:unit",   description: "Гүйцэтгэлийн үнэлгээ — зөвхөн өөрийн нэгж scope" },
-    { key: "hr:read:unit",             description: "HR дашбоард + ажилчдын жагсаалт — зөвхөн өөрийн нэгж scope" },
-    { key: "children:read:unit",       description: "Хүүхдийн бүртгэл — зөвхөн өөрийн нэгж scope" },
-    { key: "leave:read:unit",          description: "Амралтын календарь + үлдэгдэл — зөвхөн өөрийн нэгж scope" },
-    { key: "leave:manage:unit",        description: "Амралтын давхцлын дүрэм — зөвхөн өөрийн нэгж scope" },
-    { key: "safety:manage:unit",       description: "ХАБЭА заавар — зөвхөн өөрийн нэгж + дэд scope" },
-    { key: "briefing:report:unit",     description: "Танилцсан тайлан — зөвхөн өөрийн нэгж + дэд scope" },
-    { key: "schedule:manage",          description: "Цагийн хуваарийн тохиргоо (цагийн төрөл, тохируулга)" },
-    { key: "audit:read",               description: "Үйлдлийн лог (audit log) харах" },
-    { key: "files:manage",             description: "Файлын санд хавтас үүсгэх, файл хуулах, устгах" },
-    { key: "feed:moderate",            description: "Мэдээллийн урсгалаас дурын пост/сэтгэгдэл устгах" },
-    { key: "values:manage",            description: "Байгууллагын үнэт зүйлс удирдах" },
-    { key: "quiz:manage",              description: "Асуултын сан, ангилал, тест удирдах" },
-    { key: "crossword:manage",         description: "Үгийн сүлжээний асуултын сан удирдах" },
-    { key: "wordsearch:manage",        description: "Үг олдогын үгийн сан удирдах" },
-    { key: "survey:manage",            description: "Судалгаа үүсгэх, удирдах" },
-    { key: "review:manage",            description: "360° санал — мөчлөг, ур чадвар, үнэлэгч томилох" },
-    { key: "review:manage:unit",       description: "360° санал — зөвхөн өөрийн нэгж + удам дахь ажилтны мөчлөг удирдах" },
-    { key: "kpi:manage",               description: "KPI тодорхойлох, гараар утга оруулах" },
-    { key: "okr:manage",               description: "OKR — байгууллага/нэгжийн зорилго, мөчлөг удирдах" },
-    { key: "okr:manage:unit",          description: "OKR — зөвхөн өөрийн нэгж + удам дахь зорилго удирдах" },
-    { key: "badge:manage",             description: "Цол тохируулах, дахин тооцоолох, гараар олгох" },
-    { key: QUIZ_TAKE_PERM,             description: "Тест өгөх (зөвхөн өөрт оногдсон тест)" },
-  ];
+  // Single source: src/lib/rbac/catalog.ts (phase 4.1)
+  const permDefs = PERMISSIONS.map(({ key, description }) => ({ key, description }));
   await db.insert(schema.permissions).values(permDefs).onConflictDoNothing();
   const allPerms = await db.select().from(schema.permissions);
   const permMap = Object.fromEntries(allPerms.map((p) => [p.key, p.id]));
@@ -240,41 +186,10 @@ async function seed() {
   }
 
   // ── 5. Role permissions (select-first, insert missing) ──────
-  const orgAdminKeys = [
-    "organizations:list", "organizations:update",
-    "units:list", "units:create", "units:update", "units:toggle",
-    "unit-types:list", "unit-types:create", "unit-types:update",
-    "users:list", "users:create", "users:update", "users:toggle",
-    "positions:list", "positions:create", "positions:update",
-    "roles:list", "roles:create", "roles:update",
-    "hr:read", "hr:write", "hr:read-sensitive",
-    "meetings:list", "meetings:create", "meetings:update",
-    "evaluation-config:read", "evaluation-config:update",
-    "tasks:assign",
-    "leave:manage",
-    "announcement:manage",
-    "safety:manage",
-    "meeting:manage",
-    "meeting:evaluate",
-    "evaluation:manage",
-    "schedule:manage",
-    "audit:read",
-    "files:manage",
-    "feed:moderate",
-    "values:manage",
-    "quiz:manage",
-    "crossword:manage",
-    "wordsearch:manage",
-    "survey:manage",
-    "review:manage",
-    "kpi:manage",
-    "okr:manage",
-    "badge:manage",
-      // EVAL-007: parity across seed / backfill / default roles
-    "positions:delete",
-];
-  const hrKeys = ["hr:read", "hr:write", "employee:read-own"];
-  const quizTakerKeys = [QUIZ_TAKE_PERM];
+  const roleKeys = (name: string) => DEFAULT_ROLES.find((r) => r.name === name)!.keys;
+  const orgAdminKeys = roleKeys(ORG_ADMIN_ROLE_NAME);
+  const hrKeys = roleKeys(HR_ROLE_NAME);
+  const quizTakerKeys = roleKeys(QUIZ_TAKER_ROLE_NAME);
 
   const [saAdded, oaAdded, hrAdded, qtAdded] = await Promise.all([
     ensureRolePerms(superAdminRole.id, allPerms.map((p) => p.id)),

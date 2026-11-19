@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
 import { generateDates, calcBriefingStats } from "./report-stats";
 import { sanitizeHtml } from "@/lib/sanitize";
 
@@ -20,13 +19,22 @@ describe("танилцуулгын тайлан", () => {
   it("BRIEF-003: өнөөдөр хүрээнд байхгүй бол todayPct null", () => {
     expect(calcBriefingStats(["2026-11-01"], new Map(), 3, "2026-12-01").todayPct).toBeNull();
   });
-  knownBug("BRIEF-003", "дундаж хувь ирээдүйн өдрийг оролцуулахгүй", () => {
+  it("BRIEF-003: дундаж хувь ирээдүйн өдрийг оролцуулахгүй", () => {
     const acks = new Map([
       ["2026-11-01", 10],
       ["2026-11-02", 10],
     ]);
     const r = calcBriefingStats(["2026-11-01", "2026-11-02", "2026-11-03"], acks, 10, "2026-11-02");
     expect(r.avgPct).toBe(100);
+  });
+});
+
+describe("танилцуулгын тайлан — ажлын өдөр (BRIEF-003)", () => {
+  it("амралтын болон баярын өдрийг дундажид оруулахгүй", () => {
+    // 2026-11-06 Fri (5/10), 11-07 Sat, 11-08 Sun, 11-09 Mon holiday, 11-10 Tue (10/10)
+    const acks = new Map([["2026-11-06", 5], ["2026-11-10", 10]]);
+    const r = calcBriefingStats(["2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09", "2026-11-10"], acks, 10, "2026-11-10", new Set(["2026-11-09"]));
+    expect(r.avgPct).toBe(75);
   });
 });
 

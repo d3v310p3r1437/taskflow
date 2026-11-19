@@ -32,6 +32,7 @@ const STATUS_VARIANT: Record<TaskStatus, StatusVariant> = {
 const ACTION_LABELS: Record<TaskActionType, string> = {
   created:   "Даалгавар үүсгэгдлээ",
   started:   "Ажил эхлэлээ",
+  reopened:  "Дахин нээгдлээ",
   submitted: "Биелэлт илгээгдлээ",
   returned:  "Буцаагдлаа",
   closed:    "Хаагдлаа",

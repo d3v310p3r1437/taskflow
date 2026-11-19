@@ -33,6 +33,7 @@ import {
 } from "@/lib/validators/employee-extra";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
+import { PRIMARY_SUBTYPES_SQL_LIST } from "@/lib/hr/appointment-subtype";
 import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { isUserInUnitScope } from "@/server/queries/unit-scope";
 import { zodFieldErrors, actionErrorMessage } from "./types";
@@ -49,12 +50,12 @@ async function resolveProfile(profileId: string) {
   return row ?? null;
 }
 
-/** Children reads: hr:read (whole org) or children:read:unit (own unit scope only). */
+/** Children reads (D-28): children:read (whole org) or children:read:unit (own unit scope only). */
 async function getReadScope() {
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "children:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["children:read", "children:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
-  const isScoped = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("children:read:unit");
+  const isScoped = !superAdmin && !grantedKeys.includes("children:read") && grantedKeys.includes("children:read:unit");
   return { orgId, isScoped, userId: session.user.id };
 }
 
@@ -763,7 +764,7 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
         JOIN positions p ON p.id = ea.position_id
         WHERE ea.employee_id = ${employeeProfiles.id}
           AND ea.is_current = true
-          AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN ('undsen','geree','turshilt'))
+          AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN (${sql.raw(PRIMARY_SUBTYPES_SQL_LIST)}))
         LIMIT 1
       ))`,
       // Эрэмбэлэх түлхүүрүүд: нэгжийн order_index → албан тушаалын sort_order.

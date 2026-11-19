@@ -19,23 +19,10 @@ function isoToDate(iso: string): Date {
 
 const MN_WEEKDAYS = ["Да", "Мя", "Лх", "Пү", "Ба", "Бя", "Ня"];
 
-// Fixed holidays MM-DD
-const FIXED_HOLIDAYS = new Set([
-  "01-01","01-02","03-08","06-01","07-11","07-12","07-13","07-14","11-26","12-31",
-]);
-const TSAGAAN_SAR: Record<number, string[]> = {
-  2024: ["2024-02-10","2024-02-11","2024-02-12"],
-  2025: ["2025-01-29","2025-01-30","2025-01-31"],
-  2026: ["2026-02-17","2026-02-18","2026-02-19"],
-  2027: ["2027-02-07","2027-02-08","2027-02-09"],
-  2028: ["2028-01-27","2028-01-28","2028-01-29"],
-};
-
+// LEAVE-010: баярыг зөвхөн байгууллагын баярын хүснэгтээс (сервер ажлын өдрийг мөн үүгээр тооцдог).
+// Өмнө нь кодонд хатуу бичсэн жагсаалт (Наадам 7/10-гүй, буруу Цагаан сар) DB-ээс зөрдөг байсан.
 function isHoliday(year: number, month: number, day: number, orgHolidaySet: Set<string>): boolean {
-  const mmdd = `${pad(month)}-${pad(day)}`;
-  if (FIXED_HOLIDAYS.has(mmdd)) return true;
-  const iso = `${year}-${mmdd}`;
-  return (TSAGAAN_SAR[year] ?? []).includes(iso) || orgHolidaySet.has(iso);
+  return orgHolidaySet.has(`${year}-${pad(month)}-${pad(day)}`);
 }
 
 export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {

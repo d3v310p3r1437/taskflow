@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, desc } from "drizzle-orm";
 import { db } from "@/db";
 import {
   reviewCycles, reviewSubjects, reviewAssignments, reviewCompetencies,
@@ -94,6 +94,40 @@ export async function getMyReviewAssignments(): Promise<ActionResult<MyReviewIte
     };
   } catch {
     return { ok: false, error: "Саналын даалгавар ачаалахад алдаа гарлаа." };
+  }
+}
+
+// ── getMyReviewResults — R360-007: my own results (closed cycles only, Q-16) ──
+
+export type MyReviewResultItem = {
+  subjectId:   string;
+  cycleTitle:  string;
+  periodStart: string;
+  periodEnd:   string;
+};
+
+export async function getMyReviewResults(): Promise<ActionResult<MyReviewResultItem[]>> {
+  try {
+    const session = await requireSession();
+    const orgId   = await getSessionOrgId();
+    const rows = await db
+      .select({
+        subjectId:   reviewSubjects.id,
+        cycleTitle:  reviewCycles.title,
+        periodStart: reviewCycles.periodStart,
+        periodEnd:   reviewCycles.periodEnd,
+      })
+      .from(reviewSubjects)
+      .innerJoin(reviewCycles, eq(reviewSubjects.cycleId, reviewCycles.id))
+      .where(and(
+        eq(reviewSubjects.subjectUserId, session.user.id),
+        eq(reviewSubjects.organizationId, orgId),
+        eq(reviewCycles.status, "closed"),
+      ))
+      .orderBy(desc(reviewCycles.periodEnd));
+    return { ok: true, data: rows };
+  } catch {
+    return { ok: false, error: "Үр дүн ачаалахад алдаа гарлаа." };
   }
 }
 
@@ -229,7 +263,17 @@ export async function submitReview(
     const strengths    = parsed.data.strengths?.trim() || null;
     const improvements = parsed.data.improvements?.trim() || null;
 
-    await db.transaction(async (tx) => {
+    const written = await db.transaction(async (tx) => {
+      // R360-005: the cycle must still be active at write time (a concurrent close wins)
+      const [cycleRow] = await tx
+        .select({ status: reviewCycles.status })
+        .from(reviewCycles)
+        .innerJoin(reviewSubjects, eq(reviewSubjects.cycleId, reviewCycles.id))
+        .innerJoin(reviewAssignments, eq(reviewAssignments.subjectId, reviewSubjects.id))
+        .where(and(eq(reviewAssignments.id, assignmentId), eq(reviewAssignments.organizationId, orgId)))
+        .for("share", { of: reviewCycles });
+      if (cycleRow?.status !== "active") return false;
+
       // answers — устгаад дахин бичих (upsert)
       await tx.delete(reviewAnswers).where(eq(reviewAnswers.assignmentId, assignmentId));
       await tx.insert(reviewAnswers).values(
@@ -254,7 +298,9 @@ export async function submitReview(
         .update(reviewAssignments)
         .set({ status: "submitted" })
         .where(and(eq(reviewAssignments.id, assignmentId), eq(reviewAssignments.organizationId, orgId)));
+      return true;
     });
+    if (!written) return { ok: false, error: "Мөчлөг идэвхтэй биш тул санал хадгалах боломжгүй." };
 
     revalidatePath("/evaluations/360/my");
     return { ok: true, data: undefined };

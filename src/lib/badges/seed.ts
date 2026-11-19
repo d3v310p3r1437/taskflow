@@ -8,7 +8,7 @@ import * as schema from "@/db/schema";
 import { badgeDefinitions, badgeTiers } from "@/db/schema";
 import { BADGE_SEED, TIER_COLOR, TIER_DECO_ICON } from "./seed-data";
 
-type DB = PostgresJsDatabase<typeof schema>;
+type DB = PostgresJsDatabase<typeof schema> | Parameters<Parameters<PostgresJsDatabase<typeof schema>["transaction"]>[0]>[0];
 
 /** Idempotent — org-д цолны тодорхойлолт + tier-үүдийг нэмнэ (байгааг устгах/дарахгүй). */
 export async function seedBadgesForOrg(db: DB, orgId: string): Promise<void> {

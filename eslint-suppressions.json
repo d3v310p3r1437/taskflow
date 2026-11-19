@@ -317,11 +317,6 @@
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/tasks/[id]/_components/TaskActions.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
   "src/app/(app)/(guarded)/tasks/assigned/_components/BatchList.tsx": {
     "react-hooks/purity": {
       "count": 1

@@ -85,7 +85,11 @@ export function ReviewFormClient({ form }: Props) {
         <p className="text-sm text-muted-foreground mt-1">{form.cycleTitle}</p>
         <p className="text-xs text-muted-foreground mt-3 flex items-center gap-1.5">
           <EyeOff className="h-3.5 w-3.5" />
-          Таны санал нэр нууцаар цуглуулагдана. Үр дүн зөвхөн нэгдсэн дунджаар харагдана.
+          {form.relationship === "manager"
+            ? "Та удирдлагын хувиар үнэлж байна: таны санал НЭРТЭЙ харагдана (удирдлагын бүлэг нэг хүнээс бүрддэг)."
+            : form.relationship === "self"
+              ? "Өөрийн үнэлгээ — бусдын саналтай харьцуулж харагдана."
+              : "Таны санал нэр нууцаар цуглуулагдана. Бүлэгт дор хаяж 3 санал ирсэн үед л нэгдсэн дунджаар харагдана."}
         </p>
       </div>
 

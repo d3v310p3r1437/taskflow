@@ -14,14 +14,13 @@ describe("quiz attempt scoring", () => {
     expect(r.score).toBe(2);
     expect(r.maxScore).toBe(4);
     expect(r.updates).toEqual([
-      { id: "a1", isCorrect: true, pointsEarned: 2 },
-      { id: "a2", isCorrect: false, pointsEarned: 0 },
-      { id: "a3", isCorrect: false, pointsEarned: 0 },
+      { id: "a1", isCorrect: true, pointsEarned: 2, pointsPossible: 2, correctAnswerId: "x" },
+      { id: "a2", isCorrect: false, pointsEarned: 0, pointsPossible: 1, correctAnswerId: "z" },
+      { id: "a3", isCorrect: false, pointsEarned: 0, pointsPossible: 1, correctAnswerId: "w" },
     ]);
   });
 
-  it("Q-14: хувийг Math.round-оор, тэнцэх босго >= (QUIZ-013 одоогийн ажиллагаа)", () => {
-    // 2/3 = 66.67 -> 67
+  it("QUIZ-013: хувь доош тоймлогдоно, тэнцэлт яг харьцаагаар (66.67% нь 67%-ийн босгыг давахгүй)", () => {
     const r = scoreAttemptQuestions(
       [
         { id: "1", questionId: "q1", selectedAnswerId: "x", points: 1 },
@@ -31,8 +30,11 @@ describe("quiz attempt scoring", () => {
       new Map([["q1", "x"], ["q2", "x"], ["q3", "x"]]),
       67,
     );
-    expect(r.percentage).toBe(67);
-    expect(r.passed).toBe(true);
+    expect(r.percentage).toBe(66);
+    expect(r.passed).toBe(false);
+    // 159/200 = 79.5% → 80%-ийн босгыг давахгүй
+    expect(scoreAttemptQuestions([{ id: "1", questionId: "q", selectedAnswerId: "x", points: 159 }, { id: "2", questionId: "r", selectedAnswerId: null, points: 41 }],
+      new Map([["q", "x"], ["r", "y"]]), 80)).toMatchObject({ percentage: 79, passed: false });
     expect(scoreAttemptQuestions(rows, correct, 50).passed).toBe(true); // 50 >= 50
     expect(scoreAttemptQuestions(rows, correct, 51).passed).toBe(false);
   });

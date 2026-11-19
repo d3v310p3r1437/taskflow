@@ -1,13 +1,10 @@
 import { cn } from "@/lib/utils";
+import { scoreTextClass } from "@/lib/utils/grade";
 import { splitPerformers } from "@/lib/evaluations/transitions";
 import type { EvalPerformer } from "@/server/actions/performance-evaluations";
 
 function scoreColor(score: number) {
-  if (score >= 90) return "text-emerald-600 dark:text-emerald-400";
-  if (score >= 80) return "text-green-600 dark:text-green-400";
-  if (score >= 70) return "text-amber-600 dark:text-amber-400";
-  if (score >= 60) return "text-orange-600 dark:text-orange-400";
-  return "text-red-600 dark:text-red-400";
+  return scoreTextClass(score); // Q-03
 }
 
 function PerformerList({
@@ -20,7 +17,7 @@ function PerformerList({
   if (performers.length === 0) {
     return (
       <p className="text-xs text-muted-foreground py-4 text-center">
-        Дууссан үнэлгээ байхгүй.
+        Шалгуур хангасан ажилтан байхгүй.
       </p>
     );
   }
@@ -52,18 +49,13 @@ export function EvalPerformerTable({ performers }: { performers: EvalPerformer[]
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs font-semibold text-muted-foreground mb-1">Шилдэг ажилтнууд</p>
+        <p className="text-xs font-semibold text-muted-foreground mb-1">Шилдэг ажилтнууд (≥90)</p>
         <PerformerList performers={top} startRank={1} />
       </div>
-      {bottom.length > 0 && (
-        <div>
-          <p className="text-xs font-semibold text-muted-foreground mb-1">Анхаарал шаардсан</p>
-          <PerformerList
-            performers={bottom}
-            startRank={top.length + 1}
-          />
-        </div>
-      )}
+      <div>
+        <p className="text-xs font-semibold text-muted-foreground mb-1">Анхаарал шаардсан (&lt;60)</p>
+        <PerformerList performers={bottom} startRank={1} />
+      </div>
     </div>
   );
 }

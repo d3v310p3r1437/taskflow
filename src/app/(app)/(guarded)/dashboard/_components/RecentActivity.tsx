@@ -1,5 +1,6 @@
 import { EmptyState } from "@/components/shared";
 import { Activity } from "lucide-react";
+import { ubDateOf } from "@/lib/utils/tz";
 
 export interface ActivityEntry {
   id: string;
@@ -19,7 +20,7 @@ function formatRelative(date: Date): string {
   if (minutes < 60) return `${minutes} минутын өмнө`;
   if (hours < 24) return `${hours} цагийн өмнө`;
   if (days < 7) return `${days} өдрийн өмнө`;
-  return new Date(date).toISOString().slice(0, 10);
+  return ubDateOf(date);
 }
 
 const ENTITY_LABELS: Record<string, string> = {

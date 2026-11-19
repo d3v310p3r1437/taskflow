@@ -44,7 +44,8 @@ export default async function GuardedLayout({ children }: { children: React.Reac
       let orgId = "";
       try {
         orgId = await getSessionOrgId();
-      } catch {
+      } catch (err) {
+        console.error("[compliance-gate] org lookup failed — access left open:", err); // QUIZ-007
         orgId = "";
       }
       const blocking = orgId ? await checkComplianceGate(session.user.id, orgId) : null;

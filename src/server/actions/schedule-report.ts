@@ -4,7 +4,8 @@ import { and, eq, gte, lte, isNull, isNotNull, or, asc, inArray } from "drizzle-
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
-import { requirePermission, requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, requireAnyPermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
+import { sql, type SQL } from "drizzle-orm";
 import { type ActionResult } from "./types";
 import {
   scheduleEntries,
@@ -94,6 +95,39 @@ function zeroPad(n: number): string {
 
 // ── Public actions ────────────────────────────────────────────
 
+/** D-29: organization-wide or the caller's units (schedule:manage:unit). */
+async function reportScope() {
+  const { session, grantedKeys } = await requireAnyPermission(["schedule:manage", "schedule:manage:unit"]);
+  const orgId = await getSessionOrgId();
+  const orgWide = (await isSuperAdmin(session.user.id)) || grantedKeys.includes("schedule:manage");
+  return { orgId, scopeUnitIds: orgWide ? null : await getUnitScopeIds(session.user.id, orgId) };
+}
+
+/**
+ * SCHED-001 / Q-52: an entry belongs to the unit the employee was APPOINTED to on that work date
+ * (appointment history); people with no appointments at all fall back to their primary unit.
+ * (The old filter compared the schedule header's org_unit_id, which is always NULL → no rows.)
+ */
+function entryUnitFilter(unitIds: string[]): SQL {
+  if (unitIds.length === 0) return sql`false`;
+  const list = sql.join(unitIds.map((u) => sql`${u}::uuid`), sql`, `);
+  return sql`(
+    exists (select 1 from employee_appointments a
+             where a.employee_id = ${scheduleEntries.employeeId} and a.org_unit_id in (${list})
+               and a.appointed_date <= ${scheduleEntries.workDate}
+               and (a.end_date is null or a.end_date >= ${scheduleEntries.workDate}))
+    or (not exists (select 1 from employee_appointments a2 where a2.employee_id = ${scheduleEntries.employeeId})
+        and exists (select 1 from user_org_units u join employee_profiles ep on ep.user_id = u.user_id
+                     where ep.id = ${scheduleEntries.employeeId} and u.is_primary and u.org_unit_id in (${list}))))`;
+}
+
+function unitConditions(orgUnitId: string | null | undefined, scopeUnitIds: string[] | null): SQL | undefined {
+  const parts: SQL[] = [];
+  if (orgUnitId) parts.push(entryUnitFilter([orgUnitId]));
+  if (scopeUnitIds) parts.push(entryUnitFilter(scopeUnitIds));
+  return parts.length ? and(...parts) : undefined;
+}
+
 /**
  * Aggregate schedule entries for a month into per-employee summaries.
  * orgUnitId filters by the schedule header's org_unit_id (matches the monthly schedule page).
@@ -104,8 +138,8 @@ export async function getScheduleSummary(
   month: number,
   orgUnitId?: string | null,
 ): Promise<ActionResult<ScheduleSummaryData>> {
-  await requirePermission("schedule:manage");
-  const orgId = await getSessionOrgId();
+  const { orgId, scopeUnitIds } = await reportScope();
+  if (orgUnitId && scopeUnitIds && !scopeUnitIds.includes(orgUnitId)) return { ok: false, error: "Энэ нэгжийн тайланд хандах эрх байхгүй." };
 
   const daysInMonth = new Date(year, month, 0).getDate();
   const firstDay    = `${year}-${zeroPad(month)}-01`;
@@ -126,9 +160,10 @@ export async function getScheduleSummary(
       shiftTypeId:    scheduleEntries.shiftTypeId,
       shiftTypeName:  shiftTypes.name,
       shiftTypeColor: shiftTypes.color,
-      startTime:      shiftTypes.startTime,
-      endTime:        shiftTypes.endTime,
-      workHours:      shiftTypes.workHours,
+      // SCHED-008: an approved month's snapshot wins over today's shift-type settings
+      startTime:      sql<string | null>`coalesce(${scheduleEntries.snapStartTime}, ${shiftTypes.startTime})`,
+      endTime:        sql<string | null>`coalesce(${scheduleEntries.snapEndTime}, ${shiftTypes.endTime})`,
+      workHours:      sql<number | null>`coalesce(${scheduleEntries.snapWorkHours}, ${shiftTypes.workHours})`,
       isDayOff:       scheduleEntries.isDayOff,
     })
     .from(scheduleEntries)
@@ -139,7 +174,6 @@ export async function getScheduleSummary(
         eq(monthlySchedules.organizationId, orgId),
         eq(monthlySchedules.year, year),
         eq(monthlySchedules.month, month),
-        orgUnitId ? eq(monthlySchedules.orgUnitId, orgUnitId) : undefined,
       ),
     )
     .leftJoin(shiftTypes, eq(shiftTypes.id, scheduleEntries.shiftTypeId))
@@ -156,6 +190,7 @@ export async function getScheduleSummary(
         eq(scheduleEntries.organizationId, orgId),
         gte(scheduleEntries.workDate, firstDay),
         lte(scheduleEntries.workDate, lastDay),
+        unitConditions(orgUnitId, scopeUnitIds),
       ),
     )
     .orderBy(users.lastName, users.firstName);
@@ -278,8 +313,8 @@ export async function getScheduleMatrixReport(
   toMonth: number,
   orgUnitId?: string | null,
 ): Promise<ActionResult<ScheduleMatrixData>> {
-  await requirePermission("schedule:manage");
-  const orgId = await getSessionOrgId();
+  const { orgId, scopeUnitIds } = await reportScope();
+  if (orgUnitId && scopeUnitIds && !scopeUnitIds.includes(orgUnitId)) return { ok: false, error: "Энэ нэгжийн тайланд хандах эрх байхгүй." };
 
   // ── Build & validate month list (cap at 12) ──
   if (fromYear > toYear || (fromYear === toYear && fromMonth > toMonth)) {
@@ -312,9 +347,9 @@ export async function getScheduleMatrixReport(
       schedMonth:  monthlySchedules.month,
       workDate:    scheduleEntries.workDate,
       shiftTypeId: scheduleEntries.shiftTypeId,
-      startTime:   shiftTypes.startTime,
-      endTime:     shiftTypes.endTime,
-      workHours:   shiftTypes.workHours,
+      startTime:   sql<string | null>`coalesce(${scheduleEntries.snapStartTime}, ${shiftTypes.startTime})`,
+      endTime:     sql<string | null>`coalesce(${scheduleEntries.snapEndTime}, ${shiftTypes.endTime})`,
+      workHours:   sql<number | null>`coalesce(${scheduleEntries.snapWorkHours}, ${shiftTypes.workHours})`,
       isDayOff:    scheduleEntries.isDayOff,
     })
     .from(scheduleEntries)
@@ -323,7 +358,6 @@ export async function getScheduleMatrixReport(
       and(
         eq(monthlySchedules.id, scheduleEntries.scheduleId),
         eq(monthlySchedules.organizationId, orgId),
-        orgUnitId ? eq(monthlySchedules.orgUnitId, orgUnitId) : undefined,
       ),
     )
     .leftJoin(shiftTypes, eq(shiftTypes.id, scheduleEntries.shiftTypeId))
@@ -339,6 +373,7 @@ export async function getScheduleMatrixReport(
         eq(scheduleEntries.organizationId, orgId),
         gte(scheduleEntries.workDate, firstDay),
         lte(scheduleEntries.workDate, lastDay),
+        unitConditions(orgUnitId, scopeUnitIds),
       ),
     )
     .orderBy(users.lastName, users.firstName);
@@ -465,6 +500,7 @@ export async function getScheduleMatrixReport(
       const unit = unitOf.get(p.id) ?? { unitId: null, unitName: null };
       // Нэгжийн шүүлт: leave-only ажилтныг одоогийн томилгооны нэгжээр шүүнэ
       if (orgUnitId && unit.unitId !== orgUnitId) continue;
+      if (scopeUnitIds && !(unit.unitId && scopeUnitIds.includes(unit.unitId))) continue; // D-29
       const cells: Record<string, MatrixMonthCell> = {};
       for (const mo of months) cells[monthKey(mo.year, mo.month)] = emptyCell();
       empMap.set(p.id, {
@@ -616,9 +652,9 @@ export async function getMyMonthlySchedule(
       shiftTypeId:    scheduleEntries.shiftTypeId,
       shiftTypeName:  shiftTypes.name,
       shiftTypeColor: shiftTypes.color,
-      startTime:      shiftTypes.startTime,
-      endTime:        shiftTypes.endTime,
-      workHours:      shiftTypes.workHours,
+      startTime:      sql<string | null>`coalesce(${scheduleEntries.snapStartTime}, ${shiftTypes.startTime})`,
+      endTime:        sql<string | null>`coalesce(${scheduleEntries.snapEndTime}, ${shiftTypes.endTime})`,
+      workHours:      sql<number | null>`coalesce(${scheduleEntries.snapWorkHours}, ${shiftTypes.workHours})`,
       isRotating:     shiftTypes.isRotating,
       isDayOff:       scheduleEntries.isDayOff,
       note:           scheduleEntries.note,

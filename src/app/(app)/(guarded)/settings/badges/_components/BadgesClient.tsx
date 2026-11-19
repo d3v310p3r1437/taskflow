@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Plus, Pencil, Check, X, ChevronUp, ChevronDown, Eye, EyeOff,
-  Loader2, RefreshCw, Gift, Trash2, Palette, AlertTriangle,
+  Loader2, RefreshCw, Gift, Trash2, Palette, AlertTriangle, Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import {
   createBadgeDefinition,
   recomputeBadges,
   awardManualBadge,
+  revokeBadge,
 } from "@/server/actions/badges";
 import type { BadgeDefItem, BadgeTierItem, BadgeUserOption } from "@/server/actions/badges";
 import { cn } from "@/lib/utils";
@@ -104,6 +105,7 @@ export function BadgesClient({ initialBadges, users }: Props) {
   // Panels
   const [showCreate, setShowCreate] = useState(false);
   const [showAward, setShowAward]   = useState(false);
+  const [showRevoke, setShowRevoke] = useState(false);
 
   // Inline edit targets
   const [editDefId,  setEditDefId]  = useState<string | null>(null);
@@ -172,8 +174,11 @@ export function BadgesClient({ initialBadges, users }: Props) {
           {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
           Дахин тооцох
         </Button>
-        <Button size="sm" variant="outline" onClick={() => { setShowAward((v) => !v); setShowCreate(false); }} className="gap-1.5">
+        <Button size="sm" variant="outline" onClick={() => { setShowAward((v) => !v); setShowCreate(false); setShowRevoke(false); }} className="gap-1.5">
           <Gift className="h-3.5 w-3.5" /> Гараар олгох
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => { setShowRevoke((v) => !v); setShowAward(false); setShowCreate(false); }} className="gap-1.5">
+          <Undo2 className="h-3.5 w-3.5" /> Цол буцаах
         </Button>
         <Button size="sm" onClick={() => { setShowCreate((v) => !v); setShowAward(false); }} className="gap-1.5">
           <Plus className="h-3.5 w-3.5" /> Шинэ цол
@@ -192,6 +197,24 @@ export function BadgesClient({ initialBadges, users }: Props) {
               if (!r.ok) { toast.error(r.error); return; }
               toast.success("Цол олголоо.");
               done();
+            })
+          }
+        />
+      )}
+
+      {showRevoke && (
+        <RevokePanel
+          users={users}
+          badges={badges}
+          isPending={isPending}
+          onClose={() => setShowRevoke(false)}
+          onRevoke={(userId, badgeId, reason, done) =>
+            startTransition(async () => {
+              const r = await revokeBadge({ userId, badgeId, reason });
+              if (!r.ok) { toast.error(r.error); return; }
+              toast.success("Цол буцаагдлаа.");
+              done();
+              router.refresh();
             })
           }
         />
@@ -481,6 +504,62 @@ function AwardPanel({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// ── Revoke panel (BADGE-001) ───────────────────────────────────
+function RevokePanel({
+  users, badges, isPending, onClose, onRevoke,
+}: {
+  users: BadgeUserOption[];
+  badges: BadgeDefItem[];
+  isPending: boolean;
+  onClose: () => void;
+  onRevoke: (userId: string, badgeId: string, reason: string, done: () => void) => void;
+}) {
+  const [userId, setUserId] = useState("");
+  const [badgeId, setBadgeId] = useState("");
+  const [reason, setReason] = useState("");
+
+  return (
+    <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+      <p className="text-sm font-semibold">Олгосон цолыг буцаах</p>
+      <p className="text-xs text-muted-foreground">
+        Буруу олгогдсон цолыг (жишээ нь 0 босгоор) ажилтнаас хасна. Үйлдэл шалтгаантайгаар бүртгэгдэнэ.
+        Автомат цол нь ажилтан засварласан босгод үнэхээр хүрвэл дараагийн тооцоогоор дахин олгогдоно.
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor="revoke-user" className="text-xs">Ажилтан</Label>
+          <select id="revoke-user" className={inputCls} value={userId} onChange={(e) => setUserId(e.target.value)}>
+            <option value="">— сонгох —</option>
+            {users.map((u) => <option key={u.id} value={u.id}>{u.displayName}</option>)}
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="revoke-badge" className="text-xs">Цол</Label>
+          <select id="revoke-badge" className={inputCls} value={badgeId} onChange={(e) => setBadgeId(e.target.value)}>
+            <option value="">— сонгох —</option>
+            {badges.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="revoke-reason" className="text-xs">Шалтгаан</Label>
+        <Input id="revoke-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Яагаад буцааж байгаа вэ?" />
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="outline" onClick={onClose} disabled={isPending}>Хаах</Button>
+        <Button
+          size="sm"
+          variant="destructive"
+          disabled={isPending || !userId || !badgeId || !reason.trim()}
+          onClick={() => onRevoke(userId, badgeId, reason, () => { setUserId(""); setBadgeId(""); setReason(""); })}
+        >
+          <Undo2 className="mr-1 h-3.5 w-3.5" /> Буцаах
+        </Button>
+      </div>
     </div>
   );
 }

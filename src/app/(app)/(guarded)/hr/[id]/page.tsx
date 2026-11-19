@@ -44,7 +44,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
   // HR-014: a hr:read:unit reader reaches this page for employees in scope (getEmployeeById checks it),
   // but most tab loaders need full hr:read — skip them (empty tabs) instead of a 500.
   const canReadFull         = isStar || myPerms.includes("hr:read");
-  const canReadChildren     = canReadFull || myPerms.includes("children:read:unit");
+  const canReadChildren     = myPerms.includes("*") || myPerms.includes("children:read") || myPerms.includes("children:read:unit");
   const fullId              = canReadFull ? profileId : null;
   const fullOrgId           = canReadFull ? employee.organizationId : null;
 

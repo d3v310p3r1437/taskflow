@@ -35,16 +35,47 @@ export function checkSubmit(input: {
   return { ok: true };
 }
 
-/** evaluateTarget шалгалт. evaluatorUserId/assigneeUserId дамжуулагддаг ч одоогоор шалгагдахгүй (MEET-007: өөрийгөө үнэлэх). */
+/** evaluateTarget шалгалт. MEET-007: хариуцагч эсвэл даатгагдсан мэргэжилтэн өөрийгөө үнэлэхгүй. */
 export function checkEvaluate(input: {
   status: string;
   evaluatorUserId?: string;
   assigneeUserId?: string;
+  delegatedToUserId?: string | null;
 }): (Check & { isReEval?: boolean }) {
+  if (isSelfEvaluation(input)) {
+    return { ok: false, error: "Өөрт ногдсон эсвэл өөрт даатгагдсан үүргийг үнэлэх боломжгүй." };
+  }
   if (input.status !== "submitted" && input.status !== "evaluated") {
     return { ok: false, error: "Зөвхөн илгээсэн биелэлтийг үнэлж болно." };
   }
   return { ok: true, isReEval: input.status === "evaluated" };
+}
+
+export function isSelfEvaluation(input: {
+  evaluatorUserId?: string;
+  assigneeUserId?: string;
+  delegatedToUserId?: string | null;
+}): boolean {
+  if (!input.evaluatorUserId) return false;
+  return input.evaluatorUserId === input.assigneeUserId || input.evaluatorUserId === input.delegatedToUserId;
+}
+
+/** MEET-008: бүх хурлыг харах — удирдах эсвэл үнэлэх эрхтэй хүн. */
+export function canViewAllMeetings(perms: string[]): boolean {
+  return perms.includes("*") || perms.includes("meeting:manage") || perms.includes("meeting:evaluate");
+}
+
+/** MEET-004 / Q-45: үнэлэгдсэн оноотой хурал/үүргийг устгахгүй (soft delete ч гэсэн). */
+export function checkDeletable(evaluatedCount: number, what: "meeting" | "assignment"): Check {
+  if (evaluatedCount > 0) {
+    return {
+      ok: false,
+      error: what === "meeting"
+        ? "Үнэлэгдсэн оноотой хурлыг устгах боломжгүй."
+        : "Үнэлэгдсэн оноотой үүргийг устгах боломжгүй.",
+    };
+  }
+  return { ok: true };
 }
 
 /** "Хугацаа хэтэрсэн": dueDate < today (yyyy-MM-dd харьцуулалт) ба үнэлэгдээгүй. */

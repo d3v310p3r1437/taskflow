@@ -11,6 +11,7 @@
 import { db } from "@/db";
 import { tasks } from "@/db/schema/tasks";
 import { meetingAssignmentTargets } from "@/db/schema/meetings";
+import { liveMeetingTarget } from "@/lib/meetings/live";
 import { serviceRequests } from "@/db/schema/service-requests";
 import { quizAttempts, quizzes } from "@/db/schema/quiz";
 import { scheduleEntries, shiftTypes } from "@/db/schema/shift-types";
@@ -74,6 +75,7 @@ export async function getMeetingStats(ctx: MetricCtx): Promise<MeetingStats> {
         eq(meetingAssignmentTargets.organizationId, orgId),
         eq(meetingAssignmentTargets.assigneeUserId, userId),
         eq(meetingAssignmentTargets.status, "evaluated"),
+        liveMeetingTarget, // MEET-004: soft-deleted meetings do not count
         sql`${meetingAssignmentTargets.evaluatedAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date`,
       ),
     );
@@ -241,6 +243,7 @@ export async function getMeetingStatsBatch(
         eq(meetingAssignmentTargets.organizationId, orgId),
         inArray(meetingAssignmentTargets.assigneeUserId, userIds),
         eq(meetingAssignmentTargets.status, "evaluated"),
+        liveMeetingTarget, // MEET-004: soft-deleted meetings do not count
         sql`${meetingAssignmentTargets.evaluatedAt}::date BETWEEN ${periodStart}::date AND ${periodEnd}::date`,
       ),
     )
@@ -415,7 +418,7 @@ export async function buildUsersMetricResolver(
       case "quiz_avg":          return quizMap.get(userId)?.avgScorePct ?? null;
       case "attendance": {
         const empId = employeeIdByUser.get(userId) ?? null;
-        return empId ? (schedMap.get(empId)?.workDayCount ?? 0) : 0;
+        return empId ? (schedMap.get(empId)?.workDayCount ?? 0) : null; // KPI-004: no profile → no data
       }
       default: return null;
     }
@@ -437,7 +440,7 @@ const METRIC_REGISTRY: Record<AutoMetric, MetricCompute> = {
   request_completed: async (ctx) => (await getServiceRequestStats(ctx)).completedCount,
   request_rate: async (ctx) => (await getServiceRequestStats(ctx)).completionRate,
   quiz_avg: async (ctx) => (await getQuizStats(ctx)).avgScorePct,
-  attendance: async (ctx) => (await getScheduleStats(ctx)).workDayCount,
+  attendance: async (ctx) => (ctx.employeeId ? (await getScheduleStats(ctx)).workDayCount : null),
 };
 
 /** Автомат метрикийн бодит утгыг эх сурвалжаас тооцно. Тодорхойгүй метрик → null. */

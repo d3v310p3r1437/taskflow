@@ -17,6 +17,7 @@ import {
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
+import { writeAuditLog } from "@/lib/audit";
 import {
   employmentHistorySchema,
   appointmentSchema,
@@ -28,6 +29,8 @@ import {
 } from "@/lib/validators/employee-employment";
 import type { EmployeeLeave } from "@/db/schema";
 import { allInOrg } from "@/server/queries/same-org";
+import { deactivateDeparted, notifyHandover } from "@/server/jobs/departures";
+import { formatShortName } from "@/lib/utils/format-short-name";
 import { zodFieldErrors, actionErrorMessage } from "./types";
 import type { ActionResult } from "./types";
 
@@ -72,7 +75,53 @@ async function checkUnitPositionInOrg(
 }
 
 // Subtypes that can coexist with a primary appointment (don't displace it)
-import { PRIMARY_SUBTYPES, isPrimarySubtype } from "@/lib/hr/appointment-subtype";
+import { PRIMARY_SUBTYPES, COVER_SUBTYPES, isPrimarySubtype } from "@/lib/hr/appointment-subtype";
+import { StaleStateError } from "@/lib/state-guard";
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * HR-005: point the user's primary unit at orgUnitId (null = no primary unit).
+ * The manager flag survives when the unit stays the same (position change, edit); a move to a
+ * different unit does not make the person that unit's manager.
+ */
+async function setPrimaryUnit(tx: Tx, userId: string, orgUnitId: string | null, positionId: string | null) {
+  const old = await tx
+    .select({ orgUnitId: userOrgUnits.orgUnitId, isManager: userOrgUnits.isManager })
+    .from(userOrgUnits)
+    .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)))
+    .for("update");
+  const keepManager = !!orgUnitId && old.some((o) => o.orgUnitId === orgUnitId && o.isManager);
+  await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)));
+  if (orgUnitId) {
+    await tx.insert(userOrgUnits).values({ userId, orgUnitId, positionId, isPrimary: true, isManager: keepManager });
+  }
+}
+
+/**
+ * HR-011 (decision 1a): re-hire = a new current primary appointment on an archived profile.
+ * The profile becomes active again; users.is_active stays HR's manual step (4.2).
+ */
+async function reactivateIfArchived(tx: Tx, profileId: string) {
+  await tx
+    .update(employeeProfiles)
+    .set({ profileStatus: "active", updatedAt: new Date() })
+    .where(and(eq(employeeProfiles.id, profileId), eq(employeeProfiles.profileStatus, "archive")));
+}
+
+/** HR-017: end a current appointment exactly once (a double submit finds it already ended). */
+async function endCurrentAppointment(tx: Tx, appointmentId: string, profileId: string, endDate: string) {
+  const [ended] = await tx
+    .update(employeeAppointments)
+    .set({ isCurrent: false, endDate, updatedAt: new Date() })
+    .where(and(
+      eq(employeeAppointments.id, appointmentId),
+      eq(employeeAppointments.employeeId, profileId),
+      eq(employeeAppointments.isCurrent, true),
+    ))
+    .returning({ id: employeeAppointments.id });
+  if (!ended) throw new StaleStateError("Томилгоо аль хэдийн өөрчлөгдсөн байна. Хуудсыг шинэчилнэ үү.");
+}
 
 // ─────────────────────────────────────────────────────────────
 // ORG UNIT + POSITION LISTS (for appointment form selects)
@@ -274,6 +323,15 @@ export async function deleteEmploymentHistory(
         eq(employmentHistory.id, id),
         eq(employmentHistory.employeeId, employeeProfileId),
       ));
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "employment_history.deleted",
+      targetType:     "employee_profile",
+      targetId:       employeeProfileId,
+      summary:        "Ажлын түүхийн бичлэг устгагдлаа",
+      metadata:       { historyId: id },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны ажлын туршлагын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -404,10 +462,10 @@ export async function upsertAppointment(
         if (profile.userId) {
           const newIsPrimary = data.isCurrent && isPrimarySubtype(data.appointmentSubtype);
           if (newIsPrimary) {
-            await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, profile.userId), eq(userOrgUnits.isPrimary, true)));
-            if (data.orgUnitId) await tx.insert(userOrgUnits).values({ userId: profile.userId, orgUnitId: data.orgUnitId, positionId: data.positionId ?? null, isPrimary: true, isManager: false });
+            await setPrimaryUnit(tx, profile.userId, data.orgUnitId ?? null, data.positionId ?? null);
+            if (!wasCurrent) await reactivateIfArchived(tx, employeeProfileId);
           } else if (oldWasPrimary) {
-            await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, profile.userId), eq(userOrgUnits.isPrimary, true)));
+            await setPrimaryUnit(tx, profile.userId, null, null);
           }
         }
 
@@ -437,15 +495,24 @@ export async function upsertAppointment(
         .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
         .returning({ id: employeeAppointments.id });
 
-      if (data.isCurrent && profile.userId && isPrimarySubtype(data.appointmentSubtype)) {
-        await tx.delete(userOrgUnits).where(and(eq(userOrgUnits.userId, profile.userId), eq(userOrgUnits.isPrimary, true)));
-        if (data.orgUnitId) await tx.insert(userOrgUnits).values({ userId: profile.userId, orgUnitId: data.orgUnitId, positionId: data.positionId ?? null, isPrimary: true, isManager: false });
+      if (data.isCurrent && isPrimarySubtype(data.appointmentSubtype)) {
+        if (profile.userId) await setPrimaryUnit(tx, profile.userId, data.orgUnitId ?? null, data.positionId ?? null);
+        await reactivateIfArchived(tx, employeeProfileId);
       }
 
       return { ok: true as const, data: { id: inserted.id } };
     });
 
     if (!txResult.ok) return txResult;
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         id ? "appointment.updated" : "appointment.created",
+      targetType:     "employee_profile",
+      targetId:       employeeProfileId,
+      summary:        id ? "Томилгоо засагдлаа" : "Томилгоо нэмэгдлээ",
+      metadata:       { appointmentId: txResult.data.id, subtype: data.appointmentSubtype ?? null, isCurrent: data.isCurrent },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return txResult;
@@ -466,26 +533,31 @@ export async function deleteAppointment(
     }
     if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
 
-    const [apt] = await db
-      .select({ isCurrent: employeeAppointments.isCurrent })
-      .from(employeeAppointments)
-      .where(and(eq(employeeAppointments.id, id), eq(employeeAppointments.employeeId, employeeProfileId)))
-      .limit(1);
+    // HR-005 / HR-017: one transaction; only a current *primary* appointment owns the primary unit
+    // (deleting a havsran / tur_orlon appointment keeps the person's own unit and manager flag)
+    await db.transaction(async (tx) => {
+      const [apt] = await tx
+        .delete(employeeAppointments)
+        .where(and(
+          eq(employeeAppointments.id, id),
+          eq(employeeAppointments.employeeId, employeeProfileId),
+        ))
+        .returning({ isCurrent: employeeAppointments.isCurrent, subtype: employeeAppointments.appointmentSubtype });
 
-    await db
-      .delete(employeeAppointments)
-      .where(and(
-        eq(employeeAppointments.id, id),
-        eq(employeeAppointments.employeeId, employeeProfileId),
-      ));
+      if (apt?.isCurrent && isPrimarySubtype(apt.subtype) && profile.userId) {
+        await setPrimaryUnit(tx, profile.userId, null, null);
+      }
+    });
 
-    if (apt?.isCurrent && profile.userId) {
-      await db.delete(userOrgUnits).where(and(
-        eq(userOrgUnits.userId, profile.userId),
-        eq(userOrgUnits.isPrimary, true),
-      ));
-    }
-
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "appointment.deleted",
+      targetType:     "employee_profile",
+      targetId:       employeeProfileId,
+      summary:        "Томилгоо устгагдлаа",
+      metadata:       { appointmentId: id },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -522,6 +594,7 @@ export async function terminateEmployment(
         positionId:    employeeAppointments.positionId,
         appointedDate: employeeAppointments.appointedDate,
         orderNo:       employeeAppointments.orderNo,
+        subtype:       employeeAppointments.appointmentSubtype,
       })
       .from(employeeAppointments)
       .where(and(
@@ -536,7 +609,7 @@ export async function terminateEmployment(
     const names = await buildHistoryNames(profile.orgId, apt.orgUnitId, apt.positionId);
     const histIdx = await nextHistoryOrderIndex(profileId);
 
-    await db.transaction(async tx => {
+    const archived = await db.transaction(async tx => {
       // Close any active leave — terminated employee's leave ends on the termination date
       await tx
         .update(employeeLeaves)
@@ -546,10 +619,8 @@ export async function terminateEmployment(
           eq(employeeLeaves.status, "active"),
         ));
 
-      await tx
-        .update(employeeAppointments)
-        .set({ isCurrent: false, endDate, updatedAt: new Date() })
-        .where(eq(employeeAppointments.id, appointmentId));
+      // HR-017: a double submit finds the appointment already ended (no second history row)
+      await endCurrentAppointment(tx, appointmentId, profileId, endDate);
 
       await tx.insert(employmentHistory).values({
         employeeId:       profileId,
@@ -594,10 +665,37 @@ export async function terminateEmployment(
           eq(userOrgUnits.orgUnitId, apt.orgUnitId),
         ));
       }
+      return !otherActive;
     });
 
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "appointment.terminated",
+      targetType:     "employee_profile",
+      targetId:       profileId,
+      summary:        "Томилгоо дуусгавар болж, ажлаас чөлөөлөгдлөө",
+      metadata:       { archived },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
+    // Q-35 / HR-003: handover list to the unit's managers (HR when none); access ends on the
+    // day after the departure date (D-30) — at once when that is already past, otherwise by the daily sweep.
+    // Only when the person actually leaves (no other current appointment); a failed immediate
+    // deactivation never undoes the committed termination — the daily sweep retries it.
+    if (profile.userId && archived) {
+      const [person] = await db.select({ lastName: users.lastName, firstName: users.firstName }).from(users).where(eq(users.id, profile.userId)).limit(1);
+      const [actor] = await db.select({ lastName: users.lastName, firstName: users.firstName }).from(users).where(eq(users.id, actorId)).limit(1);
+      void notifyHandover({
+        orgId: profile.orgId,
+        userId: profile.userId,
+        personName: person ? formatShortName(person.lastName, person.firstName) : "Ажилтан",
+        orgUnitId: apt.orgUnitId ?? null,
+        actorName: actor ? formatShortName(actor.lastName, actor.firstName) : null,
+      });
+      await deactivateDeparted(profile.orgId, [profile.userId])
+        .catch((e) => console.error("[departures] immediate deactivation failed:", e));
+    }
     return { ok: true, data: undefined };
   } catch (err) {
     return { ok: false, error: actionErrorMessage(err) };
@@ -637,6 +735,7 @@ export async function transferAppointment(
         positionId:    employeeAppointments.positionId,
         appointedDate: employeeAppointments.appointedDate,
         orderNo:       employeeAppointments.orderNo,
+        subtype:       employeeAppointments.appointmentSubtype,
       })
       .from(employeeAppointments)
       .where(and(
@@ -653,10 +752,7 @@ export async function transferAppointment(
     const aptIdx  = await nextAppointmentOrderIndex(profileId);
 
     await db.transaction(async tx => {
-      await tx
-        .update(employeeAppointments)
-        .set({ isCurrent: false, endDate, updatedAt: new Date() })
-        .where(eq(employeeAppointments.id, appointmentId));
+      await endCurrentAppointment(tx, appointmentId, profileId, endDate);
 
       await tx.insert(employmentHistory).values({
         employeeId:       profileId,
@@ -689,22 +785,23 @@ export async function transferAppointment(
       });
 
       if (profile.userId) {
-        await tx.delete(userOrgUnits).where(and(
-          eq(userOrgUnits.userId, profile.userId),
-          eq(userOrgUnits.isPrimary, true),
-        ));
-        if (newOrgUnitId) {
-          await tx.insert(userOrgUnits).values({
-            userId:     profile.userId,
-            orgUnitId:  newOrgUnitId,
-            positionId: newPositionId ?? null,
-            isPrimary:  true,
-            isManager:  false,
-          });
+        if (isPrimarySubtype(newSubtype)) {
+          await setPrimaryUnit(tx, profile.userId, newOrgUnitId ?? null, newPositionId ?? null);
+        } else if (isPrimarySubtype(apt.subtype)) {
+          await setPrimaryUnit(tx, profile.userId, null, null);
         }
       }
     });
 
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "appointment.transferred",
+      targetType:     "employee_profile",
+      targetId:       profileId,
+      summary:        "Өөр нэгж/албан тушаалд шилжүүллээ",
+      metadata:       { appointmentId, newOrgUnitId: newOrgUnitId ?? null, newPositionId: newPositionId ?? null },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -932,6 +1029,22 @@ export async function returnFromLeave(
             .set({ isCurrent: false, endDate: actualEndDate, updatedAt: new Date() })
             .where(eq(employeeAppointments.id, terminateSubstituteApptId));
 
+          // Q-37: a hunii_oron_tur hire's only job ends when the absent person returns → they
+          // leave (archived + a termination row, so the Q-35/D-30 departure sweep ends access).
+          // Someone who still holds another current appointment just loses this one.
+          const [otherCurrent] = await tx
+            .select({ id: employeeAppointments.id })
+            .from(employeeAppointments)
+            .where(and(eq(employeeAppointments.employeeId, subData.employeeId), eq(employeeAppointments.isCurrent, true)))
+            .limit(1);
+          const leaves = subData.subtype === "hunii_oron_tur" && !otherCurrent;
+          if (leaves) {
+            await tx
+              .update(employeeProfiles)
+              .set({ profileStatus: "archive", updatedAt: new Date() })
+              .where(eq(employeeProfiles.id, subData.employeeId));
+          }
+
           await tx.insert(employmentHistory).values({
             employeeId:       subData.employeeId,
             organizationId:   profile.orgId,
@@ -943,6 +1056,8 @@ export async function returnFromLeave(
             startDate:        subData.appointedDate ?? actualEndDate,
             startOrderNo:     subData.orderNo ?? null,
             endDate:          actualEndDate,
+            terminationType:  leaves ? "dismissed" : null,
+            reason:           leaves ? "Орлож байсан ажилтан ажилдаа эргэн орсон" : null,
             isCurrent:        false,
             isInternal:       true,
             orderIndex:       subData.histIdx,
@@ -995,6 +1110,7 @@ export async function changePositionAppointment(
         positionId:    employeeAppointments.positionId,
         appointedDate: employeeAppointments.appointedDate,
         orderNo:       employeeAppointments.orderNo,
+        subtype:       employeeAppointments.appointmentSubtype,
       })
       .from(employeeAppointments)
       .where(and(
@@ -1011,10 +1127,7 @@ export async function changePositionAppointment(
     const aptIdx  = await nextAppointmentOrderIndex(profileId);
 
     await db.transaction(async tx => {
-      await tx
-        .update(employeeAppointments)
-        .set({ isCurrent: false, endDate: appointedDate, updatedAt: new Date() })
-        .where(eq(employeeAppointments.id, appointmentId));
+      await endCurrentAppointment(tx, appointmentId, profileId, appointedDate);
 
       await tx.insert(employmentHistory).values({
         employeeId:       profileId,
@@ -1047,20 +1160,23 @@ export async function changePositionAppointment(
       });
 
       if (profile.userId && apt.orgUnitId) {
-        await tx.delete(userOrgUnits).where(and(
-          eq(userOrgUnits.userId, profile.userId),
-          eq(userOrgUnits.isPrimary, true),
-        ));
-        await tx.insert(userOrgUnits).values({
-          userId:     profile.userId,
-          orgUnitId:  apt.orgUnitId,
-          positionId: newPositionId ?? null,
-          isPrimary:  true,
-          isManager:  false,
-        });
+        if (isPrimarySubtype(newSubtype)) {
+          await setPrimaryUnit(tx, profile.userId, apt.orgUnitId, newPositionId ?? null);
+        } else if (isPrimarySubtype(apt.subtype)) {
+          await setPrimaryUnit(tx, profile.userId, null, null);
+        }
       }
     });
 
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "appointment.position_changed",
+      targetType:     "employee_profile",
+      targetId:       profileId,
+      summary:        "Албан тушаал өөрчлөгдлөө",
+      metadata:       { appointmentId, newPositionId: newPositionId ?? null },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны томилгооны мэдээллийг шинэчиллээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -1126,6 +1242,7 @@ export async function getActiveSubstitutes(coveredProfileId: string): Promise<{
   substituteFirstName:  string;
   orgUnitId:            string | null;
   positionId:           string | null;
+  subtype:              string | null;
 }[]> {
   const { orgId } = await getReadScope();
   const profile = await resolveProfile(coveredProfileId);
@@ -1139,6 +1256,7 @@ export async function getActiveSubstitutes(coveredProfileId: string): Promise<{
       substituteFirstName: users.firstName,
       orgUnitId:           employeeAppointments.orgUnitId,
       positionId:          employeeAppointments.positionId,
+      subtype:             employeeAppointments.appointmentSubtype,
     })
     .from(employeeAppointments)
     .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
@@ -1146,6 +1264,7 @@ export async function getActiveSubstitutes(coveredProfileId: string): Promise<{
     .where(and(
       eq(employeeAppointments.coversUserId, coveredProfileId),
       eq(employeeAppointments.isCurrent, true),
+      inArray(employeeAppointments.appointmentSubtype, [...COVER_SUBTYPES]), // HR-007: only stand-in subtypes
     ));
 }
 

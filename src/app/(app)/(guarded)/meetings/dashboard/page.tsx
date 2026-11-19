@@ -7,6 +7,7 @@ import { StatusPieChart } from "./_components/StatusPieChart";
 import { ScoreDistChart } from "./_components/ScoreDistChart";
 import { MonthlyTrendChart } from "./_components/MonthlyTrendChart";
 import { TopPerformersTable } from "./_components/TopPerformersTable";
+import { ubParts } from "@/lib/utils/tz";
 
 interface PageProps {
   searchParams: Promise<{ startDate?: string; endDate?: string; unitId?: string }>;
@@ -17,10 +18,9 @@ function pad(n: number) {
 }
 
 function defaultRange() {
-  const t = new Date();
-  const y = t.getFullYear();
-  const m = pad(t.getMonth() + 1);
-  const lastDay = new Date(y, t.getMonth() + 1, 0).getDate();
+  const { year: y, month } = ubParts(new Date());
+  const m = pad(month);
+  const lastDay = new Date(Date.UTC(y, month, 0)).getUTCDate();
   return { startDate: `${y}-${m}-01`, endDate: `${y}-${m}-${pad(lastDay)}` };
 }
 
@@ -68,7 +68,7 @@ export default async function MeetingDashboardPage({ searchParams }: PageProps) 
       <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
         <h3 className="mb-1 text-sm font-semibold text-foreground">Хариуцагчийн гүйцэтгэл</h3>
         <p className="mb-4 text-xs text-muted-foreground">
-          Дундаж оноо: бүх үүргийн нийлбэр ÷ үүрэг тоо (үнэлэгдээгүй = 0 тооцно)
+          Дундаж оноо: зөвхөн үнэлэгдсэн үүргүүдийн дундаж. Дор хаяж {data.topPerformersMinEvaluated} үнэлэгдсэн үүрэгтэй хүн л жагсаалтад орно.
         </p>
         <TopPerformersTable performers={data.topPerformers} />
       </div>

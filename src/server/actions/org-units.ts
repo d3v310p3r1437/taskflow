@@ -156,6 +156,17 @@ export async function createOrgUnit(
       })
       .returning({ id: orgUnits.id });
 
+    void writeAuditLog({
+      organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "org_unit.created",
+      targetType:     "org_unit",
+      targetId:       created.id,
+      targetLabel:    parsed.data.name,
+      summary:        `Нэгж "${parsed.data.name}" үүслээ`,
+      metadata:       { parentId: parsed.data.parentId ?? null },
+    });
     revalidate();
     return { ok: true, data: { id: created.id } };
   } catch (err) {
@@ -235,6 +246,17 @@ export async function updateOrgUnit(
       })
       .where(eq(orgUnits.id, id));
 
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "org_unit.updated",
+      targetType:     "org_unit",
+      targetId:       id,
+      targetLabel:    parsed.data.name,
+      summary:        `Нэгж "${parsed.data.name}"-ийн мэдээлэл шинэчлэгдлээ`,
+      metadata:       { parentChanged: (parsed.data.parentId ?? null) !== current.parentId, isActive: parsed.data.isActive },
+    });
     revalidate();
     revalidatePath(`/units/${id}/edit`);
     return { ok: true, data: undefined };
@@ -286,6 +308,16 @@ export async function toggleOrgUnitActive(id: string): Promise<ActionResult> {
         .where(eq(orgUnits.id, id));
     }
 
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         nowActive ? "org_unit.activated" : "org_unit.deactivated",
+      targetType:     "org_unit",
+      targetId:       id,
+      targetLabel:    current.name,
+      summary:        nowActive ? `Нэгж "${current.name}"-ийг идэвхжүүллээ` : `Нэгж "${current.name}" (дэд нэгжүүдийн хамт) идэвхгүй боллоо`,
+    });
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {
@@ -342,6 +374,15 @@ export async function moveOrgUnit(
       await tx.update(orgUnits).set({ orderIndex: newNeighbor, updatedAt: new Date() }).where(eq(orgUnits.id, neighbor.id));
     });
 
+    void writeAuditLog({
+      organizationId: unit.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "org_unit.moved",
+      targetType:     "org_unit",
+      targetId:       id,
+      summary:        direction === "up" ? "Нэгжийн дарааллыг дээшлүүллээ" : "Нэгжийн дарааллыг доошлууллаа",
+    });
     revalidate();
     return { ok: true, data: undefined };
   } catch (err) {

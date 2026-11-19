@@ -1,5 +1,7 @@
 "use client";
 
+import { LeaveOverlapNotice } from "@/components/shared/LeaveOverlapNotice";
+
 import { useState, useTransition, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -189,6 +191,9 @@ export function AddAssignmentDialog({ meetingId, positions, users }: Props) {
                   className={inputClass}
                 />
               </div>
+
+              {/* LEAVE-011 / Q-40 */}
+              <LeaveOverlapNotice dueDate={dueDate} userIds={[...selectedUsers]} positionIds={[...selectedPositions]} />
 
               {/* Recipients */}
               <div className="space-y-2">

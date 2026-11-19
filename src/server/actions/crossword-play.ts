@@ -94,10 +94,13 @@ export type CrosswordAttemptResult = {
     direction: string;
     row: number;
     col: number;
-    word: string;
+    /** null — тоглоом хаагдах хүртэл буруу/хоосон үгийн хариулт нууцлагдана. */
+    word: string | null;
+    wordLength: number;
     submittedWord: string | null;
     isCorrect: boolean;
   }[];
+  answersHidden: boolean;
 };
 
 export type CrosswordAttemptLeaderboardEntry = {
@@ -172,8 +175,22 @@ export async function getMyCrosswords(): Promise<ActionResult<MyCrosswordItem[]>
             ))
           ).map((t) => t.crosswordId),
         );
+    // CW-004: нэгдсэн хүн (үүсгэгч автоматаар нэгддэг) target-д ороогүй ч өөрийн торыг харна.
+    const myJoinedIds = scopedIds.length === 0
+      ? new Set<string>()
+      : new Set(
+          (await db
+            .select({ crosswordId: crosswordParticipants.crosswordId })
+            .from(crosswordParticipants)
+            .where(and(
+              inArray(crosswordParticipants.crosswordId, scopedIds),
+              eq(crosswordParticipants.userId, userId),
+              eq(crosswordParticipants.organizationId, orgId),
+            ))
+          ).map((t) => t.crosswordId),
+        );
 
-    const rows = allRows.filter((r) => r.audienceType === "all" || myTargetedIds.has(r.id));
+    const rows = allRows.filter((r) => r.audienceType === "all" || myTargetedIds.has(r.id) || myJoinedIds.has(r.id));
     if (rows.length === 0) return { ok: true, data: [] };
     const crosswordIds = rows.map((r) => r.id);
 
@@ -690,10 +707,13 @@ export async function getCrosswordAttemptResult(attemptId: string): Promise<Acti
     if (attempt.status !== "submitted") return { ok: false, error: "Тоглоом дуусаагүй байна." };
 
     const [cw] = await db
-      .select({ title: crosswords.title })
+      .select({ title: crosswords.title, status: crosswords.status })
       .from(crosswords)
       .where(and(eq(crosswords.id, attempt.crosswordId), eq(crosswords.organizationId, orgId)))
       .limit(1);
+    // Тоглоом нээлттэй үед буруу/хоосон үгийн зөв хариултыг нууна — эс бол дуусгасан
+    // тоглогч бусдад дамжуулж болно (3.5-ын шалгалтаас шилжсэн дүрэм).
+    const answersHidden = cw?.status !== "closed";
 
     const placements = await db
       .select({
@@ -742,11 +762,13 @@ export async function getCrosswordAttemptResult(attemptId: string): Promise<Acti
             direction: p.direction!,
             row: p.row!,
             col: p.col!,
-            word: p.word,
+            word: a?.isCorrect || !answersHidden ? p.word : null,
+            wordLength: p.word.length,
             submittedWord: a?.submittedWord ?? null,
             isCorrect: a?.isCorrect ?? false,
           };
         }),
+        answersHidden,
       },
     };
   } catch (err) {

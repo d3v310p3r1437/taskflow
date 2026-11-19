@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique,
+  pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique, jsonb,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -120,6 +120,8 @@ export type QuizAttemptStatus = (typeof QUIZ_ATTEMPT_STATUS)[number];
 
 // ── quizzes ────────────────────────────────────────────────────
 
+export type QuizAudienceSelection = { unitIds: string[]; positionIds: string[]; userIds: string[] };
+
 export const quizzes = pgTable(
   "quizzes",
   {
@@ -141,6 +143,11 @@ export const quizzes = pgTable(
     // ажилтныг зөвхөн /quiz руу хязгаарлана (checkComplianceGate). Nullable — зөвхөн
     // mode="compliance"-д утгатай.
     complianceDueAt:    timestamp("compliance_due_at", { withTimezone: true }),
+    // QUIZ-008 / Q-32: заавал тестийн аудитори динамик — үүсгэх үеийн түүхий сонголт (units/positions/
+    // users). NULL = 4.7-оос өмнөх тест (quiz_targets snapshot хэвээр) эсвэл audienceType="all".
+    audienceSelection:  jsonb("audience_selection").$type<QuizAudienceSelection>(),
+    // Шинэ ажилтны эцсийн хугацаа = max(complianceDueAt, ажилд орсон өдөр + N хоног). Анхдагч 14.
+    complianceGraceDays: integer("compliance_grace_days"),
     liveStartType:      varchar("live_start_type", { length: 20 }).notNull().default("manual"),
     liveScheduledAt:    timestamp("live_scheduled_at", { withTimezone: true }),
     status:             varchar("status", { length: 20 }).notNull().default("draft"),
@@ -236,6 +243,10 @@ export const quizAttemptQuestions = pgTable(
     selectedAnswerId: uuid("selected_answer_id"),
     isCorrect:        boolean("is_correct"),
     pointsEarned:     integer("points_earned").notNull().default(0),
+    // QUIZ-005 / Q-14: илгээх үеийн snapshot — асуултын оноо ба зөв хариулт хожим өөрчлөгдсөн ч
+    // дүн, review хэвээр. NULL = 4.7-оос өмнөх (backfill хийгдээгүй) эсвэл дуусаагүй оролдлого.
+    pointsPossible:   integer("points_possible"),
+    correctAnswerId:  uuid("correct_answer_id"),
     sortOrder:        integer("sort_order").notNull().default(0),
   },
   (t) => [

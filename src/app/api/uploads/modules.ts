@@ -5,7 +5,7 @@
  * Зөвхөн 6MB-аас том файл хүлээдэг модулиуд энд байна; 5MB-ын зураг, HR баримт (клиент 5MB),
  * даалгаврын файл (клиент 5MB) server action-аараа үлдэнэ.
  */
-import { requirePermission, requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requirePermission, requireAnyPermission, requireSession, getSessionOrgId } from "@/lib/rbac";
 import { UPLOAD_LIMITS, UPLOAD_PRESETS, type UploadPolicy } from "@/lib/storage";
 
 type Session = Awaited<ReturnType<typeof requireSession>>;
@@ -42,7 +42,7 @@ export const UPLOAD_MODULES: Record<string, UploadModule> = {
   },
   announcement: {
     policy: { types: UPLOAD_PRESETS.announcement },
-    authorize: () => orgFolder(requirePermission("announcement:manage"), "announcements"),
+    authorize: () => orgFolder(requireAnyPermission(["announcement:manage", "announcement:manage:unit"]).then((r) => r.session), "announcements"),
   },
   serviceRequestAttachment: {
     policy: { types: UPLOAD_PRESETS.serviceRequestAttachment },

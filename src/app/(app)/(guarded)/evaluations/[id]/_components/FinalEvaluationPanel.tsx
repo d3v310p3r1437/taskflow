@@ -2,14 +2,15 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Award, Loader2, Pencil } from "lucide-react";
+import { Award, Loader2, RotateCcw, Hourglass, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { finalizeEvaluation } from "@/server/actions/performance-evaluations";
+import { finalizeEvaluation, reopenEvaluation, cancelEvaluation } from "@/server/actions/performance-evaluations";
 import { formatDateTime } from "@/lib/utils/format";
 import type { EvaluationDetail } from "@/server/actions/performance-evaluations";
+import { scoreBgClass } from "@/lib/utils/grade";
 
 interface Props {
   evaluation: Pick<
@@ -25,14 +26,22 @@ interface Props {
     | "evaluatedByFirstName"
     | "evaluatedAt"
   >;
+  /** EVAL-002: org-wide evaluation:manage may reopen a completed evaluation */
+  canReopen?: boolean;
 }
 
-export function FinalEvaluationPanel({ evaluation }: Props) {
+export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
   const isCompleted = evaluation.status === "completed";
+  const isCancelled = evaluation.status === "cancelled";
+  // EVAL-005 / Q-07: finalize only after the employee's self-evaluation
+  const awaitingSelf = evaluation.status === "initiated";
 
   const router = useRouter();
   const [isPending, startTrans] = useTransition();
-  const [editing, setEditing]   = useState(!isCompleted);
+  const [reopenOpen, setReopenOpen]     = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  const [cancelOpen, setCancelOpen]     = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
   const [score, setScore]       = useState(
     evaluation.finalScore !== null ? String(evaluation.finalScore) : "",
   );
@@ -53,7 +62,36 @@ export function FinalEvaluationPanel({ evaluation }: Props) {
         if (result.fieldErrors) setFieldErrors(result.fieldErrors);
       } else {
         router.refresh();
-        setEditing(false);
+      }
+    });
+  }
+
+  function handleCancel() {
+    setError(null);
+    if (!cancelReason.trim()) { setError("Цуцлах шалтгаан оруулна уу."); return; }
+    startTrans(async () => {
+      const result = await cancelEvaluation(evaluation.id, { reason: cancelReason });
+      if (!result.ok) {
+        setError(result.error);
+      } else {
+        setCancelOpen(false);
+        setCancelReason("");
+        router.refresh();
+      }
+    });
+  }
+
+  function handleReopen() {
+    setError(null);
+    if (!reopenReason.trim()) { setError("Дахин нээх шалтгаан оруулна уу."); return; }
+    startTrans(async () => {
+      const result = await reopenEvaluation(evaluation.id, { reason: reopenReason });
+      if (!result.ok) {
+        setError(result.error);
+      } else {
+        setReopenOpen(false);
+        setReopenReason("");
+        router.refresh();
       }
     });
   }
@@ -65,15 +103,26 @@ export function FinalEvaluationPanel({ evaluation }: Props) {
           <Award className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold text-foreground">Эцсийн үнэлгээ</h2>
         </div>
-        {isCompleted && !editing && (
+        {!isCompleted && !isCancelled && canReopen && !cancelOpen && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setEditing(true)}
+            onClick={() => { setError(null); setCancelOpen(true); }}
+            className="h-7 gap-1.5 text-xs text-muted-foreground"
+          >
+            <Ban className="h-3 w-3" />
+            Цуцлах
+          </Button>
+        )}
+        {isCompleted && canReopen && !reopenOpen && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => { setError(null); setReopenOpen(true); }}
             className="h-7 gap-1.5 text-xs"
           >
-            <Pencil className="h-3 w-3" />
-            Засах
+            <RotateCcw className="h-3 w-3" />
+            Дахин нээх
           </Button>
         )}
       </div>
@@ -106,7 +155,65 @@ export function FinalEvaluationPanel({ evaluation }: Props) {
         )}
 
         {/* Эцсийн үнэлгээ — харуулах эсвэл форм */}
-        {isCompleted && !editing ? (
+        {isCompleted && reopenOpen && (
+          <div className="rounded-lg border border-amber-300/60 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/20 p-4 space-y-3">
+            <p className="text-sm text-foreground">
+              Дууссан үнэлгээ түгжигдсэн. Дахин нээвэл эцсийн оноог засаад дахин эцэслэх боломжтой болно. Өмнөх оноо, шалтгаан бүртгэгдэж, ажилтанд мэдэгдэл очно.
+            </p>
+            <Label htmlFor="reopen-reason">Шалтгаан</Label>
+            <Textarea
+              id="reopen-reason"
+              value={reopenReason}
+              onChange={(e) => setReopenReason(e.target.value)}
+              rows={3}
+              maxLength={1000}
+              placeholder="Яагаад дахин нээж байгааг бичнэ үү..."
+            />
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <div className="flex gap-2">
+              <Button size="sm" onClick={handleReopen} disabled={isPending}>
+                {isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Нээж байна...</> : "Дахин нээх"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setReopenOpen(false)} disabled={isPending}>Болих</Button>
+            </div>
+          </div>
+        )}
+
+        {cancelOpen && (
+          <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
+            <p className="text-sm text-foreground">
+              Дуусаагүй үнэлгээг цуцална (жишээ нь ажилтан ажлаас гарсан эсвэл урт чөлөө авсан). Шалтгаан бүртгэгдэж, ажилтанд мэдэгдэл очно. Тухайн хугацааны үнэлгээг дараа нь дахин эхлүүлж болно.
+            </p>
+            <Label htmlFor="cancel-reason">Шалтгаан</Label>
+            <Textarea
+              id="cancel-reason"
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              rows={3}
+              maxLength={1000}
+              placeholder="Яагаад цуцалж байгааг бичнэ үү..."
+            />
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <div className="flex gap-2">
+              <Button size="sm" variant="destructive" onClick={handleCancel} disabled={isPending}>
+                {isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Цуцалж байна...</> : "Үнэлгээг цуцлах"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setCancelOpen(false)} disabled={isPending}>Болих</Button>
+            </div>
+          </div>
+        )}
+
+        {isCancelled ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Ban className="h-4 w-4" />
+            Энэ үнэлгээ цуцлагдсан. Шаардлагатай бол тухайн хугацааны үнэлгээг дахин эхлүүлнэ үү.
+          </p>
+        ) : awaitingSelf ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Hourglass className="h-4 w-4" />
+            Ажилтан өөрийгөө үнэлсний дараа эцсийн үнэлгээ өгнө.
+          </p>
+        ) : isCompleted ? (
           <div className="space-y-3">
             <div className="flex items-center gap-4">
               <div className="flex items-baseline gap-1">
@@ -133,11 +240,9 @@ export function FinalEvaluationPanel({ evaluation }: Props) {
           </div>
         ) : (
           <div className="space-y-4">
-            {!isCompleted && (
-              <p className="text-sm text-muted-foreground">
-                Ажилтны гүйцэтгэлийг дүгнэж эцсийн оноо өгнө үү.
-              </p>
-            )}
+            <p className="text-sm text-muted-foreground">
+              Ажилтны гүйцэтгэлийг дүгнэж эцсийн оноо өгнө үү.
+            </p>
 
             <div className="space-y-1.5">
               <Label htmlFor="final-score">
@@ -190,28 +295,11 @@ export function FinalEvaluationPanel({ evaluation }: Props) {
               >
                 {isPending ? (
                   <><Loader2 className="h-4 w-4 animate-spin mr-2" />Хадгалж байна...</>
-                ) : isCompleted ? (
-                  "Шинэчлэх"
                 ) : (
                   "Эцсийн үнэлгээ өгөх"
                 )}
               </Button>
-              {isCompleted && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setEditing(false);
-                    setScore(evaluation.finalScore !== null ? String(evaluation.finalScore) : "");
-                    setComment(evaluation.finalComment ?? "");
-                    setError(null);
-                    setFieldErrors({});
-                  }}
-                  disabled={isPending}
-                >
-                  Болих
-                </Button>
-              )}
+
             </div>
           </div>
         )}
@@ -223,11 +311,7 @@ export function FinalEvaluationPanel({ evaluation }: Props) {
 function ScoreBar({ score }: { score: number | null }) {
   if (score === null) return null;
   const pct = Math.min(100, Math.max(0, score));
-  const color =
-    pct >= 90 ? "bg-green-500" :
-    pct >= 70 ? "bg-amber-500" :
-    pct >= 50 ? "bg-orange-500" :
-    "bg-red-500";
+  const color = scoreBgClass(pct); // Q-03
   return (
     <div className="flex-1 h-2.5 rounded-full bg-muted overflow-hidden">
       <div

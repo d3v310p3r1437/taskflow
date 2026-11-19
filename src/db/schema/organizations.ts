@@ -28,6 +28,8 @@ export const organizations = pgTable("organizations", {
   brandColor: varchar("brand_color", { length: 7 }),
   category: varchar("category", { length: 10 }),
   isActive: boolean("is_active").notNull().default(true),
+  // Q-41: minimum months between two annual leaves (organization setting); 0 = off (default)
+  leaveMinGapMonths: integer("leave_min_gap_months").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -2,12 +2,14 @@
 
 import { useState, useTransition, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { ubToday } from "@/lib/utils/tz";
 import { Search, X, CheckSquare, Square, Paperclip, Upload } from "lucide-react";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { FormField, FormActions, inputClass } from "@/components/shared";
+import { LeaveOverlapNotice } from "@/components/shared/LeaveOverlapNotice";
 import { createTasksSchema } from "@/lib/validators/tasks";
 import { createTasks, uploadTaskFile } from "@/server/actions/tasks";
 import { TASK_PRIORITY, TASK_PRIORITY_LABELS } from "@/db/schema/tasks";
@@ -30,11 +32,7 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const minDateTime = useMemo(() => {
-    const now = new Date();
-    now.setSeconds(0, 0);
-    return now.toISOString().slice(0, 16);
-  }, []);
+  const minDate = useMemo(() => ubToday(), []);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(createTasksSchema) as Resolver<FormValues>,
@@ -168,12 +166,17 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
         {/* Хугацаа */}
         <FormField name="dueDate" label="Хугацаа">
           <input
-            type="datetime-local"
-            min={minDateTime}
+            type="date"
+            min={minDate}
             {...register("dueDate")}
             className={inputClass}
           />
         </FormField>
+
+        {/* LEAVE-011 / Q-40 */}
+        <div className="sm:col-span-2 -mt-3 empty:hidden">
+          <LeaveOverlapNotice dueDate={form.watch("dueDate")} userIds={[...selectedIds]} />
+        </div>
 
         {/* Зэрэг */}
         <FormField name="priority" label="Зэрэг" required>

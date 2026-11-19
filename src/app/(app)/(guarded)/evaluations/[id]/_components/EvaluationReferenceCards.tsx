@@ -1,5 +1,7 @@
 import { CheckSquare, Presentation, Clock, ClipboardList, GraduationCap, Target, Goal, Info } from "lucide-react";
+import { formatDateTime } from "@/lib/utils/format";
 import type { EvaluationReferences } from "@/server/actions/performance-evaluations";
+import { scoreTextClass } from "@/lib/utils/grade";
 
 const OKR_STATUS: Record<string, { label: string; className: string }> = {
   achieved:  { label: "Биелсэн",    className: "bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-400" },
@@ -34,7 +36,7 @@ interface Props {
   refs: EvaluationReferences;
 }
 
-export function EvaluationReferenceCards({ refs }: Props) {
+export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date | null }) {
   const { tasks, meetingTargets, schedule, serviceRequests, quiz, kpi, okr } = refs;
 
   return (
@@ -44,6 +46,7 @@ export function EvaluationReferenceCards({ refs }: Props) {
       </h3>
       <p className="text-xs text-muted-foreground -mt-1">
         Эдгээр тоо нь зөвхөн лавлагаа бөгөөд эцсийн үнэлгээний оноонд автоматаар нөлөөлөхгүй.
+        {asOf && <> Эцэслэх үеийн байдлаар ({formatDateTime(asOf)}) хадгалагдсан.</>}
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
@@ -100,13 +103,7 @@ export function EvaluationReferenceCards({ refs }: Props) {
                 <div className="flex flex-col items-end">
                   {/* Шкал: 0–100% — тодорхой label */}
                   <span
-                    className={`text-sm font-bold ${
-                      meetingTargets.avgScore >= 90
-                        ? "text-green-600 dark:text-green-400"
-                        : meetingTargets.avgScore >= 70
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-red-600 dark:text-red-400"
-                    }`}
+                    className={`text-sm font-bold ${scoreTextClass(meetingTargets.avgScore)}`}
                   >
                     {meetingTargets.avgScore.toFixed(1)}%
                   </span>

@@ -12,6 +12,7 @@ import type { LeaveType } from "@/db/schema/employee-employment";
 import { MyPhotoUploadButton } from "./_components/MyPhotoUploadButton";
 import { BirthdayPrivacyToggle } from "./_components/BirthdayPrivacyToggle";
 import { MyBadgesSection } from "./_components/MyBadgesSection";
+import { MyPendingRequests } from "./_components/MyPendingRequests";
 import { ChangePasswordSection } from "./_components/ChangePasswordSection";
 
 /** Аватар хүрээнд харуулах featured tier (opt-out/нуусныг хүндэтгэнэ). Нэмэлт query биш. */
@@ -188,6 +189,9 @@ export default async function MyProfilePage() {
 
       {/* Нууц үг солих */}
       <ChangePasswordSection />
+
+      {/* Q-46(1): хүлээгдэж буй хүсэлт — цуцлах */}
+      <MyPendingRequests requests={pendingRequests} />
 
       {/* Миний цол */}
       {myBadges && <MyBadgesSection initial={myBadges} />}

@@ -4,14 +4,10 @@ import { PageHeader, EmptyState, DataCardField } from "@/components/shared";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import { getMeetings } from "@/server/actions/meetings";
 import { formatDate } from "@/lib/utils/format";
+import { scoreTextClass } from "@/lib/utils/grade";
 
 function AvgScoreBadge({ score }: { score: number }) {
-  const cls =
-    score >= 90
-      ? "text-green-600 dark:text-green-400"
-      : score >= 70
-      ? "text-amber-600 dark:text-amber-400"
-      : "text-red-600 dark:text-red-400";
+  const cls = scoreTextClass(score); // Q-03
   return <span className={`text-xs font-semibold ${cls}`}>{score}%</span>;
 }
 
@@ -69,6 +65,7 @@ export default async function MeetingsPage() {
                   <DataCardField label="Хариуцагч">{m.targetCount}</DataCardField>
                   <DataCardField label="Дундаж үнэлгээ">
                     {m.avgScore !== null ? <AvgScoreBadge score={m.avgScore} /> : "—"}
+                    <span className="ml-1.5 text-xs text-muted-foreground">({m.evaluatedCount}/{m.targetCount} үнэлэгдсэн)</span>
                   </DataCardField>
                 </div>
               </div>
@@ -144,7 +141,10 @@ export default async function MeetingsPage() {
                   </td>
                   <td className="px-4 py-3 text-center hidden xl:table-cell">
                     {m.avgScore !== null ? (
-                      <AvgScoreBadge score={m.avgScore} />
+                      <span title="Зөвхөн үнэлэгдсэн хариуцагчдын дундаж">
+                        <AvgScoreBadge score={m.avgScore} />
+                        <span className="ml-1 text-xs text-muted-foreground">({m.evaluatedCount}/{m.targetCount})</span>
+                      </span>
                     ) : (
                       <span className="text-muted-foreground/40 text-xs">—</span>
                     )}

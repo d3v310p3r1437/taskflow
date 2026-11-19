@@ -15,6 +15,11 @@ import { users, organizations, userRoles, roles, rolePermissions, permissions, u
 import { and, eq, inArray } from "drizzle-orm";
 import { collectUnitTreeIds } from "@/lib/org-structure/tree";
 import { hasSuperAdminRole, isPermissionGranted, isAnyPermissionGranted } from "./match";
+import { currentActionScopes, isAllowedWhileGated, memoGateKind, GATE_MESSAGES, type GateKind } from "./action-gate";
+import { getProfileStatus, isManagementUser } from "@/lib/leave-guard";
+import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
+
+export { allowWhileGated } from "./action-gate";
 
 export class AuthError extends Error {
   constructor(
@@ -103,14 +108,42 @@ export async function requireSession(opts?: { allowPendingPasswordChange?: boole
     throw new AuthError("UNAUTHENTICATED", "Нэвтрэх шаардлагатай.");
   }
   if (!opts?.allowPendingPasswordChange) await assertPasswordSettled(session.user.id);
+  await assertActionAllowed(session.user.id);
   return session;
+}
+
+/**
+ * Which layout gate holds this user right now (same rules as the layouts): on leave without a
+ * management permission, or locked by an overdue compliance quiz without an exempt permission.
+ */
+async function gateKindOf(userId: string): Promise<GateKind | null> {
+  const perms = (await isSuperAdmin(userId)) ? ["*"] : await getPermissionKeys(userId);
+  if ((await getProfileStatus(userId)) === "on_leave" && !isManagementUser(perms)) return "leave";
+  if (!isComplianceExempt(perms)) {
+    const orgId = await getUserOrgId(userId);
+    if (orgId && (await checkComplianceGate(userId, orgId))) return "compliance";
+  }
+  return null;
+}
+
+/**
+ * AUTH-009 (4.2a): a gated user may run only the server actions marked allowWhileGated(...).
+ * No-op outside a server action (pages, layouts, the post-action re-render, route handlers).
+ */
+async function assertActionAllowed(userId: string): Promise<void> {
+  const scopes = await currentActionScopes();
+  if (!scopes) return;
+  const kind = await memoGateKind(() => gateKindOf(userId));
+  if (kind && !isAllowedWhileGated(kind, scopes)) {
+    throw new AuthError("FORBIDDEN", GATE_MESSAGES[kind]);
+  }
 }
 
 /**
  * Returns true if the user holds a system role named "super-admin".
  * Super-admins bypass per-org scope restrictions.
  */
-export async function isSuperAdmin(userId: string): Promise<boolean> {
+export const isSuperAdmin = cache(async (userId: string): Promise<boolean> => {
   const orgId = await getUserOrgId(userId);
   if (!orgId) return false;
   // System roles (organization_id NULL) are readable from any org context.
@@ -132,7 +165,41 @@ export async function isSuperAdmin(userId: string): Promise<boolean> {
   });
 
   return hasSuperAdminRole(systemRoles);
-}
+});
+
+/** A user's granted permission keys (roles → role_permissions). Request-cached per user. */
+const getPermissionKeys = cache(async (userId: string): Promise<string[]> => {
+  const roleIds = await getUserRoleIds(userId);
+  if (roleIds.length === 0) return [];
+  const granted = await db
+    .select({ key: permissions.key })
+    .from(rolePermissions)
+    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+    .where(inArray(rolePermissions.roleId, roleIds));
+  return [...new Set(granted.map((p) => p.key))];
+});
+
+export type AuthContext = {
+  session: Awaited<ReturnType<typeof requireSession>>;
+  userId: string;
+  orgId: string | null;
+  isSuperAdmin: boolean;
+  /** Granted keys; a super-admin passes every check regardless of this set. */
+  perms: ReadonlySet<string>;
+};
+
+/**
+ * RBAC_PROPOSAL В: the caller's identity and rights, resolved once per request (React cache).
+ * requirePermission / requireAnyPermission read it, so an action that checks several keys costs
+ * one lookup. Throws UNAUTHENTICATED like requireSession.
+ */
+export const getAuthContext = cache(async (): Promise<AuthContext> => {
+  const session = await requireSession();
+  const userId = session.user.id;
+  const [superAdmin, orgId] = await Promise.all([isSuperAdmin(userId), getUserOrgId(userId)]);
+  const perms = superAdmin ? new Set<string>() : new Set(await getPermissionKeys(userId));
+  return { session, userId, orgId, isSuperAdmin: superAdmin, perms };
+});
 
 /**
  * Returns the organization_id of the authenticated user.
@@ -158,17 +225,7 @@ export const getMyPermissions = cache(async (): Promise<string[]> => {
 
     const userId = session.user.id;
     if (await isSuperAdmin(userId)) return ["*"];
-
-    const roleIds = await getUserRoleIds(userId);
-    if (roleIds.length === 0) return [];
-
-    const granted = await db
-      .select({ key: permissions.key })
-      .from(rolePermissions)
-      .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-      .where(inArray(rolePermissions.roleId, roleIds));
-
-    return [...new Set(granted.map((p) => p.key))];
+    return await getPermissionKeys(userId);
   } catch {
     return [];
   }
@@ -221,28 +278,15 @@ export async function assertMayManageUser(actorUserId: string, targetUserId: str
  * decide which scope applies (broad vs. :unit variant).
  */
 export async function requireAnyPermission(permissionKeys: string[]) {
-  const session = await requireSession();
-  const userId = session.user.id;
+  const ctx = await getAuthContext();
+  if (ctx.isSuperAdmin) return { session: ctx.session, grantedKeys: permissionKeys };
 
-  if (await isSuperAdmin(userId)) return { session, grantedKeys: permissionKeys };
-
-  const roleIds = await getUserRoleIds(userId);
-  if (roleIds.length === 0) {
+  const grantedKeys = [...ctx.perms];
+  if (!isAnyPermissionGranted(grantedKeys, permissionKeys)) {
     throw new AuthError("FORBIDDEN", "Энэ үйлдлийг гүйцэтгэх эрх байхгүй.");
   }
 
-  const granted = await db
-    .select({ key: permissions.key })
-    .from(rolePermissions)
-    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-    .where(inArray(rolePermissions.roleId, roleIds));
-
-  const grantedSet = new Set(granted.map((p) => p.key));
-  if (!isAnyPermissionGranted([...grantedSet], permissionKeys)) {
-    throw new AuthError("FORBIDDEN", "Энэ үйлдлийг гүйцэтгэх эрх байхгүй.");
-  }
-
-  return { session, grantedKeys: [...grantedSet] };
+  return { session: ctx.session, grantedKeys };
 }
 
 /**
@@ -271,29 +315,17 @@ export async function getUnitScopeIds(userId: string, userOrgId: string): Promis
  * Returns the session so callers don't need a second call.
  */
 export async function requirePermission(permissionKey: string) {
-  const session = await requireSession();
-  const userId = session.user.id;
+  const ctx = await getAuthContext();
 
   // Super-admins bypass all permission checks
-  if (await isSuperAdmin(userId)) return session;
+  if (ctx.isSuperAdmin) return ctx.session;
 
-  const roleIds = await getUserRoleIds(userId);
-  if (roleIds.length === 0) {
-    throw new AuthError("FORBIDDEN", "Энэ үйлдлийг гүйцэтгэх эрх байхгүй.");
-  }
-
-  const granted = await db
-    .select({ key: permissions.key })
-    .from(rolePermissions)
-    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-    .where(inArray(rolePermissions.roleId, roleIds));
-
-  if (!isPermissionGranted(granted.map((p) => p.key), permissionKey)) {
+  if (!isPermissionGranted([...ctx.perms], permissionKey)) {
     throw new AuthError(
       "FORBIDDEN",
       `Энэ үйлдлийг гүйцэтгэх эрх байхгүй. (${permissionKey})`
     );
   }
 
-  return session;
+  return ctx.session;
 }

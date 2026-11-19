@@ -23,14 +23,20 @@ if (
   console.error("[db] DATABASE_URL_APP is not set: the app runs as the owner role and Postgres RLS is NOT enforced.");
 }
 
+// Q-50: every session uses UB time, so CURRENT_DATE, `ts::date`, TO_CHAR and 'yyyy-MM-dd'::date
+// comparisons follow Asia/Ulaanbaatar day boundaries regardless of the DB server's timezone
+// (postgres:16 defaults to UTC). Matches `src/lib/utils/tz.ts`.
+const connection = { TimeZone: "Asia/Ulaanbaatar" };
+
 // For migrations and one-off queries (max 1 connection)
-const migrationClient = postgres(ownerConnectionString, { max: 1 });
+const migrationClient = postgres(ownerConnectionString, { max: 1, connection });
 
 // For the app (pooled)
 const queryClient = postgres(appConnectionString, {
   max: 20,          // layout renders many parallel queries — default 10 is too low
   idle_timeout: 30, // drop idle connections after 30s to avoid stale ones after long uploads
   connect_timeout: 10,
+  connection,
 });
 
 // Owner pool for the few code paths that have no organization context by nature.
@@ -38,6 +44,7 @@ const systemClient = postgres(ownerConnectionString, {
   max: 5,
   idle_timeout: 30,
   connect_timeout: 10,
+  connection,
 });
 
 /**

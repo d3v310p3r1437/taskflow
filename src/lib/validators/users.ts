@@ -20,7 +20,7 @@ export const userFormSchema = z.object({
   gender:      z.union([z.enum(["male", "female"]), z.literal("")]).optional(),
   birthDate:   z.string().max(10, m.max(10)).optional().or(z.literal("")),
   phone:       z.string().max(20, m.max(20)).optional().or(z.literal("")),
-  email:       z.string().min(1, m.required).email(m.email),
+  email:       z.string().trim().toLowerCase().min(1, m.required).email(m.email), // AUTH-006
   isActive:    z.boolean(),
 });
 

@@ -11,79 +11,33 @@ import {
 // + жилийн ангиллаар нэмэгдэл + гар нэмэлт
 
 describe("calcLeaveEntitlement", () => {
-  describe("0–5 жил: нэмэгдэлгүй", () => {
-    it("0 жил, normal", () => expect(calcLeaveEntitlement(0, "normal", false, 0)).toBe(15));
-    it("5 жил, normal", () => expect(calcLeaveEntitlement(5, "normal", false, 0)).toBe(15));
-    it("5 жил, harmful", () => expect(calcLeaveEntitlement(5, "harmful", false, 0)).toBe(15));
-  });
+  // ХТХ 99.5/99.6: ангилал нь ДУУССАН жилээр — "6 дахь жилийн эхнээс" = 5 жил бүрэн ажилласан
+  const cases: Array<[number, number, number]> = [
+    // [completed years, normal, harmful]
+    [0, 15, 15], [4, 15, 15],
+    [5, 18, 20], [9, 18, 20],
+    [10, 20, 22], [14, 20, 22],
+    [15, 22, 24], [19, 22, 24],
+    [20, 24, 27], [24, 24, 27],
+    [25, 26, 30], [30, 26, 30],
+    [31, 29, 33], [50, 29, 33],
+  ];
+  for (const [y, normal, harmful] of cases) {
+    it(`LEAVE-002 · ${y} жил дууссан: normal ${normal}, harmful ${harmful}`, () => {
+      expect(calcLeaveEntitlement(y, "normal", false, 0)).toBe(normal);
+      expect(calcLeaveEntitlement(y, "harmful", false, 0)).toBe(harmful);
+    });
+  }
 
-  describe("6–10 жил: normal +3, harmful +5", () => {
-    it("6 жил, normal → 18",  () => expect(calcLeaveEntitlement(6,  "normal",  false, 0)).toBe(18));
-    it("10 жил, normal → 18", () => expect(calcLeaveEntitlement(10, "normal",  false, 0)).toBe(18));
-    it("6 жил, harmful → 20", () => expect(calcLeaveEntitlement(6,  "harmful", false, 0)).toBe(20));
-    it("10 жил, harmful → 20",() => expect(calcLeaveEntitlement(10, "harmful", false, 0)).toBe(20));
-  });
-
-  describe("11–15 жил: normal +5, harmful +7", () => {
-    it("11 жил, normal → 20",  () => expect(calcLeaveEntitlement(11, "normal",  false, 0)).toBe(20));
-    it("15 жил, normal → 20",  () => expect(calcLeaveEntitlement(15, "normal",  false, 0)).toBe(20));
-    it("11 жил, harmful → 22", () => expect(calcLeaveEntitlement(11, "harmful", false, 0)).toBe(22));
-    it("15 жил, harmful → 22", () => expect(calcLeaveEntitlement(15, "harmful", false, 0)).toBe(22));
-  });
-
-  describe("16–20 жил: normal +7, harmful +9", () => {
-    it("16 жил, normal → 22",  () => expect(calcLeaveEntitlement(16, "normal",  false, 0)).toBe(22));
-    it("20 жил, normal → 22",  () => expect(calcLeaveEntitlement(20, "normal",  false, 0)).toBe(22));
-    it("16 жил, harmful → 24", () => expect(calcLeaveEntitlement(16, "harmful", false, 0)).toBe(24));
-    it("20 жил, harmful → 24", () => expect(calcLeaveEntitlement(20, "harmful", false, 0)).toBe(24));
-  });
-
-  describe("21–25 жил: normal +9, harmful +12", () => {
-    it("21 жил, normal → 24",  () => expect(calcLeaveEntitlement(21, "normal",  false, 0)).toBe(24));
-    it("25 жил, normal → 24",  () => expect(calcLeaveEntitlement(25, "normal",  false, 0)).toBe(24));
-    it("21 жил, harmful → 27", () => expect(calcLeaveEntitlement(21, "harmful", false, 0)).toBe(27));
-    it("25 жил, harmful → 27", () => expect(calcLeaveEntitlement(25, "harmful", false, 0)).toBe(27));
-  });
-
-  describe("26–31 жил: normal +11, harmful +15", () => {
-    it("26 жил, normal → 26",  () => expect(calcLeaveEntitlement(26, "normal",  false, 0)).toBe(26));
-    it("31 жил, normal → 26",  () => expect(calcLeaveEntitlement(31, "normal",  false, 0)).toBe(26));
-    it("26 жил, harmful → 30", () => expect(calcLeaveEntitlement(26, "harmful", false, 0)).toBe(30));
-    it("31 жил, harmful → 30", () => expect(calcLeaveEntitlement(31, "harmful", false, 0)).toBe(30));
-  });
-
-  describe("32+ жил: normal +14 → 29, harmful +18 → 33", () => {
-    it("32 жил, normal → 29",  () => expect(calcLeaveEntitlement(32, "normal",  false, 0)).toBe(29));
-    it("50 жил, normal → 29",  () => expect(calcLeaveEntitlement(50, "normal",  false, 0)).toBe(29));
-    it("32 жил, harmful → 33", () => expect(calcLeaveEntitlement(32, "harmful", false, 0)).toBe(33));
-    it("50 жил, harmful → 33", () => expect(calcLeaveEntitlement(50, "harmful", false, 0)).toBe(33));
-  });
-
-  describe("хөгжлийн бэрхшээлтэй: суурь 20", () => {
-    it("0 жил → 20",            () => expect(calcLeaveEntitlement(0,  "normal",  true, 0)).toBe(20));
-    it("6 жил, normal → 23",    () => expect(calcLeaveEntitlement(6,  "normal",  true, 0)).toBe(23));
-    it("32 жил, harmful → 38",  () => expect(calcLeaveEntitlement(32, "harmful", true, 0)).toBe(38));
+  describe("хөгжлийн бэрхшээлтэй / 18 хүрээгүй: суурь 20", () => {
+    it("0 жил → 20",           () => expect(calcLeaveEntitlement(0,  "normal",  true, 0)).toBe(20));
+    it("5 жил, normal → 23",   () => expect(calcLeaveEntitlement(5,  "normal",  true, 0)).toBe(23));
+    it("31 жил, harmful → 38", () => expect(calcLeaveEntitlement(31, "harmful", true, 0)).toBe(38));
   });
 
   describe("гар нэмэлт (manualExtra)", () => {
-    it("0 жил + 3 нэмэлт → 18",       () => expect(calcLeaveEntitlement(0, "normal", false, 3)).toBe(18));
-    it("6 жил, normal + 5 нэмэлт → 23", () => expect(calcLeaveEntitlement(6, "normal", false, 5)).toBe(23));
-    it("нэмэлт 0 тул ямар ч нөлөөгүй", () => expect(calcLeaveEntitlement(10, "harmful", true, 0)).toBe(25));
-  });
-
-  describe("хил заагийн утгууд", () => {
-    it("5→6 жил шилжилт: normal 15→18",  () => {
-      expect(calcLeaveEntitlement(5, "normal", false, 0)).toBe(15);
-      expect(calcLeaveEntitlement(6, "normal", false, 0)).toBe(18);
-    });
-    it("10→11 жил шилжилт: normal 18→20", () => {
-      expect(calcLeaveEntitlement(10, "normal", false, 0)).toBe(18);
-      expect(calcLeaveEntitlement(11, "normal", false, 0)).toBe(20);
-    });
-    it("31→32 жил шилжилт: normal 26→29", () => {
-      expect(calcLeaveEntitlement(31, "normal", false, 0)).toBe(26);
-      expect(calcLeaveEntitlement(32, "normal", false, 0)).toBe(29);
-    });
+    it("0 жил + 3 нэмэлт → 18",        () => expect(calcLeaveEntitlement(0, "normal", false, 3)).toBe(18));
+    it("5 жил, normal + 5 нэмэлт → 23", () => expect(calcLeaveEntitlement(5, "normal", false, 5)).toBe(23));
   });
 });
 

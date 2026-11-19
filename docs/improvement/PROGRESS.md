@@ -117,3 +117,128 @@
 - Дараагийнх: 3.8 (D-18 upload route, security header, Dockerfile, rate-limit IP) → `PR_phase-3.md`.
 - ✅ 3.8 ops (fa3b684): `/api/uploads` (D-18), security header + CSP, Docker HEALTHCHECK/runtime түлхүүр, rate-limit IP. Шийдвэр D-25, D-26.
 - ✅ **3-р үе шат дууссан** (2026-11-14). `PR_phase-3.md` бэлэн. Дараагийнх: хэрэглэгч PR-ийг хянаж master-т merge хийх → **4-р үе шат** (бизнес логик), branch `improve/phase-4-logic` master-аас.
+
+## 3-р үе шатны дараа (2026-11-14)
+- ✅ `improve/phase-3-security` → master (fast-forward, `b9e55e0`), push хийсэн.
+- ✅ D-17 (`files:admin`), D-25 (CSP: ажиглаад мөрдүүлэх → 9-р үе шатанд nonce), D-26 (хэрэглэгч бүрийн түгжээ) — хэрэглэгч шийдсэн; 4/9-р үе шатны төлөвлөгөөнд нэмэгдсэн.
+- **Production-д хэрэгжүүлэх шийдвэр** (хэрэглэгч «чи шийд» гэсэн): 3-р үе шатыг production-д **аль болох эрт**, ажлын бус цагт (ажлын өдрийн орой эсвэл амралтын өдөр, ~1 цаг) хэрэгжүүлнэ.
+  - Шалтгаан: SEC-001, SEC-004, AUTH-003/004, SEC-005, path traversal зэрэг нь production-д одоо ч нээлттэй, LAN-аас ашиглах боломжтой.
+  - Хэрэгжүүлэх: `DEPLOYMENT.md`-ийн «Сайжруулалтын 3-р үе шат» 9 алхам. Мөн тэр цонхонд production DB-ийн нууц үг (өмнө нь git-д байсан) болон `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`-ийг солино.
+  - Гүйцэтгэгч: хэрэглэгч (эсвэл серверийн админ). PLAN §1-ийн 2-р зарчим («Production орчин, өгөгдөлд хэзээ ч хүрэхгүй») хэвээр тул Claude production DB/контейнерт хүрэхгүй. Энэ нь хэрэглэгчийн өөрийн тогтоосон хатуу дүрэм бөгөөд эргэлт буцалтгүй migration агуулж байна.
+  - Хэрэгжсэний дараа D-25-ийн CSP-ийн ажиглалт эхэлнэ (1–2 долоо хоног).
+- Дараагийнх: **4-р үе шат** (бизнес логик), branch `improve/phase-4-logic` (үүссэн).
+
+## 4-р үе шат — явц (branch `improve/phase-4-logic`, төлөвлөгөө `PHASE4_PLAN.md`)
+- ✅ 4.-1 Төлөвлөгөө (2026-11-14): нээлттэй олдворыг ангилсан (А/Б Ноцтой 12, Дунд ~85 + В үлдэгдэл), багц 4.0–4.9, зөвшөөрлийн цэгүүд. D-27 (WS-003/Q-59) нэмсэн.
+- ✅ Батлагдсан (2026-11-14): PHASE4_PLAN + D-27 (б) → RM-10.
+- Тэмдэглэл: CW-001/WS-001 3-р үе шатанд засагдаагүй (`crossword.ts:824`, `wordsearch.ts:903` raw SQL-д `Date` параметр хэвээр) → 4.7.
+- ✅ 4.0 нийтлэг суурь (2026-11-14):
+  - a4f3a5a — UB өдрийн хил: `src/lib/utils/tz.ts`, DB холболт `TimeZone=Asia/Ulaanbaatar`; TASK-009 (огноо, 23:59:59 UB), MEET-005, ANN-006, PLAT-007, REQ-006; KPI-003/FEED-004-ийн SQL хэсэг холболтоор; static guard (UTC «өнөөдөр»).
+  - 3d51fd8 — `src/lib/state-guard.ts` (StaleStateError, compare-and-set): TASK-001/006, MEET-006, REQ-001, EVAL-001, LEAVE-005, HR-004, SURV-004 (+Q-49 draft→closed хориг), R360-005, QUIZ-013.
+  - d75509e — Q-13 headcount (HR-010/013, DASH-001/002, KPI-008), Q-03 grade.ts (EVAL-003, 11 дэлгэц). Dev: А байгууллагын нийт 9→8.
+  - 69d8fb5 — notifySystem (NOTIF-002), TASK-007 давхар сануулга, AUD-001 static guard (24 дутуу = буурах baseline, 4.3-д).
+  - Шийдсэн: B/D зэргийн шошго «Сайн»/«Хангалттай» (өмнө нь байгаагүй); хуучин цагтай даалгаврын хугацааг migration-гүй хэвээр үлдээсэн.
+  - Давхар шалгалт (opus, бие даасан): 15 бүрэн, 7 хэсэгчлэн → засвар: CI-ийн UTC-д унах format тест (vitest TZ=UTC болгосон), REQ auto-start CAS, quiz `saveAnswer` хаагдсан оролдлогод бичихгүй, ижил төлөв рүү дахин бичихэд `unchangedSince` (updated_at), хурлын онооны тархалт A–F, байхгүй огноо (2026-02-31) татгалзах, NOTIF static guard. Үлдсэнийг PHASE4_PLAN «4.0-ийн давхар шалгалтаас хойшлуулсан»-д (4.3/4.4/4.8/8).
+  - E2E (meetings flow) нь `unchangedSince`-ийн raw SQL-д JS Date дамжуулсан алдааг барьсан → ISO + `::timestamptz` болгож, регресс тест нэмсэн.
+  - `verify --e2e` ногоон (38/38).
+- Дараагийнх: 4.1 эрхийн систем (RBAC Б+В).
+- ✅ 4.1 эрхийн систем (2026-11-14):
+  - 8677662 — каталог нэг эх сурвалж (`src/lib/rbac/catalog.ts`), `scripts/lib/rbac-sync.ts` (plan/apply, идемпотент), seed/backfill/default-roles каталогоос; шинэ `compliance:exempt`/`tasks:assign:org`/`vision:manage` (Q-21) ба `files:admin` (D-17); хассан `meetings:*`, `users:delete`. Dry-run: `scripts/dry-run/rbac-catalog-sync.ts`. Dev DB-д хэрэгжүүлсэн (хэрэглэгчийн зөвшөөрлөөр).
+  - 77a0282 — `getAuthContext()` (request-cached эрх).
+  - f1f14f7 — D-28 (Б): хүрээг HR-ээс зээлэхээ больсон (leave:read, children:read, briefing:report, kpi/quiz/request report ± :unit), `src/server/queries/scope.ts` (`resolveScope`, `usersInUnits`, Q-31 бүх гишүүнчлэл), шилжилтийн олголт (dev: 7 дүр, 39 мөр). Raw SQL Date static guard.
+  - **Production-д:** deploy-ийн дараа `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/rbac-catalog-sync.ts` → хянах → `npx tsx scripts/backfill-permissions.ts` (DEPLOYMENT.md-д 4.9-д нэмнэ).
+  - 99676d4 — Q-31 бүх гишүүнчлэл: TASK-004/005, EVAL-008, OKR-004.
+  - 485eed5 — давхар шалгалтын засвар: түлхүүрийг зөвхөн sync үүсгэнэ (шилжилт алгасагдахгүй), org-admin-аас бусад анхдагч дүрийг дахин дүүргэхгүй, initiateEvaluation хүрээ, KPI цэс, meeting:assign хасах. Хойшилсон: PHASE4_PLAN «4.1-ийн давхар шалгалтаас».
+  - `verify --e2e` ногоон (38/38).
+  - D-29 шийдсэн: `schedule:manage:unit` (4.4), `announcement:manage:unit` (4.8); хурлын үнэлгээнд үгүй.
+- Дараагийнх: 4.2 нэвтрэлт ба данс (D-26 түгжээ — schema зөвшөөрөл, HR-003/Q-35, AUTH-006 — dry-run).
+  - Сургамж: memory `feedback-phase4-lessons.md`.
+  - `verify --e2e` ногоон (38/38, хандалтын baseline өөрчлөгдөөгүй).
+- ✅ 4.2 нэвтрэлт ба данс (2026-11-15):
+  - eacff32 — D-26 түгжээ (schema 2 багана, хэрэглэгч баталсан; `docs/improvement/migrations/phase4-auth.sql`), unlockUser + UI, AUTH-006 имэйл нормчлол (dev: 0 мөр), `getUserById` password_hash клиент рүү очдог байсныг хаасан (шинэ олдвор).
+  - 337d358 — Q-35/HR-003 ажлаас гарах (`src/server/jobs/departures.ts`: гарах огноонд идэвхгүй + session устгах, хүлээлцэх мэдэгдэл менежер/ХН-д), QUIZ-007 log.
+  - f10c4f5 + дараагийн commit — давхар шалгалтын засвар: оролдлогыг нууц үг шалгахаас өмнө мөр түгжиж тоолох (зэрэг хүсэлтээр тойрохгүй), админы мэдэгдэл цагт 1, reset түгжээ тайлна, handover зөвхөн бүрэн гарахад, deactivation алдаа чөлөөлөлтийг унагахгүй, re-hire TOCTOU. **Better-Auth after-hook-ийг `createAuthMiddleware`-ээр ороогоогүйгээс нэвтрэлт бүхэлдээ 500 болж байсныг e2e барьж зассан.**
+  - `verify --e2e` ногоон (39/39).
+  - 4.2a (AUTH-009 action түвшний gate) — тусдаа дэд багц, дизайн PHASE4_PLAN-д. D-30 (дараагийн өдрөөс хаах) хэрэгжсэн, dev дээр хилийг шалгасан.
+- Дараагийнх: 4.2a эсвэл 4.3 ХН ба бүтэц.
+- ✅ 4.3 ХН ба бүтэц (2026-11-17), шийдвэр: 1а (дахин ажилд авах = архивласан профайлд одоогийн үндсэн томилгоо → active), 2а (HR-009 dry-run), 3а (албан тушаал ашиглагдаж байвал устгахгүй):
+  - c451666 — 4.3a HR-004/HR-016 (Q-46): өөрийн хүсэлтийг шийдэхгүй, ажилтан цуцална (/my-profile), талбар бүрийн stale + зөрүү UI + баталгаажуулалт, Zod-оор шалгасан payload хадгална.
+  - 8d0b2d1 — 4.3b HR-005 (`setPrimaryUnit`: ижил нэгжид is_manager хадгална), HR-009 (`hunii_oron_tur` үндсэн), HR-007 (subtype-аар шошго), Q-38 «Орлогч: … (…)», HR-017 CAS. Dry-run `scripts/dry-run/hr-009-hunii-oron-tur.ts` + `migrations/phase4-hr.sql` (dev: хэрэгжүүлэх 0, зөрчил D 2 — тест өгөгдөл).
+  - a2f4a1c — 4.3c HR-011 (төлөвийг формоос хассан), HR-012 (НДТХ 5 төрсөн оноор, дөхсөн/хүрсэн, гадаад иргэн хасна), HR дашбоардын задаргаа headcountWhere + distinct, DASH-002 үлдэгдэл.
+  - b17050d — 4.3d ORG-004 (оноолт атомик), ORG-005 (байгууллагыг нэг withOrg tx-д seed-тэй нь, user+account атомик, isActive зөвхөн super-admin), ORG-006.
+  - 7cadb30 — 4.3e AUD-001: 24 action-д audit, static guard baseline хоосон.
+  - 9dde661 — давхар шалгалтын (opus) засвар: terminate CAS, орлон авсан (hunii_oron_tur) ажилтан эзэн нь буцахад архивлагдаж гарна (departure sweep), stale-ийг харсан УТГААР баталгаажуулна, Zod, audit (томилгоо нэмэх/засах/шилжүүлэх), e2e `phase4-hr.spec.ts`.
+  - **Production-д:** `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/hr-009-hunii-oron-tur.ts` → C/D зөрчлийг ХН гараар → `docs/improvement/migrations/phase4-hr.sql` (4.9-д DEPLOYMENT-д нэмнэ).
+  - Visual snapshot `/hr` шинэчлэгдсэн (шинэ шошгууд).
+  - Production HR-009 dry-run (2026-11-17, хэрэглэгч ажиллуулсан, backup авсан): A 1, B 1, C/D 0. **phase4-hr.sql production-д 2026-11-17 23:18 (UB)-д хэрэгжсэн** — 2026-11-19-нд мөрийн created_at-аар батлагдсан (`PRODUCTION_CHECKLIST.md` D3b).
+- Дараагийнх: 4.2a эсвэл 4.4 амралт/хуваарь.
+- ✅ 4.2a AUTH-009 action түвшний gate (2026-11-18):
+  - d40146f + дараагийн commit — `requireSession` нь хаагдсан (чөлөөтэй/удирдлага биш, эсвэл заавал тест хэтэрсэн/хасагдаагүй) хэрэглэгчийн server action-ийг татгалзана, `allowWhileGated("self"|"quiz")`-ээр тэмдэглэснийг л зөвшөөрнө (чөлөөтэй → self; тест → self + quiz). Зөвхөн action үе (Next `actionAsyncStorage.isAction` ∧ !isAppRoute ∧ phase "action") — хуудас, layout, action-ий дараах рендер, route handler хөндөгдөхгүй.
+  - Давхар шалгалт (opus) **ноцтой цоорхой** барьсан: JS-гүй (MPA multipart) form POST `Next-Action` header-гүй тул эхний хувилбарыг тойрдог байсан → action store-оор засаж, e2e-д хамруулсан.
+  - Шийдвэр: чат зөвшөөрнө (харагдах UI), тоглоом хаана (layout-тай нийцтэй).
+  - e2e `action-gate.spec.ts` 6/6; тест хийх үед зогсоосон verify-ийн `next start` :3001-д үлдэж хуучин build-ийг ашиглуулсныг илрүүлж зассан (сургамж: TaskStop-ийн дараа порт шалгах).
+- ✅ 4.4 Ээлжийн амралт, ажлын хуваарь, өдрийн мэдээ (2026-11-18). Хуулийн текстийг legalinfo.mn-ээс шууд тулгасан (ХТХ 2021: 97, 99, 90–95):
+  - 9786d51 — 4.4a: эрх 6 сар (99.2), зай = байгууллагын тохиргоо (анхдагч 0), 99.8 ≥10 өдрийн хэсэг, давхцал хориг + ХН давах, батлахад дахин шалгах, **99.5 нэмэгдлийн босго нэг жил хоцорч байсныг зассан** (дууссан жилээр), стаж төгсгөлийн өдрийг оруулна, 18 нас төрсөн огнооноос, өөрийн амралтыг өөр ХН/админ шийднэ (шийдвэр 2026-11-18), ХН-д мэдэгдэл.
+  - 2e66925, 25add34 — 4.4b: тогтмол баяр 97.1-ээр (Наадам 7/10, хуулийн нэр, «Их дэлхийн гэгээрэл» → «Бурхан багшийн Их дүйчин өдөр»); билгийн тооллын огноог кодод таамаглахгүй (хуучин 2026 Цагаан сар 2 хоног зөрж байсан), ХН жил бүр оруулна + сануулга; баяр өөрчлөгдөхөд зөвхөн дуусаагүй амралт, pending автомат + мэдэгдэл, батлагдсаныг ХН баталгаажуулна.
+  - d1f8eb0 — 4.4c: сарын хуваарь ноорог → батлагдсан → түгжигдсэн, батлахад snapshot + мэдэгдэл, дараах өөрчлөлт мэдэгдэл + audit, `schedule:manage:unit` (D-29), тайлангийн нэгжийн шүүлт томилгооны түүхээр, гарсан ажилтны мөр, 12 цагаас урт ээлжийн хуулийн анхааруулга.
+  - 8f0035d — 4.4d: BRIEF-001/002/003, Q-40 амралттай давхцал анхааруулга (даалгавар, хурлын үүрэг).
+  - 22d195a — давхар шалгалтын (opus) засвар: эхэлсэн амралтыг ХН бүрэн цуцлахад эдэлсэн өдөр буцдаг байсан (N2), batch бөглөлт snapshot дардаг байсан (N1), баяр устгахад өөр байгууллагад нөлөөлөх (N3) г.м.
+  - Schema (зөвшөөрөгдсөн): `organizations.leave_min_gap_months`, `monthly_schedules` status/approved_*/locked_*, `schedule_entries` snap_*. drizzle push нь хуучин pg_stat_statements зөрүүгээс болж унадаг тул dev-д SQL-ээр хэрэгжүүлсэн.
+  - Dev dry-run: амралтын эрх өөрчлөгдөх 0 (16 ажилтан); баяр — байгууллага бүрт 24 тогтмол баяр нэмэгдэх, 5 нэр засагдах, ХН шалгах ирээдүйн билгийн тооллын 10 мөр — хэрэглэгчийн зөвшөөрлөөр dev-д хэрэгжсэн (48 баяр, 10 нэр; дахин тайлан 0/0).
+  - **Production-д (4.9):** `docs/improvement/migrations/phase4-leave-schedule.sql` (backup-ын дараа, апп эхлэхээс өмнө) + өмнө нь `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/leave-entitlement-4.4.ts`, `…/holidays-4.4.ts`, дараа нь `npx tsx scripts/backfill-permissions.ts` (schedule:manage:unit).
+- ✅ 4.5 Даалгавар, хурал, хүсэлт, захидал (2026-11-18). Шийдвэр (хэрэглэгч баталсан): дахин нээсэн даалгавар → `in_progress`; `in_progress` авто = авагчийн анхны сунгалтын хүсэлт ба дахин нээх; үүргийг ч soft delete; `approved`-ийг кодоос хасах (багана 8-р үе шатанд); KPI-005 = анхны `evaluated_at`; `request:manage` зөвхөн org-admin. TASK-007 4.0-д засагдсан байсан.
+  - 4.5a TASK-008: шилжилтийн хүснэгт `TASK_TRANSITIONS` (сервер + UI нэг эх сурвалж), returned цуцлах, `startTask` хассан, `reopenTask` (шалтгаан, одыг цэвэрлэнэ, audit + мэдэгдэл).
+  - 4.5b MEET-001/007/008, MEET-003 (`summarizeScores`, Top-10 ≥3 үнэлгээ), MEET-004 soft delete (хурал + үүрэг, үнэлэгдсэн байвал хориг, delete FOR UPDATE ↔ evaluate/addTargets/addAssignment FOR SHARE), уншигчид `liveMeetingTarget` (KPI, departures, positions), Q-45 `approved` хасав, KPI-005 (re-edit `evaluated_at` хадгална, coalesce; метрик бүрт `basis` шошго).
+  - 4.5c REQ-003 (render дотор бичихгүй, `markRequestRead`, «Хүлээн авлаа» `acceptRequest`), REQ-004 (`request:manage`, «Бүх хүсэлт» таб, `reassignRequest` audit + 3 мэдэгдэл, хавсралт татах эрх, хүлээн авагчийн тодорхой шалтгаан).
+  - 4.5d LET-002 (20 000 / 500, нэгж/албан тушаалаас шийдвэрлэсний дараа ч), Q-34 хариу 20 000, LET-003 (`MarkLetterRead` клиентээс).
+  - Давхар шалгалт (opus): ноцтой 0; засварласан — хавсралт татах `request:manage` (Дунд), addTargets FOR SHARE, positionUsages устгасан хурлыг тоолохгүй, авто in_progress-ийн timeline мөр, mark-read uuid шалгалт, e2e finally/assertion, хурлын жагсаалтад «үнэлэгдсэн N/нийт».
+  - Schema (зөвшөөрөгдсөн): `meetings`/`meeting_assignments` `deleted_at`, `deleted_by` — dev-д SQL-ээр (`docs/improvement/migrations/phase4-meetings.sql`). Dev-д `request:manage` sync (org-admin ×2, super-admin).
+  - Dry-run `scripts/dry-run/meeting-scores-4.5.ts` (dev): 2 тест хурал 0 → «—», `approved` мөр 0. Захидлын урт (Q-34): dev-д захидал байхгүй тул хэмжээгүй — production-д deploy-ийн өмнө `select max(length(body)) from letters / letter_replies` шалгах (>20 000 бол хэрэглэгчид мэдэгдэх; хуучин бичлэг хэвээр уншигдана, зөвхөн шинэ бичилт хязгаарлагдана).
+  - E2E: шинэ — даалгавар дахин нээх, даатгагдсан мэргэжилтэн хурал нээх (өмнө /forbidden), устгах хориг, soft delete, «Хүлээн авлаа». `verify --e2e` ногоон (60/60).
+  - **Production-д (4.9):** `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/meeting-scores-4.5.ts` → `phase4-meetings.sql` (апп эхлэхээс өмнө) → `npx tsx scripts/backfill-permissions.ts` (request:manage).
+- ✅ 4.6 Үнэлгээ, KPI, OKR, 360, цол (2026-11-18). Төлөвлөгөө ба 8 шийдвэр: PHASE4_PLAN «4.6 — батлагдсан».
+  - dc4864e 4.6a EVAL-002 (reopenEvaluation, org evaluation:manage), EVAL-004 (≥90/<60, оноор), EVAL-005 (self хүлээх, active, isConsistentPeriod), EVAL-006 (reference_snapshot jsonb).
+  - d05401f 4.6b KPI-001 (нийтэд ≤120%, Σжин≠100 анхааруулга), KPI-002 (гар утга сар/улирал/жил), KPI-004, KPI-007 (ажиллаагүй үед null).
+  - 57b0af4 4.6c OKR-001 (advisory lock, нэг active, reopenOkrCycle), OKR-002, OKR-003, OKR-005, OKR тайлан `okr:read(:unit)` (D-28 шилжилт).
+  - 4d20196 4.6d R360-002/003/004/006/007 (нэргүй бүлэг ≥3, менежер нэртэй, expired, ур чадвар түгжих, «Миний 360°»).
+  - 94e716d 4.6e BADGE-001..004 (зөвхөн автомат цолд босго ≥1 — гар цолын seed 0 босготой гэдгийг dry-run илрүүлсэн; revokeBadge; after()).
+  - 66e43cd давхар шалгалтын (opus) засвар: OKR тайлангийн навчийн тодорхойлолт (өөрийн KR-тай эцэг хасагддаг байсан), цолны алдаатай ажлыг 15 мин тутам, revokeBadge AuthError, tier дарааллыг түгжээтэй, snapshot default.
+  - Schema: `performance_evaluations.reference_snapshot(_at)` — dev-д SQL-ээр (`migrations/phase4-evaluation.sql`). Dev-д okr:read sync (HR ×2, org-admin ×2, нэгжийн удирдлага ×2 → okr:read:unit).
+  - Dry-run (dev, бүгд 0): `scripts/dry-run/kpi-4.6.ts`, `review360-4.6.ts`, `badges-4.6.ts`.
+  - 7fb475b цуцлах (хэрэглэгч баталсан): дуусаагүй үнэлгээг org evaluation:manage шалтгаантай цуцална, тухайн хугацааг дахин эхлүүлж болно.
+  - `verify --e2e` ногоон (60/60), давхар шалгалтын засвар + цуцлахыг хамарсан.
+  - Дараагийнх: 4.7 тест, тоглоом, судалгаа.
+  - **Production-д (4.9):** дээрх 3 dry-run (ALLOW_PROD_READONLY=1) → `phase4-evaluation.sql` → `backfill-permissions.ts` (okr:read — апп эхлэхээс ӨМНӨ, эс бөгөөс hr:read-тэй дүрүүд OKR тайлангаа алдана).
+- ✅ 4.7 Тест, тоглоом, судалгаа (2026-11-18). Төлөвлөгөө ба 6 шийдвэр: PHASE4_PLAN «4.7 — батлагдсан».
+  - 3a09d28 4.7d CW-001/WS-001 (raw SQL Date → ISO ::timestamptz), CW-002 (хаахад бүх in_progress, хоосон=0), CW-003 (оролдлоготой бол draft-гүй), CW-004 (нэгдсэн үүсгэгч жагсаалтад), crossword нээлттэй үед буруу үгийн хариулт нууна. Static guard baseline хоосон.
+  - c22487c 4.7a QUIZ-005 (хариултын id хадгална, ашиглагдсан хариулт устгахгүй, илгээхэд points_possible + correct_answer_id snapshot, review snapshot-оос, regrade CLI `scripts/quiz-regrade.ts`), QUIZ-001 (expired-ийг mount дээр илгээнэ), QUIZ-013 (яг харьцаагаар тэнцэнэ, хувь доош, нэг устгалд ашиглалт шалгана, хариулт асуултынх эсэх), QUIZ-009 (дутуу найрлага → алдаа, нийтлэхэд мөр бүр, идэвхгүй болгоход анхааруулга).
+  - 524d1ea 4.7b QUIZ-008 динамик заавал тестийн аудитори (`src/lib/quiz/compliance-audience.ts`): «Бүгд» динамик, шинэ тестэд түүхий сонголт, хуучин нь snapshot; хувь хүний хугацаа = max(due, ажилд орсон + N), N тест бүрт (анхдагч 14).
+  - b52fc31 4.7c QUIZ-012 (`src/instrumentation.ts` + SSE дээр tick сэргээнэ, advisory lock), answer_confirmed оноогүй + явагдаж буй асуултын оноог leaderboard-оос хасна, дадлагын сан нээлттэй жинхэнэ тестийн ангилал+түвшнийг хасна.
+  - abb28cc 4.7e SURV-001 (текст), SURV-002 (нэргүйд <5 бол нууна, текст холино), SURV-003 (lazy auto-close + audit).
+  - d302109 давхар шалгалтын (opus) засвар: ноцтой 0; Дунд — ажилд орсон өдөр шилжүүлэлтээр шинэчлэгддэг байсан (тасралтгүй үеийн эхлэл болгосон), найрлага дутуу заавал тестээр системийг түгжихгүй (gate хасна), gate-ийн SQL урьдчилсан шүүлт; Бага — unpublish түгжээтэй, submitAnswer FOR SHARE, «Миний тэмцээн» оноог асуулт явагдаж байхад нууна, асуулт тус бүрийн нэргүй босго, regrade тойруулгын сануулга, migration total_letters_count.
+  - Schema (зөвшөөрөгдсөн): `quiz_attempt_questions.points_possible/correct_answer_id`, `quizzes.audience_selection/compliance_grace_days` — dev-д SQL-ээр (`migrations/phase4-quiz.sql`).
+  - Dry-run (dev, бүгд 0): `scripts/dry-run/quiz-games-4.7.ts`.
+  - E2E шинэ: `flows/phase4-games.spec.ts` (CW-003, хаах CW-001/002, SURV-002/003).
+  - Засагдаагүй, бүртгэв (Бага): тест нийтлэгдэхээс өмнө эхэлсэн дадлагын оролдлого үргэлжилнэ; админы тестийн дэлгэрэнгүйн targetCount snapshot (шинэ ажилтныг тоолохгүй); SURV-002 5→6 хариултын зөрүүгээр таах боломж (угийн шинж); QuizForm-ын шинэ талбар гар validation (хуучин хэв маяг).
+  - **Production-д (4.9):** `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/quiz-games-4.7.ts` → 3-р хэсэг: «Бүгд» заавал тест динамик болоход хугацаа нь өнгөрсөн шинэ ажилтнууд deploy-ийн даруйд түгжигдэнэ — тоог хэрэглэгчид мэдэгдэх → `phase4-quiz.sql` (апп эхлэхээс өмнө).
+  - Дараагийнх: 4.8 харилцаа (зарлал, чат, feed, файл).
+- ✅ 4.8 Харилцаа (зарлал, чат, feed, файл) (2026-11-19). Төлөвлөгөө ба 5 шийдвэр: PHASE4_PLAN «4.8 — батлагдсан». ANN-001 3-р үе шатанд засагдсан байсан.
+  - 8acbe1f 4.8a: аудиторийн нэг эх сурвалж `src/lib/announcements/audience.ts` (харагдац, мэдэгдэл, уншсан), ANN-005 «Дэд нэгжүүдийг оруулах» (`announcement_targets.include_subunits`), ANN-004/009 (known-bug → жирийн тест), ANN-007 (аудиторийн уншилт л, клиентээс тэмдэглэнэ), D-29 `announcement:manage:unit` (`hr:read:unit`-тэй дүрүүдэд sync — dev: «Нэгжийн удирдлага» ×2 + super-admin, хэрэгжүүлсэн).
+  - ab284e7 4.8b CHAT-005 (илгээхэд 5 000), CHAT-006 (@mention мэдэгдэл, `/chat?c=` харилцаа нээнэ).
+  - d11dd1a 4.8c FEED-001 (медиа-only пост), FEED-003 (сүүлийн 50 + «Өмнөх сэтгэгдлүүд»), FEED-005 (албан тушаал бодитоор өөрчлөгдөхөд л дэвшил пост; eventDate UB + 8 хоногийн dedup — 4.0-аас хойшилсон).
+  - b2bbd05 4.8d FILE-002 (`files:admin` бусдын/эзэнгүй зүйл, эзэмшил шилжүүлэх + audit + мэдэгдэл), FILE-003 (давхар нэр «(2)», хавтсаар түгжээ). b0d79cd RLS stage 1 guard (эрхийн хүснэгт withOrg дотор).
+  - 1c09250 давхар шалгалтын (opus) засвар: **Ноцтой** — нэгжийн удирдлага хүрээнээс гадуурх зарлалыг нээхэд дэлгэрэнгүй хуудас унадаг байсан (e2e access matrix ч барьсан) → `canManageAnnouncement`; Дунд — эрхээ алдсан зохиогч аудиторийг «all» болгож тэлж болдог байсан, удирдах жагсаалтын «all» хүлээн авагчийг нэг удаа; Бага — form data зөвхөн нийтлэгчид, visibility cache, текстэд байхгүй mention-д мэдэгдэлгүй.
+  - Засагдаагүй, бүртгэв (Бага): сэтгэгдлийн cursor ms нарийвчлал (нэг ms-д 2 сэтгэгдэл зааг дээр алгасагдаж болно); 8 хоногт хоёр жинхэнэ дэвшил бол хоёр дахь нь постгүй; гишүүнгүй нэгж рүү зарлал үүсгэж болно; нэгжийн удирдлага org admin-ий зохиосон, өөрийн нэгжид чиглэсэн зарлалыг засах/архивлах боломжтой (D-29-ийн утгаар зориуд).
+  - Schema (зөвшөөрөгдсөн): `announcement_targets.include_subunits` — dev-д SQL-ээр (`migrations/phase4-communication.sql`).
+  - Dry-run (dev) `scripts/dry-run/communication-4.8.ts`: FEED-005 давхар пост 14 (seed, устгахгүй), давхар нэртэй файл 0, эзэнгүй 0, уншсан тоо буурах 0, хамгийн урт зарлал 29 / чат 0.
+  - E2E шинэ: `flows/phase4-communication.spec.ts`; access baseline: manager.a `/announcements/new|manage` ok (D-29).
+  - **Production-д (4.9):** dry-run (ALLOW_PROD_READONLY=1) → `phase4-communication.sql` → `rbac-catalog-sync` dry-run → `backfill-permissions.ts` (announcement:manage:unit).
+  - Дараагийнх: 4.9 хаалт (DEPLOYMENT, PR тайлбар).
+- ✅ 4.9 Хаалт (2026-11-19):
+  - `tools/finding-status.mjs` → `FINDING_STATUS.md`: 219 олдвор — засагдсан 179 (Ноцтой 34/34), хойшилсон 36 (Д→5, DEP→7, Ж→8; LEAVE-009 → LEAVE-004 дэд багц), эерэг 4, нээлттэй 0. Sweep нээлттэй үлдсэн 2-ыг илрүүлж зассан (f93314a): BRIEF-004 (тайлан аль ч томилгоогоор), LEAVE-010 (хуанли зөвхөн DB баяр).
+  - `tools/flow-status.mjs`: audit/sections урсгалын хүснэгт — 124 мөр «Засагдсан», 5 «Хэсэгчлэн» (үлдсэн нь 5/8-р үе шат), ID-гүй Бага 7 мөр хэвээр.
+  - `KNOWN_BUGS.md`: 0 тест (бүх known-bug жирийн тест болсон).
+  - `DEPLOYMENT.md` «Сайжруулалтын 4-р үе шат» (backup → dry-run-ууд → 6 SQL → эрхийн sync → deploy → шалгах), `PR_phase-4.md`.
+  - `verify --e2e` ногоон (69/69), BRIEF-004/LEAVE-010 засварыг opus давхар шалгасан (бүрэн, шинэ Ноцтой/Дунд 0).
+  - Нээлттэй: branch push + GitHub CI (хэрэглэгчийн зөвшөөрлөөр).
+  - Дараагийнх: PR хянаж master руу merge → 5-р үе шат (dark/light, UI) шинэ branch-аар; эсвэл LEAVE-004 дэд багц.

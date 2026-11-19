@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { Inbox, Send, Search, X, BarChart2 } from "lucide-react";
+import { Inbox, Send, Search, X, BarChart2, Layers } from "lucide-react";
 import { StatusBadge, DataCardField } from "@/components/shared";
 import { formatDateTime } from "@/lib/utils/format";
 import { formatShortName } from "@/lib/utils/format-short-name";
@@ -16,7 +16,9 @@ import {
   type ServiceRequestPriority,
 } from "@/db/schema/service-requests";
 
-type Tab = "assigned" | "sent";
+type Tab = "assigned" | "sent" | "all";
+type PersonMode = "requester" | "assignee" | "both";
+const NO_ITEMS: RequestListItem[] = [];
 
 const STATUS_VARIANT: Record<ServiceRequestStatus, "info" | "warning" | "success" | "danger"> = {
   new:         "info",
@@ -35,7 +37,32 @@ interface Props {
   assignedItems: RequestListItem[];
   sentItems:     RequestListItem[];
   unreadCount:   number;
+  /** Q-28: every request of the organization (request:manage only) */
+  allItems?:     RequestListItem[];
   defaultTab?:   Tab;
+}
+
+const PERSON_LABEL: Record<PersonMode, string> = {
+  requester: "Илгээгч",
+  assignee:  "Хүлээн авагч",
+  both:      "Илгээгч → Хүлээн авагч",
+};
+
+function PersonCell({ item, mode }: { item: RequestListItem; mode: PersonMode }) {
+  if (mode === "both") {
+    return (
+      <span className="text-sm">
+        {formatShortName(item.requesterLastName, item.requesterFirstName)}
+        <span className="text-muted-foreground"> → </span>
+        {formatShortName(item.assigneeLastName, item.assigneeFirstName)}
+      </span>
+    );
+  }
+  return mode === "requester" ? (
+    <PersonInfo lastName={item.requesterLastName} firstName={item.requesterFirstName} avatar={item.requesterAvatar} />
+  ) : (
+    <PersonInfo lastName={item.assigneeLastName} firstName={item.assigneeFirstName} avatar={item.assigneeAvatar} />
+  );
 }
 
 function PersonInfo({
@@ -56,7 +83,7 @@ function PersonInfo({
   );
 }
 
-function RequestTable({ items, showRequester }: { items: RequestListItem[]; showRequester: boolean }) {
+function RequestTable({ items, personMode }: { items: RequestListItem[]; personMode: PersonMode }) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
@@ -81,12 +108,8 @@ function RequestTable({ items, showRequester }: { items: RequestListItem[]; show
               {isNew && <span className="ml-2 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" />}
             </Link>
             <div className="mt-2 border-t border-border pt-1">
-              <DataCardField label={showRequester ? "Илгээгч" : "Хүлээн авагч"}>
-                {showRequester ? (
-                  <PersonInfo lastName={item.requesterLastName} firstName={item.requesterFirstName} avatar={item.requesterAvatar} />
-                ) : (
-                  <PersonInfo lastName={item.assigneeLastName} firstName={item.assigneeFirstName} avatar={item.assigneeAvatar} />
-                )}
+              <DataCardField label={PERSON_LABEL[personMode]}>
+                <PersonCell item={item} mode={personMode} />
               </DataCardField>
               <DataCardField label="Ач холбогдол">
                 <StatusBadge
@@ -115,7 +138,7 @@ function RequestTable({ items, showRequester }: { items: RequestListItem[]; show
           <tr className="border-b border-border bg-muted/40">
             <th className="px-4 py-3 text-left font-semibold text-muted-foreground">Гарчиг</th>
             <th className="px-4 py-3 text-left font-semibold text-muted-foreground hidden sm:table-cell">
-              {showRequester ? "Илгээгч" : "Хүлээн авагч"}
+              {PERSON_LABEL[personMode]}
             </th>
             <th className="px-4 py-3 text-left font-semibold text-muted-foreground hidden md:table-cell">Ач холбогдол</th>
             <th className="px-4 py-3 text-left font-semibold text-muted-foreground">Төлөв</th>
@@ -138,19 +161,7 @@ function RequestTable({ items, showRequester }: { items: RequestListItem[]; show
                   </Link>
                 </td>
                 <td className="px-4 py-3 hidden sm:table-cell">
-                  {showRequester ? (
-                    <PersonInfo
-                      lastName={item.requesterLastName}
-                      firstName={item.requesterFirstName}
-                      avatar={item.requesterAvatar}
-                    />
-                  ) : (
-                    <PersonInfo
-                      lastName={item.assigneeLastName}
-                      firstName={item.assigneeFirstName}
-                      avatar={item.assigneeAvatar}
-                    />
-                  )}
+                  <PersonCell item={item} mode={personMode} />
                 </td>
                 <td className="px-4 py-3 hidden md:table-cell">
                   <StatusBadge
@@ -182,6 +193,7 @@ export function RequestListClient({
   assignedItems,
   sentItems,
   unreadCount,
+  allItems,
   defaultTab = "assigned",
 }: Props) {
   const [tab,            setTab]            = useState<Tab>(defaultTab);
@@ -189,8 +201,8 @@ export function RequestListClient({
   const [statusFilter,   setStatusFilter]   = useState<ServiceRequestStatus | "">("");
   const [priorityFilter, setPriorityFilter] = useState<ServiceRequestPriority | "">("");
 
-  const activeItems = tab === "assigned" ? assignedItems : sentItems;
-  const showRequester = tab === "assigned";
+  const activeItems = tab === "assigned" ? assignedItems : tab === "sent" ? sentItems : (allItems ?? NO_ITEMS);
+  const personMode: PersonMode = tab === "assigned" ? "requester" : tab === "sent" ? "assignee" : "both";
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -198,9 +210,9 @@ export function RequestListClient({
       if (statusFilter   && item.status   !== statusFilter)   return false;
       if (priorityFilter && item.priority !== priorityFilter) return false;
       if (q) {
-        const person = showRequester
-          ? `${item.requesterLastName} ${item.requesterFirstName}`
-          : `${item.assigneeLastName} ${item.assigneeFirstName}`;
+        const requester = `${item.requesterLastName} ${item.requesterFirstName}`;
+        const assignee  = `${item.assigneeLastName} ${item.assigneeFirstName}`;
+        const person = personMode === "requester" ? requester : personMode === "assignee" ? assignee : `${requester} ${assignee}`;
         if (
           !item.title.toLowerCase().includes(q) &&
           !person.toLowerCase().includes(q)
@@ -208,7 +220,7 @@ export function RequestListClient({
       }
       return true;
     });
-  }, [activeItems, search, statusFilter, priorityFilter, showRequester]);
+  }, [activeItems, search, statusFilter, priorityFilter, personMode]);
 
   const hasFilter = search !== "" || statusFilter !== "" || priorityFilter !== "";
 
@@ -251,6 +263,20 @@ export function RequestListClient({
             Илгээсэн
             <span className="text-muted-foreground text-xs">({sentItems.length})</span>
           </button>
+          {allItems && (
+            <button
+              onClick={() => setTab("all")}
+              className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+                tab === "all"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Layers className="h-4 w-4" />
+              Бүх хүсэлт
+              <span className="text-muted-foreground text-xs">({allItems.length})</span>
+            </button>
+          )}
         </div>
 
         <Link
@@ -316,7 +342,7 @@ export function RequestListClient({
 
       {/* Table */}
       <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
-        <RequestTable items={filtered} showRequester={showRequester} />
+        <RequestTable items={filtered} personMode={personMode} />
       </div>
     </div>
   );

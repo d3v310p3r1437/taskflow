@@ -25,7 +25,7 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
 };
 
 export const TASK_ACTION_TYPE = [
-  "created", "started", "submitted", "returned", "closed", "cancelled", "comment",
+  "created", "started", "submitted", "returned", "closed", "cancelled", "comment", "reopened",
 ] as const;
 export type TaskActionType = (typeof TASK_ACTION_TYPE)[number];
 

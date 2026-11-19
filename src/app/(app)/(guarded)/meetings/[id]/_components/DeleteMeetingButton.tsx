@@ -29,6 +29,20 @@ export function DeleteMeetingButton({ meetingId, hasEvaluated }: Props) {
     });
   }
 
+  // MEET-004 / Q-45: a meeting with evaluated scores cannot be deleted (the server refuses too)
+  if (hasEvaluated) {
+    return (
+      <span
+        className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground cursor-not-allowed"
+        title="Үнэлэгдсэн оноотой хурлыг устгах боломжгүй"
+        aria-disabled="true"
+      >
+        <Trash2 className="h-4 w-4" />
+        Устгах боломжгүй
+      </span>
+    );
+  }
+
   return (
     <>
       <button
@@ -61,16 +75,11 @@ export function DeleteMeetingButton({ meetingId, hasEvaluated }: Props) {
 
             <div className="p-6 space-y-3">
               <p className="text-sm text-foreground">
-                Энэ хурлыг бүрмөсөн устгах уу? Бүх хурлын үүрэг болон биелэлт хамт устана.
+                Энэ хурлыг устгах уу? Хурал болон түүний үүргүүд жагсаалтаас хасагдаж, хариуцагчдад мэдэгдэл очно.
               </p>
-              {hasEvaluated && (
-                <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3">
-                  <p className="text-xs text-amber-700 dark:text-amber-300 font-medium">
-                    Анхааруулга: Үнэлэгдсэн үүрэгтэй хурал устгагдах гэж байна. Оноо бүгд устана.
-                  </p>
-                </div>
-              )}
-              <p className="text-xs text-muted-foreground">Энэ үйлдлийг буцаах боломжгүй.</p>
+              <p className="text-xs text-muted-foreground">
+                Бичлэг түүхэнд хадгалагдана, гэхдээ системээс сэргээх боломжгүй.
+              </p>
             </div>
 
             <div className="flex justify-end gap-3 border-t border-border px-6 py-4">

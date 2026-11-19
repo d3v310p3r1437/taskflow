@@ -5,21 +5,23 @@ import { db } from "@/db";
 import { kpiDefinitions, kpiValues } from "@/db/schema/kpi";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { users, userOrgUnits } from "@/db/schema/users";
-import { positions, orgUnits } from "@/db/schema/organizations";
+import { positions } from "@/db/schema/organizations";
 import {
   requireSession,
   requirePermission,
   getSessionOrgId,
   getMyPermissions,
-  getUnitScopeIds,
   AuthError,
 } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
+import { headcountWhere } from "@/server/queries/headcount";
+import { resolveScope, usersInUnits } from "@/server/queries/scope";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { kpiDefinitionSchema, kpiValueSchema } from "@/lib/validators/kpi";
 import { getAutoMetricDef, KPI_GRADE_LABELS } from "@/lib/kpi/metric-defs";
 import { computeUserKpi, computeUsersKpi, isKpiApplicable, type UserKpiSummary } from "@/lib/kpi/compute";
 import { KPI_GRADE, type KpiGrade, type KpiDefinition } from "@/db/schema/kpi";
+import { isStandardKpiPeriod } from "@/lib/kpi/period";
 import { and, eq, inArray, desc } from "drizzle-orm";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,6 +50,7 @@ export type KpiReportRow = {
   totalScore: number | null;
   grade:      KpiGrade | null;
   kpiCount:   number;
+  weightWarning: boolean;
 };
 
 export type KpiReportData = {
@@ -266,6 +269,11 @@ export async function enterKpiValue(raw: unknown): Promise<ActionResult> {
     if (!validatePeriod(periodStart, periodEnd)) {
       return { ok: false, error: "Хугацааны интервал буруу байна." };
     }
+    // KPI-002 / Q-10: only whole months, quarters or years — otherwise the value never matches a view
+    if (!isStandardKpiPeriod(periodStart, periodEnd)) {
+      const msg = "Гар утгыг зөвхөн бүтэн сар, улирал эсвэл жилээр оруулна.";
+      return { ok: false, error: msg, fieldErrors: { periodStart: msg } };
+    }
 
     // Тодорхойлолт нь энэ org-д, manual эх сурвалжтай эсэх
     const [def] = await db
@@ -379,9 +387,10 @@ export async function getKpiForUser(
       return { ok: false, error: "Хугацааны интервал буруу байна." };
     }
 
-    const perms      = await getMyPermissions();
-    const hasManage  = perms.includes("*") || perms.includes("kpi:manage") || perms.includes("hr:read");
-    const hasUnit    = !hasManage && perms.includes("hr:read:unit");
+    // D-28: KPI's own scope keys (no longer borrowed from hr:read / hr:read:unit)
+    const scope      = await resolveScope({ org: ["kpi:read", "kpi:manage"], unit: ["kpi:read:unit"] });
+    const hasManage  = scope.kind === "org";
+    const hasUnit    = scope.kind === "unit";
     const isSelf     = userId === session.user.id;
 
     if (!hasManage && !hasUnit && !isSelf) {
@@ -397,14 +406,9 @@ export async function getKpiForUser(
     if (!u) return { ok: false, error: "Ажилтан олдсонгүй." };
 
     // :unit scope — тухайн ажилтан миний нэгжид байгаа эсэх
-    if (hasUnit && !isSelf) {
-      const unitIds = await getUnitScopeIds(session.user.id, orgId);
-      if (unitIds.length === 0) return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
-      const [inScope] = await db
-        .select({ id: userOrgUnits.userId })
-        .from(userOrgUnits)
-        .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true), inArray(userOrgUnits.orgUnitId, unitIds)))
-        .limit(1);
+    // Q-31: any membership of the employee in the viewer's units counts (KPI-006)
+    if (scope.kind === "unit" && !isSelf) {
+      const inScope = (await usersInUnits(orgId, scope.unitIds)).includes(userId);
       if (!inScope) return { ok: false, error: "Эрх хүрэлцэхгүй байна." };
     }
 
@@ -428,10 +432,8 @@ export async function getKpiReport(periodStart: string, periodEnd: string): Prom
       return { ok: false, error: "Хугацааны интервал буруу байна." };
     }
 
-    const perms      = await getMyPermissions();
-    const hasOrgRead = perms.includes("*") || perms.includes("hr:read") || perms.includes("kpi:manage");
-    const hasUnit    = !hasOrgRead && perms.includes("hr:read:unit");
-    const scope: "org" | "unit" | "self" = hasOrgRead ? "org" : hasUnit ? "unit" : "self";
+    const resolved = await resolveScope({ org: ["kpi:read", "kpi:manage"], unit: ["kpi:read:unit"] }); // D-28
+    const scope: "org" | "unit" | "self" = resolved.kind === "none" ? "self" : resolved.kind;
 
     // Target хэрэглэгчид
     let targetUsers: { userId: string; lastName: string; firstName: string }[] = [];
@@ -449,22 +451,22 @@ export async function getKpiReport(periodStart: string, periodEnd: string): Prom
         .from(employeeProfiles)
         .innerJoin(users, eq(employeeProfiles.userId, users.id));
 
-      if (scope === "unit") {
-        const unitIds = await getUnitScopeIds(userId, orgId);
-        if (unitIds.length === 0) return { ok: true, data: emptyReport("unit") };
+      if (resolved.kind === "unit") {
+        // KPI-006 / Q-31: anyone with a membership in the scope, once (no duplicate primary rows)
+        const scopeUserIds = await usersInUnits(orgId, resolved.unitIds);
+        if (scopeUserIds.length === 0) return { ok: true, data: emptyReport("unit") };
         targetUsers = await base
-          .innerJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
           .where(
             and(
               eq(employeeProfiles.organizationId, orgId),
-              eq(employeeProfiles.profileStatus, "active"),
-              inArray(userOrgUnits.orgUnitId, unitIds),
+              headcountWhere("active"), // KPI-008 / Q-13 performance population
+              inArray(users.id, scopeUserIds),
             ),
           )
           .orderBy(users.lastName, users.firstName);
       } else {
         targetUsers = await base
-          .where(and(eq(employeeProfiles.organizationId, orgId), eq(employeeProfiles.profileStatus, "active")))
+          .where(and(eq(employeeProfiles.organizationId, orgId), headcountWhere("active")))
           .orderBy(users.lastName, users.firstName);
       }
     }
@@ -487,6 +489,7 @@ export async function getKpiReport(periodStart: string, periodEnd: string): Prom
         totalScore: s?.totalScore ?? null,
         grade:      s?.totalGrade ?? null,
         kpiCount:   s?.kpiCount ?? 0,
+        weightWarning: s?.weightWarning ?? false,
       };
     });
     rows.sort((a, b) => (b.totalScore ?? -1) - (a.totalScore ?? -1));

@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { NextRequest } from "next/server";
 import { getOrgChildrenData } from "@/server/actions/employee-extra";
 import { fmtAgeYMD } from "@/lib/utils/parse-register";
+import { ubToday } from "@/lib/utils/tz";
 
 function guardCell(value: string | null | undefined): string {
   if (!value) return "";
@@ -71,7 +72,7 @@ export async function GET(req: NextRequest) {
 
   const buffer = await workbook.xlsx.writeBuffer();
 
-  const today    = new Date().toISOString().slice(0, 10);
+  const today    = ubToday();
   const filename = type === "minor"
     ? `Насанд_хурээгүй_хүүхэд_${today}.xlsx`
     : `Насанд_хурсэн_хүүхэд_${today}.xlsx`;

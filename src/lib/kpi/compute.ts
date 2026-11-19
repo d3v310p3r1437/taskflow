@@ -6,7 +6,8 @@ import { db } from "@/db";
 import { kpiDefinitions, kpiValues } from "@/db/schema/kpi";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { userOrgUnits } from "@/db/schema/users";
-import { and, eq, inArray } from "drizzle-orm";
+import { employeeAppointments } from "@/db/schema/employee-employment";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { KpiScopeType, KpiUnit, KpiGrade, KpiSource, KpiDefinition } from "@/db/schema/kpi";
 import { computeAutoMetric, buildUsersMetricResolver, type MetricCtx } from "./metrics";
 import { isAutoMetric, type AutoMetric } from "./metric-defs";
@@ -33,9 +34,33 @@ export type UserKpiSummary = {
   totalScore: number | null;
   totalGrade: KpiGrade | null;
   kpiCount: number;
+  /** Q-09: Σ weights of the applicable KPIs; weightWarning when it is not 100 */
+  weightSum: number;
+  weightWarning: boolean;
 };
 
-const EMPTY: UserKpiSummary = { items: [], totalScore: null, totalGrade: null, kpiCount: 0 };
+const EMPTY: UserKpiSummary = { items: [], totalScore: null, totalGrade: null, kpiCount: 0, weightSum: 0, weightWarning: false };
+
+/**
+ * KPI-007: the employee was not working in the period (no HR profile, or first appointment after
+ * the period end) — auto metrics are "no data" (null), not 0 that would drag the total down.
+ */
+export function notEmployedInPeriod(hasProfile: boolean, firstAppointedDate: string | null, periodEnd: string): boolean {
+  if (!hasProfile) return true;
+  return firstAppointedDate != null && firstAppointedDate > periodEnd;
+}
+
+async function firstAppointedDates(orgId: string, employeeIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (employeeIds.length === 0) return out;
+  const rows = await db
+    .select({ employeeId: employeeAppointments.employeeId, first: sql<string>`min(${employeeAppointments.appointedDate})::text` })
+    .from(employeeAppointments)
+    .where(and(eq(employeeAppointments.organizationId, orgId), inArray(employeeAppointments.employeeId, employeeIds)))
+    .groupBy(employeeAppointments.employeeId);
+  for (const r of rows) if (r.first) out.set(r.employeeId, r.first);
+  return out;
+}
 
 /**
  * KPI тодорхойлолт тухайн хэрэглэгчид хамаарах эсэх (scope шүүлт — нэг эх сурвалж).
@@ -95,14 +120,15 @@ export async function computeUserKpi(input: {
   if (applicable.length === 0) return EMPTY;
 
   const ctx: MetricCtx = { orgId, userId, employeeId, periodStart, periodEnd };
+  const firstDate = employeeId ? (await firstAppointedDates(orgId, [employeeId])).get(employeeId) ?? null : null;
+  const outOfPeriod = notEmployedInPeriod(employeeId != null, firstDate, periodEnd);
 
-  // Auto actual-уудыг single helper замаар (getMyKpi эрсдэлгүй)
   const autoActuals = new Map<string, number | null>();
   await Promise.all(
     applicable
       .filter((d) => d.source === "auto")
       .map(async (d) => {
-        autoActuals.set(d.id, d.autoMetric ? await computeAutoMetric(d.autoMetric, ctx) : null);
+        autoActuals.set(d.id, d.autoMetric && !outOfPeriod ? await computeAutoMetric(d.autoMetric, ctx) : null);
       }),
   );
 
@@ -215,14 +241,19 @@ export async function computeUsersKpi(input: {
     { orgId, userIds, employeeIdByUser, periodStart, periodEnd },
     neededMetrics,
   );
+  const firstByEmployee = await firstAppointedDates(
+    orgId,
+    [...employeeIdByUser.values()].filter((e): e is string => e != null),
+  );
 
-  // 6. Хэрэглэгч бүрийг угсрах
   for (const uid of userIds) {
     const app = applicableByUser.get(uid) ?? [];
+    const empId = employeeIdByUser.get(uid) ?? null;
+    const outOfPeriod = notEmployedInPeriod(empId != null, empId ? firstByEmployee.get(empId) ?? null : null, periodEnd);
     const autoActuals = new Map<string, number | null>();
     for (const d of app) {
       if (d.source === "auto") {
-        autoActuals.set(d.id, d.autoMetric && isAutoMetric(d.autoMetric) ? resolve(uid, d.autoMetric) : null);
+        autoActuals.set(d.id, d.autoMetric && isAutoMetric(d.autoMetric) && !outOfPeriod ? resolve(uid, d.autoMetric) : null);
       }
     }
     result.set(uid, assembleSummary(app, autoActuals, manualByUser.get(uid) ?? new Map()));

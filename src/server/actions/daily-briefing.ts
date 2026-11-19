@@ -13,6 +13,7 @@ import {
   users,
   employeeProfiles,
   positions,
+  publicHolidays,
 } from "@/db/schema";
 import {
   requirePermission,
@@ -22,13 +23,19 @@ import {
   getMyPermissions,
   getUnitScopeIds,
   AuthError,
+  allowWhileGated,
 } from "@/lib/rbac";
 import { z } from "zod";
+import { alias } from "drizzle-orm/pg-core";
 import { upsertVisionSchema, upsertSafetyBriefingSchema } from "@/lib/validators/briefings";
+
+/** BRIEF-004: аль ч томилгоо (үндсэн join-оос тусдаа) */
+const anyMembership = alias(userOrgUnits, "any_membership");
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { formatDate } from "@/lib/utils/format";
+import { isValidDateStr } from "@/lib/utils/tz";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { generateDates, calcBriefingStats } from "@/lib/briefing/report-stats";
 
@@ -78,6 +85,7 @@ function hasBriefingContent(b: BriefingData | null): boolean {
 // ── getMyBriefing ──────────────────────────────────────────────
 
 export async function getMyBriefing(): Promise<MyBriefingData> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
@@ -147,7 +155,11 @@ export async function getMyBriefing(): Promise<MyBriefingData> {
 
 // ── acknowledgeBriefing ────────────────────────────────────────
 
-export async function acknowledgeBriefing(): Promise<ActionResult> {
+export async function acknowledgeBriefing(
+  /** BRIEF-002: the versions the user actually saw in the modal */
+  seen?: { visionVersion?: number | null; briefingVersion?: number | null },
+): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -181,8 +193,12 @@ export async function acknowledgeBriefing(): Promise<ActionResult> {
           : Promise.resolve(null),
       ]);
 
-      const visionVersion   = visionRow?.version   ?? null;
-      const briefingVersion = briefingRow?.version  ?? null;
+      // BRIEF-002: record what was SEEN — if an admin published a newer version while the modal was
+      // open, the older seen version is stored and the modal shows again with the new content.
+      const pick = (current: number | null, saw: unknown) =>
+        current === null ? null : (typeof saw === "number" && Number.isInteger(saw) && saw >= 0) ? Math.min(current, saw) : current;
+      const visionVersion   = pick(visionRow?.version ?? null, seen?.visionVersion);
+      const briefingVersion = pick(briefingRow?.version ?? null, seen?.briefingVersion);
 
       await tx
         .insert(briefingAcknowledgments)
@@ -211,7 +227,7 @@ export async function acknowledgeBriefing(): Promise<ActionResult> {
 
 export async function upsertVision(input: unknown): Promise<ActionResult> {
   try {
-    const session = await requirePermission("organizations:update");
+    const session = await requirePermission("vision:manage"); // Q-21
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
 
@@ -371,7 +387,7 @@ export async function getSafetyBriefings(): Promise<{
 // ── getVision ──────────────────────────────────────────────────
 
 export async function getVision(): Promise<VisionData | null> {
-  await requirePermission("organizations:update");
+  await requirePermission("vision:manage"); // Q-21
   const orgId = await getSessionOrgId();
   const [row] = await db
     .select()
@@ -385,8 +401,9 @@ export async function getVision(): Promise<VisionData | null> {
 // ── getBriefingReport ──────────────────────────────────────────
 
 const briefingReportInputSchema = z.object({
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  endDate:   z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  // BRIEF-001: a real calendar date (the regex alone let 2025-13-45 through)
+  startDate: z.string().refine(isValidDateStr),
+  endDate:   z.string().refine(isValidDateStr),
   unitId:    z.string().uuid().optional().nullable(),
 });
 
@@ -434,11 +451,11 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
   if (endMs - startMs > 90 * 24 * 60 * 60 * 1000) throw new Error("Огнооны хязгаар 90 хоногоос ихгүй байна.");
 
   const perms = await getMyPermissions();
-  const hasHrRead           = perms.includes("*") || perms.includes("hr:read");
+  const hasHrRead           = perms.includes("*") || perms.includes("briefing:report"); // D-28 (was hr:read)
   const hasBriefingUnit     = perms.includes("briefing:report:unit");
   const hasSafetyManage     = perms.includes("*") || perms.includes("safety:manage");
 
-  // Priority: hr:read (all) > briefing:report:unit (unit+descendants) >
+  // Priority: briefing:report (all) > briefing:report:unit (unit+descendants) >
   //           safety:manage (isManager units) > self-only > FORBIDDEN
   let scopeUnitIds: string[] | null = null;
   let isSelf = false;
@@ -549,10 +566,14 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
       and(
         eq(users.organizationId, orgId),
         eq(users.isActive, true),
+        // BRIEF-004 / Q-31: нэгжийн шүүлт аль ч томилгоогоор (dropdown-ы тоотой ижил); харуулах нэгж = үндсэн
         isSelf
           ? eq(users.id, userId)
           : effectiveUnitIds !== null
-            ? inArray(userOrgUnits.orgUnitId, effectiveUnitIds)
+            ? (effectiveUnitIds.length === 0
+                ? sql`false`
+                : inArray(users.id, db.select({ id: anyMembership.userId }).from(anyMembership)
+                    .where(inArray(anyMembership.orgUnitId, effectiveUnitIds))))
             : undefined,
       )
     )
@@ -589,7 +610,17 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
   const totalEmployees = empRows.length;
   const today = todayStr();
 
-  const { dailyStats, avgPct, todayAcked, todayPct } = calcBriefingStats(dates, dayAckCount, totalEmployees, today);
+  const holidayRows = await db
+    .select({ d: publicHolidays.holidayDate })
+    .from(publicHolidays)
+    .where(and(
+      eq(publicHolidays.organizationId, orgId),
+      gte(publicHolidays.holidayDate, startDate),
+      lte(publicHolidays.holidayDate, endDate),
+    ));
+  const { dailyStats, avgPct, todayAcked, todayPct } = calcBriefingStats(
+    dates, dayAckCount, totalEmployees, today, new Set(holidayRows.map((h) => h.d)),
+  );
 
   const employees: EmployeeRow[] = empRows.map((e) => ({
     userId:     e.userId,

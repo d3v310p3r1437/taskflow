@@ -28,6 +28,7 @@ export default async function FilesPage() {
         files={contents.files}
         canManage={canManage}
         currentUserId={session.user.id}
+        isFilesAdmin={perms.includes("*") || perms.includes("files:admin")}
       />
     </div>
   );

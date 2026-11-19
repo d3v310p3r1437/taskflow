@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { m } from "./messages";
+import { ubToday } from "@/lib/utils/tz";
 
 export const requestLeaveSchema = z.object({
   startDate: z.string().min(1, m.required).regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid),
   workDays:  z.coerce.number().int().min(1, "Ядаж 1 ажлын өдөр шаардлагатай.").max(365, m.max(365)),
   reason:    z.string().max(500, m.max(500)).optional(),
 }).refine(
-  (d) => d.startDate >= new Date().toISOString().slice(0, 10),
+  (d) => d.startDate >= ubToday(),
   { message: "Өнгөрсөн огноогоор амралт хүсэх боломжгүй.", path: ["startDate"] },
 );
 

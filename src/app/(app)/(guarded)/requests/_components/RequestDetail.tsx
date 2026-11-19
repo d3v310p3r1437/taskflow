@@ -1,12 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Paperclip, CheckCircle2, XCircle, ChevronLeft } from "lucide-react";
+import { Paperclip, CheckCircle2, XCircle, ChevronLeft, Inbox, ArrowRightLeft } from "lucide-react";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 import { StatusBadge } from "@/components/shared";
-import { completeRequest, rejectRequest } from "@/server/actions/service-requests";
+import {
+  completeRequest, rejectRequest, acceptRequest, markRequestRead, reassignRequest,
+} from "@/server/actions/service-requests";
+import type { OrgUserOption } from "@/server/actions/service-requests";
+import { AssigneeSelector } from "./AssigneeSelector";
 import { formatDateTime } from "@/lib/utils/format";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import type { RequestDetail as RequestDetailType } from "@/server/actions/service-requests";
@@ -60,9 +64,11 @@ function PersonChip({
 interface Props {
   request:       RequestDetailType;
   currentUserId: string;
+  /** Q-28: candidates when the viewer holds request:manage and the request is open */
+  reassignUsers?: OrgUserOption[];
 }
 
-export function RequestDetail({ request, currentUserId }: Props) {
+export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -72,8 +78,47 @@ export function RequestDetail({ request, currentUserId }: Props) {
   const [rejectionReason, setRejectionReason] = useState("");
   const [fieldError,      setFieldError]      = useState<string | null>(null);
 
+  const [showReassign,   setShowReassign]   = useState(false);
+  const [reassignTo,     setReassignTo]     = useState("");
+  const [reassignReason, setReassignReason] = useState("");
+
   const isAssignee   = request.assigneeId  === currentUserId;
-  const canAct       = isAssignee && (request.status === "in_progress" || request.status === "new");
+  const isOpen       = request.status === "in_progress" || request.status === "new";
+  const canAct       = isAssignee && isOpen;
+  const canAccept    = isAssignee && request.status === "new"; // Q-47
+  const canReassign  = request.viewerCanManage && isOpen && reassignUsers.length > 0; // Q-28
+
+  // Q-47 / REQ-003: record "opened" from the client once, never during the server render
+  const markedRef = useRef(false);
+  useEffect(() => {
+    if (markedRef.current || !isAssignee || request.readAt) return;
+    markedRef.current = true;
+    void markRequestRead(request.id);
+  }, [isAssignee, request.id, request.readAt]);
+
+  function handleAccept() {
+    startTransition(async () => {
+      const result = await acceptRequest(request.id);
+      if (!result.ok) { toast.error(result.error); return; }
+      toast.success("Хүсэлтийг хүлээн авлаа.");
+      router.refresh();
+    });
+  }
+
+  function handleReassign() {
+    setFieldError(null);
+    if (!reassignTo) { setFieldError("Шинэ хүлээн авагчийг сонгоно уу."); return; }
+    if (!reassignReason.trim()) { setFieldError("Шилжүүлэх шалтгаан оруулна уу."); return; }
+    startTransition(async () => {
+      const result = await reassignRequest(request.id, { assigneeId: reassignTo, reason: reassignReason });
+      if (!result.ok) { setFieldError(result.fieldErrors?.assigneeId ?? result.error); return; }
+      toast.success("Хүсэлт шилжүүлэгдлээ.");
+      setShowReassign(false);
+      setReassignTo("");
+      setReassignReason("");
+      router.refresh();
+    });
+  }
   const statusKey    = request.status   as ServiceRequestStatus;
   const priorityKey  = request.priority as ServiceRequestPriority;
 
@@ -225,9 +270,21 @@ export function RequestDetail({ request, currentUserId }: Props) {
         </div>
       )}
 
-      {/* Assignee actions */}
-      {canAct && (
-        <div className="flex gap-3">
+      {/* Assignee / manager actions */}
+      {(canAct || canReassign) && (
+        <div className="flex flex-wrap gap-3">
+          {canAccept && (
+            <button
+              type="button"
+              onClick={handleAccept}
+              disabled={pending}
+              className="inline-flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
+            >
+              <Inbox className="h-4 w-4" />
+              Хүлээн авлаа
+            </button>
+          )}
+          {canAct && (<>
           <button
             type="button"
             onClick={() => { setFieldError(null); setShowComplete(true); }}
@@ -246,6 +303,65 @@ export function RequestDetail({ request, currentUserId }: Props) {
             <XCircle className="h-4 w-4" />
             Татгалзах
           </button>
+          </>)}
+          {canReassign && (
+            <button
+              type="button"
+              onClick={() => { setFieldError(null); setShowReassign(true); }}
+              disabled={pending}
+              className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+            >
+              <ArrowRightLeft className="h-4 w-4" />
+              Хүлээн авагч солих
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Reassign dialog (Q-28) */}
+      {showReassign && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="reassign-title" className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
+            <h2 id="reassign-title" className="text-base font-semibold">Хүлээн авагч солих</h2>
+            <p className="text-sm text-muted-foreground">
+              Хүсэлт шинэ хүлээн авагчид “Шинэ” төлөвтэйгээр очно. Илгээгч, хуучин болон шинэ хүлээн авагчид мэдэгдэл очиж, үйлдэл бүртгэгдэнэ.
+            </p>
+            <AssigneeSelector
+              users={reassignUsers.filter((u) => u.id !== request.assigneeId && u.id !== request.requesterId)}
+              value={reassignTo}
+              onChange={setReassignTo}
+              disabled={pending}
+            />
+            <textarea
+              value={reassignReason}
+              onChange={(e) => setReassignReason(e.target.value)}
+              placeholder="Шилжүүлэх шалтгаан..."
+              aria-label="Шилжүүлэх шалтгаан"
+              rows={3}
+              maxLength={2000}
+              className={textareaClass}
+              disabled={pending}
+            />
+            {fieldError && <p className="text-xs text-destructive">{fieldError}</p>}
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowReassign(false)}
+                disabled={pending}
+                className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted transition-colors"
+              >
+                Болих
+              </button>
+              <button
+                type="button"
+                onClick={handleReassign}
+                disabled={pending}
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity"
+              >
+                {pending ? "Хадгалж байна..." : "Шилжүүлэх"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

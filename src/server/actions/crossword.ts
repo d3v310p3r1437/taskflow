@@ -14,7 +14,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { getCrosswordAudienceUserIds } from "@/lib/crossword/audience";
 import { computeCrosswordPhase } from "@/lib/crossword/phase";
-import { isFinalizableDraft } from "@/lib/crossword/close";
+import { draftAnswerMap } from "@/lib/crossword/close";
 import { generateCrossword, computeAutoSelectionParams, type GenerateWord } from "@/lib/crossword/generate";
 import { computeCrosswordScore } from "@/lib/crossword/scoring";
 import { gradeCrosswordAnswers } from "@/lib/crossword/grading";
@@ -620,9 +620,25 @@ export async function unpublishCrossword(id: string): Promise<ActionResult> {
     if (cw.status !== "published") {
       return { ok: false, error: "Зөвхөн нийтлэгдсэн үгийн сүлжээг ноорог руу буцаана." };
     }
-
-    await db.update(crosswords).set({ status: "draft", updatedAt: new Date() })
-      .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "published")));
+    // CW-003 / Q-17: тоглосон хүнтэй бол ноорог руу буцаахгүй (closeCrossword зөвхөн
+    // published-аас ажилладаг тул идэвхтэй оролдлого хэзээ ч дуусахгүй үлдэнэ).
+    // Мөрийг FOR UPDATE түгжиж шалгана — startCrosswordAttempt мөн crossword мөрийг FOR UPDATE
+    // уншдаг тул шалгалт ба шилжилтийн хооронд шинэ оролдлого үүсэх race хаагдана.
+    const outcome = await db.transaction(async (tx) => {
+      const [locked] = await tx.select({ status: crosswords.status }).from(crosswords)
+        .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId))).for("update");
+      if (locked?.status !== "published") return "stale" as const;
+      const [att] = await tx.select({ id: crosswordAttempts.id }).from(crosswordAttempts)
+        .where(and(eq(crosswordAttempts.crosswordId, id), eq(crosswordAttempts.organizationId, orgId))).limit(1);
+      if (att) return "has_attempts" as const;
+      await tx.update(crosswords).set({ status: "draft", updatedAt: new Date() })
+        .where(and(eq(crosswords.id, id), eq(crosswords.organizationId, orgId), eq(crosswords.status, "published")));
+      return "ok" as const;
+    });
+    if (outcome === "has_attempts") {
+      return { ok: false, error: "Аль хэдийн тоглосон хүн байгаа тул ноорог руу буцаах боломжгүй." };
+    }
+    if (outcome === "stale") return { ok: false, error: "Төлөв өөрчлөгдсөн байна. Хуудсыг дахин ачаална уу." };
 
     void writeAuditLog({
       organizationId: orgId,
@@ -729,7 +745,7 @@ export async function startCrosswordPlay(id: string): Promise<ActionResult> {
 
 const CROSSWORD_ANSWERS_INSERT_CHUNK = 1000; // Postgres 65535 bind-параметрийн таазаас доогуур (мөр бүр 5 параметр)
 
-export async function closeCrossword(id: string): Promise<ActionResult<{ autoFinishedCount: number; skippedCount: number }>> {
+export async function closeCrossword(id: string): Promise<ActionResult<{ autoFinishedCount: number }>> {
   try {
     const session = await requirePermission("crossword:manage");
     const orgId = await getSessionOrgId();
@@ -745,7 +761,7 @@ export async function closeCrossword(id: string): Promise<ActionResult<{ autoFin
 
     // БҮХ зүйл (хаах claim + идэвхтэй attempt-үүдийг автоматаар дуусгах sweep) НЭГ
     // транзакц дотор — алдаа гарвал бүхэлдээ rollback, хагас дуусгасан attempt үлдэхгүй.
-    const { autoFinishedCount, skippedCount, notifyTargets } = await db.transaction(async (tx) => {
+    const { autoFinishedCount, notifyTargets } = await db.transaction(async (tx) => {
       // "Хаах" claim — WHERE status="published" нөхцөлт UPDATE. startCrosswordAttempt-ийн
       // tx доторх FOR UPDATE дахин уншилттай mutual exclusion үүсгэдэг яг энэ мөр
       // (crossword-play.ts). Claim унавал (0 мөр) яагаад унасныг ялгаж мэдэгдэнэ.
@@ -790,14 +806,11 @@ export async function closeCrossword(id: string): Promise<ActionResult<{ autoFin
           eq(crosswordAttempts.status, "in_progress"),
         ));
 
-      // draft_answers огт хадгалагдаагүй (autosave хэзээ ч ажиллаагүй) ЭСВЭЛ бүх нүд
-      // хоосон (mount дээрх/flush-ийн эхний autosave — NULL биш ч бодит утгагүй)
-      // attempt-ийг 0 оноогоор албадан бичихгүй — in_progress хэвээр орхино (тоглогчид
-      // ямар ч ашиггүй, зөвхөн дуусгах эрхийг нь хаах эрсдэлтэй тул).
+      // CW-002 / Q-17: БҮХ in_progress оролдлогыг дуусгана — хадгалсан хариултгүй эсвэл
+      // хоосон бол 0 оноо (wordsearch-тэй нэг дүрэм).
       const toFinalize = activeAttempts
-        .filter((a) => isFinalizableDraft(a.draftAnswers))
         .map((a) => {
-          const valueByPlacement = new Map(Object.entries(a.draftAnswers!));
+          const valueByPlacement = draftAnswerMap(a.draftAnswers);
           const { correctLettersCount, totalLettersCount, answers: graded } = gradeCrosswordAnswers(placements, valueByPlacement);
           const elapsedSeconds = Math.max(0, (now.getTime() - a.startedAt.getTime()) / 1000);
           const { score, baseScore, timeBonus } = computeCrosswordScore({
@@ -805,10 +818,8 @@ export async function closeCrossword(id: string): Promise<ActionResult<{ autoFin
           });
           return { attemptId: a.id, score, baseScore, timeBonus, correctLettersCount, totalLettersCount, graded };
         });
-      const skippedCount = activeAttempts.length - toFinalize.length;
-
       if (toFinalize.length === 0) {
-        return { autoFinishedCount: 0, skippedCount, notifyTargets: [] as { attemptId: string; userId: string }[] };
+        return { autoFinishedCount: 0, notifyTargets: [] as { attemptId: string; userId: string }[] };
       }
 
       // 1 UPDATE...FROM(VALUES) — claim (WHERE status='in_progress') + оноо тохируулалтыг
@@ -821,7 +832,7 @@ export async function closeCrossword(id: string): Promise<ActionResult<{ autoFin
       );
       const claimedRes = await tx.execute(sql`
         UPDATE crossword_attempts AS ca
-        SET status = 'submitted', submitted_at = ${now}, auto_finished = true, draft_answers = NULL,
+        SET status = 'submitted', submitted_at = ${now.toISOString()}::timestamptz, auto_finished = true, draft_answers = NULL,
             score = v.score, base_score = v.base_score, time_bonus = v.time_bonus,
             correct_letters_count = v.correct_letters_count, total_letters_count = v.total_letters_count
         FROM (VALUES ${valuesSql}) AS v(id, score, base_score, time_bonus, correct_letters_count, total_letters_count)
@@ -844,7 +855,6 @@ export async function closeCrossword(id: string): Promise<ActionResult<{ autoFin
 
       return {
         autoFinishedCount: claimed.length,
-        skippedCount,
         notifyTargets: claimed.map((r) => ({ attemptId: r.id, userId: r.userId })),
       };
     });
@@ -857,8 +867,7 @@ export async function closeCrossword(id: string): Promise<ActionResult<{ autoFin
       targetType: "crossword",
       targetId: id,
       targetLabel: cw.title,
-      summary: `"${cw.title}" үгийн сүлжээ хаагдлаа. ${autoFinishedCount} идэвхтэй оролдлогыг автоматаар дуусгаж, оноог тооцов.` +
-        (skippedCount > 0 ? ` ${skippedCount} оролдлого хадгалсан хариултгүй тул дуусгагдаагүй (in_progress хэвээр).` : ""),
+      summary: `"${cw.title}" үгийн сүлжээ хаагдлаа. ${autoFinishedCount} идэвхтэй оролдлогыг автоматаар дуусгаж, оноог тооцов.`,
     });
 
     // Автоматаар дуусгагдсан тоглогчид мэдэгдэнэ (fire-and-forget) — үнэлгээ/оноо
@@ -884,7 +893,7 @@ export async function closeCrossword(id: string): Promise<ActionResult<{ autoFin
     revalidatePath("/crossword/manage");
     revalidatePath(`/crossword/manage/${id}`);
     revalidatePath("/quiz");
-    return { ok: true, data: { autoFinishedCount, skippedCount } };
+    return { ok: true, data: { autoFinishedCount } };
   } catch (err) {
     if (err instanceof CrosswordCloseConflictError) return { ok: false, error: err.message };
     console.error("closeCrossword error:", err);

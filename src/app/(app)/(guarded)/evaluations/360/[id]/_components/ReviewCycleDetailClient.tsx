@@ -233,8 +233,9 @@ function SubjectCard({
   const byRel = (rel: ReviewRelationship) => subject.assignments.filter((a) => a.relationship === rel);
 
   // Ахиц — self-ээс бусад үнэлэгчийн өгсөн/нийт (self нь subject өөрөө).
+  // R360-002: progress comes as per-group counts (who in an anonymous group submitted is not sent)
   const reviewers = subject.assignments.filter((a) => a.relationship !== "self");
-  const submitted = reviewers.filter((a) => a.status === "submitted").length;
+  const submitted = subject.progress.reduce((s, g) => s + g.submitted, 0);
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 space-y-3">
@@ -356,6 +357,7 @@ export function ReviewCycleDetailClient({ cycle, orgUsers, subjectCandidates }: 
       const res = await startReviewCycle(cycle.id);
       if (!res.ok) { toast.error(res.error); setConfirmStart(false); return; }
       toast.success("Мөчлөг идэвхжлээ.");
+      if (res.data?.warning) toast.warning(res.data.warning, { duration: 10_000 });
       setConfirmStart(false);
       router.refresh();
     });

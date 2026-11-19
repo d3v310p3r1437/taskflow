@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { reviewCompetencies } from "@/db/schema/review360";
+import { reviewCompetencies, reviewCycles } from "@/db/schema/review360";
+import { checkCompetencyEditable } from "@/lib/review/gates";
 import { getSessionOrgId, requirePermission } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors } from "./types";
@@ -75,6 +76,16 @@ export async function getActiveReviewCompetencies(): Promise<ActionResult<Review
 
 // ── Create ─────────────────────────────────────────────────────
 
+/** R360-006: competencies are frozen while any 360° cycle of the organization is active. */
+async function competencyLock(orgId: string): Promise<string | null> {
+  const [r] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(reviewCycles)
+    .where(and(eq(reviewCycles.organizationId, orgId), eq(reviewCycles.status, "active")));
+  const check = checkCompetencyEditable(r?.n ?? 0);
+  return check.ok ? null : check.error;
+}
+
 export async function createReviewCompetency(
   data: { name: string; description?: string },
 ): Promise<ActionResult<ReviewCompetencyItem>> {
@@ -86,6 +97,8 @@ export async function createReviewCompetency(
     if (!parsed.success) {
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
+    const locked = await competencyLock(orgId);
+    if (locked) return { ok: false, error: locked };
 
     const existing = await db
       .select({ id: reviewCompetencies.id })
@@ -199,6 +212,8 @@ export async function toggleReviewCompetencyActive(id: string): Promise<ActionRe
     if (!current || current.organizationId !== orgId) {
       return { ok: false, error: "Ур чадвар олдсонгүй." };
     }
+    const locked = await competencyLock(orgId);
+    if (locked) return { ok: false, error: locked };
 
     await db
       .update(reviewCompetencies)

@@ -9,6 +9,7 @@ import { DataTable, DataCardField, ConfirmDialog, StatusBadge, UnitCombobox, typ
 import { getUnitColor, getUserColor } from "@/lib/utils/unit-colors";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleEmployeeActive } from "@/server/actions/employees";
+import { coverLabel, substituteLabel } from "@/lib/hr/appointment-subtype";
 
 type EmployeeRow = Record<string, unknown> & {
   id: string;
@@ -25,17 +26,31 @@ type EmployeeRow = Record<string, unknown> & {
   orgUnitId: string | null;
   primaryUnitName: string | null;
   positionName: string | null;
-  coversFirstName: string | null;
-  coversLastName: string | null;
+  coversName: string | null;
+  coversSubtype: string | null;
+  substituteName: string | null;
+  substituteSubtype: string | null;
 };
 
-type StatusFilter = "all" | "active" | "on_leave" | "archived";
+/** HR-007 / Q-38: "↳ X-ийн оронд" (by subtype) and, for an absent person, "Орлогч: Y (…)". */
+function CoverLines({ row }: { row: EmployeeRow }) {
+  const cover = coverLabel(row.coversSubtype, row.coversName);
+  const sub = row.profileStatus === "on_leave" ? substituteLabel(row.substituteSubtype, row.substituteName) : null;
+  return (
+    <>
+      {cover && <p className="mt-0.5 text-[10px] text-purple-600 dark:text-purple-400">↳ {cover}</p>}
+      {sub && <p className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-400">{sub}</p>}
+    </>
+  );
+}
+
+type StatusFilter = "all" | "active" | "on_leave" | "archive";
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "all",      label: "Бүгд" },
   { value: "active",   label: "Идэвхтэй" },
   { value: "on_leave", label: "Чөлөөтэй" },
-  { value: "archived", label: "Архив" },
+  { value: "archive", label: "Архив" },
 ];
 
 const GENDER_LABEL: Record<string, string> = { male: "Эрэгтэй", female: "Эмэгтэй" };
@@ -186,11 +201,7 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
           {row.positionName && (
             <p className="text-xs text-muted-foreground mt-0.5">{row.positionName}</p>
           )}
-          {row.coversFirstName && (
-            <p className="mt-0.5 text-[10px] text-purple-600 dark:text-purple-400">
-              ↳ {row.coversLastName} {row.coversFirstName}-ийн оронд
-            </p>
-          )}
+          <CoverLines row={row} />
         </div>
       ),
     },
@@ -287,11 +298,7 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
                 {row.positionName && (
                   <p className="mt-0.5 text-xs text-muted-foreground">{row.positionName}</p>
                 )}
-                {row.coversFirstName && (
-                  <p className="mt-0.5 text-[10px] text-purple-600 dark:text-purple-400">
-                    ↳ {row.coversLastName} {row.coversFirstName}-ийн оронд
-                  </p>
-                )}
+                <CoverLines row={row} />
               </div>
             </div>
             <div className="mt-3 border-t border-border pt-1">

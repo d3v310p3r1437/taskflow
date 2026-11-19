@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  sanitizeRepositoryFileName, checkUploadExtension, canModifyRepositoryItem, resolveHrStorageFolder,
+  sanitizeRepositoryFileName, checkUploadExtension, canModifyRepositoryItem, resolveHrStorageFolder, uniqueRepositoryName,
 } from "./rules";
 
 describe("sanitizeRepositoryFileName", () => {
@@ -45,6 +45,20 @@ describe("canModifyRepositoryItem", () => {
   });
   it("эзэмшигчгүй (өнчин) зүйлийг энгийн хэрэглэгч засахгүй", () => {
     expect(canModifyRepositoryItem({ ownerId: null, sessionUserId: "u2" })).toBe(false);
+  });
+  it("FILE-002 / D-17: files:admin бусдын болон эзэнгүй зүйлийг удирдана", () => {
+    expect(canModifyRepositoryItem({ ownerId: "u1", sessionUserId: "u2", isAdmin: true })).toBe(true);
+    expect(canModifyRepositoryItem({ ownerId: null, sessionUserId: "u2", isAdmin: true })).toBe(true);
+  });
+});
+
+describe("FILE-003 · давхар нэр «(2)»", () => {
+  it("чөлөөтэй нэр хэвээр, давхардвал (2), (3) ...", () => {
+    expect(uniqueRepositoryName("a.pdf", new Set())).toBe("a.pdf");
+    expect(uniqueRepositoryName("a.pdf", new Set(["a.pdf"]))).toBe("a (2).pdf");
+    expect(uniqueRepositoryName("a.pdf", new Set(["a.pdf", "a (2).pdf"]))).toBe("a (3).pdf");
+    expect(uniqueRepositoryName("README", new Set(["README"]))).toBe("README (2)");
+    expect(uniqueRepositoryName(".env", new Set([".env"]))).toBe(".env (2)");
   });
 });
 

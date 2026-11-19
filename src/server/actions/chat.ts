@@ -6,7 +6,7 @@ import {
   conversations, conversationMembers, chatMessages,
   messageAttachments, messageReactions, users,
 } from "@/db/schema";
-import { requireSession, getSessionOrgId, getMyPermissions } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, getMyPermissions, allowWhileGated } from "@/lib/rbac";
 import { allInOrg } from "@/server/queries/same-org";
 import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
 
@@ -19,6 +19,9 @@ import { alias } from "drizzle-orm/pg-core";
 import type { ActionResult } from "./types";
 import type { MessageMention } from "@/db/schema/chat";
 import { formatShortName } from "@/lib/utils/format-short-name";
+import { notify } from "@/lib/notify";
+
+const CHAT_MESSAGE_MAX = 5000; // Q-34
 
 // ── Exported types ────────────────────────────────────────────────────
 
@@ -99,6 +102,7 @@ export type OrgUserForChat = {
 export async function getOrCreateDirectConversation(
   otherUserId: string,
 ): Promise<ActionResult<{ conversationId: string; isNew: boolean }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -198,6 +202,7 @@ export async function getOrCreateDirectConversation(
 // ── getMyConversations ────────────────────────────────────────────────
 
 export async function getMyConversations(): Promise<ActionResult<ConversationListItem[]>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -339,6 +344,7 @@ export async function getMessages(
   conversationId: string,
   cursor?: string,
 ): Promise<ActionResult<{ messages: MessageItem[]; hasMore: boolean; memberLastReadAt: Record<string, string | null> }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -536,6 +542,7 @@ export async function sendMessage(
   replyTo?: string,
   mentions?: MessageMention[],
 ): Promise<ActionResult<MessageItem>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -546,6 +553,8 @@ export async function sendMessage(
     if (!trimmed && !hasAttach) {
       return { ok: false, error: "Мессеж хоосон байж болохгүй." };
     }
+    // CHAT-005 / Q-34: засахтай ижил 5 000 тэмдэгтийн хязгаар
+    if (trimmed.length > CHAT_MESSAGE_MAX) return { ok: false, error: "Мессеж хэт урт байна (дээд тал нь 5 000 тэмдэгт)." };
 
     const [membership] = await db
       .select({ id: conversationMembers.id, convType: conversations.type })
@@ -731,8 +740,22 @@ export async function sendMessage(
       chatEmitter.emit(memberId, payload);
     }
 
-    // @mention нь зөвхөн highlight + autocomplete + jsonb хадгалалт үлдэнэ.
-    // Мэдэгдэл (хонх/toast) явуулахгүй (бүтээгдэхүүний шийдвэр).
+    // CHAT-006 / Q-60: дурдагдсан хүнд мэдэгдэл (@everyone-д үгүй, өөрийгөө хасна). Засахад mention
+    // өөрчлөгддөггүй тул зөвхөн илгээх үед.
+    const snippet = trimmed.length > 120 ? trimmed.slice(0, 120) + "…" : trimmed;
+    for (const mm of validMentions) {
+      if (mm.id === "everyone" || mm.id === userId) continue;
+      if (!trimmed.includes(`@${mm.label}`)) continue; // текстэд байхгүй mention-ээр мэдэгдэл цацахгүй
+      void notify({
+        organizationId: orgId,
+        userId:         mm.id,
+        actorId:        userId,
+        type:           "chat_mention",
+        title:          "Таныг чатад дурдлаа",
+        body:           (actorLabel) => `${actorLabel}: ${snippet}`,
+        link:           `/chat?c=${conversationId}`,
+      });
+    }
 
     return { ok: true, data: messageItem };
   } catch {
@@ -746,10 +769,11 @@ export async function editMessage(
   messageId: string,
   content: string,
 ): Promise<ActionResult<{ conversationId: string; editedAt: string }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const trimmed = content.trim();
     if (!trimmed) return { ok: false, error: "Мессеж хоосон байж болохгүй." };
-    if (trimmed.length > 5000) return { ok: false, error: "Мессеж хэт урт байна." };
+    if (trimmed.length > CHAT_MESSAGE_MAX) return { ok: false, error: "Мессеж хэт урт байна (дээд тал нь 5 000 тэмдэгт)." };
 
     const session = await requireSession();
     const userId  = session.user.id;
@@ -805,6 +829,7 @@ export async function editMessage(
 export async function deleteMessage(
   messageId: string,
 ): Promise<ActionResult<{ conversationId: string }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -855,6 +880,7 @@ export async function deleteMessage(
 // ── sendTyping ────────────────────────────────────────────────────────
 
 export async function sendTyping(conversationId: string): Promise<void> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -910,6 +936,7 @@ export async function searchMessages(
   conversationId: string,
   query: string,
 ): Promise<ActionResult<MessageItem[]>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const trimmed = query.trim();
     if (!trimmed || trimmed.length < 2) {
@@ -990,6 +1017,7 @@ export async function searchMessages(
 // ── markAsRead ────────────────────────────────────────────────────────
 
 export async function markAsRead(conversationId: string): Promise<void> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -1041,6 +1069,7 @@ export async function toggleReaction(
   messageId: string,
   emoji: string,
 ): Promise<ActionResult<{ reactions: ReactionSummary[]; conversationId: string }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     if (!emoji || emoji.length > 16) return { ok: false, error: "Буруу emoji." };
 
@@ -1140,6 +1169,7 @@ export async function toggleReaction(
 // ── getOrgUsersForChat ────────────────────────────────────────────────
 
 export async function getOrgUsersForChat(): Promise<ActionResult<OrgUserForChat[]>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;

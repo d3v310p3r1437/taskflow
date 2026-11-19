@@ -5,7 +5,7 @@ import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { db } from "@/db";
 import { users, accounts, sessions } from "@/db/schema";
 import { revalidatePath } from "next/cache";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { m } from "@/lib/validators/messages";
 import { z } from "zod";
@@ -24,6 +24,7 @@ const schema = z
   });
 
 export async function forceChangePassword(formData: FormData): Promise<ActionResult<void>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession({ allowPendingPasswordChange: true });
 
@@ -114,6 +115,7 @@ const selfSchema = z
   });
 
 export async function changeMyPassword(formData: FormData): Promise<ActionResult<void>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId = session.user.id;

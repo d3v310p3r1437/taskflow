@@ -7,7 +7,7 @@ import { db } from "@/db";
 import {
   badgeDefinitions, badgeTiers, employeeBadges, userBadgeSettings,
 } from "@/db/schema/badges";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { getBadgeMetricDef } from "@/lib/badges/metric-defs";
 import { computeBadgeProgress } from "@/lib/badges/progress";
 import type { ActionResult } from "./types";
@@ -131,6 +131,7 @@ async function buildBadgeItems(
 // ── Read: миний цол (нуусныг ч оруулна — тохиргоо хийхэд хэрэгтэй) ──
 
 export async function getMyBadges(): Promise<ActionResult<MyBadgesData>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId = await getSessionOrgId();
@@ -215,6 +216,7 @@ const featuredSchema = z.object({
 });
 
 export async function setFeaturedBadge(badgeId: string | null): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId = await getSessionOrgId();
@@ -251,6 +253,7 @@ export async function setFeaturedBadge(badgeId: string | null): Promise<ActionRe
 // ── toggleBadgesVisible (opt-out) ──────────────────────────────
 
 export async function toggleBadgesVisible(visible: boolean): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId = await getSessionOrgId();
@@ -274,6 +277,7 @@ const hiddenSchema = z.object({
 });
 
 export async function setBadgeHidden(badgeId: string, hidden: boolean): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const orgId = await getSessionOrgId();

@@ -11,9 +11,10 @@ export { STANDARD_HOLIDAY_YEARS };
 export async function createDefaultHolidaysForOrg(
   orgId: string,
   years: number[] = [...STANDARD_HOLIDAY_YEARS],
+  client: Pick<typeof db, "insert"> = db,
 ): Promise<void> {
   const rows = buildHolidayRows(orgId, years);
   if (rows.length > 0) {
-    await db.insert(publicHolidays).values(rows).onConflictDoNothing();
+    await client.insert(publicHolidays).values(rows).onConflictDoNothing();
   }
 }

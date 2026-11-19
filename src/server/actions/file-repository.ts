@@ -2,8 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { folders, repositoryFiles, folderShares, orgUnits, userOrgUnits, users, positions } from "@/db/schema";
-import { requirePermission, requireSession, getMyPermissions, getSessionOrgId, AuthError } from "@/lib/rbac";
+import { withOrg } from "@/db/with-org";
+import { folders, repositoryFiles, folderShares, orgUnits, userOrgUnits, users, positions, permissions, rolePermissions, userRoles } from "@/db/schema";
+import { notify } from "@/lib/notify";
+import { requirePermission, requireSession, getMyPermissions, getSessionOrgId, getAuthContext, AuthError } from "@/lib/rbac";
+
+/** FILE-002 / D-17: файлын сангийн админ (бусдын болон эзэнгүй файл/хавтас, эзэмшил шилжүүлэх). */
+async function hasFilesAdmin(): Promise<boolean> {
+  const ctx = await getAuthContext();
+  return ctx.isSuperAdmin || ctx.perms.has("files:admin");
+}
 import { privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS } from "@/lib/storage";
 import { fileExtension, typeByExtension } from "@/lib/storage/validate-upload";
 import { writeAuditLog } from "@/lib/audit";
@@ -16,11 +24,12 @@ import {
   moveFolderSchema,
   moveFileSchema,
   registerRepositoryFileSchema,
+  transferOwnershipSchema,
   type FolderShareTarget,
 } from "@/lib/validators/files";
 import { and, eq, isNull, isNotNull, count, sql, ilike, or, inArray } from "drizzle-orm";
 import { formatShortName } from "@/lib/utils/format-short-name";
-import { sanitizeRepositoryFileName, checkUploadExtension, canModifyRepositoryItem } from "@/lib/files/rules";
+import { sanitizeRepositoryFileName, checkUploadExtension, canModifyRepositoryItem, uniqueRepositoryName } from "@/lib/files/rules";
 
 const MAX_DEPTH = 3;
 
@@ -575,7 +584,7 @@ export async function renameFolder(raw: unknown): Promise<ActionResult> {
       .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
-    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн нэр солих боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id, isAdmin: await hasFilesAdmin() })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн эсвэл файлын сангийн админ нэр солих боломжтой." };
 
     await db
       .update(folders)
@@ -600,7 +609,7 @@ export async function deleteFolder(id: string): Promise<ActionResult> {
       .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
-    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн устгах боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id, isAdmin: await hasFilesAdmin() })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн эсвэл файлын сангийн админ устгах боломжтой." };
 
     const [{ subfCount }] = await db
       .select({ subfCount: count() })
@@ -662,7 +671,7 @@ export async function setFolderShares(raw: unknown): Promise<ActionResult> {
       .where(and(eq(folders.id, folderId), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
-    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн хандалт тохируулах боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id, isAdmin: await hasFilesAdmin() })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн эсвэл файлын сангийн админ хандалт тохируулах боломжтой." };
 
     // Validate that each targetId belongs to this org
     for (const target of targets) {
@@ -770,69 +779,43 @@ export async function registerRepositoryFile(raw: unknown): Promise<ActionResult
     }
     const check = { file: { mime: owned.mime, size: stat.size } };
 
-    const [existing] = await db
-      .select({ id: repositoryFiles.id, fileUrl: repositoryFiles.fileUrl })
-      .from(repositoryFiles)
-      .where(
-        and(
-          eq(repositoryFiles.folderId, folderId),
-          eq(repositoryFiles.organizationId, orgId),
-          eq(repositoryFiles.name, safeName)
-        )
-      )
-      .limit(1);
-
-    const url = fileUrl;
-    let resultId: string;
-
-    if (existing) {
-      const oldKey = existing.fileUrl.replace("/uploads/", "");
-      if (oldKey.startsWith(`repository/${orgId}/`)) {
-        void privateStorage.deleteFile(oldKey);
-      }
-
-      await db
-        .update(repositoryFiles)
-        .set({ fileUrl: url, fileType: check.file.mime, fileSize: check.file.size, updatedAt: new Date() })
-        .where(and(eq(repositoryFiles.id, existing.id), eq(repositoryFiles.organizationId, orgId)));
-
-      resultId = existing.id;
-      void writeAuditLog({
-        organizationId: orgId,
-        actorUserId: session.user.id,
-        actorName: session.user.name ?? null,
-        action: "file.overwritten",
-        targetType: "repository_file",
-        targetId: existing.id,
-        targetLabel: safeName,
-        summary: `"${safeName}" файл дарж бичигдлаа.`,
-      });
-    } else {
-      const [created] = await db
+    // FILE-003 / Q-27: ижил нэр байвал дарж бичихгүй (өөр хүний файлыг устгах замыг хаана) —
+    // «нэр (2).ext» болгоно. Хавтсаар advisory lock авч нэр сонгох + оруулахыг нэг tx-д хийнэ
+    // (зэрэг хуулалт ижил нэр авахгүй).
+    const { id: resultId, name: finalName } = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"repo-folder:" + folderId})::bigint)`);
+      const taken = await tx
+        .select({ name: repositoryFiles.name })
+        .from(repositoryFiles)
+        .where(and(eq(repositoryFiles.folderId, folderId), eq(repositoryFiles.organizationId, orgId)));
+      const name = uniqueRepositoryName(safeName, new Set(taken.map((t) => t.name)));
+      const [created] = await tx
         .insert(repositoryFiles)
         .values({
           organizationId: orgId,
           folderId,
-          name: safeName,
-          fileUrl: url,
+          name,
+          fileUrl,
           fileType: check.file.mime,
           fileSize: check.file.size,
           uploadedBy: session.user.id,
         })
         .returning({ id: repositoryFiles.id });
+      return { id: created.id, name };
+    });
 
-      resultId = created.id;
-      void writeAuditLog({
-        organizationId: orgId,
-        actorUserId: session.user.id,
-        actorName: session.user.name ?? null,
-        action: "file.uploaded",
-        targetType: "repository_file",
-        targetId: created.id,
-        targetLabel: safeName,
-        summary: `"${safeName}" файл хуулагдлаа.`,
-      });
-    }
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "file.uploaded",
+      targetType: "repository_file",
+      targetId: resultId,
+      targetLabel: finalName,
+      summary: finalName === safeName
+        ? `"${finalName}" файл хуулагдлаа.`
+        : `"${safeName}" нэртэй файл байсан тул "${finalName}" нэрээр хуулагдлаа.`,
+    });
 
     revalidatePath("/files");
     return { ok: true, data: { id: resultId } };
@@ -863,7 +846,7 @@ export async function renameFile(raw: unknown): Promise<ActionResult> {
       .where(and(eq(repositoryFiles.id, id), eq(repositoryFiles.organizationId, orgId)))
       .limit(1);
     if (!file) return { ok: false, error: "Файл олдсонгүй." };
-    if (!canModifyRepositoryItem({ ownerId: file.uploadedBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн файл хуулсан хүн нэр солих боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: file.uploadedBy, sessionUserId: session.user.id, isAdmin: await hasFilesAdmin() })) return { ok: false, error: "Зөвхөн файл хуулсан хүн эсвэл файлын сангийн админ нэр солих боломжтой." };
 
     await db
       .update(repositoryFiles)
@@ -926,7 +909,7 @@ export async function deleteRepositoryFile(id: string): Promise<ActionResult> {
       .where(and(eq(repositoryFiles.id, id), eq(repositoryFiles.organizationId, orgId)))
       .limit(1);
     if (!file) return { ok: false, error: "Файл олдсонгүй." };
-    if (!canModifyRepositoryItem({ ownerId: file.uploadedBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн файл хуулсан хүн устгах боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: file.uploadedBy, sessionUserId: session.user.id, isAdmin: await hasFilesAdmin() })) return { ok: false, error: "Зөвхөн файл хуулсан хүн эсвэл файлын сангийн админ устгах боломжтой." };
 
     const expectedPrefix = `/uploads/repository/${orgId}/`;
     if (!file.fileUrl.startsWith(expectedPrefix)) {
@@ -1000,7 +983,7 @@ export async function deleteFolderCascade(id: string): Promise<ActionResult> {
       .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
-    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн устгах боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id, isAdmin: await hasFilesAdmin() })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн эсвэл файлын сангийн админ устгах боломжтой." };
 
     const { folderIds, fileUrls, fileCount } = await collectFolderContentsRecursively(id, orgId);
 
@@ -1084,7 +1067,7 @@ export async function moveFolder(raw: unknown): Promise<ActionResult> {
       .where(and(eq(folders.id, folderId), eq(folders.organizationId, orgId)))
       .limit(1);
     if (!folder) return { ok: false, error: "Хавтас олдсонгүй." };
-    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн зөөх боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: folder.createdBy, sessionUserId: session.user.id, isAdmin: await hasFilesAdmin() })) return { ok: false, error: "Зөвхөн хавтас үүсгэсэн хүн эсвэл файлын сангийн админ зөөх боломжтой." };
 
     if (newParentId === folder.parentId) {
       return { ok: false, error: "Хавтас аль хэдийн энэ байршилд байна." };
@@ -1205,7 +1188,7 @@ export async function moveFile(raw: unknown): Promise<ActionResult> {
       .where(and(eq(repositoryFiles.id, fileId), eq(repositoryFiles.organizationId, orgId)))
       .limit(1);
     if (!file) return { ok: false, error: "Файл олдсонгүй." };
-    if (!canModifyRepositoryItem({ ownerId: file.uploadedBy, sessionUserId: session.user.id })) return { ok: false, error: "Зөвхөн файл хуулсан хүн зөөх боломжтой." };
+    if (!canModifyRepositoryItem({ ownerId: file.uploadedBy, sessionUserId: session.user.id, isAdmin: await hasFilesAdmin() })) return { ok: false, error: "Зөвхөн файл хуулсан хүн эсвэл файлын сангийн админ зөөх боломжтой." };
 
     if (file.folderId === newFolderId) {
       return { ok: false, error: "Файл аль хэдийн энэ хавтаст байна." };
@@ -1338,5 +1321,100 @@ export async function searchFiles(query: string): Promise<ActionResult<SearchRes
     return { ok: true, data: results };
   } catch {
     return { ok: false, error: "Хайлт хийхэд алдаа гарлаа." };
+  }
+}
+
+// ── FILE-002 / Q-27 / D-17: эзэмшил шилжүүлэх (files:admin) ─────────────
+
+export type TransferCandidate = { id: string; label: string };
+
+/** Шинэ эзэмшигч болох боломжтой хүмүүс: файлын сангийн эрх (files:manage / files:admin)-тэй идэвхтэй ажилтан. */
+export async function getTransferCandidates(): Promise<ActionResult<TransferCandidate[]>> {
+  try {
+    await requirePermission("files:admin");
+    const orgId = await getSessionOrgId();
+    // RLS: user_roles/role_permissions нь RLS хүснэгт — withOrg дотор уншина
+    const rows = await withOrg(orgId, (tx) => tx
+      .selectDistinct({ id: users.id, lastName: users.lastName, firstName: users.firstName })
+      .from(users)
+      .innerJoin(userRoles, eq(userRoles.userId, users.id))
+      .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
+      .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
+      .where(and(
+        eq(users.organizationId, orgId),
+        eq(users.isActive, true),
+        inArray(permissions.key, ["files:manage", "files:admin"]),
+      )));
+    return {
+      ok: true,
+      data: rows
+        .map((r) => ({ id: r.id, label: `${r.lastName} ${r.firstName}`.trim() }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: err.message };
+    return { ok: false, error: "Жагсаалт татахад алдаа гарлаа." };
+  }
+}
+
+export async function transferRepositoryOwnership(raw: unknown): Promise<ActionResult> {
+  try {
+    const session = await requirePermission("files:admin");
+    const orgId = await getSessionOrgId();
+    const parsed = transferOwnershipSchema.safeParse(raw);
+    if (!parsed.success) return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    const { kind, id, newOwnerId } = parsed.data;
+
+    const candidates = await getTransferCandidates();
+    if (!candidates.ok || !candidates.data.some((c) => c.id === newOwnerId)) {
+      return { ok: false, error: "Шинэ эзэмшигч файлын сангийн эрхтэй идэвхтэй ажилтан байх ёстой." };
+    }
+
+    let label: string;
+    let previousOwner: string | null;
+    if (kind === "folder") {
+      const [row] = await db.select({ name: folders.name, owner: folders.createdBy }).from(folders)
+        .where(and(eq(folders.id, id), eq(folders.organizationId, orgId))).limit(1);
+      if (!row) return { ok: false, error: "Хавтас олдсонгүй." };
+      label = row.name; previousOwner = row.owner;
+      await db.update(folders).set({ createdBy: newOwnerId, updatedAt: new Date() })
+        .where(and(eq(folders.id, id), eq(folders.organizationId, orgId)));
+    } else {
+      const [row] = await db.select({ name: repositoryFiles.name, owner: repositoryFiles.uploadedBy }).from(repositoryFiles)
+        .where(and(eq(repositoryFiles.id, id), eq(repositoryFiles.organizationId, orgId))).limit(1);
+      if (!row) return { ok: false, error: "Файл олдсонгүй." };
+      label = row.name; previousOwner = row.owner;
+      await db.update(repositoryFiles).set({ uploadedBy: newOwnerId, updatedAt: new Date() })
+        .where(and(eq(repositoryFiles.id, id), eq(repositoryFiles.organizationId, orgId)));
+    }
+
+    const newOwnerLabel = candidates.data.find((c) => c.id === newOwnerId)?.label ?? "";
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         kind === "folder" ? "folder.ownership_transferred" : "file.ownership_transferred",
+      targetType:     kind === "folder" ? "folder" : "repository_file",
+      targetId:       id,
+      targetLabel:    label,
+      summary:        `"${label}" ${kind === "folder" ? "хавтас" : "файл"}-ын эзэмшил ${newOwnerLabel}-д шилжлээ.`,
+      metadata:       { previousOwnerId: previousOwner, newOwnerId },
+    });
+    if (newOwnerId !== session.user.id) {
+      void notify({
+        organizationId: orgId,
+        userId:         newOwnerId,
+        actorId:        session.user.id,
+        type:           "file_ownership",
+        title:          "Файлын сангийн эзэмшил шилжлээ",
+        body:           (actorLabel) => `${actorLabel}: "${label}" ${kind === "folder" ? "хавтас" : "файл"}-ыг танд шилжүүллээ.`,
+        link:           "/files",
+      });
+    }
+    revalidatePath("/files");
+    return { ok: true, data: undefined };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: err.message };
+    return { ok: false, error: "Эзэмшил шилжүүлэхэд алдаа гарлаа." };
   }
 }

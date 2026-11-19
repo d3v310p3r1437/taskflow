@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
 import {
   createTasksSchema, requestExtensionSchema, closeTaskSchema, reviewExtensionSchema, submitTaskSchema,
 } from "@/lib/validators/tasks";
@@ -27,8 +26,17 @@ describe("createTasksSchema", () => {
   it("буруу огноо татгалзана", () => {
     expect(createTasksSchema.safeParse({ ...base, dueDate: "abc" }).success).toBe(false);
   });
-  knownBug("TASK-009", "Q-51: хугацаа = тухайн өдрийн 23:59:59 UB — өнөөдрийн огноог зөвшөөрнө", () => {
+  it("TASK-009 · Q-51: хугацаа = тухайн өдрийн 23:59:59 UB — өнөөдрийн огноог зөвшөөрнө", () => {
     expect(createTasksSchema.safeParse({ ...base, dueDate: "2026-11-11" }).success).toBe(true);
+  });
+  it("TASK-009 · Q-51: өдрийн хил UB-ээр (UTC-ээр биш)", () => {
+    vi.setSystemTime(new Date("2026-11-11T15:30:00Z")); // UB 23:30 — still 11-11
+    expect(createTasksSchema.safeParse({ ...base, dueDate: "2026-11-11" }).success).toBe(true);
+    vi.setSystemTime(new Date("2026-11-11T16:30:00Z")); // UB 00:30 on 11-12
+    expect(createTasksSchema.safeParse({ ...base, dueDate: "2026-11-11" }).success).toBe(false);
+  });
+  it("TASK-009 · огноо зөвхөн yyyy-MM-dd (цагтай утга биш)", () => {
+    expect(createTasksSchema.safeParse({ ...base, dueDate: "2026-11-20T10:00" }).success).toBe(false);
   });
 });
 
@@ -41,7 +49,7 @@ describe("requestExtensionSchema", () => {
   it("шалтгаан заавал", () => {
     expect(requestExtensionSchema.safeParse({ ...ext, reason: "", newDueDate: "2026-11-20" }).success).toBe(false);
   });
-  knownBug("TASK-009", "Q-51: сунгалтын шинэ хугацаа өнөөдөр (өдрийн төгсгөл) байж болно", () => {
+  it("TASK-009 · Q-51: сунгалтын шинэ хугацаа өнөөдөр (өдрийн төгсгөл) байж болно", () => {
     expect(requestExtensionSchema.safeParse({ ...ext, newDueDate: "2026-11-11" }).success).toBe(true);
   });
 });
@@ -81,5 +89,12 @@ describe("attachmentUrl (task хавсралт — зөвхөн серверт �
       expect(createTasksSchema.safeParse({ ...base, attachmentUrl: u }).success, u).toBe(false);
       expect(submitTaskSchema.safeParse({ taskId: UUID, note: "x", attachmentUrl: u }).success, u).toBe(false);
     }
+  });
+});
+
+describe("TASK-009 · байхгүй огноо", () => {
+  it("2026-02-31 татгалзана", () => {
+    vi.setSystemTime(new Date("2026-01-10T02:00:00Z"));
+    expect(createTasksSchema.safeParse({ ...base, dueDate: "2026-02-31" }).success).toBe(false);
   });
 });

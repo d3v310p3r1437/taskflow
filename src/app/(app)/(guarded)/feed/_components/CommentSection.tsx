@@ -25,6 +25,8 @@ export function CommentSection({ postId, currentUserId, onCountChanged, readOnly
   const [isPending,   startTransition] = useTransition();
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [showAll,     setShowAll]     = useState(false);
+  const [hasOlder,    setHasOlder]    = useState(false);   // FEED-003: серверт хуучин сэтгэгдэл үлдсэн
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const inputRef   = useRef<HTMLTextAreaElement>(null);
   const bottomRef  = useRef<HTMLDivElement>(null);
 
@@ -38,7 +40,7 @@ export function CommentSection({ postId, currentUserId, onCountChanged, readOnly
     getComments(postId).then((result) => {
       if (cancelled) return;
       setIsLoading(false);
-      if (result.ok) setComments(result.data);
+      if (result.ok) { setComments(result.data.comments); setHasOlder(result.data.hasMore); }
     });
     return () => { cancelled = true; };
   }, [postId]);
@@ -101,6 +103,26 @@ export function CommentSection({ postId, currentUserId, onCountChanged, readOnly
         </p>
       ) : (
         <div className="space-y-2.5">
+          {(showAll || hiddenCount === 0) && hasOlder && (
+            <button
+              type="button"
+              disabled={loadingOlder}
+              onClick={async () => {
+                const oldest = comments[0];
+                if (!oldest) return;
+                setLoadingOlder(true);
+                const r = await getComments(postId, new Date(oldest.createdAt).toISOString());
+                setLoadingOlder(false);
+                if (r.ok) {
+                  setComments((prev) => [...r.data.comments.filter((c) => !prev.some((p) => p.id === c.id)), ...prev]);
+                  setHasOlder(r.data.hasMore);
+                } else toast.error(r.error);
+              }}
+              className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+            >
+              {loadingOlder ? "Ачаалж байна..." : "Өмнөх сэтгэгдлүүд"}
+            </button>
+          )}
           {!showAll && hiddenCount > 0 && (
             <button
               type="button"

@@ -76,7 +76,7 @@ const navGroups: NavGroup[] = [
   {
     label: "УДИРДЛАГА",
     items: [
-      { href: "/briefings/report",  label: "Танилцсан тайлан", icon: Activity,  anyPermission: ["hr:read", "safety:manage", "briefing:report:unit"] },
+      { href: "/briefings/report",  label: "Танилцсан тайлан", icon: Activity,  anyPermission: ["briefing:report", "safety:manage", "briefing:report:unit"] },
       { href: "/organizations", label: "Байгууллагууд",   icon: Building2,  permission: "organizations:list" },
       { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid, permission: "units:list" },
       { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,  permission: "positions:list" },
@@ -90,12 +90,12 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/hr/dashboard",       label: "HR Дашбоард",          icon: BarChart3,      anyPermission: ["hr:read", "hr:read:unit"] },
       { href: "/hr",                 label: "Ажилчид",              icon: UserRound,      anyPermission: ["hr:read", "hr:read:unit"] },
-      { href: "/hr/children",        label: "Хүүхдийн бүртгэл",    icon: Baby,           anyPermission: ["hr:read", "children:read:unit"] },
+      { href: "/hr/children",        label: "Хүүхдийн бүртгэл",    icon: Baby,           anyPermission: ["children:read", "children:read:unit"] },
       { href: "/hr/change-requests", label: "Өөрчлөлтийн хүсэлт",  icon: ClipboardList,  permission: "hr:write" },
       { href: "/leave",             label: "Ээлжийн амралт",       icon: CalendarDays },
       { href: "/leave/requests",    label: "Амралтын хүсэлт",      icon: CalendarCheck,  permission: "hr:write" },
-      { href: "/leave/calendar",    label: "Амралтын календарь",   icon: CalendarRange,  anyPermission: ["hr:read", "leave:read:unit"] },
-      { href: "/leave/balances",    label: "Үлдэгдэл хяналт",      icon: BarChart2,      anyPermission: ["hr:read", "leave:read:unit"] },
+      { href: "/leave/calendar",    label: "Амралтын календарь",   icon: CalendarRange,  anyPermission: ["leave:read", "leave:read:unit"] },
+      { href: "/leave/balances",    label: "Үлдэгдэл хяналт",      icon: BarChart2,      anyPermission: ["leave:read", "leave:read:unit"] },
       { href: "/leave/rules",       label: "Амралтын дүрэм",       icon: ShieldAlert,    anyPermission: ["leave:manage", "leave:manage:unit"] },
       { href: "/leave/holidays",    label: "Баярын өдрүүд",        icon: PartyPopper,    permission: "hr:write" },
       { href: "/my-schedule",        label: "Миний хуваарь",         icon: CalendarDays },
@@ -129,7 +129,7 @@ const navGroups: NavGroup[] = [
       { href: "/evaluations",           label: "Гүйцэтгэлийн үнэлгээ", icon: TrendingUp, anyPermission: ["evaluation:manage", "evaluation:manage:unit"] },
       { href: "/evaluations/dashboard", label: "Үнэлгээний тайлан",     icon: BarChart3,  anyPermission: ["evaluation:manage", "evaluation:manage:unit"] },
       { href: "/evaluations/360",       label: "360° санал",            icon: Sparkles,   anyPermission: ["review:manage", "review:manage:unit"] },
-      { href: "/evaluations/360/my",    label: "Миний үнэлэх санал",     icon: Sparkles },
+      { href: "/evaluations/360/my",    label: "Миний 360°",             icon: Sparkles },
       { href: "/my-evaluations",        label: "Миний үнэлгээ",          icon: BarChart2 },
     ],
   },
@@ -168,7 +168,7 @@ const navGroups: NavGroup[] = [
     label: "KPI",
     items: [
       { href: "/kpi",        label: "Миний KPI",    icon: Target },
-      { href: "/kpi/report", label: "KPI тайлан",   icon: BarChart3, anyPermission: ["hr:read", "hr:read:unit", "kpi:manage"] },
+      { href: "/kpi/report", label: "KPI тайлан",   icon: BarChart3, anyPermission: ["kpi:read", "kpi:read:unit", "kpi:manage"] },
       { href: "/kpi/manage", label: "KPI тохиргоо", icon: Wrench,    permission: "kpi:manage" },
     ],
   },
@@ -177,7 +177,7 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/okr",        label: "Зорилгын мод", icon: Target },
       { href: "/okr/my",     label: "Миний OKR",    icon: UserRound },
-      { href: "/okr/report", label: "OKR тайлан",   icon: BarChart3, anyPermission: ["hr:read", "okr:manage", "okr:manage:unit"] },
+      { href: "/okr/report", label: "OKR тайлан",   icon: BarChart3, anyPermission: ["okr:read", "okr:read:unit", "okr:manage", "okr:manage:unit"] },
       { href: "/okr/manage", label: "OKR тохиргоо", icon: Settings2, permission: "okr:manage" },
     ],
   },
@@ -186,8 +186,8 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/work-schedule",          label: "Цагийн төрлүүд",         icon: Clock,        permission: "schedule:manage" },
       { href: "/work-schedule/positions", label: "Албан тушаалын тохиргоо", icon: Clock,       permission: "schedule:manage" },
-      { href: "/work-schedule/monthly",  label: "Сарын хуваарь",          icon: CalendarDays, permission: "schedule:manage" },
-      { href: "/work-schedule/report",   label: "Цагийн тайлан",           icon: BarChart3,    permission: "schedule:manage" },
+      { href: "/work-schedule/monthly",  label: "Сарын хуваарь",          icon: CalendarDays, anyPermission: ["schedule:manage", "schedule:manage:unit"] },
+      { href: "/work-schedule/report",   label: "Цагийн тайлан",           icon: BarChart3,    anyPermission: ["schedule:manage", "schedule:manage:unit"] },
     ],
   },
 ];

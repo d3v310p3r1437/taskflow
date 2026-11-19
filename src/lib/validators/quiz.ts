@@ -20,6 +20,7 @@ export type CategoryFormInput = z.output<typeof categoryFormSchema>;
 // ── Answer row inside question form ───────────────────────────
 
 export const answerSchema = z.object({
+  id:        z.string().uuid(m.uuid).optional(), // QUIZ-005: existing answer (edit keeps its id)
   text:      z.string().min(1, m.required),
   imageUrl:  z.string().max(500).optional().or(z.literal("")),
   isCorrect: z.boolean(),
@@ -77,6 +78,8 @@ export const quizFormSchema = z.object({
   liveScheduledAt:    z.string().optional().or(z.literal("")),
   // Compliance (заавал) тест: тэнцэх эцсийн хугацаа (datetime-local string).
   complianceDueAt:    z.string().optional().or(z.literal("")),
+  // QUIZ-008: шинэ ажилтанд ажилд орсон өдрөөс өгөх хоног (заавал тест)
+  complianceGraceDays: z.coerce.number({ message: m.number }).int(m.integer).min(1, m.minNumber(1)).max(365, m.maxNumber(365)).optional(),
   compositions:       z.array(quizCompositionRowSchema).default([]),
 }).refine(
   // Standard ба compliance: тоолуур заавал (≥5 мин). Практис тоолуургүй (0), live огт хамаагүй.

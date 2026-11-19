@@ -68,6 +68,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
   const [liveStartType,   setLiveStartType]   = useState<"manual" | "scheduled">(initial?.liveStartType ?? "manual");
   const [liveScheduledAt, setLiveScheduledAt] = useState(initial?.liveScheduledAt ?? "");
   const [complianceDueAt, setComplianceDueAt] = useState(initial?.complianceDueAt ?? "");
+  const [complianceGraceDays, setComplianceGraceDays] = useState<number>(initial?.complianceGraceDays ?? 14);
 
   // Практис: хугацааны интервал сонголтоор (default нь үргэлж нээлттэй)
   const [practiceLimited, setPracticeLimited] = useState<boolean>(
@@ -188,6 +189,9 @@ export function QuizForm({ categories, units, positions, users, questions, initi
       } else if (new Date(complianceDueAt) <= new Date()) {
         errs.complianceDueAt = "Тэнцэх эцсийн хугацаа ирээдүйд байх ёстой.";
       }
+      if (!Number.isInteger(complianceGraceDays) || complianceGraceDays < 1 || complianceGraceDays > 365) {
+        errs.complianceGraceDays = "1–365 хоног оруулна уу.";
+      }
       if (durationMinutes < 5) errs.durationMinutes = "Үргэлжлэх хугацаа хамгийн багадаа 5 минут байна.";
     }
 
@@ -248,6 +252,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
       liveStartType,
       liveScheduledAt:    isLive && liveStartType === "scheduled" ? liveScheduledAt : undefined,
       complianceDueAt:    isCompliance ? complianceDueAt : undefined,
+      complianceGraceDays: isCompliance ? complianceGraceDays : undefined,
       compositions:       isLive ? [] : compositions,
     };
 
@@ -533,6 +538,19 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
               {errors.complianceDueAt && <p className="text-xs text-destructive">{errors.complianceDueAt}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-foreground">Шинэ ажилтанд өгөх хугацаа (хоног) <span className="text-destructive">*</span></label>
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={complianceGraceDays}
+                onChange={(e) => setComplianceGraceDays(Number(e.target.value))}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+              <p className="text-xs text-muted-foreground">Дараа нь ажилд орсон ажилтан автоматаар хамрагдах ба хугацаа нь ажилд орсон өдрөөс эхэлнэ.</p>
+              {errors.complianceGraceDays && <p className="text-xs text-destructive">{errors.complianceGraceDays}</p>}
             </div>
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Үргэлжлэх хугацаа (минут) <span className="text-destructive">*</span></label>

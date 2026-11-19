@@ -111,3 +111,8 @@
 - [Ported gate misses destination-only path](pattern-copied-gate-misses-local-extra.md) — wordsearch joinAsParticipant auto-join skips ported audience gate
 - [Free-text key no canonicalization](pattern-freetext-key-no-canonicalization.md) — case/space variants split bank; canonicalize-after-Zod turns "   " into empty key
 - [void async IIFE without .catch](pattern-void-async-iife-no-catch.md) — fire-and-forget db query outside notify()/writeAuditLog → unhandled rejection can crash Node
+- [State-guard CAS + UB TZ (phase 4.0)](convention-state-guard-cas.md) — CAS transitions, UB DB session; tx ok:false commits; UTC-CI test trap; residual gaps
+- [RBAC catalog sync (phase 4.1)](convention-rbac-catalog-sync.md) — TRANSITIONS fire only on created-this-run; app/seed-test insert perms first → lost grants; EVAL-008 initiate primary-only
+- [D-26 lockout + Q-35 departures](convention-auth-lockout-departures.md) — BA after-hook sees returned 401 (verified); open: in-flight burst, re-lock notify spam, ok:false after commit
+- [HR/structure phase 4.3 baseline](convention-hr-phase43-baseline.md) — Q-46 CR, hunii_oron_tur primary, setPrimaryUnit, ORG-005 tx; open: terminate CAS, substitute archive
+- [AUTH-009 action gate (4.2a)](convention-action-gate-auth009.md) — allowWhileGated marks; MPA no-header multipart bypasses gate; use actionAsyncStorage

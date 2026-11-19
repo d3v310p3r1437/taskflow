@@ -2,11 +2,11 @@ import { notFound } from "next/navigation";
 import { Pin, Paperclip, Calendar, User } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import type { StatusVariant } from "@/components/shared";
-import { requireSession, getMyPermissions } from "@/lib/rbac";
+import { requireSession } from "@/lib/rbac";
 import {
   getAnnouncementById,
-  markAnnouncementRead,
   checkCanReact,
+  canManageAnnouncement,
   getReactionSummary,
 } from "@/server/actions/announcements";
 import {
@@ -19,6 +19,7 @@ import { AnnouncementActions } from "../_components/AnnouncementActions";
 import { ReadStatusSection } from "../_components/ReadStatusSection";
 import { AnnouncementReactionsBar } from "../_components/AnnouncementReactionsBar";
 import { ReactionDetailsSection } from "../_components/ReactionDetailsSection";
+import { MarkAnnouncementRead } from "../_components/MarkAnnouncementRead";
 
 const PRIORITY_VARIANT: Record<AnnouncementPriority, StatusVariant> = {
   normal:    "neutral",
@@ -33,30 +34,26 @@ export default async function AnnouncementDetailPage({
 }) {
   const { id } = await params;
 
-  const [session, perms, announcement] = await Promise.all([
+  const [, announcement] = await Promise.all([
     requireSession(),
-    getMyPermissions(),
     getAnnouncementById(id),
   ]);
 
   if (!announcement) notFound();
 
-  await markAnnouncementRead(id);
-
-  const [canReact, reactionSummary] = await Promise.all([
+  const [canReact, reactionSummary, isAuthorOrManage] = await Promise.all([
     checkCanReact(id),
     getReactionSummary(id),
+    canManageAnnouncement(id),
   ]);
 
-  const isAuthor         = session.user.id === announcement.authorId;
-  const canManage        = perms.includes("*") || perms.includes("announcement:manage");
-  const isAuthorOrManage = isAuthor || canManage;
 
   const priorityKey = announcement.priority as AnnouncementPriority;
   const audienceKey = announcement.audienceType as AnnouncementAudience;
 
   return (
     <div className="space-y-6">
+      {!announcement.isRead && <MarkAnnouncementRead announcementId={id} />}
       <PageHeader
         title={announcement.title}
         breadcrumbs={[

@@ -1,10 +1,116 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { and, eq, sql } from "drizzle-orm";
 import { db, dbSystem } from "@/db";
 import * as schema from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
+import { notifySystem } from "@/lib/notify";
+import { beforeSignInAttempt, lockedMessage, LOCK_MINUTES, MAX_FAILED_SIGN_INS, type AttemptDecision } from "@/lib/auth/lockout";
+import { withOrg } from "@/db/with-org";
+import { usersWithPermission } from "@/server/queries/permission-holders";
+
+type LockUser = { id: string; organizationId: string; name: string | null };
+
+/**
+ * D-26: count this sign-in attempt BEFORE the password is checked, row-locked so parallel
+ * requests serialize (4.2 review). Returns the decision, or null for an unknown e-mail.
+ */
+async function registerSignInAttempt(email: string): Promise<{ user: LockUser; decision: AttemptDecision } | null> {
+  return db.transaction(async (tx) => {
+    const [u] = await tx
+      .select({
+        id: schema.users.id,
+        organizationId: schema.users.organizationId,
+        name: schema.users.name,
+        failedLoginCount: schema.users.failedLoginCount,
+        lockedUntil: schema.users.lockedUntil,
+      })
+      .from(schema.users)
+      .where(sql`lower(${schema.users.email}) = ${email}`)
+      .for("update");
+    if (!u) return null;
+    const decision = beforeSignInAttempt({ failedCount: u.failedLoginCount, lockedUntil: u.lockedUntil });
+    if (decision.kind === "proceed") {
+      await tx.update(schema.users).set({ failedLoginCount: decision.failedCount }).where(eq(schema.users.id, u.id));
+    } else if (decision.kind === "lockedNow") {
+      await tx.update(schema.users)
+        .set({ failedLoginCount: 0, lockedUntil: decision.lockedUntil })
+        .where(eq(schema.users.id, u.id));
+    }
+    return { user: { id: u.id, organizationId: u.organizationId, name: u.name }, decision };
+  });
+}
+
+/** D-26: audit the lock and notify the user; admins at most once an hour per user (no spam). */
+async function onAccountLocked(user: LockUser): Promise<void> {
+  try {
+    const [recent] = await withOrg(user.organizationId, (tx) => tx
+      .select({ id: schema.auditLogs.id })
+      .from(schema.auditLogs)
+      .where(and(
+        eq(schema.auditLogs.action, "auth.locked"),
+        eq(schema.auditLogs.targetId, user.id),
+        sql`${schema.auditLogs.createdAt} > now() - interval '1 hour'`,
+      ))
+      .limit(1));
+    void writeAuditLog({
+      organizationId: user.organizationId,
+      actorUserId:    user.id,
+      actorName:      user.name ?? null,
+      action:         "auth.locked",
+      targetType:     "user",
+      targetId:       user.id,
+      targetLabel:    user.name ?? null,
+      summary:        `Олон удаа буруу нууц үг оруулсан тул бүртгэл ${LOCK_MINUTES} минут түгжигдлээ`,
+      result:         "failure",
+    });
+    void notifySystem({
+      organizationId: user.organizationId,
+      userIds:        [user.id],
+      type:           "auth_locked",
+      title:          "Бүртгэл түр түгжигдлээ",
+      body:           `Таны бүртгэлд олон удаа буруу нууц үгээр нэвтрэх оролдлого хийгдсэн тул ${LOCK_MINUTES} минут түгжигдлээ. Та өөрөө биш бол администраторт мэдэгдэнэ үү.`,
+    });
+    if (recent) return;
+    const admins = await usersWithPermission(user.organizationId, "users:update");
+    void notifySystem({
+      organizationId: user.organizationId,
+      userIds:        admins.filter((id) => id !== user.id),
+      type:           "auth_locked",
+      title:          "Хэрэглэгчийн бүртгэл түгжигдлээ",
+      body:           `${user.name || "Хэрэглэгч"}-ийн бүртгэл олон удаагийн буруу нууц үгийн улмаас ${LOCK_MINUTES} минут түгжигдлээ.`,
+      link:           `/users/${user.id}/edit`,
+    });
+  } catch (err) {
+    console.error("[auth] lock notice failed:", err);
+  }
+}
+
+/** Audit a wrong password for an existing account (counting happened in the before-hook). */
+async function auditFailedSignIn(email: string): Promise<void> {
+  try {
+    const [u] = await db
+      .select({ id: schema.users.id, organizationId: schema.users.organizationId, name: schema.users.name, failedLoginCount: schema.users.failedLoginCount })
+      .from(schema.users)
+      .where(sql`lower(${schema.users.email}) = ${email}`)
+      .limit(1);
+    if (!u) return;
+    void writeAuditLog({
+      organizationId: u.organizationId,
+      actorUserId:    u.id,
+      actorName:      u.name ?? null,
+      action:         "auth.login_failed",
+      targetType:     "user",
+      targetId:       u.id,
+      targetLabel:    u.name ?? null,
+      summary:        `Нэвтрэлт амжилтгүй (буруу нууц үг), ${u.failedLoginCount}/${MAX_FAILED_SIGN_INS} оролдлого`,
+      result:         "failure",
+    });
+  } catch (err) {
+    console.error("[auth] failed sign-in audit failed:", err);
+  }
+}
 
 // Local copy of the super-admin test (src/lib/rbac imports this module, so it can't be imported here).
 async function isSuperAdminUser(userId: string): Promise<boolean> {
@@ -76,7 +182,12 @@ export const auth = betterAuth({
         if (email) {
           // Case-insensitive like Better-Auth's own lookup (SEC-004: "FORMER.a@…" bypassed this check).
           const [user] = await db
-            .select({ id: schema.users.id, isActive: schema.users.isActive, orgActive: schema.organizations.isActive })
+            .select({
+              id: schema.users.id,
+              isActive: schema.users.isActive,
+              orgActive: schema.organizations.isActive,
+              lockedUntil: schema.users.lockedUntil,
+            })
             .from(schema.users)
             .leftJoin(schema.organizations, eq(schema.users.organizationId, schema.organizations.id))
             .where(sql`lower(${schema.users.email}) = ${email.trim().toLowerCase()}`)
@@ -87,6 +198,14 @@ export const auth = betterAuth({
             throw new APIError("FORBIDDEN", {
               message: "Таны бүртгэл идэвхгүй байна. Байгууллагын администратортай холбогдоно уу.",
             });
+          }
+          // D-26: count the attempt before the password is checked; refuse while locked
+          if (user) {
+            const attempt = await registerSignInAttempt(email.trim().toLowerCase());
+            if (attempt && attempt.decision.kind === "lockedNow") void onAccountLocked(attempt.user);
+            if (attempt && attempt.decision.kind !== "proceed") {
+              throw new APIError("FORBIDDEN", { message: lockedMessage(attempt.decision.lockedUntil) });
+            }
           }
         }
       }
@@ -120,15 +239,27 @@ export const auth = betterAuth({
         }
       }
     },
+    // createAuthMiddleware is required here: Better-Auth reads `.headers` from an after-hook's
+    // result, so a bare async function returning undefined breaks every auth request (e2e).
+    after: createAuthMiddleware(async (ctx) => {
+      // D-26: a wrong password comes back as an UNAUTHORIZED APIError from /sign-in/email
+      if (ctx.path !== "/sign-in/email") return;
+      const returned = ctx.context.returned;
+      const email = (ctx.body?.email as string | undefined)?.trim().toLowerCase();
+      if (email && returned instanceof APIError && returned.statusCode === 401) {
+        await auditFailedSignIn(email);
+      }
+    }),
   },
   databaseHooks: {
     session: {
       create: {
         after: async (session) => {
-          // Update lastLoginAt first so it always runs even if the user fetch below fails
+          // Update lastLoginAt first so it always runs even if the user fetch below fails;
+          // a successful sign-in also clears the D-26 failure counter and any expired lock
           await db
             .update(schema.users)
-            .set({ lastLoginAt: new Date() })
+            .set({ lastLoginAt: new Date(), failedLoginCount: 0, lockedUntil: null })
             .where(eq(schema.users.id, session.userId));
 
           const [user] = await db

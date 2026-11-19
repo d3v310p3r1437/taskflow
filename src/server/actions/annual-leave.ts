@@ -27,7 +27,15 @@ import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
 import { calcLeaveEntitlement, countWorkDays, addWorkDays, toLocalDateStr, disabilityOverlapsYear, type WorkCondition } from "@/lib/utils/leave-entitlement";
 import { requestLeaveSchema, rejectLeaveSchema, grantLeaveSchema, cancelLeaveByHrSchema } from "@/lib/validators/annual-leave";
-import { gapNextEligible, sumYearUsage, tenureEligibleFrom, violatesGapRule, violatesTenureRule } from "@/lib/leave/eligibility";
+import {
+  gapNextEligible, sumYearUsage, tenureEligibleFrom, violatesGapRule, violatesTenureRule,
+  violatesSplitRule, isMinorOn, MIN_SPLIT_PART_DAYS, TENURE_MONTHS,
+} from "@/lib/leave/eligibility";
+import { ubToday } from "@/lib/utils/tz";
+import { checkConflictsCore, isBlockingConflict, primaryUnitOf } from "@/server/queries/leave-conflicts";
+import { hrWriteUserIds } from "@/server/queries/hr-recipients";
+import { computeHolidayRecalc } from "@/lib/leave/holiday-recalc";
+import { organizations } from "@/db/schema";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 
@@ -77,6 +85,7 @@ async function resolveMyProfile(userId: string) {
       leaveExtraDays:    employeeProfiles.leaveExtraDays,
       isDisabledOrMinor: employeeProfiles.isDisabledOrMinor,
       profileStatus:     employeeProfiles.profileStatus,
+      birthDate:         employeeProfiles.birthDate,
     })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.userId, userId))
@@ -174,13 +183,14 @@ async function getEarliestAppointedDate(profileId: string, orgId: string): Promi
 }
 
 /** Сүүлийн approved ээлжийн амралтын end_date буцаана. */
-async function getLastApprovedLeaveEnd(profileId: string, orgId: string): Promise<string | null> {
+async function getLastApprovedLeaveEnd(profileId: string, orgId: string, beforeDate?: string): Promise<string | null> {
   const [row] = await withOrg(orgId, (tx) => tx
     .select({ endDate: annualLeaveRequests.endDate })
     .from(annualLeaveRequests)
     .where(and(
       eq(annualLeaveRequests.employeeId, profileId),
       eq(annualLeaveRequests.status, "approved"),
+      beforeDate ? lte(annualLeaveRequests.endDate, beforeDate) : undefined,
     ))
     .orderBy(desc(annualLeaveRequests.endDate))
     .limit(1));
@@ -188,50 +198,113 @@ async function getLastApprovedLeaveEnd(profileId: string, orgId: string): Promis
 }
 
 
-function formatDateMN(d: Date): string {
-  return `${d.getFullYear()} оны ${d.getMonth() + 1}-р сарын ${d.getDate()}`;
+/** "2026-07-01" → "2026 оны 7-р сарын 1" */
+function formatDateMN(s: string): string {
+  return `${s.slice(0, 4)} оны ${Number(s.slice(5, 7))}-р сарын ${Number(s.slice(8, 10))}`;
 }
 
-// ── Eligibility check (10 сар + 6 сарын зай) ─────────────────────
+/** Q-41: the organization's minimum gap between two annual leaves (months, 0 = off). */
+async function getOrgGapMonths(orgId: string): Promise<number> {
+  const [row] = await db
+    .select({ m: organizations.leaveMinGapMonths })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .limit(1);
+  return row?.m ?? 0;
+}
+
+/** ХТХ 99.3/99.4: base 20 for disabled (flag or record) or under-18 on `onDate` (from the birth date). */
+function baseIsTwenty(p: { isDisabledOrMinor: boolean | null; birthDate?: string | null }, disabledInYear: boolean, onDate: string) {
+  return (p.isDisabledOrMinor ?? false) || disabledInYear || isMinorOn(p.birthDate ?? null, onDate);
+}
+
+// ── Eligibility (ХТХ 99.2: 6 сар; Q-41: зай — байгууллагын тохиргоо) ─────
 
 type EligibilityResult =
   | { eligible: true }
   | { eligible: false; reason: string; eligibleFrom: string };
 
 async function checkEligibility(profileId: string, orgId: string): Promise<EligibilityResult> {
-  const [earliestApt, lastLeaveEnd] = await Promise.all([
+  const today = ubToday();
+  const [earliestApt, lastLeaveEnd, gapMonths] = await Promise.all([
     getEarliestAppointedDate(profileId, orgId),
     getLastApprovedLeaveEnd(profileId, orgId),
+    getOrgGapMonths(orgId),
   ]);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  // 10 сарын дүрэм
-  if (earliestApt) {
-    const eligibleFrom = tenureEligibleFrom(earliestApt);
-    if (violatesTenureRule(earliestApt, today)) {
-      return {
-        eligible:    false,
-        reason:      `Ажилд орсноос хойш 10 сар болоогүй байна.`,
-        eligibleFrom: toLocalDateStr(eligibleFrom),
-      };
-    }
+  if (earliestApt && violatesTenureRule(earliestApt, today)) {
+    return {
+      eligible:     false,
+      reason:       `Ажилд орсноос хойш ${TENURE_MONTHS} сар болоогүй байна.`,
+      eligibleFrom: tenureEligibleFrom(earliestApt),
+    };
   }
-
-  // 6 сарын зайн дүрэм
-  if (lastLeaveEnd) {
-    const nextEligible = gapNextEligible(lastLeaveEnd);
-    if (violatesGapRule(lastLeaveEnd, today)) {
-      return {
-        eligible:    false,
-        reason:      `Өмнөх амралтаас хойш 6 сар өнгөрөөгүй байна.`,
-        eligibleFrom: toLocalDateStr(nextEligible),
-      };
-    }
+  if (lastLeaveEnd && violatesGapRule(lastLeaveEnd, today, gapMonths)) {
+    return {
+      eligible:     false,
+      reason:       `Өмнөх амралтаас хойш ${gapMonths} сар өнгөрөөгүй байна.`,
+      eligibleFrom: gapNextEligible(lastLeaveEnd, gapMonths)!,
+    };
   }
-
   return { eligible: true };
+}
+
+/**
+ * ХТХ 99.2 tenure + Q-41 gap for a leave starting on `startDate` (request, approval re-check,
+ * HR grant). Mongolian messages; [] = ok. The split rule (99.8) is checked inside the
+ * per-employee lock where the year's parts are read.
+ */
+async function tenureAndGapViolations(profileId: string, orgId: string, startDate: string): Promise<string[]> {
+  const [earliestApt, lastLeaveEnd, gapMonths] = await Promise.all([
+    getEarliestAppointedDate(profileId, orgId),
+    getLastApprovedLeaveEnd(profileId, orgId, startDate),
+    getOrgGapMonths(orgId),
+  ]);
+  const out: string[] = [];
+  if (earliestApt && violatesTenureRule(earliestApt, startDate)) {
+    out.push(`Ажилд орсноос хойш ${TENURE_MONTHS} сар ажилласны дараа ээлжийн амралтын эрх үүснэ (ХТХ 99.2) — ${formatDateMN(tenureEligibleFrom(earliestApt))}-наас`);
+  }
+  if (lastLeaveEnd && violatesGapRule(lastLeaveEnd, startDate, gapMonths)) {
+    out.push(`Өмнөх ээлжийн амралтаас хойш ${gapMonths} сар өнгөрөөгүй байна — ${formatDateMN(gapNextEligible(lastLeaveEnd, gapMonths)!)}-аас`);
+  }
+  return out;
+}
+
+const SPLIT_MESSAGE = `Ээлжийн амралтыг хэсэгчлэн авахад аль нэг хэсэг нь ажлын ${MIN_SPLIT_PART_DAYS}-аас доошгүй өдөр байна (ХТХ 99.8). Энэ хүсэлтийн дараа ийм хэсэг авах боломжгүй болно.`;
+
+/** Q-41 overlap rules for one leave: blocking result (unit cap / approved conflict pair) or null. */
+async function blockingConflicts(orgId: string, profileId: string, startDate: string, endDate: string) {
+  const unitId = await primaryUnitOf(profileId);
+  if (!unitId) return null;
+  const r = await checkConflictsCore(orgId, unitId, startDate, endDate, profileId);
+  return isBlockingConflict(r) ? r : null;
+}
+
+function conflictMessage(r: NonNullable<Awaited<ReturnType<typeof blockingConflicts>>>): string {
+  const parts: string[] = [];
+  if (r.exceedsMax) parts.push(`нэгжид зэрэг амрах дээд тоо (${r.maxConcurrent}) хүрсэн`);
+  const pairs = r.conflictPairWarnings.filter((w) => w.status === "approved").map((w) => w.name);
+  if (pairs.length) parts.push(`зэрэг амрах боломжгүй хос (${pairs.join(", ")}) амарч байна`);
+  return `Давхцлын дүрэм: ${parts.join("; ")}`;
+}
+
+/** LEAVE-006: tell HR about a new / withdrawn request (never the requester themself). */
+function notifyHr(orgId: string, actorId: string, title: string, body: (actor: string) => string) {
+  void hrWriteUserIds(orgId).then((ids) => {
+    for (const userId of ids) {
+      if (userId === actorId) continue;
+      void notify({ organizationId: orgId, userId, actorId, type: "leave_request_hr", title, body, link: "/leave/requests" });
+    }
+  }).catch((e) => console.error("[leave] HR notify failed:", e));
+}
+
+/** Q-46 for leave (decision 2026-11-18): nobody decides their own leave — another HR user or an admin does. */
+const OWN_LEAVE_MESSAGE = "Өөрийн амралтын хүсэлтийг өөрөө шийдвэрлэх боломжгүй. Өөр ХН-ийн ажилтан эсвэл админ шийдвэрлэнэ.";
+
+async function profileUserId(profileId: string): Promise<string | null> {
+  const [row] = await db.select({ userId: employeeProfiles.userId }).from(employeeProfiles)
+    .where(eq(employeeProfiles.id, profileId)).limit(1);
+  return row?.userId ?? null;
 }
 
 // ── Read actions ──────────────────────────────────────────────────
@@ -256,7 +329,7 @@ export async function getMyLeaveEntitlement(): Promise<LeaveEntitlementInfo> {
     hasActiveDisabilityInYear(profile.id, year),
   ]);
 
-  const isDisabled = (profile.isDisabledOrMinor ?? false) || disabledInYear;
+  const isDisabled = baseIsTwenty(profile, disabledInYear, ubToday());
   const entitlementDays = calcLeaveEntitlement(
     serviceYears,
     (profile.workCondition ?? "normal") as WorkCondition,
@@ -419,38 +492,19 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
 
   const { startDate, workDays, reason } = parsed.data;
 
-  // ── 1. 10 сарын дүрэм (ХАТУУ) ───────────────────────────────
-  const earliestApt = await getEarliestAppointedDate(profile.id, profile.organizationId);
-  if (earliestApt) {
-    const eligibleFrom = tenureEligibleFrom(earliestApt);
-    const today        = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (violatesTenureRule(earliestApt, today)) {
-      return {
-        ok: false,
-        error: `Ажилд орсноос хойш 10 сарын дараа амралтын эрх үүснэ. Таны эрх ${formatDateMN(eligibleFrom)}-наас эхлэнэ.`,
-      };
-    }
-  }
-
-  // ── 2. 6 сарын зайн дүрэм (ХАТУУ) ──────────────────────────
-  const lastLeaveEnd = await getLastApprovedLeaveEnd(profile.id, profile.organizationId);
-  if (lastLeaveEnd) {
-    const nextEligible = gapNextEligible(lastLeaveEnd);
-    const requestStart = new Date(startDate + "T00:00:00");
-    if (violatesGapRule(lastLeaveEnd, requestStart)) {
-      return {
-        ok: false,
-        error: `Өмнөх ээлжийн амралтаас хойш 6 сар өнгөрөөгүй байна. ${formatDateMN(nextEligible)}-аас дахин амралт авах боломжтой.`,
-      };
-    }
-  }
+  // ── 1–2. ХТХ 99.2 эрх (6 сар) + Q-41 зай — эхлэх өдрөөр (ХАТУУ) ───────
+  const ruleErrors = await tenureAndGapViolations(profile.id, profile.organizationId, startDate);
+  if (ruleErrors.length > 0) return { ok: false, error: ruleErrors.join(". ") + "." };
 
   // ── 3. Canonical end_date тооцоолох ─────────────────────────
-  const leaveYear   = new Date(startDate + "T00:00:00").getFullYear();
+  const leaveYear   = Number(startDate.slice(0, 4));
   const orgHolidays = await getOrgHolidaySet(profile.organizationId, leaveYear);
   const start       = new Date(startDate + "T00:00:00");
   const endDate     = toLocalDateStr(addWorkDays(start, workDays, orgHolidays));
+
+  // Q-41: overlap rules block the employee's own request (HR may still grant / approve over them)
+  const conflict = await blockingConflicts(profile.organizationId, profile.id, startDate, endDate);
+  if (conflict) return { ok: false, error: `${conflictMessage(conflict)}. ХН-тэй холбогдоно уу.` };
 
   // Он дамнах хамгаалалт
   if (endDate.slice(0, 4) !== startDate.slice(0, 4)) {
@@ -465,7 +519,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   const entitlementDays = calcLeaveEntitlement(
     serviceYears,
     (profile.workCondition ?? "normal") as WorkCondition,
-    (profile.isDisabledOrMinor ?? false) || disabledInYear,
+    baseIsTwenty(profile, disabledInYear, startDate),
     profile.leaveExtraDays ?? 0,
   );
 
@@ -492,6 +546,11 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
         const available = Math.max(0, entitlementDays - usedDays - pendingDays);
         throw new Error(`OVER_LIMIT:${available}`);
       }
+      // ХТХ 99.8: keep a ≥10-day part possible
+      if (violatesSplitRule({
+        workDays, entitlement: entitlementDays, usedOrPending: usedDays + pendingDays,
+        hasLongPart: rows.some((r) => r.workDays >= MIN_SPLIT_PART_DAYS),
+      })) throw new Error("SPLIT");
 
       // Огнооны давхцал шалгалт
       const [overlap] = await tx
@@ -530,8 +589,12 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
     if (msg === "OVERLAP") {
       return { ok: false, error: "Сонгосон хугацаанд өөр амралтын хүсэлт байна." };
     }
+    if (msg === "SPLIT") return { ok: false, error: SPLIT_MESSAGE };
     throw err;
   }
+
+  notifyHr(profile.organizationId, session.user.id, "Ээлжийн амралтын шинэ хүсэлт",
+    (actor) => `${actor} ${startDate}-нээс ${workDays} өдрийн ээлжийн амралт хүслээ.`);
 
   void writeAuditLog({
     organizationId: profile.organizationId,
@@ -548,7 +611,11 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
   return { ok: true, data: undefined };
 }
 
-export async function approveLeaveRequest(id: string): Promise<ActionResult> {
+export async function approveLeaveRequest(
+  id: string,
+  /** Q-41: HR saw the overlap-rule conflict and approves anyway */
+  overrideConflicts = false,
+): Promise<ActionResult> {
   const session    = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
@@ -570,6 +637,15 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
   if (!req) return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
   if (req.status !== "pending") return { ok: false, error: "Зөвхөн хүлээгдэж буй хүсэлтийг батлах боломжтой." };
+  if ((await profileUserId(req.employeeId)) === session.user.id) return { ok: false, error: OWN_LEAVE_MESSAGE };
+
+  // Q-41: rules are re-checked at approval (time passed / settings changed since the request)
+  const ruleErrors = await tenureAndGapViolations(req.employeeId, req.organizationId, req.startDate);
+  if (ruleErrors.length > 0) return { ok: false, error: ruleErrors.join(". ") + "." };
+  if (!overrideConflicts) {
+    const conflict = await blockingConflicts(req.organizationId, req.employeeId, req.startDate, req.endDate);
+    if (conflict) return { ok: false, error: `${conflictMessage(conflict)}. Үргэлжлүүлэх үү?`, isWarning: true };
+  }
 
   // work_days нь хүсэлт үед тогтоогдсон — дахин тооцоолохгүй (баяр өөрчлөгдсөн бол recalcLeaveEndDate аль хэдийн шинэчилсэн)
 
@@ -596,13 +672,14 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
         workCondition:     employeeProfiles.workCondition,
         leaveExtraDays:    employeeProfiles.leaveExtraDays,
         isDisabledOrMinor: employeeProfiles.isDisabledOrMinor,
+        birthDate:         employeeProfiles.birthDate,
       })
       .from(employeeProfiles)
       .where(eq(employeeProfiles.id, req.employeeId))
       .limit(1)
       .then((r) => r[0]);
 
-    const leaveYear = new Date(req.startDate + "T00:00:00").getFullYear();
+    const leaveYear = Number(req.startDate.slice(0, 4));
     let entitlement: number | null = null;
     if (empProfileRow) {
       const [serviceYears, disabledInYear] = await Promise.all([
@@ -612,12 +689,29 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
       entitlement = calcLeaveEntitlement(
         serviceYears,
         (empProfileRow.workCondition ?? "normal") as WorkCondition,
-        (empProfileRow.isDisabledOrMinor ?? false) || disabledInYear,
+        baseIsTwenty(empProfileRow, disabledInYear, req.startDate),
         empProfileRow.leaveExtraDays ?? 0,
       );
     }
 
     if (entitlement !== null) {
+      // ХТХ 99.8 re-check against the other approved/pending parts of the year
+      const otherParts = await tx
+        .select({ workDays: annualLeaveRequests.workDays })
+        .from(annualLeaveRequests)
+        .where(and(
+          eq(annualLeaveRequests.employeeId, req.employeeId),
+          inArray(annualLeaveRequests.status, ["approved", "pending"]),
+          gte(annualLeaveRequests.startDate, `${leaveYear}-01-01`),
+          lte(annualLeaveRequests.startDate, `${leaveYear}-12-31`),
+          sql`${annualLeaveRequests.id} <> ${id}`,
+        ));
+      if (violatesSplitRule({
+        workDays: req.workDays, entitlement,
+        usedOrPending: otherParts.reduce((s, r) => s + r.workDays, 0),
+        hasLongPart: otherParts.some((r) => r.workDays >= MIN_SPLIT_PART_DAYS),
+      })) return { ok: false as const, error: SPLIT_MESSAGE };
+
       const approvedRows = await tx
         .select({ workDays: annualLeaveRequests.workDays })
         .from(annualLeaveRequests)
@@ -636,10 +730,19 @@ export async function approveLeaveRequest(id: string): Promise<ActionResult> {
       }
     }
 
-    await tx
+    // LEAVE-003: a pending request follows the current holiday list — its end date is recomputed now
+    const holidayPatch = computeHolidayRecalc(
+      { startDate: req.startDate, endDate: req.endDate, workDays: req.workDays, earlyTerminated: false },
+      await getOrgHolidaySet(req.organizationId, leaveYear),
+    ) ?? {};
+
+    // LEAVE-005: decide only a still-pending request (concurrent approve/reject/cancel)
+    const [approved] = await tx
       .update(annualLeaveRequests)
-      .set({ status: "approved", reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
-      .where(eq(annualLeaveRequests.id, id));
+      .set({ status: "approved", ...holidayPatch, reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "pending")))
+      .returning({ id: annualLeaveRequests.id });
+    if (!approved) return { ok: false as const, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
     return { ok: true as const };
   });
@@ -703,11 +806,14 @@ export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> 
   if (!req) return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
   if (req.status !== "pending") return { ok: false, error: "Зөвхөн хүлээгдэж буй хүсэлтийг татгалзах боломжтой." };
+  if ((await profileUserId(req.employeeId)) === session.user.id) return { ok: false, error: OWN_LEAVE_MESSAGE };
 
-  await withOrg(req.organizationId, (tx) => tx
+  const [rejected] = await withOrg(req.organizationId, (tx) => tx
     .update(annualLeaveRequests)
     .set({ status: "rejected", reviewedBy: session.user.id, reviewedAt: new Date(), reviewNote, updatedAt: new Date() })
-    .where(eq(annualLeaveRequests.id, id)));
+    .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "pending")))
+    .returning({ id: annualLeaveRequests.id }));
+  if (!rejected) return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
   const [profile] = await db
     .select({ userId: employeeProfiles.userId })
@@ -764,10 +870,10 @@ export async function getLeaveCalendarData(params: {
   month:   number;
   unitId?: string;
 }): Promise<{ entries: LeaveCalendarEntry[]; orgHolidays: string[] }> {
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["leave:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
-  const isScoped   = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+  const isScoped   = !superAdmin && !grantedKeys.includes("leave:read") && grantedKeys.includes("leave:read:unit");
 
   let scopeUnitIds: string[] | null = null;
   if (isScoped && orgId) {
@@ -923,10 +1029,10 @@ export type LeaveBalanceRow = {
 };
 
 export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalanceRow[]> {
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["leave:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
-  const isScoped   = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+  const isScoped   = !superAdmin && !grantedKeys.includes("leave:read") && grantedKeys.includes("leave:read:unit");
 
   // Compute effective unit filter: intersect client selection with scope
   let effectiveUnitSet: Set<string> | null = null;
@@ -1103,6 +1209,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
       id: employeeProfiles.id, organizationId: employeeProfiles.organizationId,
       userId: employeeProfiles.userId, workCondition: employeeProfiles.workCondition,
       isDisabledOrMinor: employeeProfiles.isDisabledOrMinor, leaveExtraDays: employeeProfiles.leaveExtraDays,
+      birthDate: employeeProfiles.birthDate,
     })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, employeeId))
@@ -1110,35 +1217,18 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
 
   if (!profile) return { ok: false, error: "Ажилтны профайл олдсонгүй." };
   if (orgId && profile.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
+  if (profile.userId === session.user.id) return { ok: false, error: OWN_LEAVE_MESSAGE };
 
   // ── Он дамнахгүй (ХАТУУ — HR ч давж болохгүй) ───────────────
   if (startDate.slice(0, 4) !== endDate.slice(0, 4)) {
     return { ok: false, error: "Ээлжийн амралт нэг календарийн жилд багтах ёстой. Он дамнасан огноо зааж болохгүй." };
   }
 
-  // ── Бодлогын дүрмүүд (10 сар + 6 сар) — анхааруулга ────────
+  // ── ХТХ 99.2 / Q-41 зай / давхцал — HR-д анхааруулга (forceOverride-оор давна) ──
   if (!forceOverride) {
-    const warnings: string[] = [];
-
-    const earliestApt = await getEarliestAppointedDate(profile.id, profile.organizationId);
-    if (earliestApt) {
-      const eligibleFrom = tenureEligibleFrom(earliestApt);
-      const today        = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (violatesTenureRule(earliestApt, today)) {
-        warnings.push(`Ажилтан ажилд орсноос 10 сар болоогүй байна (${formatDateMN(eligibleFrom)}-аас эрх үүснэ)`);
-      }
-    }
-
-    const lastLeaveEnd = await getLastApprovedLeaveEnd(profile.id, profile.organizationId);
-    if (lastLeaveEnd) {
-      const nextEligible = gapNextEligible(lastLeaveEnd);
-      const requestStart = new Date(startDate + "T00:00:00");
-      if (violatesGapRule(lastLeaveEnd, requestStart)) {
-        warnings.push(`Өмнөх ээлжийн амралтаас хойш 6 сар өнгөрөөгүй (${formatDateMN(nextEligible)}-аас дахин авах боломжтой)`);
-      }
-    }
-
+    const warnings = await tenureAndGapViolations(profile.id, profile.organizationId, startDate);
+    const conflict = await blockingConflicts(profile.organizationId, profile.id, startDate, endDate);
+    if (conflict) warnings.push(conflictMessage(conflict));
     if (warnings.length > 0) {
       return {
         ok:        false,
@@ -1148,7 +1238,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     }
   }
 
-  const year            = new Date(startDate + "T00:00:00").getFullYear();
+  const year            = Number(startDate.slice(0, 4));
   const orgHolidays     = await getOrgHolidaySet(profile.organizationId, year);
   const workDays        = countWorkDays(
     new Date(startDate + "T00:00:00"),
@@ -1169,7 +1259,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
   ]);
   const entitlementDays = calcLeaveEntitlement(
     serviceYears, (profile.workCondition ?? "normal") as WorkCondition,
-    (profile.isDisabledOrMinor ?? false) || disabledInYear, profile.leaveExtraDays ?? 0,
+    baseIsTwenty(profile, disabledInYear, startDate), profile.leaveExtraDays ?? 0,
   );
 
   try {
@@ -1189,6 +1279,11 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
       if (alreadyUsed + workDays > entitlementDays) {
         throw new Error(`OVER_LIMIT:${Math.max(0, entitlementDays - alreadyUsed)}`);
       }
+      // N5 / ХТХ 99.8: HR is warned too (and may confirm over it)
+      if (!forceOverride && violatesSplitRule({
+        workDays, entitlement: entitlementDays, usedOrPending: alreadyUsed,
+        hasLongPart: rows.some((r) => r.workDays >= MIN_SPLIT_PART_DAYS),
+      })) throw new Error("SPLIT");
 
       const [overlap] = await tx
         .select({ id: annualLeaveRequests.id })
@@ -1217,6 +1312,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     if (msg === "OVERLAP") {
       return { ok: false, error: "Сонгосон хугацаанд ажилтны өөр амралт байна." };
     }
+    if (msg === "SPLIT") return { ok: false, error: `${SPLIT_MESSAGE} Үргэлжлүүлэх үү?`, isWarning: true };
     throw err;
   }
 
@@ -1278,6 +1374,8 @@ export async function cancelLeaveRequest(id: string): Promise<ActionResult> {
     targetId:       id,
     summary:        "Ээлжийн амралтын хүсэлт цуцлагдлаа",
   });
+  notifyHr(profile.organizationId, session.user.id, "Ээлжийн амралтын хүсэлт цуцлагдлаа",
+    (actor) => `${actor} ээлжийн амралтын хүсэлтээ цуцаллаа.`);
 
   revalidatePath("/leave", "layout");
   return { ok: true, data: undefined };
@@ -1316,46 +1414,50 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
   if (req.status === "cancelled" || req.status === "rejected") {
     return { ok: false, error: "Амралт аль хэдийн цуцлагдсан эсвэл татгалзагдсан байна." };
   }
+  if ((await profileUserId(req.employeeId)) === session.user.id) return { ok: false, error: OWN_LEAVE_MESSAGE };
 
-  const today     = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayISO  = toLocalDateStr(today);
+  const todayISO  = ubToday();
+  // LEAVE-005: a leave already fully taken can't be cancelled (its days would return to the balance)
+  if (req.status === "approved" && req.endDate < todayISO) {
+    return { ok: false, error: "Бүрэн эдэлсэн амралтыг цуцлах боломжгүй." };
+  }
   const startDate = new Date(req.startDate + "T00:00:00");
-  const endDate   = new Date(req.endDate   + "T00:00:00");
 
-  // Тохиолдол 1: pending бүгд ЭСВЭЛ approved + эхлээгүй (future) → бүрэн цуцлах
-  // Тохиолдол 2: approved + эхэлсэн (startDate <= today < endDate) → хэсэгчилсэн
-  // cancelDate = startDate тохиолдолд (ирмэг) → бүрэн цуцлах руу чиглүүл
+  // Case 1: pending, or approved and not started yet → full cancel
+  // Case 2: approved and started → partial (cut from the cancel date; default today)
 
-  const isInProgress =
-    req.status === "approved" &&
-    startDate <= today &&
-    today < endDate;
+  // N2: a leave that has STARTED is never fully cancelled — the days already taken stay used.
+  // Without a cancel date it is cut from today; cutting on its first day leaves nothing taken.
+  const started = req.status === "approved" && req.startDate <= todayISO;
+  const effectiveCancel = started ? (cancelDate ?? todayISO) : cancelDate;
+  if (started && effectiveCancel !== undefined && effectiveCancel <= req.startDate && todayISO > req.startDate) {
+    return { ok: false, error: "Эхэлсэн амралтыг эхний өдрөөс нь цуцлах боломжгүй — эдэлсэн өдрүүд хадгалагдана. Цуцлах огноог өнөөдөр эсвэл түүнээс өмнөх (эхэлснээс хойших) өдрөөр сонгоно уу." };
+  }
 
   const shouldPartial =
-    isInProgress &&
-    cancelDate !== undefined &&
-    cancelDate > req.startDate; // cancelDate > startDate → хэсэгчилсэн
+    started &&
+    effectiveCancel !== undefined &&
+    effectiveCancel > req.startDate; // cancel date after the start → partial
 
   // isActualPartial: хэсэгчилсэн цуцлалт болсон эсэх (false = бүрэн цуцлалт)
   let isActualPartial = false;
 
-  if (shouldPartial && cancelDate) {
-    // Server-side: cancelDate ирээдүйд байж болохгүй (амрсан хэсэг л хамаарна)
-    if (cancelDate > todayISO) {
+  if (shouldPartial && effectiveCancel) {
+    // Server-side: the cancel date can't be in the future (only the part already taken counts)
+    if (effectiveCancel > todayISO) {
       return { ok: false, error: "Цуцлах огноо өнөөдрөөс хэтэрч болохгүй." };
     }
-    if (cancelDate >= req.endDate) {
-      return { ok: false, error: "Цуцлах огноо амралтын дуусах огнооноос өмнө байх ёстой." };
+    if (effectiveCancel > req.endDate) {
+      return { ok: false, error: "Цуцлах огноо амралтын дуусах огнооноос хойш байж болохгүй." };
     }
 
-    // newEndDate = cancelDate − 1 хуанлийн өдөр
-    const cancelD    = new Date(cancelDate + "T00:00:00");
+    // newEndDate = cancel date − 1 calendar day
+    const cancelD    = new Date(effectiveCancel + "T00:00:00");
     cancelD.setDate(cancelD.getDate() - 1);
     const newEndDate = toLocalDateStr(cancelD);
 
     if (newEndDate >= req.startDate) {
-      const orgHolidays = await getOrgHolidaySet(req.organizationId, startDate.getFullYear());
+      const orgHolidays = await getOrgHolidaySet(req.organizationId, Number(req.startDate.slice(0, 4)));
       const newWorkDays = countWorkDays(startDate, cancelD, orgHolidays);
 
       if (newWorkDays > 0) {
@@ -1375,7 +1477,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
           .returning({ id: annualLeaveRequests.id }));
         if (!updated) isActualPartial = false;
       }
-      // newWorkDays = 0: тухайн хугацаанд ажлын өдөр байхгүй (амралт/бямба/ням) → бүрэн цуцлах
+      // newWorkDays = 0: no working day was taken (weekend / holiday only) → full cancel is safe
     }
     // newEndDate < req.startDate (cancelDate = startDate ирмэг) → бүрэн цуцлах
   }
@@ -1407,9 +1509,9 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
     targetType:     "leave_request",
     targetId:       id,
     summary:        isActualPartial
-      ? `HR ажилтны амралтыг ${cancelDate}-аас хэсэгчилэн цуцлалаа`
+      ? `HR ажилтны амралтыг ${effectiveCancel}-аас хэсэгчилэн цуцлалаа`
       : "HR ажилтны амралтыг цуцлалаа",
-    metadata:       { isPartial: isActualPartial, cancelDate: cancelDate ?? null },
+    metadata:       { isPartial: isActualPartial, cancelDate: effectiveCancel ?? null },
   });
 
   if (profile?.userId) {
@@ -1420,7 +1522,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
       type:           "leave_cancelled",
       title:          isActualPartial ? "Ээлжийн амралт хэсэгчилэн цуцлагдлаа" : "Ээлжийн амралт цуцлагдлаа",
       body:           isActualPartial
-        ? (actor) => `${actor} таны ээлжийн амралтыг ${cancelDate}-аас цуцлалаа.`
+        ? (actor) => `${actor} таны ээлжийн амралтыг ${effectiveCancel}-аас цуцлалаа.`
         : (actor) => `${actor} таны ээлжийн амралтын хүсэлтийг цуцлалаа.`,
       link:           "/leave",
     });
@@ -1440,10 +1542,10 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
     throw new Error("Буруу жил.");
   }
   // LEAVE-008: leave:read:unit readers (the calendar page) get stats for their unit scope only.
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["leave:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
-  const isScoped   = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+  const isScoped   = !superAdmin && !grantedKeys.includes("leave:read") && grantedKeys.includes("leave:read:unit");
   const scopeIds   = isScoped && orgId ? await getUnitScopeIds(session.user.id, orgId) : null;
   const unitSet    = yearlyStatsUnitFilter(unitId, scopeIds);
 
@@ -1562,7 +1664,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
 export type CalendarUnitOption = { id: string; name: string };
 
 export async function getCalendarOrgUnits(): Promise<CalendarUnitOption[]> {
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "leave:read:unit"]);
+  const { session, grantedKeys } = await requireAnyPermission(["leave:read", "leave:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
 
@@ -1574,7 +1676,7 @@ export async function getCalendarOrgUnits(): Promise<CalendarUnitOption[]> {
       .orderBy(orgUnits.name);
   }
 
-  const isScoped = !grantedKeys.includes("hr:read") && grantedKeys.includes("leave:read:unit");
+  const isScoped = !grantedKeys.includes("leave:read") && grantedKeys.includes("leave:read:unit");
   if (isScoped) {
     const scopeIds = await getUnitScopeIds(session.user.id, orgId);
     if (scopeIds.length === 0) return [];

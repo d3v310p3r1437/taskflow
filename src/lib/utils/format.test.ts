@@ -40,17 +40,17 @@ describe("formatDateTime", () => {
   });
 
   it("Date object → yyyy-MM-dd HH:mm:ss", () => {
-    const d = new Date(2026, 5, 15, 10, 30, 45); // June 15, 2026 10:30:45 local
+    const d = new Date("2026-06-15T10:30:45+08:00"); // shown in UB time (Q-50), any runtime TZ
     expect(formatDateTime(d)).toBe("2026-06-15 10:30:45");
   });
 
   it("цаг/минут/секунд zero-pad", () => {
-    const d = new Date(2026, 0, 5, 9, 5, 3); // Jan 5, 09:05:03 local
+    const d = new Date("2026-01-05T09:05:03+08:00");
     expect(formatDateTime(d)).toBe("2026-01-05 09:05:03");
   });
 
   it("шөнө дунд (00:00:00)", () => {
-    const d = new Date(2026, 5, 15, 0, 0, 0);
+    const d = new Date("2026-06-15T00:00:00+08:00");
     expect(formatDateTime(d)).toBe("2026-06-15 00:00:00");
   });
 });

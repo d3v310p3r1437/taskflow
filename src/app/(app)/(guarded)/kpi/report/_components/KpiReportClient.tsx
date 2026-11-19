@@ -17,6 +17,11 @@ function renderScore(r: KpiReportData["rows"][number]) {
   return (
     <span className={`font-semibold ${gradeTextClass(r.grade)}`}>
       {r.totalScore === null ? "—" : `${r.totalScore}%`}
+      {r.weightWarning && (
+        <span className="ml-1 text-xs font-normal text-amber-600 dark:text-amber-500" title="KPI-уудын жингийн нийлбэр 100 биш">
+          (жин ≠ 100)
+        </span>
+      )}
     </span>
   );
 }

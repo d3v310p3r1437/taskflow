@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { knownBug } from "@/test-utils/known-bug";
 import { assembleSummary } from "./assemble";
-import { isKpiApplicable } from "./compute";
+import { isKpiApplicable, notEmployedInPeriod } from "./compute";
+import { isStandardKpiPeriod } from "./period";
 import { gradeForFulfillment } from "./metric-defs";
 import type { KpiDefinition } from "@/db/schema/kpi";
 
@@ -58,9 +58,37 @@ describe("KPI assembleSummary", () => {
     expect(s.items[0].fulfillmentPct).toBeNull();
   });
 
-  knownBug("KPI-001", "Q-09: нийт оноонд KPI бүр дээд тал нь 120%", () => {
+  it("KPI-001 · Q-09: нийт оноонд KPI бүр дээд тал нь 120%", () => {
     const s = assembleSummary([def({ id: "a", weight: 100 })], new Map(), new Map([["a", 300]]));
     expect(s.totalScore).toBe(120);
+    expect(s.items[0].fulfillmentPct).toBe(300);
+  });
+  it("KPI-001 · хэт өндөр нэг KPI бусдын дутууг нуухгүй", () => {
+    const s = assembleSummary(
+      [def({ id: "a", weight: 50, targetValue: "1" }), def({ id: "b", weight: 50 })],
+      new Map(), new Map([["a", 10], ["b", 40]]),
+    );
+    expect(s.totalScore).toBe(80); // (120 + 40) / 2, not (1000 + 40) / 2
+  });
+  it("Q-09: Σжин ≠ 100 бол анхааруулга", () => {
+    expect(assembleSummary([def({ id: "a", weight: 30 }), def({ id: "b", weight: 70 })], new Map(), new Map()).weightWarning).toBe(false);
+    const s = assembleSummary([def({ id: "a", weight: 30 })], new Map(), new Map());
+    expect(s.weightWarning).toBe(true);
+    expect(s.weightSum).toBe(30);
+  });
+  it("KPI-007: профайлгүй эсвэл хугацааны дараа ажилд орсон бол өгөгдөлгүй", () => {
+    expect(notEmployedInPeriod(false, null, "2026-03-31")).toBe(true);
+    expect(notEmployedInPeriod(true, "2026-04-01", "2026-03-31")).toBe(true);
+    expect(notEmployedInPeriod(true, "2026-03-31", "2026-03-31")).toBe(false);
+    expect(notEmployedInPeriod(true, null, "2026-03-31")).toBe(false);
+  });
+  it("KPI-002 · Q-10: гар утга зөвхөн бүтэн сар/улирал/жил", () => {
+    expect(isStandardKpiPeriod("2026-03-01", "2026-03-31")).toBe(true);
+    expect(isStandardKpiPeriod("2026-01-01", "2026-03-31")).toBe(true);
+    expect(isStandardKpiPeriod("2026-01-01", "2026-12-31")).toBe(true);
+    expect(isStandardKpiPeriod("2026-01-01", "2026-06-30")).toBe(false); // хагас жил биш
+    expect(isStandardKpiPeriod("2026-03-05", "2026-03-31")).toBe(false);
+    expect(isStandardKpiPeriod("2026-02-01", "2026-03-31")).toBe(false);
   });
 });
 

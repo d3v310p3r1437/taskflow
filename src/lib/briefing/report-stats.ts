@@ -12,19 +12,29 @@ export function generateDates(start: string, end: string): string[] {
   return dates;
 }
 
-/** daily-briefing.ts getBriefingReport-ийн хувийн тооцоо (ажиллагаа хэвээр). */
+/** Saturday/Sunday for a "YYYY-MM-DD" date (calendar, timezone-free). */
+function isWeekend(date: string): boolean {
+  const dow = new Date(date + "T00:00:00Z").getUTCDay();
+  return dow === 0 || dow === 6;
+}
+
+/**
+ * daily-briefing.ts getBriefingReport-ийн хувийн тооцоо. BRIEF-003: the average counts only past
+ * working days (today included) — future days, weekends and public holidays would drag it to 0.
+ */
 export function calcBriefingStats(
   dates: string[],
   dayAckCount: Map<string, number>,
   totalEmployees: number,
   today: string,
+  holidays: ReadonlySet<string> = new Set(),
 ) {
   const dailyStats: DayStat[] = dates.map((date) => {
     const acked = dayAckCount.get(date) ?? 0;
     const pct = totalEmployees > 0 ? Math.round((acked / totalEmployees) * 100) : 0;
     return { date, acked, total: totalEmployees, pct };
   });
-  const datesWithEmployees = dailyStats.filter((d) => d.total > 0);
+  const datesWithEmployees = dailyStats.filter((d) => d.total > 0 && d.date <= today && !isWeekend(d.date) && !holidays.has(d.date));
   const avgPct = datesWithEmployees.length > 0
     ? Math.round(datesWithEmployees.reduce((s, d) => s + d.pct, 0) / datesWithEmployees.length)
     : 0;

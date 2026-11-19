@@ -39,7 +39,7 @@ export const REVIEW_RELATIONSHIP_LABELS: Record<ReviewRelationship, string> = {
 };
 
 // peer үнэлэгчийн тоо (удирдлага сонгоход мөрдөх хязгаар)
-export const REVIEW_PEER_MIN = 2;
+export const REVIEW_PEER_MIN = 3; // Q-15 / R360-003: an anonymous group needs ≥3
 export const REVIEW_PEER_MAX = 5;
 export const REVIEW_MIN_RESPONSES_DEFAULT = 3;
 

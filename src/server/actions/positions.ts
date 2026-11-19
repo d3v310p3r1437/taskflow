@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, count, isNull, sql, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { positions, orgUnits, userOrgUnits } from "@/db/schema";
+import { positions, orgUnits, userOrgUnits, employeeAppointments, meetingAssignmentTargets, positionShiftTypes } from "@/db/schema";
+import { writeAuditLog } from "@/lib/audit";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
 import { positionFormSchema } from "@/lib/validators/positions";
 import { allInOrg } from "@/server/queries/same-org";
 import { zodFieldErrors } from "./types";
+import { liveMeetingTarget } from "@/lib/meetings/live";
 import type { ActionResult } from "./types";
 import { actionErrorMessage, logActionError } from "./types";
 
@@ -141,7 +143,7 @@ export async function createPosition(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requirePermission("positions:create");
+    const session = await requirePermission("positions:create");
     const orgId = await getSessionOrgId();
 
     const raw = {
@@ -181,6 +183,16 @@ export async function createPosition(
         .returning({ id: positions.id });
     });
 
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "position.created",
+      targetType:     "position",
+      targetId:       created.id,
+      targetLabel:    parsed.data.name,
+      summary:        `Албан тушаал "${parsed.data.name}" үүслээ`,
+    });
     revalidatePath("/positions");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
@@ -260,6 +272,17 @@ export async function updatePosition(
         .where(eq(positions.id, id));
     });
 
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "position.updated",
+      targetType:     "position",
+      targetId:       id,
+      targetLabel:    parsed.data.name,
+      summary:        `Албан тушаал "${parsed.data.name}" шинэчлэгдлээ`,
+      metadata:       { unitChanged: oldOrgUnitId !== newOrgUnitId },
+    });
     revalidatePath("/positions");
     revalidatePath(`/positions/${id}/edit`);
     return { ok: true, data: undefined };
@@ -270,6 +293,22 @@ export async function updatePosition(
 }
 
 // ── Delete ──────────────────────────────────────────────────
+
+/** ORG-006: where a position is still referenced, as Mongolian phrases ("3 хэрэглэгчийн оноолт", …). */
+async function positionUsages(id: string): Promise<string[]> {
+  const [[uou], [apt], [mt], [shift]] = await Promise.all([
+    db.select({ n: count() }).from(userOrgUnits).where(eq(userOrgUnits.positionId, id)),
+    db.select({ n: count() }).from(employeeAppointments).where(eq(employeeAppointments.positionId, id)),
+    db.select({ n: count() }).from(meetingAssignmentTargets).where(and(eq(meetingAssignmentTargets.sourcePositionId, id), liveMeetingTarget)),
+    db.select({ n: count() }).from(positionShiftTypes).where(eq(positionShiftTypes.positionId, id)),
+  ]);
+  const out: string[] = [];
+  if (uou.n > 0)   out.push(`${uou.n} хэрэглэгчийн нэгжийн оноолт`);
+  if (apt.n > 0)   out.push(`ХН-ийн ${apt.n} томилгоо (түүх орно)`);
+  if (mt.n > 0)    out.push(`хурлын ${mt.n} үүрэг`);
+  if (shift.n > 0) out.push("ээлжийн анхдагч тохиргоо");
+  return out;
+}
 
 export async function deletePosition(id: string): Promise<ActionResult> {
   try {
@@ -290,22 +329,30 @@ export async function deletePosition(id: string): Promise<ActionResult> {
       }
     }
 
-    // Block delete if any user_org_units references this position
-    const [{ refCount }] = await db
-      .select({ refCount: count() })
-      .from(userOrgUnits)
-      .where(eq(userOrgUnits.positionId, id));
-
-    if (refCount > 0) {
+    // ORG-006: block while anything still points at the position — deleting would silently null
+    // HR appointment history and meeting targets (FK set null) and drop shift defaults (cascade).
+    const usages = await positionUsages(id);
+    if (usages.length > 0) {
       return {
         ok: false,
-        error: `"${current.name}" албан тушаалд ${refCount} хэрэглэгч хавсаргасан байна. Эхлээд хэрэглэгчдийн хавсралтыг арилгана уу.`,
+        error: `"${current.name}" албан тушаалыг устгах боломжгүй — ашиглагдаж байна: ${usages.join(", ")}. Эдгээрийг өөр албан тушаал руу шилжүүлсний дараа устгана уу.`,
       };
     }
 
     await db.delete(positions).where(
       and(eq(positions.id, id), eq(positions.organizationId, current.organizationId))
     );
+
+    void writeAuditLog({
+      organizationId: current.organizationId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "position.deleted",
+      targetType:     "position",
+      targetId:       id,
+      targetLabel:    current.name,
+      summary:        `Албан тушаал "${current.name}" устгагдлаа`,
+    });
 
     revalidatePath("/positions");
     return { ok: true, data: undefined };

@@ -7,14 +7,17 @@ import { PERF_EVAL_STATUS_LABELS } from "@/db/schema/performance-evaluations";
 import { EvaluationReferenceCards } from "./_components/EvaluationReferenceCards";
 import { SelfEvaluationPanel } from "./_components/SelfEvaluationPanel";
 import { FinalEvaluationPanel } from "./_components/FinalEvaluationPanel";
+import { hasOrgEvaluationManage } from "@/lib/evaluations/transitions";
 import { formatDate } from "@/lib/utils/format";
 import { StatusBadge } from "@/components/shared";
 import type { StatusVariant } from "@/components/shared";
+import { scoreGrade } from "@/lib/utils/grade";
 
 const STATUS_VARIANT: Record<string, StatusVariant> = {
   initiated:      "blue",
   self_evaluated: "warning",
   completed:      "success",
+  cancelled:      "neutral",
 };
 
 export default async function EvaluationDetailPage({
@@ -111,7 +114,7 @@ export default async function EvaluationDetailPage({
       </div>
 
       {/* Автомат лавлагаа */}
-      <EvaluationReferenceCards refs={ev.references} />
+      <EvaluationReferenceCards refs={ev.references} asOf={ev.referencesAsOf} />
 
       {/* Ажилтны өөрийн үнэлгээний хэсэг */}
       {isEmployee && (
@@ -141,6 +144,7 @@ export default async function EvaluationDetailPage({
             evaluatedByFirstName: ev.evaluatedByFirstName,
             evaluatedAt:          ev.evaluatedAt,
           }}
+          canReopen={hasOrgEvaluationManage(perms)}
         />
       )}
     </div>
@@ -148,11 +152,8 @@ export default async function EvaluationDetailPage({
 }
 
 function ScoreLabel({ score }: { score: number }) {
-  const label =
-    score >= 90 ? { text: "Маш сайн", cls: "text-green-600 dark:text-green-400" } :
-    score >= 70 ? { text: "Сайн",     cls: "text-amber-600 dark:text-amber-400" } :
-    score >= 50 ? { text: "Дундаж",   cls: "text-orange-600 dark:text-orange-400" } :
-                  { text: "Хангалтгүй", cls: "text-red-600 dark:text-red-400" };
+  const g = scoreGrade(score); // Q-03
+  const label = { text: `${g.grade} · ${g.label}`, cls: g.text };
   return (
     <span className={`text-xs font-semibold ${label.cls}`}>{label.text}</span>
   );

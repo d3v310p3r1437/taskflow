@@ -42,6 +42,7 @@ export default async function FolderPage({ params }: Props) {
         files={contentsResult.files}
         canManage={canManage}
         currentUserId={session.user.id}
+        isFilesAdmin={perms.includes("*") || perms.includes("files:admin")}
       />
     </div>
   );

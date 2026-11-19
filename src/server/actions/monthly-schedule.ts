@@ -5,7 +5,9 @@ import { calcNightHours } from "@/lib/utils/night-hours";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
-import { requirePermission, requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requirePermission, requireAnyPermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
+import { notify } from "@/lib/notify";
+import { canEditScheduleCell, changeNeedsNotice, nextScheduleStatus, SCHEDULE_STATUS_LABELS, type ScheduleStatus } from "@/lib/work-schedule/rules";
 import { type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 import { bulkScheduleEntriesSchema } from "@/lib/validators/monthly-schedule";
@@ -83,6 +85,12 @@ export type ScheduleMatrixData = {
   holidays: string[];        // YYYY-MM-DD
   shiftTypes: ScheduleShiftType[];
   leaves: Record<string, LeaveSpan[]>; // employeeId → approved leave spans
+  /** Q-53 */
+  status: ScheduleStatus;
+  /** schedule:manage (organization-wide): may approve/lock and edit a locked month */
+  hasOrgScope: boolean;
+  /** SCHED-002 / Q-52: employee → last day they belonged here (left / moved); later cells are read-only */
+  readOnlyAfter: Record<string, string>;
 };
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -93,6 +101,133 @@ function zeroPad(n: number): string {
 
 function dateKey(year: number, month: number, day: number): string {
   return `${year}-${zeroPad(month)}-${zeroPad(day)}`;
+}
+
+/**
+ * D-29: schedule:manage = the whole organization; schedule:manage:unit = only employees whose
+ * primary unit is in the caller's units (+ descendants). A super-admin is organization-wide.
+ */
+async function scheduleScope() {
+  const { session, grantedKeys } = await requireAnyPermission(["schedule:manage", "schedule:manage:unit"]);
+  const orgId = await getSessionOrgId();
+  const hasOrgScope = (await isSuperAdmin(session.user.id)) || grantedKeys.includes("schedule:manage");
+  const scopeUnitIds = hasOrgScope ? null : await getUnitScopeIds(session.user.id, orgId);
+  return { session, orgId, hasOrgScope, scopeUnitIds };
+}
+
+/** D-29: every employee id must have a primary unit inside the caller's scope (org scope → always). */
+async function employeesInScope(employeeIds: string[], scopeUnitIds: string[] | null): Promise<boolean> {
+  if (!scopeUnitIds) return true;
+  if (scopeUnitIds.length === 0 || employeeIds.length === 0) return employeeIds.length === 0;
+  const rows = await db
+    .selectDistinct({ id: employeeProfiles.id })
+    .from(employeeProfiles)
+    .innerJoin(userOrgUnits, and(eq(userOrgUnits.userId, employeeProfiles.userId), eq(userOrgUnits.isPrimary, true)))
+    .where(and(inArray(employeeProfiles.id, employeeIds), inArray(userOrgUnits.orgUnitId, scopeUnitIds)));
+  return rows.length === new Set(employeeIds).size;
+}
+
+/**
+ * SCHED-002 / Q-52: the last working day of an employee who has left (archived profile or inactive
+ * account) — cells after it can't be changed. null = still employed.
+ */
+async function departedOn(employeeIds: string[]): Promise<Map<string, string>> {
+  if (employeeIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: employeeProfiles.id,
+      lastDay: sql<string | null>`(
+        select max(coalesce(a.end_date, a.appointed_date))::text from employee_appointments a where a.employee_id = ${employeeProfiles.id}
+      )`,
+    })
+    .from(employeeProfiles)
+    .innerJoin(users, eq(users.id, employeeProfiles.userId))
+    .where(and(
+      inArray(employeeProfiles.id, employeeIds),
+      or(eq(employeeProfiles.profileStatus, "archive"), eq(users.isActive, false)),
+    ));
+  return new Map(rows.filter((r) => r.lastDay).map((r) => [r.id, r.lastDay as string]));
+}
+
+type CellChange = { employeeId: string; workDate: string; shiftTypeId: string | null; isDayOff: boolean; cleared?: boolean };
+
+/**
+ * Q-53: after approval a cell change is snapshotted (SCHED-008), the employee is told (ХТХ 87.1)
+ * and it is audited. Draft months change silently.
+ */
+async function afterApprovedChange(
+  orgId: string, actor: { id: string; name: string | null }, sched: { id: string; year: number; month: number; status: string },
+  changes: CellChange[],
+) {
+  if (!changeNeedsNotice(sched.status) || changes.length === 0) return;
+  const setCells = changes.filter((c) => !c.cleared);
+  if (setCells.length > 0) await snapshotEntries(sched.id, setCells.map((c) => ({ employeeId: c.employeeId, workDate: c.workDate })));
+  const owners = await db
+    .select({ id: employeeProfiles.id, userId: employeeProfiles.userId })
+    .from(employeeProfiles)
+    .where(inArray(employeeProfiles.id, [...new Set(changes.map((c) => c.employeeId))]));
+  for (const o of owners) {
+    if (!o.userId) continue;
+    const dates = changes.filter((c) => c.employeeId === o.id).map((c) => c.workDate.slice(5)).join(", ");
+    void notify({
+      organizationId: orgId, userId: o.userId, actorId: actor.id, type: "schedule_changed",
+      title: "Таны ажлын хуваарь өөрчлөгдлөө",
+      body: (a) => `${a} ${sched.year} оны ${sched.month}-р сарын батлагдсан хуваарийг өөрчиллөө (${dates}).`,
+      link: "/work-schedule",
+    });
+  }
+  void writeAuditLog({
+    organizationId: orgId, actorUserId: actor.id, actorName: actor.name, action: "schedule.entry_changed",
+    targetType: "monthly_schedule", targetId: sched.id,
+    summary: `${sched.year} оны ${sched.month}-р сарын ${SCHEDULE_STATUS_LABELS[sched.status as ScheduleStatus] ?? sched.status} хуваарийн ${changes.length} нүд өөрчлөгдлөө`,
+    metadata: { changes: changes.slice(0, 50) },
+  });
+}
+
+/** SCHED-008: copy the shift's times/hours onto the entries (reports read the snapshot first). */
+async function snapshotEntries(scheduleId: string, only?: Array<{ employeeId: string; workDate: string }>) {
+  const base = sql`
+    update schedule_entries se
+       set snap_start_time = st.start_time, snap_end_time = st.end_time, snap_work_hours = st.work_hours
+      from shift_types st
+     where st.id = se.shift_type_id and se.schedule_id = ${scheduleId}`;
+  if (!only) {
+    await db.execute(base);
+    return;
+  }
+  for (const c of only) {
+    await db.execute(sql`${base} and se.employee_id = ${c.employeeId} and se.work_date = ${c.workDate}::date`);
+    // N8: a cell changed to a day off / no shift keeps no stale times
+    await db.execute(sql`
+      update schedule_entries set snap_start_time = null, snap_end_time = null, snap_work_hours = null
+       where schedule_id = ${scheduleId} and employee_id = ${c.employeeId} and work_date = ${c.workDate}::date
+         and shift_type_id is null`);
+  }
+}
+
+/** Shared guard for the cell writers: schedule in org, status allows the caller, employees in scope. */
+async function loadWritableSchedule(scheduleId: string, employeeIds: string[]) {
+  const scope = await scheduleScope();
+  const [sched] = await db
+    .select({ id: monthlySchedules.id, year: monthlySchedules.year, month: monthlySchedules.month, status: monthlySchedules.status })
+    .from(monthlySchedules)
+    .where(and(eq(monthlySchedules.id, scheduleId), eq(monthlySchedules.organizationId, scope.orgId)))
+    .limit(1);
+  if (!sched) return { error: "Хуваарь олдсонгүй." } as const;
+  if (!canEditScheduleCell(sched.status, scope.hasOrgScope)) {
+    return { error: "Хуваарь түгжигдсэн тул зөвхөн байгууллагын хуваарийн эрхтэй хэрэглэгч засна." } as const;
+  }
+  if (!(await employeesInScope(employeeIds, scope.scopeUnitIds))) {
+    return { error: "Энэ ажилтны хуваарийг засах эрх байхгүй (өөрийн нэгжийн ажилтан биш)." } as const;
+  }
+  return { scope, sched } as const;
+}
+
+/** SCHED-002: refuse cells after an employee's departure. */
+async function departureError(entries: Array<{ employeeId: string; workDate: string }>): Promise<string | null> {
+  const gone = await departedOn([...new Set(entries.map((e) => e.employeeId))]);
+  const bad = entries.find((e) => gone.has(e.employeeId) && e.workDate > gone.get(e.employeeId)!);
+  return bad ? `Ажилтан ${gone.get(bad.employeeId)}-нд ажлаас гарсан тул түүнээс хойших хуваарийг засах боломжгүй.` : null;
 }
 
 /** SELECT or INSERT monthly_schedules row, return its id. */
@@ -145,7 +280,9 @@ async function findOrCreateSchedule(
 async function fetchRotatingEmployees(
   orgId: string,
   orgUnitId?: string,
+  scopeUnitIds: string[] | null = null,
 ): Promise<ScheduleEmployee[]> {
+  if (scopeUnitIds && scopeUnitIds.length === 0) return [];
   const empShift = alias(shiftTypes, "emp_shift");
   const posShift = alias(shiftTypes, "pos_shift");
 
@@ -183,6 +320,7 @@ async function fetchRotatingEmployees(
           and(isNull(employeeShiftSettings.shiftTypeId), eq(posShift.isRotating, true)),
         ),
         orgUnitId ? eq(userOrgUnits.orgUnitId, orgUnitId) : undefined,
+        scopeUnitIds ? inArray(userOrgUnits.orgUnitId, scopeUnitIds) : undefined,
       ),
     )
     .orderBy(users.lastName, users.firstName);
@@ -201,8 +339,8 @@ async function fetchRotatingEmployees(
 
 /** Org units that contain at least one employee with an effective rotating shift. */
 export async function getScheduleOrgUnits(): Promise<OrgUnitOption[]> {
-  await requirePermission("schedule:manage");
-  const orgId = await getSessionOrgId();
+  const { orgId, scopeUnitIds } = await scheduleScope();
+  if (scopeUnitIds && scopeUnitIds.length === 0) return [];
 
   const empShift = alias(shiftTypes, "emp_shift");
   const posShift = alias(shiftTypes, "pos_shift");
@@ -232,6 +370,7 @@ export async function getScheduleOrgUnits(): Promise<OrgUnitOption[]> {
           and(isNotNull(employeeShiftSettings.shiftTypeId), eq(empShift.isRotating, true)),
           and(isNull(employeeShiftSettings.shiftTypeId), eq(posShift.isRotating, true)),
         ),
+        scopeUnitIds ? inArray(orgUnits.id, scopeUnitIds) : undefined,
       ),
     )
     .orderBy(orgUnits.name);
@@ -247,8 +386,7 @@ export async function getScheduleOrgUnits(): Promise<OrgUnitOption[]> {
  * Must match fetchRotatingEmployees so the dropdown never hides an employee that is in the matrix.
  */
 export async function getRotatingPositions(): Promise<ActionResult<PositionOption[]>> {
-  await requirePermission("schedule:manage");
-  const orgId = await getSessionOrgId();
+  const { orgId } = await scheduleScope();
 
   const overrideShift = alias(shiftTypes, "override_shift");
 
@@ -314,9 +452,10 @@ export async function getOrCreateScheduleMatrix(
   month: number,
   orgUnitId?: string,
 ): Promise<ActionResult<ScheduleMatrixData>> {
-  await requirePermission("schedule:manage");
-  const session = await requireSession();
-  const orgId = await getSessionOrgId();
+  const { session, orgId, hasOrgScope, scopeUnitIds } = await scheduleScope();
+  if (orgUnitId && scopeUnitIds && !scopeUnitIds.includes(orgUnitId)) {
+    return { ok: false, error: "Энэ нэгжийн хуваарьт хандах эрх байхгүй." };
+  }
 
   // Always use the org-wide schedule (orgUnitId=null) so entries entered in the
   // "all units" view are visible when filtering by unit.
@@ -327,8 +466,42 @@ export async function getOrCreateScheduleMatrix(
   const firstDay    = dateKey(year, month, 1);
   const lastDay     = dateKey(year, month, daysInMonth);
 
-  const employees = await fetchRotatingEmployees(orgId, orgUnitId);
+  const current = await fetchRotatingEmployees(orgId, orgUnitId, scopeUnitIds);
+
+  // SCHED-002 / Q-52: people who worked here this month but have since left / moved / stopped
+  // rotating keep their rows (history) — filtered by the unit they belonged to during the month.
+  const unitFilter = orgUnitId ? [orgUnitId] : scopeUnitIds;
+  const currentIds = new Set(current.map((e) => e.id));
+  const historical = await db
+    .selectDistinct({
+      id: employeeProfiles.id, lastName: users.lastName, firstName: users.firstName,
+      lastDay: sql<string | null>`(
+        select max(coalesce(a.end_date, ${lastDay}::date))::text from employee_appointments a
+        where a.employee_id = ${employeeProfiles.id}
+          and a.appointed_date <= ${lastDay}::date and (a.end_date is null or a.end_date >= ${firstDay}::date)
+          ${unitFilter ? sql`and a.org_unit_id in (${sql.join(unitFilter.map((u) => sql`${u}::uuid`), sql`, `)})` : sql``}
+      )`,
+    })
+    .from(scheduleEntries)
+    .innerJoin(employeeProfiles, eq(employeeProfiles.id, scheduleEntries.employeeId))
+    .innerJoin(users, eq(users.id, employeeProfiles.userId))
+    .where(eq(scheduleEntries.scheduleId, scheduleId));
+  const extra = historical
+    .filter((h) => !currentIds.has(h.id) && (!unitFilter || h.lastDay))
+    .map((h) => ({ id: h.id, lastName: h.lastName, firstName: h.firstName, positionId: null, positionName: null, orgUnitName: null, lastDay: h.lastDay }));
+  const gone = await departedOn(extra.map((e) => e.id));
+  const readOnlyAfter: Record<string, string> = {};
+  for (const e of extra) {
+    const until = gone.get(e.id) ?? (e.lastDay && e.lastDay < lastDay ? e.lastDay : null);
+    if (until) readOnlyAfter[e.id] = until;
+  }
+  const employees: ScheduleEmployee[] = [
+    ...current,
+    ...extra.map((e) => ({ id: e.id, lastName: e.lastName, firstName: e.firstName, positionId: null, positionName: null, orgUnitName: null })),
+  ];
   const employeeIds = employees.map((e) => e.id);
+  const [header] = await db.select({ status: monthlySchedules.status }).from(monthlySchedules)
+    .where(eq(monthlySchedules.id, scheduleId)).limit(1);
 
   const [rawEntries, rawHolidays, rawShiftTypes, rawLeaves] = await Promise.all([
     db
@@ -339,15 +512,18 @@ export async function getOrCreateScheduleMatrix(
         shiftTypeId:    scheduleEntries.shiftTypeId,
         shiftTypeName:  shiftTypes.name,
         shiftTypeColor: shiftTypes.color,
-        startTime:      shiftTypes.startTime,
-        endTime:        shiftTypes.endTime,
-        workHours:      shiftTypes.workHours,
+        startTime:      sql<string | null>`coalesce(${scheduleEntries.snapStartTime}, ${shiftTypes.startTime})`,
+        endTime:        sql<string | null>`coalesce(${scheduleEntries.snapEndTime}, ${shiftTypes.endTime})`,
+        workHours:      sql<number | null>`coalesce(${scheduleEntries.snapWorkHours}, ${shiftTypes.workHours})`,
         isDayOff:       scheduleEntries.isDayOff,
         note:           scheduleEntries.note,
       })
       .from(scheduleEntries)
       .leftJoin(shiftTypes, eq(shiftTypes.id, scheduleEntries.shiftTypeId))
-      .where(eq(scheduleEntries.scheduleId, scheduleId)),
+      .where(and(
+        eq(scheduleEntries.scheduleId, scheduleId),
+        employeeIds.length > 0 ? inArray(scheduleEntries.employeeId, employeeIds) : sql`false`,
+      )),
 
     db
       .select({ holidayDate: publicHolidays.holidayDate })
@@ -434,6 +610,9 @@ export async function getOrCreateScheduleMatrix(
       entries,
       holidays: rawHolidays.map((h) => h.holidayDate),
       leaves,
+      status: (header?.status ?? "draft") as ScheduleStatus,
+      hasOrgScope,
+      readOnlyAfter,
       shiftTypes: rawShiftTypes.map((s) => ({
         id:         s.id,
         name:       s.name,
@@ -456,15 +635,12 @@ export async function setScheduleEntry(
   isDayOff: boolean,
   note?: string,
 ): Promise<ActionResult> {
-  await requirePermission("schedule:manage");
-  const orgId = await getSessionOrgId();
-
-  const [sched] = await db
-    .select({ id: monthlySchedules.id, year: monthlySchedules.year, month: monthlySchedules.month })
-    .from(monthlySchedules)
-    .where(and(eq(monthlySchedules.id, scheduleId), eq(monthlySchedules.organizationId, orgId)))
-    .limit(1);
-  if (!sched) return { ok: false, error: "Хуваарь олдсонгүй." };
+  const loaded = await loadWritableSchedule(scheduleId, [employeeId]);
+  if ("error" in loaded) return { ok: false, error: loaded.error as string };
+  const { sched, scope } = loaded;
+  const orgId = scope.orgId;
+  const departed = await departureError([{ employeeId, workDate }]);
+  if (departed) return { ok: false, error: departed };
 
   // Validate workDate belongs to the schedule's year/month
   const expectedPrefix = `${sched.year}-${zeroPad(sched.month)}`;
@@ -533,6 +709,8 @@ export async function setScheduleEntry(
   });
 
   if (leaveConflict) return { ok: false, error: "Тухайн өдөр ажилтан зөвшөөрөгдсөн амралттай байна." };
+  await afterApprovedChange(orgId, { id: scope.session.user.id, name: scope.session.user.name ?? null }, sched,
+    [{ employeeId, workDate, shiftTypeId: shiftTypeId ?? null, isDayOff }]);
   return { ok: true, data: undefined };
 }
 
@@ -542,17 +720,13 @@ export async function clearScheduleEntry(
   employeeId: string,
   workDate: string,
 ): Promise<ActionResult> {
-  await requirePermission("schedule:manage");
-  const orgId = await getSessionOrgId();
+  const loaded = await loadWritableSchedule(scheduleId, [employeeId]);
+  if ("error" in loaded) return { ok: false, error: loaded.error as string };
+  const { sched, scope } = loaded;
+  const departed = await departureError([{ employeeId, workDate }]);
+  if (departed) return { ok: false, error: departed };
 
-  const [sched] = await db
-    .select({ id: monthlySchedules.id })
-    .from(monthlySchedules)
-    .where(and(eq(monthlySchedules.id, scheduleId), eq(monthlySchedules.organizationId, orgId)))
-    .limit(1);
-  if (!sched) return { ok: false, error: "Хуваарь олдсонгүй." };
-
-  await db
+  const removed = await db
     .delete(scheduleEntries)
     .where(
       and(
@@ -560,8 +734,13 @@ export async function clearScheduleEntry(
         eq(scheduleEntries.employeeId, employeeId),
         eq(scheduleEntries.workDate, workDate),
       ),
-    );
+    )
+    .returning({ id: scheduleEntries.id });
 
+  if (removed.length > 0) {
+    await afterApprovedChange(scope.orgId, { id: scope.session.user.id, name: scope.session.user.name ?? null }, sched,
+      [{ employeeId, workDate, shiftTypeId: null, isDayOff: false, cleared: true }]);
+  }
   return { ok: true, data: undefined };
 }
 
@@ -576,22 +755,20 @@ export async function bulkSetEntries(
     note?: string;
   }>,
 ): Promise<ActionResult> {
-  const session = await requirePermission("schedule:manage");
-  const orgId = await getSessionOrgId();
-
   const parsedEntries = bulkScheduleEntriesSchema.safeParse(rawEntries);
   if (!parsedEntries.success) {
     return { ok: false, error: parsedEntries.error.issues[0]?.message ?? "Буруу өгөгдөл." };
   }
   const entries = parsedEntries.data;
 
-  const [sched] = await db
-    .select({ id: monthlySchedules.id, year: monthlySchedules.year, month: monthlySchedules.month })
-    .from(monthlySchedules)
-    .where(and(eq(monthlySchedules.id, scheduleId), eq(monthlySchedules.organizationId, orgId)))
-    .limit(1);
-  if (!sched) return { ok: false, error: "Хуваарь олдсонгүй." };
+  const loaded = await loadWritableSchedule(scheduleId, [...new Set(entries.map((e) => e.employeeId))]);
+  if ("error" in loaded) return { ok: false, error: loaded.error as string };
+  const { sched, scope } = loaded;
+  const orgId = scope.orgId;
+  const session = scope.session;
   if (entries.length === 0) return { ok: true, data: undefined };
+  const departed = await departureError(entries);
+  if (departed) return { ok: false, error: departed };
 
   // Validate all workDates belong to the schedule's year/month
   const expectedPrefix = `${sched.year}-${zeroPad(sched.month)}`;
@@ -646,9 +823,11 @@ export async function bulkSetEntries(
   if (blocked.length > 0)
     return { ok: false, error: `${blocked.length} өдөр зөвшөөрөгдсөн амралттай давхцаж байна.` };
 
-  await db.transaction(async (tx) => {
+  // N1: only the cells actually written (existing ones are skipped) drive snapshot / notice / audit
+  const written = await db.transaction(async (tx) => {
+    const out: typeof entries = [];
     for (const e of entries) {
-      await tx
+      const [row] = await tx
         .insert(scheduleEntries)
         .values({
           organizationId: orgId,
@@ -659,8 +838,11 @@ export async function bulkSetEntries(
           isDayOff: e.isDayOff,
           note: e.note ?? null,
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ id: scheduleEntries.id });
+      if (row) out.push(e);
     }
+    return out;
   });
 
   void writeAuditLog({
@@ -673,5 +855,67 @@ export async function bulkSetEntries(
     summary: `${sched.year} оны ${sched.month}-р сарын хуваарийн ${entries.length} бичлэг шинэчлэгдлээ`,
     metadata: { entryCount: entries.length, year: sched.year, month: sched.month, scheduleId },
   });
+  await afterApprovedChange(orgId, { id: session.user.id, name: session.user.name ?? null }, sched,
+    written.map((e) => ({ employeeId: e.employeeId, workDate: e.workDate, shiftTypeId: e.shiftTypeId ?? null, isDayOff: e.isDayOff })));
   return { ok: true, data: undefined };
+}
+
+// ── Q-53: approve / lock a month ──────────────────────────────
+
+async function transitionSchedule(scheduleId: string, action: "approve" | "lock"): Promise<ActionResult> {
+  const session = await requirePermission("schedule:manage"); // organization-wide only (not :unit)
+  const orgId = await getSessionOrgId();
+  const [sched] = await db
+    .select({ id: monthlySchedules.id, year: monthlySchedules.year, month: monthlySchedules.month, status: monthlySchedules.status })
+    .from(monthlySchedules)
+    .where(and(eq(monthlySchedules.id, scheduleId), eq(monthlySchedules.organizationId, orgId)))
+    .limit(1);
+  if (!sched) return { ok: false, error: "Хуваарь олдсонгүй." };
+  const to = nextScheduleStatus(sched.status, action);
+  if (!to) {
+    return { ok: false, error: action === "approve" ? "Зөвхөн ноорог хуваарийг батална." : "Зөвхөн батлагдсан хуваарийг түгжинэ." };
+  }
+  const now = new Date();
+  const [moved] = await db
+    .update(monthlySchedules)
+    .set(action === "approve"
+      ? { status: to, approvedAt: now, approvedBy: session.user.id, updatedAt: now }
+      : { status: to, lockedAt: now, lockedBy: session.user.id, updatedAt: now })
+    .where(and(eq(monthlySchedules.id, scheduleId), eq(monthlySchedules.status, sched.status)))
+    .returning({ id: monthlySchedules.id });
+  if (!moved) return { ok: false, error: "Хуваарийн төлөв өөрчлөгдсөн байна. Хуудсыг шинэчилнэ үү." };
+
+  if (action === "approve") {
+    await snapshotEntries(scheduleId); // SCHED-008
+    // ХТХ 87.1: everyone with a cell in the month is told
+    const people = await db
+      .selectDistinct({ userId: employeeProfiles.userId })
+      .from(scheduleEntries)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.id, scheduleEntries.employeeId))
+      .where(eq(scheduleEntries.scheduleId, scheduleId));
+    for (const p of people) {
+      if (!p.userId) continue;
+      void notify({
+        organizationId: orgId, userId: p.userId, actorId: session.user.id, type: "schedule_approved",
+        title: `${sched.year} оны ${sched.month}-р сарын ажлын хуваарь батлагдлаа`,
+        body: (a) => `${a} ${sched.year} оны ${sched.month}-р сарын ажлын хуваарийг баталлаа. Өөрийн хуваарийг шалгана уу.`,
+        link: "/work-schedule",
+      });
+    }
+  }
+  void writeAuditLog({
+    organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+    action: action === "approve" ? "schedule.approved" : "schedule.locked",
+    targetType: "monthly_schedule", targetId: scheduleId,
+    summary: `${sched.year} оны ${sched.month}-р сарын хуваарь ${SCHEDULE_STATUS_LABELS[to].toLowerCase()} боллоо`,
+  });
+  return { ok: true, data: undefined };
+}
+
+export async function approveSchedule(scheduleId: string): Promise<ActionResult> {
+  return transitionSchedule(scheduleId, "approve");
+}
+
+export async function lockSchedule(scheduleId: string): Promise<ActionResult> {
+  return transitionSchedule(scheduleId, "lock");
 }

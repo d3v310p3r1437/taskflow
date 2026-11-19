@@ -4,18 +4,15 @@
 import { and, eq, lt, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { withOrg } from "@/db/with-org";
 import {
   employeeLeaves,
   employeeProfiles,
-  notifications,
-  userRoles,
-  rolePermissions,
-  permissions,
   users,
 } from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
 import { formatShortName } from "@/lib/utils/format-short-name";
+import { notifySystem } from "@/lib/notify";
+import { usersWithPermission } from "@/server/queries/permission-holders";
 
 // ── In-memory daily guard ─────────────────────────────────────
 // Per org, per process: prevents re-scanning all leaves on every page load.
@@ -24,22 +21,7 @@ import { formatShortName } from "@/lib/utils/format-short-name";
 const orgDailyCache = new Map<string, string>(); // orgId → "YYYY-MM-DD"
 
 // ХН хэрэглэгчид (hr:write) — автомат эргэлтийн мэдэгдэл хүлээн авагчид
-async function getHrUserIds(orgId: string): Promise<string[]> {
-  const rows = await withOrg(orgId, (tx) => tx
-    .selectDistinct({ userId: userRoles.userId })
-    .from(userRoles)
-    .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
-    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-    .innerJoin(users, eq(userRoles.userId, users.id))
-    .where(
-      and(
-        eq(permissions.key, "hr:write"),
-        eq(users.organizationId, orgId),
-        eq(users.isActive, true),
-      ),
-    ));
-  return rows.map((r) => r.userId);
-}
+const getHrUserIds = (orgId: string) => usersWithPermission(orgId, "hr:write");
 
 // ── checkLeaveReturns ─────────────────────────────────────────
 // Чөлөөний "ажилд эргэх огноо" (expected_end_date) өнгөрсөн атлаа идэвхтэй хэвээр
@@ -155,16 +137,14 @@ export async function checkLeaveReturns(
           : `${returnedNames.length} ажилтны чөлөө автоматаар дуусч идэвхтэй боллоо (${returnedNames.join(", ")}). Бүртгэлийг шалгана уу.`;
 
       const hrIds = await getHrUserIds(orgId);
-      if (hrIds.length > 0) {
-        await withOrg(orgId, (tx) => tx.insert(notifications).values(hrIds.map((uid) => ({
-          organizationId: orgId,
-          userId:         uid,
-          type:           "leave_auto_return",
-          title:          "Чөлөө автоматаар дуусав",
-          body,
-          link:           "/hr",
-        }))));
-      }
+      void notifySystem({
+        organizationId: orgId,
+        userIds:        hrIds,
+        type:           "leave_auto_return",
+        title:          "Чөлөө автоматаар дуусав",
+        body,
+        link:           "/hr",
+      });
 
       revalidatePath("/hr");
     }

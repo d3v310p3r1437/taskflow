@@ -8,12 +8,15 @@ import {
   quizCategories, quizQuestions, liveSessions, liveParticipants,
   QUIZ_AUDIENCE_TYPE,
   type QuizAudienceType,
+  type QuizAudienceSelection,
 } from "@/db/schema/quiz";
 import { users, userOrgUnits } from "@/db/schema/users";
 import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { getQuizAudienceUserIds } from "@/lib/quiz/audience";
+import { getCompositionShortfalls } from "@/lib/quiz/feasibility";
+import { DEFAULT_COMPLIANCE_GRACE_DAYS } from "@/lib/quiz/compliance-audience";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
   quizFormSchema,
@@ -84,6 +87,19 @@ export type CompositionFeasibility = {
 };
 
 // ── Targeting resolution helper ────────────────────────────────
+
+function audienceSelectionOf(audienceType: QuizAudienceType, targetIds: string[]): QuizAudienceSelection | null {
+  if (audienceType === "all") return null;
+  return {
+    unitIds:     audienceType === "units" ? targetIds : [],
+    positionIds: audienceType === "positions" ? targetIds : [],
+    userIds:     audienceType === "users" ? targetIds : [],
+  };
+}
+
+function selectionTargetIds(audienceType: string, s: QuizAudienceSelection): string[] {
+  return audienceType === "units" ? s.unitIds : audienceType === "positions" ? s.positionIds : audienceType === "users" ? s.userIds : [];
+}
 
 async function resolveTargetUserIds(
   orgId: string,
@@ -242,6 +258,9 @@ export async function createQuiz(input: QuizFormInput): Promise<ActionResult<{ i
           liveStartType:      d.liveStartType,
           liveScheduledAt:    d.liveScheduledAt ? new Date(d.liveScheduledAt) : null,
           complianceDueAt:    isCompliance && d.complianceDueAt ? new Date(d.complianceDueAt) : null,
+          // QUIZ-008: түүхий сонголт (динамик аудитори) + шинэ ажилтны хоног — зөвхөн заавал тестэд
+          audienceSelection:  isCompliance ? audienceSelectionOf(d.audienceType, d.targetIds) : null,
+          complianceGraceDays: isCompliance ? (d.complianceGraceDays ?? DEFAULT_COMPLIANCE_GRACE_DAYS) : null,
           status:             "draft",
           createdBy:          session.user.id,
         })
@@ -309,6 +328,7 @@ export type QuizEditData = {
   liveStartType: "manual" | "scheduled";
   liveScheduledAt: string;
   complianceDueAt: string;
+  complianceGraceDays: number;
   compositions: QuizCompositionRowInput[];
 };
 
@@ -360,8 +380,9 @@ export async function getQuizForEdit(id: string): Promise<ActionResult<QuizEditD
         title:              quiz.title,
         description:        quiz.description ?? "",
         audienceType:       quiz.audienceType as QuizAudienceType,
-        // Only "users" audience is exactly reconstructable from the snapshot.
-        targetIds:          quiz.audienceType === "users" ? targetRows.map((t) => t.userId) : [],
+        // Raw selection (QUIZ-008, compliance) is exact; otherwise only "users" is reconstructable from the snapshot.
+        targetIds:          quiz.audienceSelection ? selectionTargetIds(quiz.audienceType, quiz.audienceSelection)
+          : quiz.audienceType === "users" ? targetRows.map((t) => t.userId) : [],
         availableFrom:      hideWindow ? "" : toDatetimeLocal(quiz.availableFrom),
         availableTo:        hideWindow ? "" : toDatetimeLocal(quiz.availableTo),
         durationMinutes:    isLive || isPractice ? 30 : quiz.durationMinutes,
@@ -373,6 +394,7 @@ export async function getQuizForEdit(id: string): Promise<ActionResult<QuizEditD
         liveStartType:      quiz.liveStartType as "manual" | "scheduled",
         liveScheduledAt:    quiz.liveScheduledAt ? toDatetimeLocal(quiz.liveScheduledAt) : "",
         complianceDueAt:    quiz.complianceDueAt ? toDatetimeLocal(quiz.complianceDueAt) : "",
+        complianceGraceDays: quiz.complianceGraceDays ?? DEFAULT_COMPLIANCE_GRACE_DAYS,
         compositions:       compRows.map((c) => ({
           categoryId:    c.categoryId,
           difficulty:    c.difficulty as QuizCompositionRowInput["difficulty"],
@@ -428,6 +450,9 @@ export async function updateQuiz(id: string, input: QuizFormInput): Promise<Acti
           liveStartType:      d.liveStartType,
           liveScheduledAt:    d.liveScheduledAt ? new Date(d.liveScheduledAt) : null,
           complianceDueAt:    isCompliance && d.complianceDueAt ? new Date(d.complianceDueAt) : null,
+          // QUIZ-008: түүхий сонголт (динамик аудитори) + шинэ ажилтны хоног — зөвхөн заавал тестэд
+          audienceSelection:  isCompliance ? audienceSelectionOf(d.audienceType, d.targetIds) : null,
+          complianceGraceDays: isCompliance ? (d.complianceGraceDays ?? DEFAULT_COMPLIANCE_GRACE_DAYS) : null,
           updatedAt:          new Date(),
         })
         .where(and(eq(quizzes.id, id), eq(quizzes.organizationId, orgId)));
@@ -518,6 +543,13 @@ export async function publishQuiz(id: string): Promise<ActionResult> {
       const totalAvailable = comps.reduce((sum, c) => sum + (availMap.get(`${c.categoryId}:${c.difficulty}`) ?? 0), 0);
       if (totalAvailable === 0) {
         return { ok: false, error: "Заавал тестийн найрлагад тохирох идэвхтэй асуулт алга. Асуулт нэмээгүй тест нийтлэвэл ажилтан тэнцэх боломжгүй болно." };
+      }
+    }
+    // QUIZ-009: найрлага бүрт хангалттай идэвхтэй асуулт байх ёстой (дутвал оролдлого эхлэхгүй).
+    if (quiz.mode === "standard" || quiz.mode === "compliance") {
+      const short = await getCompositionShortfalls(orgId, id);
+      if (short.length > 0) {
+        return { ok: false, error: `Найрлагад идэвхтэй асуулт хүрэлцэхгүй байна (${short.map((s) => `${s.have}/${s.need}`).join(", ")}). Асуулт нэмэх эсвэл найрлагыг багасгана уу.` };
       }
     }
 

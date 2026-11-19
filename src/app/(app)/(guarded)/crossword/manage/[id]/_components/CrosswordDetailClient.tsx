@@ -92,10 +92,9 @@ export function CrosswordDetailClient({ crossword }: Props) {
     try {
       const res = await closeCrossword(crossword.id);
       if (!res.ok) { toast.error(res.error); return; }
-      const { autoFinishedCount, skippedCount } = res.data;
+      const { autoFinishedCount } = res.data;
       const parts: string[] = ["Хаагдлаа."];
       if (autoFinishedCount > 0) parts.push(`${autoFinishedCount} хэрэглэгчийн явц автоматаар дуусгагдлаа.`);
-      if (skippedCount > 0) parts.push(`${skippedCount} оролдлого хадгалсан хариултгүй тул дуусгагдаагүй (тухайн хэрэглэгч өөрөө илгээх боломжтой хэвээр).`);
       toast.success(parts.join(" "));
       router.refresh();
     } catch (err) {
@@ -342,7 +341,7 @@ export function CrosswordDetailClient({ crossword }: Props) {
         open={confirmClose}
         onOpenChange={setConfirmClose}
         title="Хаах уу?"
-        description="Хаасны дараа ажилтнууд шинээр эхлүүлж чадахгүй. Одоо тоглож байгаа ажилтнуудаас хариулт хадгалсан оролдлогууд автоматаар дуусгагдаж, хамгийн сүүлд хадгалагдсан хариултаар оноо тогтоно (буцаагдахгүй) — огт хадгалаагүй оролдлого дуусгагдахгүй, тухайн хэрэглэгч өөрөө илгээх боломжтой хэвээр үлдэнэ."
+        description="Хаасны дараа ажилтнууд шинээр эхлүүлж чадахгүй. Одоо тоглож байгаа бүх оролдлого автоматаар дуусгагдаж, хамгийн сүүлд хадгалагдсан хариултаар оноо тогтоно (хариулт хадгалаагүй бол 0 оноо, буцаагдахгүй)."
         confirmLabel="Хаах"
         variant="destructive"
         onConfirm={handleClose}

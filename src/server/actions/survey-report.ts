@@ -2,6 +2,7 @@
 
 import { eq, and, inArray, asc } from "drizzle-orm";
 import { db } from "@/db";
+import { closeExpiredSurveys } from "@/lib/survey/auto-close";
 import {
   surveys, surveyQuestions, surveyQuestionOptions, surveyResponses, surveyAnswers, surveyTargets,
   type SurveyAudienceType, type SurveyQuestionType,
@@ -50,8 +51,24 @@ export type SurveyReportData = {
   totalTargets: number;
   respondedCount: number;
   participationPct: number;   // 0–100
+  /** SURV-002 / Q-48: нэргүй судалгаанд хариулагч доод босгоос цөөн бол дүнг нууна. */
+  belowAnonThreshold: boolean;
+  anonThreshold: number;
   questions: SurveyReportQuestion[];
 };
+
+/** Q-48: нэргүй судалгааны тайлангийн доод босго (цөөн хариулагчтай үед хүнийг таних эрсдэл). */
+const SURVEY_ANON_MIN_RESPONSES = 5;
+
+/** Fisher–Yates — нэргүй судалгааны текст хариултыг хариулагчийн дарааллаар холбогдохооргүй холино. */
+function shuffled<T>(xs: T[]): T[] {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 
 const roundOne = (n: number): number => Math.round(n * 10) / 10;
 
@@ -59,6 +76,7 @@ export async function getSurveyReport(surveyId: string): Promise<ActionResult<Su
   try {
     await requirePermission("survey:manage");
     const orgId = await getSessionOrgId();
+    await closeExpiredSurveys(orgId); // SURV-003 lazy auto-close
 
     const [survey] = await db
       .select()
@@ -104,6 +122,7 @@ export async function getSurveyReport(surveyId: string): Promise<ActionResult<Su
       .from(surveyResponses)
       .where(and(eq(surveyResponses.surveyId, surveyId), eq(surveyResponses.organizationId, orgId)));
     const respondedCount = respRows.length;
+    const belowAnonThreshold = survey.isAnonymous && respondedCount < SURVEY_ANON_MIN_RESPONSES;
 
     // Нэр — ЗӨВХӨН anonymous биш үед татна (anonymous бол хэзээ ч задлахгүй)
     const nameByResponse = new Map<string, string>();
@@ -117,7 +136,8 @@ export async function getSurveyReport(surveyId: string): Promise<ActionResult<Su
       for (const r of respRows) nameByResponse.set(r.id, nameByUser.get(r.userId) ?? "Ажилтан");
     }
 
-    const answerRows = respRows.length && qIds.length
+    // Босгоос доош бол хариултыг огт татахгүй (клиент рүү ч, тоо хэлбэрээр ч очихгүй).
+    const answerRows = respRows.length && qIds.length && !belowAnonThreshold
       ? await db
           .select({
             responseId:     surveyAnswers.responseId,
@@ -139,7 +159,10 @@ export async function getSurveyReport(surveyId: string): Promise<ActionResult<Su
 
     const questions: SurveyReportQuestion[] = qRows.map((q) => {
       const type = q.type as SurveyQuestionType;
-      const qAnswers = answersByQ.get(q.id) ?? [];
+      const rawAnswers = answersByQ.get(q.id) ?? [];
+      // SURV-002: нэргүй судалгаанд асуулт тус бүрт мөн босго (заавал биш асуултад 1–2 хүн л хариулсан бол).
+      const rawCount = new Set(rawAnswers.map((a) => a.responseId)).size;
+      const qAnswers = survey.isAnonymous && rawCount < SURVEY_ANON_MIN_RESPONSES ? [] : rawAnswers;
       const respondentCount = new Set(qAnswers.map((a) => a.responseId)).size;
 
       let options: SurveyReportOption[] = [];
@@ -178,12 +201,13 @@ export async function getSurveyReport(surveyId: string): Promise<ActionResult<Su
         }));
       } else {
         // text — anonymous бол нэргүй
-        textAnswers = qAnswers
+        const texts = qAnswers
           .filter((a) => a.answerText != null && a.answerText.trim().length > 0)
           .map((a) => ({
             text:           a.answerText!.trim(),
             respondentName: survey.isAnonymous ? null : (nameByResponse.get(a.responseId) ?? null),
           }));
+        textAnswers = survey.isAnonymous ? shuffled(texts) : texts;
       }
 
       return {
@@ -216,6 +240,8 @@ export async function getSurveyReport(surveyId: string): Promise<ActionResult<Su
         respondedCount,
         // min(100) — хариулсны дараа нэгжээс гарсан хүн зөрүү үүсгэж болзошгүй.
         participationPct: totalTargets > 0 ? Math.min(100, Math.round((respondedCount / totalTargets) * 100)) : 0,
+        belowAnonThreshold,
+        anonThreshold:    SURVEY_ANON_MIN_RESPONSES,
         questions,
       },
     };

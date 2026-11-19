@@ -1,7 +1,7 @@
 // Layout-time background check. Deliberately NOT a "use server" module (SEC-001): the server
 // layout passes the session user's own org; clients cannot invoke this.
 
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   feedPosts,
@@ -12,6 +12,24 @@ import {
 } from "@/db/schema";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import { revalidatePath } from "next/cache";
+import { isPositionChange } from "@/lib/feed/auto-rules";
+
+// 4.0-аас хойшлуулсан засвар: eventDate-ийг UTC биш UB өдрөөр (DB холболт TimeZone=Asia/Ulaanbaatar).
+// Хуучин UTC огноотой мөртэй давхардахгүйн тулд ижил (autoType, subject)-ийн сүүлийн 8 хоногийн постыг
+// шалгаж байж оруулна (dedup түлхүүр өөрчлөгдсөн тул unique index дангаараа хангалтгүй).
+async function recentAutoPostExists(orgId: string, autoType: string, subjectUserId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: feedPosts.id })
+    .from(feedPosts)
+    .where(and(
+      eq(feedPosts.organizationId, orgId),
+      eq(feedPosts.autoType, autoType),
+      eq(feedPosts.subjectUserId, subjectUserId),
+      gte(feedPosts.eventDate, sql`(CURRENT_DATE - 8)`),
+    ))
+    .limit(1);
+  return !!row;
+}
 
 // ── In-memory daily guard ─────────────────────────────────────
 // Per org, per process: prevents re-scanning all employees on every page load.
@@ -127,7 +145,7 @@ export async function checkAutoFeedPosts(
         userId:           employeeProfiles.userId,
         lastName:         users.lastName,
         firstName:        users.firstName,
-        profileCreatedAt: employeeProfiles.createdAt,
+        eventDate:        sql<string>`(${employeeProfiles.createdAt})::date::text`,
       })
       .from(employeeProfiles)
       .innerJoin(users, eq(employeeProfiles.userId, users.id))
@@ -141,8 +159,9 @@ export async function checkAutoFeedPosts(
       );
 
     for (const u of newEmployeeRows) {
-      const eventDate = u.profileCreatedAt.toISOString().slice(0, 10);
+      const eventDate = u.eventDate;
       const name      = formatShortName(u.lastName, u.firstName);
+      if (await recentAutoPostExists(orgId, "new_employee", u.userId)) continue;
       await db
         .insert(feedPosts)
         .values({
@@ -163,7 +182,11 @@ export async function checkAutoFeedPosts(
         userId:          employeeProfiles.userId,
         lastName:        users.lastName,
         firstName:       users.firstName,
-        appointedAt:     employeeAppointments.createdAt,
+        appointmentId:   employeeAppointments.id,
+        employeeId:      employeeAppointments.employeeId,
+        positionId:      employeeAppointments.positionId,
+        appointedDate:   sql<string>`${employeeAppointments.appointedDate}::text`,
+        eventDate:       sql<string>`(${employeeAppointments.createdAt})::date::text`,
       })
       .from(employeeAppointments)
       .innerJoin(employeeProfiles, eq(employeeAppointments.employeeId, employeeProfiles.id))
@@ -178,7 +201,20 @@ export async function checkAutoFeedPosts(
       );
 
     for (const u of promotionRows) {
-      const eventDate = u.appointedAt.toISOString().slice(0, 10);
+      // FEED-005: өмнөх (хаагдсан) томилгооноос албан тушаал бодитоор өөрчлөгдсөн үед л
+      const [prev] = await db
+        .select({ positionId: employeeAppointments.positionId, endDate: sql<string | null>`${employeeAppointments.endDate}::text` })
+        .from(employeeAppointments)
+        .where(and(
+          eq(employeeAppointments.employeeId, u.employeeId),
+          eq(employeeAppointments.isCurrent, false),
+          ne(employeeAppointments.id, u.appointmentId),
+        ))
+        .orderBy(desc(employeeAppointments.appointedDate), desc(employeeAppointments.createdAt))
+        .limit(1);
+      if (!isPositionChange({ positionId: u.positionId, appointedDate: u.appointedDate }, prev ?? null)) continue;
+      if (await recentAutoPostExists(orgId, "promotion", u.userId)) continue;
+      const eventDate = u.eventDate;
       const name      = formatShortName(u.lastName, u.firstName);
       await db
         .insert(feedPosts)

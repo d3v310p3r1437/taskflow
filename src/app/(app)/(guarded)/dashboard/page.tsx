@@ -1,28 +1,46 @@
 import { Users, LayoutGrid, Briefcase } from "lucide-react";
 import { db } from "@/db";
 import {
-  users, orgUnits, positions, unitTypes, userOrgUnits,
-  employeeProfiles, employeeAppointments,
+  users, orgUnits, positions, unitTypes,
+  employeeProfiles,
   organizations, orgVision,
 } from "@/db/schema";
 import { POSITION_TYPE_LABELS } from "@/db/schema/employee-employment";
-import { eq, and, count, or, isNull, inArray, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { eq, and, count, sql } from "drizzle-orm";
 import { getSessionOrgId } from "@/lib/rbac";
+import { headcountWhere } from "@/server/queries/headcount";
+import { PRIMARY_SUBTYPES_SQL_LIST } from "@/lib/hr/appointment-subtype";
 import { MetricCard } from "./_components/MetricCard";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 
 export default async function DashboardPage() {
   const orgId = await getSessionOrgId();
 
-  // Alias for fallback appointment position
-  const aptPositions = alias(positions, "apt_positions");
 
-  // COALESCE: userOrgUnits.positionId → appointment positionId (getEmployees()-тай нэгэн адил)
-  const posTypeExpr = sql<string | null>`COALESCE(${positions.positionType}, ${aptPositions.positionType})`;
+  // DASH-002: ONE position type per person — primary unit position first, then the latest current
+  // primary appointment (getEmployees()-тай нэгэн адил). Scalar subqueries, so a person with two
+  // primary rows / appointments never lands in two groups.
+  const personPosType = sql<string | null>`COALESCE(
+    (SELECT p.position_type FROM user_org_units uou JOIN positions p ON p.id = uou.position_id
+      WHERE uou.user_id = ${users.id} AND uou.is_primary
+      ORDER BY uou.created_at, uou.id LIMIT 1),
+    (SELECT p.position_type FROM employee_appointments ea JOIN positions p ON p.id = ea.position_id
+      WHERE ea.employee_id = ${employeeProfiles.id} AND ea.is_current
+        AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN (${sql.raw(PRIMARY_SUBTYPES_SQL_LIST)}))
+      ORDER BY ea.appointed_date DESC NULLS LAST, ea.id LIMIT 1)
+  )`;
+  const perPerson = db
+    .select({ positionType: personPosType.as("position_type") })
+    .from(users)
+    .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+    .where(and(eq(users.organizationId, orgId), headcountWhere("total")))
+    .as("per_person");
 
   const [empRow, unitRow, posRow, unitBreakdownRows, posBreakdownRows, empByPosTypeRows, orgRow, visionRow] = await Promise.all([
-    db.select({ c: count() }).from(users).where(and(eq(users.organizationId, orgId), eq(users.isActive, true))),
+    // DASH-001 / Q-13: Нийт = is_active ∧ profile not archived (on_leave counts), profile required
+    db.select({ c: count() }).from(users)
+      .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+      .where(and(eq(users.organizationId, orgId), headcountWhere("total"))),
     db.select({ c: count() }).from(orgUnits).where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true))),
     db.select({ c: count() }).from(positions).where(eq(positions.organizationId, orgId)),
     db
@@ -38,25 +56,9 @@ export default async function DashboardPage() {
       .where(eq(positions.organizationId, orgId))
       .groupBy(positions.positionType),
     db
-      .select({ positionType: posTypeExpr, c: count() })
-      .from(users)
-      .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
-      .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
-      .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
-      .leftJoin(
-        employeeAppointments,
-        and(
-          eq(employeeAppointments.employeeId, employeeProfiles.id),
-          eq(employeeAppointments.isCurrent, true),
-          or(
-            isNull(employeeAppointments.appointmentSubtype),
-            inArray(employeeAppointments.appointmentSubtype, ["undsen", "geree", "turshilt"])
-          )
-        )
-      )
-      .leftJoin(aptPositions, eq(employeeAppointments.positionId, aptPositions.id))
-      .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)))
-      .groupBy(posTypeExpr),
+      .select({ positionType: perPerson.positionType, c: count() })
+      .from(perPerson)
+      .groupBy(perPerson.positionType),
     db
       .select({ name: organizations.name, logoUrl: organizations.logoUrl, brandColor: organizations.brandColor })
       .from(organizations)

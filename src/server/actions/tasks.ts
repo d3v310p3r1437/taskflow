@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
-import { eq, and, inArray, ne, desc } from "drizzle-orm";
+import { eq, and, or, inArray, notInArray, ne, desc } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -21,9 +21,10 @@ import {
   isSuperAdmin,
   getMyPermissions,
   getSessionOrgId,
+  getUnitScopeIds,
 } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
-import { collectDescendantUnitIds } from "@/server/queries/org-units";
+import { usersInUnits } from "@/server/queries/scope";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { privateStorage, validateUpload, UPLOAD_PRESETS, parseOwnedUploadUrl } from "@/lib/storage";
 import {
@@ -32,6 +33,7 @@ import {
   returnTaskSchema,
   closeTaskSchema,
   cancelTaskSchema,
+  reopenTaskSchema,
   requestExtensionSchema,
   reviewExtensionSchema,
 } from "@/lib/validators/tasks";
@@ -39,8 +41,11 @@ import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import type { TaskPriority, TaskStatus, ExtensionRequestStatus } from "@/db/schema/tasks";
 import { writeAuditLog } from "@/lib/audit";
+import { ubEndOfDay } from "@/lib/utils/tz";
+import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
 import {
-  checkStartTask,
+  checkReopenTask,
+  autoStartStatus,
   checkSubmitTask,
   checkReturnTask,
   checkCloseTask,
@@ -69,18 +74,12 @@ async function resolveAssignerScope(
   if (await isSuperAdmin(userId)) return { type: "wide" };
 
   const perms = await getMyPermissions();
-  // org-admin indicator: has organizations:update (only org-admin has this outside super-admin)
+  // Q-21: org-wide assignment is its own permission (tasks:assign:org)
   if (hasOrgWideAssignPermission(perms)) return { type: "wide" };
 
-  const [primary] = await db
-    .select({ orgUnitId: userOrgUnits.orgUnitId })
-    .from(userOrgUnits)
-    .where(and(eq(userOrgUnits.userId, userId), eq(userOrgUnits.isPrimary, true)))
-    .limit(1);
-
-  if (!primary) return { type: "none" };
-
-  const unitIds = await collectDescendantUnitIds(orgId, [primary.orgUnitId]);
+  // Q-31: every membership (primary or secondary) + descendants, same as other modules
+  const unitIds = await getUnitScopeIds(userId, orgId);
+  if (unitIds.length === 0) return { type: "none" };
   return { type: "unit", unitIds };
 }
 
@@ -108,6 +107,9 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
   if (scope.type === "none") return { scope: "none", users: [] };
 
   const activeProfile = activeProfileFilter;
+  // Q-31: anyone with a membership in the scope (the list still shows their primary unit)
+  const scopeUserIds = scope.type === "unit" ? await usersInUnits(orgId, scope.unitIds) : [];
+  if (scope.type === "unit" && scopeUserIds.length === 0) return { scope: "unit", users: [] };
   const baseCondition =
     scope.type === "wide"
       ? and(eq(users.organizationId, orgId), eq(users.isActive, true), ne(users.id, session.user.id), activeProfile)
@@ -115,7 +117,7 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
           eq(users.organizationId, orgId),
           eq(users.isActive, true),
           ne(users.id, session.user.id),
-          inArray(userOrgUnits.orgUnitId, scope.unitIds),
+          inArray(users.id, scopeUserIds),
           activeProfile,
         );
 
@@ -301,12 +303,16 @@ export async function getUnitTasks(): Promise<GetUnitTasksResult> {
   const assigner = alias(users, "assigner");
   const assignee = alias(users, "assignee");
 
+  // Same rule as getTaskById (TASK-005): the task's unit is in scope, or its assignee is (Q-31)
+  const scopeUserIds = scope.type === "unit" ? await usersInUnits(orgId, scope.unitIds) : [];
   const condition =
     scope.type === "wide"
       ? eq(tasks.organizationId, orgId)
       : and(
           eq(tasks.organizationId, orgId),
-          inArray(tasks.orgUnitId, scope.unitIds)
+          scopeUserIds.length > 0
+            ? or(inArray(tasks.orgUnitId, scope.unitIds), inArray(tasks.assignedTo, scopeUserIds))
+            : inArray(tasks.orgUnitId, scope.unitIds),
         );
 
   const rows = await db
@@ -388,6 +394,7 @@ export async function getTaskById(
       createdAt:        tasks.createdAt,
       assignedBy:       tasks.assignedBy,
       assignedTo:       tasks.assignedTo,
+      orgUnitId:        tasks.orgUnitId,
       unitName:         orgUnits.name,
     })
     .from(tasks)
@@ -397,13 +404,17 @@ export async function getTaskById(
 
   if (!row) return null;
 
-  // Access check: must be assignee, assigner, or have tasks:assign in same org
+  // Access check: a party, or an assigner whose scope covers this task (TASK-005 / Q-31)
   const uid = session.user.id;
   const isParty = isTaskParty(uid, row);
   if (!isParty) {
-    const perms = await getMyPermissions();
-    const canSeeAll = hasTaskOverviewPermission(perms);
-    if (!canSeeAll) return null;
+    if (!hasTaskOverviewPermission(await getMyPermissions())) return null;
+    const scope = await resolveAssignerScope(uid, orgId);
+    if (scope.type === "none") return null;
+    if (scope.type === "unit") {
+      const inUnit = row.orgUnitId !== null && scope.unitIds.includes(row.orgUnitId);
+      if (!inUnit && !(await usersInUnits(orgId, scope.unitIds)).includes(row.assignedTo)) return null;
+    }
   }
 
   // Fetch assigner + assignee names
@@ -541,14 +552,14 @@ export async function createTasks(
     return { ok: false, error: "Танд нэгж тодорхойлогдоогүй тул даалгавар өгөх боломжгүй." };
   }
   if (scope.type === "unit") {
-    const outOfScope = findOutOfScopeAssignees(validAssignees, scope.unitIds);
+    const outOfScope = findOutOfScopeAssignees(validAssignees, await usersInUnits(orgId, scope.unitIds));
     if (outOfScope.length > 0) {
       return { ok: false, error: "Зарим хүн таны нэгжийн хамрах хүрээнд ороогүй байна." };
     }
   }
 
   const batchId = randomUUID();
-  const parsedDue = dueDate ? new Date(dueDate) : null;
+  const parsedDue = dueDate ? ubEndOfDay(dueDate) : null;
 
   const inserted = await db.transaction(async (tx) => {
     const newTasks = validAssignees.map((assignee) => ({
@@ -617,37 +628,67 @@ export async function uploadSubmissionFile(
 
 // ── Task lifecycle mutations ─────────────────────────────────
 
-export async function startTask(taskId: string): Promise<ActionResult<void>> {
+/**
+ * Q-44: өгөгч хаасан даалгаврыг шалтгаантай дахин нээнэ (closed → in_progress).
+ * Одны үнэлгээ, хаасан огноо цэвэрлэгдэнэ; өмнөх үнэлгээ audit-д хадгалагдана.
+ */
+export async function reopenTask(input: unknown): Promise<ActionResult<void>> {
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
+  const parsed = reopenTaskSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Оролт буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+  const { taskId, reason } = parsed.data;
+
   const [task] = await db
-    .select({ assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status, title: tasks.title })
+    .select({
+      assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status,
+      title: tasks.title, starRating: tasks.starRating, closedAt: tasks.closedAt,
+    })
     .from(tasks)
     .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  const startError = checkStartTask(session.user.id, task);
-  if (startError) return { ok: false, error: startError };
+  const reopenError = checkReopenTask(session.user.id, task);
+  if (reopenError) return { ok: false, error: reopenError };
 
-  await db.transaction(async (tx) => {
-    await tx.update(tasks).set({ status: "in_progress", updatedAt: new Date() }).where(eq(tasks.id, taskId));
-    await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "started" });
-  });
+  const txResult = await staleAsResult(() => db.transaction(async (tx) => {
+    expectTransitioned(await tx
+      .update(tasks)
+      .set({ status: "in_progress", starRating: null, closedAt: null, updatedAt: new Date() })
+      .where(and(eq(tasks.id, taskId), eq(tasks.status, "closed")))
+      .returning({ id: tasks.id }));
+    await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "reopened", note: reason });
+  }));
+  if (!txResult.ok) return txResult;
 
   void writeAuditLog({
     organizationId: orgId,
     actorUserId: session.user.id,
     actorName: session.user.name ?? null,
-    action: "task.started",
+    action: "task.reopened",
     targetType: "task",
     targetId: taskId,
     targetLabel: task.title,
-    summary: `"${task.title}" даалгавар эхэллээ`,
+    summary: `"${task.title}" даалгавар дахин нээгдлээ`,
+    metadata: { reason, previousStarRating: task.starRating, previousClosedAt: task.closedAt },
   });
+  void notify({
+    organizationId: orgId,
+    userId:   task.assignedTo,
+    actorId:  session.user.id,
+    type:     "task_reopened",
+    title:    "Даалгавар дахин нээгдлээ",
+    body:     (actor) => `[${actor}] "${task.title}" даалгаврыг дахин нээлээ: ${reason}`,
+    link:     `/tasks/${taskId}`,
+  });
+
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks/my");
+  revalidatePath("/tasks/assigned");
   revalidatePath("/tasks/unit");
   return { ok: true, data: undefined };
 }
@@ -673,8 +714,8 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
   const submitError = checkSubmitTask(session.user.id, task);
   if (submitError) return { ok: false, error: submitError };
 
-  await db.transaction(async (tx) => {
-    await tx.update(tasks).set({ status: "submitted", updatedAt: new Date() }).where(eq(tasks.id, taskId));
+  const txResult = await staleAsResult(() => db.transaction(async (tx) => {
+    expectTransitioned(await tx.update(tasks).set({ status: "submitted", updatedAt: new Date() }).where(and(eq(tasks.id, taskId), eq(tasks.status, task.status))).returning({ id: tasks.id }));
     await tx.insert(taskActions).values({
       taskId,
       actorId:       session.user.id,
@@ -682,7 +723,8 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
       note,
       attachmentUrl: cleanUrl,
     });
-  });
+  }));
+  if (!txResult.ok) return txResult;
 
   void writeAuditLog({
     organizationId: orgId,
@@ -730,10 +772,11 @@ export async function returnTask(input: unknown): Promise<ActionResult<void>> {
   const returnError = checkReturnTask(session.user.id, task);
   if (returnError) return { ok: false, error: returnError };
 
-  await db.transaction(async (tx) => {
-    await tx.update(tasks).set({ status: "returned", updatedAt: new Date() }).where(eq(tasks.id, taskId));
+  const txResult = await staleAsResult(() => db.transaction(async (tx) => {
+    expectTransitioned(await tx.update(tasks).set({ status: "returned", updatedAt: new Date() }).where(and(eq(tasks.id, taskId), eq(tasks.status, task.status))).returning({ id: tasks.id }));
     await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "returned", note });
-  });
+  }));
+  if (!txResult.ok) return txResult;
 
   void writeAuditLog({
     organizationId: orgId,
@@ -784,18 +827,21 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
   const cleanNote = note || null;
   const now = new Date();
 
-  await db.transaction(async (tx) => {
+  const txResult = await staleAsResult(() => db.transaction(async (tx) => {
     await tx
       .update(tasks)
       .set({ status: "closed", starRating, closedAt: now, updatedAt: now })
-      .where(eq(tasks.id, taskId));
+      .where(and(eq(tasks.id, taskId), eq(tasks.status, task.status)))
+      .returning({ id: tasks.id })
+      .then(expectTransitioned);
     await tx.insert(taskActions).values({
       taskId,
       actorId:    session.user.id,
       actionType: "closed",
       note:       cleanNote,
     });
-  });
+  }));
+  if (!txResult.ok) return txResult;
 
   void writeAuditLog({
     organizationId: orgId,
@@ -844,10 +890,11 @@ export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
   const cancelError = checkCancelTask(session.user.id, task);
   if (cancelError) return { ok: false, error: cancelError };
 
-  await db.transaction(async (tx) => {
-    await tx.update(tasks).set({ status: "cancelled", updatedAt: new Date() }).where(eq(tasks.id, taskId));
+  const txResult = await staleAsResult(() => db.transaction(async (tx) => {
+    expectTransitioned(await tx.update(tasks).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(tasks.id, taskId), eq(tasks.status, task.status))).returning({ id: tasks.id }));
     await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "cancelled" });
-  });
+  }));
+  if (!txResult.ok) return txResult;
 
   void writeAuditLog({
     organizationId: orgId,
@@ -945,21 +992,37 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
   const extensionError = checkRequestExtension(session.user.id, task);
   if (extensionError) return { ok: false, error: extensionError };
 
-  const [pending] = await db
-    .select({ id: taskExtensionRequests.id })
-    .from(taskExtensionRequests)
-    .where(and(eq(taskExtensionRequests.taskId, taskId), eq(taskExtensionRequests.status, "pending")))
-    .limit(1);
-  if (pending) return { ok: false, error: "Аль хэдийн хүлээгдэж буй сунгалтын хүсэлт байна." };
-
-  await db.insert(taskExtensionRequests).values({
-    organizationId: orgId,
-    taskId,
-    requestedBy:    session.user.id,
-    newDueDate:     new Date(newDueDate),
-    reason,
-    status:         "pending",
+  // TASK-006: the task row lock serializes concurrent requests, so "one pending" holds.
+  const inserted = await db.transaction(async (tx) => {
+    const [locked] = await tx.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskId)).for("update");
+    // Q-44: re-check under the row lock (a concurrent submit/cancel wins)
+    if (!locked) return "Даалгавар олдсонгүй.";
+    const lockedError = checkRequestExtension(session.user.id, { ...task, status: locked.status });
+    if (lockedError) return lockedError;
+    const [pending] = await tx
+      .select({ id: taskExtensionRequests.id })
+      .from(taskExtensionRequests)
+      .where(and(eq(taskExtensionRequests.taskId, taskId), eq(taskExtensionRequests.status, "pending")))
+      .limit(1);
+    if (pending) return "Аль хэдийн хүлээгдэж буй сунгалтын хүсэлт байна.";
+    await tx.insert(taskExtensionRequests).values({
+      organizationId: orgId,
+      taskId,
+      requestedBy:    session.user.id,
+      newDueDate:     ubEndOfDay(newDueDate),
+      reason,
+      status:         "pending",
+    });
+    // Q-44: the assignee's first non-submit action moves a new task to in_progress (no separate "start").
+    const autoStatus = autoStartStatus(locked.status);
+    if (autoStatus) {
+      await tx.update(tasks).set({ status: autoStatus, updatedAt: new Date() })
+        .where(and(eq(tasks.id, taskId), eq(tasks.status, locked.status)));
+      await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "started" });
+    }
+    return null;
   });
+  if (inserted) return { ok: false, error: inserted };
 
   void writeAuditLog({
     organizationId: orgId,
@@ -971,7 +1034,7 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
     targetLabel: task.title,
     summary: `"${task.title}" даалгаварт хугацаа сунгах хүсэлт илгээгдлээ`,
   });
-  await notify({
+  void notify({
     organizationId: orgId,
     userId:   task.assignedBy,
     actorId:  session.user.id,
@@ -982,6 +1045,9 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
   });
 
   revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/tasks/my");
+  revalidatePath("/tasks/assigned");
+  revalidatePath("/tasks/unit");
   return { ok: true, data: undefined };
 }
 
@@ -1033,14 +1099,18 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
     if (dateError) {
       return { ok: false, error: dateError };
     }
-    await db.transaction(async (tx) => {
-      await tx.update(tasks)
-        .set({ dueDate: req.newDueDate, dueWarningSent: false, updatedAt: now })
-        .where(eq(tasks.id, req.taskId));
-      await tx.update(taskExtensionRequests)
+    // TASK-006: decide only a still-pending request, and only extend a task that is still open.
+    const txResult = await staleAsResult(() => db.transaction(async (tx) => {
+      expectTransitioned(await tx.update(taskExtensionRequests)
         .set({ status: "approved", reviewedBy: session.user.id, reviewedAt: now, updatedAt: now })
-        .where(eq(taskExtensionRequests.id, requestId));
-    });
+        .where(and(eq(taskExtensionRequests.id, requestId), eq(taskExtensionRequests.status, "pending")))
+        .returning({ id: taskExtensionRequests.id }));
+      expectTransitioned(await tx.update(tasks)
+        .set({ dueDate: req.newDueDate, dueWarningSent: false, updatedAt: now })
+        .where(and(eq(tasks.id, req.taskId), notInArray(tasks.status, ["closed", "cancelled"])))
+        .returning({ id: tasks.id }), "Даалгавар хаагдсан эсвэл цуцлагдсан тул хугацааг сунгах боломжгүй.");
+    }));
+    if (!txResult.ok) return txResult;
     void writeAuditLog({
       organizationId: orgId,
       actorUserId: session.user.id,
@@ -1061,11 +1131,11 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
       link:     `/tasks/${req.taskId}`,
     });
   } else {
-    await db.transaction(async (tx) => {
-      await tx.update(taskExtensionRequests)
-        .set({ status: "rejected", reviewedBy: session.user.id, reviewedAt: now, reviewNote: reviewNote || null, updatedAt: now })
-        .where(eq(taskExtensionRequests.id, requestId));
-    });
+    const txResult = await staleAsResult(async () => expectTransitioned(await db.update(taskExtensionRequests)
+      .set({ status: "rejected", reviewedBy: session.user.id, reviewedAt: now, reviewNote: reviewNote || null, updatedAt: now })
+      .where(and(eq(taskExtensionRequests.id, requestId), eq(taskExtensionRequests.status, "pending")))
+      .returning({ id: taskExtensionRequests.id })));
+    if (!txResult.ok) return txResult;
     void writeAuditLog({
       organizationId: orgId,
       actorUserId: session.user.id,

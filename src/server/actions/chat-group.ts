@@ -5,7 +5,7 @@ import { withOrg, type OrgTx } from "@/db/with-org";
 import {
   conversations, conversationMembers, chatMessages, users,
 } from "@/db/schema";
-import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { chatEmitter } from "@/lib/chat-emitter";
 import { writeAuditLog } from "@/lib/audit";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -120,6 +120,7 @@ export async function createGroupConversation(
   name: string,
   memberUserIds: string[],
 ): Promise<ActionResult<{ conversationId: string }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -195,6 +196,7 @@ export async function createGroupConversation(
 export async function getGroupMembers(
   conversationId: string,
 ): Promise<ActionResult<GroupMember[]>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -241,6 +243,7 @@ export async function addGroupMember(
   conversationId: string,
   targetUserId: string,
 ): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -305,6 +308,7 @@ export async function removeGroupMember(
   conversationId: string,
   targetUserId: string,
 ): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -355,6 +359,7 @@ export async function setMemberRole(
   targetUserId: string,
   role: "admin" | "member",
 ): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     if (role !== "admin" && role !== "member") {
       return { ok: false, error: "Буруу эрхийн төрөл." };
@@ -423,6 +428,7 @@ export async function updateGroupName(
   conversationId: string,
   name: string,
 ): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -460,6 +466,7 @@ export async function updateGroupName(
 export async function leaveGroup(
   conversationId: string,
 ): Promise<ActionResult<{ deleted: boolean }>> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -532,6 +539,7 @@ export async function leaveGroupWithSuccessor(
   conversationId: string,
   newAdminUserId: string,
 ): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;
@@ -604,6 +612,7 @@ export async function leaveGroupWithSuccessor(
 export async function deleteGroup(
   conversationId: string,
 ): Promise<ActionResult> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
     const userId  = session.user.id;

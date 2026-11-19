@@ -231,7 +231,6 @@ export function LiveQuizClient({ sessionId, userId, isHost, initialState, lobbyI
 
           case "answer_confirmed": {
             const answerId = payload.answerId as string;
-            myScoreRef.current = (payload.score as number) ?? 0;   // stash — дүнд харуулна
             setUI((prev) =>
               prev.phase === "question"
                 ? { ...prev, myAnswerId: answerId }

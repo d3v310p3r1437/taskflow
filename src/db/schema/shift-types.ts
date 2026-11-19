@@ -77,6 +77,12 @@ export const monthlySchedules = pgTable(
     year:           integer("year").notNull(),
     month:          integer("month").notNull(),
     orgUnitId:      uuid("org_unit_id").references(() => orgUnits.id, { onDelete: "set null" }),
+    // Q-53: draft → approved → locked (ХТХ 87.1: employees are notified when it is approved)
+    status:         varchar("status", { length: 20 }).notNull().default("draft"),
+    approvedAt:     timestamp("approved_at", { withTimezone: true }),
+    approvedBy:     uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+    lockedAt:       timestamp("locked_at", { withTimezone: true }),
+    lockedBy:       uuid("locked_by").references(() => users.id, { onDelete: "set null" }),
     createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -96,6 +102,11 @@ export const scheduleEntries = pgTable(
     shiftTypeId:    uuid("shift_type_id").references(() => shiftTypes.id, { onDelete: "set null" }),
     isDayOff:       boolean("is_day_off").notNull().default(false),
     note:           varchar("note", { length: 500 }),
+    // SCHED-008: the shift as it was when the month was approved — reports read these first, so
+    // editing a shift type later does not rewrite an approved/locked month
+    snapStartTime:  time("snap_start_time"),
+    snapEndTime:    time("snap_end_time"),
+    snapWorkHours:  doublePrecision("snap_work_hours"),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

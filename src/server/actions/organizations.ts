@@ -21,6 +21,8 @@ import { seedBadgesForOrg } from "@/lib/badges/seed";
 import type { ActionResult } from "./types";
 import { actionErrorMessage, logActionError } from "./types";
 import { revokeOrgSessions } from "@/lib/auth/revoke";
+import { withOrg } from "@/db/with-org";
+import { writeAuditLog } from "@/lib/audit";
 
 // ── Helpers ─────────────────────────────────────────────────
 
@@ -90,7 +92,7 @@ export async function createOrganization(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requirePermission("organizations:create");
+    const session = await requirePermission("organizations:create");
 
     const raw = {
       name:       formData.get("name") as string,
@@ -119,7 +121,7 @@ export async function createOrganization(
       logoUrl = result.url;
     }
 
-    // Ensure unique slug
+    // Ensure unique slug (a race on the unique index fails the transaction below — nothing half-made)
     let slug = parsed.data.slug;
     const existing = await db
       .select({ slug: organizations.slug })
@@ -128,17 +130,38 @@ export async function createOrganization(
       .limit(1);
     if (existing.length > 0) slug = `${slug}-${Date.now()}`;
 
-    const [created] = await db
-      .insert(organizations)
-      .values({ ...parsed.data, slug, logoUrl, category: parsed.data.category || null })
-      .returning({ id: organizations.id });
+    // ORG-005: the org and all its seeds (unit types, roles, holidays, badges) in ONE transaction,
+    // in the new org's RLS context — a failure leaves no half-seeded organization.
+    const newId = crypto.randomUUID();
+    let created: { id: string };
+    try {
+      created = await withOrg(newId, async (tx) => {
+        const [row] = await tx
+          .insert(organizations)
+          .values({ ...parsed.data, id: newId, slug, logoUrl, category: parsed.data.category || null })
+          .returning({ id: organizations.id });
+        await tx.insert(unitTypes).values(getDefaultUnitTypeValues(row.id));
+        await createDefaultRolesForOrg(row.id, tx);
+        await createDefaultHolidaysForOrg(row.id, undefined, tx);
+        await seedBadgesForOrg(tx, row.id);
+        return row;
+      });
+    } catch (err) {
+      const key = logoUrl ? storageKeyFromUrl(logoUrl) : null;
+      if (key) void storage.deleteFile(key); // the uploaded logo has no organization now
+      throw err;
+    }
 
-    // Auto-seed default unit types, roles, and Mongolian public holidays
-    await db.insert(unitTypes).values(getDefaultUnitTypeValues(created.id));
-    await createDefaultRolesForOrg(created.id);
-    await createDefaultHolidaysForOrg(created.id);
-    await seedBadgesForOrg(db, created.id);
-
+    void writeAuditLog({
+      organizationId: created.id,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "organization.created",
+      targetType:     "organization",
+      targetId:       created.id,
+      targetLabel:    parsed.data.name,
+      summary:        `Байгууллага "${parsed.data.name}" үүслээ`,
+    });
     revalidatePath("/organizations");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
@@ -177,7 +200,9 @@ export async function updateOrganization(
       registerNo: (formData.get("registerNo") as string) || undefined,
       brandColor: (formData.get("brandColor") as string) || undefined,
       category:   (formData.get("category") as string) || undefined,
-      isActive:   formData.get("isActive") === "true",
+      // ORG-005 / Q-22: only a super-admin changes the active state (same rule as toggle);
+      // an org-admin's form can never switch its own organization off.
+      isActive:   superAdmin ? formData.get("isActive") === "true" : current.isActive,
     };
 
     const parsed = orgUpdateSchema.safeParse(raw);
@@ -207,6 +232,7 @@ export async function updateOrganization(
     }
 
     const colorChanged = parsed.data.brandColor !== current.brandColor;
+    const deactivated = current.isActive && parsed.data.isActive === false;
 
     try {
       await db
@@ -219,9 +245,22 @@ export async function updateOrganization(
       throw err;
     }
     if (oldLogoKey) void storage.deleteFile(oldLogoKey);
+    if (deactivated) await revokeOrgSessions(id); // Q-22: same effect as the toggle
 
     // Force middleware to re-fetch brand color on next request
     if (colorChanged) await clearBrandColorCookie();
+
+    void writeAuditLog({
+      organizationId: id,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "organization.updated",
+      targetType:     "organization",
+      targetId:       id,
+      targetLabel:    parsed.data.name,
+      summary:        `Байгууллага "${parsed.data.name}"-ийн мэдээлэл шинэчлэгдлээ`,
+      metadata:       { isActiveChanged: current.isActive !== parsed.data.isActive, colorChanged, logoChanged: logoUrl !== current.logoUrl },
+    });
 
     revalidatePath("/organizations");
     revalidatePath(`/organizations/${id}/edit`);
@@ -258,6 +297,15 @@ export async function toggleOrganizationActive(
       .where(eq(organizations.id, id));
     if (current.isActive) await revokeOrgSessions(id); // deactivated org → its users are signed out (Q-22)
 
+    void writeAuditLog({
+      organizationId: id,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         current.isActive ? "organization.deactivated" : "organization.activated",
+      targetType:     "organization",
+      targetId:       id,
+      summary:        current.isActive ? "Байгууллагыг идэвхгүй болголоо" : "Байгууллагыг идэвхжүүллээ",
+    });
     revalidatePath("/organizations");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
