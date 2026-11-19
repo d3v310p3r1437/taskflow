@@ -18,4 +18,9 @@ export const NAV_REDIRECTS: NavRedirect[] = [
   // PC-13/14: хурлын тайлан → tab, шинэ хурал → dialog
   { source: "/meetings/dashboard", destination: "/meetings?tab=report" },
   { source: "/meetings/new", destination: "/meetings?new=1" },
+  // PC-23: зарлал удирдах → tab
+  { source: "/announcements/manage", destination: "/announcements?tab=manage" },
+  // PC-24, PC-26
+  { source: "/surveys/manage", destination: "/surveys?tab=manage" },
+  { source: "/requests/report", destination: "/requests?tab=report" },
 ];

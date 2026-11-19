@@ -144,8 +144,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "СУДАЛГАА",
     items: [
-      { href: "/surveys",        label: "Миний судалгаа",   icon: ClipboardCheck },
-      { href: "/surveys/manage", label: "Судалгаа удирдах", icon: ClipboardList, permission: "survey:manage" },
+      { href: "/surveys",        label: "Судалгаа",          icon: ClipboardCheck },
     ],
   },
   {

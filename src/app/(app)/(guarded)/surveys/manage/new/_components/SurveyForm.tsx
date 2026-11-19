@@ -121,7 +121,7 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
         return;
       }
       toast.success(isEdit ? "Судалгаа шинэчлэгдлээ." : "Судалгаа амжилттай үүслээ.");
-      router.push("/surveys/manage");
+      router.push("/surveys?tab=manage");
     });
   }
 
@@ -259,7 +259,7 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
           {isPending ? "Хадгалж байна..." : isEdit ? "Хадгалах" : "Ноорог хадгалах"}
         </button>
         <a
-          href="/surveys/manage"
+          href="/surveys?tab=manage"
           className="inline-flex items-center rounded-lg border border-border px-6 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors"
         >
           Цуцлах

@@ -14,7 +14,6 @@ export interface Crumb {
 const ROUTE_LABELS: Record<string, string> = {
   "/quiz/practice": "Дадлага",
   "/quiz/live": "Тэмцээн",
-  "/requests/report": "Тайлан",
   "/units/types": "Нэгжийн төрөл",
   "/settings/evaluation": "Үнэлгээний тохиргоо",
   "/settings/badges": "Цол",

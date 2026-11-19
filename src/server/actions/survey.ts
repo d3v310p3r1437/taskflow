@@ -195,7 +195,7 @@ export async function createSurvey(input: SurveyFormInput): Promise<ActionResult
       summary:        `"${d.title}" судалгаа үүслээ.`,
     });
 
-    revalidatePath("/surveys/manage");
+    revalidatePath("/surveys");
     return { ok: true, data: { id: surveyId } };
   } catch {
     return { ok: false, error: "Судалгаа үүсгэхэд алдаа гарлаа." };
@@ -423,7 +423,7 @@ export async function updateSurvey(id: string, input: SurveyFormInput): Promise<
       summary:        `"${d.title}" ноорог судалгаа засварлагдлаа.`,
     });
 
-    revalidatePath("/surveys/manage");
+    revalidatePath("/surveys");
     revalidatePath(`/surveys/manage/${id}`);
     return { ok: true, data: { id } };
   } catch {
@@ -510,7 +510,6 @@ export async function publishSurvey(id: string): Promise<ActionResult> {
       ));
     })();
 
-    revalidatePath("/surveys/manage");
     revalidatePath("/surveys");
     return { ok: true, data: undefined };
   } catch {
@@ -552,7 +551,6 @@ export async function closeSurvey(id: string): Promise<ActionResult> {
       summary:        `"${survey.title}" судалгаа хаагдлаа.`,
     });
 
-    revalidatePath("/surveys/manage");
     revalidatePath("/surveys");
     return { ok: true, data: undefined };
   } catch {
@@ -586,7 +584,7 @@ export async function deleteSurveyDraft(id: string): Promise<ActionResult> {
       summary:        `"${survey.title}" ноорог судалгаа устгагдлаа.`,
     });
 
-    revalidatePath("/surveys/manage");
+    revalidatePath("/surveys");
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Судалгаа устгахад алдаа гарлаа." };
