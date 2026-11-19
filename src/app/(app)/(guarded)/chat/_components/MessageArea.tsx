@@ -453,7 +453,9 @@ export function MessageArea({
     }
 
     startTransition(async () => {
-      const result = await sendMessage(conversationId, text, attachments, replyId, mentionsToSend);
+      // CHAT-002: a thrown action must restore the text instead of an unhandled rejection
+      const result = await sendMessage(conversationId, text, attachments, replyId, mentionsToSend)
+        .catch(() => ({ ok: false as const, error: "Мессеж илгээхэд алдаа гарлаа." }));
       if (!result.ok) {
         toast.error(result.error);
         setContent(text);

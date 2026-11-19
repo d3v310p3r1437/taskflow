@@ -444,7 +444,9 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
     }
 
     setIsSending(true);
-    const result = await sendMessage(conversationId, text, attachments, reply?.id, mentionsToSend);
+    // CHAT-002: a thrown action (network/server) must not leave the input disabled or drop the text
+    const result = await sendMessage(conversationId, text, attachments, reply?.id, mentionsToSend)
+      .catch(() => ({ ok: false as const, error: "Мессеж илгээхэд алдаа гарлаа." }));
     setIsSending(false);
     if (!result.ok) {
       toast.error(result.error);
