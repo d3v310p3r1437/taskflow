@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* PLAT-006: `dark:` follows the next-themes `.dark` class, not the OS media query. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
   @theme inline: maps our runtime CSS variables to Tailwind v4 color tokens.
   "inline" means Tailwind generates utilities like `border-color: hsl(var(--border))`
@@ -25,10 +28,37 @@
   --color-destructive-foreground: hsl(var(--destructive-foreground));
   --color-border:             hsl(var(--border));
 
-  --color-success: hsl(var(--success));
-  --color-warning: hsl(var(--warning));
+  /* Status tokens (THEME_TOKENS §2): fill / text-on-fill / tinted bg / colored text */
+  --color-success:            hsl(var(--success));
+  --color-success-foreground: hsl(var(--success-foreground));
+  --color-success-subtle:     hsl(var(--success-subtle));
+  --color-success-emphasis:   hsl(var(--success-emphasis));
+  --color-warning:            hsl(var(--warning));
+  --color-warning-foreground: hsl(var(--warning-foreground));
+  --color-warning-subtle:     hsl(var(--warning-subtle));
+  --color-warning-emphasis:   hsl(var(--warning-emphasis));
+  --color-danger:             hsl(var(--danger));
+  --color-danger-foreground:  hsl(var(--danger-foreground));
+  --color-danger-subtle:      hsl(var(--danger-subtle));
+  --color-danger-emphasis:    hsl(var(--danger-emphasis));
+  --color-info:               hsl(var(--info));
+  --color-info-foreground:    hsl(var(--info-foreground));
+  --color-info-subtle:        hsl(var(--info-subtle));
+  --color-info-emphasis:      hsl(var(--info-emphasis));
   --color-star:    hsl(var(--star));
-  --color-overdue: hsl(var(--overdue));
+  --color-overdue: hsl(var(--danger-emphasis));
+
+  /* Categorical / chart palette */
+  --color-chart-1: hsl(var(--chart-1));
+  --color-chart-2: hsl(var(--chart-2));
+  --color-chart-3: hsl(var(--chart-3));
+  --color-chart-4: hsl(var(--chart-4));
+  --color-chart-5: hsl(var(--chart-5));
+  --color-chart-6: hsl(var(--chart-6));
+  --color-chart-7: hsl(var(--chart-7));
+  --color-chart-8: hsl(var(--chart-8));
+
+  --color-overlay: hsl(var(--overlay));
   --color-input:              hsl(var(--input));
   --color-ring:               hsl(var(--ring));
 
@@ -78,11 +108,37 @@
   --input:              220 13% 88%;
   --ring:               213 80% 52%;
 
-  /* Semantic status colors */
-  --success: 160 60% 38%;   /* ≈ emerald-600 */
-  --warning: 38 90% 44%;    /* ≈ amber-600   */
-  --star:    48 96% 53%;    /* = yellow-400  */
-  --overdue: 0 72% 51%;     /* = red-600     */
+  /* Semantic status colors (contrast verified in tests/unit/theme-contrast.test.ts) */
+  --success:            160 84% 26%;
+  --success-foreground: 0 0% 100%;
+  --success-subtle:     149 80% 93%;
+  --success-emphasis:   163 88% 20%;
+  --warning:            32 95% 40%;
+  --warning-foreground: 20 80% 6%;
+  --warning-subtle:     48 96% 89%;
+  --warning-emphasis:   23 83% 27%;
+  --danger:             0 72% 48%;
+  --danger-foreground:  0 0% 100%;
+  --danger-subtle:      0 93% 94%;
+  --danger-emphasis:    0 70% 33%;
+  --info:               201 96% 36%;
+  --info-foreground:    0 0% 100%;
+  --info-subtle:        204 94% 93%;
+  --info-emphasis:      202 80% 26%;
+  --star:               45 93% 47%;
+
+  /* Categorical / chart palette (≥3:1 on card) */
+  --chart-1: 221 83% 53%;
+  --chart-2: 161 94% 30%;
+  --chart-3: 262 83% 58%;
+  --chart-4: 32 95% 44%;
+  --chart-5: 333 71% 51%;
+  --chart-6: 175 84% 32%;
+  --chart-7: 21 90% 48%;
+  --chart-8: 243 75% 59%;
+
+  /* Modal backdrop */
+  --overlay: 0 0% 0% / 0.45;
 
   /* Badge tier colors — full color values (used directly via var()) */
   --badge-bronze:  hsl(28 42% 45%);
@@ -133,10 +189,35 @@
   --ring:               213 70% 58%;
 
   /* Semantic status colors */
-  --success: 160 60% 55%;   /* ≈ emerald-400 */
-  --warning: 43 90% 62%;    /* ≈ amber-400   */
-  --star:    48 96% 53%;    /* = yellow-400  */
-  --overdue: 0 90% 67%;     /* ≈ red-400     */
+  --success:            158 64% 52%;
+  --success-foreground: 164 86% 10%;
+  --success-subtle:     163 50% 15%;
+  --success-emphasis:   152 76% 80%;
+  --warning:            43 96% 56%;
+  --warning-foreground: 26 83% 12%;
+  --warning-subtle:     32 55% 15%;
+  --warning-emphasis:   48 96% 77%;
+  --danger:             0 91% 71%;
+  --danger-foreground:  0 70% 12%;
+  --danger-subtle:      0 50% 17%;
+  --danger-emphasis:    0 94% 84%;
+  --info:               198 93% 60%;
+  --info-foreground:    204 80% 10%;
+  --info-subtle:        204 60% 16%;
+  --info-emphasis:      199 89% 82%;
+  --star:               48 96% 53%;
+
+  /* Categorical / chart palette */
+  --chart-1: 213 94% 68%;
+  --chart-2: 158 64% 52%;
+  --chart-3: 255 92% 76%;
+  --chart-4: 43 96% 56%;
+  --chart-5: 329 86% 70%;
+  --chart-6: 172 66% 50%;
+  --chart-7: 27 96% 61%;
+  --chart-8: 234 89% 74%;
+
+  --overlay: 0 0% 0% / 0.65;
 
   /* Badge tier colors — lighter for dark contrast */
   --badge-bronze:  hsl(28 50% 58%);
