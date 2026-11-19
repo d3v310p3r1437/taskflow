@@ -67,7 +67,7 @@ test("Q-53: сарын хуваарийг батлахад төлөв, snapshot,
 
   // approveSchedule is what the page's "Батлах" button calls (the month picker would need ~60 clicks)
   const { ctx } = await openAs(browser, "admin.a");
-  const res = await ctx.request.post("/work-schedule/monthly", {
+  const res = await ctx.request.post("/work-schedule?tab=monthly", {
     headers: { "Next-Action": actionId("src/server/actions/monthly-schedule.ts", "approveSchedule"), "Content-Type": "text/plain;charset=UTF-8", Accept: "text/x-component" },
     data: JSON.stringify([sched.id]),
   });

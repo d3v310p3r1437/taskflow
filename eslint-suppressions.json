@@ -201,21 +201,6 @@
       "count": 6
     }
   },
-  "src/app/(app)/(guarded)/work-schedule/monthly/_components/MonthlyScheduleClient.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/work-schedule/report/_components/ScheduleMatrixReport.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/work-schedule/report/_components/ScheduleReportClient.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/app/(app)/my-profile/page.tsx": {
     "react/no-children-prop": {
       "count": 1
@@ -337,6 +322,21 @@
   },
   "src/app/(app)/(guarded)/leave/_components/LeaveTimeline.tsx": {
     "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/work-schedule/_components/MonthlyScheduleClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/work-schedule/_components/ScheduleMatrixReport.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/work-schedule/_components/ScheduleReportClient.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   }

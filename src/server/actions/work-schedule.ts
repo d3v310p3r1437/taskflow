@@ -240,7 +240,7 @@ export async function assignShiftToPosition(input: AssignPositionShiftInput): Pr
       : `"${pos.name}" албан тушаалд ээлж оноогдлоо`,
     metadata: shiftTypeId ? { shiftTypeId } : undefined,
   });
-  revalidatePath("/work-schedule/positions");
+  revalidatePath("/work-schedule");
   return { ok: true, data: undefined };
 }
 

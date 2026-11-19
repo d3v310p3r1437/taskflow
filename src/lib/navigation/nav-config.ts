@@ -88,6 +88,7 @@ export const navGroups: NavGroup[] = [
       { href: "/hr/children",        label: "Хүүхдийн бүртгэл",    icon: Baby,           anyPermission: ["children:read", "children:read:unit"] },
       { href: "/hr/change-requests", label: "Өөрчлөлтийн хүсэлт",  icon: ClipboardList,  permission: "hr:write" },
       { href: "/leave",             label: "Ээлжийн амралт",       icon: CalendarDays },
+      { href: "/work-schedule",     label: "Цагийн хуваарь",       icon: Clock,          anyPermission: ["schedule:manage", "schedule:manage:unit"] },
       { href: "/my-schedule",        label: "Миний хуваарь",         icon: CalendarDays },
       { href: "/my-profile",        label: "Миний профайл",         icon: CircleUser },
     ],
@@ -153,15 +154,6 @@ export const navGroups: NavGroup[] = [
       { href: "/okr/my",     label: "Миний OKR",    icon: UserRound },
       { href: "/okr/report", label: "OKR тайлан",   icon: BarChart3, anyPermission: ["okr:read", "okr:read:unit", "okr:manage", "okr:manage:unit"] },
       { href: "/okr/manage", label: "OKR тохиргоо", icon: Settings2, permission: "okr:manage" },
-    ],
-  },
-  {
-    label: "ЦАГИЙН ХУВААРЬ",
-    items: [
-      { href: "/work-schedule",          label: "Цагийн төрлүүд",         icon: Clock,        permission: "schedule:manage" },
-      { href: "/work-schedule/positions", label: "Албан тушаалын тохиргоо", icon: Clock,       permission: "schedule:manage" },
-      { href: "/work-schedule/monthly",  label: "Сарын хуваарь",          icon: CalendarDays, anyPermission: ["schedule:manage", "schedule:manage:unit"] },
-      { href: "/work-schedule/report",   label: "Цагийн тайлан",           icon: BarChart3,    anyPermission: ["schedule:manage", "schedule:manage:unit"] },
     ],
   },
 ];

@@ -33,4 +33,8 @@ export const NAV_REDIRECTS: NavRedirect[] = [
   { source: "/leave/balances", destination: "/leave?tab=balances" },
   { source: "/leave/rules", destination: "/leave?tab=settings" },
   { source: "/leave/holidays", destination: "/leave?tab=settings" },
+  // PC-17: цагийн хуваарь → /work-schedule tab
+  { source: "/work-schedule/monthly", destination: "/work-schedule?tab=monthly" },
+  { source: "/work-schedule/report", destination: "/work-schedule?tab=report" },
+  { source: "/work-schedule/positions", destination: "/work-schedule?tab=positions" },
 ];

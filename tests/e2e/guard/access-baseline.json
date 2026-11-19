@@ -80,10 +80,7 @@
     "/wordsearch/bank": "ok",
     "/wordsearch/manage": "ok",
     "/wordsearch/manage/new": "ok",
-    "/work-schedule": "ok",
-    "/work-schedule/monthly": "ok",
-    "/work-schedule/positions": "ok",
-    "/work-schedule/report": "ok"
+    "/work-schedule": "ok"
   },
   "hr.a": {
     "/": "redirect",
@@ -166,10 +163,7 @@
     "/wordsearch/bank": "forbidden",
     "/wordsearch/manage": "forbidden",
     "/wordsearch/manage/new": "forbidden",
-    "/work-schedule": "forbidden",
-    "/work-schedule/monthly": "forbidden",
-    "/work-schedule/positions": "forbidden",
-    "/work-schedule/report": "forbidden"
+    "/work-schedule": "forbidden"
   },
   "manager.a": {
     "/": "redirect",
@@ -252,10 +246,7 @@
     "/wordsearch/bank": "forbidden",
     "/wordsearch/manage": "forbidden",
     "/wordsearch/manage/new": "forbidden",
-    "/work-schedule": "forbidden",
-    "/work-schedule/monthly": "forbidden",
-    "/work-schedule/positions": "forbidden",
-    "/work-schedule/report": "forbidden"
+    "/work-schedule": "forbidden"
   },
   "emp1.a": {
     "/": "redirect",
@@ -338,10 +329,7 @@
     "/wordsearch/bank": "forbidden",
     "/wordsearch/manage": "forbidden",
     "/wordsearch/manage/new": "forbidden",
-    "/work-schedule": "forbidden",
-    "/work-schedule/monthly": "forbidden",
-    "/work-schedule/positions": "forbidden",
-    "/work-schedule/report": "forbidden"
+    "/work-schedule": "forbidden"
   },
   "quiz.a": {
     "/": "redirect",
@@ -424,9 +412,6 @@
     "/wordsearch/bank": "redirect",
     "/wordsearch/manage": "redirect",
     "/wordsearch/manage/new": "redirect",
-    "/work-schedule": "redirect",
-    "/work-schedule/monthly": "redirect",
-    "/work-schedule/positions": "redirect",
-    "/work-schedule/report": "redirect"
+    "/work-schedule": "redirect"
   }
 }
