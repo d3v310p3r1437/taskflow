@@ -242,3 +242,6 @@
   - `verify --e2e` ногоон (69/69), BRIEF-004/LEAVE-010 засварыг opus давхар шалгасан (бүрэн, шинэ Ноцтой/Дунд 0).
   - Нээлттэй: branch push + GitHub CI (хэрэглэгчийн зөвшөөрлөөр).
   - Дараагийнх: PR хянаж master руу merge → 5-р үе шат (dark/light, UI) шинэ branch-аар; эсвэл LEAVE-004 дэд багц.
+
+## 5-р үе шат — явц (branch `improve/phase-5-theme`, төлөвлөгөө `THEME_TOKENS.md`)
+- ⏳ 5.0 `THEME_TOKENS.md` (2026-11-19): token-ууд, 1 717 palette / 498 hex / 212 файл, PLAT-006, brand dark тодосгол, график flash, 43 modal; зураглал + ажлын дараалал 5.1–5.13. Скрипт `tools/theme-scan.mjs` → `phase5/theme-scan.json`. Асуулт D-31…D-33. **Хэрэглэгчийн зөвшөөрөл хүлээж байна** (PLAN §5.1).
