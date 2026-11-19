@@ -28,7 +28,7 @@
 | # | Алхам | Шалгах | Төлөв | Нотолгоо |
 |---|---|---|---|---|
 | C1 | Backup | A2 | Хийгдээгүй | 3-р үе шатны алхам хийгдээгүй (доорх) |
-| C2 | `rbac-integrity.ts` dry-run | ул мөргүй — дахин ажиллуулахад хор хөнөөлгүй | Хамаарахгүй | ул мөргүй dry-run — хэрэгжүүлэх үед дахин ажиллуулна |
+| C2 | `rbac-integrity.ts` dry-run | ул мөргүй — дахин ажиллуулахад хор хөнөөлгүй | Хийгдсэн (2026-11-19) | P1.1: давхар мөр 0/0, өөр байгууллагын оноолт 0, `org_unit_id` утгатай 0 (баганыг хасахад аюулгүй), platform эрхтэй org дүр 0. org-admin дүрд дутуу анхдагч эрх: 2 байгууллага — шинэ каталогийн түлхүүрүүд + нэг байгууллагад `feed:moderate`, `files:manage`, `positions:delete`, `values:manage` (P1.2-оор sync юу нэмэхийг шалгана) |
 | C3 | 3-р үе шатны кодыг deploy | `curl -sI http://localhost:3000/login \| Хийгдээгүй | `curl -sI /login` — `Content-Security-Policy` header алга; контейнер 09-15-ны код | |
 | C4 | `phase3-rbac.sql` + `backfill-permissions.ts` | status-check C4a–c | Хийгдээгүй | prod-status-check 2026-11-19: org_unit_id багана байна, 2 UNIQUE алга |
 | C5 | `taskflow_app` role + grant | status-check C5 | Хийгдээгүй | prod-status-check 2026-11-19: `taskflow_app` role алга |
@@ -42,7 +42,7 @@
 | # | Алхам | Шалгах | Төлөв | Нотолгоо |
 |---|---|---|---|---|
 | D1 | Backup | A2 | Шалгаагүй | |
-| D2a | `rbac-catalog-sync.ts` dry-run | ул мөргүй | Хамаарахгүй | ул мөргүй dry-run — хэрэгжүүлэх үед дахин ажиллуулна |
+| D2a | `rbac-catalog-sync.ts` dry-run | ул мөргүй | Хийгдсэн (2026-11-19) | P1.2: шинэ эрх 18, тайлбар 3, шинэ дүр «Ажилтан» ×2 (хэнд ч оноогдоогүй), 31 дүрд 94 мөр, хасах эрх 4 (meetings:list/create/update, users:delete — шинэ кодод ашиглагдахгүй). Шийдвэр (хэрэглэгч 2026-11-19): org-admin-ийн анхдагч 5 эрх нэмэгдэнэ (зориуд хасаагүй); «Ажилчид болон хүүхэд харах» дүрээс `announcement:manage:unit`-ийг W6b-д хасна |
 | D2b | `email-normalize.ts` dry-run | ул мөргүй | Хамаарахгүй | ул мөргүй dry-run — хэрэгжүүлэх үед дахин ажиллуулна |
 | D2c | `hr-009-hunii-oron-tur.ts` dry-run (2026-11-17-нд ажиллуулсан гэсэн тэмдэглэл байсан — **тодруулах**) | хэрэглэгч батална | Хийгдсэн (батлагдсан) | D3b (backup 23:15/23:18 → dry-run → SQL) |
 | D2d | `leave-entitlement-4.4.ts`, `holidays-4.4.ts` dry-run | ул мөргүй | Хамаарахгүй | ул мөргүй dry-run — хэрэгжүүлэх үед дахин ажиллуулна |

@@ -22,8 +22,8 @@ Schema-ийн зөрүү (09-15 → 4-р үе шатны төгсгөл) бүг�
 Бүгд `DATABASE_URL="$PROD_URL" ALLOW_PROD_READONLY=1 npx tsx <скрипт>` — гаралтыг Claude-д өгнө.
 | # | Скрипт / шалгалт | Юуг харах |
 |---|---|---|
-| P1.1 | `scripts/dry-run/rbac-integrity.ts` | `phase3-rbac.sql`-ийн устгах давхар/өөр байгууллагын мөрүүд |
-| P1.2 | `scripts/dry-run/rbac-catalog-sync.ts` | нэмэгдэх эрх, дүрүүдэд олгогдох шилжилтийн эрх |
+| P1.1 | `scripts/dry-run/rbac-integrity.ts` | `phase3-rbac.sql`-ийн устгах давхар/өөр байгууллагын мөрүүд — ✅ 2026-11-19 (0) |
+| P1.2 | `scripts/dry-run/rbac-catalog-sync.ts` | нэмэгдэх эрх, дүрүүдэд олгогдох шилжилтийн эрх — ✅ 2026-11-19 (шийдвэр → W6b) |
 | P1.3 | `scripts/dry-run/email-normalize.ts` | 8 том үсэгтэй имэйл — давхардал гарвал гараар шийднэ |
 | P1.4 | `scripts/dry-run/leave-entitlement-4.4.ts`, `holidays-4.4.ts` | амралтын эрхийн өөрчлөлт, нэмэгдэх баяр, ХН шалгах мөрүүд |
 | P1.5 | `scripts/dry-run/meeting-scores-4.5.ts` | хурлын дундаж оноо |
@@ -42,6 +42,7 @@ Claude тайлан бүрийг хянаж «цонх руу орж болно�
 | W4 | 4-р үе шатны SQL (нэмэлт; `phase4-hr` хийгдсэн) | `phase4-auth.sql` → `phase4-leave-schedule.sql` → `phase4-meetings.sql` → `phase4-evaluation.sql` → `phase4-quiz.sql` → `phase4-communication.sql` | тус бүр `COMMIT` |
 | W5 | 3-р үе шатны RBAC SQL | `phase3-rbac.sql` | `COMMIT` (апп зогссон тул `org_unit_id`-г уншигч алга) |
 | W6 | Эрхийн sync (W5-ын UNIQUE шаардана) | `DATABASE_URL="$PROD_URL" npx tsx scripts/backfill-permissions.ts` | P1.2 тайлантай таарна |
+| W6b | Харах дүрээс зарлал нийтлэх эрхийг хасах (P1.2 шийдвэр) | psql: доорх «W6b SQL» | `DELETE 1` |
 | W7 | Нууц үг солих (B1) ба app role (C5) | psql: `ALTER ROLE taskflow PASSWORD '<шинэ>';` дараа нь `DEPLOYMENT.md` 3-р үе шатны 5-р алхмын `CREATE ROLE taskflow_app …` + GRANT | `\du` |
 | W8 | RLS (C6) | `phase3-rls.sql` | `COMMIT` |
 | W9 | `.env.production` шинэчлэх (эхлээд хуулбар: `copy .env.production .env.production.pre-phase34`) | `POSTGRES_PASSWORD` + `DATABASE_URL` (шинэ нууц үг), `DATABASE_URL_APP=postgresql://taskflow_app:<нууц үг>@db:5432/taskflow`, шинэ `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` (C9: `openssl rand -base64 32`) | файл хадгалагдсан |
@@ -50,6 +51,19 @@ Claude тайлан бүрийг хянаж «цонх руу орж болно�
 | W12 | Шалгах | `prod-status-check` C7 = `taskflow_app`; `docker compose logs app` — `[db] DATABASE_URL_APP is not set`, `[compliance-gate]` алдаа алга; `curl -sI http://localhost:3000/login` — `Content-Security-Policy` байна | бүгд ✓ |
 | W13 | Гараар smoke test (D6) | нэвтрэх (түгжээ), зарлал, чат, тест өгөх, амралтын хуанли, сарын хуваарь, HR профайл | хэрэглэгч батална |
 Цонх дууссаны дараа ажилтнууд **дахин нэвтэрнэ** (түлхүүр солигдсон тул нээлттэй form/session нэг удаа эвдэрнэ — хэвийн).
+
+### W6b SQL
+Sync-ийн шилжилтийн олголт `hr:read:unit`-тэй бүх дүрд `announcement:manage:unit` өгдөг; «Ажилчид болон хүүхэд харах» нь зөвхөн харах дүр тул хасна (хэрэглэгч 2026-11-19). Түлхүүр W6-д үүссэн тул дараагийн sync дахин нэмэхгүй.
+```sql
+BEGIN;
+SELECT r.name, o.name AS org FROM roles r JOIN organizations o ON o.id = r.organization_id
+ WHERE r.name = 'Ажилчид болон хүүхэд харах';               -- 1 мөр байх ёстой
+DELETE FROM role_permissions rp
+ USING roles r, permissions p
+ WHERE rp.role_id = r.id AND rp.permission_id = p.id
+   AND r.name = 'Ажилчид болон хүүхэд харах' AND p.key = 'announcement:manage:unit';
+COMMIT;
+```
 
 ## Үе 3 — дараа нь
 | # | Алхам |
