@@ -20,7 +20,7 @@ function TypeCheckbox({ checked, onChange, color, label }: {
     <label className="flex items-center gap-1.5 cursor-pointer select-none text-sm text-muted-foreground hover:text-foreground transition-colors">
       <span className={`relative flex h-4 w-4 shrink-0 rounded border ${checked ? "border-transparent" : "border-border bg-card"} ${color} transition-colors`}>
         {checked && (
-          <svg className="h-3 w-3 m-auto text-white" viewBox="0 0 12 12" fill="none">
+          <svg className="h-3 w-3 m-auto text-background" viewBox="0 0 12 12" fill="none">
             <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         )}

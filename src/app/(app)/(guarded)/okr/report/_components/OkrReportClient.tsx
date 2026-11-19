@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
-import { useTheme } from "next-themes";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, LabelList, ResponsiveContainer,
 } from "recharts";
@@ -188,12 +187,7 @@ function Metric({ label, value, hint }: { label: string; value: string; hint?: s
 }
 
 function useChartTheme() {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const isDark = mounted && resolvedTheme === "dark";
   return {
-    isDark,
     gridColor:"hsl(var(--border))",
     textColor:"hsl(var(--muted-foreground))",
     boldColor:"hsl(var(--popover-foreground))",

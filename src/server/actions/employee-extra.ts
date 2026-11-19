@@ -771,7 +771,7 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
           AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN (${sql.raw(PRIMARY_SUBTYPES_SQL_LIST)}))
         LIMIT 1
       ))`,
-      ...activeLeaveColumns(employeeProfiles.id),
+      ...activeLeaveColumns(employeeProfiles.id, employeeProfiles.organizationId),
       // Эрэмбэлэх түлхүүрүүд: нэгжийн order_index → албан тушаалын sort_order.
       unitOrder:     orgUnits.orderIndex,
       positionSort:  positions.sortOrder,

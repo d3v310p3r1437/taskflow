@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
+import React from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   LabelList, ResponsiveContainer,
@@ -20,8 +19,8 @@ const COLORS = {
   extra: "hsl(var(--chart-8))",
 };
 
-interface TtProps { active?: boolean; payload?: { dataKey: string; value: number }[]; label?: string; isDark: boolean }
-function SvcTooltip({ active, payload, label, isDark }: TtProps) {
+interface TtProps { active?: boolean; payload?: { dataKey: string; value: number }[]; label?: string }
+function SvcTooltip({ active, payload, label }: TtProps) {
   if (!active || !payload?.length) return null;
   const org   = payload.find((p) => p.dataKey === "org")?.value   ?? 0;
   const extra = payload.find((p) => p.dataKey === "extra")?.value ?? 0;
@@ -104,9 +103,6 @@ function OrgLabel(boldColor: string, data: Props["data"]): (props: any) => React
 }
 
 export function ServiceDurationBarChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   const isMobile = useIsMobile();
 
   const hasData = data.some((d) => d.org > 0 || d.extra > 0);
@@ -114,7 +110,6 @@ export function ServiceDurationBarChart({ data }: Props) {
     return <EmptyState title="Өгөгдөл байхгүй" description="Ажилласан хугацааны мэдээлэл олдсонгүй." />;
   }
 
-  const isDark      = mounted && resolvedTheme === "dark";
   const gridColor   ="hsl(var(--border))";
   const textColor   ="hsl(var(--muted-foreground))";
   const boldColor   ="hsl(var(--popover-foreground))";
@@ -148,7 +143,7 @@ export function ServiceDurationBarChart({ data }: Props) {
             tickLine={false}
           />
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-          <Tooltip content={(p: any) => <SvcTooltip {...p} isDark={isDark} />} cursor={{ fill:"hsl(var(--muted))"}} />
+          <Tooltip content={(p: any) => <SvcTooltip {...p} />} cursor={{ fill:"hsl(var(--muted))"}} />
 
           {/* Доод давхарга: байгуулагад */}
           <Bar dataKey="org" stackId="svc" fill={COLORS.org} radius={[0, 0, 0, 0]} maxBarSize={64}>

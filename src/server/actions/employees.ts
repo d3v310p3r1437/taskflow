@@ -98,7 +98,7 @@ export async function getEmployees() {
         LIMIT 1
       )`,
       // HR-008: current long leave (type + expected end) of an absent person
-      ...activeLeaveColumns(employeeProfiles.id),
+      ...activeLeaveColumns(employeeProfiles.id, employeeProfiles.organizationId),
       // Q-38: who stands in for this (absent) person
       substituteName: sql<string | null>`(
         SELECT u3.last_name || ' ' || u3.first_name

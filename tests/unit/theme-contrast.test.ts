@@ -38,6 +38,18 @@ describe.each(Object.entries(MODES))("theme tokens — %s", (_mode, vars) => {
     expect(ratio(vars, s, `${s}-subtle`), "fill as text on subtle").toBeGreaterThanOrEqual(4.5);
   });
 
+  it("chart colors stay distinguishable from the status fills (no categorical/status collision)", () => {
+    const hsl = (k: string) => vars[k].split(/\s+/).map((x) => parseFloat(x));
+    for (let i = 1; i <= 8; i++) {
+      const [ch, , cl] = hsl(`chart-${i}`);
+      for (const st of STATUSES) {
+        const [sh, , sl] = hsl(st);
+        const dh = Math.min(Math.abs(ch - sh), 360 - Math.abs(ch - sh));
+        expect(dh >= 12 || Math.abs(cl - sl) >= 10, `chart-${i} vs ${st}: ΔH=${dh} ΔL=${Math.abs(cl - sl)}`).toBe(true);
+      }
+    }
+  });
+
   it("chart palette ≥3:1 on card", () => {
     for (let i = 1; i <= 8; i++) {
       expect(ratio(vars, `chart-${i}`, "card"), `chart-${i}`).toBeGreaterThanOrEqual(3);

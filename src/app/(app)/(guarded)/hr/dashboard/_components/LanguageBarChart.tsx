@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
+import React from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   LabelList, ResponsiveContainer,
@@ -32,9 +31,8 @@ interface CustomTooltipProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   payload?: any[];
   label?: string;
-  isDark: boolean;
 }
-function CustomTooltip({ active, payload, label, isDark }: CustomTooltipProps) {
+function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
   if (!active || !payload?.length) return null;
   const row: LangRow = payload[0].payload;
   const bg     ="hsl(var(--popover))";
@@ -89,16 +87,12 @@ function BarTotalLabel(boldColor: string) {
 }
 
 export function LanguageBarChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   const isMobile = useIsMobile();
 
   if (data.length === 0) {
     return <EmptyState title="Өгөгдөл байхгүй" description="Гадаад хэлний мэдээлэл бүртгэгдээгүй байна." />;
   }
 
-  const isDark      = mounted && resolvedTheme === "dark";
   const gridColor   ="hsl(var(--border))";
   const textColor   ="hsl(var(--muted-foreground))";
   const boldColor   ="hsl(var(--popover-foreground))";
@@ -138,7 +132,7 @@ export function LanguageBarChart({ data }: Props) {
             tickLine={false}
           />
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-          <Tooltip content={(p: any) => <CustomTooltip {...p} isDark={isDark} />} cursor={{ fill:"hsl(var(--muted))"}} />
+          <Tooltip content={(p: any) => <CustomTooltip {...p} />} cursor={{ fill:"hsl(var(--muted))"}} />
 
           <Bar key="beginner" dataKey="beginner" stackId="lang" fill="hsl(var(--muted-foreground))" maxBarSize={52} radius={[0, 0, 0, 0]}>
             <LabelList dataKey="labelBeginner" content={labelFn} />

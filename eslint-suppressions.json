@@ -99,17 +99,11 @@
     }
   },
   "src/app/(app)/(guarded)/hr/dashboard/_components/LanguageBarChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    },
     "react/display-name": {
       "count": 1
     }
   },
   "src/app/(app)/(guarded)/hr/dashboard/_components/ServiceDurationBarChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    },
     "react/display-name": {
       "count": 2
     }
@@ -136,7 +130,7 @@
   },
   "src/app/(app)/(guarded)/okr/report/_components/OkrReportClient.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "src/app/(app)/(guarded)/quiz/[id]/take/_components/QuizTakeClient.tsx": {

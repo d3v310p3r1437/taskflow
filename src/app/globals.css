@@ -129,9 +129,9 @@
 
   /* Categorical / chart palette (≥3:1 on card) */
   --chart-1: 221 83% 53%;
-  --chart-2: 161 94% 30%;
+  --chart-2: 85 85% 30%;
   --chart-3: 262 83% 58%;
-  --chart-4: 32 95% 44%;
+  --chart-4: 45 93% 36%;
   --chart-5: 333 71% 51%;
   --chart-6: 175 84% 32%;
   --chart-7: 21 90% 48%;
@@ -152,8 +152,7 @@
   --shadow-md:  0 4px 6px -1px hsl(220 20% 12% / 0.07), 0 2px 4px -2px hsl(220 20% 12% / 0.05);
   --shadow-lg:  0 10px 15px -3px hsl(220 20% 12% / 0.08), 0 4px 6px -4px hsl(220 20% 12% / 0.04);
 
-  /* --primary and --accent are overridden at runtime on <body> by root layout
-     when the org has a brand color (inline style wins over :root for body descendants) */
+  /* --primary/--ring follow the org brand via [data-brand] (see "Org branding" below) */
 }
 
 /* ── Dark mode design tokens ──────────────────────────────── */
@@ -209,9 +208,9 @@
 
   /* Categorical / chart palette */
   --chart-1: 213 94% 68%;
-  --chart-2: 158 64% 52%;
+  --chart-2: 84 81% 55%;
   --chart-3: 255 92% 76%;
-  --chart-4: 43 96% 56%;
+  --chart-4: 57 90% 64%;
   --chart-5: 329 86% 70%;
   --chart-6: 172 66% 50%;
   --chart-7: 27 96% 61%;
@@ -231,7 +230,6 @@
   --shadow-md:  0 4px 6px -1px hsl(0 0% 0% / 0.28), 0 2px 4px -2px hsl(0 0% 0% / 0.18);
   --shadow-lg:  0 10px 15px -3px hsl(0 0% 0% / 0.32), 0 4px 6px -4px hsl(0 0% 0% / 0.20);
 
-  /* --primary overridden at runtime on <body> when org brand color is set */
 }
 
 /* ── Org branding (THEME_TOKENS §5) ─────────────────────────
@@ -358,9 +356,9 @@
     --info-emphasis:      202 80% 26%;
     --star:               45 93% 47%;
     --chart-1: 221 83% 53%;
-    --chart-2: 161 94% 30%;
+    --chart-2: 85 85% 30%;
     --chart-3: 262 83% 58%;
-    --chart-4: 32 95% 44%;
+    --chart-4: 45 93% 36%;
     --chart-5: 333 71% 51%;
     --chart-6: 175 84% 32%;
     --chart-7: 21 90% 48%;
@@ -374,6 +372,12 @@
     --shadow:     0 1px 3px 0 hsl(220 20% 12% / 0.07), 0 1px 2px -1px hsl(220 20% 12% / 0.05);
     --shadow-md:  0 4px 6px -1px hsl(220 20% 12% / 0.07), 0 2px 4px -2px hsl(220 20% 12% / 0.05);
     --shadow-lg:  0 10px 15px -3px hsl(220 20% 12% / 0.08), 0 4px 6px -4px hsl(220 20% 12% / 0.04);
+  }
+  /* brand: the light-mode variant on paper */
+  .dark [data-brand] {
+    --primary: var(--brand-light);
+    --primary-foreground: var(--brand-light-foreground);
+    --ring: var(--brand-light);
   }
   aside,
   header,

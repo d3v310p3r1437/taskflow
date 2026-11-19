@@ -3,16 +3,17 @@ import { sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 // Same FROM/WHERE/ORDER BY in both → type and end date always come from the same leave row.
-const pick = (profileId: AnyPgColumn, col: "leave_type" | "expected_end_date") => sql`(
+// organization_id is matched too (defense in depth on top of the outer query's org filter).
+const pick = (profileId: AnyPgColumn, orgId: AnyPgColumn, col: "leave_type" | "expected_end_date") => sql`(
   SELECT el.${sql.raw(col)} FROM employee_leaves el
-  WHERE el.profile_id = ${profileId} AND el.status = 'active'
+  WHERE el.profile_id = ${profileId} AND el.organization_id = ${orgId} AND el.status = 'active'
   ORDER BY el.start_date DESC, el.id
   LIMIT 1
 )`;
 
-export function activeLeaveColumns(profileId: AnyPgColumn): { activeLeaveType: SQL<string | null>; activeLeaveEnd: SQL<string | null> } {
+export function activeLeaveColumns(profileId: AnyPgColumn, orgId: AnyPgColumn): { activeLeaveType: SQL<string | null>; activeLeaveEnd: SQL<string | null> } {
   return {
-    activeLeaveType: pick(profileId, "leave_type") as SQL<string | null>,
-    activeLeaveEnd: sql<string | null>`${pick(profileId, "expected_end_date")}::text`,
+    activeLeaveType: pick(profileId, orgId, "leave_type") as SQL<string | null>,
+    activeLeaveEnd: sql<string | null>`${pick(profileId, orgId, "expected_end_date")}::text`,
   };
 }

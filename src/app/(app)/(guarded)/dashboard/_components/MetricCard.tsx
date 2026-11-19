@@ -23,12 +23,12 @@ interface Props {
 }
 
 const colorMap = {
-  blue:   { bg: "bg-info/10",    text: "text-info-emphasis",    darkText: ""    },
-  green:  { bg: "bg-success/10", text: "text-success-emphasis", darkText: "" },
-  amber:  { bg: "bg-warning/10",   text: "text-warning-emphasis",   darkText: ""   },
-  rose:   { bg: "bg-danger/10",    text: "text-danger-emphasis",    darkText: ""    },
-  violet: { bg: "bg-chart-3/10",  text: "text-chart-3",  darkText: ""  },
-  teal:   { bg: "bg-chart-6/10",    text: "text-chart-6",    darkText: ""    },
+  blue:   { bg: "bg-info/10",    text: "text-info-emphasis" },
+  green:  { bg: "bg-success/10", text: "text-success-emphasis" },
+  amber:  { bg: "bg-warning/10",   text: "text-warning-emphasis" },
+  rose:   { bg: "bg-danger/10",    text: "text-danger-emphasis" },
+  violet: { bg: "bg-chart-3/10",  text: "text-chart-3" },
+  teal:   { bg: "bg-chart-6/10",    text: "text-chart-6" },
 };
 
 export function MetricCard({ title, value, description, icon, highlight, color = "blue", trend, breakdown }: Props) {
@@ -44,7 +44,7 @@ export function MetricCard({ title, value, description, icon, highlight, color =
           className={cn(
             "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform",
             c
-              ? cn(c.bg, c.text, c.darkText)
+              ? cn(c.bg, c.text)
               : "bg-muted text-muted-foreground",
           )}
         >
