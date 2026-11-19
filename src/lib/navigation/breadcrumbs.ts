@@ -12,7 +12,6 @@ export interface Crumb {
 
 /** Pages that are not in the sidebar but appear as a parent crumb. */
 const ROUTE_LABELS: Record<string, string> = {
-  "/quiz/report": "Тайлан",
   "/quiz/practice": "Дадлага",
   "/quiz/live": "Тэмцээн",
   "/requests/report": "Тайлан",

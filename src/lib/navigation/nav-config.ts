@@ -129,27 +129,17 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: "ТЕСТ/ШАЛГАЛТ",
+    // PC-04: тест, үгийн сүлжээ, үг олдог — нэг бүлэг; тайлан нэг (PC-01)
+    label: "ТЕСТ, ТОГЛООМ",
     items: [
-      { href: "/quiz",        label: "Миний тест",    icon: GraduationCap },
-      { href: "/quiz/manage", label: "Тест удирдах",  icon: Settings2,  permission: "quiz:manage" },
-      { href: "/quiz/bank",   label: "Асуултын сан",  icon: BookOpen,   permission: "quiz:manage" },
-    ],
-  },
-  {
-    label: "ҮГИЙН СҮЛЖЭЭ",
-    items: [
-      { href: "/crossword/bank",   label: "Асуултын сан", icon: Puzzle,     permission: "crossword:manage" },
-      { href: "/crossword/manage", label: "Үгийн сүлжээ үүсгэх", icon: LayoutGrid, permission: "crossword:manage" },
-      { href: "/crossword/report", label: "Тайлан",       icon: BarChart3,  permission: "crossword:manage" },
-    ],
-  },
-  {
-    label: "ҮГ ОЛДОГ",
-    items: [
-      { href: "/wordsearch/bank", label: "Үгийн сан", icon: SpellCheck, permission: "wordsearch:manage" },
-      { href: "/wordsearch/manage", label: "Үг олдог үүсгэх", icon: LayoutGrid, permission: "wordsearch:manage" },
-      { href: "/wordsearch/report", label: "Тайлан", icon: BarChart3, permission: "wordsearch:manage" },
+      { href: "/quiz",              label: "Миний тест",          icon: GraduationCap },
+      { href: "/quiz/manage",       label: "Тест удирдах",        icon: Settings2,  permission: "quiz:manage" },
+      { href: "/quiz/bank",         label: "Тестийн асуултын сан", icon: BookOpen,   permission: "quiz:manage" },
+      { href: "/crossword/manage",  label: "Үгийн сүлжээ",        icon: Puzzle,     permission: "crossword:manage" },
+      { href: "/crossword/bank",    label: "Үгийн сүлжээний сан", icon: BookOpen,   permission: "crossword:manage" },
+      { href: "/wordsearch/manage", label: "Үг олдог",            icon: SpellCheck, permission: "wordsearch:manage" },
+      { href: "/wordsearch/bank",   label: "Үг олдогийн сан",     icon: BookOpen,   permission: "wordsearch:manage" },
+      { href: "/quiz/report",       label: "Тест, тоглоомын тайлан", icon: BarChart3, anyPermission: ["quiz:report", "quiz:report:unit", "crossword:manage", "wordsearch:manage"] },
     ],
   },
   {

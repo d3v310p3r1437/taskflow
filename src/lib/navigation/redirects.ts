@@ -8,4 +8,8 @@ export interface NavRedirect {
   destination: string;
 }
 
-export const NAV_REDIRECTS: NavRedirect[] = [];
+export const NAV_REDIRECTS: NavRedirect[] = [
+  // PC-01: тоглоомын тайлан → тест, тоглоомын нэгдсэн тайлан
+  { source: "/crossword/report", destination: "/quiz/report?tab=crossword" },
+  { source: "/wordsearch/report", destination: "/quiz/report?tab=wordsearch" },
+];
