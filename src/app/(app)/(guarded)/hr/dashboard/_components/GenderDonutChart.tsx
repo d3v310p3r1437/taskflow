@@ -1,7 +1,5 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   PieChart,
   Pie,
@@ -10,6 +8,7 @@ import {
   Label,
   ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { EmptyState } from "@/components/shared";
 
 interface Props {
@@ -17,15 +16,12 @@ interface Props {
 }
 
 const SLICES = [
-  { key: "male",   label: "Эрэгтэй", color: "#3b82f6" },
-  { key: "female", label: "Эмэгтэй", color: "#ec4899" },
-  { key: "other",  label: "Бусад",   color: "#94a3b8" },
+  { key: "male",   label: "Эрэгтэй", color: "hsl(var(--chart-1))" },
+  { key: "female", label: "Эмэгтэй", color: "hsl(var(--chart-5))" },
+  { key: "other",  label: "Бусад",   color: "hsl(var(--muted-foreground))" },
 ] as const;
 
 export function GenderDonutChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
   const chartData = SLICES.map((s) => ({
     name: s.label,
@@ -39,12 +35,9 @@ export function GenderDonutChart({ data }: Props) {
     return <EmptyState title="Өгөгдөл байхгүй" description="Шүүлтэд тохирох ажилтан олдсонгүй." />;
   }
 
-  const isDark = mounted && resolvedTheme === "dark";
-  const boldColor  = isDark ? "#f1f5f9" : "#0f172a";
-  const mutedColor = isDark ? "#94a3b8" : "#64748b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const boldColor  ="hsl(var(--popover-foreground))";
+  const mutedColor ="hsl(var(--muted-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   return (
     <div>
@@ -71,7 +64,7 @@ export function GenderDonutChart({ data }: Props) {
                 const vb = props.viewBox as { cx?: number; cy?: number } | undefined;
                 const cx = vb?.cx ?? 0;
                 const cy = vb?.cy ?? 0;
-                if (!mounted || cx === 0) return null;
+                if (cx === 0) return null;
                 return (
                   <g>
                     <text
@@ -102,8 +95,8 @@ export function GenderDonutChart({ data }: Props) {
           </Pie>
           <Tooltip
             contentStyle={tooltipStyle}
-            labelStyle={{ color: isDark ? "#f1f5f9" : "#0f172a" }}
-            itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
+            labelStyle={{ color:"hsl(var(--popover-foreground))"}}
+            itemStyle={{ color:"hsl(var(--muted-foreground))"}}
             formatter={(value, name) => {
               const n = Number(value ?? 0);
               return [`${n} (${((n / total) * 100).toFixed(1)}%)`, String(name)];

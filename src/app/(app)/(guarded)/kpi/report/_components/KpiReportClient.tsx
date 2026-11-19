@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
-import { useTheme } from "next-themes";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, LabelList, ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { Loader2 } from "lucide-react";
 import { EmptyState, DataCardField } from "@/components/shared";
 import { getKpiReport, type KpiReportData } from "@/server/actions/kpi";
@@ -18,7 +18,7 @@ function renderScore(r: KpiReportData["rows"][number]) {
     <span className={`font-semibold ${gradeTextClass(r.grade)}`}>
       {r.totalScore === null ? "—" : `${r.totalScore}%`}
       {r.weightWarning && (
-        <span className="ml-1 text-xs font-normal text-amber-600 dark:text-amber-500" title="KPI-уудын жингийн нийлбэр 100 биш">
+        <span className="ml-1 text-xs font-normal text-warning" title="KPI-уудын жингийн нийлбэр 100 биш">
           (жин ≠ 100)
         </span>
       )}
@@ -33,9 +33,9 @@ const SCOPE_LABELS: Record<KpiReportData["scope"], string> = {
 };
 
 const GRADE_COLORS: Record<KpiGrade, string> = {
-  green: "#22c55e",
-  amber: "#eab308",
-  red:   "#ef4444",
+  green: "hsl(var(--success))",
+  amber: "hsl(var(--warning))",
+  red:   "hsl(var(--danger))",
 };
 
 export function KpiReportClient() {
@@ -145,20 +145,14 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 function GradeChart({ distribution }: { distribution: KpiReportData["gradeDistribution"] }) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
   const hasData = distribution.some((d) => d.count > 0);
   if (!hasData) return <EmptyState title="Өгөгдөл алга" description="Биелэлт тооцогдоогүй." />;
 
-  const isDark    = mounted && resolvedTheme === "dark";
-  const gridColor = isDark ? "#334155" : "#e2e8f0";
-  const textColor = isDark ? "#94a3b8" : "#64748b";
-  const boldColor = isDark ? "#e2e8f0" : "#1e293b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const gridColor ="hsl(var(--border))";
+  const textColor ="hsl(var(--muted-foreground))";
+  const boldColor ="hsl(var(--popover-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   return (
     <ResponsiveContainer width="100%" height={220}>
@@ -168,7 +162,7 @@ function GradeChart({ distribution }: { distribution: KpiReportData["gradeDistri
         <YAxis allowDecimals={false} tick={{ fill: textColor, fontSize: 11 }} axisLine={false} tickLine={false} />
         <Tooltip
           contentStyle={tooltipStyle}
-          cursor={{ fill: isDark ? "#334155" : "#f1f5f9" }}
+          cursor={{ fill:"hsl(var(--muted))"}}
           formatter={(value) => [`${value}`, "Ажилтан"]}
         />
         <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={64}>

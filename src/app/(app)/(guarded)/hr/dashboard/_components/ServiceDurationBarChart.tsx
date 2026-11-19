@@ -16,8 +16,8 @@ interface Props {
 // org  = байгуулагад N жил (ногоон, доод давхарга)
 // extra = нийт стажийн bucket нь байгуулагадаас өндөр ажилтны тоо (индиго, дээд давхарга)
 const COLORS = {
-  org:   "#22c55e",
-  extra: "#6366f1",
+  org:   "hsl(var(--success))",
+  extra: "hsl(var(--chart-8))",
 };
 
 interface TtProps { active?: boolean; payload?: { dataKey: string; value: number }[]; label?: string; isDark: boolean }
@@ -25,10 +25,10 @@ function SvcTooltip({ active, payload, label, isDark }: TtProps) {
   if (!active || !payload?.length) return null;
   const org   = payload.find((p) => p.dataKey === "org")?.value   ?? 0;
   const extra = payload.find((p) => p.dataKey === "extra")?.value ?? 0;
-  const bg     = isDark ? "#1e293b" : "#ffffff";
-  const border = isDark ? "#334155" : "#e2e8f0";
-  const title  = isDark ? "#f1f5f9" : "#0f172a";
-  const muted  = isDark ? "#94a3b8" : "#64748b";
+  const bg     ="hsl(var(--popover))";
+  const border ="hsl(var(--border))";
+  const title  ="hsl(var(--popover-foreground))";
+  const muted  ="hsl(var(--muted-foreground))";
   return (
     <div style={{ background: bg, border: `1px solid ${border}`, borderRadius: 8, padding: "10px 14px", minWidth: 170 }}>
       <p style={{ color: title, fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{label}</p>
@@ -115,10 +115,10 @@ export function ServiceDurationBarChart({ data }: Props) {
   }
 
   const isDark      = mounted && resolvedTheme === "dark";
-  const gridColor   = isDark ? "#334155" : "#e2e8f0";
-  const textColor   = isDark ? "#94a3b8" : "#64748b";
-  const boldColor   = isDark ? "#e2e8f0" : "#1e293b";
-  const legendColor = isDark ? "#94a3b8" : "#64748b";
+  const gridColor   ="hsl(var(--border))";
+  const textColor   ="hsl(var(--muted-foreground))";
+  const boldColor   ="hsl(var(--popover-foreground))";
+  const legendColor ="hsl(var(--muted-foreground))";
 
   const chartData = data.map((d) => ({ ...d, displayLabel: `${d.label} жил` }));
   const topLabelFn = TopLabel(boldColor, data);
@@ -148,7 +148,7 @@ export function ServiceDurationBarChart({ data }: Props) {
             tickLine={false}
           />
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-          <Tooltip content={(p: any) => <SvcTooltip {...p} isDark={isDark} />} cursor={{ fill: isDark ? "#334155" : "#f1f5f9" }} />
+          <Tooltip content={(p: any) => <SvcTooltip {...p} isDark={isDark} />} cursor={{ fill:"hsl(var(--muted))"}} />
 
           {/* Доод давхарга: байгуулагад */}
           <Bar dataKey="org" stackId="svc" fill={COLORS.org} radius={[0, 0, 0, 0]} maxBarSize={64}>

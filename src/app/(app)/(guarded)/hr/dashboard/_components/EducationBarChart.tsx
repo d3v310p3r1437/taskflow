@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   LabelList, ResponsiveContainer, Cell,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { EmptyState } from "@/components/shared";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
@@ -16,14 +16,11 @@ interface Props {
 
 // Боловсролын түвшин бүрийн өнгө (доороос дээш)
 const EDU_COLORS = [
-  "#94a3b8", "#7dd3fc", "#38bdf8", "#0ea5e9",
-  "#0284c7", "#818cf8", "#6366f1", "#4f46e5", "#4338ca",
+  "hsl(var(--muted-foreground))", "hsl(var(--info) / 0.45)", "hsl(var(--info) / 0.65)", "hsl(var(--info) / 0.85)",
+  "hsl(var(--info))", "hsl(var(--chart-8) / 0.55)", "hsl(var(--chart-8) / 0.7)", "hsl(var(--chart-8) / 0.85)", "hsl(var(--chart-8))",
 ];
 
 export function EducationBarChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   const router = useRouter();
   const searchParams = useSearchParams();
   const isMobile = useIsMobile();
@@ -34,13 +31,10 @@ export function EducationBarChart({ data }: Props) {
   }
 
   const total = data.reduce((s, d) => s + d.count, 0);
-  const isDark      = mounted && resolvedTheme === "dark";
-  const gridColor   = isDark ? "#334155" : "#e2e8f0";
-  const textColor   = isDark ? "#94a3b8" : "#64748b";
-  const boldColor   = isDark ? "#e2e8f0" : "#1e293b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const gridColor   ="hsl(var(--border))";
+  const textColor   ="hsl(var(--muted-foreground))";
+  const boldColor   ="hsl(var(--popover-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   // Товч шошго — chart дотор урт label-ийг хүрэлгүй болгоно
   function shortLabel(label: string): string {
@@ -87,9 +81,9 @@ export function EducationBarChart({ data }: Props) {
         />
         <Tooltip
           contentStyle={tooltipStyle}
-          labelStyle={{ color: isDark ? "#f1f5f9" : "#0f172a" }}
-          itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
-          cursor={{ fill: isDark ? "#334155" : "#f1f5f9" }}
+          labelStyle={{ color:"hsl(var(--popover-foreground))"}}
+          itemStyle={{ color:"hsl(var(--muted-foreground))"}}
+          cursor={{ fill:"hsl(var(--muted))"}}
           formatter={(value, _name, props) => {
             const n = Number(value ?? 0);
             const pct = total > 0 ? ((n / total) * 100).toFixed(1) : "0.0";

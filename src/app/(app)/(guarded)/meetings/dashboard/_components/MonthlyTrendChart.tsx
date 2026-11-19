@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   ComposedChart,
   Bar,
@@ -13,6 +12,7 @@ import {
   ResponsiveContainer,
   Legend,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import type { MeetingDashboardData } from "@/server/actions/meetings";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
@@ -26,9 +26,6 @@ function fmtMonth(month: string): string {
 }
 
 export function MonthlyTrendChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   const isMobile = useIsMobile();
 
   if (data.length === 0) {
@@ -37,12 +34,9 @@ export function MonthlyTrendChart({ data }: Props) {
     );
   }
 
-  const isDark = mounted && resolvedTheme === "dark";
-  const gridColor    = isDark ? "#334155" : "#e2e8f0";
-  const textColor    = isDark ? "#94a3b8" : "#64748b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const gridColor    ="hsl(var(--border))";
+  const textColor    ="hsl(var(--muted-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   const chartData = data.map((d) => ({
     month:        fmtMonth(d.month),
@@ -78,14 +72,14 @@ export function MonthlyTrendChart({ data }: Props) {
         />
         <Tooltip
           contentStyle={tooltipStyle}
-          labelStyle={{ color: isDark ? "#f1f5f9" : "#0f172a", fontWeight: 600 }}
-          itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
+          labelStyle={{ color:"hsl(var(--popover-foreground))", fontWeight: 600 }}
+          itemStyle={{ color:"hsl(var(--muted-foreground))"}}
         />
         <Legend
           iconSize={8}
           wrapperStyle={{ display: "flex", flexWrap: "wrap", justifyContent: "center" }}
           formatter={(value) => (
-            <span style={{ fontSize: 12, color: isDark ? "#94a3b8" : "#64748b" }}>
+            <span style={{ fontSize: 12, color:"hsl(var(--muted-foreground))"}}>
               {value === "meetingCount" ? "Хурлын тоо" : "Дундаж оноо"}
             </span>
           )}
@@ -94,7 +88,7 @@ export function MonthlyTrendChart({ data }: Props) {
           yAxisId="left"
           dataKey="meetingCount"
           name="meetingCount"
-          fill="#6366f1"
+          fill="hsl(var(--chart-8))"
           radius={[3, 3, 0, 0]}
           maxBarSize={40}
         />
@@ -102,9 +96,9 @@ export function MonthlyTrendChart({ data }: Props) {
           yAxisId="right"
           dataKey="avgScore"
           name="avgScore"
-          stroke="#f59e0b"
+          stroke="hsl(var(--warning))"
           strokeWidth={2}
-          dot={{ r: 3, fill: "#f59e0b" }}
+          dot={{ r: 3, fill: "hsl(var(--warning))" }}
           activeDot={{ r: 5 }}
         />
       </ComposedChart>

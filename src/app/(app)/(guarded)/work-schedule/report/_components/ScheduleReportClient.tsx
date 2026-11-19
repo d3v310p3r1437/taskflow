@@ -181,32 +181,32 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
       ) : filteredStats ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <StatCard
-            icon={<Users className="h-5 w-5 text-blue-500" />}
+            icon={<Users className="h-5 w-5 text-info" />}
             label="Ажилтан"
             value={filteredStats.employeeCount}
             unit="хүн"
-            bg="bg-blue-50 dark:bg-blue-950/30"
+            bg="bg-info-subtle"
           />
           <StatCard
-            icon={<Clock className="h-5 w-5 text-indigo-500" />}
+            icon={<Clock className="h-5 w-5 text-chart-8" />}
             label="Нийт ээлж"
             value={filteredStats.totalShifts}
             unit="ээлж"
-            bg="bg-indigo-50 dark:bg-indigo-950/30"
+            bg="bg-chart-8/15"
           />
           <StatCard
-            icon={<Clock className="h-5 w-5 text-violet-500" />}
+            icon={<Clock className="h-5 w-5 text-chart-3" />}
             label="Нийт цаг"
             value={filteredStats.totalHours}
             unit="цаг"
-            bg="bg-violet-50 dark:bg-violet-950/30"
+            bg="bg-chart-3/15"
           />
           <StatCard
-            icon={<Moon className="h-5 w-5 text-amber-500" />}
+            icon={<Moon className="h-5 w-5 text-warning" />}
             label="Шөнийн цаг"
             value={filteredStats.nightHours}
             unit="цаг"
-            bg="bg-amber-50 dark:bg-amber-950/30"
+            bg="bg-warning-subtle"
           />
         </div>
       ) : null}
@@ -235,10 +235,10 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
                   <th className="px-4 py-3 text-left font-medium text-muted-foreground">Нэгж</th>
                   <th className="px-4 py-3 text-center font-medium text-muted-foreground">Ээлж</th>
                   <th className="px-4 py-3 text-center font-medium text-muted-foreground">
-                    <span className="text-violet-600 dark:text-violet-400">Нийт цаг</span>
+                    <span className="text-chart-3">Нийт цаг</span>
                   </th>
                   <th className="px-4 py-3 text-center font-medium text-muted-foreground">
-                    <span className="flex items-center justify-center gap-1 text-amber-600 dark:text-amber-400">
+                    <span className="flex items-center justify-center gap-1 text-warning">
                       <Moon className="h-3.5 w-3.5" />Шөнийн цаг
                     </span>
                   </th>
@@ -258,12 +258,12 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
                       {row.orgUnitName ?? "—"}
                     </td>
                     <td className="px-4 py-2.5 text-center">{row.totalShifts}</td>
-                    <td className="px-4 py-2.5 text-center font-semibold text-violet-600 dark:text-violet-400">
+                    <td className="px-4 py-2.5 text-center font-semibold text-chart-3">
                       {row.totalHours}
                     </td>
                     <td className="px-4 py-2.5 text-center">
                       {row.nightHours > 0 ? (
-                        <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
+                        <span className="inline-flex items-center gap-1 font-semibold text-warning">
                           <Moon className="h-3 w-3" />{row.nightHours}
                         </span>
                       ) : (
@@ -331,8 +331,8 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
                   />
                   <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8, display: "flex", flexWrap: "wrap", justifyContent: "center" }} />
                   {/* Stacked: day hours at bottom, night hours on top */}
-                  <Bar dataKey="Өдрийн цаг" stackId="a" fill="#6366f1" maxBarSize={36} />
-                  <Bar dataKey="Шөнийн цаг" stackId="a" fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={36}>
+                  <Bar dataKey="Өдрийн цаг" stackId="a" fill="hsl(var(--chart-8))" maxBarSize={36} />
+                  <Bar dataKey="Шөнийн цаг" stackId="a" fill="hsl(var(--warning))" radius={[3, 3, 0, 0]} maxBarSize={36}>
                     <LabelList
                       dataKey="totalHours"
                       position="top"

@@ -15,10 +15,10 @@ interface Props {
 
 // Бүлгийн өнгө (chart + шошго). self/manager нээлттэй, peer/report нууц.
 const GROUP_COLORS = {
-  self:    "#6366f1",
-  manager: "#10b981",
-  peer:    "#f59e0b",
-  report:  "#8b5cf6",
+  self:    "hsl(var(--chart-8))",
+  manager: "hsl(var(--chart-2))",
+  peer:    "hsl(var(--chart-4))",
+  report:  "hsl(var(--chart-3))",
 } as const;
 
 export function ReviewResultClient({ data }: Props) {
@@ -92,7 +92,7 @@ export function ReviewResultClient({ data }: Props) {
                 <span className="ml-1.5 text-xs font-normal text-muted-foreground">өгсөн</span>
               </p>
               {p.hidden && (
-                <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-500 flex items-center gap-1">
+                <p className="mt-1 text-[11px] text-warning flex items-center gap-1">
                   <EyeOff className="h-3 w-3" /> Босго хүрээгүй — нуусан
                 </p>
               )}
@@ -144,9 +144,9 @@ function CompetencyRow({ c }: { c: ReviewCompetencyResult }) {
           <span
             className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
               gapPositive
-                ? "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400"
+                ? "bg-warning-subtle text-warning-emphasis"
                 : gapNegative
-                ? "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400"
+                ? "bg-info-subtle text-info-emphasis"
                 : "bg-muted text-muted-foreground"
             }`}
             title="Өөрийн үнэлгээ хасах бусдын дундаж"

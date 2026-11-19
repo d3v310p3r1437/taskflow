@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   BarChart,
   Bar,
@@ -13,6 +12,7 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import type { DayStat } from "@/server/actions/daily-briefing";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 
@@ -21,9 +21,9 @@ interface Props {
 }
 
 function barColor(pct: number): string {
-  if (pct >= 80) return "#22c55e";
-  if (pct >= 50) return "#f59e0b";
-  return "#ef4444";
+  if (pct >= 80) return "hsl(var(--success))";
+  if (pct >= 50) return "hsl(var(--warning))";
+  return "hsl(var(--danger))";
 }
 
 function fmtLabel(d: string): string {
@@ -32,9 +32,6 @@ function fmtLabel(d: string): string {
 }
 
 export function DailyRateChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   const isMobile = useIsMobile();
 
   if (data.length === 0) {
@@ -45,12 +42,9 @@ export function DailyRateChart({ data }: Props) {
     );
   }
 
-  const isDark       = mounted && resolvedTheme === "dark";
-  const gridColor    = isDark ? "#334155" : "#e2e8f0";
-  const textColor    = isDark ? "#94a3b8" : "#64748b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const gridColor    ="hsl(var(--border))";
+  const textColor    ="hsl(var(--muted-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   // Skip some X labels when many dates — mobile-д цөөн шошго (7) багтахаар,
   // desktop-д хуучин тохиргоо (15) хэвээр.
@@ -79,9 +73,9 @@ export function DailyRateChart({ data }: Props) {
         />
         <Tooltip
           contentStyle={tooltipStyle}
-          labelStyle={{ color: isDark ? "#f1f5f9" : "#0f172a", fontWeight: 600 }}
-          itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
-          cursor={{ fill: isDark ? "#1e293b" : "#f8fafc" }}
+          labelStyle={{ color:"hsl(var(--popover-foreground))", fontWeight: 600 }}
+          itemStyle={{ color:"hsl(var(--muted-foreground))"}}
+          cursor={{ fill:"hsl(var(--muted))"}}
           labelFormatter={(label) => {
             const [y, m, d] = (label as string).split("-");
             return `${y}/${m}/${d}`;
@@ -93,7 +87,7 @@ export function DailyRateChart({ data }: Props) {
         />
         <ReferenceLine
           y={100}
-          stroke={isDark ? "#475569" : "#cbd5e1"}
+          stroke={"hsl(var(--border))"}
           strokeDasharray="4 2"
         />
         <Bar dataKey="pct" radius={[3, 3, 0, 0]} maxBarSize={44}>

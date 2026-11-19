@@ -44,10 +44,10 @@ export function CrosswordReportClient({ initial }: Props) {
 
   const m = data.metrics;
   const cards: { label: string; value: string; hint: string; icon: LucideIcon; color: string }[] = [
-    { label: "Нийт үгийн сүлжээ", value: `${formatNumber(m.totalCrosswords)} ш`, hint: "Тоглогдсон",   icon: Puzzle,        color: "text-sky-500" },
-    { label: "Оролдлого",    value: `${formatNumber(m.totalAttempts)} ш`,   hint: "Дуусгасан",         icon: ClipboardList, color: "text-indigo-500" },
-    { label: "Дундаж оноо",  value: m.avgScorePct === null ? "—" : `${formatNumber(m.avgScorePct)}%`, hint: "Зөв үсгийн хувь", icon: Percent, color: "text-amber-500" },
-    { label: "Дундаж хугацаа", value: formatCrosswordDuration(m.avgTimeSeconds), hint: "мин:сек", icon: Timer, color: "text-violet-500" },
+    { label: "Нийт үгийн сүлжээ", value: `${formatNumber(m.totalCrosswords)} ш`, hint: "Тоглогдсон",   icon: Puzzle,        color: "text-info" },
+    { label: "Оролдлого",    value: `${formatNumber(m.totalAttempts)} ш`,   hint: "Дуусгасан",         icon: ClipboardList, color: "text-chart-8" },
+    { label: "Дундаж оноо",  value: m.avgScorePct === null ? "—" : `${formatNumber(m.avgScorePct)}%`, hint: "Зөв үсгийн хувь", icon: Percent, color: "text-warning" },
+    { label: "Дундаж хугацаа", value: formatCrosswordDuration(m.avgTimeSeconds), hint: "мин:сек", icon: Timer, color: "text-chart-3" },
   ];
 
   return (
