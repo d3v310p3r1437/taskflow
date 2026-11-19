@@ -10,6 +10,7 @@ import { getUnitColor, getUserColor } from "@/lib/utils/unit-colors";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleEmployeeActive } from "@/server/actions/employees";
 import { coverLabel, substituteLabel } from "@/lib/hr/appointment-subtype";
+import { activeLeaveLabel } from "@/lib/hr/active-leave";
 
 type EmployeeRow = Record<string, unknown> & {
   id: string;
@@ -30,14 +31,18 @@ type EmployeeRow = Record<string, unknown> & {
   coversSubtype: string | null;
   substituteName: string | null;
   substituteSubtype: string | null;
+  activeLeaveType: string | null;
+  activeLeaveEnd: string | null;
 };
 
 /** HR-007 / Q-38: "↳ X-ийн оронд" (by subtype) and, for an absent person, "Орлогч: Y (…)". */
 function CoverLines({ row }: { row: EmployeeRow }) {
   const cover = coverLabel(row.coversSubtype, row.coversName);
   const sub = row.profileStatus === "on_leave" ? substituteLabel(row.substituteSubtype, row.substituteName) : null;
+  const leave = activeLeaveLabel(row.activeLeaveType, row.activeLeaveEnd);
   return (
     <>
+      {leave && <p className="mt-0.5 whitespace-nowrap text-[10px] text-warning-emphasis" title={leave.full}>{leave.short}</p>}
       {cover && <p className="mt-0.5 text-[10px] text-chart-3">↳ {cover}</p>}
       {sub && <p className="mt-0.5 text-[10px] text-warning-emphasis">{sub}</p>}
     </>

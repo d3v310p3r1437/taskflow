@@ -2,6 +2,13 @@ import Link from "next/link";
 import { fmtAgeYMD } from "@/lib/utils/parse-register";
 import { StatusBadge, DataCardField } from "@/components/shared";
 import type { OrgChildRow } from "@/server/actions/employee-extra";
+import { activeLeaveLabel } from "@/lib/hr/active-leave";
+
+/** HR-008: the parent's current long leave under the position (same post may show the stand-in). */
+function LeaveNote({ row }: { row: OrgChildRow }) {
+  const leave = activeLeaveLabel(row.activeLeaveType, row.activeLeaveEnd);
+  return leave ? <span className="mt-0.5 block text-[10px] text-warning-emphasis" title={leave.full}>{leave.short}</span> : null;
+}
 
 function GenderBadge({ gender }: { gender: string | null }) {
   if (!gender) return <span className="text-muted-foreground">—</span>;
@@ -28,7 +35,10 @@ export function ChildrenTable({ rows }: Props) {
             {row.birthDate && <p className="text-xs text-muted-foreground">{row.birthDate}</p>}
             <div className="mt-2 border-t border-border pt-1">
               <DataCardField label="Нэгж">{row.unitName ?? "—"}</DataCardField>
-              <DataCardField label="Албан тушаал">{row.positionName ?? "—"}</DataCardField>
+              <DataCardField label="Албан тушаал">
+                {row.positionName ?? "—"}
+                <LeaveNote row={row} />
+              </DataCardField>
               <DataCardField label="Ажилтан">
                 {row.employeeUserId ? (
                   <Link href={`/hr/${row.employeeUserId}`} className="text-primary hover:underline">{row.employeeName}</Link>
@@ -58,7 +68,10 @@ export function ChildrenTable({ rows }: Props) {
             {rows.map(row => (
               <tr key={row.childId} className="hover:bg-muted/30 transition-colors">
                 <td className="px-4 py-3 text-muted-foreground">{row.unitName ?? "—"}</td>
-                <td className="px-4 py-3 text-muted-foreground">{row.positionName ?? "—"}</td>
+                <td className="px-4 py-3 text-muted-foreground">
+                  {row.positionName ?? "—"}
+                  <LeaveNote row={row} />
+                </td>
                 <td className="px-4 py-3">
                   {row.employeeUserId ? (
                     <Link

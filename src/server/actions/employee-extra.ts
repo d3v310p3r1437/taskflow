@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { activeLeaveColumns } from "@/lib/hr/active-leave-sql";
 import { eq, and, max, sql, inArray, desc } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -697,6 +698,9 @@ export type OrgChildRow = {
   unitId:         string | null;
   unitName:       string | null;
   positionName:   string | null;
+  /** HR-008: parent's current long leave */
+  activeLeaveType: string | null;
+  activeLeaveEnd:  string | null;
   ageYears:       number | null;
   isUnder16:      boolean;
 };
@@ -767,6 +771,7 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
           AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN (${sql.raw(PRIMARY_SUBTYPES_SQL_LIST)}))
         LIMIT 1
       ))`,
+      ...activeLeaveColumns(employeeProfiles.id),
       // Эрэмбэлэх түлхүүрүүд: нэгжийн order_index → албан тушаалын sort_order.
       unitOrder:     orgUnits.orderIndex,
       positionSort:  positions.sortOrder,
@@ -799,6 +804,8 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
     unitId:         r.unitId,
     unitName:       r.unitName,
     positionName:   r.positionName,
+    activeLeaveType: r.activeLeaveType,
+    activeLeaveEnd:  r.activeLeaveEnd,
     ageYears:       r.ageYears,
     // Null birth_date → isUnder16=false (unknown age goes to 16+ group)
     isUnder16:      r.ageYears !== null && r.ageYears < 16,
