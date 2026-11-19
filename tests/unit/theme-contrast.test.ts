@@ -44,3 +44,13 @@ describe.each(Object.entries(MODES))("theme tokens — %s", (_mode, vars) => {
     }
   });
 });
+
+describe("print stylesheet", () => {
+  it("dark mode prints with the light tokens", () => {
+    const at = css.indexOf("@media print");
+    const printDark = css.slice(css.indexOf(".dark {", at), css.indexOf("}", css.indexOf(".dark {", at)));
+    const declared = (block: string) =>
+      Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+    expect(declared(printDark)).toEqual(MODES.light);
+  });
+});
