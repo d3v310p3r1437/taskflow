@@ -81,3 +81,9 @@ COMMIT;
 3. `.env.production`-ийг цонхны өмнөх хуулбараар сэргээх (W9-ийн өмнө хуулбарлаж хадгална: `copy .env.production .env.production.pre-phase34`).
 4. `docker tag taskflow-app:pre-phase34 taskflow-app:latest` → `docker compose --env-file .env.production up -d` (**`--build`-гүй**).
 Хуучин код шинэ schema-тай ажиллахгүй (`user_roles.org_unit_id` хасагдсан) тул DB-г заавал backup-аас сэргээнэ.
+
+## Цонхны явц (2026-11-19)
+| # | Цаг (UB) | Дүн |
+|---|---|---|
+| W1 | 13:06 | ✅ backup `taskflow_20261119_1306.dump` (3845 KB) + 2 volume — БҮГД АМЖИЛТТАЙ |
+| W2 | 13:06 | ✅ `taskflow-app:pre-phase34` (= latest, ID 2fef0b30aefa); `.env.production.pre-phase34` хуулбар |
