@@ -98,16 +98,6 @@
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/hr/dashboard/_components/LanguageBarChart.tsx": {
-    "react/display-name": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/hr/dashboard/_components/ServiceDurationBarChart.tsx": {
-    "react/display-name": {
-      "count": 2
-    }
-  },
   "src/app/(app)/(guarded)/meetings/[id]/page.tsx": {
     "react/no-unescaped-entities": {
       "count": 2
@@ -338,6 +328,16 @@
   "src/app/(app)/(guarded)/work-schedule/_components/ScheduleReportClient.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/_components/dashboard/LanguageBarChart.tsx": {
+    "react/display-name": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/_components/dashboard/ServiceDurationBarChart.tsx": {
+    "react/display-name": {
+      "count": 2
     }
   }
 }

@@ -100,7 +100,7 @@ export function HrDashboardFilters({ units, filters }: Props) {
     if (merged.gender) next.gender = merged.gender;
     if (merged.dateFrom) next.dateFrom = merged.dateFrom;
     if (merged.dateTo) next.dateTo = merged.dateTo;
-    router.push(`/hr/dashboard?${new URLSearchParams(next).toString()}`);
+    router.push(`/hr?${new URLSearchParams({ ...next, tab: "dashboard" }).toString()}`);
   }
 
   function handleUnitSelect(id: string | undefined) {

@@ -1,6 +1,6 @@
 /**
  * Picks the nav href that best matches the current path: exact match, else the longest href that is a
- * path-segment prefix of it ("/hr" matches "/hr/123" but not "/hrx"; "/hr/children" beats "/hr").
+ * path-segment prefix of it ("/hr" matches "/hr/123" but not "/hrx"; "/hr/new" beats "/hr").
  */
 export function matchesPath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(href.endsWith("/") ? href : `${href}/`);

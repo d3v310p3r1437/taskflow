@@ -1,24 +1,23 @@
 import Link from "next/link";
 import { Baby, Info } from "lucide-react";
-import { PageHeader } from "@/components/shared";
 import { guard } from "@/lib/rbac";
 import { getHrDashboardData, getHrOrgUnitsForFilter } from "@/server/actions/hr-dashboard";
-import { HrDashboardFilters } from "./_components/HrDashboardFilters";
-import { MetricCards } from "./_components/MetricCards";
-import { GenderDonutChart } from "./_components/GenderDonutChart";
-import { AgeBarChart } from "./_components/AgeBarChart";
-import { UnitHorizontalBarChart } from "./_components/UnitHorizontalBarChart";
-import { EducationBarChart } from "./_components/EducationBarChart";
-import { LanguageBarChart } from "./_components/LanguageBarChart";
-import { CompetencyHorizontalBar } from "./_components/CompetencyHorizontalBar";
-import { ServiceDurationBarChart } from "./_components/ServiceDurationBarChart";
-import { RetirementAlertCard } from "./_components/RetirementAlertCard";
-import { PositionTypeDonutChart } from "./_components/PositionTypeDonutChart";
-import { TaskMetricCards } from "./_components/TaskMetricCards";
-import { TopPerformersTable } from "./_components/TopPerformersTable";
-import { UnitTaskComparisonChart } from "./_components/UnitTaskComparisonChart";
-import { LeaveBreakdownCard } from "./_components/LeaveBreakdownCard";
-import { DisabilityBreakdownCard } from "./_components/DisabilityBreakdownCard";
+import { HrDashboardFilters } from "./dashboard/HrDashboardFilters";
+import { MetricCards } from "./dashboard/MetricCards";
+import { GenderDonutChart } from "./dashboard/GenderDonutChart";
+import { AgeBarChart } from "./dashboard/AgeBarChart";
+import { UnitHorizontalBarChart } from "./dashboard/UnitHorizontalBarChart";
+import { EducationBarChart } from "./dashboard/EducationBarChart";
+import { LanguageBarChart } from "./dashboard/LanguageBarChart";
+import { CompetencyHorizontalBar } from "./dashboard/CompetencyHorizontalBar";
+import { ServiceDurationBarChart } from "./dashboard/ServiceDurationBarChart";
+import { RetirementAlertCard } from "./dashboard/RetirementAlertCard";
+import { PositionTypeDonutChart } from "./dashboard/PositionTypeDonutChart";
+import { TaskMetricCards } from "./dashboard/TaskMetricCards";
+import { TopPerformersTable } from "./dashboard/TopPerformersTable";
+import { UnitTaskComparisonChart } from "./dashboard/UnitTaskComparisonChart";
+import { LeaveBreakdownCard } from "./dashboard/LeaveBreakdownCard";
+import { DisabilityBreakdownCard } from "./dashboard/DisabilityBreakdownCard";
 import { ubToday, ubYear } from "@/lib/utils/tz";
 
 interface PageProps {
@@ -38,7 +37,7 @@ function thisYearStart() {
   return `${ubYear()}-01-01`;
 }
 
-export default async function HrDashboardPage({ searchParams }: PageProps) {
+export async function HrDashboardTab({ searchParams }: PageProps) {
   const params = await searchParams;
 
   const filters = {
@@ -55,10 +54,6 @@ export default async function HrDashboardPage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="HR Дашбоард"
-        description="Хүний нөөцийн ерөнхий тойм ба шинжилгээ"
-      />
 
       <HrDashboardFilters units={units} filters={filters} />
 
@@ -72,7 +67,7 @@ export default async function HrDashboardPage({ searchParams }: PageProps) {
       {/* Quick links */}
       <div className="flex flex-wrap gap-3">
         <Link
-          href="/hr/children"
+          href="/hr?tab=children"
           className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted"
         >
           <Baby className="h-4 w-4 text-primary" />

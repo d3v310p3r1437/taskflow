@@ -22,7 +22,8 @@ function ChartSkeleton({ height = "h-52" }: { height?: string }) {
   );
 }
 
-export default function HrDashboardLoading() {
+/** Skeleton for the HR dashboard tab (was hr/dashboard/loading.tsx). */
+export function HrDashboardSkeleton() {
   return (
     <div className="space-y-6">
       {/* PageHeader */}

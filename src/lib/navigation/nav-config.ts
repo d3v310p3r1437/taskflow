@@ -83,10 +83,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "ХҮНИЙ НӨӨЦ",
     items: [
-      { href: "/hr/dashboard",       label: "HR Дашбоард",          icon: BarChart3,      anyPermission: ["hr:read", "hr:read:unit"] },
-      { href: "/hr",                 label: "Ажилчид",              icon: UserRound,      anyPermission: ["hr:read", "hr:read:unit"] },
-      { href: "/hr/children",        label: "Хүүхдийн бүртгэл",    icon: Baby,           anyPermission: ["children:read", "children:read:unit"] },
-      { href: "/hr/change-requests", label: "Өөрчлөлтийн хүсэлт",  icon: ClipboardList,  permission: "hr:write" },
+      { href: "/hr",                 label: "Хүний нөөц",           icon: UserRound,      anyPermission: ["hr:read", "hr:read:unit", "children:read", "children:read:unit", "hr:write"] },
       { href: "/leave",             label: "Ээлжийн амралт",       icon: CalendarDays },
       { href: "/work-schedule",     label: "Цагийн хуваарь",       icon: Clock,          anyPermission: ["schedule:manage", "schedule:manage:unit"] },
       { href: "/my-schedule",        label: "Миний хуваарь",         icon: CalendarDays },

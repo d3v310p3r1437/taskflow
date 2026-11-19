@@ -1,19 +1,18 @@
 import Link from "next/link";
-import { Baby, Users, ArrowLeft, User, UserRound, UsersRound, Cake, CalendarHeart, FileDown } from "lucide-react";
+import { Baby, Users, User, UserRound, UsersRound, Cake, CalendarHeart, FileDown } from "lucide-react";
 import { guard } from "@/lib/rbac";
-import { PageHeader } from "@/components/shared";
 import { getOrgChildrenData, type OrgChildRow } from "@/server/actions/employee-extra";
 import { getHrOrgUnitsForFilter } from "@/server/actions/hr-dashboard";
-import { ChildrenFilter } from "./_components/ChildrenFilter";
-import { ChildrenTable } from "./_components/ChildrenTable";
-import { MetricCard } from "../dashboard/_components/MetricCards";
-import { ChildrenAgeBarChart, type ChildAgeGroupData } from "./_components/ChildrenAgeBarChart";
+import { ChildrenFilter } from "./children/ChildrenFilter";
+import { ChildrenTable } from "./children/ChildrenTable";
+import { MetricCard } from "./dashboard/MetricCards";
+import { ChildrenAgeBarChart, type ChildAgeGroupData } from "./children/ChildrenAgeBarChart";
 
 interface PageProps {
   searchParams: Promise<{ orgUnitId?: string }>;
 }
 
-export default async function HrChildrenPage({ searchParams }: PageProps) {
+export async function HrChildrenTab({ searchParams }: PageProps) {
   const params    = await searchParams;
   const orgUnitId = params.orgUnitId;
 
@@ -87,20 +86,7 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Link
-          href="/hr/dashboard"
-          className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Дашбоард
-        </Link>
-      </div>
 
-      <PageHeader
-        title="Хүүхдийн бүртгэл"
-        description="Ажилчдын хүүхдийн мэдээлэл — насны бүлгээр"
-      />
 
       {/* Main stat cards — MetricCard загвартай ижил */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

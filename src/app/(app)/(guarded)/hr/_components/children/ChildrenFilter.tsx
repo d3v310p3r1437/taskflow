@@ -16,7 +16,8 @@ export function ChildrenFilter({ units, orgUnitId }: Props) {
   function handleChange(id: string | undefined) {
     const params = new URLSearchParams();
     if (id) params.set("orgUnitId", id);
-    router.push(`/hr/children${params.toString() ? "?" + params.toString() : ""}`);
+    params.set("tab", "children");
+    router.push(`/hr?${params.toString()}`);
   }
 
   return (

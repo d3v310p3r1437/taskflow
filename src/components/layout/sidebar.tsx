@@ -46,7 +46,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
     const active = item.href === activeHref;
     const Icon = item.icon;
     const badge =
-      (item.href === "/hr/change-requests" && hrPendingCount > 0)
+      (item.href === "/hr" && hrPendingCount > 0)
         ? hrPendingCount
         : (item.href === "/announcements" && unreadAnnouncementCount > 0)
         ? unreadAnnouncementCount

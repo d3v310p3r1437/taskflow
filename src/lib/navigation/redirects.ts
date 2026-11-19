@@ -37,4 +37,8 @@ export const NAV_REDIRECTS: NavRedirect[] = [
   { source: "/work-schedule/monthly", destination: "/work-schedule?tab=monthly" },
   { source: "/work-schedule/report", destination: "/work-schedule?tab=report" },
   { source: "/work-schedule/positions", destination: "/work-schedule?tab=positions" },
+  // PC-18: HR дашбоард, хүүхэд, хүсэлт → /hr tab
+  { source: "/hr/dashboard", destination: "/hr?tab=dashboard" },
+  { source: "/hr/children", destination: "/hr?tab=children" },
+  { source: "/hr/change-requests", destination: "/hr?tab=requests" },
 ];

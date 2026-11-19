@@ -32,9 +32,9 @@ const isPage = (p: string) => {
 };
 
 describe("activeNavHref", () => {
-  const hrefs = ["/hr", "/hr/children", "/leave", "/quiz", "/settings"];
+  const hrefs = ["/hr", "/hr/new", "/leave", "/quiz", "/settings"];
   it("most specific prefix wins", () => {
-    expect(activeNavHref("/hr/children", hrefs)).toBe("/hr/children");
+    expect(activeNavHref("/hr/new", hrefs)).toBe("/hr/new");
     expect(activeNavHref("/hr/123/edit", hrefs)).toBe("/hr");
     expect(activeNavHref("/quiz/report", hrefs)).toBe("/quiz");
   });
@@ -47,7 +47,7 @@ describe("activeNavHref", () => {
 describe("buildBreadcrumbs", () => {
   it("nav labels, ids and generic segments; last crumb has no link", () => {
     const c = buildBreadcrumbs("/hr/0b5f3c3e-1111-4222-8333-944444444444/edit");
-    expect(c.map((x) => x.label)).toEqual(["Ажилчид", "Дэлгэрэнгүй", "Засах"]);
+    expect(c.map((x) => x.label)).toEqual(["Хүний нөөц", "Дэлгэрэнгүй", "Засах"]);
     expect(c[0].href).toBe("/hr");
     expect(c[2].href).toBeUndefined();
   });

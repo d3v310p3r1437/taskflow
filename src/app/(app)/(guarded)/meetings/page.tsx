@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { Calendar, Hash, Users, ClipboardList } from "lucide-react";
 import { PageHeader, EmptyState, DataCardField } from "@/components/shared";
@@ -15,6 +16,7 @@ import { StatusPieChart } from "./_components/dashboard/StatusPieChart";
 import { ScoreDistChart } from "./_components/dashboard/ScoreDistChart";
 import { MonthlyTrendChart } from "./_components/dashboard/MonthlyTrendChart";
 import { TopPerformersTable } from "./_components/dashboard/TopPerformersTable";
+import { MeetingDashboardSkeleton } from "./_components/dashboard/MeetingDashboardSkeleton";
 
 function AvgScoreBadge({ score }: { score: number }) {
   const cls = scoreTextClass(score); // Q-03
@@ -46,7 +48,13 @@ export default async function MeetingsPage({ searchParams }: PageProps) {
         actions={canManage && tab === "list" ? <NewMeetingDialog /> : null}
       />
       <TabNav tabs={tabs} active={tab} pathname="/meetings" label="Хурлын хэсгүүд" />
-      {tab === "report" ? <MeetingReport params={params} /> : <MeetingList canManage={canManage} />}
+      {tab === "report" ? (
+        <Suspense fallback={<MeetingDashboardSkeleton />}>
+          <MeetingReport params={params} />
+        </Suspense>
+      ) : (
+        <MeetingList canManage={canManage} />
+      )}
     </div>
   );
 }

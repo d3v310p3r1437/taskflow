@@ -1,4 +1,5 @@
-export default function MeetingDashboardLoading() {
+/** Skeleton for the meetings report tab (was meetings/dashboard/loading.tsx). */
+export function MeetingDashboardSkeleton() {
   return (
     <div className="space-y-6 animate-pulse">
       <div className="h-16 rounded-xl bg-muted" />
