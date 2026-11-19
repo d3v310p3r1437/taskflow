@@ -96,3 +96,4 @@ COMMIT;
 | W7 | 13:3x | ✅ `ALTER ROLE taskflow` (B1), `taskflow_app` NOBYPASSRLS + grant (C5); TCP нэвтрэлт хоёулаа шалгагдсан (`taskflow_app|f`) |
 | W8 | 13:3x | ✅ `phase3-rls.sql` — 7 хүснэгт ENABLE+FORCE+policy (C6) |
 | W10 | 13:3x | ✅ prod-status-check: C4–C6, D3, D4 бүгд ТИЙМ; имэйл 0, «Их дэлхийн гэгээрэл» 0, Наадам 2/2 |
+| W11 | 13:2x–13:3x | ✅ `master` (`2f4955b`)-ээс build (234 сек) → `taskflow-app` healthy; лог: `[live-quiz-tick] starting`, хуучин tab-аас «Failed to find Server Action» (хүлээгдэх) |
