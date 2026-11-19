@@ -33,7 +33,7 @@
 ## Production-д хийх (`DEPLOYMENT.md`-ийн «Сайжруулалтын 4-р үе шат»)
 1. Backup.
 2. Зөвхөн уншдаг тайлангууд (`ALLOW_PROD_READONLY=1`): rbac sync, имэйл, амралт/баяр, хурал, KPI/360/цол, тест/тоглоом (заавал тестээр хаагдах шинэ ажилтны тоо), харилцаа, захидлын урт, ажлаас гарах sweep.
-3. `phase4-auth` → `leave-schedule` → `meetings` → `evaluation` → `quiz` → `communication` SQL (`phase4-hr.sql` 11-17-нд хэрэгжсэн).
+3. `phase4-auth` → `hr` → `leave-schedule` → `meetings` → `evaluation` → `quiz` → `communication` SQL. Production-д 3/4-р үе шатны алхам одоогоор юу ч хэрэгжээгүй (2026-11-19).
 4. `backfill-permissions.ts` (апп асахаас өмнө).
 5. Deploy, шалгах.
 6. ХН: билгийн тооллын баярыг жил бүр оруулна.

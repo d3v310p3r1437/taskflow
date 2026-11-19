@@ -224,6 +224,7 @@ Docker Compose нь named volume бүрд **project нэрийг prefix** бол
 1. **Backup:** `scripts/backup-db.ps1` (эсвэл `.sh`). Сэргээх журам: дээрх «Сэргээх».
 2. **Зөвхөн уншдаг тайлангууд** (`ALLOW_PROD_READONLY=1`; юу ч өөрчлөхгүй) — гаралтыг хадгалж, хянана:
    - `scripts/dry-run/rbac-catalog-sync.ts` — нэмэгдэх эрх, дүр бүрт олгогдох шилжилтийн эрх (okr:read, request:manage, schedule:manage:unit, announcement:manage:unit г.м.);
+   - `scripts/dry-run/hr-009-hunii-oron-tur.ts` — хүний оронд түр ажилтны үндсэн нэгж (HR-009); C/D зөрчлийг ХН гараар;
    - `scripts/dry-run/email-normalize.ts` — том үсэгтэй имэйл (AUTH-006); давхардал гарвал SQL-ээс өмнө гараар шийднэ;
    - `scripts/dry-run/leave-entitlement-4.4.ts`, `scripts/dry-run/holidays-4.4.ts` — амралтын эрх, баярын жагсаалт (24 тогтмол баяр, нэр засвар, ХН шалгах билгийн тооллын мөрүүд);
    - `scripts/dry-run/meeting-scores-4.5.ts` — хурлын дундаж оноо;
@@ -239,8 +240,8 @@ Docker Compose нь named volume бүрд **project нэрийг prefix** бол
        and (select max(h.end_date) from employment_history h where h.employee_id = p.id and h.termination_type is not null) < current_date;
      ```
 3. **Schema/өгөгдлийн SQL** (дарааллаар, тус бүр нэг транзакц, idempotent):
-   `phase4-auth.sql` → `phase4-leave-schedule.sql` → `phase4-meetings.sql` → `phase4-evaluation.sql` → `phase4-quiz.sql` → `phase4-communication.sql`.
-   (`phase4-hr.sql` 2026-11-17-нд хэрэгжсэн — дахин ажиллуулбал `INSERT 0 0`.)
+   `phase4-auth.sql` → `phase4-hr.sql` → `phase4-leave-schedule.sql` → `phase4-meetings.sql` → `phase4-evaluation.sql` → `phase4-quiz.sql` → `phase4-communication.sql`.
+   (`phase4-hr.sql`-ийн өмнө HR-009 тайлангийн C/D зөрчлийг ХН гараар засна.)
 4. **Эрхийн sync:** `npx tsx scripts/backfill-permissions.ts` (2-р алхмын `rbac-catalog-sync` тайлантай тулгана).
 5. **Шинэ кодыг deploy:** `docker compose --env-file .env.production up -d --build`.
 6. **Шалгах:**
