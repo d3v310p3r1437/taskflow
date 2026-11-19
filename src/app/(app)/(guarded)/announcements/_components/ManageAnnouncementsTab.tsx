@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Pencil, Pin, Users, Calendar, ClipboardList } from "lucide-react";
-import { PageHeader, StatusBadge, DataCardField } from "@/components/shared";
+import { StatusBadge, DataCardField } from "@/components/shared";
 import type { StatusVariant } from "@/components/shared";
 import { requireAnyPermission } from "@/lib/rbac";
 import { guard } from "@/lib/rbac";
@@ -24,29 +24,14 @@ function fmtAnnouncementDate(value: Date | string) {
   }).format(new Date(value));
 }
 
-export default async function ManageAnnouncementsPage() {
+export async function ManageAnnouncementsTab() {
   await guard(requireAnyPermission(["announcement:manage", "announcement:manage:unit"]));
 
   const rows = await listManagedAnnouncements();
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Зарлал удирдах"
-        description={`Нийт ${rows.length} зарлал`}
-        breadcrumbs={[
-          { label: "Зарлал", href: "/announcements" },
-          { label: "Удирдах" },
-        ]}
-        actions={
-          <Link
-            href="/announcements/new"
-            className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
-            Зарлал үүсгэх
-          </Link>
-        }
-      />
+      <p className="text-sm text-muted-foreground">Нийт {rows.length} зарлал</p>
 
       {rows.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-16 text-center">
