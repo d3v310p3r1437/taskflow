@@ -253,3 +253,22 @@ Docker Compose нь named volume бүрд **project нэрийг prefix** бол
 7. **ХН-ийн гар ажил:** билгийн тооллын баяруудыг (Цагаан сар г.м.) жил бүр «Баярын өдрүүд»-д оруулна (кодод таамаглахгүй, 4.4b).
 
 **Буцаах:** schema өөрчлөлтүүд нэмэлт тул хуучин image-ийг асаахад ажиллана (шинэ багана үл тоогдоно). Бүтцийн rollback SQL файл бүрийн төгсгөлд. Өгөгдлийн засварууд (имэйл нормчлол, баяр, хаагдсан тоглоомын гацсан оролдлого, судалгаа хаах) бизнес дүрмийн засвар тул буцаахгүй — шаардлагатай бол backup-аас.
+
+## Сайжруулалтын 5-р үе шат — production-д гаргах (dark/light, UI)
+Schema, өгөгдөл, эрхийн өөрчлөлт **байхгүй** — зөвхөн код. Dry-run, SQL, эрхийн sync шаардлагагүй.
+
+1. **Backup** (журмын дагуу, заавал биш ч зөвлөнө): `powershell -File scripts/backup-db.ps1`.
+2. **Буцаах image-ийг хадгалах:** `docker tag taskflow-app:latest taskflow-app:pre-phase5`
+   (`docker images taskflow-app`-аар нэрийг шалгах).
+3. **Код:** `git switch master && git pull --ff-only` — production ба dev нэг хавтас тул build-ийн өмнө
+   заавал `master` (feature branch биш) байх.
+4. **Build + асаах:** `docker compose --env-file .env.production up -d --build`
+   (`NEXT_PUBLIC_APP_URL` build үед `.env.production`-оос шингэнэ — `npm run build`-ийг шууд бүү ажиллуул).
+5. **Шалгах:** `docker compose logs --tail 100 app` (алдаагүй), дараа нь хөтчөөр:
+   - тохиргоо «Цайвар» + OS бараан, мөн эсрэгээр — badge/icon сонгосон горимоо дагаж байгаа;
+   - brand өнгөтэй байгууллагаар товч, идэвхтэй цэс, холбоос хоёр горимд уншигдаж байгаа;
+   - HR дашбоард, үнэлгээ/хурлын тайлангийн графикууд (dark-д анивчихгүй);
+   - ажилтны жагсаалтад чөлөөтэй ажилтны «төрөл · огноо хүртэл» шошго.
+6. **Буцаах (шаардлагатай бол):** `docker tag taskflow-app:pre-phase5 taskflow-app:latest` →
+   `docker compose --env-file .env.production up -d` (`--build`-гүй). DB өөрчлөгдөөгүй тул өөр алхамгүй.
+7. 1–2 өдрийн дараа: `docker image rm taskflow-app:pre-phase5 taskflow-app:pre-phase34`, `docker builder prune`.
