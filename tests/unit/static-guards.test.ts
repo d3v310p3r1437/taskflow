@@ -269,7 +269,7 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
   walkPages(ROOT);
 
   it("finds the guarded pages", () => {
-    expect(pages.length).toBeGreaterThan(100);
+    expect(pages.length).toBeGreaterThan(80); // sanity: the walk works (PHASE6 merged ~25 pages into tabs)
   });
 
   it("no bare `await requirePermission(...)` in a page (wrap in guard(), try/catch or .catch)", () => {
