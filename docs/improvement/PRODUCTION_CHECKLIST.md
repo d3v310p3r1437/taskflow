@@ -44,7 +44,7 @@
 | D1 | Backup | A2 | Шалгаагүй | |
 | D2a | `rbac-catalog-sync.ts` dry-run | ул мөргүй | Шалгаагүй | |
 | D2b | `email-normalize.ts` dry-run | ул мөргүй | Шалгаагүй | |
-| D2c | `hr-009-hunii-oron-tur.ts` dry-run (2026-11-17-нд ажиллуулсан гэсэн тэмдэглэл байсан — **тодруулах**) | хэрэглэгч батална | Хийгдсэн байх магадлал өндөр — **батлах** | D3b-тэй ижил нотолгоо |
+| D2c | `hr-009-hunii-oron-tur.ts` dry-run (2026-11-17-нд ажиллуулсан гэсэн тэмдэглэл байсан — **тодруулах**) | хэрэглэгч батална | Хийгдсэн (батлагдсан) | D3b (backup 23:15/23:18 → dry-run → SQL) |
 | D2d | `leave-entitlement-4.4.ts`, `holidays-4.4.ts` dry-run | ул мөргүй | Шалгаагүй | |
 | D2e | `meeting-scores-4.5.ts` dry-run | ул мөргүй | Шалгаагүй | |
 | D2f | `kpi-4.6.ts`, `review360-4.6.ts`, `badges-4.6.ts` dry-run | ул мөргүй | Шалгаагүй | |
@@ -52,8 +52,8 @@
 | D2h | `communication-4.8.ts` dry-run | ул мөргүй | Шалгаагүй | |
 | D2i | Захидлын урт, ажлаас гарах sweep-ийн тоо (SQL, DEPLOYMENT 4-р үе шат 2-р алхам) | ул мөргүй | Шалгаагүй | |
 | D3a | `phase4-auth.sql` | status-check D3 users.* + имэйл үлдэгдэл | Хийгдээгүй | prod-status-check 2026-11-19: users.failed_login_count/locked_until алга, том үсэгтэй имэйл 8 |
-| D3b | `phase4-hr.sql` (2026-11-17-нд хэрэгжсэн гэсэн тэмдэглэл байсан — **тодруулах**) | status-check D3 phase4-hr үлдэгдэл (0 = хийгдсэн эсвэл хийх зүйлгүй) | Хийгдсэн байх магадлал өндөр — **батлах** | prod-status-check 2026-11-19: HR-009 үлдэгдэл 0; `backup.log`-д 2026-11-17 23:15, 23:18 backup (PROGRESS-ийн «backup taskflow_20261117_2318, INSERT 0 1» тэмдэглэлтэй таарна) |
-| D3c | `phase4-leave-schedule.sql` | status-check D3 organizations/monthly_schedules/schedule_entries + Наадам 07-10 | Хийгдээгүй | prod-status-check 2026-11-19: leave_min_gap_months / monthly_schedules.status / snap_* алга; «Их дэлхийн гэгээрэл» 9 мөр; 07-10 Наадам 1/2 байгууллагад (гараар оруулсан байж магадгүй) |
+| D3b | `phase4-hr.sql` (2026-11-17-нд хэрэгжсэн гэсэн тэмдэглэл байсан — **тодруулах**) | status-check D3 phase4-hr үлдэгдэл (0 = хийгдсэн эсвэл хийх зүйлгүй) | Хийгдсэн (батлагдсан) | hunii_oron_tur ажилтны үндсэн `user_org_units` мөр 2026-11-17 15:18:21 UTC (= 23:18:21 UB) үүссэн — backup 23:18:18-ийн дараа; HR-009 үлдэгдэл 0 |
+| D3c | `phase4-leave-schedule.sql` | status-check D3 organizations/monthly_schedules/schedule_entries + Наадам 07-10 | Хийгдээгүй | prod-status-check 2026-11-19: leave_min_gap_months / monthly_schedules.status / snap_* алга; «Их дэлхийн гэгээрэл» 9 мөр. 07-10-ны ганц мөрийг нэг байгууллага 2026-07-23-нд гараар оруулсан (migration биш) |
 | D3d | `phase4-meetings.sql` | status-check D3 meetings | Хийгдээгүй | prod-status-check 2026-11-19: meetings.deleted_at алга |
 | D3e | `phase4-evaluation.sql` | status-check D3 performance_evaluations | Хийгдээгүй | prod-status-check 2026-11-19: reference_snapshot алга |
 | D3f | `phase4-quiz.sql` | status-check D3 quiz_* | Хийгдээгүй | prod-status-check 2026-11-19: points_possible / audience_selection алга |
@@ -65,7 +65,7 @@
 
 ## Дүгнэлт (2026-11-19, prod-status-check + серверийн шалгалт)
 - Production 2026-09-15-ны кодоор ажиллаж байна — сайжруулалтын 3, 4-р үе шатны **код ч, DB өөрчлөлт ч хэрэгжээгүй**.
-- Үл хамаарах нэг зүйл: `phase4-hr.sql` (HR-009) 2026-11-17-нд хэрэгжсэн байх магадлал өндөр — батлах query-г ажиллуулна.
+- Үл хамаарах нэг зүйл: `phase4-hr.sql` (HR-009) 2026-11-17 23:18 (UB)-д хэрэгжсэн — батлагдсан (мөрийн created_at).
 - Хийгдсэн: backup (11-17). Шалгаагүй: B1, B2, C9, D6, D7.
 
 ## Тэмдэглэл

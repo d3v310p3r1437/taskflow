@@ -170,7 +170,7 @@
   - 9dde661 — давхар шалгалтын (opus) засвар: terminate CAS, орлон авсан (hunii_oron_tur) ажилтан эзэн нь буцахад архивлагдаж гарна (departure sweep), stale-ийг харсан УТГААР баталгаажуулна, Zod, audit (томилгоо нэмэх/засах/шилжүүлэх), e2e `phase4-hr.spec.ts`.
   - **Production-д:** `ALLOW_PROD_READONLY=1 npx tsx scripts/dry-run/hr-009-hunii-oron-tur.ts` → C/D зөрчлийг ХН гараар → `docs/improvement/migrations/phase4-hr.sql` (4.9-д DEPLOYMENT-д нэмнэ).
   - Visual snapshot `/hr` шинэчлэгдсэн (шинэ шошгууд).
-  - Production HR-009 dry-run / phase4-hr.sql «2026-11-17-нд хэрэгжсэн» гэсэн тэмдэглэл — **тодорхойгүй** (хэрэглэгч 2026-11-19-нд эхлээд «хийгээгүй», дараа нь «хийсэн байж магадгүй» гэсэн). `PRODUCTION_CHECKLIST.md` D2c/D3b-ээр шалгаж батална.
+  - Production HR-009 dry-run (2026-11-17, хэрэглэгч ажиллуулсан, backup авсан): A 1, B 1, C/D 0. **phase4-hr.sql production-д 2026-11-17 23:18 (UB)-д хэрэгжсэн** — 2026-11-19-нд мөрийн created_at-аар батлагдсан (`PRODUCTION_CHECKLIST.md` D3b).
 - Дараагийнх: 4.2a эсвэл 4.4 амралт/хуваарь.
 - ✅ 4.2a AUTH-009 action түвшний gate (2026-11-18):
   - d40146f + дараагийн commit — `requireSession` нь хаагдсан (чөлөөтэй/удирдлага биш, эсвэл заавал тест хэтэрсэн/хасагдаагүй) хэрэглэгчийн server action-ийг татгалзана, `allowWhileGated("self"|"quiz")`-ээр тэмдэглэснийг л зөвшөөрнө (чөлөөтэй → self; тест → self + quiz). Зөвхөн action үе (Next `actionAsyncStorage.isAction` ∧ !isAppRoute ∧ phase "action") — хуудас, layout, action-ий дараах рендер, route handler хөндөгдөхгүй.
