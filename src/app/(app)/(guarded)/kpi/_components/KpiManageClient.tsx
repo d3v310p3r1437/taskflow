@@ -17,10 +17,10 @@ import {
   createKpiDefinition, updateKpiDefinition, setKpiDefinitionActive, enterKpiValue,
   type KpiDefinitionRow, type KpiScopeOptions,
 } from "@/server/actions/kpi";
-import { PeriodPicker } from "../../_components/PeriodPicker";
+import { PeriodPicker } from "./PeriodPicker";
 import { AUTO_METRICS, getAutoMetricDef, METRIC_BASIS_LABELS } from "@/lib/kpi/metric-defs";
 import { computePeriodDates } from "@/lib/utils/period";
-import { formatKpiValue } from "../../_components/grade";
+import { formatKpiValue } from "./grade";
 import type { KpiSource, KpiUnit, KpiScopeType } from "@/db/schema/kpi";
 
 interface Props {

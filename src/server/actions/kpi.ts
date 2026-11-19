@@ -160,7 +160,7 @@ export async function createKpiDefinition(raw: unknown): Promise<ActionResult<{ 
       metadata: { source: parsed.data.source, scopeType: parsed.data.scopeType },
     });
 
-    revalidatePath("/kpi/manage");
+    revalidatePath("/kpi");
     revalidatePath("/kpi");
     return { ok: true, data: { id: row.id } };
   } catch (err) {
@@ -208,7 +208,7 @@ export async function updateKpiDefinition(id: string, raw: unknown): Promise<Act
       metadata: {},
     });
 
-    revalidatePath("/kpi/manage");
+    revalidatePath("/kpi");
     revalidatePath("/kpi");
     return { ok: true, data: undefined };
   } catch (err) {
@@ -243,7 +243,7 @@ export async function setKpiDefinitionActive(id: string, isActive: boolean): Pro
       metadata: { isActive },
     });
 
-    revalidatePath("/kpi/manage");
+    revalidatePath("/kpi");
     revalidatePath("/kpi");
     return { ok: true, data: undefined };
   } catch (err) {

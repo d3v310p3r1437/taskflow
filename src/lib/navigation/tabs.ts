@@ -21,3 +21,8 @@ export function tabHref(pathname: string, key: string, params?: URLSearchParams 
   q.set("tab", key);
   return `${pathname}?${q.toString()}`;
 }
+
+/** Same rule as the permissions provider: "*" (super-admin) or any of the keys. */
+export function canAny(perms: readonly string[], keys: readonly string[]): boolean {
+  return perms.includes("*") || keys.some((k) => perms.includes(k));
+}

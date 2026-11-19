@@ -8,8 +8,8 @@ import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { Loader2 } from "lucide-react";
 import { EmptyState, DataCardField } from "@/components/shared";
 import { getKpiReport, type KpiReportData } from "@/server/actions/kpi";
-import { PeriodPicker } from "../../_components/PeriodPicker";
-import { gradeTextClass } from "../../_components/grade";
+import { PeriodPicker } from "./PeriodPicker";
+import { gradeTextClass } from "./grade";
 import type { KpiGrade } from "@/db/schema/kpi";
 
 // Биелэлтийн оноо — хүснэгт ба картад ижил (grade өнгөт).
