@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { PageHeader } from "@/components/shared";
 import { LeaveEntitlementCard } from "./LeaveEntitlementCard";
 import { RequestLeaveDialog } from "./RequestLeaveDialog";
 import { MyLeaveRequestsTable } from "./MyLeaveRequestsTable";
@@ -23,12 +22,9 @@ export function LeavePageClient({ info, requests }: Props) {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Ээлжийн амралт"
-        description="Таны жилийн амралтын эрх, хүсэлтүүд"
-        breadcrumbs={[{ label: "Ээлжийн амралт" }]}
-        actions={
-          isEligible ? (
+      {/* PC-15: the page header lives in /leave/page.tsx; the request action stays with «Миний амралт» */}
+      <div className="flex justify-end">
+        {isEligible ? (
             <RequestLeaveDialog
               remainingDays={info.remainingDays}
               orgHolidays={info.orgHolidays}
@@ -42,9 +38,8 @@ export function LeavePageClient({ info, requests }: Props) {
             >
               Амралт хүсэх
             </button>
-          )
-        }
-      />
+          )}
+      </div>
 
       <LeaveEntitlementCard info={info} />
 

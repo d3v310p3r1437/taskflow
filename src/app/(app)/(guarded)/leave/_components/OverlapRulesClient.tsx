@@ -28,8 +28,8 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
   const [isPendingMax, startMax]    = useTransition();
 
   function handleUnitChange(unitId: string) {
-    if (!unitId) { router.push("/leave/rules"); return; }
-    router.push(`/leave/rules?unitId=${unitId}`);
+    if (!unitId) { router.push("/leave?tab=settings"); return; }
+    router.push(`/leave?tab=settings&unitId=${unitId}`);
   }
 
   function handleSaveMax(e: FormEvent) {

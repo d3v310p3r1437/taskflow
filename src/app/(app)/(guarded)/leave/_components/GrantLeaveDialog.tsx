@@ -11,7 +11,7 @@ import { grantLeaveSchema, type GrantLeaveInput } from "@/lib/validators/annual-
 import { grantLeaveDirectly } from "@/server/actions/annual-leave";
 import { checkLeaveConflictsForProfile } from "@/server/actions/leave-rules";
 import { countWorkDays, addWorkDays, toLocalDateStr } from "@/lib/utils/leave-entitlement";
-import { ConflictWarning } from "../../_components/ConflictWarning";
+import { ConflictWarning } from "./ConflictWarning";
 import type { Resolver } from "react-hook-form";
 import type { LeaveBalanceRow } from "@/server/actions/annual-leave";
 import type { ConflictResult } from "@/server/actions/leave-rules";

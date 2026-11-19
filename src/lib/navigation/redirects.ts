@@ -27,4 +27,10 @@ export const NAV_REDIRECTS: NavRedirect[] = [
   { source: "/tasks/my", destination: "/tasks?tab=my" },
   { source: "/tasks/assigned", destination: "/tasks?tab=assigned" },
   { source: "/tasks/unit", destination: "/tasks?tab=unit" },
+  // PC-15/16: амралтын хуудсууд → /leave tab
+  { source: "/leave/requests", destination: "/leave?tab=requests" },
+  { source: "/leave/calendar", destination: "/leave?tab=calendar" },
+  { source: "/leave/balances", destination: "/leave?tab=balances" },
+  { source: "/leave/rules", destination: "/leave?tab=settings" },
+  { source: "/leave/holidays", destination: "/leave?tab=settings" },
 ];

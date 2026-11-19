@@ -293,7 +293,7 @@ function notifyHr(orgId: string, actorId: string, title: string, body: (actor: s
   void hrWriteUserIds(orgId).then((ids) => {
     for (const userId of ids) {
       if (userId === actorId) continue;
-      void notify({ organizationId: orgId, userId, actorId, type: "leave_request_hr", title, body, link: "/leave/requests" });
+      void notify({ organizationId: orgId, userId, actorId, type: "leave_request_hr", title, body, link: "/leave?tab=requests" });
     }
   }).catch((e) => console.error("[leave] HR notify failed:", e));
 }
@@ -773,7 +773,7 @@ export async function approveLeaveRequest(
       type:           "leave_approved",
       title:          "Ээлжийн амралт зөвшөөрөгдлөө",
       body:           (actor) => `${actor} таны ээлжийн амралтын хүсэлтийг зөвшөөрлөө.`,
-      link:           "/leave",
+      link:           "/leave?tab=my",
     });
   }
 
@@ -840,7 +840,7 @@ export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> 
       type:           "leave_rejected",
       title:          "Ээлжийн амралтын хүсэлт татгалзагдлаа",
       body:           (actor) => `${actor} таны ээлжийн амралтын хүсэлтийг татгалзлаа. Шалтгаан: ${reviewNote}`,
-      link:           "/leave",
+      link:           "/leave?tab=my",
     });
   }
 
@@ -1331,7 +1331,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     organizationId: profile.organizationId, userId: profile.userId, actorId: session.user.id,
     type: "leave_approved", title: "Ээлжийн амралт олгогдлоо",
     body: (actor) => `${actor} таны ${year} оны ээлжийн амралтыг шууд бүртгэв.`,
-    link: "/leave",
+    link: "/leave?tab=my",
   });
 
   revalidatePath("/leave", "layout");
@@ -1524,7 +1524,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
       body:           isActualPartial
         ? (actor) => `${actor} таны ээлжийн амралтыг ${effectiveCancel}-аас цуцлалаа.`
         : (actor) => `${actor} таны ээлжийн амралтын хүсэлтийг цуцлалаа.`,
-      link:           "/leave",
+      link:           "/leave?tab=my",
     });
   }
 

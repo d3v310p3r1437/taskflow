@@ -108,16 +108,6 @@
       "count": 2
     }
   },
-  "src/app/(app)/(guarded)/leave/calendar/_components/LeaveCalendarClient.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/leave/calendar/_components/LeaveTimeline.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    }
-  },
   "src/app/(app)/(guarded)/meetings/[id]/page.tsx": {
     "react/no-unescaped-entities": {
       "count": 2
@@ -338,6 +328,16 @@
   "src/app/(app)/(guarded)/tasks/_components/UnitTasksTabs.tsx": {
     "react-hooks/purity": {
       "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/leave/_components/LeaveCalendarClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/leave/_components/LeaveTimeline.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
     }
   }
 }

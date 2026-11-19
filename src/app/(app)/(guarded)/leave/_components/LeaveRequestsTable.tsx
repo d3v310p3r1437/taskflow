@@ -14,7 +14,7 @@ import { checkLeaveConflictsForProfile } from "@/server/actions/leave-rules";
 import { rejectLeaveSchema, type RejectLeaveInput } from "@/lib/validators/annual-leave";
 import { countWorkDays } from "@/lib/utils/leave-entitlement";
 import { ubToday } from "@/lib/utils/tz";
-import { ConflictWarning, hasConflictWarning } from "../../_components/ConflictWarning";
+import { ConflictWarning, hasConflictWarning } from "./ConflictWarning";
 import type { LeaveRequestRow } from "@/server/actions/annual-leave";
 import type { StatusVariant } from "@/components/shared";
 import type { Resolver } from "react-hook-form";
