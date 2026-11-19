@@ -241,7 +241,7 @@ Docker Compose нь named volume бүрд **project нэрийг prefix** бол
      ```
 3. **Schema/өгөгдлийн SQL** (дарааллаар, тус бүр нэг транзакц, idempotent):
    `phase4-auth.sql` → `phase4-hr.sql` → `phase4-leave-schedule.sql` → `phase4-meetings.sql` → `phase4-evaluation.sql` → `phase4-quiz.sql` → `phase4-communication.sql`.
-   (`phase4-hr.sql`-ийн өмнө HR-009 тайлангийн C/D зөрчлийг ХН гараар засна.)
+   (`phase4-hr.sql`-ийн өмнө HR-009 тайлангийн C/D зөрчлийг ХН гараар засна. Аль хэдийн хэрэгжсэн эсэхийг `PRODUCTION_CHECKLIST.md` D3b-ээр шалгана — idempotent тул давтан ажиллуулсан ч хор хүргэхгүй.)
 4. **Эрхийн sync:** `npx tsx scripts/backfill-permissions.ts` (2-р алхмын `rbac-catalog-sync` тайлантай тулгана).
 5. **Шинэ кодыг deploy:** `docker compose --env-file .env.production up -d --build`.
 6. **Шалгах:**
