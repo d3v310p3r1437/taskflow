@@ -253,4 +253,6 @@
 - ✅ 5.12 6af3ed3 CHAT-002 (upload 3-р үе шатанд засагдсан; sendMessage throw → текст сэргээнэ), 712e23a HR-008 (идэвхтэй урт чөлөөний богино шошго + tooltip).
 - ✅ Visual: 9294125 + 712e23a snapshot шинэчилсэн (dark badge/icon жинхэнэ бараан болсон). `verify --e2e` — 67/69, унасан 2 нь HR-008-ын санаатай /hr snapshot → шинэчилж 5/5 ногоон.
   - Сургамж: `npm run build`-ийг dev env-гүй ажиллуулбал `NEXT_PUBLIC_APP_URL` алга болж client `:3000` (production) руу заана — үргэлж `node scripts/with-dev-env.mjs npx next build` эсвэл `npm run verify`.
-- ⏳ 5.13 `UI_REPORT.md` + бие даасан шалгалт (opus subagent).
+- ✅ 5.13 `UI_REPORT.md` + бие даасан шалгалт (opus): Ноцтой 0, 7 мэдэгдлээс 6 баталгаажсан, 1 хэсэгчлэн (ангиллын/status өнгө давхцал, Дунд) → зассан + тест. `verify --e2e` ногоон (69/69). PR: `PR_phase-5.md`.
+  - Засагдаагүй (Бага): `text-chart-6/7` жижиг текстэд light-д 3.0–3.6:1; TopPerformersTable мөнгөн rank-ийн бүдэг ring; D-31 (б) modal → Dialog 9-р үе шатанд.
+  - Дараагийнх: PR хянаж merge → 6-р үе шат (хуудас нэгтгэх, навигаци) шинэ branch-аар.
