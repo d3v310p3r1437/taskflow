@@ -260,3 +260,8 @@
 ## 6-р үе шат — явц (branch `improve/phase-6-navigation`, төлөвлөгөө `PHASE6_PLAN.md`)
 - 5-р үе шат PR #2 master-т merge (a07b072, 2026-11-19). Production deploy-ийн заавар: `DEPLOYMENT.md` «Сайжруулалтын 5-р үе шат» (зөвхөн код).
 - ⏳ 6.0 `PHASE6_PLAN.md` (2026-11-19): багц 6.0–6.5, хойшлуулах/татгалзах санал, 6 асуулт (D-09, D-10 г.м.). Хэрэглэгч бүгдийг баталсан (2026-11-19; D-09, D-10 = A).
+- ✅ 6.0 78264e3 nav-config нэг эх сурвалж, хамгийн урт prefix-ээр идэвхтэй цэс, URL breadcrumb (AutoBreadcrumbs), ?tab= (TabNav сервер / useUrlTab client), redirect бүртгэл + unit/e2e тест.
+- ✅ 6.1 1a9deee PC-01+PC-04 (+SP-04), 3ab7681 PC-08, 62cf839 PC-13/14, 928aa0e PC-23, 92d1c5d PC-24/26. 10 redirect. verify --e2e: функц бүгд ногоон, visual зөвхөн tab-тай хуудсууд → snapshot шинэчилсэн.
+  - Тэмдэглэл: хуучин /crossword/report-д forbidden байсан hr/manager/emp1 одоо /quiz/report (өөрийн статистик) руу очно — үгийн сүлжээний өгөгдөл crossword:manage-гүйд харагдахгүй хэвээр.
+  - Ажиглалт (Шалгах): зарлалын картын урьдчилсан текстэд `<p>` HTML шошго харагдана.
+  - Сургамж: `.next/types` хуучирвал устгасан хуудсыг заан tsc унана → `rm -rf .next/types .next/dev/types`.
