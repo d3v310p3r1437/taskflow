@@ -300,7 +300,7 @@ function ObjectiveNodeView({
                     <span className="flex min-w-0 items-center gap-1.5">
                       {isAuto && (
                         <span
-                          className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"
+                          className="inline-flex shrink-0 items-center gap-0.5 rounded bg-warning-subtle px-1 py-0.5 text-[10px] font-medium text-warning-emphasis"
                           title={kr.autoLabel ? `Автомат: ${kr.autoLabel}` : "Автомат"}
                         >
                           <Zap className="h-2.5 w-2.5" /> Авто

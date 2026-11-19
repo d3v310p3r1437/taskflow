@@ -81,7 +81,7 @@ export function LegalTab({ profileId, canWrite, legalRecords }: Props) {
   return (
     <div className="space-y-5">
       {/* Warning banner */}
-      <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-100 px-4 py-3 text-sm text-amber-800 dark:border-amber-700/60 dark:bg-amber-900/30 dark:text-amber-300">
+      <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning-subtle px-4 py-3 text-sm text-warning-emphasis">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
         <span>Энэ хэсэг нь <strong>эмзэг мэдээлэл</strong> агуулна. Зөвхөн эрх бүхий хэрэглэгч харах боломжтой.</span>
       </div>
@@ -92,7 +92,7 @@ export function LegalTab({ profileId, canWrite, legalRecords }: Props) {
           <div className="flex items-center gap-2 font-medium text-foreground">
             <AlertTriangle className="h-4 w-4 text-destructive" />
             Хууль зүйн бүртгэл
-            <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-foreground">
               {legalRecords.length}
             </span>
           </div>

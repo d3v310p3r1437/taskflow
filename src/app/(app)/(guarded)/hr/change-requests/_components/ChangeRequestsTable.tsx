@@ -147,11 +147,11 @@ function EntityDiff({
     }
     return (
       <div className="space-y-2">
-        <p className="text-xs font-medium text-green-600 dark:text-green-400 mb-2">Нэмэгдэх бичлэг:</p>
+        <p className="text-xs font-medium text-success mb-2">Нэмэгдэх бичлэг:</p>
         {filledKeys.map(key => (
           <div key={key} className="text-sm">
             <p className="text-xs text-muted-foreground mb-0.5">{labels[key]}</p>
-            <span className="rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800 dark:bg-green-900/40 dark:text-green-400 font-medium">
+            <span className="rounded bg-success-subtle px-1.5 py-0.5 text-xs text-success-emphasis font-medium">
               {fmtVal(key, payload[key])}
             </span>
           </div>
@@ -181,7 +181,7 @@ function EntityDiff({
               {fmtVal(key, oldPayload[key])}
             </span>
             <span className="text-muted-foreground text-xs">→</span>
-            <span className="rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800 dark:bg-green-900/40 dark:text-green-400 font-medium">
+            <span className="rounded bg-success-subtle px-1.5 py-0.5 text-xs text-success-emphasis font-medium">
               {fmtVal(key, payload[key])}
             </span>
           </div>
@@ -206,7 +206,7 @@ function StaleNotice({ req }: { req: ChangeRequestRow }) {
   if (req.staleKeys.length === 0) return null;
   const labels = FIELD_LABELS[req.entityType] ?? {};
   return (
-    <div role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+    <div role="alert" className="mt-3 rounded-lg border border-warning/30 bg-warning-subtle p-3 text-xs text-warning-emphasis">
       <p className="flex items-center gap-2 font-medium">
         <AlertTriangle className="h-4 w-4 shrink-0" />
         Хүсэлт гаргаснаас хойш дараах мэдээлэл өөрчлөгдсөн байна
@@ -214,7 +214,7 @@ function StaleNotice({ req }: { req: ChangeRequestRow }) {
       <dl className="mt-2 space-y-1.5">
         {req.staleKeys.map((k) => (
           <div key={k}>
-            <dt className="text-amber-800/80 dark:text-amber-300/80">{labels[k] ?? k}</dt>
+            <dt className="text-warning-emphasis/80">{labels[k] ?? k}</dt>
             <dd>
               Хүсэлт гаргах үед: <b>{fmtVal(k, req.oldPayload[k])}</b> · Одоо: <b>{fmtVal(k, req.current?.[k])}</b> · Хүссэн: <b>{fmtVal(k, req.payload[k])}</b>
             </dd>
@@ -281,7 +281,7 @@ function ReviewDialog({ open, onOpenChange, mode, requestId, staleKeys, current,
   return (
     <Dialog.Root open={open} onOpenChange={(v) => { if (!isPending) { onOpenChange(v); if (!v) reset(); } }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
           <Dialog.Close disabled={isPending} className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100 disabled:pointer-events-none">
             <X className="h-4 w-4" />

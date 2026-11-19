@@ -220,7 +220,7 @@ export function ChatListPanel() {
                       className={cn(
                         "h-9 w-9 rounded-full overflow-hidden",
                         conv.type === "group"
-                          ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 flex items-center justify-center"
+                          ? "bg-warning-subtle text-warning-emphasis flex items-center justify-center"
                           : conv.otherUser?.avatarUrl
                             ? ""
                             : "bg-primary/15 text-primary flex items-center justify-center"
@@ -234,7 +234,7 @@ export function ChatListPanel() {
                       }
                     </div>
                     {isOnline && (
-                      <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-green-500 border-2 border-card" />
+                      <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-success border-2 border-card" />
                     )}
                   </div>
 

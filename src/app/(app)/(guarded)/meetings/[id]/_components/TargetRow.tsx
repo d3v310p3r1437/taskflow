@@ -135,7 +135,7 @@ export function TargetRow({ target, currentUserId, canEvaluate }: Props) {
       {(isAssignee || isDelegated) && status === "evaluated" && (
         <div className={`flex items-start gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] ${
           target.editAllowed
-            ? "bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-300"
+            ? "bg-warning-subtle border border-warning/30 text-warning-emphasis"
             : "bg-muted/50 border border-border text-muted-foreground"
         }`}>
           {target.editAllowed ? (
@@ -168,7 +168,7 @@ export function TargetRow({ target, currentUserId, canEvaluate }: Props) {
             <button
               onClick={handleSubmit}
               disabled={isPending}
-              className="inline-flex items-center gap-1.5 rounded-md border border-green-300 bg-green-100 px-3 py-1.5 text-xs font-medium text-green-800 hover:bg-green-200 transition-colors disabled:opacity-50 dark:border-green-700 dark:bg-green-950/30 dark:text-green-400 dark:hover:bg-green-950/50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-success/30 bg-success-subtle px-3 py-1.5 text-xs font-medium text-success-emphasis hover:bg-success/20 transition-colors disabled:opacity-50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               {isPending ? "Илгээж байна..." : "Зөвшөөрөх"}

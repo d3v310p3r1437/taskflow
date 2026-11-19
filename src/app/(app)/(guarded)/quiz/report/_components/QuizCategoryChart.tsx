@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { EmptyState } from "@/components/shared";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import type { QuizCategoryRow } from "@/server/actions/quiz-report";
@@ -14,9 +14,6 @@ interface Props {
 }
 
 export function QuizCategoryChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   const isMobile = useIsMobile();
 
   if (data.length === 0) {
@@ -28,13 +25,10 @@ export function QuizCategoryChart({ data }: Props) {
     );
   }
 
-  const isDark    = mounted && resolvedTheme === "dark";
-  const gridColor = isDark ? "#334155" : "#e2e8f0";
-  const textColor = isDark ? "#94a3b8" : "#64748b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9", borderRadius: 8, padding: "10px 14px" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a", borderRadius: 8, padding: "10px 14px" };
-  const cursorFill = isDark ? "#334155" : "#f1f5f9";
+  const gridColor ="hsl(var(--border))";
+  const textColor ="hsl(var(--muted-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
+  const cursorFill ="hsl(var(--muted))";
 
   return (
     <ResponsiveContainer width="100%" height={260}>
@@ -58,15 +52,15 @@ export function QuizCategoryChart({ data }: Props) {
         />
         <Tooltip
           contentStyle={tooltipStyle}
-          labelStyle={{ color: isDark ? "#f1f5f9" : "#0f172a", fontWeight: 600 }}
-          itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
+          labelStyle={{ color:"hsl(var(--popover-foreground))", fontWeight: 600 }}
+          itemStyle={{ color:"hsl(var(--muted-foreground))"}}
           cursor={{ fill: cursorFill }}
           formatter={(value, _n, item) => {
             const p = item?.payload as QuizCategoryRow | undefined;
             return [`${value}% (${p?.correct ?? 0}/${p?.total ?? 0})`, "Зөв хариулт"];
           }}
         />
-        <Bar dataKey="accuracy" fill="#0ea5e9" radius={[3, 3, 0, 0]} maxBarSize={40} />
+        <Bar dataKey="accuracy" fill="hsl(var(--info))" radius={[3, 3, 0, 0]} maxBarSize={40} />
       </BarChart>
     </ResponsiveContainer>
   );

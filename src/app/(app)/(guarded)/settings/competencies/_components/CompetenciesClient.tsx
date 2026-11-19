@@ -200,7 +200,7 @@ export function CompetenciesClient({ initialItems }: Props) {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className={cn("h-7 w-7", c.isActive ? "text-muted-foreground" : "text-green-600")}
+                    className={cn("h-7 w-7", c.isActive ? "text-muted-foreground" : "text-success")}
                     onClick={() => setToggleId(c.id)}
                     title={c.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
                   >

@@ -112,7 +112,7 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
                     {MN_WEEKDAYS[(dow + 6) % 7]}
                   </div>
                   {over && (
-                    <div className="mx-auto mt-0.5 h-1 w-1 rounded-full bg-amber-500" title="Давхцал" />
+                    <div className="mx-auto mt-0.5 h-1 w-1 rounded-full bg-warning" title="Давхцал" />
                   )}
                 </th>
               );
@@ -173,7 +173,7 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
                       title={fullTitle}
                     >
                       <div
-                        className={`relative h-7 w-full ${isH ? "bg-rose-200/60 dark:bg-rose-800/30" : isAnnual ? "bg-primary/20" : "bg-amber-500/20"} ${isStart ? "rounded-l-sm" : ""} ${isEnd ? "rounded-r-sm" : ""}`}
+                        className={`relative h-7 w-full ${isH ? "bg-danger-subtle/60" : isAnnual ? "bg-primary/20" : "bg-warning/20"} ${isStart ? "rounded-l-sm" : ""} ${isEnd ? "rounded-r-sm" : ""}`}
                       >
                         {startedBefore && d === 1 && (
                           <span className="absolute left-0.5 top-1/2 -translate-y-1/2 text-[9px] leading-none text-primary/70 select-none">◀</span>
@@ -206,11 +206,11 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
           Ээлжийн амралт
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-5 rounded-sm bg-amber-500/30 inline-block" />
+          <span className="h-3 w-5 rounded-sm bg-warning/30 inline-block" />
           Чөлөө / тусгай амралт
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-amber-500 inline-block" />
+          <span className="h-2 w-2 rounded-full bg-warning inline-block" />
           Давхцал (2+ ажилтан)
         </span>
         <span className="flex items-center gap-1.5">
@@ -218,7 +218,7 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
           Амралт/баяр
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-5 rounded-sm bg-rose-200/60 dark:bg-rose-800/30 inline-block" />
+          <span className="h-3 w-5 rounded-sm bg-danger-subtle/60 inline-block" />
           Баяр (тоологдохгүй)
         </span>
       </div>

@@ -79,7 +79,7 @@ export function ChangePasswordSection() {
       </div>
 
       {success && !open && (
-        <p className="mt-3 flex items-center gap-2 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-700 dark:border-green-800 dark:bg-green-950 dark:text-green-300">
+        <p className="mt-3 flex items-center gap-2 rounded-lg border border-success/30 bg-success-subtle px-3 py-2 text-sm text-success-emphasis">
           <Check className="h-4 w-4" />
           Нууц үг амжилттай солигдлоо.
         </p>

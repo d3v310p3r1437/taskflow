@@ -30,7 +30,7 @@ function renderName(row: ShiftTypeItem) {
       )}
       <span className="font-medium text-foreground">{row.name}</span>
       {row.isRotating && (
-        <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-900/30 dark:text-amber-400">
+        <span className="rounded-full bg-warning-subtle px-2 py-0.5 text-[10px] font-semibold text-warning-emphasis">
           Ротаци
         </span>
       )}
@@ -44,7 +44,7 @@ function renderStatus(row: ShiftTypeItem) {
     <span
       className={
         row.isActive
-          ? "inline-flex items-center gap-1 rounded-full bg-green-200 px-2.5 py-0.5 text-xs font-semibold text-green-900 dark:bg-green-900/30 dark:text-green-400"
+          ? "inline-flex items-center gap-1 rounded-full bg-success-subtle px-2.5 py-0.5 text-xs font-semibold text-success-emphasis"
           : "inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground"
       }
     >

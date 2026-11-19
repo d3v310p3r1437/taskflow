@@ -289,7 +289,7 @@ export function ValuesClient({ initialValues }: Props) {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className={cn("h-7 w-7", v.isActive ? "text-muted-foreground" : "text-green-600")}
+                    className={cn("h-7 w-7", v.isActive ? "text-muted-foreground" : "text-success")}
                     onClick={() => setToggleId(v.id)}
                     title={v.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}
                   >

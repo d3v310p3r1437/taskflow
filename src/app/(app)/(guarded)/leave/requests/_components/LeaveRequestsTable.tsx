@@ -94,7 +94,7 @@ function RejectDialog({ requestId, onDone }: { requestId: string; onDone: () => 
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
           <Dialog.Close disabled={isPending} className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100 disabled:pointer-events-none">
             <X className="h-4 w-4" />
@@ -191,7 +191,7 @@ function ApproveButton({ row, onDone }: { row: LeaveRequestRow; onDone: () => vo
       <button
         onClick={handleClick}
         disabled={isLoading}
-        className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-green-600 hover:text-green-600 transition-colors disabled:opacity-50"
+        className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-success hover:text-success transition-colors disabled:opacity-50"
       >
         {isLoading ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -204,10 +204,10 @@ function ApproveButton({ row, onDone }: { row: LeaveRequestRow; onDone: () => vo
       {/* Conflict confirm dialog */}
       <Dialog.Root open={confirmOpen} onOpenChange={(v) => { if (!isLoading) setConfirmOpen(v); }}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 space-y-4">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+              <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
               <div>
                 <Dialog.Title className="text-base font-semibold text-foreground">
                   Давхцлын анхааруулга
@@ -231,7 +231,7 @@ function ApproveButton({ row, onDone }: { row: LeaveRequestRow; onDone: () => vo
               <button
                 onClick={() => doApprove(true)}
                 disabled={isLoading}
-                className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 transition-colors"
+                className="flex items-center gap-2 rounded-lg bg-success px-4 py-2 text-sm font-medium text-success-foreground hover:bg-success/90 disabled:opacity-50 transition-colors"
               >
                 {state === "approving" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Батлах
@@ -324,7 +324,7 @@ function HrCancelDialog({ row, onDone, orgHolidaysByYear }: { row: LeaveRequestR
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 space-y-4">
           <Dialog.Close disabled={isPending} className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100 disabled:pointer-events-none">
             <X className="h-4 w-4" />
@@ -400,7 +400,7 @@ function HrCancelDialog({ row, onDone, orgHolidaysByYear }: { row: LeaveRequestR
             <button
               onClick={handleConfirm}
               disabled={isPending || !canSubmit}
-              className="flex items-center gap-2 rounded-lg bg-destructive px-4 py-2 text-sm font-medium text-white hover:bg-destructive/90 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-2 rounded-lg bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50 transition-colors"
             >
               {isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {isFutureOrPending ? "Цуцлах" : "Хэсэгчилэн цуцлах"}
@@ -424,7 +424,7 @@ function renderStatusCell(row: LeaveRequestRow) {
         dot
       />
       {isEarlyTerminated && (
-        <span className="inline-flex items-center rounded-md bg-amber-200 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-900/30 dark:text-amber-400">
+        <span className="inline-flex items-center rounded-md bg-warning-subtle px-1.5 py-0.5 text-[10px] font-medium text-warning-emphasis">
           Хэсэгчилэн цуцлагдсан
         </span>
       )}

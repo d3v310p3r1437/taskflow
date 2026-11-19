@@ -105,7 +105,7 @@ function QuestionReport({ index, q, isAnonymous }: { index: number; q: SurveyRep
               )}
               <SurveyBarChart
                 data={q.likertDistribution.map((d) => ({ label: `${d.value}`, count: d.count }))}
-                color="#8b5cf6"
+                color="hsl(var(--chart-3))"
               />
             </div>
           )

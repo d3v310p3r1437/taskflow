@@ -13,9 +13,9 @@ interface Props {
 }
 
 function rankColor(rank: number): string {
-  if (rank === 1) return "text-amber-500";
-  if (rank === 2) return "text-slate-400";
-  if (rank === 3) return "text-orange-600";
+  if (rank === 1) return "text-warning";
+  if (rank === 2) return "text-muted-foreground";
+  if (rank === 3) return "text-chart-7";
   return "text-muted-foreground";
 }
 
@@ -29,7 +29,7 @@ export function WordSearchLeaderboardPanel({ rows, meUserId }: Props) {
   return (
     <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
       <div className="px-4 py-3 border-b border-border flex items-center gap-2">
-        <Trophy className="h-4 w-4 text-amber-500" />
+        <Trophy className="h-4 w-4 text-warning" />
         <h3 className="text-sm font-semibold text-foreground">Тэргүүлэгчид</h3>
       </div>
       <ul className="divide-y divide-border/50 max-h-96 overflow-y-auto">
@@ -51,7 +51,7 @@ export function WordSearchLeaderboardPanel({ rows, meUserId }: Props) {
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {formatNumber(entry.foundWordsCount)}/{formatNumber(entry.totalWordsCount)}
               </span>
-              <span className="w-12 shrink-0 text-right text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+              <span className="w-12 shrink-0 text-right text-sm font-semibold text-warning tabular-nums">
                 {formatNumber(entry.score)}
               </span>
             </li>

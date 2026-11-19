@@ -53,7 +53,7 @@ export function SelfEvaluationPanel({ evaluation }: Props) {
   return (
     <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
       <div className="flex items-center gap-2.5 px-5 py-4 border-b border-border bg-muted/30">
-        <UserCheck className="h-4 w-4 text-amber-500" />
+        <UserCheck className="h-4 w-4 text-warning" />
         <h2 className="text-sm font-semibold text-foreground">Өөрийн үнэлгээ</h2>
       </div>
 

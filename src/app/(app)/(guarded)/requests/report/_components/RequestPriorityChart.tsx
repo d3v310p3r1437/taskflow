@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   PieChart,
   Pie,
@@ -10,6 +9,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { EmptyState } from "@/components/shared";
 import {
   SERVICE_REQUEST_PRIORITY_LABELS,
@@ -18,9 +18,9 @@ import {
 import type { RequestReportPriorityRow } from "@/server/actions/service-requests";
 
 const PRIORITY_COLORS: Record<ServiceRequestPriority, string> = {
-  urgent: "#ef4444",
-  normal: "#6366f1",
-  low:    "#94a3b8",
+  urgent: "hsl(var(--danger))",
+  normal: "hsl(var(--chart-8))",
+  low:    "hsl(var(--muted-foreground))",
 };
 
 interface Props {
@@ -28,9 +28,6 @@ interface Props {
 }
 
 export function RequestPriorityChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
   if (data.length === 0) {
     return (
@@ -41,11 +38,8 @@ export function RequestPriorityChart({ data }: Props) {
     );
   }
 
-  const isDark       = mounted && resolvedTheme === "dark";
-  const textColor    = isDark ? "#94a3b8" : "#64748b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const textColor    ="hsl(var(--muted-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   const chartData = data.map((r) => ({
     name:  SERVICE_REQUEST_PRIORITY_LABELS[r.priority as ServiceRequestPriority] ?? r.priority,
@@ -68,7 +62,7 @@ export function RequestPriorityChart({ data }: Props) {
           {chartData.map((entry) => (
             <Cell
               key={entry.key}
-              fill={PRIORITY_COLORS[entry.key] ?? "#6366f1"}
+              fill={PRIORITY_COLORS[entry.key] ?? "hsl(var(--chart-8))"}
             />
           ))}
         </Pie>

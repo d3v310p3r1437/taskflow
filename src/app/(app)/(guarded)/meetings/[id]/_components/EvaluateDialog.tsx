@@ -56,7 +56,7 @@ export function EvaluateDialog({ targetId, currentScore, currentNote, assigneeNa
     <>
       <button
         onClick={handleOpen}
-        className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-100 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-200 transition-colors dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-400 dark:hover:bg-amber-950/50"
+        className="inline-flex items-center gap-1.5 rounded-md border border-warning/30 bg-warning-subtle px-3 py-1.5 text-xs font-medium text-warning-emphasis hover:bg-warning/20 transition-colors"
       >
         <Star className="h-3.5 w-3.5" />
         {currentScore !== null ? "Үнэлгээ засах" : "Үнэлэх"}
@@ -64,7 +64,7 @@ export function EvaluateDialog({ targetId, currentScore, currentNote, assigneeNa
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={handleClose} />
+          <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={handleClose} />
           <div className="relative z-10 w-full max-w-md rounded-xl border border-border bg-card shadow-xl">
             <div className="flex items-center justify-between border-b border-border px-6 py-4">
               <h2 className="text-base font-semibold text-foreground">

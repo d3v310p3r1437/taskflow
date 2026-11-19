@@ -206,7 +206,7 @@ export function CategoryManager({ categories, onMutated }: Props) {
                   </button>
                   <button
                     onClick={() => setToggleTarget(cat)}
-                    className={`rounded p-1 transition-colors ${cat.isActive ? "text-muted-foreground hover:text-amber-600" : "text-amber-600 hover:text-foreground"}`}
+                    className={`rounded p-1 transition-colors ${cat.isActive ? "text-muted-foreground hover:text-warning" : "text-warning hover:text-foreground"}`}
                     title={cat.isActive ? "Идэвхгүй болгох" : "Идэвхтэй болгох"}
                   >
                     <Power className="h-3.5 w-3.5" />

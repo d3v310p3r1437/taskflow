@@ -220,7 +220,7 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
 
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         {foundCount === totalCount
-          ? <span className="flex items-center gap-1 text-green-600 dark:text-green-400"><CheckCircle2 className="h-4 w-4" /> Бүх үг олдлоо</span>
+          ? <span className="flex items-center gap-1 text-success"><CheckCircle2 className="h-4 w-4" /> Бүх үг олдлоо</span>
           : <span>{foundCount}/{totalCount} үг олдсон</span>}
       </div>
 
@@ -297,13 +297,13 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
                     key={w.placementId}
                     className="relative flex items-center gap-1.5 rounded-md border border-border bg-card py-1 pl-2 pr-7"
                   >
-                    {found && <Check className="h-3.5 w-3.5 shrink-0 text-green-600 dark:text-green-400" />}
+                    {found && <Check className="h-3.5 w-3.5 shrink-0 text-success" />}
                     <span className={`truncate ${found ? "text-muted-foreground/50 line-through" : "text-foreground"}`}>{w.word}</span>
                     {total > 0 && (
                       <span
                         title={`${foundByCount}/${total} оролцогч тааcан`}
                         className={`absolute right-1 top-1/2 -translate-y-1/2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold leading-none ${
-                          allFound ? "bg-green-600 text-white" : "bg-primary text-primary-foreground"
+                          allFound ? "bg-success text-success-foreground" : "bg-primary text-primary-foreground"
                         }`}
                       >
                         {foundByCount}/{total}

@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   PieChart, Pie, Cell, Tooltip, Label, ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { EmptyState } from "@/components/shared";
 
 interface Props {
@@ -13,17 +12,14 @@ interface Props {
 
 // Удирдах/Гүйцэтгэх/Эрх бүхий/Туслах
 const TYPE_COLORS: Record<string, string> = {
-  u:  "#6366f1", // Удирдах — индиго
-  g:  "#22c55e", // Гүйцэтгэх — ногоон
-  eb: "#f59e0b", // Эрх бүхий — шар
-  t:  "#94a3b8", // Туслах — саарал
+  u:  "hsl(var(--chart-8))", // Удирдах — индиго
+  g:  "hsl(var(--success))", // Гүйцэтгэх — ногоон
+  eb: "hsl(var(--warning))", // Эрх бүхий — шар
+  t:  "hsl(var(--muted-foreground))", // Туслах — саарал
 };
-const FALLBACK_COLOR = "#64748b";
+const FALLBACK_COLOR = "hsl(var(--muted-foreground))";
 
 export function PositionTypeDonutChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
   const chartData = data
     .filter((d) => d.count > 0)
@@ -38,12 +34,9 @@ export function PositionTypeDonutChart({ data }: Props) {
     return <EmptyState title="Өгөгдөл байхгүй" description="Албан тушаал тогтоосон ажилтан олдсонгүй." />;
   }
 
-  const isDark = mounted && resolvedTheme === "dark";
-  const boldColor   = isDark ? "#f1f5f9" : "#0f172a";
-  const mutedColor  = isDark ? "#94a3b8" : "#64748b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const boldColor   ="hsl(var(--popover-foreground))";
+  const mutedColor  ="hsl(var(--muted-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   return (
     <div>
@@ -68,7 +61,7 @@ export function PositionTypeDonutChart({ data }: Props) {
                 const vb = props.viewBox as { cx?: number; cy?: number } | undefined;
                 const cx = vb?.cx ?? 0;
                 const cy = vb?.cy ?? 0;
-                if (!mounted || cx === 0) return null;
+                if (cx === 0) return null;
                 return (
                   <g>
                     <text x={cx} y={cy - 7} textAnchor="middle" dominantBaseline="middle" fontSize={30} fontWeight={700} fill={boldColor}>{total}</text>
@@ -80,8 +73,8 @@ export function PositionTypeDonutChart({ data }: Props) {
           </Pie>
           <Tooltip
             contentStyle={tooltipStyle}
-            labelStyle={{ color: isDark ? "#f1f5f9" : "#0f172a" }}
-            itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
+            labelStyle={{ color:"hsl(var(--popover-foreground))"}}
+            itemStyle={{ color:"hsl(var(--muted-foreground))"}}
             formatter={(value, name) => {
               const n = Number(value ?? 0);
               return [`${n} (${((n / total) * 100).toFixed(1)}%)`, String(name)];

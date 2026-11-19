@@ -34,9 +34,11 @@ Scale target: ~10 organizations, ~200 concurrent users.
 - Three theme modes via next-themes: dark / light / system; persist the user's choice.
 - All colors via design tokens (CSS variables). One source → both modes.
 - Per-organization branding (white-label): each org has brand_color + logo_url.
-  After login, inject the org's brand color as a CSS variable (accent) at runtime.
-  Brand color affects ACCENT only (buttons, active nav, progress bars, links);
-  neutral/background colors stay from the dark/light system to preserve contrast.
+  After login the (app) layout injects per-mode brand colors (`--brand-light/--brand-dark`,
+  derived in `src/lib/theme/brand.ts` to ≥4.5:1 on each mode's background) and
+  `[data-brand]` maps them to `--primary`/`--ring` (D-32). Brand affects primary only
+  (buttons, active nav, progress bars, links); neutral/background colors stay from the
+  dark/light system to preserve contrast.
 - Layout: collapsible left sidebar (modules) + top header (search, notifications,
   theme toggle, profile, org logo). Breadcrumbs for location.
 - UX states: skeleton loading, empty states, error states, toast on actions,
@@ -258,12 +260,16 @@ Ask before adding new dependencies or making architectural changes.
 ## Additional conventions (from project practice)
 
 ### Styling
-- Tailwind native palette (`bg-green-100`, `text-amber-600`, etc.) is allowed.
-  Arbitrary CSS values (`bg-[hsl(...)]`, `text-[hsl(...)]`) are FORBIDDEN — use
-  palette classes or CSS variables only.
-- `globals.css` is missing semantic tokens `--warning`, `--success`, `--star`,
-  `--overdue`. Add them before introducing new status colors; hardcoding palette
-  in components is a temporary workaround, not the target state.
+- Use theme tokens only (docs/improvement/THEME_TOKENS.md): status `success|warning|danger|info`
+  each with `-foreground` (text on fill), `-subtle` (tinted bg), `-emphasis` (colored text);
+  categorical/chart `chart-1..8`; `star`; `overlay` (modal backdrop). Badge = `bg-X-subtle text-X-emphasis`.
+- Tailwind palette classes (`bg-green-100`), `text-white`/`bg-black` and hex colors are NOT allowed in
+  new code: `tests/unit/theme-guard.test.ts` only lets the per-file count go down. Arbitrary
+  values (`bg-[hsl(...)]`) are FORBIDDEN.
+- `dark:` follows the next-themes `.dark` class (`@custom-variant dark`); tokens already switch per
+  mode, so `dark:` is rarely needed. Charts: `"hsl(var(--chart-N))"` + `CHART_TOOLTIP_STYLE`
+  (`src/lib/theme/chart.ts`) — no `useTheme`/`mounted` color switching.
+- Token values are contrast-tested (`tests/unit/theme-contrast.test.ts`, ≥4.5:1 text, ≥3:1 charts).
 
 ### Date / DateTime formatting (system-wide standard)
 - All formatting goes through `src/lib/utils/format.ts` — never inline `Intl.DateTimeFormat` or manual string manipulation.

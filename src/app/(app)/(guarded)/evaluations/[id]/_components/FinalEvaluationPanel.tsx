@@ -156,7 +156,7 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
 
         {/* Эцсийн үнэлгээ — харуулах эсвэл форм */}
         {isCompleted && reopenOpen && (
-          <div className="rounded-lg border border-amber-300/60 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/20 p-4 space-y-3">
+          <div className="rounded-lg border border-warning/60 bg-warning-subtle/60 p-4 space-y-3">
             <p className="text-sm text-foreground">
               Дууссан үнэлгээ түгжигдсэн. Дахин нээвэл эцсийн оноог засаад дахин эцэслэх боломжтой болно. Өмнөх оноо, шалтгаан бүртгэгдэж, ажилтанд мэдэгдэл очно.
             </p>

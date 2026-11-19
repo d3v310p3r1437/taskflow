@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   BarChart,
   Bar,
@@ -12,6 +11,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { EmptyState } from "@/components/shared";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import type { RequestReportMonthRow } from "@/server/actions/service-requests";
@@ -21,9 +21,6 @@ interface Props {
 }
 
 export function RequestTrendChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   const isMobile = useIsMobile();
 
   if (data.length === 0) {
@@ -35,12 +32,9 @@ export function RequestTrendChart({ data }: Props) {
     );
   }
 
-  const isDark       = mounted && resolvedTheme === "dark";
-  const gridColor    = isDark ? "#334155" : "#e2e8f0";
-  const textColor    = isDark ? "#94a3b8" : "#64748b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const gridColor    ="hsl(var(--border))";
+  const textColor    ="hsl(var(--muted-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   return (
     <ResponsiveContainer width="100%" height={260}>
@@ -61,8 +55,8 @@ export function RequestTrendChart({ data }: Props) {
         />
         <Tooltip
           contentStyle={tooltipStyle}
-          labelStyle={{ color: isDark ? "#f1f5f9" : "#0f172a", fontWeight: 600 }}
-          itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
+          labelStyle={{ color:"hsl(var(--popover-foreground))", fontWeight: 600 }}
+          itemStyle={{ color:"hsl(var(--muted-foreground))"}}
         />
         <Legend
           wrapperStyle={{ fontSize: 12, color: textColor, display: "flex", flexWrap: "wrap", justifyContent: "center" }}
@@ -74,9 +68,9 @@ export function RequestTrendChart({ data }: Props) {
               : "Татгалзсан"
           }
         />
-        <Bar dataKey="receivedCount"  fill="#6366f1" radius={[3, 3, 0, 0]} maxBarSize={32} />
-        <Bar dataKey="completedCount" fill="#22c55e" radius={[3, 3, 0, 0]} maxBarSize={32} />
-        <Bar dataKey="rejectedCount"  fill="#ef4444" radius={[3, 3, 0, 0]} maxBarSize={32} />
+        <Bar dataKey="receivedCount"  fill="hsl(var(--chart-8))" radius={[3, 3, 0, 0]} maxBarSize={32} />
+        <Bar dataKey="completedCount" fill="hsl(var(--success))" radius={[3, 3, 0, 0]} maxBarSize={32} />
+        <Bar dataKey="rejectedCount"  fill="hsl(var(--danger))" radius={[3, 3, 0, 0]} maxBarSize={32} />
       </BarChart>
     </ResponsiveContainer>
   );

@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 
 export type ReviewChartSeries = { key: string; label: string; color: string };
 export type ReviewChartRow = Record<string, string | number | null>;
@@ -18,17 +18,11 @@ interface Props {
 // Ур чадвар бүрээр бүлгийн дундаж — бүлэг тус бүр өнгөт багана (theme-aware).
 // Recharts inline hex өнгө (hsl(var()) БИШ — CSS var raw SVG-д найдваргүй).
 export function ReviewGroupedBarChart({ data, series, max }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
-  const isDark    = mounted && resolvedTheme === "dark";
-  const gridColor = isDark ? "#334155" : "#e2e8f0";
-  const textColor = isDark ? "#94a3b8" : "#64748b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9", borderRadius: 8, padding: "8px 12px" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a", borderRadius: 8, padding: "8px 12px" };
-  const cursorFill = isDark ? "#33415533" : "#f1f5f933";
+  const gridColor ="hsl(var(--border))";
+  const textColor ="hsl(var(--muted-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
+  const cursorFill ="hsl(var(--foreground) / 0.2)";
 
   const height = Math.max(240, data.length * (series.length * 22 + 34) + 48);
 

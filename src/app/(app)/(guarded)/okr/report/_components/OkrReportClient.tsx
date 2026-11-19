@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
-import { useTheme } from "next-themes";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, LabelList, ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { Loader2 } from "lucide-react";
 import { EmptyState, DataCardField } from "@/components/shared";
 import {
@@ -20,10 +20,10 @@ const SCOPE_LABELS: Record<OkrReportData["scope"], string> = {
 
 // Ахицын өнгө — ProgressBar-тай нийцүүлж (≥70 ногоон / ≥40 шар / улаан)
 function progressHex(p: number | null): string {
-  if (p == null) return "#94a3b8";
-  if (p >= 70) return "#22c55e";
-  if (p >= 40) return "#eab308";
-  return "#ef4444";
+  if (p == null) return "hsl(var(--muted-foreground))";
+  if (p >= 70) return "hsl(var(--success))";
+  if (p >= 40) return "hsl(var(--warning))";
+  return "hsl(var(--danger))";
 }
 
 // Дундаж ахицын талбар — хүснэгт ба картад ижил (өнгөт).
@@ -187,19 +187,12 @@ function Metric({ label, value, hint }: { label: string; value: string; hint?: s
 }
 
 function useChartTheme() {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const isDark = mounted && resolvedTheme === "dark";
   return {
-    isDark,
-    gridColor: isDark ? "#334155" : "#e2e8f0",
-    textColor: isDark ? "#94a3b8" : "#64748b",
-    boldColor: isDark ? "#e2e8f0" : "#1e293b",
-    tooltipStyle: isDark
-      ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-      : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" },
-    cursorFill: isDark ? "#334155" : "#f1f5f9",
+    gridColor:"hsl(var(--border))",
+    textColor:"hsl(var(--muted-foreground))",
+    boldColor:"hsl(var(--popover-foreground))",
+    tooltipStyle: CHART_TOOLTIP_STYLE,
+    cursorFill:"hsl(var(--muted))",
   };
 }
 
@@ -240,7 +233,7 @@ function DistributionChart({ rows }: { rows: OkrReportData["distribution"] }) {
   const hasData = rows.some((r) => r.count > 0);
   if (!hasData) return <EmptyState title="Өгөгдөл алга" description="Ахиц тооцогдоогүй." />;
 
-  const BUCKET_COLORS = ["#ef4444", "#eab308", "#84cc16", "#22c55e"];
+  const BUCKET_COLORS = ["hsl(var(--danger))", "hsl(var(--warning))", "hsl(var(--chart-2))", "hsl(var(--success))"];
 
   return (
     <ResponsiveContainer width="100%" height={220}>
@@ -250,7 +243,7 @@ function DistributionChart({ rows }: { rows: OkrReportData["distribution"] }) {
         <YAxis allowDecimals={false} tick={{ fill: t.textColor, fontSize: 11 }} axisLine={false} tickLine={false} />
         <Tooltip contentStyle={t.tooltipStyle} cursor={{ fill: t.cursorFill }} formatter={(v) => [`${v}`, "Зорилго"]} />
         <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={64}>
-          {rows.map((_, i) => <Cell key={i} fill={BUCKET_COLORS[i] ?? "#94a3b8"} />)}
+          {rows.map((_, i) => <Cell key={i} fill={BUCKET_COLORS[i] ?? "hsl(var(--muted-foreground))"} />)}
           <LabelList
             dataKey="count"
             position="top"

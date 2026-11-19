@@ -277,8 +277,8 @@ export function CrosswordPlayGrid({ grid }: Props) {
 
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         {filledCount === totalCells
-          ? <span className="flex items-center gap-1 text-green-600 dark:text-green-400"><CheckCircle2 className="h-4 w-4" /> Бүх нүд бөглөгдлөө</span>
-          : <span className="flex items-center gap-1"><AlertCircle className="h-4 w-4 text-amber-500" />{filledCount}/{totalCells} нүд бөглөгдсөн</span>}
+          ? <span className="flex items-center gap-1 text-success"><CheckCircle2 className="h-4 w-4" /> Бүх нүд бөглөгдлөө</span>
+          : <span className="flex items-center gap-1"><AlertCircle className="h-4 w-4 text-warning" />{filledCount}/{totalCells} нүд бөглөгдсөн</span>}
       </div>
 
       {/* Идэвхтэй асуулт — тогтмол мөр (absolute tooltip биш, overflow-x-auto grid
@@ -383,7 +383,7 @@ export function CrosswordPlayGrid({ grid }: Props) {
                             : "flex items-start gap-1.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
                         }
                       >
-                        {filled && <Check className="h-3.5 w-3.5 shrink-0 mt-0.5 text-green-600/70" />}
+                        {filled && <Check className="h-3.5 w-3.5 shrink-0 mt-0.5 text-success/70" />}
                         <span><span className="font-medium text-foreground">{p.clueNumber}.</span> {p.question}</span>
                       </button>
                     </li>
@@ -409,7 +409,7 @@ export function CrosswordPlayGrid({ grid }: Props) {
                             : "flex items-start gap-1.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
                         }
                       >
-                        {filled && <Check className="h-3.5 w-3.5 shrink-0 mt-0.5 text-green-600/70" />}
+                        {filled && <Check className="h-3.5 w-3.5 shrink-0 mt-0.5 text-success/70" />}
                         <span><span className="font-medium text-foreground">{p.clueNumber}.</span> {p.question}</span>
                       </button>
                     </li>

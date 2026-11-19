@@ -510,19 +510,19 @@ export function MonthlyScheduleClient({
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span className="flex items-center gap-1">
-          <span className="size-3 rounded-sm bg-slate-200 dark:bg-slate-700" />
+          <span className="size-3 rounded-sm bg-muted" />
           Бямба / Ням
         </span>
         <span className="flex items-center gap-1">
-          <span className="size-3 rounded-sm bg-amber-200 dark:bg-amber-800/50" />
+          <span className="size-3 rounded-sm bg-warning-subtle" />
           Баярын өдөр
         </span>
         <span className="flex items-center gap-1">
-          <span className="size-3 rounded-sm bg-blue-100 dark:bg-blue-900/40" />
+          <span className="size-3 rounded-sm bg-info-subtle" />
           АМ — Амралт (хуваарь)
         </span>
         <span className="flex items-center gap-1">
-          <span className="size-3 rounded-sm bg-green-100 dark:bg-green-900/40" />
+          <span className="size-3 rounded-sm bg-success-subtle" />
           АМ — Зөвшөөрөгдсөн амралт
         </span>
       </div>

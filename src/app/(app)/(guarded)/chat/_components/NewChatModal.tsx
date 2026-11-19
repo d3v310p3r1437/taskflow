@@ -30,7 +30,7 @@ export function NewChatModal({ open, onClose, users, onlineUsers, onSelect }: Pr
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div className="bg-card rounded-xl border border-border shadow-xl w-full max-w-sm overflow-hidden">
@@ -85,7 +85,7 @@ export function NewChatModal({ open, onClose, users, onlineUsers, onSelect }: Pr
                     />
                     {online && (
                       <span
-                        className="absolute -bottom-0.5 -left-0.5 h-2.5 w-2.5 rounded-full bg-green-500 border-2 border-card"
+                        className="absolute -bottom-0.5 -left-0.5 h-2.5 w-2.5 rounded-full bg-success border-2 border-card"
                         title="Онлайн"
                       />
                     )}

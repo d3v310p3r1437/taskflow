@@ -19,8 +19,8 @@ export function DisabilityBreakdownCard({ disabilityActiveCount, disabilityList 
     <div className="rounded-xl border border-border bg-card shadow-sm">
       {/* ── Гарчиг + стат ── */}
       <div className="flex items-center gap-3 border-b border-border px-6 py-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-500/10">
-          <Accessibility className="h-4.5 w-4.5 text-teal-600" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-chart-6/10">
+          <Accessibility className="h-4.5 w-4.5 text-chart-6" />
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-foreground">
@@ -28,7 +28,7 @@ export function DisabilityBreakdownCard({ disabilityActiveCount, disabilityList 
           </h3>
           <p className="text-xs text-muted-foreground">Энэ онд идэвхтэй бүртгэлтэй ажилтнууд</p>
         </div>
-        <span className="shrink-0 rounded-full bg-teal-500/10 px-2.5 py-0.5 text-sm font-bold tabular-nums text-teal-600">
+        <span className="shrink-0 rounded-full bg-chart-6/10 px-2.5 py-0.5 text-sm font-bold tabular-nums text-chart-6">
           {disabilityActiveCount}
         </span>
       </div>

@@ -51,12 +51,12 @@ export function LeaveEntitlementCard({ info }: Props) {
     <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
       {/* Eligibility warning */}
       {info.eligibilityError && (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/30 px-3 py-2.5 text-sm">
-          <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-          <div className="text-amber-800 dark:text-amber-300">
+        <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-subtle px-3 py-2.5 text-sm">
+          <AlertCircle className="h-4 w-4 mt-0.5 shrink-0 text-warning" />
+          <div className="text-warning-emphasis">
             <span className="font-medium">{info.eligibilityError}</span>
             {info.eligibleFrom && (
-              <span className="ml-1 text-amber-700 dark:text-amber-400">
+              <span className="ml-1 text-warning-emphasis">
                 {formatEligibleDate(info.eligibleFrom)}-аас амралт авах боломжтой.
               </span>
             )}
@@ -84,7 +84,7 @@ export function LeaveEntitlementCard({ info }: Props) {
       <div className="h-3 w-full rounded-full bg-muted overflow-hidden">
         <div className="flex h-full">
           <div className="bg-primary transition-all"    style={{ width: `${usedPct}%` }} />
-          <div className="bg-amber-400 transition-all"  style={{ width: `${pendPct}%` }} />
+          <div className="bg-warning transition-all"  style={{ width: `${pendPct}%` }} />
         </div>
       </div>
       <div className="flex gap-4 text-xs text-muted-foreground">
@@ -93,7 +93,7 @@ export function LeaveEntitlementCard({ info }: Props) {
           Ашигласан
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-amber-400 inline-block" />
+          <span className="h-2 w-2 rounded-full bg-warning inline-block" />
           Хүлээгдэж буй
         </span>
         <span className="flex items-center gap-1.5">
@@ -105,9 +105,9 @@ export function LeaveEntitlementCard({ info }: Props) {
       {/* Stat boxes */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatBox icon={CalendarDays}  label="Нийт эрх"      value={info.entitlementDays} colorClass="text-primary" />
-        <StatBox icon={CheckCircle2}  label="Ашигласан"     value={info.usedDays}        colorClass="text-green-600 dark:text-green-400" />
-        <StatBox icon={Clock}         label="Хүлээгдэж буй" value={info.pendingDays}      colorClass="text-amber-600 dark:text-amber-400" />
-        <StatBox icon={TrendingDown}  label="Үлдэгдэл"      value={info.remainingDays}    colorClass="text-sky-600 dark:text-sky-400" />
+        <StatBox icon={CheckCircle2}  label="Ашигласан"     value={info.usedDays}        colorClass="text-success" />
+        <StatBox icon={Clock}         label="Хүлээгдэж буй" value={info.pendingDays}      colorClass="text-warning" />
+        <StatBox icon={TrendingDown}  label="Үлдэгдэл"      value={info.remainingDays}    colorClass="text-info" />
       </div>
     </div>
   );

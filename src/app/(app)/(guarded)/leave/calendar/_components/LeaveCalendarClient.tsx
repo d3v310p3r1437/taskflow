@@ -20,7 +20,7 @@ function TypeCheckbox({ checked, onChange, color, label }: {
     <label className="flex items-center gap-1.5 cursor-pointer select-none text-sm text-muted-foreground hover:text-foreground transition-colors">
       <span className={`relative flex h-4 w-4 shrink-0 rounded border ${checked ? "border-transparent" : "border-border bg-card"} ${color} transition-colors`}>
         {checked && (
-          <svg className="h-3 w-3 m-auto text-white" viewBox="0 0 12 12" fill="none">
+          <svg className="h-3 w-3 m-auto text-background" viewBox="0 0 12 12" fill="none">
             <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         )}
@@ -52,10 +52,10 @@ function YearlyOverview({ year, stats, currentMonth }: {
   useEffect(() => setMounted(true), []);
 
   const isDark     = mounted && resolvedTheme === "dark";
-  const textColor  = isDark ? "#94a3b8" : "#64748b";
-  const gridColor  = isDark ? "#1e293b" : "#f1f5f9";
-  const tooltipBg  = isDark ? "#1e293b" : "#ffffff";
-  const tooltipBdr = isDark ? "#334155" : "#e2e8f0";
+  const textColor  ="hsl(var(--muted-foreground))";
+  const gridColor  ="hsl(var(--muted))";
+  const tooltipBg  ="hsl(var(--popover))";
+  const tooltipBdr ="hsl(var(--border))";
 
   const { months, uniqueCount, totalEmployees, todayActiveCount } = stats;
   const notOnLeave = Math.max(0, totalEmployees - uniqueCount);
@@ -110,7 +110,7 @@ function YearlyOverview({ year, stats, currentMonth }: {
           <div className="w-px h-8 bg-border" />
           <div className="text-center">
             <p className="text-lg font-bold text-foreground leading-none">{notOnLeave}</p>
-            <p className="text-muted-foreground text-amber-600 dark:text-amber-400">Амраагүй</p>
+            <p className="text-muted-foreground text-warning">Амраагүй</p>
           </div>
           {isCurrentYear && (
             <>
@@ -145,12 +145,12 @@ function YearlyOverview({ year, stats, currentMonth }: {
                 backgroundColor: tooltipBg,
                 border: `1px solid ${tooltipBdr}`,
                 borderRadius: 8,
-                color: isDark ? "#f1f5f9" : "#0f172a",
+                color:"hsl(var(--popover-foreground))",
                 fontSize: 12,
                 boxShadow: isDark ? "0 4px 16px rgba(0,0,0,0.5)" : "0 4px 16px rgba(0,0,0,0.08)",
               }}
-              labelStyle={{ fontWeight: 600, color: isDark ? "#f1f5f9" : "#0f172a" }}
-              itemStyle={{ color: isDark ? "#94a3b8" : "#475569" }}
+              labelStyle={{ fontWeight: 600, color:"hsl(var(--popover-foreground))"}}
+              itemStyle={{ color:"hsl(var(--muted-foreground))"}}
               cursor={{ fill: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)" }}
               formatter={(v, _n, item) => {
                 const p   = item?.payload as { month: number; done: number } | undefined;
@@ -171,10 +171,10 @@ function YearlyOverview({ year, stats, currentMonth }: {
                   key={entry.month}
                   fill={
                     entry.month === currentMonth
-                      ? "#3b82f6"
+                      ? "hsl(var(--chart-1))"
                       : entry.count === maxCount && entry.count > 0
-                        ? "#6366f1"
-                        : "#94a3b8"
+                        ? "hsl(var(--chart-8))"
+                        : "hsl(var(--muted-foreground))"
                   }
                 />
               ))}
@@ -192,15 +192,15 @@ function YearlyOverview({ year, stats, currentMonth }: {
       {/* Legend */}
       <div className="mt-1 flex items-center gap-4 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "#3b82f6" }} />
+          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "hsl(var(--chart-1))" }} />
           Одоогийн сар
         </span>
         <span className="flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "#6366f1" }} />
+          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "hsl(var(--chart-8))" }} />
           Оргил сар
         </span>
         <span className="flex items-center gap-1">
-          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "#94a3b8" }} />
+          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: "hsl(var(--muted-foreground))" }} />
           Бусад сар
         </span>
       </div>
@@ -333,7 +333,7 @@ export function LeaveCalendarClient({
           <TypeCheckbox
             checked={showLifecycle}
             onChange={setShowLifecycle}
-            color={showLifecycle ? "bg-amber-500/80" : ""}
+            color={showLifecycle ? "bg-warning/80" : ""}
             label="Чөлөө, тусгай амралт"
           />
         </div>
@@ -399,10 +399,10 @@ export function LeaveCalendarClient({
           )}
           {hasOverlap && (
             <span
-              className="flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
+              className="flex items-center gap-1 rounded-full bg-warning-subtle px-2.5 py-0.5 text-xs font-medium text-warning-emphasis"
               title={unitId ? "Сонгосон нэгжид нэг өдөр 2+ ажилтан амралттай" : "Нэг өдөр 2+ ажилтан амралттай (нэгжийн шүүлтүүрийг ашиглана уу)"}
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              <span className="h-1.5 w-1.5 rounded-full bg-warning" />
               {unitId ? "Нэгжид давхцал бий" : "Давхцал бий"}
             </span>
           )}

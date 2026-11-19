@@ -45,7 +45,7 @@ export default async function LeaveHolidaysPage({ searchParams }: Props) {
         }
       />
       {missingLunar.length > 0 && (
-        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200">
+        <div role="status" className="rounded-xl border border-warning/30 bg-warning-subtle p-4 text-sm text-warning-emphasis">
           <p className="font-medium">Билгийн тооллын баярын өдрийг бүртгэнэ үү (ХТХ 97.1)</p>
           <ul className="mt-1 list-disc pl-5 text-xs">
             {missingLunar.map((m) => (

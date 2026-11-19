@@ -34,10 +34,10 @@ export function LockoutSection({ userId, userName, lockedUntil }: Props) {
   }
 
   return (
-    <section className="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40">
+    <section className="rounded-lg border border-warning/30 bg-warning-subtle p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-3">
-          <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+          <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden />
           <div>
             <p className="text-sm font-medium text-foreground">Нэвтрэлт түр түгжигдсэн</p>
             <p className="text-sm text-muted-foreground">

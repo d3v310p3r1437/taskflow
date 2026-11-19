@@ -28,12 +28,12 @@ function ScoreRing({ percentage, passed }: { percentage: number; passed: boolean
           fill="none" strokeWidth="10"
           strokeDasharray={`${dash} ${circ}`}
           strokeLinecap="round"
-          className={passed ? "stroke-green-500" : "stroke-red-500"}
+          className={passed ? "stroke-success" : "stroke-danger"}
           style={{ transition: "stroke-dasharray 0.6s ease" }}
         />
       </svg>
       <div className="absolute flex flex-col items-center">
-        <span className={`text-2xl font-bold ${passed ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+        <span className={`text-2xl font-bold ${passed ? "text-success" : "text-danger"}`}>
           {percentage}%
         </span>
         <span className="text-xs text-muted-foreground">оноо</span>
@@ -47,7 +47,7 @@ function QuestionReview({ q, index }: { q: AttemptResultQuestion; index: number 
   const isCorrect = q.isCorrect;
 
   return (
-    <div className={`rounded-xl border ${isCorrect ? "border-green-200 dark:border-green-800" : "border-red-200 dark:border-red-800"}`}>
+    <div className={`rounded-xl border ${isCorrect ? "border-success/30" : "border-danger/30"}`}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -55,8 +55,8 @@ function QuestionReview({ q, index }: { q: AttemptResultQuestion; index: number 
       >
         <span className="shrink-0">
           {isCorrect
-            ? <CheckCircle2 className="h-5 w-5 text-green-500" />
-            : <XCircle className="h-5 w-5 text-red-500" />}
+            ? <CheckCircle2 className="h-5 w-5 text-success" />
+            : <XCircle className="h-5 w-5 text-danger" />}
         </span>
         <span className="flex-1 text-sm font-medium text-foreground line-clamp-2">{index + 1}. {q.questionText}</span>
         <span className="text-xs text-muted-foreground shrink-0 mr-2">{q.pointsEarned} оноо</span>
@@ -77,17 +77,17 @@ function QuestionReview({ q, index }: { q: AttemptResultQuestion; index: number 
                   key={a.id}
                   className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${
                     isCorrectAns
-                      ? "bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-700"
+                      ? "bg-success-subtle border border-success/30"
                       : isSelected && !isCorrectAns
-                        ? "bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-700"
+                        ? "bg-danger-subtle border border-danger/30"
                         : "border border-transparent"
                   }`}
                 >
                   <span className="shrink-0">
                     {isCorrectAns
-                      ? <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+                      ? <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                       : isSelected
-                        ? <XCircle className="h-3.5 w-3.5 text-red-500" />
+                        ? <XCircle className="h-3.5 w-3.5 text-danger" />
                         : <span className="h-3.5 w-3.5 block" />}
                   </span>
                   <span className={isSelected ? "font-medium" : ""}>{a.text}</span>
@@ -110,7 +110,7 @@ export function AttemptResultClient({ result }: Props) {
   return (
     <div className="min-h-screen bg-background pb-16">
       {/* Hero result card */}
-      <div className={`border-b ${result.passed ? "bg-green-50/60 dark:bg-green-900/10" : "bg-red-50/60 dark:bg-red-900/10"}`}>
+      <div className={`border-b ${result.passed ? "bg-success-subtle/60" : "bg-danger-subtle/60"}`}>
         <div className="mx-auto max-w-2xl px-4 py-10 text-center">
           <p className="text-sm text-muted-foreground mb-1">{result.quizTitle}</p>
 
@@ -120,8 +120,8 @@ export function AttemptResultClient({ result }: Props) {
 
           <div className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold mb-4 ${
             result.passed
-              ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300"
-              : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300"
+              ? "bg-success-subtle text-success-emphasis"
+              : "bg-danger-subtle text-danger-emphasis"
           }`}>
             {result.passed
               ? <><Award className="h-4 w-4" /> Тэнцлээ!</>

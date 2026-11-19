@@ -14,21 +14,21 @@ const LEAVE_VARIANT: Record<string, StatusVariant> = {
 
 // Summary pill colors — must match StatusBadge palette exactly
 const LEAVE_PILL: Record<string, string> = {
-  maternity:   "bg-pink-200   text-pink-900   dark:bg-pink-900/50   dark:text-pink-300",
-  childcare:   "bg-violet-200 text-violet-900 dark:bg-violet-900/50 dark:text-violet-300",
-  unpaid_long: "bg-amber-200  text-amber-900  dark:bg-amber-900/50  dark:text-amber-300",
-  training:    "bg-sky-200    text-sky-900    dark:bg-sky-900/50    dark:text-sky-300",
-  medical:     "bg-red-200    text-red-900    dark:bg-red-900/50    dark:text-red-300",
+  maternity:   "bg-chart-5/15   text-chart-5    ",
+  childcare:   "bg-chart-3/15 text-chart-3",
+  unpaid_long: "bg-warning-subtle  text-warning-emphasis  ",
+  training:    "bg-info-subtle    text-info-emphasis      ",
+  medical:     "bg-danger-subtle    text-danger-emphasis      ",
 };
 const LEAVE_DOT: Record<string, string> = {
-  maternity:   "bg-pink-600",
-  childcare:   "bg-violet-500",
-  unpaid_long: "bg-amber-500",
-  training:    "bg-sky-500",
-  medical:     "bg-red-500",
+  maternity:   "bg-chart-5",
+  childcare:   "bg-chart-3",
+  unpaid_long: "bg-warning",
+  training:    "bg-info",
+  medical:     "bg-danger",
 };
-const DEFAULT_PILL = "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
-const DEFAULT_DOT  = "bg-slate-500";
+const DEFAULT_PILL = "bg-muted text-foreground";
+const DEFAULT_DOT  = "bg-muted-foreground";
 
 function formatDate(d: string | null) {
   if (!d) return "—";
@@ -45,8 +45,8 @@ export function LeaveBreakdownCard({ leaveByType, activeLeaveList }: Props) {
     <div className="rounded-xl border border-border bg-card shadow-sm">
       {/* ── Гарчиг ── */}
       <div className="flex items-center gap-3 border-b border-border px-6 py-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500/10">
-          <CalendarOff className="h-4.5 w-4.5 text-amber-500" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-warning/10">
+          <CalendarOff className="h-4.5 w-4.5 text-warning" />
         </div>
         <div>
           <h3 className="text-sm font-semibold text-foreground">Одоо чөлөөтэй ажилтнууд</h3>

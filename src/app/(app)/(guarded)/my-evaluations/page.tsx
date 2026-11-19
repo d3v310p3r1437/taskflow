@@ -69,15 +69,15 @@ export default async function MyEvaluationsPage() {
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
               <p className="text-xs text-muted-foreground">Нийт үнэлгээ</p>
-              <p className="mt-2 text-3xl font-bold text-blue-500">{evals.length}</p>
+              <p className="mt-2 text-3xl font-bold text-info">{evals.length}</p>
             </div>
             <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
               <p className="text-xs text-muted-foreground">Дууссан</p>
-              <p className="mt-2 text-3xl font-bold text-emerald-500">{completed.length}</p>
+              <p className="mt-2 text-3xl font-bold text-success">{completed.length}</p>
             </div>
             <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
               <p className="text-xs text-muted-foreground">Дундаж эцсийн оноо</p>
-              <p className="mt-2 text-3xl font-bold text-violet-500">
+              <p className="mt-2 text-3xl font-bold text-chart-3">
                 {avgFinal != null ? avgFinal : "—"}
               </p>
             </div>
@@ -90,12 +90,12 @@ export default async function MyEvaluationsPage() {
                     {selfEvaluated.length} / {evals.length} үнэлгээ
                     {evals.length > 0 && ` (${Math.round((selfEvaluated.length / evals.length) * 100)}%)`}
                   </p>
-                  <p className="mt-2 text-3xl font-bold text-indigo-500">
+                  <p className="mt-2 text-3xl font-bold text-chart-8">
                     {avgSelf != null ? avgSelf : "—"}
                   </p>
                 </div>
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10">
-                  <UserCheck className="h-4.5 w-4.5 text-indigo-500" />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-chart-8/10">
+                  <UserCheck className="h-4.5 w-4.5 text-chart-8" />
                 </div>
               </div>
             </div>
@@ -117,19 +117,19 @@ export default async function MyEvaluationsPage() {
                     gap == null
                       ? "text-muted-foreground"
                       : gap > 3
-                      ? "text-amber-500"
+                      ? "text-warning"
                       : gap < -3
-                      ? "text-blue-500"
-                      : "text-emerald-500"
+                      ? "text-info"
+                      : "text-success"
                   }`}>
                     {gap != null ? (gap > 0 ? `+${gap}` : `${gap}`) : "—"}
                   </p>
                 </div>
                 <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                  gap == null ? "bg-muted" : gap > 3 ? "bg-amber-500/10" : gap < -3 ? "bg-blue-500/10" : "bg-emerald-500/10"
+                  gap == null ? "bg-muted" : gap > 3 ? "bg-warning/10" : gap < -3 ? "bg-info/10" : "bg-success/10"
                 }`}>
                   <ArrowUpDown className={`h-4.5 w-4.5 ${
-                    gap == null ? "text-muted-foreground" : gap > 3 ? "text-amber-500" : gap < -3 ? "text-blue-500" : "text-emerald-500"
+                    gap == null ? "text-muted-foreground" : gap > 3 ? "text-warning" : gap < -3 ? "text-info" : "text-success"
                   }`} />
                 </div>
               </div>

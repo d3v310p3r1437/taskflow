@@ -172,7 +172,7 @@ export function MoveDialog({ open, onOpenChange, item }: MoveDialogProps) {
                   style={{ paddingLeft: `${(node.depth) * 16 + 12}px` }}
                 >
                   <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" />
-                  <Folder className="h-4 w-4 shrink-0 text-amber-500" />
+                  <Folder className="h-4 w-4 shrink-0 text-warning" />
                   <span className="truncate">{node.name}</span>
                 </button>
               ))}

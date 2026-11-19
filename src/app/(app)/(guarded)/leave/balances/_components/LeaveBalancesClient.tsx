@@ -67,7 +67,7 @@ export function LeaveBalancesClient({ rows, units, orgHolidays }: Props) {
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-muted-foreground">Өндөр үлдэгдэлтэй (&gt;10 өдөр)</p>
-          <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">{highRemaining.length}</p>
+          <p className="text-2xl font-bold text-warning mt-1">{highRemaining.length}</p>
         </div>
       </div>
 
@@ -136,13 +136,13 @@ export function LeaveBalancesClient({ rows, units, orgHolidays }: Props) {
                 </DataCardField>
                 <DataCardField label="Хүлээгдэж буй">
                   {row.pendingDays > 0 ? (
-                    <span className="font-medium text-amber-600 dark:text-amber-400">{row.pendingDays}</span>
+                    <span className="font-medium text-warning">{row.pendingDays}</span>
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}
                 </DataCardField>
                 <DataCardField label="Үлдэгдэл">
-                  <span className={`font-semibold ${isLow ? "text-destructive" : isHighRem ? "text-amber-600 dark:text-amber-400" : "text-green-600 dark:text-green-400"}`}>
+                  <span className={`font-semibold ${isLow ? "text-destructive" : isHighRem ? "text-warning" : "text-success"}`}>
                     {row.remainingDays}
                   </span>
                 </DataCardField>
@@ -205,13 +205,13 @@ export function LeaveBalancesClient({ rows, units, orgHolidays }: Props) {
                   </td>
                   <td className="px-4 py-3 text-center">
                     {row.pendingDays > 0 ? (
-                      <span className="text-amber-600 dark:text-amber-400 font-medium">{row.pendingDays}</span>
+                      <span className="text-warning font-medium">{row.pendingDays}</span>
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <span className={`font-semibold ${isLow ? "text-destructive" : isHighRem ? "text-amber-600 dark:text-amber-400" : "text-green-600 dark:text-green-400"}`}>
+                    <span className={`font-semibold ${isLow ? "text-destructive" : isHighRem ? "text-warning" : "text-success"}`}>
                       {row.remainingDays}
                     </span>
                   </td>

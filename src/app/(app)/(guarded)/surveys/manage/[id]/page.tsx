@@ -58,12 +58,12 @@ export default async function SurveyDetailPage({ params }: { params: Promise<{ i
             dot
           />
           {s.isAnonymous && (
-            <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-muted text-foreground">
               <EyeOff className="h-2.5 w-2.5" /> Нэр нууц
             </span>
           )}
           {s.isMandatory && (
-            <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-warning-subtle text-warning-emphasis">
               <AlertCircle className="h-2.5 w-2.5" /> Заавал
             </span>
           )}

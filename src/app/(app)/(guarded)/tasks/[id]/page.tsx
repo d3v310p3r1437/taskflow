@@ -50,8 +50,8 @@ function formatDate(date: Date): string {
 function dueDateColor(date: Date): string {
   const diff = new Date(date).getTime() - Date.now();
   const twoDays = 2 * 24 * 60 * 60 * 1000;
-  if (diff < 0) return "text-red-600 dark:text-red-400 font-semibold";
-  if (diff <= twoDays) return "text-amber-600 dark:text-amber-400";
+  if (diff < 0) return "text-danger font-semibold";
+  if (diff <= twoDays) return "text-warning";
   return "text-muted-foreground";
 }
 
@@ -59,7 +59,7 @@ function StarDisplay({ rating }: { rating: number }) {
   return (
     <span className="inline-flex gap-0.5">
       {[1, 2, 3, 4, 5].map((n) => (
-        <span key={n} className={n <= rating ? "text-yellow-400" : "text-muted-foreground/20"}>
+        <span key={n} className={n <= rating ? "text-star" : "text-muted-foreground/20"}>
           ★
         </span>
       ))}
@@ -217,15 +217,15 @@ export default async function TaskDetailPage({
           {extensionRequest && (
             <div className={`rounded-xl border p-5 shadow-sm space-y-3 ${
               extensionRequest.status === "pending"
-                ? "border-amber-400/50 bg-amber-50/40 dark:bg-amber-950/20"
+                ? "border-warning/50 bg-warning-subtle/40"
                 : extensionRequest.status === "approved"
-                ? "border-green-400/50 bg-green-50/40 dark:bg-green-950/20"
+                ? "border-success/50 bg-success-subtle/40"
                 : "border-destructive/30 bg-destructive/5"
             }`}>
               <div className="flex items-center gap-2">
                 <Clock className={`h-4 w-4 shrink-0 ${
-                  extensionRequest.status === "pending"   ? "text-amber-600 dark:text-amber-400" :
-                  extensionRequest.status === "approved"  ? "text-green-600 dark:text-green-500"  :
+                  extensionRequest.status === "pending"   ? "text-warning" :
+                  extensionRequest.status === "approved"  ? "text-success"  :
                   "text-destructive"
                 }`} />
                 <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">

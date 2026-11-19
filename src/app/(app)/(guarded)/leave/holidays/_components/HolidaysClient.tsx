@@ -297,7 +297,7 @@ export function HolidaysClient({ holidays, year }: Props) {
                               <button
                                 onClick={() => handleSaveEdit(g)}
                                 disabled={isPending || !editingName.trim() || !editingStart || !editingEnd || editingEnd < editingStart}
-                                className="rounded-md p-1.5 text-muted-foreground hover:bg-green-100 hover:text-green-700 dark:hover:bg-green-900/30 dark:hover:text-green-400 transition-colors disabled:opacity-40"
+                                className="rounded-md p-1.5 text-muted-foreground hover:bg-success-subtle hover:text-success-emphasis transition-colors disabled:opacity-40"
                                 title="Хадгалах"
                               >
                                 <Check className="h-3.5 w-3.5" />

@@ -53,25 +53,25 @@ function renderModeBadges(q: QuizListItem) {
   return (
     <>
       {q.mode === "live" && (
-        <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400">
+        <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-chart-3/15 text-chart-3">
           <Zap className="h-2.5 w-2.5" />
           Уралдаан
         </span>
       )}
       {q.mode === "practice" && (
-        <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+        <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-success-subtle text-success-emphasis">
           <GraduationCap className="h-2.5 w-2.5" />
           Дадлага
         </span>
       )}
       {q.mode === "compliance" && (
-        <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+        <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-danger-subtle text-danger-emphasis">
           <ShieldCheck className="h-2.5 w-2.5" />
           Заавал
         </span>
       )}
       {q.activeSessionId && (
-        <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+        <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-success-subtle text-success-emphasis">
           <Radio className="h-2.5 w-2.5" />
           Идэвхтэй
         </span>
@@ -169,7 +169,7 @@ export function QuizManageClient({ quizzes }: Props) {
               onClick={() => setConfirmPublish(q.id)}
               disabled={isPending}
               title="Нийтлэх"
-              className="rounded p-1.5 text-muted-foreground hover:text-green-600 hover:bg-muted transition-colors disabled:opacity-50"
+              className="rounded p-1.5 text-muted-foreground hover:text-success hover:bg-muted transition-colors disabled:opacity-50"
             >
               <Globe className="h-3.5 w-3.5" />
             </button>
@@ -187,7 +187,7 @@ export function QuizManageClient({ quizzes }: Props) {
           <button
             onClick={() => router.push(`/quiz/manage/live/new?quizId=${q.id}`)}
             title="Уралдаан үүсгэх"
-            className="rounded p-1.5 text-muted-foreground hover:text-violet-600 hover:bg-muted transition-colors"
+            className="rounded p-1.5 text-muted-foreground hover:text-chart-3 hover:bg-muted transition-colors"
           >
             <Zap className="h-3.5 w-3.5" />
           </button>
@@ -196,7 +196,7 @@ export function QuizManageClient({ quizzes }: Props) {
           <button
             onClick={() => router.push(`/quiz/live/${q.activeSessionId}`)}
             title="Уралдаан харах"
-            className="rounded p-1.5 text-muted-foreground hover:text-green-600 hover:bg-muted transition-colors"
+            className="rounded p-1.5 text-muted-foreground hover:text-success hover:bg-muted transition-colors"
           >
             <Radio className="h-3.5 w-3.5" />
           </button>
@@ -206,7 +206,7 @@ export function QuizManageClient({ quizzes }: Props) {
             onClick={() => setConfirmClose(q.id)}
             disabled={isPending}
             title="Хаах"
-            className="rounded p-1.5 text-muted-foreground hover:text-amber-600 hover:bg-muted transition-colors disabled:opacity-50"
+            className="rounded p-1.5 text-muted-foreground hover:text-warning hover:bg-muted transition-colors disabled:opacity-50"
           >
             <Lock className="h-3.5 w-3.5" />
           </button>

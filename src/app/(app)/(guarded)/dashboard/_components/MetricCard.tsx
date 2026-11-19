@@ -23,12 +23,12 @@ interface Props {
 }
 
 const colorMap = {
-  blue:   { bg: "bg-blue-500/10",    text: "text-blue-700",    darkText: "dark:text-blue-400"    },
-  green:  { bg: "bg-emerald-600/10", text: "text-emerald-700", darkText: "dark:text-emerald-400" },
-  amber:  { bg: "bg-amber-500/10",   text: "text-amber-700",   darkText: "dark:text-amber-400"   },
-  rose:   { bg: "bg-rose-500/10",    text: "text-rose-700",    darkText: "dark:text-rose-400"    },
-  violet: { bg: "bg-violet-500/10",  text: "text-violet-700",  darkText: "dark:text-violet-400"  },
-  teal:   { bg: "bg-teal-600/10",    text: "text-teal-700",    darkText: "dark:text-teal-500"    },
+  blue:   { bg: "bg-info/10",    text: "text-info-emphasis" },
+  green:  { bg: "bg-success/10", text: "text-success-emphasis" },
+  amber:  { bg: "bg-warning/10",   text: "text-warning-emphasis" },
+  rose:   { bg: "bg-danger/10",    text: "text-danger-emphasis" },
+  violet: { bg: "bg-chart-3/10",  text: "text-chart-3" },
+  teal:   { bg: "bg-chart-6/10",    text: "text-chart-6" },
 };
 
 export function MetricCard({ title, value, description, icon, highlight, color = "blue", trend, breakdown }: Props) {
@@ -44,7 +44,7 @@ export function MetricCard({ title, value, description, icon, highlight, color =
           className={cn(
             "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform",
             c
-              ? cn(c.bg, c.text, c.darkText)
+              ? cn(c.bg, c.text)
               : "bg-muted text-muted-foreground",
           )}
         >
@@ -88,8 +88,8 @@ function TrendIndicator({ trend }: { trend: Trend }) {
       className={cn(
         "mt-1.5 flex items-center gap-1 text-xs font-medium",
         neutral  && "text-muted-foreground",
-        positive && "text-emerald-600 dark:text-emerald-400",
-        !positive && !neutral && "text-rose-500 dark:text-rose-400",
+        positive && "text-success",
+        !positive && !neutral && "text-danger",
       )}
     >
       <Icon className="h-3.5 w-3.5" />

@@ -242,3 +242,17 @@
   - `verify --e2e` ногоон (69/69), BRIEF-004/LEAVE-010 засварыг opus давхар шалгасан (бүрэн, шинэ Ноцтой/Дунд 0).
   - Нээлттэй: branch push + GitHub CI (хэрэглэгчийн зөвшөөрлөөр).
   - Дараагийнх: PR хянаж master руу merge → 5-р үе шат (dark/light, UI) шинэ branch-аар; эсвэл LEAVE-004 дэд багц.
+
+## 5-р үе шат — явц (branch `improve/phase-5-theme`, төлөвлөгөө `THEME_TOKENS.md`)
+- ✅ 5.0 `THEME_TOKENS.md` (2026-11-19) — хэрэглэгч бүгдийг баталсан (D-31…D-33 = (а)).
+- ✅ 5.1 d258284 `@custom-variant dark` (PLAT-006), status×4 / chart-1…8 / overlay token, `tests/unit/theme-contrast.test.ts`, `theme-guard.test.ts` (+`theme-baseline.json`, зөвхөн буурна).
+- ✅ 5.3 13a534c brand: `src/lib/theme/brand.ts` хоёр горимд ≥4.5:1, `[data-brand]` → primary/ring; `get-brand-color.ts` устгасан. CLAUDE.md (D-32) шинэчилсэн.
+- ✅ 5.4 92d4e05 график 27 файл: `hsl(var(--chart-N))` + `CHART_TOOLTIP_STYLE`, `useTheme`/`mounted` хассан (dark flash алга), дараалсан шатлал opacity-оор.
+- ✅ 5.2/5.5–5.10 fda8a83 codemod (`tools/theme-codemod.mjs`) 146 файл/759 мөр, StatusBadge гараар, 40 modal `bg-overlay`. Шууд өнгө 2 203 → 61 (үлдсэн нь зураг дээрх текст/хэрэглэгчийн өнгө/preset). eslint suppression 115 мөр prune.
+- ✅ 5.11 86b7d45 dark горимоос хэвлэхэд light token. Апп-д тусгай хэвлэх хуудас, имэйл байхгүй.
+- ✅ 5.12 6af3ed3 CHAT-002 (upload 3-р үе шатанд засагдсан; sendMessage throw → текст сэргээнэ), 712e23a HR-008 (идэвхтэй урт чөлөөний богино шошго + tooltip).
+- ✅ Visual: 9294125 + 712e23a snapshot шинэчилсэн (dark badge/icon жинхэнэ бараан болсон). `verify --e2e` — 67/69, унасан 2 нь HR-008-ын санаатай /hr snapshot → шинэчилж 5/5 ногоон.
+  - Сургамж: `npm run build`-ийг dev env-гүй ажиллуулбал `NEXT_PUBLIC_APP_URL` алга болж client `:3000` (production) руу заана — үргэлж `node scripts/with-dev-env.mjs npx next build` эсвэл `npm run verify`.
+- ✅ 5.13 `UI_REPORT.md` + бие даасан шалгалт (opus): Ноцтой 0, 7 мэдэгдлээс 6 баталгаажсан, 1 хэсэгчлэн (ангиллын/status өнгө давхцал, Дунд) → зассан + тест. `verify --e2e` ногоон (69/69). PR: `PR_phase-5.md`.
+  - Засагдаагүй (Бага): `text-chart-6/7` жижиг текстэд light-д 3.0–3.6:1; TopPerformersTable мөнгөн rank-ийн бүдэг ring; D-31 (б) modal → Dialog 9-р үе шатанд.
+  - Дараагийнх: PR хянаж merge → 6-р үе шат (хуудас нэгтгэх, навигаци) шинэ branch-аар.

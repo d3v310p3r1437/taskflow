@@ -78,7 +78,7 @@ function TierColorPicker({ value, onChange }: { value: string; onChange: (v: str
         </label>
       </div>
       {warn && (
-        <p className="flex items-center gap-1 text-[11px] text-amber-600">
+        <p className="flex items-center gap-1 text-[11px] text-warning">
           <AlertTriangle className="h-3 w-3" />
           {warn === "dark"
             ? "Хэт бараан — dark горимд бүдгэрч магадгүй."
@@ -281,7 +281,7 @@ export function BadgesClient({ initialBadges, users }: Props) {
                   </Button>
                   <Button
                     variant="ghost" size="icon"
-                    className={cn("h-7 w-7", b.isActive ? "text-muted-foreground" : "text-green-600")}
+                    className={cn("h-7 w-7", b.isActive ? "text-muted-foreground" : "text-success")}
                     onClick={() => saveDef(b, { isActive: !b.isActive })}
                     disabled={isPending}
                     title={b.isActive ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}

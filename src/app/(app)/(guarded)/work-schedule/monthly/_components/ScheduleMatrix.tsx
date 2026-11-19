@@ -94,7 +94,7 @@ function CellBadge({ entry }: { entry: ScheduleEntryCell | undefined }) {
   if (!entry) return null;
   if (entry.isDayOff) {
     return (
-      <span className="rounded px-1 py-0.5 text-[10px] font-semibold bg-blue-200 text-blue-900 dark:bg-blue-900/40 dark:text-blue-300">
+      <span className="rounded px-1 py-0.5 text-[10px] font-semibold bg-info-subtle text-info-emphasis">
         АМ
       </span>
     );
@@ -209,23 +209,23 @@ export function ScheduleMatrix({
               className={cn(
                 "flex h-9 items-center justify-center overflow-hidden",
                 leaveInfo?.isLeave
-                  ? "bg-green-200 dark:bg-green-900/60"
+                  ? "bg-success-subtle"
                   : isToday
                     ? "bg-primary/5"
                     : isHoliday
-                      ? "bg-amber-50 dark:bg-amber-900/10"
+                      ? "bg-warning-subtle"
                       : isWeekend
-                        ? "bg-slate-50 dark:bg-slate-800/20"
+                        ? "bg-muted"
                         : undefined,
               )}
             >
               {leaveInfo?.isLeave ? (
                 leaveInfo.isMerge ? (
-                  <span className="truncate px-1.5 text-[10px] font-semibold text-green-800 dark:text-green-200">
+                  <span className="truncate px-1.5 text-[10px] font-semibold text-success-emphasis">
                     {leaveInfo.label}
                   </span>
                 ) : (
-                  <span className="rounded px-1 py-0.5 text-[10px] font-semibold text-green-800 dark:text-green-200">
+                  <span className="rounded px-1 py-0.5 text-[10px] font-semibold text-success-emphasis">
                     АМ
                   </span>
                 )
@@ -274,7 +274,7 @@ export function ScheduleMatrix({
                 <div className="text-muted-foreground">
                   {totalHours}ц
                   {nightHours > 0 && (
-                    <span className="text-amber-600 dark:text-amber-400">{" · "}{nightHours}ц</span>
+                    <span className="text-warning">{" · "}{nightHours}ц</span>
                   )}
                 </div>
               </div>
@@ -306,9 +306,9 @@ export function ScheduleMatrix({
                         isToday
                           ? "font-bold text-primary"
                           : isHoliday
-                            ? "text-amber-600 dark:text-amber-400"
+                            ? "text-warning"
                             : isWeekend
-                              ? "text-slate-500"
+                              ? "text-muted-foreground"
                               : "text-muted-foreground",
                       )}
                     >
@@ -348,9 +348,9 @@ export function ScheduleMatrix({
                       : cn(
                           "border-r",
                           isHoliday
-                            ? "bg-amber-100 dark:bg-amber-900/30"
+                            ? "bg-warning-subtle"
                             : isWeekend
-                              ? "bg-slate-100 dark:bg-slate-800/50"
+                              ? "bg-muted"
                               : "bg-muted/50",
                         ),
                   )}
@@ -362,9 +362,9 @@ export function ScheduleMatrix({
                       isToday
                         ? "text-primary/70"
                         : isHoliday
-                          ? "text-amber-600 dark:text-amber-400"
+                          ? "text-warning"
                           : isWeekend
-                            ? "text-slate-500"
+                            ? "text-muted-foreground"
                             : "text-muted-foreground",
                     )}
                   >
@@ -404,7 +404,7 @@ export function ScheduleMatrix({
                     key={day}
                     colSpan={leaveInfo.colspan}
                     className={cn(
-                      "p-0 text-center bg-green-200 dark:bg-green-900/60",
+                      "p-0 text-center bg-success-subtle",
                       isToday && leaveInfo.colspan === 1
                         ? "border-x-2 border-primary"
                         : "border-r",
@@ -412,11 +412,11 @@ export function ScheduleMatrix({
                   >
                     <div className="flex h-9 w-full items-center justify-center overflow-hidden px-0.5">
                       {leaveInfo.isMerge ? (
-                        <span className="truncate rounded px-1.5 py-0.5 text-[10px] font-semibold text-green-800 dark:text-green-200">
+                        <span className="truncate rounded px-1.5 py-0.5 text-[10px] font-semibold text-success-emphasis">
                           {leaveInfo.label}
                         </span>
                       ) : (
-                        <span className="rounded px-1 py-0.5 text-[10px] font-semibold text-green-800 dark:text-green-200">
+                        <span className="rounded px-1 py-0.5 text-[10px] font-semibold text-success-emphasis">
                           АМ
                         </span>
                       )}
@@ -434,9 +434,9 @@ export function ScheduleMatrix({
                         : cn(
                             "border-r",
                             isHoliday
-                              ? "bg-amber-50 dark:bg-amber-900/10"
+                              ? "bg-warning-subtle"
                               : isWeekend
-                                ? "bg-slate-50 dark:bg-slate-800/20"
+                                ? "bg-muted"
                                 : undefined,
                           ),
                     )}
@@ -496,7 +496,7 @@ export function ScheduleMatrix({
                   <div className="text-muted-foreground">
                     {totalHours}ц
                     {nightHours > 0 && (
-                      <span className="text-amber-600 dark:text-amber-400">
+                      <span className="text-warning">
                         {" · "}{nightHours}ц
                       </span>
                     )}

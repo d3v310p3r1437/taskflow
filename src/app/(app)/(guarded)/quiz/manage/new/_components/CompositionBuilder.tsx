@@ -150,9 +150,9 @@ export function CompositionBuilder({ categories, value, onChange, error }: Props
           {feasibility.map((f, i) => (
             <div key={i} className="flex items-center gap-2 text-xs">
               {f.ok
-                ? <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />
-                : <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" />}
-              <span className={f.ok ? "text-foreground" : "text-amber-700 dark:text-amber-400"}>
+                ? <CheckCircle2 className="h-3.5 w-3.5 text-success shrink-0" />
+                : <AlertTriangle className="h-3.5 w-3.5 text-warning shrink-0" />}
+              <span className={f.ok ? "text-foreground" : "text-warning-emphasis"}>
                 {f.categoryName} · {QUIZ_DIFFICULTY_LABELS[f.difficulty as QuizDifficulty]}:
                 {" "}{f.available}/{f.requested} асуулт байна
                 {!f.ok && " — анхааруулга"}

@@ -66,7 +66,7 @@ function highlightText(text: string, query: string): React.ReactNode {
   return (
     <>
       {text.slice(0, idx)}
-      <mark className="bg-yellow-200 dark:bg-yellow-700 rounded px-0.5">{text.slice(idx, idx + query.length)}</mark>
+      <mark className="bg-warning-subtle rounded px-0.5">{text.slice(idx, idx + query.length)}</mark>
       {text.slice(idx + query.length)}
     </>
   );
@@ -453,7 +453,9 @@ export function MessageArea({
     }
 
     startTransition(async () => {
-      const result = await sendMessage(conversationId, text, attachments, replyId, mentionsToSend);
+      // CHAT-002: a thrown action must restore the text instead of an unhandled rejection
+      const result = await sendMessage(conversationId, text, attachments, replyId, mentionsToSend)
+        .catch(() => ({ ok: false as const, error: "Мессеж илгээхэд алдаа гарлаа." }));
       if (!result.ok) {
         toast.error(result.error);
         setContent(text);
@@ -652,7 +654,7 @@ export function MessageArea({
               }
             </div>
             {isOtherOnline && (
-              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-green-400 border-2 border-card" />
+              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-success border-2 border-card" />
             )}
           </div>
           {/* Name + online status */}
@@ -661,7 +663,7 @@ export function MessageArea({
             {!isGroup && (
               <span className={cn(
                 "text-[11px] leading-tight",
-                isOtherOnline ? "text-green-500" : "text-muted-foreground/50"
+                isOtherOnline ? "text-success" : "text-muted-foreground/50"
               )}>
                 {isOtherOnline ? "Онлайн" : "Офлайн"}
               </span>
@@ -1151,7 +1153,7 @@ export function MessageArea({
       {/* Image lightbox */}
       {lightboxUrl && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-overlay p-4"
           onClick={() => setLightboxUrl(null)}
         >
           <img

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { activeLeaveColumns } from "@/lib/hr/active-leave-sql";
 import { eq, and, sql, inArray, ne } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "@/db";
@@ -96,6 +97,8 @@ export async function getEmployees() {
         ORDER BY ea2.appointed_date DESC NULLS LAST, ea2.id
         LIMIT 1
       )`,
+      // HR-008: current long leave (type + expected end) of an absent person
+      ...activeLeaveColumns(employeeProfiles.id, employeeProfiles.organizationId),
       // Q-38: who stands in for this (absent) person
       substituteName: sql<string | null>`(
         SELECT u3.last_name || ' ' || u3.first_name

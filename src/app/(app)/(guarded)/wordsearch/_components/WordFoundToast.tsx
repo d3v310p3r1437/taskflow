@@ -24,7 +24,7 @@ function Toast({ item, onExpire }: { item: WordFoundToastItem; onExpire: (id: st
       onAnimationEnd={() => onExpire(item.id)}
     >
       <span className="text-primary">{item.name}</span>{" "}
-      <span className="text-green-600 dark:text-green-400">+1</span>
+      <span className="text-success">+1</span>
       <span
         aria-hidden
         className="absolute -bottom-1.5 right-3 h-3 w-3 rotate-45 rounded-[2px] border-b border-r border-border bg-card/95"

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   PieChart,
   Pie,
@@ -10,12 +9,13 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import type { MeetingDashboardData } from "@/server/actions/meetings";
 
 const STATUS_COLORS: Record<string, string> = {
-  assigned:  "#94a3b8",
-  submitted: "#3b82f6",
-  evaluated: "#22c55e",
+  assigned:  "hsl(var(--muted-foreground))",
+  submitted: "hsl(var(--chart-1))",
+  evaluated: "hsl(var(--success))",
 };
 
 interface Props {
@@ -23,9 +23,6 @@ interface Props {
 }
 
 export function StatusPieChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
   const total = data.reduce((s, d) => s + d.count, 0);
 
@@ -35,10 +32,7 @@ export function StatusPieChart({ data }: Props) {
     );
   }
 
-  const isDark = mounted && resolvedTheme === "dark";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   return (
     <ResponsiveContainer width="100%" height={220}>
@@ -56,7 +50,7 @@ export function StatusPieChart({ data }: Props) {
           {data.map((entry) => (
             <Cell
               key={entry.status}
-              fill={STATUS_COLORS[entry.status] ?? "#94a3b8"}
+              fill={STATUS_COLORS[entry.status] ?? "hsl(var(--muted-foreground))"}
             />
           ))}
         </Pie>
@@ -73,7 +67,7 @@ export function StatusPieChart({ data }: Props) {
           iconSize={8}
           wrapperStyle={{ display: "flex", flexWrap: "wrap", justifyContent: "center" }}
           formatter={(value) => (
-            <span style={{ fontSize: 12, color: isDark ? "#94a3b8" : "#64748b" }}>
+            <span style={{ fontSize: 12, color:"hsl(var(--muted-foreground))"}}>
               {value}
             </span>
           )}

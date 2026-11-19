@@ -36,15 +36,15 @@ function MetricCard({
 }
 
 function gapColor(gap: number) {
-  if (gap > 3)  return "text-amber-500";
-  if (gap < -3) return "text-blue-500";
-  return "text-emerald-500";
+  if (gap > 3)  return "text-warning";
+  if (gap < -3) return "text-info";
+  return "text-success";
 }
 
 function gapBg(gap: number) {
-  if (gap > 3)  return "bg-amber-500/10";
-  if (gap < -3) return "bg-blue-500/10";
-  return "bg-emerald-500/10";
+  if (gap > 3)  return "bg-warning/10";
+  if (gap < -3) return "bg-info/10";
+  return "bg-success/10";
 }
 
 function gapSublabel(gap: number) {
@@ -70,38 +70,38 @@ export function EvalMetricCards({ data }: { data: EvalDashboardData }) {
         label="Нийт үнэлгээ"
         value={data.totalCount}
         icon={ClipboardCheck}
-        colorClass="text-blue-500"
-        bgClass="bg-blue-500/10"
+        colorClass="text-info"
+        bgClass="bg-info/10"
       />
       <MetricCard
         label="Дууссан"
         value={data.completedCount}
         icon={TrendingUp}
-        colorClass="text-emerald-500"
-        bgClass="bg-emerald-500/10"
+        colorClass="text-success"
+        bgClass="bg-success/10"
       />
       <MetricCard
         label="Хүлээгдэж буй"
         value={data.pendingCount}
         icon={Clock}
-        colorClass="text-amber-500"
-        bgClass="bg-amber-500/10"
+        colorClass="text-warning"
+        bgClass="bg-warning/10"
       />
       <MetricCard
         label="Дундаж эцсийн оноо"
         sublabel="Дууссан үнэлгээнүүдээр"
         value={data.avgFinalScore != null ? `${data.avgFinalScore}` : "—"}
         icon={Users}
-        colorClass="text-violet-500"
-        bgClass="bg-violet-500/10"
+        colorClass="text-chart-3"
+        bgClass="bg-chart-3/10"
       />
       <MetricCard
         label="Өөрийгөө үнэлсэн"
         sublabel={`${data.selfEvaluatedCount} / ${data.totalCount} үнэлгээ (${selfPct}%)`}
         value={data.selfEvaluatedCount}
         icon={UserCheck}
-        colorClass="text-indigo-500"
-        bgClass="bg-indigo-500/10"
+        colorClass="text-chart-8"
+        bgClass="bg-chart-8/10"
       />
       <MetricCard
         label="Өөрийн vs удирдлагын зөрүү"

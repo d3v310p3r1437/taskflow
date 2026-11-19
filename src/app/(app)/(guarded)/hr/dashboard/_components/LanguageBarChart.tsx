@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
+import React from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   LabelList, ResponsiveContainer,
@@ -22,9 +21,9 @@ interface Props {
 }
 
 const LEVELS = [
-  { key: "beginner",     label: "Анхан",  color: "#94a3b8" },
-  { key: "intermediate", label: "Дунд",   color: "#38bdf8" },
-  { key: "advanced",     label: "Ахисан", color: "#6366f1" },
+  { key: "beginner",     label: "Анхан",  color: "hsl(var(--muted-foreground))" },
+  { key: "intermediate", label: "Дунд",   color: "hsl(var(--info))" },
+  { key: "advanced",     label: "Ахисан", color: "hsl(var(--chart-8))" },
 ] as const;
 
 interface CustomTooltipProps {
@@ -32,15 +31,14 @@ interface CustomTooltipProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   payload?: any[];
   label?: string;
-  isDark: boolean;
 }
-function CustomTooltip({ active, payload, label, isDark }: CustomTooltipProps) {
+function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
   if (!active || !payload?.length) return null;
   const row: LangRow = payload[0].payload;
-  const bg     = isDark ? "#1e293b" : "#ffffff";
-  const border = isDark ? "#334155" : "#e2e8f0";
-  const title  = isDark ? "#f1f5f9" : "#0f172a";
-  const muted  = isDark ? "#94a3b8" : "#64748b";
+  const bg     ="hsl(var(--popover))";
+  const border ="hsl(var(--border))";
+  const title  ="hsl(var(--popover-foreground))";
+  const muted  ="hsl(var(--muted-foreground))";
   return (
     <div style={{ background: bg, border: `1px solid ${border}`, borderRadius: 8, padding: "10px 14px", minWidth: 160 }}>
       <p style={{ color: title, fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{label}</p>
@@ -89,20 +87,16 @@ function BarTotalLabel(boldColor: string) {
 }
 
 export function LanguageBarChart({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   const isMobile = useIsMobile();
 
   if (data.length === 0) {
     return <EmptyState title="Өгөгдөл байхгүй" description="Гадаад хэлний мэдээлэл бүртгэгдээгүй байна." />;
   }
 
-  const isDark      = mounted && resolvedTheme === "dark";
-  const gridColor   = isDark ? "#334155" : "#e2e8f0";
-  const textColor   = isDark ? "#94a3b8" : "#64748b";
-  const boldColor   = isDark ? "#e2e8f0" : "#1e293b";
-  const legendColor = isDark ? "#94a3b8" : "#64748b";
+  const gridColor   ="hsl(var(--border))";
+  const textColor   ="hsl(var(--muted-foreground))";
+  const boldColor   ="hsl(var(--popover-foreground))";
+  const legendColor ="hsl(var(--muted-foreground))";
 
   // Нийт тоог зөвхөн хамгийн дээд давхарга (top) дээр харуулна.
   // index-д найдахгүйн тулд chartData-д label field шууд тооцно.
@@ -138,15 +132,15 @@ export function LanguageBarChart({ data }: Props) {
             tickLine={false}
           />
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-          <Tooltip content={(p: any) => <CustomTooltip {...p} isDark={isDark} />} cursor={{ fill: isDark ? "#334155" : "#f1f5f9" }} />
+          <Tooltip content={(p: any) => <CustomTooltip {...p} />} cursor={{ fill:"hsl(var(--muted))"}} />
 
-          <Bar key="beginner" dataKey="beginner" stackId="lang" fill="#94a3b8" maxBarSize={52} radius={[0, 0, 0, 0]}>
+          <Bar key="beginner" dataKey="beginner" stackId="lang" fill="hsl(var(--muted-foreground))" maxBarSize={52} radius={[0, 0, 0, 0]}>
             <LabelList dataKey="labelBeginner" content={labelFn} />
           </Bar>
-          <Bar key="intermediate" dataKey="intermediate" stackId="lang" fill="#38bdf8" maxBarSize={52} radius={[0, 0, 0, 0]}>
+          <Bar key="intermediate" dataKey="intermediate" stackId="lang" fill="hsl(var(--info))" maxBarSize={52} radius={[0, 0, 0, 0]}>
             <LabelList dataKey="labelIntermediate" content={labelFn} />
           </Bar>
-          <Bar key="advanced" dataKey="advanced" stackId="lang" fill="#6366f1" maxBarSize={52} radius={[4, 4, 0, 0]}>
+          <Bar key="advanced" dataKey="advanced" stackId="lang" fill="hsl(var(--chart-8))" maxBarSize={52} radius={[4, 4, 0, 0]}>
             <LabelList dataKey="labelAdvanced" content={labelFn} />
           </Bar>
         </BarChart>

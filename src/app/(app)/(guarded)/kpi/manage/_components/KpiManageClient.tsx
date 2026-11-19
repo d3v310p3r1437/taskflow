@@ -55,7 +55,7 @@ export function KpiManageClient({ definitions, scope }: Props) {
         disabled={isPending}
         className={`rounded-md px-2 py-0.5 text-xs font-medium ${
           d.isActive
-            ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
+            ? "bg-success-subtle text-success-emphasis"
             : "bg-muted text-muted-foreground"
         }`}
       >
@@ -107,7 +107,7 @@ export function KpiManageClient({ definitions, scope }: Props) {
                   <DataCardField label="Жин">
                     {d.weight}
                     {d.weight === 0 && (
-                      <span className="ml-1 text-xs text-amber-600 dark:text-amber-500">(тооцоонд орохгүй)</span>
+                      <span className="ml-1 text-xs text-warning">(тооцоонд орохгүй)</span>
                     )}
                   </DataCardField>
                   <DataCardField label="Хамрах хүрээ">{d.scopeLabel}</DataCardField>
@@ -150,7 +150,7 @@ export function KpiManageClient({ definitions, scope }: Props) {
                     <td className="px-4 py-2 text-foreground">
                       {d.weight}
                       {d.weight === 0 && (
-                        <div className="text-xs text-amber-600 dark:text-amber-500">Жин 0 — тооцоонд орохгүй</div>
+                        <div className="text-xs text-warning">Жин 0 — тооцоонд орохгүй</div>
                       )}
                     </td>
                     <td className="px-4 py-2 text-muted-foreground">{d.scopeLabel}</td>
@@ -308,7 +308,7 @@ function DefinitionDialog({
           </div>
 
           {Number(weight) === 0 && (
-            <p className="text-xs text-amber-600 dark:text-amber-500 -mt-2">
+            <p className="text-xs text-warning -mt-2">
               Жин 0 — энэ KPI нийт онооны тооцоонд орохгүй.
             </p>
           )}

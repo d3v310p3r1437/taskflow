@@ -57,7 +57,7 @@ function StarPicker({
             "text-3xl leading-none transition-colors focus:outline-none",
             n <= (hover || value)
               ? "text-star"
-              : "text-muted-foreground/25 hover:text-yellow-300"
+              : "text-muted-foreground/25 hover:text-star"
           )}
           aria-label={`${n} од`}
         >

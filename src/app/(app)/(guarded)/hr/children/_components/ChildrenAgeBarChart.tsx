@@ -1,7 +1,5 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   BarChart,
   Bar,
@@ -13,6 +11,7 @@ import {
   LabelList,
   ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { EmptyState } from "@/components/shared";
 
 export type ChildAgeGroupData = {
@@ -41,7 +40,7 @@ function segmentLabel(props: any) {
       dominantBaseline="central"
       fontSize={11}
       fontWeight={600}
-      fill="#ffffff"
+      fill="hsl(var(--background))"
     >
       {n}
     </text>
@@ -49,21 +48,15 @@ function segmentLabel(props: any) {
 }
 
 export function ChildrenAgeBarChart({ data }: { data: ChildAgeGroupData[] }) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
   const hasData = data.some(d => d.male > 0 || d.female > 0);
   if (!hasData) {
     return <EmptyState title="Өгөгдөл байхгүй" description="Насанд хүрээгүй хүүхэд байхгүй." />;
   }
 
-  const isDark = mounted && resolvedTheme === "dark";
-  const gridColor    = isDark ? "#334155" : "#e2e8f0";
-  const textColor    = isDark ? "#94a3b8" : "#64748b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const gridColor    ="hsl(var(--border))";
+  const textColor    ="hsl(var(--muted-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   return (
     <ResponsiveContainer width="100%" height={220}>
@@ -83,9 +76,9 @@ export function ChildrenAgeBarChart({ data }: { data: ChildAgeGroupData[] }) {
         />
         <Tooltip
           contentStyle={tooltipStyle}
-          labelStyle={{ color: isDark ? "#f1f5f9" : "#0f172a" }}
-          itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
-          cursor={{ fill: isDark ? "#334155" : "#f1f5f9" }}
+          labelStyle={{ color:"hsl(var(--popover-foreground))"}}
+          itemStyle={{ color:"hsl(var(--muted-foreground))"}}
+          cursor={{ fill:"hsl(var(--muted))"}}
         />
         <Legend
           formatter={(value: string) => value === "male" ? "Эрэгтэй" : "Эмэгтэй"}

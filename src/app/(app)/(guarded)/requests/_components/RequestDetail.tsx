@@ -236,37 +236,37 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
 
       {/* Completion note */}
       {request.status === "completed" && request.completionNote && (
-        <div className="rounded-xl border border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/30 p-5 shadow-sm">
+        <div className="rounded-xl border border-success/30 bg-success-subtle p-5 shadow-sm">
           <div className="flex items-center gap-2 mb-2">
-            <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400 shrink-0" />
-            <span className="text-sm font-semibold text-green-700 dark:text-green-300">
+            <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
+            <span className="text-sm font-semibold text-success-emphasis">
               Гүйцэтгэлийн тэмдэглэл
             </span>
             {request.completedAt && (
-              <span className="text-xs text-green-600/70 dark:text-green-400/70 ml-auto">
+              <span className="text-xs text-success/70 ml-auto">
                 {formatDateTime(request.completedAt)}
               </span>
             )}
           </div>
-          <p className="text-sm text-green-800 dark:text-green-200 whitespace-pre-wrap">{request.completionNote}</p>
+          <p className="text-sm text-success-emphasis whitespace-pre-wrap">{request.completionNote}</p>
         </div>
       )}
 
       {/* Rejection reason */}
       {request.status === "rejected" && request.rejectionReason && (
-        <div className="rounded-xl border border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30 p-5 shadow-sm">
+        <div className="rounded-xl border border-danger/30 bg-danger-subtle p-5 shadow-sm">
           <div className="flex items-center gap-2 mb-2">
-            <XCircle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
-            <span className="text-sm font-semibold text-red-700 dark:text-red-300">
+            <XCircle className="h-4 w-4 text-danger shrink-0" />
+            <span className="text-sm font-semibold text-danger-emphasis">
               Татгалзсан шалтгаан
             </span>
             {request.rejectedAt && (
-              <span className="text-xs text-red-600/70 dark:text-red-400/70 ml-auto">
+              <span className="text-xs text-danger/70 ml-auto">
                 {formatDateTime(request.rejectedAt)}
               </span>
             )}
           </div>
-          <p className="text-sm text-red-800 dark:text-red-200 whitespace-pre-wrap">{request.rejectionReason}</p>
+          <p className="text-sm text-danger-emphasis whitespace-pre-wrap">{request.rejectionReason}</p>
         </div>
       )}
 
@@ -320,7 +320,7 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
 
       {/* Reassign dialog (Q-28) */}
       {showReassign && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4">
           <div role="dialog" aria-modal="true" aria-labelledby="reassign-title" className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
             <h2 id="reassign-title" className="text-base font-semibold">Хүлээн авагч солих</h2>
             <p className="text-sm text-muted-foreground">
@@ -367,7 +367,7 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
 
       {/* Complete dialog */}
       {showComplete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4">
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
             <h2 className="text-base font-semibold">Хүсэлт гүйцэтгэх</h2>
             <p className="text-sm text-muted-foreground">Гүйцэтгэлийн тэмдэглэл бичнэ үү.</p>
@@ -405,7 +405,7 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
 
       {/* Reject dialog */}
       {showReject && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4">
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
             <h2 className="text-base font-semibold">Хүсэлт татгалзах</h2>
             <p className="text-sm text-muted-foreground">Татгалзах шалтгааныг заавал бичнэ үү.</p>
@@ -432,7 +432,7 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
                 type="button"
                 onClick={handleReject}
                 disabled={pending}
-                className="inline-flex items-center gap-2 rounded-lg bg-destructive px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
+                className="inline-flex items-center gap-2 rounded-lg bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground hover:opacity-90 disabled:opacity-50 transition-opacity"
               >
                 {pending ? "Хадгалж байна..." : "Татгалзах"}
               </button>

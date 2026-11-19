@@ -42,7 +42,7 @@ export function ComplianceCard({ quiz }: { quiz: MyComplianceItem }) {
         "rounded-xl border bg-card shadow-sm hover:shadow-md transition-shadow p-5 flex flex-col gap-4",
         quiz.passed
           ? "border-border"
-          : "border-red-300 dark:border-red-800",
+          : "border-danger/30",
       ].join(" ")}
     >
       {/* Header */}
@@ -81,11 +81,11 @@ export function ComplianceCard({ quiz }: { quiz: MyComplianceItem }) {
       {quiz.bestPercentage !== null && (
         <div className="flex items-center gap-2">
           {quiz.passed
-            ? <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />
-            : <XCircle className="h-4 w-4 text-red-500 shrink-0" />}
+            ? <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
+            : <XCircle className="h-4 w-4 text-danger shrink-0" />}
           <span className="text-sm font-medium text-foreground">
             Хамгийн өндөр оноо:{" "}
-            <span className={quiz.passed ? "text-green-700 dark:text-green-400" : "text-red-600 dark:text-red-400"}>
+            <span className={quiz.passed ? "text-success-emphasis" : "text-danger"}>
               {quiz.bestPercentage}%
             </span>
           </span>
@@ -97,7 +97,7 @@ export function ComplianceCard({ quiz }: { quiz: MyComplianceItem }) {
         {!quiz.passed && quiz.inProgressAttemptId && (
           <button
             onClick={handleResume}
-            className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 transition-colors"
+            className="inline-flex items-center gap-2 rounded-lg bg-warning px-4 py-2 text-sm font-medium text-warning-foreground hover:bg-warning/90 transition-colors"
           >
             <Hourglass className="h-4 w-4" />
             Үргэлжлүүлэх
@@ -107,7 +107,7 @@ export function ComplianceCard({ quiz }: { quiz: MyComplianceItem }) {
           <button
             onClick={handleStart}
             disabled={isPending}
-            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-danger px-4 py-2 text-sm font-medium text-danger-foreground hover:bg-danger/90 transition-colors disabled:opacity-50"
           >
             <PlayCircle className="h-4 w-4" />
             {isPending ? "Эхлүүлж байна..." : quiz.attemptCount > 0 ? "Дахин өгөх" : "Тест өгөх"}
@@ -138,18 +138,18 @@ export function MyComplianceList({ quizzes }: Props) {
     <div className="space-y-6">
       {/* Блоклогдсон — систем хаагдсан сэрэмжлүүлэг */}
       {locked.length > 0 && (
-        <div className="rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 p-5">
+        <div className="rounded-xl border border-danger/30 bg-danger-subtle p-5">
           <div className="flex items-start gap-3">
-            <ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+            <ShieldAlert className="h-6 w-6 text-danger shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <p className="font-semibold text-red-800 dark:text-red-300">
+              <p className="font-semibold text-danger-emphasis">
                 Заавал тестэд тэнцэх шаардлагатай
               </p>
-              <p className="text-sm text-red-700 dark:text-red-400">
+              <p className="text-sm text-danger-emphasis">
                 Та дараах заавал тест(үүд)-д тэнцэх ёстой. Тэнцтэл системийн бусад хэсэгт хандах
                 боломжгүй — зөвхөн энэ тестийг өгнө.
               </p>
-              <ul className="text-sm text-red-700 dark:text-red-400 list-disc list-inside pt-1">
+              <ul className="text-sm text-danger-emphasis list-disc list-inside pt-1">
                 {locked.map((q) => <li key={q.id}>{q.title}</li>)}
               </ul>
             </div>

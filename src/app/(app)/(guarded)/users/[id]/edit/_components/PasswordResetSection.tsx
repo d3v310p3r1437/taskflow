@@ -50,8 +50,8 @@ export function PasswordResetSection({ userId, userName }: Props) {
   return (
     <div className="max-w-xl space-y-4 rounded-xl border border-border bg-card p-5">
       <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-950">
-          <KeyRound className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-warning-subtle">
+          <KeyRound className="h-4 w-4 text-warning" />
         </div>
         <div className="space-y-0.5">
           <h3 className="text-sm font-semibold text-foreground">Нууц үг шинэчлэх</h3>
@@ -64,7 +64,7 @@ export function PasswordResetSection({ userId, userName }: Props) {
       {/* Түр нууц үг харуулах — амжилттай reset-ийн дараа */}
       {tempPassword ? (
         <div className="space-y-3">
-          <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-subtle px-3 py-2.5 text-xs text-warning-emphasis">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               Энэ түр нууц үгийг <strong>дахин харуулахгүй</strong>. Хэрэглэгчид найдвартай
@@ -88,7 +88,7 @@ export function PasswordResetSection({ userId, userName }: Props) {
               onClick={handleCopy}
               className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
             >
-              {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
+              {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
               {copied ? "Хуулсан" : "Хуулах"}
             </button>
           </div>
@@ -141,7 +141,7 @@ export function PasswordResetSection({ userId, userName }: Props) {
             type="button"
             onClick={() => setConfirmOpen(true)}
             disabled={isPending}
-            className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-700 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300 dark:hover:bg-amber-900"
+            className="rounded-lg border border-warning/30 bg-warning-subtle px-4 py-2 text-sm font-medium text-warning-emphasis hover:bg-warning/20 disabled:opacity-50"
           >
             {isPending ? "Шинэчилж байна..." : "Нууц үг шинэчлэх"}
           </button>

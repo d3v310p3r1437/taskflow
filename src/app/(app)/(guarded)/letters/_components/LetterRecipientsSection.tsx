@@ -39,7 +39,7 @@ export function LetterRecipientsSection({ recipients }: Props) {
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span className="font-medium text-foreground">{readCount}/{total}</span>
               уншсан
-              <span className="rounded-full bg-green-100 px-1.5 py-0.5 text-xs font-semibold text-green-700 dark:bg-green-900/40 dark:text-green-400">
+              <span className="rounded-full bg-success-subtle px-1.5 py-0.5 text-xs font-semibold text-success-emphasis">
                 {percentage}%
               </span>
             </div>
@@ -64,7 +64,7 @@ export function LetterRecipientsSection({ recipients }: Props) {
         {/* Progress bar */}
         <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div
-            className="h-full rounded-full bg-green-500 transition-all duration-300"
+            className="h-full rounded-full bg-success transition-all duration-300"
             style={{ width: `${percentage}%` }}
           />
         </div>
@@ -79,7 +79,7 @@ export function LetterRecipientsSection({ recipients }: Props) {
             <div key={r.userId} className="flex items-center justify-between px-6 py-3">
               <div className="flex items-center gap-3">
                 {r.readAt ? (
-                  <MailOpen className="h-4 w-4 text-green-500" />
+                  <MailOpen className="h-4 w-4 text-success" />
                 ) : (
                   <Mail className="h-4 w-4 text-muted-foreground" />
                 )}

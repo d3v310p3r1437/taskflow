@@ -171,9 +171,9 @@ export default async function MeetingDetailPage({
                             <span
                               className={`inline-flex items-center gap-1 text-xs ${
                                 isOverdue(a.dueDate, a.targets)
-                                  ? "text-red-600 dark:text-red-400 font-semibold"
+                                  ? "text-danger font-semibold"
                                   : isDueSoon(a.dueDate)
-                                  ? "text-amber-600 dark:text-amber-400"
+                                  ? "text-warning"
                                   : "text-muted-foreground"
                               }`}
                             >

@@ -167,7 +167,7 @@ function ResizableImageView({ node, updateAttributes, deleteNode, selected }: No
               <button
                 type="button"
                 onMouseDown={(e) => { e.preventDefault(); deleteNode(); }}
-                className="flex h-6 w-6 items-center justify-center rounded text-red-500 hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors"
+                className="flex h-6 w-6 items-center justify-center rounded text-danger hover:bg-danger-subtle transition-colors"
                 title="Зураг устгах"
               >
                 <Trash2 className="h-3.5 w-3.5" />

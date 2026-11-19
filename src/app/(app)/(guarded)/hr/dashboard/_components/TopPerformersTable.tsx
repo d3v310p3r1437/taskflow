@@ -14,7 +14,7 @@ function StarDisplay({ rating }: { rating: number }) {
           className={cn(
             "h-3 w-3",
             i < full
-              ? "fill-amber-400 text-amber-400"
+              ? "fill-warning text-warning"
               : "text-muted-foreground/25"
           )}
         />
@@ -27,9 +27,9 @@ function StarDisplay({ rating }: { rating: number }) {
 }
 
 const RANK_STYLES = [
-  { bg: "bg-amber-500/15", text: "text-amber-500", ring: "ring-1 ring-amber-400/40" },
-  { bg: "bg-slate-500/15",  text: "text-slate-400",  ring: "ring-1 ring-slate-400/30" },
-  { bg: "bg-orange-500/15", text: "text-orange-400", ring: "ring-1 ring-orange-400/30" },
+  { bg: "bg-warning/15", text: "text-warning", ring: "ring-1 ring-warning/40" },
+  { bg: "bg-muted-foreground/15",  text: "text-muted-foreground",  ring: "ring-1 ring-border/30" },
+  { bg: "bg-chart-7/15", text: "text-chart-7", ring: "ring-1 ring-chart-7/30" },
 ];
 
 export function TopPerformersTable({ data }: { data: HrDashboardData }) {
@@ -46,11 +46,11 @@ export function TopPerformersTable({ data }: { data: HrDashboardData }) {
   return (
     <div className="space-y-3">
       {taskStats.orgAvgStarRating != null && (
-        <div className="flex items-center gap-2 rounded-lg bg-amber-500/10 px-4 py-2.5">
-          <Star className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400" />
+        <div className="flex items-center gap-2 rounded-lg bg-warning/10 px-4 py-2.5">
+          <Star className="h-4 w-4 shrink-0 fill-warning text-warning" />
           <span className="text-sm text-foreground">
             Байгууллагын дундаж:{" "}
-            <span className="font-semibold text-amber-500">
+            <span className="font-semibold text-warning">
               {taskStats.orgAvgStarRating.toFixed(2)} ★
             </span>
           </span>
@@ -65,7 +65,7 @@ export function TopPerformersTable({ data }: { data: HrDashboardData }) {
               key={p.userId}
               className={cn(
                 "flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/40",
-                i < 3 && "bg-amber-500/5"
+                i < 3 && "bg-warning/5"
               )}
             >
               <div
