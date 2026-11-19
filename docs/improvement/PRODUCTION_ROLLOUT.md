@@ -92,3 +92,7 @@ COMMIT;
 | W5 | 13:2x | ✅ `phase3-rbac.sql` — DELETE 0/0/0, 2 UNIQUE + `org_unit_id` хасагдсан |
 | W6 | 13:2x | ✅ эрхийн sync — P1.2-той ижил (18 эрх, «Ажилтан» ×2, 94 мөр, 4 хасагдсан). Эхний оролдлого `$PROD_URL` хоосон байснаас бичилтгүй унасан |
 | W6b | 13:2x | ✅ «Ажилчид болон хүүхэд харах»-аас `announcement:manage:unit` — DELETE 1 |
+| W9 | 13:3x | ✅ `.env.production`: шинэ DB нууц үг (POSTGRES_PASSWORD + DATABASE_URL), `DATABASE_URL_APP`, шинэ `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` (openssl, дэлгэцэнд гараагүй) |
+| W7 | 13:3x | ✅ `ALTER ROLE taskflow` (B1), `taskflow_app` NOBYPASSRLS + grant (C5); TCP нэвтрэлт хоёулаа шалгагдсан (`taskflow_app|f`) |
+| W8 | 13:3x | ✅ `phase3-rls.sql` — 7 хүснэгт ENABLE+FORCE+policy (C6) |
+| W10 | 13:3x | ✅ prod-status-check: C4–C6, D3, D4 бүгд ТИЙМ; имэйл 0, «Их дэлхийн гэгээрэл» 0, Наадам 2/2 |
