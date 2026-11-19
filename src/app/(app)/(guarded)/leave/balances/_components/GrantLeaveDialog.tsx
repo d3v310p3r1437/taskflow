@@ -173,7 +173,7 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-6 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
           <Dialog.Close disabled={isPending} className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100 disabled:pointer-events-none">
             <X className="h-4 w-4" />
@@ -191,16 +191,16 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
             <span className="mx-1">·</span>
             Ашигласан: <span className="font-semibold text-foreground ml-1">{employee.usedDays} өдөр</span>
             <span className="mx-1">·</span>
-            Үлдэгдэл: <span className={`font-semibold ml-1 ${employee.remainingDays <= 0 ? "text-destructive" : "text-green-600 dark:text-green-400"}`}>{employee.remainingDays} өдөр</span>
+            Үлдэгдэл: <span className={`font-semibold ml-1 ${employee.remainingDays <= 0 ? "text-destructive" : "text-success"}`}>{employee.remainingDays} өдөр</span>
           </div>
 
           {/* Warning override confirmation */}
           {pendingOverride ? (
             <div className="mt-4 space-y-4">
-              <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/30 p-3">
+              <div className="rounded-lg border border-warning/30 bg-warning-subtle p-3">
                 <div className="flex items-start gap-2">
-                  <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <div className="text-sm text-amber-800 dark:text-amber-300">
+                  <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-warning" />
+                  <div className="text-sm text-warning-emphasis">
                     <p className="font-medium mb-1">Бодлогын дүрмийн зөрчил</p>
                     <p>{pendingOverride.warning}</p>
                   </div>
@@ -219,7 +219,7 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
                   type="button"
                   onClick={onConfirmOverride}
                   disabled={isPending}
-                  className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 transition-colors disabled:opacity-50"
+                  className="rounded-lg bg-warning px-4 py-2 text-sm font-medium text-warning-foreground hover:bg-warning/90 transition-colors disabled:opacity-50"
                 >
                   Үргэлжлүүлэх
                 </button>

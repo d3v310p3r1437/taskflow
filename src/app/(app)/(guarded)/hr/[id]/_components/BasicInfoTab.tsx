@@ -218,7 +218,7 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
           </div>
 
           {isOwnProfile && pendingCount > 0 && (
-            <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-xs text-amber-800 dark:border-amber-700/60 dark:bg-amber-900/30 dark:text-amber-400">
+            <div className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning-subtle px-3 py-2 text-xs text-warning-emphasis">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               Хүлээгдэж буй {pendingCount} өөрчлөлтийн хүсэлт байна — HR батлах хүртэл хуучин утга харагдана.
             </div>

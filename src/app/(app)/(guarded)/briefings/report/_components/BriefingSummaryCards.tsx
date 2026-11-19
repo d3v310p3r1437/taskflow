@@ -19,18 +19,18 @@ export function BriefingSummaryCards({ summary }: Props) {
       label:   "Дундаж хувь",
       value:   `${avgPct}%`,
       sub:     "хугацааны дундаж",
-      color:   avgPct >= 80 ? "text-green-600 dark:text-green-400"
-               : avgPct >= 50 ? "text-amber-600 dark:text-amber-400"
-               : "text-red-600 dark:text-red-400",
+      color:   avgPct >= 80 ? "text-success"
+               : avgPct >= 50 ? "text-warning"
+               : "text-danger",
     },
     {
       label:   "Өнөөдөр танилцсан",
       value:   todayPct !== null ? `${todayPct}%` : "—",
       sub:     todayPct !== null ? `${todayAcked} / ${totalEmployees} хүн` : "өнөөдрийн мэдээлэл байхгүй",
       color:   todayPct === null ? "text-muted-foreground"
-               : todayPct >= 80 ? "text-green-600 dark:text-green-400"
-               : todayPct >= 50 ? "text-amber-600 dark:text-amber-400"
-               : "text-red-600 dark:text-red-400",
+               : todayPct >= 80 ? "text-success"
+               : todayPct >= 50 ? "text-warning"
+               : "text-danger",
     },
   ];
 

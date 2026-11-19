@@ -47,10 +47,10 @@ const SCORE_LABELS: Record<number, string> = {
 
 const SCORE_COLORS = [
   "",
-  "bg-red-500",
-  "bg-amber-500",
-  "bg-green-600",
-  "bg-blue-500",
+  "bg-danger",
+  "bg-warning",
+  "bg-success",
+  "bg-info",
 ];
 
 function ScoreBar({ score }: { score: number | null }) {
@@ -284,7 +284,7 @@ function LanguageDialog({
         </DialogHeader>
 
         {isOwnProfile && (
-          <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 rounded-lg px-3 py-2">
+          <p className="text-xs text-warning-emphasis bg-warning-subtle rounded-lg px-3 py-2">
             Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
           </p>
         )}

@@ -48,7 +48,7 @@ export function MyReviewsClient({ items }: Props) {
               </p>
             </div>
             {submitted ? (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green-100 px-2.5 py-1 text-[11px] font-medium text-green-700 dark:bg-green-950 dark:text-green-400">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-subtle px-2.5 py-1 text-[11px] font-medium text-success-emphasis">
                 <CheckCircle2 className="h-3.5 w-3.5" /> Өгсөн
               </span>
             ) : expired ? (
@@ -56,7 +56,7 @@ export function MyReviewsClient({ items }: Props) {
                 Хугацаа дууссан
               </span>
             ) : (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-400">
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-subtle px-2.5 py-1 text-[11px] font-medium text-warning-emphasis">
                 <Clock className="h-3.5 w-3.5" /> Хүлээгдэж буй
               </span>
             )}

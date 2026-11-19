@@ -7,7 +7,7 @@ import type {
 
 // Дээд оноо — хүснэгт ба картад ижил amber тодотголтой.
 function renderTopScore(v: number) {
-  return <span className="font-semibold text-amber-600 dark:text-amber-400">{formatNumber(v)}</span>;
+  return <span className="font-semibold text-warning">{formatNumber(v)}</span>;
 }
 
 interface Props {

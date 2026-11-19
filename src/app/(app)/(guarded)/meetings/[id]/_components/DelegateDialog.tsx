@@ -72,7 +72,7 @@ export function DelegateDialog({ targetId, currentDelegateName }: Props) {
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={handleClose} />
+          <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={handleClose} />
           <div className="relative z-10 w-full max-w-md rounded-xl border border-border bg-card shadow-xl">
             <div className="flex items-center justify-between border-b border-border px-6 py-4">
               <h2 className="text-base font-semibold text-foreground">Мэргэжилтэнд даатгах</h2>

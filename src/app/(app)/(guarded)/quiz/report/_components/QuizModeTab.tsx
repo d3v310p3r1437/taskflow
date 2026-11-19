@@ -51,10 +51,10 @@ const MODE_CONFIG: Record<QuizModeReportMode, ModeConfig> = {
 function pctClass(v: number | null): string {
   if (v === null) return "text-muted-foreground";
   return v >= 90
-    ? "text-green-600 dark:text-green-400"
+    ? "text-success"
     : v >= 70
-    ? "text-amber-600 dark:text-amber-400"
-    : "text-red-600 dark:text-red-400";
+    ? "text-warning"
+    : "text-danger";
 }
 
 // Дундаж %-ийн нүд/талбар — хүснэгт ба картад ижил.
@@ -76,14 +76,14 @@ export function QuizModeTab({ data, isSelf }: Props) {
   const m   = data.metrics;
 
   const cards: { label: string; value: string; hint: string; icon: LucideIcon; color: string }[] = [
-    { label: "Нийт тест",   value: `${formatNumber(m.totalQuizzes)} ш`, hint: cfg.title,          icon: GraduationCap, color: "text-sky-500" },
-    { label: "Оролдлого",   value: `${formatNumber(m.attempts)} ш`,     hint: "Дуусгасан",         icon: cfg.icon,      color: "text-indigo-500" },
-    { label: "Оролцсон хүн", value: `${formatNumber(m.takers)} хүн`,    hint: "Ялгаатай ажилтан",  icon: Users,         color: "text-violet-500" },
+    { label: "Нийт тест",   value: `${formatNumber(m.totalQuizzes)} ш`, hint: cfg.title,          icon: GraduationCap, color: "text-info" },
+    { label: "Оролдлого",   value: `${formatNumber(m.attempts)} ш`,     hint: "Дуусгасан",         icon: cfg.icon,      color: "text-chart-8" },
+    { label: "Оролцсон хүн", value: `${formatNumber(m.takers)} хүн`,    hint: "Ялгаатай ажилтан",  icon: Users,         color: "text-chart-3" },
   ];
   if (cfg.showPass) {
     cards.push(
-      { label: cfg.passLabel, value: `${formatNumber(m.passedCount)} ш`, hint: "Оролдлого", icon: CheckCircle2, color: "text-green-500" },
-      { label: cfg.failLabel, value: `${formatNumber(m.failedCount)} ш`, hint: "Оролдлого", icon: XCircle,      color: "text-red-500" },
+      { label: cfg.passLabel, value: `${formatNumber(m.passedCount)} ш`, hint: "Оролдлого", icon: CheckCircle2, color: "text-success" },
+      { label: cfg.failLabel, value: `${formatNumber(m.failedCount)} ш`, hint: "Оролдлого", icon: XCircle,      color: "text-danger" },
     );
   }
   cards.push({
@@ -91,7 +91,7 @@ export function QuizModeTab({ data, isSelf }: Props) {
     value: m.avgScorePct === null ? "—" : `${formatNumber(m.avgScorePct)}%`,
     hint:  "Дундаж хувь",
     icon:  Percent,
-    color: "text-amber-500",
+    color: "text-warning",
   });
 
   return (

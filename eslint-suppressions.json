@@ -1,9 +1,4 @@
 {
-  "src/app/(app)/(guarded)/briefings/report/_components/DailyRateChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/app/(app)/(guarded)/chat/_components/ChatClient.tsx": {
     "react-hooks/refs": {
       "count": 1
@@ -46,21 +41,6 @@
     }
   },
   "src/app/(app)/(guarded)/evaluations/360/[id]/_components/ReviewCycleDetailClient.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/evaluations/360/result/[subjectId]/_components/ReviewGroupedBarChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/evaluations/dashboard/_components/EvalScoreDistChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/evaluations/dashboard/_components/EvalTrendChart.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -118,41 +98,11 @@
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/hr/children/_components/ChildrenAgeBarChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/hr/dashboard/_components/AgeBarChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/hr/dashboard/_components/CompetencyHorizontalBar.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/hr/dashboard/_components/EducationBarChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/hr/dashboard/_components/GenderDonutChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/app/(app)/(guarded)/hr/dashboard/_components/LanguageBarChart.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     },
     "react/display-name": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/hr/dashboard/_components/PositionTypeDonutChart.tsx": {
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -162,16 +112,6 @@
     },
     "react/display-name": {
       "count": 2
-    }
-  },
-  "src/app/(app)/(guarded)/hr/dashboard/_components/UnitHorizontalBarChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/kpi/report/_components/KpiReportClient.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/app/(app)/(guarded)/leave/calendar/_components/LeaveCalendarClient.tsx": {
@@ -187,26 +127,6 @@
   "src/app/(app)/(guarded)/meetings/[id]/page.tsx": {
     "react/no-unescaped-entities": {
       "count": 2
-    }
-  },
-  "src/app/(app)/(guarded)/meetings/dashboard/_components/MonthlyTrendChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/meetings/dashboard/_components/ScoreDistChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/meetings/dashboard/_components/StatusPieChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/my-evaluations/_components/MyEvalTrendChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/app/(app)/(guarded)/my-schedule/_components/MyScheduleClient.tsx": {
@@ -262,17 +182,7 @@
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/quiz/report/_components/QuizCategoryChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/app/(app)/(guarded)/quiz/report/_components/QuizLiveTab.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/quiz/report/_components/QuizLiveTrendChart.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -282,34 +192,9 @@
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/quiz/report/_components/QuizResultChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/quiz/report/_components/QuizTrendChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/app/(app)/(guarded)/requests/report/_components/RequestByAssigneeTable.tsx": {
     "react-hooks/static-components": {
       "count": 5
-    }
-  },
-  "src/app/(app)/(guarded)/requests/report/_components/RequestPriorityChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/requests/report/_components/RequestTrendChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/surveys/manage/[id]/report/_components/SurveyBarChart.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/app/(app)/(guarded)/surveys/manage/new/_components/SurveyForm.tsx": {

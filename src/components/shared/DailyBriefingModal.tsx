@@ -103,10 +103,10 @@ export function DailyBriefingModal({ data, orgName, orgLogoUrl }: Props) {
           {data.briefing?.content?.trim() && (
             <section>
               <h3 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
+                <span className="h-1.5 w-1.5 rounded-full bg-warning shrink-0" />
                 ХАБЭА — Аюулгүй ажиллагааны заавар
               </h3>
-              <div className="rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 p-4">
+              <div className="rounded-lg bg-warning-subtle border border-warning/30 p-4">
                 <RichTextContent html={data.briefing.content} />
               </div>
             </section>

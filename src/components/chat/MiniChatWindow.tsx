@@ -579,7 +579,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
             }
           </div>
           {isDirectOnline && (
-            <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-green-400 border-2 border-primary" />
+            <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-success border-2 border-primary" />
           )}
         </div>
 
@@ -875,9 +875,9 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
 
       {/* Edit bar */}
       {editingId && (
-        <div className="flex items-center gap-1 px-3 py-1.5 bg-amber-50 dark:bg-amber-900/20 border-t border-border shrink-0">
-          <Pencil className="h-3 w-3 text-amber-600 shrink-0" />
-          <span className="text-[10px] text-amber-700 dark:text-amber-400 flex-1">Мессеж засаж байна</span>
+        <div className="flex items-center gap-1 px-3 py-1.5 bg-warning-subtle border-t border-border shrink-0">
+          <Pencil className="h-3 w-3 text-warning shrink-0" />
+          <span className="text-[10px] text-warning-emphasis flex-1">Мессеж засаж байна</span>
           <button onClick={() => { setEditingId(null); setEditContent(""); }} className="text-muted-foreground hover:text-foreground">
             <X className="h-3 w-3" />
           </button>
@@ -1035,7 +1035,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
       {/* Image lightbox */}
       {lightboxUrl && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-overlay p-4"
           onClick={() => setLightboxUrl(null)}
         >
           <img

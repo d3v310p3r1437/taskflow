@@ -149,7 +149,7 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
           </Select>
         </div>
         {monthCount >= 12 && (
-          <p className="pb-1.5 text-xs text-amber-600 dark:text-amber-400">
+          <p className="pb-1.5 text-xs text-warning">
             Дээд тал нь 12 сар харагдана.
           </p>
         )}
@@ -157,10 +157,10 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
 
       {/* Metric legend */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-violet-500" />Ажилласан цаг</span>
-        <span className="flex items-center gap-1"><Moon className="h-3.5 w-3.5 text-amber-500" />Шөнийн цаг</span>
-        <span className="flex items-center gap-1"><Layers className="h-3.5 w-3.5 text-indigo-500" />Ээлжийн тоо</span>
-        <span className="flex items-center gap-1"><Palmtree className="h-3.5 w-3.5 text-emerald-500" />Ээлжийн амралт (өдөр)</span>
+        <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-chart-3" />Ажилласан цаг</span>
+        <span className="flex items-center gap-1"><Moon className="h-3.5 w-3.5 text-warning" />Шөнийн цаг</span>
+        <span className="flex items-center gap-1"><Layers className="h-3.5 w-3.5 text-chart-8" />Ээлжийн тоо</span>
+        <span className="flex items-center gap-1"><Palmtree className="h-3.5 w-3.5 text-success" />Ээлжийн амралт (өдөр)</span>
       </div>
 
       {/* Table */}
@@ -294,16 +294,16 @@ function CellGroup({
   const dim  = "text-muted-foreground/50";
   return (
     <>
-      <td className={`${base} ${bg} ${leftBorder ? (strong ? "border-l-2" : "border-l") + " border-border" : ""} font-medium ${c.workedHours ? "text-violet-600 dark:text-violet-400" : dim}`}>
+      <td className={`${base} ${bg} ${leftBorder ? (strong ? "border-l-2" : "border-l") + " border-border" : ""} font-medium ${c.workedHours ? "text-chart-3" : dim}`}>
         {c.workedHours || "—"}
       </td>
-      <td className={`${base} ${bg} ${c.nightHours ? "text-amber-600 dark:text-amber-400" : dim}`}>
+      <td className={`${base} ${bg} ${c.nightHours ? "text-warning" : dim}`}>
         {c.nightHours || "—"}
       </td>
       <td className={`${base} ${bg} ${c.shiftCount ? "text-foreground" : dim}`}>
         {c.shiftCount || "—"}
       </td>
-      <td className={`${base} ${bg} ${c.annualLeaveDays ? "text-emerald-600 dark:text-emerald-400" : dim}`}>
+      <td className={`${base} ${bg} ${c.annualLeaveDays ? "text-success" : dim}`}>
         {c.annualLeaveDays || "—"}
       </td>
     </>

@@ -8,10 +8,10 @@ import type {
 function pctClass(v: number | null): string {
   if (v === null) return "text-muted-foreground";
   return v >= 90
-    ? "text-green-600 dark:text-green-400"
+    ? "text-success"
     : v >= 70
-    ? "text-amber-600 dark:text-amber-400"
-    : "text-red-600 dark:text-red-400";
+    ? "text-warning"
+    : "text-danger";
 }
 
 // Дундаж %-ийн нүд/талбар — хүснэгт ба картад ижил.

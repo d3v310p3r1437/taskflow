@@ -20,9 +20,9 @@ function delta(direction: Direction): [number, number] {
 }
 
 function rankColor(rank: number): string {
-  if (rank === 1) return "text-amber-500";
-  if (rank === 2) return "text-slate-400";
-  if (rank === 3) return "text-orange-600";
+  if (rank === 1) return "text-warning";
+  if (rank === 2) return "text-muted-foreground";
+  if (rank === 3) return "text-chart-7";
   return "text-muted-foreground";
 }
 
@@ -108,8 +108,8 @@ export function CrosswordResultClient({ result, leaderboard }: Props) {
           </div>
         </div>
         <div className="rounded-xl border border-border bg-card p-5 flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-green-100 dark:bg-green-900/30">
-            <CheckCircle2 className="h-6 w-6 text-green-600 dark:text-green-400" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-success-subtle">
+            <CheckCircle2 className="h-6 w-6 text-success" />
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Зөв бөглөсөн үг</p>
@@ -118,8 +118,8 @@ export function CrosswordResultClient({ result, leaderboard }: Props) {
           </div>
         </div>
         <div className="rounded-xl border border-border bg-card p-5 flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-sky-100 dark:bg-sky-900/30">
-            <Clock className="h-6 w-6 text-sky-600 dark:text-sky-400" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-info-subtle">
+            <Clock className="h-6 w-6 text-info" />
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Зарцуулсан хугацаа</p>
@@ -176,13 +176,13 @@ export function CrosswordResultClient({ result, leaderboard }: Props) {
               key={w.placementId}
               className={`flex items-start gap-3 rounded-lg border p-3 ${
                 w.isCorrect
-                  ? "border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/20"
-                  : "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/20"
+                  ? "border-success/30 bg-success-subtle"
+                  : "border-danger/30 bg-danger-subtle"
               }`}
             >
               {w.isCorrect
-                ? <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-green-600 dark:text-green-400" />
-                : <XCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-500" />}
+                ? <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-success" />
+                : <XCircle className="h-4 w-4 shrink-0 mt-0.5 text-danger" />}
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-foreground flex items-center gap-1.5">
                   <span className="font-medium">{w.clueNumber}.</span>
@@ -195,7 +195,7 @@ export function CrosswordResultClient({ result, leaderboard }: Props) {
                     ? <span className="font-medium text-foreground">{w.word}</span>
                     : <span className="italic">тоглоом хаагдсаны дараа харагдана</span>}
                   {!w.isCorrect && w.submittedWord && (
-                    <> · Таны хариулт: <span className="text-red-600 dark:text-red-400">{w.submittedWord}</span></>
+                    <> · Таны хариулт: <span className="text-danger">{w.submittedWord}</span></>
                   )}
                 </p>
               </div>
@@ -208,7 +208,7 @@ export function CrosswordResultClient({ result, leaderboard }: Props) {
       {leaderboard.length > 0 && (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-border flex items-center gap-2">
-            <Trophy className="h-4 w-4 text-amber-500" />
+            <Trophy className="h-4 w-4 text-warning" />
             <h3 className="text-sm font-semibold text-foreground">Тэргүүлэгчид</h3>
           </div>
           <div className={leaderboard.length > 8 ? "max-h-96 overflow-y-auto" : ""}>
@@ -229,7 +229,7 @@ export function CrosswordResultClient({ result, leaderboard }: Props) {
                     {formatNumber(entry.correctWordsCount)}/{formatNumber(entry.totalWordsCount)}
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatMinSec(entry.elapsedSeconds)}</span>
-                  <span className="w-14 shrink-0 text-right text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                  <span className="w-14 shrink-0 text-right text-sm font-semibold text-warning tabular-nums">
                     {formatNumber(entry.score)}
                   </span>
                 </li>

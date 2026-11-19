@@ -4,21 +4,21 @@ import type { EvaluationReferences } from "@/server/actions/performance-evaluati
 import { scoreTextClass } from "@/lib/utils/grade";
 
 const OKR_STATUS: Record<string, { label: string; className: string }> = {
-  achieved:  { label: "Биелсэн",    className: "bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-400" },
+  achieved:  { label: "Биелсэн",    className: "bg-success-subtle text-success-emphasis" },
   active:    { label: "Идэвхтэй",   className: "bg-muted text-muted-foreground" },
   cancelled: { label: "Цуцлагдсан", className: "bg-muted text-muted-foreground line-through" },
 };
 
 function kpiGradeClass(grade: "green" | "amber" | "red" | null): string {
-  if (grade === "green") return "text-green-600 dark:text-green-400";
-  if (grade === "amber") return "text-amber-600 dark:text-amber-400";
-  if (grade === "red")   return "text-red-600 dark:text-red-400";
+  if (grade === "green") return "text-success";
+  if (grade === "amber") return "text-warning";
+  if (grade === "red")   return "text-danger";
   return "text-muted-foreground";
 }
 
 function Star({ filled }: { filled: boolean }) {
   return (
-    <span className={filled ? "text-amber-400" : "text-muted-foreground/30"}>★</span>
+    <span className={filled ? "text-warning" : "text-muted-foreground/30"}>★</span>
   );
 }
 
@@ -53,7 +53,7 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
         {/* 1. Даалгавар */}
         <div className="rounded-xl border border-border bg-card p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <CheckSquare className="h-4 w-4 text-blue-500" />
+            <CheckSquare className="h-4 w-4 text-info" />
             Даалгавар
           </div>
           <div className="space-y-2">
@@ -85,7 +85,7 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
         {/* 2. Хурлын үүрэг */}
         <div className="rounded-xl border border-border bg-card p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Presentation className="h-4 w-4 text-violet-500" />
+            <Presentation className="h-4 w-4 text-chart-3" />
             Хурлын үүрэг
           </div>
           <div className="space-y-2">
@@ -117,7 +117,7 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
         {/* 3. Ажлын хуваарь */}
         <div className="rounded-xl border border-border bg-card p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Clock className="h-4 w-4 text-emerald-500" />
+            <Clock className="h-4 w-4 text-success" />
             Ажлын хуваарь
           </div>
           <p className="text-[10px] text-muted-foreground leading-tight">
@@ -142,7 +142,7 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
         {/* 4. Үйлчилгээний хүсэлт */}
         <div className="rounded-xl border border-border bg-card p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <ClipboardList className="h-4 w-4 text-orange-500" />
+            <ClipboardList className="h-4 w-4 text-chart-7" />
             Үйлчилгээний хүсэлт
           </div>
           <div className="space-y-2">
@@ -160,7 +160,7 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
                 <span className="text-xs text-muted-foreground" title="Тухайн хугацаанд татгалзсан (татгалзсан огноогоор)">
                   Татгалзсан ↗
                 </span>
-                <span className="text-sm font-semibold text-red-600 dark:text-red-400">
+                <span className="text-sm font-semibold text-danger">
                   {serviceRequests.rejectedCount} ш
                 </span>
               </div>
@@ -179,7 +179,7 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
               {serviceRequests.inProgressCount > 0 && (
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">Дуусаагүй</span>
-                  <span className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                  <span className="text-sm font-semibold text-warning">
                     {serviceRequests.inProgressCount} ш
                   </span>
                 </div>
@@ -192,10 +192,10 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
                   <span
                     className={`text-sm font-bold ${
                       serviceRequests.completionRate >= 90
-                        ? "text-green-600 dark:text-green-400"
+                        ? "text-success"
                         : serviceRequests.completionRate >= 70
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-red-600 dark:text-red-400"
+                        ? "text-warning"
+                        : "text-danger"
                     }`}
                   >
                     {serviceRequests.completionRate.toFixed(1)}%
@@ -209,7 +209,7 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
         {/* 5. Тест (зөвхөн энгийн — уралдаан хамаарахгүй) */}
         <div className="rounded-xl border border-border bg-card p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <GraduationCap className="h-4 w-4 text-sky-500" />
+            <GraduationCap className="h-4 w-4 text-info" />
             Тест
           </div>
           <p className="text-[10px] text-muted-foreground leading-tight">
@@ -238,10 +238,10 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
                   <span
                     className={`text-sm font-bold ${
                       quiz.avgScorePct >= 90
-                        ? "text-green-600 dark:text-green-400"
+                        ? "text-success"
                         : quiz.avgScorePct >= 70
-                        ? "text-amber-600 dark:text-amber-400"
-                        : "text-red-600 dark:text-red-400"
+                        ? "text-warning"
+                        : "text-danger"
                     }`}
                   >
                     {quiz.avgScorePct.toFixed(1)}%
@@ -285,11 +285,11 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
       <div className="rounded-xl border border-border bg-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Goal className="h-4 w-4 text-indigo-500" />
+            <Goal className="h-4 w-4 text-chart-8" />
             OKR зорилго
           </div>
           <span
-            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-400"
+            className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning-subtle px-2 py-0.5 text-[10px] font-medium text-warning-emphasis"
             title="OKR нь эрмэлзэх зорилго тул ахиц нь эцсийн оноонд огт нөлөөлөхгүй. Зөвхөн хэлэлцүүлгийн лавлагаа."
           >
             <Info className="h-3 w-3" />
@@ -314,7 +314,7 @@ export function EvaluationReferenceCards({ refs, asOf }: Props & { asOf?: Date |
               </div>
               <div className="rounded-lg bg-muted/50 p-3 space-y-0.5">
                 <div className="text-xs text-muted-foreground">Дундаж ахиц</div>
-                <div className="text-lg font-bold text-indigo-600 dark:text-indigo-400">
+                <div className="text-lg font-bold text-chart-8">
                   {okr.avgProgress === null ? "—" : `${okr.avgProgress}%`}
                 </div>
               </div>

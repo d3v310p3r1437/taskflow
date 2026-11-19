@@ -232,7 +232,7 @@ export function UnitTasksTabs({ tasks, isWide }: Props) {
                   isActive
                     ? "bg-primary/10 text-primary"
                     : tab.id === "review"
-                    ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
+                    ? "bg-warning-subtle text-warning-emphasis"
                     : tab.id === "active" && grouped.active.some((t) => {
                         const ms = t.dueDate ? new Date(t.dueDate).getTime() : null;
                         return ms !== null && ms < Date.now();

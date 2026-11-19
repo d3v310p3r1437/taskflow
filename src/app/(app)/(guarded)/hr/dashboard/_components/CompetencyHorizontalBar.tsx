@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useTheme } from "next-themes";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   LabelList, ResponsiveContainer,
 } from "recharts";
+import { CHART_TOOLTIP_STYLE } from "@/lib/theme/chart";
 import { EmptyState } from "@/components/shared";
 
 interface Props {
@@ -20,25 +20,19 @@ const MARGIN_LEFT = 8;
 // squeeze хийхийн оронд хэвтээ гүйлгэнэ.
 const MIN_PLOT_WIDTH = 140;
 // Чадамжийн дундаж онооны өнгөт шкал (1–4)
-const SCORE_COLOR = "#6366f1"; // Индиго
+const SCORE_COLOR = "hsl(var(--chart-8))"; // Индиго
 
 export function CompetencyHorizontalBar({ data }: Props) {
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
   const hasData = data.some((d) => d.avg > 0);
   if (!hasData) {
     return <EmptyState title="Өгөгдөл байхгүй" description="Чадамжийн үнэлгээ бүртгэгдээгүй байна." />;
   }
 
-  const isDark      = mounted && resolvedTheme === "dark";
-  const gridColor   = isDark ? "#334155" : "#e2e8f0";
-  const textColor   = isDark ? "#94a3b8" : "#64748b";
-  const boldColor   = isDark ? "#e2e8f0" : "#1e293b";
-  const tooltipStyle = isDark
-    ? { backgroundColor: "#1e293b", border: "1px solid #334155", color: "#f1f5f9" }
-    : { backgroundColor: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a" };
+  const gridColor   ="hsl(var(--border))";
+  const textColor   ="hsl(var(--muted-foreground))";
+  const boldColor   ="hsl(var(--popover-foreground))";
+  const tooltipStyle = CHART_TOOLTIP_STYLE;
 
   const activeData = data.filter((d) => d.avg > 0);
   const maxNameLen = Math.max(...activeData.map((d) => d.label.length));
@@ -77,9 +71,9 @@ export function CompetencyHorizontalBar({ data }: Props) {
             />
             <Tooltip
               contentStyle={tooltipStyle}
-              labelStyle={{ color: isDark ? "#f1f5f9" : "#0f172a" }}
-              itemStyle={{ color: isDark ? "#94a3b8" : "#64748b" }}
-              cursor={{ fill: isDark ? "#334155" : "#f1f5f9" }}
+              labelStyle={{ color:"hsl(var(--popover-foreground))"}}
+              itemStyle={{ color:"hsl(var(--muted-foreground))"}}
+              cursor={{ fill:"hsl(var(--muted))"}}
               formatter={(value) => {
                 const n = Number(value ?? 0);
                 return [n.toFixed(2), "Дундаж оноо"];

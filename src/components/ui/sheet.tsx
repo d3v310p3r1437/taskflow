@@ -22,7 +22,7 @@ const SheetOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/60 transition-opacity duration-300",
+      "fixed inset-0 z-50 bg-overlay transition-opacity duration-300",
       "data-[state=open]:opacity-100 data-[state=closed]:opacity-0 data-[state=closed]:pointer-events-none",
       className
     )}

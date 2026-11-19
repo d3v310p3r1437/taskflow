@@ -182,15 +182,15 @@ export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, compliance
     <div className="space-y-5">
       {/* Заавал тест хаалтын сэрэмжлүүлэг — шүүлтээс үл хамааран ямагт дээр */}
       {lockedCompliance.length > 0 && (
-        <div className="rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 p-5">
+        <div className="rounded-xl border border-danger/30 bg-danger-subtle p-5">
           <div className="flex items-start gap-3">
-            <ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+            <ShieldAlert className="h-6 w-6 text-danger shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <p className="font-semibold text-red-800 dark:text-red-300">Заавал тестэд тэнцэх шаардлагатай</p>
-              <p className="text-sm text-red-700 dark:text-red-400">
+              <p className="font-semibold text-danger-emphasis">Заавал тестэд тэнцэх шаардлагатай</p>
+              <p className="text-sm text-danger-emphasis">
                 Та дараах заавал тест(үүд)-д тэнцэх ёстой. Тэнцтэл системийн бусад хэсэгт хандах боломжгүй.
               </p>
-              <ul className="text-sm text-red-700 dark:text-red-400 list-disc list-inside pt-1">
+              <ul className="text-sm text-danger-emphasis list-disc list-inside pt-1">
                 {lockedCompliance.map((q) => <li key={q.id}>{q.title}</li>)}
               </ul>
             </div>

@@ -45,18 +45,18 @@ export function QuizLiveTab({ data, isSelf }: Props) {
 
       {/* ── Тоон үзүүлэлт ─────────────────────────────────────── */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <StatCard icon={Trophy} color="text-amber-500" label="Нийт уралдаан"
+        <StatCard icon={Trophy} color="text-warning" label="Нийт уралдаан"
           value={`${formatNumber(data.totalSessions)} ш`} hint="Зохион байгуулсан" />
         {!isSelf && (
           <>
-            <StatCard icon={Users} color="text-sky-500" label="Нийт оролцогч"
+            <StatCard icon={Users} color="text-info" label="Нийт оролцогч"
               value={`${formatNumber(data.uniqueParticipants)} хүн`} hint="Давхцалгүй" />
-            <StatCard icon={Gauge} color="text-violet-500" label="Дундаж оролцогч"
+            <StatCard icon={Gauge} color="text-chart-3" label="Дундаж оролцогч"
               value={data.avgParticipantsPerSession === null ? "—" : formatNumber(data.avgParticipantsPerSession)}
               hint="Уралдаан тутам" />
           </>
         )}
-        <StatCard icon={Target} color="text-green-500" label="Дундаж зөв хариулт"
+        <StatCard icon={Target} color="text-success" label="Дундаж зөв хариулт"
           value={data.avgCorrectPct === null ? "—" : `${formatNumber(data.avgCorrectPct)}%`} hint="Бүх хариултаас" />
       </div>
 
@@ -66,13 +66,13 @@ export function QuizLiveTab({ data, isSelf }: Props) {
       {/* ── Онцлох ажилтан / уралдаан ──────────────────────────── */}
       {!isSelf && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <HighlightCard icon={Crown} color="text-amber-500" label="Хамгийн өндөр нийт дундаж оноо"
+          <HighlightCard icon={Crown} color="text-warning" label="Хамгийн өндөр нийт дундаж оноо"
             hl={data.topAvgEmployee} suffix="оноо" note="≥2 уралдаанд оролцсоноос" />
-          <HighlightCard icon={Scale} color="text-emerald-500" label="Хамгийн өндөр 1 асуултын дундаж"
+          <HighlightCard icon={Scale} color="text-success" label="Хамгийн өндөр 1 асуултын дундаж"
             hl={data.topAvgPerQEmployee} suffix="оноо/асуулт" note="Уралдааны уртаас хамааралгүй · ≥2 уралдаан" />
-          <HighlightCard icon={Zap} color="text-rose-500" label="Нэг уралдааны дээд оноо"
+          <HighlightCard icon={Zap} color="text-danger" label="Нэг уралдааны дээд оноо"
             hl={data.topSingleScore} suffix="оноо" />
-          <HighlightCard icon={Flame} color="text-orange-500" label="Хамгийн идэвхтэй оролцогч"
+          <HighlightCard icon={Flame} color="text-chart-7" label="Хамгийн идэвхтэй оролцогч"
             hl={data.mostActiveEmployee} suffix="уралдаан" />
         </div>
       )}
@@ -80,8 +80,8 @@ export function QuizLiveTab({ data, isSelf }: Props) {
       {/* ── Хугацааны хүрээ ────────────────────────────────────── */}
       {(data.longestSession || data.shortestSession) && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <DurationCard icon={Timer} color="text-indigo-500" label="Хамгийн урт уралдаан" hl={data.longestSession} />
-          <DurationCard icon={Timer} color="text-teal-500" label="Хамгийн богино уралдаан" hl={data.shortestSession} />
+          <DurationCard icon={Timer} color="text-chart-8" label="Хамгийн урт уралдаан" hl={data.longestSession} />
+          <DurationCard icon={Timer} color="text-chart-6" label="Хамгийн богино уралдаан" hl={data.shortestSession} />
         </div>
       )}
 
@@ -207,13 +207,13 @@ function EmployeeStatPanel({ employees, isSelf }: { employees: LiveLeaderRow[]; 
 
       {selected ? (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <StatCard icon={Trophy} color="text-amber-500" label="Нийт уралдаан"
+          <StatCard icon={Trophy} color="text-warning" label="Нийт уралдаан"
             value={`${formatNumber(selected.sessionCount)} ш`} hint="Оролцсон" />
-          <StatCard icon={Gauge} color="text-violet-500" label="Нийт дундаж оноо"
+          <StatCard icon={Gauge} color="text-chart-3" label="Нийт дундаж оноо"
             value={selected.avgScore === null ? "—" : formatNumber(selected.avgScore)} hint="Уралдаан тутам" />
-          <StatCard icon={Scale} color="text-emerald-500" label="1 асуултын дундаж"
+          <StatCard icon={Scale} color="text-success" label="1 асуултын дундаж"
             value={selected.avgPerQuestion === null ? "—" : formatNumber(selected.avgPerQuestion)} hint="Уртаас хамааралгүй" />
-          <StatCard icon={Zap} color="text-rose-500" label="Нэг уралдааны дээд оноо"
+          <StatCard icon={Zap} color="text-danger" label="Нэг уралдааны дээд оноо"
             value={formatNumber(selected.bestScore)} hint="Хамгийн сайн" />
         </div>
       ) : (
@@ -318,7 +318,7 @@ function SessionsTable({ sessions, canManage, onOpenDetail }: {
                   <DataCardField label="Оролцогч">{formatNumber(r.participantCount)}</DataCardField>
                   <DataCardField label="Дундаж оноо">{r.avgScore === null ? "—" : formatNumber(r.avgScore)}</DataCardField>
                   <DataCardField label="Дээд оноо">
-                    <span className="font-semibold text-amber-600 dark:text-amber-400">{formatNumber(r.maxScore)}</span>
+                    <span className="font-semibold text-warning">{formatNumber(r.maxScore)}</span>
                   </DataCardField>
                 </div>
                 {canManage && (
@@ -350,7 +350,7 @@ function SessionsTable({ sessions, canManage, onOpenDetail }: {
                     <td className="px-4 py-3 text-muted-foreground">{r.startedAt ? formatDate(r.startedAt) : "—"}</td>
                     <td className="px-4 py-3 text-right text-foreground">{formatNumber(r.participantCount)}</td>
                     <td className="px-4 py-3 text-right text-foreground">{r.avgScore === null ? "—" : formatNumber(r.avgScore)}</td>
-                    <td className={`py-3 text-right font-semibold text-amber-600 dark:text-amber-400 ${canManage ? "px-4" : "px-6"}`}>{formatNumber(r.maxScore)}</td>
+                    <td className={`py-3 text-right font-semibold text-warning ${canManage ? "px-4" : "px-6"}`}>{formatNumber(r.maxScore)}</td>
                     {canManage && (
                       <td className="px-6 py-3 text-right">
                         {renderDetailButton(r.sessionId)}
@@ -464,7 +464,7 @@ function LeaderboardCard({ title, rows, metric, sub }: {
   return (
     <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
       <div className="px-6 py-4 border-b border-border flex items-center gap-2">
-        <Medal className="h-4 w-4 text-amber-500" />
+        <Medal className="h-4 w-4 text-warning" />
         <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       </div>
       {rows.length === 0 ? (
@@ -478,7 +478,7 @@ function LeaderboardCard({ title, rows, metric, sub }: {
               <span className="w-6 text-center text-sm">{MEDALS[i] ?? <span className="text-muted-foreground">{i + 1}</span>}</span>
               <span className="flex-1 min-w-0 truncate text-sm text-foreground">{r.name}</span>
               <span className="text-xs text-muted-foreground">{sub(r)}</span>
-              <span className="w-12 text-right text-sm font-semibold text-amber-600 dark:text-amber-400">{metric(r)}</span>
+              <span className="w-12 text-right text-sm font-semibold text-warning">{metric(r)}</span>
             </li>
           ))}
         </ul>

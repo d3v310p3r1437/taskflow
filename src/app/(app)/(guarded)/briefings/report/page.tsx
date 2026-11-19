@@ -65,7 +65,7 @@ export default async function BriefingReportPage({ searchParams }: PageProps) {
       />
 
       {(problem || !unitOk) && (
-        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200">
+        <p role="status" className="rounded-lg border border-warning/30 bg-warning-subtle px-4 py-2 text-sm text-warning-emphasis">
           {problem ?? "Нэгжийн шүүлт буруу байна."} Энэ сарын тайланг харууллаа.
         </p>
       )}
@@ -86,7 +86,7 @@ export default async function BriefingReportPage({ searchParams }: PageProps) {
         <div className="mb-4 px-2">
           <h3 className="text-sm font-semibold text-foreground">Ажилтан × Өдрийн матриц</h3>
           {data.employees.length > 200 && (
-            <p className="mt-1 text-xs text-amber-600">
+            <p className="mt-1 text-xs text-warning">
               {data.employees.length} ажилтан — хүснэгт том байна. Нэгжээр шүүлтүүр ашиглана уу.
             </p>
           )}

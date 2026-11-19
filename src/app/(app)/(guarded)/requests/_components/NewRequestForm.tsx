@@ -132,9 +132,9 @@ export function NewRequestForm({ orgUsers }: Props) {
           {(["urgent", "normal", "low"] as const).map((p) => {
             const labels = { urgent: "Яаралтай", normal: "Энгийн", low: "Бага" };
             const colors = {
-              urgent: priority === "urgent" ? "bg-red-500 text-white border-red-500"    : "border-border text-muted-foreground hover:border-red-400 hover:text-red-600",
+              urgent: priority === "urgent" ? "bg-danger text-danger-foreground border-danger"    : "border-border text-muted-foreground hover:border-danger hover:text-danger",
               normal: priority === "normal" ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:border-primary",
-              low:    priority === "low"    ? "bg-sky-500 text-white border-sky-500"     : "border-border text-muted-foreground hover:border-sky-400 hover:text-sky-600",
+              low:    priority === "low"    ? "bg-info text-info-foreground border-info"     : "border-border text-muted-foreground hover:border-info hover:text-info",
             };
             return (
               <button

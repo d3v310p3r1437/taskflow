@@ -4,8 +4,9 @@
  *   <StatusBadge variant="danger"  label="Цуцлагдсан" />
  *   <StatusBadge variant="warning" label="Хянагдаж байна" />
  *
- * Colors: Tailwind palette classes (-200 bg / -900 text in light; deep bg / -200 text in dark).
- * All pairs ≥7:1 contrast (WCAG AA). Never use bg-muted or arbitrary hex.
+ * Colors: theme tokens only (THEME_TOKENS.md §2). Status variants use subtle bg + emphasis text
+ * (≥4.5:1 in both modes, tests/unit/theme-contrast.test.ts). Categorical variants (purple/pink/blue/orange)
+ * use a chart-color tint + ring with foreground text, since chart colors are only guaranteed ≥3:1.
  */
 
 import { cn } from "@/lib/utils";
@@ -19,30 +20,28 @@ interface StatusBadgeProps {
   className?: string;
 }
 
-// Light: soft pastel bg + very dark text (≥7:1 contrast, WCAG AA ✓)
-// Dark:  deep tinted bg + bright tinted text
 const variantStyles: Record<StatusVariant, string> = {
-  success: "bg-green-200  text-green-900  dark:bg-green-900/50  dark:text-green-300",
-  warning: "bg-amber-200  text-amber-900  dark:bg-amber-900/50  dark:text-amber-300",
-  danger:  "bg-red-200    text-red-900    dark:bg-red-900/50    dark:text-red-300",
-  info:    "bg-sky-200    text-sky-900    dark:bg-sky-900/50    dark:text-sky-300",
-  purple:  "bg-violet-200 text-violet-900 dark:bg-violet-900/50 dark:text-violet-300",
-  pink:    "bg-pink-200   text-pink-900   dark:bg-pink-900/50   dark:text-pink-300",
-  blue:    "bg-blue-200   text-blue-900   dark:bg-blue-900/50   dark:text-blue-300",
-  orange:  "bg-orange-200 text-orange-900 dark:bg-orange-900/50 dark:text-orange-300",
-  neutral: "bg-slate-200  text-slate-900  dark:bg-slate-700     dark:text-slate-200",
+  success: "bg-success-subtle text-success-emphasis",
+  warning: "bg-warning-subtle text-warning-emphasis",
+  danger:  "bg-danger-subtle text-danger-emphasis",
+  info:    "bg-info-subtle text-info-emphasis",
+  purple:  "bg-chart-3/15 text-foreground ring-1 ring-inset ring-chart-3/40",
+  pink:    "bg-chart-5/15 text-foreground ring-1 ring-inset ring-chart-5/40",
+  blue:    "bg-chart-1/15 text-foreground ring-1 ring-inset ring-chart-1/40",
+  orange:  "bg-chart-7/15 text-foreground ring-1 ring-inset ring-chart-7/40",
+  neutral: "bg-muted text-foreground",
 };
 
 const dotStyles: Record<StatusVariant, string> = {
-  success: "bg-green-600",
-  warning: "bg-amber-500",
-  danger:  "bg-red-500",
-  info:    "bg-sky-500",
-  purple:  "bg-violet-500",
-  pink:    "bg-pink-600",
-  blue:    "bg-blue-600",
-  orange:  "bg-orange-500",
-  neutral: "bg-slate-600",
+  success: "bg-success",
+  warning: "bg-warning",
+  danger:  "bg-danger",
+  info:    "bg-info",
+  purple:  "bg-chart-3",
+  pink:    "bg-chart-5",
+  blue:    "bg-chart-1",
+  orange:  "bg-chart-7",
+  neutral: "bg-muted-foreground",
 };
 
 export function StatusBadge({ variant, label, dot = false, className }: StatusBadgeProps) {

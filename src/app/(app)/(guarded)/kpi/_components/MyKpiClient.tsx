@@ -56,7 +56,7 @@ export function MyKpiClient() {
               </span>
               <span className="mt-1 text-xs text-muted-foreground">
                 {data.totalScore === null && data.items.reduce((s, it) => s + it.weight, 0) === 0 ? (
-                  <span className="text-amber-600 dark:text-amber-500">
+                  <span className="text-warning">
                     Жин тохируулаагүй тул нийт оноо тооцогдохгүй
                   </span>
                 ) : (
@@ -64,7 +64,7 @@ export function MyKpiClient() {
                 )}
               </span>
               {data.weightWarning && (
-                <span className="mt-1 text-xs text-amber-600 dark:text-amber-500">
+                <span className="mt-1 text-xs text-warning">
                   Таны KPI-уудын жингийн нийлбэр {data.weightSum} байна (100 байх ёстой). Удирдлагадаа мэдэгдэнэ үү.
                 </span>
               )}

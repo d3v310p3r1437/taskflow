@@ -87,10 +87,10 @@ export function QuizCard({ quiz }: { quiz: MyQuizItem }) {
       {quiz.bestPercentage !== null && (
         <div className="flex items-center gap-2">
           {quiz.passed
-            ? <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />
-            : <XCircle className="h-4 w-4 text-red-500 shrink-0" />}
+            ? <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
+            : <XCircle className="h-4 w-4 text-danger shrink-0" />}
           <span className="text-sm font-medium text-foreground">
-            Хамгийн өндөр оноо: <span className={quiz.passed ? "text-green-700 dark:text-green-400" : "text-red-600 dark:text-red-400"}>{quiz.bestPercentage}%</span>
+            Хамгийн өндөр оноо: <span className={quiz.passed ? "text-success-emphasis" : "text-danger"}>{quiz.bestPercentage}%</span>
           </span>
         </div>
       )}
@@ -100,7 +100,7 @@ export function QuizCard({ quiz }: { quiz: MyQuizItem }) {
         {canResume && (
           <button
             onClick={handleResume}
-            className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 transition-colors"
+            className="inline-flex items-center gap-2 rounded-lg bg-warning px-4 py-2 text-sm font-medium text-warning-foreground hover:bg-warning/90 transition-colors"
           >
             <Hourglass className="h-4 w-4" />
             Үргэлжлүүлэх

@@ -133,9 +133,9 @@ export function QuizTakeClient({
 
           <div className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-sm font-semibold tabular-nums ${
             timerCritical
-              ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+              ? "bg-danger-subtle text-danger-emphasis"
               : timerWarning
-                ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+                ? "bg-warning-subtle text-warning-emphasis"
                 : "bg-muted text-foreground"
           }`}>
             <Clock className="h-3.5 w-3.5 shrink-0" />
@@ -255,8 +255,8 @@ export function QuizTakeClient({
 
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             {unansweredCount === 0
-              ? <span className="flex items-center gap-1 text-green-600 dark:text-green-400"><CheckCircle2 className="h-3.5 w-3.5" /> Бүгд хариуллаа</span>
-              : <span className="flex items-center gap-1"><AlertCircle className="h-3.5 w-3.5 text-amber-500" />{unansweredCount} хариулаагүй</span>
+              ? <span className="flex items-center gap-1 text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Бүгд хариуллаа</span>
+              : <span className="flex items-center gap-1"><AlertCircle className="h-3.5 w-3.5 text-warning" />{unansweredCount} хариулаагүй</span>
             }
           </div>
 
@@ -286,7 +286,7 @@ export function QuizTakeClient({
       {expired && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
           <div className="rounded-2xl border border-border bg-card p-8 text-center shadow-xl max-w-sm mx-4">
-            <Clock className="h-10 w-10 text-amber-500 mx-auto mb-4" />
+            <Clock className="h-10 w-10 text-warning mx-auto mb-4" />
             <h2 className="text-lg font-semibold text-foreground mb-2">Хугацаа дуусаа</h2>
             <p className="text-sm text-muted-foreground">
               Тест автоматаар илгээгдэж байна...

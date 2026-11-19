@@ -38,8 +38,8 @@ function CoverLines({ row }: { row: EmployeeRow }) {
   const sub = row.profileStatus === "on_leave" ? substituteLabel(row.substituteSubtype, row.substituteName) : null;
   return (
     <>
-      {cover && <p className="mt-0.5 text-[10px] text-purple-600 dark:text-purple-400">↳ {cover}</p>}
-      {sub && <p className="mt-0.5 text-[10px] text-amber-700 dark:text-amber-400">{sub}</p>}
+      {cover && <p className="mt-0.5 text-[10px] text-chart-3">↳ {cover}</p>}
+      {sub && <p className="mt-0.5 text-[10px] text-warning-emphasis">{sub}</p>}
     </>
   );
 }

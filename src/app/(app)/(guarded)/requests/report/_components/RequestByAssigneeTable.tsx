@@ -29,10 +29,10 @@ function renderRate(rate: number | null) {
     <span
       className={`font-semibold ${
         rate >= 90
-          ? "text-green-600 dark:text-green-400"
+          ? "text-success"
           : rate >= 70
-          ? "text-amber-600 dark:text-amber-400"
-          : "text-red-600 dark:text-red-400"
+          ? "text-warning"
+          : "text-danger"
       }`}
     >
       {rate.toFixed(1)}%
@@ -94,10 +94,10 @@ export function RequestByAssigneeTable({ rows }: Props) {
           <div className="mt-2 border-t border-border pt-1">
             <DataCardField label="Ирсэн">{row.receivedCount}</DataCardField>
             <DataCardField label="Гүйцэтгэсэн">
-              <span className="font-semibold text-green-600 dark:text-green-400">{row.completedCount}</span>
+              <span className="font-semibold text-success">{row.completedCount}</span>
             </DataCardField>
-            <DataCardField label="Татгалзсан">{renderCount(row.rejectedCount, "text-red-600 dark:text-red-400")}</DataCardField>
-            <DataCardField label="Дуусаагүй">{renderCount(row.inProgressCount, "text-amber-600 dark:text-amber-400")}</DataCardField>
+            <DataCardField label="Татгалзсан">{renderCount(row.rejectedCount, "text-danger")}</DataCardField>
+            <DataCardField label="Дуусаагүй">{renderCount(row.inProgressCount, "text-warning")}</DataCardField>
             <DataCardField label="Гүйцэтгэл%">{renderRate(row.completionRate)}</DataCardField>
             <DataCardField label="Дундаж хугацаа">{row.avgCompletionMs !== null ? msToHours(row.avgCompletionMs) : "—"}</DataCardField>
           </div>
@@ -139,15 +139,15 @@ export function RequestByAssigneeTable({ rows }: Props) {
               </td>
               <td className="px-4 py-3 text-right text-foreground">{row.receivedCount}</td>
               <td className="px-4 py-3 text-right">
-                <span className="font-semibold text-green-600 dark:text-green-400">
+                <span className="font-semibold text-success">
                   {row.completedCount}
                 </span>
               </td>
               <td className="px-4 py-3 text-right hidden sm:table-cell">
-                {renderCount(row.rejectedCount, "text-red-600 dark:text-red-400")}
+                {renderCount(row.rejectedCount, "text-danger")}
               </td>
               <td className="px-4 py-3 text-right hidden md:table-cell">
-                {renderCount(row.inProgressCount, "text-amber-600 dark:text-amber-400")}
+                {renderCount(row.inProgressCount, "text-warning")}
               </td>
               <td className="px-4 py-3 text-right">
                 {renderRate(row.completionRate)}

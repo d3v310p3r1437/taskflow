@@ -54,7 +54,7 @@ export function GroupChatModal({ open, onClose, users, onCreated }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay"
       onClick={(e) => { if (e.target === e.currentTarget) handleClose(); }}
     >
       <div className="bg-card rounded-xl border border-border shadow-xl w-full max-w-sm overflow-hidden flex flex-col max-h-[80vh]">

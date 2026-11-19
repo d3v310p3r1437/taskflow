@@ -133,14 +133,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return (
       <PermissionsProvider permissions={permissions}>
         <ChatProvider currentUserId={session.user.id}>
-          {/* Outer wrapper carries brand CSS vars so ALL children (incl. fixed-position chat widgets) inherit them */}
+          {/* Outer wrapper carries brand CSS vars so ALL children (incl. fixed-position chat widgets) inherit them;
+              globals.css maps them to --primary/--ring per mode ([data-brand]). */}
           <div
+            data-brand={branding?.brand ? "" : undefined}
             style={
-              branding?.brandAccentHsl
+              branding?.brand
                 ? ({
-                    "--primary": branding.brandAccentHsl,
-                    "--brand-accent": branding.brandAccentHsl,
-                    "--primary-foreground": branding.brandForegroundHsl ?? "0 0% 100%",
+                    "--brand-light": branding.brand.light.color,
+                    "--brand-light-foreground": branding.brand.light.foreground,
+                    "--brand-dark": branding.brand.dark.color,
+                    "--brand-dark-foreground": branding.brand.dark.foreground,
                   } as React.CSSProperties)
                 : undefined
             }

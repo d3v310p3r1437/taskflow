@@ -13,9 +13,9 @@ import {
 const MEDALS = ["🥇", "🥈", "🥉"] as const;
 
 const DIFF_STYLES: Record<QuizDifficulty, string> = {
-  easy:   "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400",
-  medium: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400",
-  hard:   "bg-red-100   text-red-700   dark:bg-red-500/15   dark:text-red-400",
+  easy:   "bg-success-subtle text-success-emphasis",
+  medium: "bg-warning-subtle text-warning-emphasis",
+  hard:   "bg-danger-subtle   text-danger-emphasis    ",
 };
 
 interface Props {
@@ -71,7 +71,7 @@ export function LiveSessionDetailDialog({ sessionId, onClose }: Props) {
             {/* ── Leaderboard ─────────────────────────────── */}
             <section>
               <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Trophy className="h-4 w-4 text-amber-500" /> Эцсийн жагсаалт
+                <Trophy className="h-4 w-4 text-warning" /> Эцсийн жагсаалт
               </h3>
               {data.leaderboard.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Оролцогч алга.</p>
@@ -85,11 +85,11 @@ export function LiveSessionDetailDialog({ sessionId, onClose }: Props) {
                       <UserAvatar src={e.avatarUrl} name={e.name} size="sm" colorSeed={e.userId} />
                       <span className="min-w-0 flex-1 truncate text-sm text-foreground">{e.name}</span>
                       <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
-                        <span className="flex items-center gap-0.5 text-green-600 dark:text-green-400"><CheckCircle2 className="h-3.5 w-3.5" />{e.correctCount}</span>
-                        <span className="flex items-center gap-0.5 text-red-600 dark:text-red-400"><XCircle className="h-3.5 w-3.5" />{e.wrongCount}</span>
+                        <span className="flex items-center gap-0.5 text-success"><CheckCircle2 className="h-3.5 w-3.5" />{e.correctCount}</span>
+                        <span className="flex items-center gap-0.5 text-danger"><XCircle className="h-3.5 w-3.5" />{e.wrongCount}</span>
                         <span className="flex items-center gap-0.5 text-muted-foreground"><Minus className="h-3.5 w-3.5" />{e.unansweredCount}</span>
                       </span>
-                      <span className="w-12 shrink-0 text-right text-sm font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                      <span className="w-12 shrink-0 text-right text-sm font-bold tabular-nums text-warning">
                         {formatNumber(e.totalScore)}
                       </span>
                     </li>
@@ -101,7 +101,7 @@ export function LiveSessionDetailDialog({ sessionId, onClose }: Props) {
             {/* ── Асуулт тус бүрийн задаргаа ────────────────── */}
             <section>
               <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
-                <ListChecks className="h-4 w-4 text-sky-500" /> Асуултын задаргаа
+                <ListChecks className="h-4 w-4 text-info" /> Асуултын задаргаа
                 <span className="text-xs font-normal text-muted-foreground">({formatNumber(data.questions.length)})</span>
               </h3>
               {data.questions.length === 0 ? (
@@ -131,7 +131,7 @@ export function LiveSessionDetailDialog({ sessionId, onClose }: Props) {
                           )}
                         </div>
                         {q.correctAnswerText && (
-                          <p className="text-xs text-green-600 dark:text-green-400">
+                          <p className="text-xs text-success">
                             Зөв хариулт: <span className="text-foreground/80">{q.correctAnswerText}</span>
                           </p>
                         )}

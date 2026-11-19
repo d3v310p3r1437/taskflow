@@ -40,7 +40,7 @@ export default async function EditQuizPage({ params }: Props) {
         description="Зөвхөн ноорог төлөвтэй тестийг засах боломжтой."
       />
       {(editRes.data.audienceType === "units" || editRes.data.audienceType === "positions") && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300">
+        <div className="rounded-lg border border-warning/30 bg-warning-subtle px-4 py-3 text-sm text-warning-emphasis">
           Энэ тест нэгж/албан тушаалаар чиглүүлсэн тул анхны сонголтыг бүрэн сэргээх боломжгүй.
           Хадгалахын өмнө зорилтот хүрээгээ дахин сонгоно уу.
         </div>

@@ -108,24 +108,24 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
           label="Нийт хүүхэд"
           value={total}
           icon={Baby}
-          colorClass="text-blue-500"
-          bgClass="bg-blue-500/10"
+          colorClass="text-info"
+          bgClass="bg-info/10"
         />
         <MetricCard
           label="Насанд хүрээгүй"
           sublabel="16-аас доош"
           value={under16}
           icon={Baby}
-          colorClass="text-amber-500"
-          bgClass="bg-amber-500/10"
+          colorClass="text-warning"
+          bgClass="bg-warning/10"
         />
         <MetricCard
           label="Насанд хүрсэн"
           sublabel="16 ба дээш"
           value={adult}
           icon={Users}
-          colorClass="text-slate-500"
-          bgClass="bg-slate-500/10"
+          colorClass="text-muted-foreground"
+          bgClass="bg-muted-foreground/10"
         />
       </div>
 
@@ -136,32 +136,32 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
           sublabel="Насанд хүрээгүй"
           value={maleUnder16}
           icon={User}
-          colorClass="text-sky-500"
-          bgClass="bg-sky-500/10"
+          colorClass="text-info"
+          bgClass="bg-info/10"
         />
         <MetricCard
           label="Эмэгтэй"
           sublabel="Насанд хүрээгүй"
           value={femaleUnder16}
           icon={UserRound}
-          colorClass="text-rose-500"
-          bgClass="bg-rose-500/10"
+          colorClass="text-danger"
+          bgClass="bg-danger/10"
         />
         <MetricCard
           label="Эрэгтэй"
           sublabel="Насанд хүрсэн"
           value={maleAdult}
           icon={User}
-          colorClass="text-blue-500"
-          bgClass="bg-blue-500/10"
+          colorClass="text-info"
+          bgClass="bg-info/10"
         />
         <MetricCard
           label="Эмэгтэй"
           sublabel="Насанд хүрсэн"
           value={femaleAdult}
           icon={UserRound}
-          colorClass="text-pink-500"
-          bgClass="bg-pink-500/10"
+          colorClass="text-chart-5"
+          bgClass="bg-chart-5/10"
         />
       </div>
 
@@ -189,30 +189,30 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
                 label="Дундаж хүүхэд/ажилтан"
                 value={avgPerEmployee.toFixed(1)}
                 icon={Baby}
-                colorClass="text-blue-500"
-                bgClass="bg-blue-500/10"
+                colorClass="text-info"
+                bgClass="bg-info/10"
               />
               <MetricCard
                 label="Хүүхдийн дундаж нас"
                 value={rowsWithAge.length > 0 ? avgAge.toFixed(1) : "—"}
                 icon={Cake}
-                colorClass="text-violet-500"
-                bgClass="bg-violet-500/10"
+                colorClass="text-chart-3"
+                bgClass="bg-chart-3/10"
               />
               <MetricCard
                 label="16- дундаж нас"
                 sublabel="Насанд хүрээгүй"
                 value={under16WithAge.length > 0 ? avgAgeUnder16.toFixed(1) : "—"}
                 icon={CalendarHeart}
-                colorClass="text-amber-500"
-                bgClass="bg-amber-500/10"
+                colorClass="text-warning"
+                bgClass="bg-warning/10"
               />
               <MetricCard
                 label="Хүүхэдтэй ажилтан"
                 value={uniqueEmployees}
                 icon={UsersRound}
-                colorClass="text-emerald-500"
-                bgClass="bg-emerald-500/10"
+                colorClass="text-success"
+                bgClass="bg-success/10"
               />
             </div>
           </div>
@@ -237,7 +237,7 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
                         <span className="shrink-0 text-xs text-muted-foreground w-4">{i + 1}.</span>
                         <span className="text-sm text-foreground truncate">{emp.name}</span>
                       </div>
-                      <span className="shrink-0 text-sm font-semibold text-blue-500">{emp.count}</span>
+                      <span className="shrink-0 text-sm font-semibold text-info">{emp.count}</span>
                     </li>
                   ))}
                 </ol>
@@ -256,7 +256,7 @@ export default async function HrChildrenPage({ searchParams }: PageProps) {
                         <span className="shrink-0 text-xs text-muted-foreground w-4">{i + 1}.</span>
                         <span className="text-sm text-foreground truncate">{emp.name}</span>
                       </div>
-                      <span className="shrink-0 text-sm font-semibold text-amber-500">{emp.count}</span>
+                      <span className="shrink-0 text-sm font-semibold text-warning">{emp.count}</span>
                     </li>
                   ))}
                 </ol>

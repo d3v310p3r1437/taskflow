@@ -17,17 +17,17 @@ export function ConflictWarning({ result }: Props) {
   if (!showConcurrentInfo && !showPendingOnly && !hasPairWarnings) return null;
 
   return (
-    <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 px-3 py-2.5 text-sm space-y-1.5">
+    <div className="rounded-lg border border-warning/30 bg-warning-subtle px-3 py-2.5 text-sm space-y-1.5">
       {showConcurrentInfo && (
         <div className="flex items-start gap-2">
           {result.exceedsMax
-            ? <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-            : <Info className="h-4 w-4 shrink-0 mt-0.5 text-amber-500 dark:text-amber-500" />
+            ? <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-warning" />
+            : <Info className="h-4 w-4 shrink-0 mt-0.5 text-warning" />
           }
           <span className={
             result.exceedsMax
-              ? "text-amber-800 dark:text-amber-300 font-medium"
-              : "text-amber-700 dark:text-amber-400"
+              ? "text-warning-emphasis font-medium"
+              : "text-warning-emphasis"
           }>
             Нэгжид:{" "}
             <span className="font-semibold">{result.approvedCount} зөвшөөрөгдсөн</span>
@@ -44,8 +44,8 @@ export function ConflictWarning({ result }: Props) {
 
       {showPendingOnly && (
         <div className="flex items-start gap-2">
-          <Info className="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
-          <span className="text-amber-700 dark:text-amber-400">
+          <Info className="h-4 w-4 shrink-0 mt-0.5 text-warning" />
+          <span className="text-warning-emphasis">
             Нэгжид{" "}
             <span className="font-semibold">{result.pendingCount} хүн</span>{" "}
             хүлээгдэж буй амралтын хүсэлттэй
@@ -55,8 +55,8 @@ export function ConflictWarning({ result }: Props) {
 
       {result.conflictPairWarnings.map((w, i) => (
         <div key={i} className="flex items-start gap-2">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-          <span className="text-amber-800 dark:text-amber-300">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-warning" />
+          <span className="text-warning-emphasis">
             <span className="font-semibold">{w.name}</span>-тэй зэрэг амрах зохисгүй гэж тэмдэглэсэн{" "}
             <span className="opacity-70 text-xs">
               ({w.status === "approved" ? "зөвшөөрөгдсөн" : "хүлээгдэж буй"})

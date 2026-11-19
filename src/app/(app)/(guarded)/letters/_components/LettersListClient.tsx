@@ -33,7 +33,7 @@ function LetterAvatar({
     <div
       className={`mt-0.5 h-9 w-9 shrink-0 rounded-full overflow-hidden flex items-center justify-center ${
         highlight
-          ? "bg-amber-100 dark:bg-amber-900/30"
+          ? "bg-warning-subtle"
           : "bg-primary/10"
       }`}
     >
@@ -42,7 +42,7 @@ function LetterAvatar({
       ) : (
         <span
           className={`text-xs font-semibold ${
-            highlight ? "text-amber-700 dark:text-amber-300" : "text-primary"
+            highlight ? "text-warning-emphasis" : "text-primary"
           }`}
         >
           {initial}
@@ -72,7 +72,7 @@ function RecipientsModal({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay"
       onClick={onClose}
     >
       <div
@@ -274,7 +274,7 @@ export function LettersListClient({ received, sent, initialTab, unreadCount: ini
                           {letter.subject}
                         </p>
                         {isReplyThread && (
-                          <span className="shrink-0 inline-flex items-center rounded-full bg-amber-100 dark:bg-amber-900/30 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                          <span className="shrink-0 inline-flex items-center rounded-full bg-warning-subtle px-2 py-0.5 text-[10px] font-semibold text-warning-emphasis">
                             Хариу
                           </span>
                         )}

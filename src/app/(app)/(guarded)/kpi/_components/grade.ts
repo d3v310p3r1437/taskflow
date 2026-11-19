@@ -2,17 +2,17 @@ import type { KpiGrade, KpiUnit } from "@/db/schema/kpi";
 
 /** Зэрэглэл → текст өнгө */
 export function gradeTextClass(grade: KpiGrade | null): string {
-  if (grade === "green") return "text-green-600 dark:text-green-400";
-  if (grade === "amber") return "text-amber-600 dark:text-amber-400";
-  if (grade === "red")   return "text-red-600 dark:text-red-400";
+  if (grade === "green") return "text-success";
+  if (grade === "amber") return "text-warning";
+  if (grade === "red")   return "text-danger";
   return "text-muted-foreground";
 }
 
 /** Зэрэглэл → progress bar-ын background */
 export function gradeBarClass(grade: KpiGrade | null): string {
-  if (grade === "green") return "bg-green-500";
-  if (grade === "amber") return "bg-amber-500";
-  if (grade === "red")   return "bg-red-500";
+  if (grade === "green") return "bg-success";
+  if (grade === "amber") return "bg-warning";
+  if (grade === "red")   return "bg-danger";
   return "bg-muted-foreground/40";
 }
 

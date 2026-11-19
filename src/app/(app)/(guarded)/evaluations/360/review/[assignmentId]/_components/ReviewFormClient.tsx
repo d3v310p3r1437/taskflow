@@ -76,7 +76,7 @@ export function ReviewFormClient({ form }: Props) {
             {REVIEW_RELATIONSHIP_LABELS[form.relationship]}
           </span>
           {form.status === "submitted" && (
-            <span className="inline-flex items-center gap-1 rounded bg-green-100 px-1.5 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-950 dark:text-green-400">
+            <span className="inline-flex items-center gap-1 rounded bg-success-subtle px-1.5 py-0.5 text-[11px] font-medium text-success-emphasis">
               <CheckCircle2 className="h-3 w-3" /> Өгсөн
             </span>
           )}

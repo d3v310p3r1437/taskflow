@@ -31,10 +31,11 @@ describe.each(Object.entries(MODES))("theme tokens — %s", (_mode, vars) => {
     }
   });
 
-  it.each(STATUSES)("%s: foreground ≥4.5:1 on fill, fill ≥3:1 on background/card", (s) => {
+  it.each(STATUSES)("%s: foreground ≥4.5:1 on fill, fill ≥3:1 on background, ≥4.5:1 on card", (s) => {
     expect(ratio(vars, `${s}-foreground`, s)).toBeGreaterThanOrEqual(4.5);
     expect(ratio(vars, s, "background")).toBeGreaterThanOrEqual(3);
-    expect(ratio(vars, s, "card")).toBeGreaterThanOrEqual(3);
+    expect(ratio(vars, s, "card"), "fill is also used as text").toBeGreaterThanOrEqual(4.5);
+    expect(ratio(vars, s, `${s}-subtle`), "fill as text on subtle").toBeGreaterThanOrEqual(4.5);
   });
 
   it("chart palette ≥3:1 on card", () => {

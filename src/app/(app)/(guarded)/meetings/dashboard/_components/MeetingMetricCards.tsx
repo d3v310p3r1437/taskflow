@@ -48,7 +48,7 @@ export function MeetingMetricCards({ summary }: Props) {
       sub:   `нийт ${totalTargets}-ийн ${evalPct}%`,
       color:
         evaluatedCount > 0
-          ? "text-green-600 dark:text-green-400"
+          ? "text-success"
           : "text-muted-foreground",
     },
     {
@@ -57,8 +57,8 @@ export function MeetingMetricCards({ summary }: Props) {
       sub:   "үнэлэгдээгүй, дедлайн өнгөрсөн",
       color:
         overdueCount > 0
-          ? "text-red-600 dark:text-red-400"
-          : "text-green-600 dark:text-green-400",
+          ? "text-danger"
+          : "text-success",
     },
   ];
 

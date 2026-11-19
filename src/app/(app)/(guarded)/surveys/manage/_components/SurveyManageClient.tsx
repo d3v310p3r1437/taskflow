@@ -73,13 +73,13 @@ export function SurveyManageClient({ surveys }: Props) {
     return (
       <div className="flex flex-wrap items-center gap-1.5">
         {s.isAnonymous && (
-          <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-muted text-foreground">
             <EyeOff className="h-2.5 w-2.5" />
             Нэр нууц
           </span>
         )}
         {s.isMandatory && (
-          <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-warning-subtle text-warning-emphasis">
             <AlertCircle className="h-2.5 w-2.5" />
             Заавал
           </span>
@@ -120,7 +120,7 @@ export function SurveyManageClient({ surveys }: Props) {
               onClick={() => setConfirmPublish(s.id)}
               disabled={isPending}
               title="Нийтлэх"
-              className="rounded p-1.5 text-muted-foreground hover:text-green-600 hover:bg-muted transition-colors disabled:opacity-50"
+              className="rounded p-1.5 text-muted-foreground hover:text-success hover:bg-muted transition-colors disabled:opacity-50"
             >
               <Globe className="h-3.5 w-3.5" />
             </button>
@@ -139,7 +139,7 @@ export function SurveyManageClient({ surveys }: Props) {
             onClick={() => setConfirmClose(s.id)}
             disabled={isPending}
             title="Хаах"
-            className="rounded p-1.5 text-muted-foreground hover:text-amber-600 hover:bg-muted transition-colors disabled:opacity-50"
+            className="rounded p-1.5 text-muted-foreground hover:text-warning hover:bg-muted transition-colors disabled:opacity-50"
           >
             <Lock className="h-3.5 w-3.5" />
           </button>

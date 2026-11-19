@@ -115,7 +115,7 @@ function FamilySection({
         <div className="flex items-center gap-2 font-medium text-foreground">
           {icon}
           {title}
-          <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-foreground">
             {items.length}
           </span>
           {hasPendingAdd && <PendingBadge />}
@@ -222,7 +222,7 @@ function FamilyDialog({
         </DialogHeader>
 
         {isOwnProfile && (
-          <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 rounded-lg px-3 py-2">
+          <p className="text-xs text-warning-emphasis bg-warning-subtle rounded-lg px-3 py-2">
             Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
           </p>
         )}
@@ -327,7 +327,7 @@ function ChildrenSection({
         <div className="flex items-center gap-2 font-medium text-foreground">
           <Baby className="h-4 w-4 text-primary" />
           Хүүхэд
-          <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-foreground">
             {items.length}
           </span>
           {hasPendingAdd && <PendingBadge />}
@@ -459,7 +459,7 @@ function ChildDialog({
         </DialogHeader>
 
         {isOwnProfile && (
-          <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 rounded-lg px-3 py-2">
+          <p className="text-xs text-warning-emphasis bg-warning-subtle rounded-lg px-3 py-2">
             Өөрчлөлт нь HR батласны дараа хэрэгжинэ.
           </p>
         )}

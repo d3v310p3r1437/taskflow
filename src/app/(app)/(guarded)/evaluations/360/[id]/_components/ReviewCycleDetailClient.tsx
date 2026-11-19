@@ -33,8 +33,8 @@ interface Props {
 
 const STATUS_STYLE: Record<ReviewCycleStatus, string> = {
   draft:  "bg-muted text-muted-foreground",
-  active: "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400",
-  closed: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400",
+  active: "bg-success-subtle text-success-emphasis",
+  closed: "bg-warning-subtle text-warning-emphasis",
 };
 
 // Томилж болох relationship-ууд (self автомат тул хасна)
@@ -171,7 +171,7 @@ function ReviewerEditor({
       </div>
 
       {cycleStatus === "active" && (
-        <p className="text-[11px] text-amber-600 dark:text-amber-500">
+        <p className="text-[11px] text-warning">
           Идэвхтэй мөчлөг — зөвхөн нэмэх боломжтой (хасах боломжгүй).
         </p>
       )}

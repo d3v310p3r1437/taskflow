@@ -13,10 +13,10 @@ import { type CrosswordLeaderboardRow } from "@/lib/crossword/leaderboard";
 export function pctClass(v: number | null): string {
   if (v === null) return "text-muted-foreground";
   return v >= 90
-    ? "text-green-600 dark:text-green-400"
+    ? "text-success"
     : v >= 70
-    ? "text-amber-600 dark:text-amber-400"
-    : "text-red-600 dark:text-red-400";
+    ? "text-warning"
+    : "text-danger";
 }
 
 export function formatCrosswordDuration(seconds: number | null): string {
@@ -27,9 +27,9 @@ export function formatCrosswordDuration(seconds: number | null): string {
 }
 
 function rankStyle(rank: number): string {
-  if (rank === 1) return "text-amber-500";
-  if (rank === 2) return "text-slate-400";
-  if (rank === 3) return "text-orange-600";
+  if (rank === 1) return "text-warning";
+  if (rank === 2) return "text-muted-foreground";
+  if (rank === 3) return "text-chart-7";
   return "text-muted-foreground";
 }
 

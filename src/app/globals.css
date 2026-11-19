@@ -113,15 +113,15 @@
   --success-foreground: 0 0% 100%;
   --success-subtle:     149 80% 93%;
   --success-emphasis:   163 88% 20%;
-  --warning:            32 95% 40%;
-  --warning-foreground: 20 80% 6%;
+  --warning:            26 90% 37%;
+  --warning-foreground: 0 0% 100%;
   --warning-subtle:     48 96% 89%;
   --warning-emphasis:   23 83% 27%;
-  --danger:             0 72% 48%;
+  --danger:             0 72% 44%;
   --danger-foreground:  0 0% 100%;
   --danger-subtle:      0 93% 94%;
   --danger-emphasis:    0 70% 33%;
-  --info:               201 96% 36%;
+  --info:               201 96% 32%;
   --info-foreground:    0 0% 100%;
   --info-subtle:        204 94% 93%;
   --info-emphasis:      202 80% 26%;
@@ -232,6 +232,20 @@
   --shadow-lg:  0 10px 15px -3px hsl(0 0% 0% / 0.32), 0 4px 6px -4px hsl(0 0% 0% / 0.20);
 
   /* --primary overridden at runtime on <body> when org brand color is set */
+}
+
+/* ── Org branding (THEME_TOKENS §5) ─────────────────────────
+   The (app) layout sets --brand-light/--brand-dark (+ foregrounds) on a [data-brand] wrapper;
+   each is pre-adjusted server-side to ≥4.5:1 on that mode's background. Brand → primary/ring only. */
+[data-brand] {
+  --primary: var(--brand-light);
+  --primary-foreground: var(--brand-light-foreground);
+  --ring: var(--brand-light);
+}
+.dark [data-brand] {
+  --primary: var(--brand-dark);
+  --primary-foreground: var(--brand-dark-foreground);
+  --ring: var(--brand-dark);
 }
 
 /* ── Chat widget animations ──────────────────────────────────── */

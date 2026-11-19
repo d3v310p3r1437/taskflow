@@ -19,11 +19,11 @@ export type GradeInfo = {
 };
 
 export const GRADE_SCALE: readonly GradeInfo[] = [
-  { grade: "A", min: 90, label: "Маш сайн",   text: "text-green-600 dark:text-green-400",   bg: "bg-green-500" },
-  { grade: "B", min: 80, label: "Сайн",       text: "text-blue-600 dark:text-blue-400",     bg: "bg-blue-500" },
-  { grade: "C", min: 70, label: "Дундаж",     text: "text-amber-600 dark:text-amber-400",   bg: "bg-amber-500" },
-  { grade: "D", min: 60, label: "Хангалттай", text: "text-orange-600 dark:text-orange-400", bg: "bg-orange-500" },
-  { grade: "F", min: 0,  label: "Хангалтгүй", text: "text-red-600 dark:text-red-400",       bg: "bg-red-500" },
+  { grade: "A", min: 90, label: "Маш сайн",   text: "text-success",   bg: "bg-success" },
+  { grade: "B", min: 80, label: "Сайн",       text: "text-info",     bg: "bg-info" },
+  { grade: "C", min: 70, label: "Дундаж",     text: "text-warning",   bg: "bg-warning" },
+  { grade: "D", min: 60, label: "Хангалттай", text: "text-chart-7", bg: "bg-chart-7" },
+  { grade: "F", min: 0,  label: "Хангалтгүй", text: "text-danger",       bg: "bg-danger" },
 ];
 
 const NO_SCORE_TEXT = "text-muted-foreground";

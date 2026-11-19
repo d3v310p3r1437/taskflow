@@ -55,7 +55,7 @@ export function PhotoUploadButton({ profileId }: Props) {
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={isPending}
-        className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-50"
+        className="absolute inset-0 flex items-center justify-center rounded-full bg-overlay opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-50"
         title="Зураг солих"
       >
         {isPending

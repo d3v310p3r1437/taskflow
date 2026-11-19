@@ -75,7 +75,7 @@ export function ImportWordsDialog({ open, onOpenChange, onImported }: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={close}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-xl -translate-x-1/2 -translate-y-1/2 max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
           <Dialog.Close disabled={isPending} className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100 disabled:pointer-events-none">
             <X className="h-4 w-4" />
@@ -144,7 +144,7 @@ export function ImportWordsDialog({ open, onOpenChange, onImported }: Props) {
               <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                   <span className="text-muted-foreground">Нийт: <b className="text-foreground">{preview.totalRows}</b></span>
-                  <span className="inline-flex items-center gap-1 text-green-600">
+                  <span className="inline-flex items-center gap-1 text-success">
                     <CheckCircle2 className="h-3.5 w-3.5" /> Зөв: <b>{preview.validCount}</b>
                   </span>
                   {preview.errorCount > 0 && (
@@ -155,13 +155,13 @@ export function ImportWordsDialog({ open, onOpenChange, onImported }: Props) {
                 </div>
 
                 {preview.duplicateInBankCount > 0 && (
-                  <p className="inline-flex items-center gap-1 text-xs text-amber-600">
+                  <p className="inline-flex items-center gap-1 text-xs text-warning">
                     <AlertTriangle className="h-3.5 w-3.5" />
                     Анхаар: {preview.duplicateInBankCount} үг САНД АЛЬ ХЭДИЙН БАЙНА (алгасагдана).
                   </p>
                 )}
                 {preview.duplicateInFileCount > 0 && (
-                  <p className="inline-flex items-center gap-1 text-xs text-amber-600">
+                  <p className="inline-flex items-center gap-1 text-xs text-warning">
                     <AlertTriangle className="h-3.5 w-3.5" />
                     Анхаар: {preview.duplicateInFileCount} үг ФАЙЛ ДОТРОО давхацсан байна (эхнийх нь орж, дараагийнх нь алгасагдана).
                   </p>

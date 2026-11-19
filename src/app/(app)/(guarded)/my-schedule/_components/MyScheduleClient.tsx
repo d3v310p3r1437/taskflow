@@ -121,46 +121,46 @@ export function MyScheduleClient({ initialYear, initialMonth }: Props) {
           {/* Summary cards */}
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <MiniCard
-              icon={<Clock className="h-4 w-4 text-indigo-500" />}
+              icon={<Clock className="h-4 w-4 text-chart-8" />}
               label="Нийт ээлж"
               value={data.totalShifts}
               unit="ээлж"
-              bg="bg-indigo-50 dark:bg-indigo-950/30"
+              bg="bg-chart-8/15"
             />
             <MiniCard
-              icon={<Briefcase className="h-4 w-4 text-sky-500" />}
+              icon={<Briefcase className="h-4 w-4 text-info" />}
               label="Өдрийн ажил"
               value={data.dayWorkCount}
               unit="өдөр"
-              bg="bg-sky-50 dark:bg-sky-950/30"
+              bg="bg-info-subtle"
             />
             <MiniCard
-              icon={<Clock className="h-4 w-4 text-violet-500" />}
+              icon={<Clock className="h-4 w-4 text-chart-3" />}
               label="Нийт цаг"
               value={data.totalHours}
               unit="цаг"
-              bg="bg-violet-50 dark:bg-violet-950/30"
+              bg="bg-chart-3/15"
             />
             <MiniCard
-              icon={<Moon className="h-4 w-4 text-amber-500" />}
+              icon={<Moon className="h-4 w-4 text-warning" />}
               label="Шөнийн цаг"
               value={data.totalNightHours}
               unit="цаг"
-              bg="bg-amber-50 dark:bg-amber-950/30"
+              bg="bg-warning-subtle"
             />
             <MiniCard
-              icon={<CalendarX className="h-4 w-4 text-slate-500" />}
+              icon={<CalendarX className="h-4 w-4 text-muted-foreground" />}
               label="Амралт"
               value={data.dayOffCount}
               unit="өдөр"
-              bg="bg-slate-50 dark:bg-slate-800/30"
+              bg="bg-muted"
             />
             <MiniCard
-              icon={<Palmtree className="h-4 w-4 text-emerald-500" />}
+              icon={<Palmtree className="h-4 w-4 text-success" />}
               label="Ээлжийн амралт"
               value={data.annualLeaveCount}
               unit="өдөр"
-              bg="bg-emerald-50 dark:bg-emerald-950/30"
+              bg="bg-success-subtle"
             />
           </div>
 
@@ -202,7 +202,7 @@ function EntryRow({ entry, isToday }: { entry: MyScheduleEntry; isToday: boolean
     >
       {/* Date block */}
       <div className={`flex w-16 shrink-0 flex-col items-center rounded-lg py-1.5 ${isToday ? "bg-primary" : "bg-muted/50"}`}>
-        <span className={`text-[10px] font-medium ${isToday ? "text-primary-foreground/80" : isWeekend ? "text-red-500" : "text-muted-foreground"}`}>
+        <span className={`text-[10px] font-medium ${isToday ? "text-primary-foreground/80" : isWeekend ? "text-danger" : "text-muted-foreground"}`}>
           {weekday}
         </span>
         <span className={`text-lg font-bold leading-none ${isToday ? "text-primary-foreground" : "text-foreground"}`}>{d}</span>
@@ -211,7 +211,7 @@ function EntryRow({ entry, isToday }: { entry: MyScheduleEntry; isToday: boolean
       {/* Shift info */}
       {entry.isDayOff ? (
         <div className="flex flex-1 items-center gap-2">
-          <span className="text-sm text-blue-600 dark:text-blue-400 font-medium">Амралт</span>
+          <span className="text-sm text-info font-medium">Амралт</span>
           {entry.note && (
             <span className="text-xs text-muted-foreground">— {entry.note}</span>
           )}
@@ -236,7 +236,7 @@ function EntryRow({ entry, isToday }: { entry: MyScheduleEntry; isToday: boolean
           {entry.nightHours > 0 && (
             <Badge
               variant="outline"
-              className="h-5 gap-1 border-amber-300 bg-amber-200 px-1.5 text-[10px] text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
+              className="h-5 gap-1 border-warning/30 bg-warning-subtle px-1.5 text-[10px] text-warning-emphasis"
             >
               <Moon className="h-2.5 w-2.5" />
               {entry.nightHours}ц шөнийн

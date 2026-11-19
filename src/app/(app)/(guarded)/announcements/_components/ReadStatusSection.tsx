@@ -38,8 +38,8 @@ export async function ReadStatusSection({ announcementId }: Props) {
         {/* Read list */}
         <div className="p-5">
           <div className="mb-2 flex items-center gap-1.5">
-            <Eye className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
-            <span className="text-xs font-semibold text-green-700 dark:text-green-400">
+            <Eye className="h-3.5 w-3.5 text-success" />
+            <span className="text-xs font-semibold text-success-emphasis">
               Уншсан ({readCount})
             </span>
           </div>
@@ -66,8 +66,8 @@ export async function ReadStatusSection({ announcementId }: Props) {
         {/* Unread list */}
         <div className="p-5">
           <div className="mb-2 flex items-center gap-1.5">
-            <EyeOff className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-            <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+            <EyeOff className="h-3.5 w-3.5 text-warning" />
+            <span className="text-xs font-semibold text-warning-emphasis">
               Уншаагүй ({unreadList.length})
             </span>
           </div>

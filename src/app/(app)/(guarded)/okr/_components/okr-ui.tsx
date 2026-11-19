@@ -9,10 +9,10 @@ import {
 
 // ── Ахицын progress bar ────────────────────────────────────────
 function progressColor(p: number | null): string {
-  if (p == null) return "bg-slate-400";
-  if (p >= 70) return "bg-green-500";
-  if (p >= 40) return "bg-amber-500";
-  return "bg-red-500";
+  if (p == null) return "bg-muted-foreground";
+  if (p >= 70) return "bg-success";
+  if (p >= 40) return "bg-warning";
+  return "bg-danger";
 }
 
 export function ProgressBar({ value, className }: { value: number | null; className?: string }) {

@@ -72,12 +72,12 @@ const SUBTYPE_CONFIG: Record<
   string,
   { icon: React.ElementType; colorClass: string; bgClass: string }
 > = {
-  undsen:         { icon: Briefcase,      colorClass: "text-blue-500",   bgClass: "bg-blue-500/10" },
-  geree:          { icon: FileText,       colorClass: "text-cyan-500",   bgClass: "bg-cyan-500/10" },
-  turshilt:       { icon: Timer,          colorClass: "text-lime-600",   bgClass: "bg-lime-500/10" },
-  havsran:        { icon: RotateCcw,      colorClass: "text-orange-500", bgClass: "bg-orange-500/10" },
-  tur_orlon:      { icon: ArrowLeftRight, colorClass: "text-purple-500", bgClass: "bg-purple-500/10" },
-  hunii_oron_tur: { icon: UserCog,        colorClass: "text-rose-500",   bgClass: "bg-rose-500/10" },
+  undsen:         { icon: Briefcase,      colorClass: "text-info",   bgClass: "bg-info/10" },
+  geree:          { icon: FileText,       colorClass: "text-chart-6",   bgClass: "bg-chart-6/10" },
+  turshilt:       { icon: Timer,          colorClass: "text-chart-2",   bgClass: "bg-chart-2/10" },
+  havsran:        { icon: RotateCcw,      colorClass: "text-chart-7", bgClass: "bg-chart-7/10" },
+  tur_orlon:      { icon: ArrowLeftRight, colorClass: "text-chart-3", bgClass: "bg-chart-3/10" },
+  hunii_oron_tur: { icon: UserCog,        colorClass: "text-danger",   bgClass: "bg-danger/10" },
 };
 
 export function MetricCards({ data }: { data: HrDashboardData }) {
@@ -91,44 +91,44 @@ export function MetricCards({ data }: { data: HrDashboardData }) {
       sublabel: "Давхардаагүй",
       value: data.totalEmployees,
       icon: Users,
-      colorClass: "text-blue-500",
-      bgClass: "bg-blue-500/10",
+      colorClass: "text-info",
+      bgClass: "bg-info/10",
     },
     {
       label: "Идэвхтэй",
       value: data.activeEmployees,
       icon: UserCheck,
-      colorClass: "text-emerald-500",
-      bgClass: "bg-emerald-500/10",
+      colorClass: "text-success",
+      bgClass: "bg-success/10",
     },
     {
       label: "Чөлөөтэй",
       value: data.onLeaveEmployees,
       icon: CalendarOff,
-      colorClass: "text-amber-500",
-      bgClass: "bg-amber-500/10",
+      colorClass: "text-warning",
+      bgClass: "bg-warning/10",
     },
     {
       label: "Архивласан",
       value: data.archivedEmployees,
       icon: UserX,
-      colorClass: "text-slate-500",
-      bgClass: "bg-slate-500/10",
+      colorClass: "text-muted-foreground",
+      bgClass: "bg-muted-foreground/10",
     },
     {
       label: "Тэтгэвэрт гарсан",
       sublabel: "Сонгосон интервалд",
       value: data.retiredInPeriod,
       icon: Sunset,
-      colorClass: "text-violet-500",
-      bgClass: "bg-violet-500/10",
+      colorClass: "text-chart-3",
+      bgClass: "bg-chart-3/10",
     },
     // Subtype картууд — хавсранаас бусад нь тусдаа
     ...APPOINTMENT_SUBTYPES.filter((s) => s !== "havsran").map((subtype) => {
       const cfg = SUBTYPE_CONFIG[subtype] ?? {
         icon: UserRound,
-        colorClass: "text-gray-500",
-        bgClass: "bg-gray-500/10",
+        colorClass: "text-muted-foreground",
+        bgClass: "bg-muted-foreground/10",
       };
       return {
         label: APPOINTMENT_SUBTYPE_LABELS[subtype],
@@ -141,8 +141,8 @@ export function MetricCards({ data }: { data: HrDashboardData }) {
       label: APPOINTMENT_SUBTYPE_LABELS["havsran"],
       value: havsranTotal,
       icon: RotateCcw,
-      colorClass: "text-orange-500",
-      bgClass: "bg-orange-500/10",
+      colorClass: "text-chart-7",
+      bgClass: "bg-chart-7/10",
       breakdown: [
         { label: "Хүний оронд", value: havsranCovers },
         { label: "Сул орон тоонд", value: havsranVacant },
@@ -152,32 +152,32 @@ export function MetricCards({ data }: { data: HrDashboardData }) {
       label: "Хүлээгдэж буй хүсэлт",
       value: data.pendingRequests,
       icon: ClipboardList,
-      colorClass: "text-yellow-500",
-      bgClass: "bg-yellow-500/10",
+      colorClass: "text-star",
+      bgClass: "bg-warning/10",
     },
     {
       label: "Томилогдсон",
       sublabel: "Сонгосон интервалд",
       value: data.appointedInPeriod,
       icon: UserPlus,
-      colorClass: "text-teal-500",
-      bgClass: "bg-teal-500/10",
+      colorClass: "text-chart-6",
+      bgClass: "bg-chart-6/10",
     },
     {
       label: "Чөлөөлөгдсөн",
       sublabel: "Сонгосон интервалд",
       value: data.dismissedInPeriod,
       icon: UserMinus,
-      colorClass: "text-red-500",
-      bgClass: "bg-red-500/10",
+      colorClass: "text-danger",
+      bgClass: "bg-danger/10",
     },
     {
       label: "Шинэ бүртгэл",
       sublabel: "Сонгосон интервалд",
       value: data.newlyRegistered,
       icon: UserRound,
-      colorClass: "text-indigo-500",
-      bgClass: "bg-indigo-500/10",
+      colorClass: "text-chart-8",
+      bgClass: "bg-chart-8/10",
     },
     // 🔴 ХЧА карт — зөвхөн идэвхтэй бичлэгтэй (>0) үед харагдана. 0 бол DOM-д ороохгүй.
     ...(data.disabilityActiveCount > 0
@@ -186,8 +186,8 @@ export function MetricCards({ data }: { data: HrDashboardData }) {
           sublabel: "Энэ онд идэвхтэй",
           value: data.disabilityActiveCount,
           icon: Accessibility,
-          colorClass: "text-teal-600",
-          bgClass: "bg-teal-500/10",
+          colorClass: "text-chart-6",
+          bgClass: "bg-chart-6/10",
         } satisfies MetricCardProps]
       : []),
   ];

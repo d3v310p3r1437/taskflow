@@ -175,7 +175,7 @@ export function GroupInfoModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div className="bg-card rounded-xl border border-border shadow-xl w-full max-w-sm overflow-hidden flex flex-col max-h-[80vh]">
@@ -314,7 +314,7 @@ export function GroupInfoModal({
                           <button
                             onClick={() => handleSetRole(m.userId, "member", name)}
                             disabled={isPending || isLastAdmin}
-                            className="text-muted-foreground hover:text-amber-600 p-1 rounded-md hover:bg-muted transition-colors disabled:opacity-30"
+                            className="text-muted-foreground hover:text-warning p-1 rounded-md hover:bg-muted transition-colors disabled:opacity-30"
                             title={isLastAdmin ? "Сүүлийн админыг хасах боломжгүй" : "Админаас хасах"}
                           >
                             <ShieldMinus className="h-3.5 w-3.5" />
@@ -365,7 +365,7 @@ export function GroupInfoModal({
       {/* Successor picker (sole admin leaving) */}
       {successorOpen && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay"
           onClick={(e) => { if (e.target === e.currentTarget) setSuccessorOpen(false); }}
         >
           <div className="bg-card rounded-2xl border border-border shadow-xl w-full max-w-sm p-5">

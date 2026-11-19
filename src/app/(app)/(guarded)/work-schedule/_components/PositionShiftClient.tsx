@@ -61,13 +61,13 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
           onClick={() => setShowUnconfiguredOnly((v) => !v)}
           className={`whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
             showUnconfiguredOnly
-              ? "border-amber-400 bg-amber-200 text-amber-900 dark:bg-amber-900/40 dark:text-amber-300"
+              ? "border-warning bg-warning-subtle text-warning-emphasis"
               : "border-border bg-background text-muted-foreground hover:bg-muted/30"
           }`}
         >
           {showUnconfiguredOnly ? "Тохируулаагүй" : "Бүгд"}
           {unconfiguredCount > 0 && (
-            <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs ${showUnconfiguredOnly ? "bg-amber-500/20" : "bg-muted"}`}>
+            <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs ${showUnconfiguredOnly ? "bg-warning/20" : "bg-muted"}`}>
               {unconfiguredCount}
             </span>
           )}
@@ -96,11 +96,11 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
               const isSavingThis = saving === row.positionId;
               const isUnconfigured = !row.shiftTypeId;
               return (
-                <tr key={row.positionId} className={`border-b border-border last:border-0 hover:bg-muted/30 transition-colors ${isUnconfigured ? "bg-amber-50/50 dark:bg-amber-950/10" : ""}`}>
-                  <td className={`sticky left-0 z-10 px-4 py-3 font-medium text-foreground ${isUnconfigured ? "bg-amber-50 dark:bg-amber-950/30" : "bg-card"}`}>
+                <tr key={row.positionId} className={`border-b border-border last:border-0 hover:bg-muted/30 transition-colors ${isUnconfigured ? "bg-warning-subtle/50" : ""}`}>
+                  <td className={`sticky left-0 z-10 px-4 py-3 font-medium text-foreground ${isUnconfigured ? "bg-warning-subtle" : "bg-card"}`}>
                     {row.positionName}
                     {isUnconfigured && (
-                      <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                      <span className="ml-2 inline-flex items-center rounded-full bg-warning-subtle px-1.5 py-0.5 text-xs font-medium text-warning-emphasis">
                         тохируулаагүй
                       </span>
                     )}

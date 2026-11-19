@@ -942,7 +942,7 @@ function AppointmentItem({
         {row.coversUserId && (() => {
           // HR-007 / U-13: label by subtype — havsran is not "…-ийн оронд"
           const label = coverLabel(row.appointmentSubtype, [row.coversUserLastName, row.coversUserFirstName].filter(Boolean).join(" "));
-          return label ? <p className="mt-0.5 text-xs text-blue-600 dark:text-blue-400">{label}</p> : null;
+          return label ? <p className="mt-0.5 text-xs text-info">{label}</p> : null;
         })()}
         <p className="mt-1.5 text-xs text-muted-foreground">
           {row.appointedDate ?? "—"}
@@ -1032,7 +1032,7 @@ function TerminateDialog({
               {appointment.appointedDate ?? "—"} <ChevronRight className="inline h-3 w-3" /> Одоо
             </p>
           </div>
-          <p className="text-xs text-muted-foreground bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-md px-3 py-2">
+          <p className="text-xs text-muted-foreground bg-warning-subtle border border-warning/30 rounded-md px-3 py-2">
             Энэ үйлдэл ажилтаны профайлыг <strong>Архив</strong> төлөвт шилжүүлнэ.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1114,7 +1114,7 @@ function StartLeaveDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Timer className="h-4 w-4 text-amber-500" />
+            <Timer className="h-4 w-4 text-warning" />
             {LEAVE_TYPE_LABELS[leaveType]}
           </DialogTitle>
         </DialogHeader>
@@ -1123,7 +1123,7 @@ function StartLeaveDialog({
             <p className="font-medium text-foreground">{appointment.positionName ?? "Томилгоо"}</p>
             {appointment.unitName && <p className="mt-0.5 text-muted-foreground">{appointment.unitName}</p>}
           </div>
-          <p className="text-xs text-muted-foreground bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-md px-3 py-2">
+          <p className="text-xs text-muted-foreground bg-info-subtle border border-info/30 rounded-md px-3 py-2">
             Ажилтаны томилгоо хэвээр хадгалагдана. Профайл <strong>Чөлөөтэй</strong> төлөвт шилжинэ.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1219,7 +1219,7 @@ function ReturnFromLeaveDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <RefreshCw className="h-4 w-4 text-green-600" />
+            <RefreshCw className="h-4 w-4 text-success" />
             Чөлөөнөөс эргэн орох
           </DialogTitle>
         </DialogHeader>
@@ -1234,8 +1234,8 @@ function ReturnFromLeaveDialog({
 
           {/* Идэвхтэй орлогч байвал харуулна */}
           {activeSubstitutes.length > 0 && (
-            <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30 p-3">
-              <p className="text-xs font-semibold text-blue-800 dark:text-blue-200 mb-2">
+            <div className="rounded-lg border border-info/30 bg-info-subtle p-3">
+              <p className="text-xs font-semibold text-info-emphasis mb-2">
                 Орлогч томилгоо идэвхтэй байна
               </p>
               {activeSubstitutes.map(s => (
@@ -1584,7 +1584,7 @@ function ActionChooserDialog({
           {/* ТҮР ЧӨЛӨӨ */}
           {!isOnLeave && (
             <div className="space-y-1">
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-600">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-warning">
                 <Timer className="h-3 w-3" />
                 Түр чөлөө
               </p>
@@ -1624,13 +1624,13 @@ function ActionChooserDialog({
           {/* ЭРГЭН ОРОХ — зөвхөн on_leave үед */}
           {isOnLeave && (
             <div className="space-y-1">
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-green-600">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-success">
                 <RefreshCw className="h-3 w-3" />
                 Эргэн орох
               </p>
               <button
                 onClick={onReturn}
-                className="w-full rounded-lg border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-950/30 p-2.5 text-left transition-colors hover:bg-green-100 dark:hover:bg-green-900/30"
+                className="w-full rounded-lg border border-success/30 bg-success-subtle p-2.5 text-left transition-colors hover:bg-success/20"
               >
                 <p className="text-sm font-medium text-foreground">Чөлөөнөөс эргэн орох</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">Чөлөөг дуусгавар болгож, идэвхтэй болгоно</p>
@@ -1735,13 +1735,13 @@ export function EmploymentTab({
 
       {/* Active leave banner */}
       {activeLeave && (
-        <div className="flex items-center gap-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3">
-          <Timer className="h-4 w-4 text-amber-600 flex-shrink-0" />
+        <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning-subtle px-4 py-3">
+          <Timer className="h-4 w-4 text-warning flex-shrink-0" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+            <p className="text-sm font-medium text-warning-emphasis">
               {LEAVE_TYPE_LABELS[activeLeave.leaveType as LeaveType] ?? activeLeave.leaveType}
             </p>
-            <p className="text-xs text-amber-600 dark:text-amber-400">
+            <p className="text-xs text-warning">
               {activeLeave.startDate} {activeLeave.expectedEndDate ? `→ ${activeLeave.expectedEndDate} (төлөвлөсөн)` : ""}
             </p>
           </div>

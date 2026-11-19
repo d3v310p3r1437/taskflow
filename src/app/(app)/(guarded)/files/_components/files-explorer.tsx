@@ -311,7 +311,7 @@ export function FilesExplorer({
                           onClick={() => router.push(`/files/${folder.id}`)}
                         >
                           <div className="relative shrink-0">
-                            <Folder className="h-5 w-5 text-amber-500" />
+                            <Folder className="h-5 w-5 text-warning" />
                             {folder.hasShares && (
                               <Lock className="absolute -bottom-1 -right-1 h-2.5 w-2.5 text-primary bg-card rounded-full" />
                             )}
@@ -500,38 +500,38 @@ function getFileIcon(name: string, fileType: string | null): { Icon: LucideIcon;
   const mime = fileType?.toLowerCase() ?? "";
 
   if (mime.startsWith("image/") || ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "ico"].includes(ext))
-    return { Icon: FileImage, className: "text-green-500" };
+    return { Icon: FileImage, className: "text-success" };
 
   if (mime.startsWith("video/") || ["mp4", "avi", "mov", "mkv", "webm", "flv", "wmv", "m4v"].includes(ext))
-    return { Icon: FileVideo, className: "text-purple-500" };
+    return { Icon: FileVideo, className: "text-chart-3" };
 
   if (mime.startsWith("audio/") || ["mp3", "wav", "ogg", "aac", "flac", "m4a", "wma"].includes(ext))
-    return { Icon: FileAudio, className: "text-pink-500" };
+    return { Icon: FileAudio, className: "text-chart-5" };
 
   if (
     ["xlsx", "xls", "csv", "ods"].includes(ext) ||
     mime.includes("spreadsheet") || mime.includes("excel")
-  ) return { Icon: FileSpreadsheet, className: "text-emerald-600" };
+  ) return { Icon: FileSpreadsheet, className: "text-success" };
 
   if (
     ["pptx", "ppt", "odp"].includes(ext) ||
     mime.includes("presentationml") || mime.includes("powerpoint")
-  ) return { Icon: Presentation, className: "text-orange-500" };
+  ) return { Icon: Presentation, className: "text-chart-7" };
 
   if (
     ["zip", "rar", "7z", "tar", "gz", "bz2"].includes(ext) ||
     mime.includes("zip") || mime.includes("compressed") || mime.includes("archive")
-  ) return { Icon: Archive, className: "text-yellow-600" };
+  ) return { Icon: Archive, className: "text-warning" };
 
   if (mime === "application/pdf" || ext === "pdf")
-    return { Icon: FileText, className: "text-red-500" };
+    return { Icon: FileText, className: "text-danger" };
 
   if (
     ["docx", "doc", "odt", "rtf", "txt", "md"].includes(ext) ||
     mime.includes("wordprocessingml") || mime.includes("msword") || mime.startsWith("text/")
-  ) return { Icon: FileText, className: "text-blue-600" };
+  ) return { Icon: FileText, className: "text-info" };
 
-  return { Icon: FileText, className: "text-blue-400" };
+  return { Icon: FileText, className: "text-info" };
 }
 
 // ── Owner badge ────────────────────────────────────────────────────
@@ -771,7 +771,7 @@ function SearchResultsPanel({
                 onClick={() => onFolderOpen(r.id)}
                 className="flex flex-1 items-center gap-3 min-w-0"
               >
-                <Folder className="h-5 w-5 shrink-0 text-amber-500" />
+                <Folder className="h-5 w-5 shrink-0 text-warning" />
                 <div className="flex-1 min-w-0 text-left">
                   <p className="text-sm font-medium truncate">{r.name}</p>
                   <p className="text-xs text-muted-foreground truncate">{r.locationLabel}</p>

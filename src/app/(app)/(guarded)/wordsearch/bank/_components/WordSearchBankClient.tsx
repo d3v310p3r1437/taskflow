@@ -144,7 +144,7 @@ export function WordSearchBankClient({ initialWords, initialTotal, categories }:
         <button
           onClick={() => handleToggle(w)}
           disabled={isPending}
-          className={`rounded p-1.5 transition-colors disabled:opacity-50 ${w.isActive ? "text-muted-foreground hover:text-amber-600" : "text-amber-600 hover:text-foreground"}`}
+          className={`rounded p-1.5 transition-colors disabled:opacity-50 ${w.isActive ? "text-muted-foreground hover:text-warning" : "text-warning hover:text-foreground"}`}
           title={w.isActive ? "Идэвхгүй болгох" : "Идэвхтэй болгох"}
         >
           <Power className="h-3.5 w-3.5" />

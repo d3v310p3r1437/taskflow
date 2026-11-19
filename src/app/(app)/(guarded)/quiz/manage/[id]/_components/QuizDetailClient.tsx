@@ -36,9 +36,9 @@ const SESSION_VARIANT: Record<LiveSessionStatus, "neutral" | "success" | "info" 
 };
 
 const DIFF_COLORS: Record<string, string> = {
-  easy:   "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-  medium: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400",
-  hard:   "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+  easy:   "bg-success-subtle text-success-emphasis",
+  medium: "bg-warning-subtle text-warning-emphasis",
+  hard:   "bg-danger-subtle text-danger-emphasis",
 };
 
 interface Props {
@@ -148,7 +148,7 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
             {quiz.status === "published" && isLive && !quiz.activeSessionId && (
               <Link
                 href={`/quiz/manage/live/new?quizId=${quiz.id}`}
-                className={`${btnBase} bg-violet-600 text-white hover:bg-violet-700`}
+                className={`${btnBase} bg-chart-3 text-background hover:bg-chart-3/90`}
               >
                 <Zap className="h-4 w-4" /> Уралдаан үүсгэх
               </Link>
@@ -156,7 +156,7 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
             {quiz.status === "published" && isLive && quiz.activeSessionId && (
               <Link
                 href={`/quiz/live/${quiz.activeSessionId}`}
-                className={`${btnBase} bg-green-600 text-white hover:bg-green-700`}
+                className={`${btnBase} bg-success text-success-foreground hover:bg-success/90`}
               >
                 <Radio className="h-4 w-4" /> Уралдаан руу орох
               </Link>
@@ -182,12 +182,12 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
           dot
         />
         {isLive && (
-          <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400">
+          <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-chart-3/15 text-chart-3">
             <Zap className="h-3 w-3" /> Уралдааны горим
           </span>
         )}
         {isPractice && (
-          <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+          <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-success-subtle text-success-emphasis">
             <GraduationCap className="h-3 w-3" /> Дадлагын горим
           </span>
         )}
@@ -197,7 +197,7 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
           </span>
         )}
         {isCompliance && (
-          <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+          <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-danger-subtle text-danger-emphasis">
             <ShieldCheck className="h-3 w-3" /> Заавал (compliance)
           </span>
         )}

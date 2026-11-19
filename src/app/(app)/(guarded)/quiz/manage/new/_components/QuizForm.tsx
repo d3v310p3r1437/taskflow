@@ -38,9 +38,9 @@ interface Props {
 }
 
 const DIFF_COLORS: Record<string, string> = {
-  easy:   "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-  medium: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400",
-  hard:   "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+  easy:   "bg-success-subtle text-success-emphasis",
+  medium: "bg-warning-subtle text-warning-emphasis",
+  hard:   "bg-danger-subtle text-danger-emphasis",
 };
 
 const DURATION_OPTIONS = [10, 15, 20, 30, 45, 60, 90, 120];
@@ -373,7 +373,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             className={[
               "flex-1 flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition-all text-sm font-medium",
               mode === "live"
-                ? "border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-400"
+                ? "border-chart-3 bg-chart-3/15 text-chart-3"
                 : "border-border bg-transparent text-muted-foreground hover:border-border/80",
             ].join(" ")}
           >
@@ -387,7 +387,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             className={[
               "flex-1 flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition-all text-sm font-medium",
               mode === "practice"
-                ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+                ? "border-success bg-success-subtle text-success-emphasis"
                 : "border-border bg-transparent text-muted-foreground hover:border-border/80",
             ].join(" ")}
           >
@@ -401,7 +401,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             className={[
               "flex-1 flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition-all text-sm font-medium",
               mode === "compliance"
-                ? "border-red-500 bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400"
+                ? "border-danger bg-danger-subtle text-danger-emphasis"
                 : "border-border bg-transparent text-muted-foreground hover:border-border/80",
             ].join(" ")}
           >
@@ -441,7 +441,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
 
       {/* Live: эхлэх төрөл */}
       {isLive && (
-        <section className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/20 p-6 space-y-4">
+        <section className="rounded-xl border border-chart-3/30 bg-chart-3/50 p-6 space-y-4">
           <h2 className="text-sm font-semibold text-foreground">Уралдааны эхлэл</h2>
           <div className="flex gap-4">
             {(["manual", "scheduled"] as const).map((v) => (
@@ -451,7 +451,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                   value={v}
                   checked={liveStartType === v}
                   onChange={() => setLiveStartType(v)}
-                  className="accent-violet-600"
+                  className="accent-chart-3"
                 />
                 <span className="text-sm text-foreground">
                   {v === "manual" ? "Гар (зохион байгуулагч эхлүүлэх)" : "Автомат (тогтоосон цагт)"}
@@ -477,14 +477,14 @@ export function QuizForm({ categories, units, positions, users, questions, initi
 
       {/* 2-practice. Хугацаа — дадлагын горим (сонголтоор) */}
       {isPractice && (
-        <section className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20 p-6 space-y-4">
+        <section className="rounded-xl border border-success/30 bg-success-subtle/50 p-6 space-y-4">
           <h2 className="text-sm font-semibold text-foreground">Хугацаа</h2>
           <label className="flex items-center gap-3 cursor-pointer">
             <input
               type="checkbox"
               checked={practiceLimited}
               onChange={(e) => setPracticeLimited(e.target.checked)}
-              className="accent-emerald-600 h-4 w-4"
+              className="accent-success h-4 w-4"
             />
             <div>
               <p className="text-sm font-medium text-foreground">Хугацаа хязгаарлах</p>
@@ -522,7 +522,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
 
       {/* 2-compliance. Заавал тестийн хугацаа + тэнцэх эцсийн хугацаа */}
       {isCompliance && (
-        <section className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50/50 dark:bg-red-950/20 p-6 space-y-4">
+        <section className="rounded-xl border border-danger/30 bg-danger-subtle/50 p-6 space-y-4">
           <h2 className="text-sm font-semibold text-foreground">Заавал тестийн хугацаа</h2>
           <p className="text-xs text-muted-foreground">
             Тэнцэх эцсийн хугацаа хэтэрсэн ба тэнцээгүй ажилтан системд хандах боломжгүй болж,
@@ -734,7 +734,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               <label key={m} className={[
                 "flex-1 flex items-center gap-3 rounded-xl border-2 p-4 cursor-pointer transition-all",
                 selectionMode === m
-                  ? "border-violet-500 bg-violet-50 dark:bg-violet-950/30"
+                  ? "border-chart-3 bg-chart-3/15"
                   : "border-border hover:border-border/70",
               ].join(" ")}>
                 <input
@@ -743,7 +743,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                   value={m}
                   checked={selectionMode === m}
                   onChange={() => setSelectionMode(m)}
-                  className="accent-violet-600"
+                  className="accent-chart-3"
                 />
                 <div>
                   <p className="text-sm font-medium text-foreground flex items-center gap-1.5">
@@ -789,7 +789,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               type="checkbox"
               checked={hostPlays}
               onChange={(e) => setHostPlays(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-violet-600"
+              className="mt-0.5 h-4 w-4 accent-chart-3"
             />
             <span>
               <span className="text-sm font-medium text-foreground flex items-center gap-1.5">
@@ -819,14 +819,14 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                     <label key={c.id} className={[
                       "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs cursor-pointer transition-colors",
                       randomCats.includes(c.id)
-                        ? "border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-400"
+                        ? "border-chart-3 bg-chart-3/15 text-chart-3"
                         : "border-border text-muted-foreground hover:border-border/70",
                     ].join(" ")}>
                       <input
                         type="checkbox"
                         checked={randomCats.includes(c.id)}
                         onChange={() => toggleCat(c.id)}
-                        className="accent-violet-600"
+                        className="accent-chart-3"
                       />
                       {c.name}
                     </label>
@@ -875,7 +875,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                   />
                   {randomPool.length > 0 && randomCount > randomPool.length && (
-                    <p className="text-xs text-amber-600">Сангаас бага байна, {randomPool.length} болно.</p>
+                    <p className="text-xs text-warning">Сангаас бага байна, {randomPool.length} болно.</p>
                   )}
                 </div>
                 <div className="space-y-1.5">
@@ -892,7 +892,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                 </div>
               </div>
 
-              <div className="rounded-lg bg-violet-50 dark:bg-violet-950/20 border border-violet-200 dark:border-violet-800 px-4 py-3 text-sm text-violet-700 dark:text-violet-400">
+              <div className="rounded-lg bg-chart-3/15 border border-chart-3/30 px-4 py-3 text-sm text-chart-3">
                 Нийт <strong>{Math.min(randomCount, randomPool.length)}</strong> асуулт —
                 хугацаа бүр <strong>{randomDuration} сек</strong> · нийт ≈{" "}
                 <strong>{Math.round(Math.min(randomCount, randomPool.length) * randomDuration / 60)} мин</strong>

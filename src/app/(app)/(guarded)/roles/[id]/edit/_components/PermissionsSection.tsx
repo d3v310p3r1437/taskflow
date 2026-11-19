@@ -132,7 +132,7 @@ export function PermissionsSection({
         {!readOnly && (
           <div className="flex items-center gap-3">
             {saved && (
-              <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
+              <span className="flex items-center gap-1 text-sm text-success">
                 <ShieldCheck className="h-4 w-4" />
                 Хадгалагдлаа
               </span>

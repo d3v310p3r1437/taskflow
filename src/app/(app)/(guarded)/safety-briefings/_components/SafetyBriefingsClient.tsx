@@ -72,7 +72,7 @@ export function SafetyBriefingsClient({ units, briefings }: Props) {
               >
                 {unit.name}
                 {hasBriefing && (
-                  <span className="ml-1.5 inline-flex h-1.5 w-1.5 rounded-full bg-green-500" />
+                  <span className="ml-1.5 inline-flex h-1.5 w-1.5 rounded-full bg-success" />
                 )}
               </button>
             );

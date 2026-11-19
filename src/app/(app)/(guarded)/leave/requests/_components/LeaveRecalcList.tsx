@@ -30,15 +30,15 @@ export function LeaveRecalcList({ rows }: { rows: LeaveRecalcRow[] }) {
   }
 
   return (
-    <section aria-labelledby="leave-recalc-title" className="rounded-xl border border-amber-300 bg-amber-50 p-5 dark:border-amber-700/60 dark:bg-amber-950/30">
-      <h2 id="leave-recalc-title" className="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
+    <section aria-labelledby="leave-recalc-title" className="rounded-xl border border-warning/30 bg-warning-subtle p-5">
+      <h2 id="leave-recalc-title" className="flex items-center gap-2 text-sm font-semibold text-warning-emphasis">
         <CalendarClock className="h-4 w-4" />
         Баярын өдөр өөрчлөгдсөнөөр дахин тооцох амралт ({rows.length})
       </h2>
-      <p className="mt-1 text-xs text-amber-800/90 dark:text-amber-300/90">
+      <p className="mt-1 text-xs text-warning-emphasis/90">
         Батлагдсан амралтын огноо автоматаар өөрчлөгдөхгүй. Шалгаад баталгаажуулбал ажилтанд мэдэгдэл очно.
       </p>
-      <ul className="mt-3 divide-y divide-amber-200 dark:divide-amber-800/60">
+      <ul className="mt-3 divide-y divide-warning/30">
         {rows.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
             <div className="min-w-0">

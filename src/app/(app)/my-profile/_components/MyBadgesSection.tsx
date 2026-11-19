@@ -174,15 +174,15 @@ export function MyBadgesSection({ initial }: { initial: MyBadgesData }) {
         <>
           {/* Сануулга: цолтой атлаа бусдад идэвхжүүлээгүй бол (өөртөө үргэлж харагдана) */}
           {!visible && (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-500/40 dark:bg-amber-500/10">
-              <p className="text-sm text-amber-800 dark:text-amber-200">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-subtle px-4 py-3">
+              <p className="text-sm text-warning-emphasis">
                 Танд <strong>{badges.length}</strong> цол байна. Одоо зөвхөн танд харагдаж байна — бусдад харуулах уу?
               </p>
               <button
                 type="button"
                 onClick={() => handleVisible(true)}
                 disabled={isPending}
-                className="inline-flex flex-shrink-0 items-center gap-1 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+                className="inline-flex flex-shrink-0 items-center gap-1 rounded-md bg-warning px-3 py-1.5 text-xs font-medium text-warning-foreground hover:bg-warning/90 disabled:opacity-50"
               >
                 <Eye className="h-3.5 w-3.5" /> Идэвхжүүлэх
               </button>

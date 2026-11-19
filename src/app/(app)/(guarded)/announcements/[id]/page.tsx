@@ -96,7 +96,7 @@ export default async function AnnouncementDetailPage({
               }).format(new Date(announcement.createdAt))}
             </span>
             {announcement.expiresAt && (
-              <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+              <span className="flex items-center gap-1.5 text-warning">
                 <Calendar className="h-3.5 w-3.5" />
                 Дуусах:{" "}
                 {new Intl.DateTimeFormat("mn-MN", {

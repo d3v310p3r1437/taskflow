@@ -57,7 +57,7 @@ export function DeleteAssignmentButton({ assignmentId, hasEvaluated = false }: P
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            className="absolute inset-0 bg-overlay backdrop-blur-sm"
             onClick={() => { if (!isPending) setOpen(false); }}
           />
           <div className="relative z-10 w-full max-w-sm rounded-xl border border-border bg-card shadow-xl">

@@ -76,7 +76,7 @@ export function AnnouncementActions({ id, isPinned }: Props) {
 
       {/* Confirm dialog */}
       {showConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-xl">
             <h3 className="mb-2 text-sm font-semibold text-foreground">Зарлал устгах уу?</h3>
             <p className="mb-5 text-xs text-muted-foreground">

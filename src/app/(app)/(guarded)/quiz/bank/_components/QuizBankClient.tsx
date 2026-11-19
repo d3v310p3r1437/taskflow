@@ -224,7 +224,7 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
         <button
           onClick={() => handleToggle(q)}
           disabled={isPending}
-          className={`rounded p-1.5 transition-colors disabled:opacity-50 ${q.isActive ? "text-muted-foreground hover:text-amber-600" : "text-amber-600 hover:text-foreground"}`}
+          className={`rounded p-1.5 transition-colors disabled:opacity-50 ${q.isActive ? "text-muted-foreground hover:text-warning" : "text-warning hover:text-foreground"}`}
           title={q.isActive ? "Идэвхгүй болгох" : "Идэвхтэй болгох"}
         >
           <Power className="h-3.5 w-3.5" />

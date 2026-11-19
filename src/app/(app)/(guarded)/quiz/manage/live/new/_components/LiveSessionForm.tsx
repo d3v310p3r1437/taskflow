@@ -23,9 +23,9 @@ interface Props {
 }
 
 const DIFF_COLORS: Record<string, string> = {
-  easy:   "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-  medium: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400",
-  hard:   "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
+  easy:   "bg-success-subtle text-success-emphasis",
+  medium: "bg-warning-subtle text-warning-emphasis",
+  hard:   "bg-danger-subtle text-danger-emphasis",
 };
 
 const DURATION_OPTIONS = [10, 15, 20, 30, 45, 60, 90, 120];
@@ -197,7 +197,7 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
             <label key={m} className={[
               "flex-1 flex items-center gap-3 rounded-xl border-2 p-4 cursor-pointer transition-all",
               selectionMode === m
-                ? "border-violet-500 bg-violet-50 dark:bg-violet-950/30"
+                ? "border-chart-3 bg-chart-3/15"
                 : "border-border hover:border-border/70",
             ].join(" ")}>
               <input
@@ -206,7 +206,7 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
                 value={m}
                 checked={selectionMode === m}
                 onChange={() => setSelectionMode(m)}
-                className="accent-violet-600"
+                className="accent-chart-3"
               />
               <div>
                 <p className="text-sm font-medium text-foreground flex items-center gap-1.5">
@@ -236,14 +236,14 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
                 <label key={c.id} className={[
                   "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs cursor-pointer transition-colors",
                   randomCats.includes(c.id)
-                    ? "border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-400"
+                    ? "border-chart-3 bg-chart-3/15 text-chart-3"
                     : "border-border text-muted-foreground hover:border-border/70",
                 ].join(" ")}>
                   <input
                     type="checkbox"
                     checked={randomCats.includes(c.id)}
                     onChange={() => toggleCat(c.id)}
-                    className="accent-violet-600"
+                    className="accent-chart-3"
                   />
                   {c.name}
                 </label>
@@ -292,7 +292,7 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
               {randomPool.length > 0 && randomCount > randomPool.length && (
-                <p className="text-xs text-amber-600">Сангаас бага байна, {randomPool.length} болно.</p>
+                <p className="text-xs text-warning">Сангаас бага байна, {randomPool.length} болно.</p>
               )}
             </div>
             <div className="space-y-1.5">
@@ -309,7 +309,7 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
             </div>
           </div>
 
-          <div className="rounded-lg bg-violet-50 dark:bg-violet-950/20 border border-violet-200 dark:border-violet-800 px-4 py-3 text-sm text-violet-700 dark:text-violet-400">
+          <div className="rounded-lg bg-chart-3/15 border border-chart-3/30 px-4 py-3 text-sm text-chart-3">
             Нийт <strong>{Math.min(randomCount, randomPool.length)}</strong> асуулт — хугацаа бүр{" "}
             <strong>{randomDuration} сек</strong> · нийт ≈{" "}
             <strong>{Math.round(Math.min(randomCount, randomPool.length) * randomDuration / 60)} мин</strong>
@@ -447,7 +447,7 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
             type="checkbox"
             checked={hostPlays}
             onChange={(e) => setHostPlays(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-violet-600"
+            className="mt-0.5 h-4 w-4 accent-chart-3"
           />
           <span>
             <span className="text-sm font-medium text-foreground flex items-center gap-1.5">
@@ -469,7 +469,7 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
             type="checkbox"
             checked={autoStart}
             onChange={(e) => setAutoStart(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-violet-600"
+            className="mt-0.5 h-4 w-4 accent-chart-3"
           />
           <span>
             <span className="text-sm font-medium text-foreground flex items-center gap-1.5">

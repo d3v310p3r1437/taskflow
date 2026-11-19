@@ -147,7 +147,7 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
     <FormProvider {...form}>
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       {serverError && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-400">
+        <div className="rounded-lg border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-emphasis">
           {serverError}
         </div>
       )}
@@ -231,7 +231,7 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <label className="text-sm font-medium text-foreground">
-            Авагчид <span className="text-red-500">*</span>
+            Авагчид <span className="text-danger">*</span>
           </label>
           <div className="flex items-center gap-2 text-xs">
             <span className="text-muted-foreground">
@@ -310,7 +310,7 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
           )}
         </div>
         {errors.assigneeIds && (
-          <p className="text-xs text-red-500">{errors.assigneeIds.message}</p>
+          <p className="text-xs text-danger">{errors.assigneeIds.message}</p>
         )}
       </div>
 
