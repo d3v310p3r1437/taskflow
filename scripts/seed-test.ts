@@ -49,6 +49,9 @@ const UNIT_MANAGER_KEYS = [
   "safety:manage:unit", "briefing:report:unit", "tasks:assign", "employee:read-own",
   // D-28: module report scopes formerly borrowed from hr:read:unit
   "kpi:read:unit", "quiz:report:unit", "request:report:unit",
+  // 4.6c OKR report scope, 4.8 D-29 unit-scoped announcements (same as the rbac-sync transitions,
+  // which only fire when sync creates the key — a fresh CI seed already has it)
+  "okr:read:unit", "announcement:manage:unit",
 ];
 
 // Plain employee: the system shows a "no role" screen to users with zero permissions
