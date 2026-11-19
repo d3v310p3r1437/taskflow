@@ -15,33 +15,33 @@
 ## A. Одоогийн байдал
 | # | Алхам | Шалгах | Төлөв | Нотолгоо |
 |---|---|---|---|---|
-| A1 | Production-д ажиллаж буй кодын хувилбар | серверийн кодын хавтаст `git log -1 --oneline`; `docker inspect taskflow-app --format '{{.Created}}'` | Хийгдсэн (шалгав) | `taskflow-app` контейнер 2026-09-15 үүссэн → тухайн өдрийн код (≈ `7095e19`, сайжруулалтаас өмнө). Энэ машины checkout = dev repo (HEAD 6722884) тул `git log` ажиллаж буй кодыг харуулахгүй |
-| A2 | Сүүлийн backup | `backups/` хавтасны хамгийн сүүлийн файл, огноо | Хийгдсэн (шалгав) | `backups/`: хамгийн сүүлийнх 2026-11-17 23:18 (dump 3845 KB + 2 volume), 23:15-д бас нэг; `backup.log` — БҮГД АМЖИЛТТАЙ |
+| A1 | Production-д ажиллаж буй кодын хувилбар | серверийн кодын хавтаст `git log -1 --oneline`; `docker inspect taskflow-app --format '{{.Created}}'` | Шинэчлэгдсэн | 2026-11-19-нөөс `master` `2f4955b` (4-р үе шатны merge) — W11; хуучин image `taskflow-app:pre-phase34` |
+| A2 | Сүүлийн backup | `backups/` хавтасны хамгийн сүүлийн файл, огноо | Хийгдсэн | `taskflow_20261119_1306.dump` + 2 volume (W1) |
 
 ## B. 0–2-р үе шат (аюулгүй байдлын үлдэгдэл)
 | # | Алхам | Шалгах | Төлөв | Нотолгоо |
 |---|---|---|---|---|
-| B1 | Production DB нууц үг солих (өмнө git-д байсан, D-05) | хэрэглэгч батална (`.env.production`-ийн `POSTGRES_PASSWORD` 2026-11-11-ээс хойш солигдсон эсэх) | Хийгдээгүй | хэрэглэгч 2026-11-19: «солиогүй байхаа» — git түүхэнд байсан нууц үг хүчинтэй хэвээр байх магадлалтай |
+| B1 | Production DB нууц үг солих (өмнө git-д байсан, D-05) | хэрэглэгч батална (`.env.production`-ийн `POSTGRES_PASSWORD` 2026-11-11-ээс хойш солигдсон эсэх) | Хийгдсэн | PRODUCTION_ROLLOUT «Цонхны явц» 2026-11-19 W7/W9: `ALTER ROLE taskflow` шинэ нууц үг, `.env.production` шинэчлэгдсэн |
 | B2 | Түүхийн backup bundle устгах эсэх (`D:\taskflow-history-backup-2026-11-11.bundle` — хуучин нууц үгтэй) | `Test-Path D:\taskflow-history-backup-2026-11-11.bundle` | Хийгдээгүй | хэрэглэгч 2026-11-19: файл байгаа (хуучин нууц үгтэй түүх) |
 
 ## C. 3-р үе шат (`DEPLOYMENT.md` «Сайжруулалтын 3-р үе шат», 9 алхам)
 | # | Алхам | Шалгах | Төлөв | Нотолгоо |
 |---|---|---|---|---|
-| C1 | Backup | A2 | Хийгдээгүй | 3-р үе шатны алхам хийгдээгүй (доорх) |
+| C1 | Backup | A2 | Хийгдсэн | W1 |
 | C2 | `rbac-integrity.ts` dry-run | ул мөргүй — дахин ажиллуулахад хор хөнөөлгүй | Хийгдсэн (2026-11-19) | P1.1: давхар мөр 0/0, өөр байгууллагын оноолт 0, `org_unit_id` утгатай 0 (баганыг хасахад аюулгүй), platform эрхтэй org дүр 0. org-admin дүрд дутуу анхдагч эрх: 2 байгууллага — шинэ каталогийн түлхүүрүүд + нэг байгууллагад `feed:moderate`, `files:manage`, `positions:delete`, `values:manage` (P1.2-оор sync юу нэмэхийг шалгана) |
-| C3 | 3-р үе шатны кодыг deploy | `curl -sI http://localhost:3000/login \| Хийгдээгүй | `curl -sI /login` — `Content-Security-Policy` header алга; контейнер 09-15-ны код | |
-| C4 | `phase3-rbac.sql` + `backfill-permissions.ts` | status-check C4a–c | Хийгдээгүй | prod-status-check 2026-11-19: org_unit_id багана байна, 2 UNIQUE алга |
-| C5 | `taskflow_app` role + grant | status-check C5 | Хийгдээгүй | prod-status-check 2026-11-19: `taskflow_app` role алга |
-| C6 | `phase3-rls.sql` | status-check C6 (7 хүснэгт) | Хийгдээгүй | prod-status-check 2026-11-19: 7 хүснэгт rls=false, force=false, policy=0 |
-| C7 | `.env.production`-д `DATABASE_URL_APP` | status-check C7 (`taskflow_app` холболт) + `docker compose logs app \| Хийгдээгүй | prod-status-check 2026-11-19: холболт зөвхөн `taskflow` | |
-| C8 | Холболт `taskflow_app`-аар явж байгаа | C7 | Хийгдээгүй | C7 |
-| C9 | Build cache цэвэрлэх, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` солих | хэрэглэгч батална | Хийгдээгүй | хэрэглэгч 2026-11-19: түлхүүр солигдоогүй, build cache цэвэрлээгүй |
-| C10 | CSP ажиглалт (D-25, 1–2 долоо хоног) — C3-ын дараа | хэрэглэгч батална (report-only зөрчлийн лог) | Хамаарахгүй (одоохондоо) | C3 хийгдээгүй тул CSP байхгүй |
+| C3 | 3-р үе шатны кодыг deploy | `curl -sI http://localhost:3000/login \| Хийгдсэн | W11; W12: CSP, nosniff, X-Frame-Options DENY | |
+| C4 | `phase3-rbac.sql` + `backfill-permissions.ts` | status-check C4a–c | Хийгдсэн | W5 (DELETE 0/0/0) + W6 sync; W10 ТИЙМ |
+| C5 | `taskflow_app` role + grant | status-check C5 | Хийгдсэн | W7; TCP нэвтрэлт `taskflow_app|f` |
+| C6 | `phase3-rls.sql` | status-check C6 (7 хүснэгт) | Хийгдсэн | W8; W10 7 хүснэгт ТИЙМ |
+| C7 | `.env.production`-д `DATABASE_URL_APP` | status-check C7 (`taskflow_app` холболт) + `docker compose logs app \| Хийгдсэн | W9 `DATABASE_URL_APP`; W12 лог цэвэр | |
+| C8 | Холболт `taskflow_app`-аар явж байгаа | C7 | Хийгдсэн | W12: холболт `taskflow_app` |
+| C9 | Build cache цэвэрлэх, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` солих | хэрэглэгч батална | Хэсэгчлэн | түлхүүр солигдсон (W9); build cache цэвэрлэх нь Үе 3 A1 (1–2 өдрийн дараа) |
+| C10 | CSP ажиглалт (D-25, 1–2 долоо хоног) — C3-ын дараа | хэрэглэгч батална (report-only зөрчлийн лог) | Эхэлсэн | CSP Report-Only 2026-11-19-нөөс идэвхтэй — 1–2 долоо хоног ажиглана (D-25) |
 
 ## D. 4-р үе шат (`DEPLOYMENT.md` «Сайжруулалтын 4-р үе шат»)
 | # | Алхам | Шалгах | Төлөв | Нотолгоо |
 |---|---|---|---|---|
-| D1 | Backup | A2 | Шалгаагүй | |
+| D1 | Backup | A2 | Хийгдсэн | W1 |
 | D2a | `rbac-catalog-sync.ts` dry-run | ул мөргүй | Хийгдсэн (2026-11-19) | P1.2: шинэ эрх 18, тайлбар 3, шинэ дүр «Ажилтан» ×2 (хэнд ч оноогдоогүй), 31 дүрд 94 мөр, хасах эрх 4 (meetings:list/create/update, users:delete — шинэ кодод ашиглагдахгүй). Шийдвэр (хэрэглэгч 2026-11-19): org-admin-ийн анхдагч 5 эрх нэмэгдэнэ (зориуд хасаагүй); «Ажилчид болон хүүхэд харах» дүрээс `announcement:manage:unit`-ийг W6b-д хасна |
 | D2b | `email-normalize.ts` dry-run | ул мөргүй | Хийгдсэн (2026-11-19) | P1.3: нормчлох 8 (бүгд эхний том үсэг), давхардал 0 → `phase4-auth.sql` саадгүй |
 | D2c | `hr-009-hunii-oron-tur.ts` dry-run (2026-11-17-нд ажиллуулсан гэсэн тэмдэглэл байсан — **тодруулах**) | хэрэглэгч батална | Хийгдсэн (батлагдсан) | D3b (backup 23:15/23:18 → dry-run → SQL) |
@@ -51,16 +51,16 @@
 | D2g | `quiz-games-4.7.ts` dry-run (3-р хэсэг: хаагдах шинэ ажилтан → урьдчилан мэдэгдэх) | ул мөргүй | Хийгдсэн (2026-11-19) | quiz-games-4.7: бүх хэсэг 0 — дууссан тестийн оролдлого 0 (backfill хоосон), нийтлэгдсэн заавал тест 0 (deploy-оор хаагдах ажилтан алга), гацсан тоглоом/хугацаа өнгөрсөн судалгаа 0 |
 | D2h | `communication-4.8.ts` dry-run | ул мөргүй | Хийгдсэн (2026-11-19) | communication-4.8: шинэ ажилтанд давхар «дэвшил» авто пост 21 (20 нь 2026-10-23-ны бөөн бүртгэлээс; шийдвэр 3 — устгахгүй, feed:moderate эрхтэй хүн гараар устгаж болно; 1 нь 7 хоногийн дараа — жинхэнэ дэвшил байж магадгүй), давхар нэртэй файл 0, эзэнгүй 0, уншсан тоо буурах 0, хамгийн урт зарлал 0 / чат 91 |
 | D2i | Захидлын урт, ажлаас гарах sweep-ийн тоо (SQL, DEPLOYMENT 4-р үе шат 2-р алхам) | ул мөргүй | Хийгдсэн (2026-11-19) | захидал/хариу байхгүй (max урт NULL); ажлаас гарсан ч идэвхтэй хэрэглэгч 0 — deploy-оор хэн ч автоматаар идэвхгүй болохгүй |
-| D3a | `phase4-auth.sql` | status-check D3 users.* + имэйл үлдэгдэл | Хийгдээгүй | prod-status-check 2026-11-19: users.failed_login_count/locked_until алга, том үсэгтэй имэйл 8 |
+| D3a | `phase4-auth.sql` | status-check D3 users.* + имэйл үлдэгдэл | Хийгдсэн | W4: UPDATE 8; W10 ТИЙМ |
 | D3b | `phase4-hr.sql` (2026-11-17-нд хэрэгжсэн гэсэн тэмдэглэл байсан — **тодруулах**) | status-check D3 phase4-hr үлдэгдэл (0 = хийгдсэн эсвэл хийх зүйлгүй) | Хийгдсэн (батлагдсан) | hunii_oron_tur ажилтны үндсэн `user_org_units` мөр 2026-11-17 15:18:21 UTC (= 23:18:21 UB) үүссэн — backup 23:18:18-ийн дараа; HR-009 үлдэгдэл 0 |
-| D3c | `phase4-leave-schedule.sql` | status-check D3 organizations/monthly_schedules/schedule_entries + Наадам 07-10 | Хийгдээгүй | prod-status-check 2026-11-19: leave_min_gap_months / monthly_schedules.status / snap_* алга; «Их дэлхийн гэгээрэл» 9 мөр. 07-10-ны ганц мөрийг нэг байгууллага 2026-07-23-нд гараар оруулсан (migration биш) |
-| D3d | `phase4-meetings.sql` | status-check D3 meetings | Хийгдээгүй | prod-status-check 2026-11-19: meetings.deleted_at алга |
-| D3e | `phase4-evaluation.sql` | status-check D3 performance_evaluations | Хийгдээгүй | prod-status-check 2026-11-19: reference_snapshot алга |
-| D3f | `phase4-quiz.sql` | status-check D3 quiz_* | Хийгдээгүй | prod-status-check 2026-11-19: points_possible / audience_selection алга |
-| D3g | `phase4-communication.sql` | status-check D3 announcement_targets | Хийгдээгүй | prod-status-check 2026-11-19: include_subunits алга |
-| D4 | `backfill-permissions.ts` (апп асахаас өмнө) | status-check D4 | Хийгдээгүй | prod-status-check 2026-11-19: 6 шинэ түлхүүр бүгд алга |
-| D5 | 4-р үе шатны кодыг deploy | A1 (commit нь 4-р үе шатны merge-ээс хойш) | Хийгдээгүй | A1 |
-| D6 | Deploy-ийн дараах шалгалт (DEPLOYMENT 6-р алхам) | хэрэглэгч батална | Шалгаагүй | |
+| D3c | `phase4-leave-schedule.sql` | status-check D3 organizations/monthly_schedules/schedule_entries + Наадам 07-10 | Хийгдсэн | W4: INSERT 48, UPDATE 9, 8 багана; W10 ТИЙМ |
+| D3d | `phase4-meetings.sql` | status-check D3 meetings | Хийгдсэн | W4; W10 ТИЙМ |
+| D3e | `phase4-evaluation.sql` | status-check D3 performance_evaluations | Хийгдсэн | W4; W10 ТИЙМ |
+| D3f | `phase4-quiz.sql` | status-check D3 quiz_* | Хийгдсэн | W4: UPDATE 0/0/0; W10 ТИЙМ |
+| D3g | `phase4-communication.sql` | status-check D3 announcement_targets | Хийгдсэн | W4; W10 ТИЙМ |
+| D4 | `backfill-permissions.ts` (апп асахаас өмнө) | status-check D4 | Хийгдсэн | W6 + W6b (харах дүрээс `announcement:manage:unit` хасагдсан) |
+| D5 | 4-р үе шатны кодыг deploy | A1 (commit нь 4-р үе шатны merge-ээс хойш) | Хийгдсэн | W11 |
+| D6 | Deploy-ийн дараах шалгалт (DEPLOYMENT 6-р алхам) | хэрэглэгч батална | Хийгдсэн | W12 + W13 smoke test 9/9 (хэрэглэгч) |
 | D7 | ХН: билгийн тооллын баярыг оруулах (жил бүр) | «Баярын өдрүүд» хуудас | Шалгаагүй | |
 
 ## Дүгнэлт (2026-11-19, prod-status-check + серверийн шалгалт)
@@ -68,6 +68,9 @@
 - Үл хамаарах нэг зүйл: `phase4-hr.sql` (HR-009) 2026-11-17 23:18 (UB)-д хэрэгжсэн — батлагдсан (мөрийн created_at).
 - Хийгдсэн: backup (11-17), phase4-hr.sql. Хийгдээгүй: B1 (нууц үг), B2 (bundle), C9 (түлхүүр), C3–C8, D3a, D3c–D5. Deploy-ийн дараа: D6, D7.
 - Бүх мөр шалгагдсан (2026-11-19). Нэгдсэн дараалал: `PRODUCTION_ROLLOUT.md`. **Үе 1 (dry-run) дууссан (2026-11-19)** — цонхыг саатуулах зүйл алга; ХН-ийн гар ажил (Цагаан сар 4 өдөр, «asdfasdf» тест бичлэг, давхар авто пост) цонхны дараа.
+
+## Хэрэгжүүлэлт (2026-11-19)
+- 3 + 4-р үе шат нэг цонхонд хэрэгжсэн (`PRODUCTION_ROLLOUT.md`). Үлдсэн: B2 (bundle — хэрэглэгч шийднэ), C9 build cache, C10 CSP ажиглалт, D7 ХН-ийн гар ажил.
 
 ## Тэмдэглэл
 - Хэрэгжүүлэх нэгдсэн дараалал: `PRODUCTION_ROLLOUT.md` (3 + 4-р үе шат нэг цонхонд). Апп зогссон үед бүх SQL-ийг ажиллуулж, дараа нь шинэ кодыг асаана.

@@ -98,3 +98,6 @@ COMMIT;
 | W10 | 13:3x | ✅ prod-status-check: C4–C6, D3, D4 бүгд ТИЙМ; имэйл 0, «Их дэлхийн гэгээрэл» 0, Наадам 2/2 |
 | W11 | 13:2x–13:3x | ✅ `master` (`2f4955b`)-ээс build (234 сек) → `taskflow-app` healthy; лог: `[live-quiz-tick] starting`, хуучин tab-аас «Failed to find Server Action» (хүлээгдэх) |
 | W12 | 13:4x | ✅ холболт `taskflow_app` 2 (+ `taskflow` 1 = шалгалтын psql / dbSystem); `DATABASE_URL_APP` анхааруулга алга, compliance-gate алдаа алга; CSP + Report-Only, nosniff, X-Frame-Options DENY |
+| W13 | 13:5x | ✅ гараар smoke test 9/9 хэвийн (хэрэглэгч); 10 минутын логт алдаа 0; холболт тогтворжсон (`taskflow_app` idle 2) |
+
+**Цонх хаагдсан (2026-11-19, ~13:06–13:55 UB, ажлын цагт).** Production одоо `master` `2f4955b`-ээр, 3 + 4-р үе шатны бүх DB өөрчлөлттэй, RLS-тэй (`taskflow_app`) ажиллаж байна. Үлдсэн нь «Үе 3 — дараа нь».
