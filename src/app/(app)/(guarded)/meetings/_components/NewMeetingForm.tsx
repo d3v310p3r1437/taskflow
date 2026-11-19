@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createMeeting } from "@/server/actions/meetings";
 
-export function NewMeetingForm() {
+/** PC-14: rendered inside NewMeetingDialog on /meetings (old /meetings/new → /meetings?new=1). */
+export function NewMeetingForm({ onCancel }: { onCancel: () => void }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -106,7 +107,7 @@ export function NewMeetingForm() {
       <div className="flex justify-end gap-3 pt-2">
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={onCancel}
           disabled={isPending}
           className="rounded-lg border border-input px-4 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
         >

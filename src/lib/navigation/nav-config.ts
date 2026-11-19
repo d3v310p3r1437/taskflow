@@ -115,7 +115,6 @@ export const navGroups: NavGroup[] = [
     label: "ХУРАЛ",
     items: [
       { href: "/meetings",           label: "Хурлын үүрэг",  icon: Presentation },
-      { href: "/meetings/dashboard", label: "Хурлын тайлан", icon: BarChart3, anyPermission: ["meeting:manage", "meeting:evaluate"] },
     ],
   },
   {
@@ -152,9 +151,7 @@ export const navGroups: NavGroup[] = [
   {
     label: "KPI",
     items: [
-      { href: "/kpi",        label: "Миний KPI",    icon: Target },
-      { href: "/kpi/report", label: "KPI тайлан",   icon: BarChart3, anyPermission: ["kpi:read", "kpi:read:unit", "kpi:manage"] },
-      { href: "/kpi/manage", label: "KPI тохиргоо", icon: Wrench,    permission: "kpi:manage" },
+      { href: "/kpi",        label: "KPI",          icon: Target },
     ],
   },
   {

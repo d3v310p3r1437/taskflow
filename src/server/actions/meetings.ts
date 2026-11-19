@@ -765,7 +765,7 @@ export async function deleteMeeting(id: string): Promise<ActionResult<void>> {
   }
 
   revalidatePath("/meetings");
-  revalidatePath("/meetings/dashboard");
+  revalidatePath("/meetings");
   return { ok: true, data: undefined };
 }
 

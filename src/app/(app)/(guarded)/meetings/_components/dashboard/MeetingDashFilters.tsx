@@ -97,7 +97,7 @@ export function MeetingDashFilters({ units, filters }: Props) {
       endDate:   merged.endDate,
     };
     if (merged.unitId) params.unitId = merged.unitId;
-    router.push(`/meetings/dashboard?${new URLSearchParams(params).toString()}`);
+    router.push(`/meetings?${new URLSearchParams({ ...params, tab: "report" }).toString()}`);
   }
 
   function handleUnitSelect(id: string | undefined) {

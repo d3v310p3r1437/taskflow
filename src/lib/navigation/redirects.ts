@@ -12,4 +12,10 @@ export const NAV_REDIRECTS: NavRedirect[] = [
   // PC-01: тоглоомын тайлан → тест, тоглоомын нэгдсэн тайлан
   { source: "/crossword/report", destination: "/quiz/report?tab=crossword" },
   { source: "/wordsearch/report", destination: "/quiz/report?tab=wordsearch" },
+  // PC-08: KPI тайлан, тохиргоо → /kpi tab
+  { source: "/kpi/report", destination: "/kpi?tab=report" },
+  { source: "/kpi/manage", destination: "/kpi?tab=manage" },
+  // PC-13/14: хурлын тайлан → tab, шинэ хурал → dialog
+  { source: "/meetings/dashboard", destination: "/meetings?tab=report" },
+  { source: "/meetings/new", destination: "/meetings?new=1" },
 ];
