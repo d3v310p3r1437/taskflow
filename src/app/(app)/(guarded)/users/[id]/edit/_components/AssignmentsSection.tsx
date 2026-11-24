@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Plus, Trash2, X, Loader2, Users, Lock } from "lucide-react";
@@ -208,7 +209,10 @@ export function AssignmentsSection({
           <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
             Томилгоо нь HR модулийн <strong className="font-medium text-foreground">Ажил эрхлэлт</strong> табаас автоматаар шинэчлэгдэнэ.
-            Өөрчлөхийг хүсвэл HR → Ажил эрхлэлт → Томилгоо хэсгийг ашиглана уу.
+            {/* PC-20 (A): HR is the one place to edit assignments for people with an employee profile */}
+            <Link href={`/hr/${userId}`} className="ml-1 font-medium text-primary hover:underline">
+              Ажилтны хуудас руу очих →
+            </Link>
           </span>
         </div>
       )}

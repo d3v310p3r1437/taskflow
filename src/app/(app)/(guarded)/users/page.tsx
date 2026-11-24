@@ -13,7 +13,7 @@ export default async function UsersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Хэрэглэгчид"
-        description="Байгууллагын хэрэглэгчдийн жагсаалт"
+        description="Нэвтрэх эрх, дүр, нууц үг — ажилтныг Хүний нөөцөөс бүртгэнэ"
         actions={
           <PermissionGate permission="users:create">
             <Link
@@ -21,7 +21,7 @@ export default async function UsersPage() {
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
             >
               <Plus className="h-4 w-4" />
-              Нэмэх
+              Нэвтрэх эрх нэмэх
             </Link>
           </PermissionGate>
         }

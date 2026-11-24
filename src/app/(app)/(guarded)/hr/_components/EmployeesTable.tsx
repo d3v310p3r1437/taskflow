@@ -49,13 +49,16 @@ function CoverLines({ row }: { row: EmployeeRow }) {
   );
 }
 
-type StatusFilter = "all" | "active" | "on_leave" | "archive";
+type StatusFilter = "all" | "active" | "on_leave" | "archive" | "no_profile" | "no_unit";
 
-const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
-  { value: "all",      label: "Бүгд" },
-  { value: "active",   label: "Идэвхтэй" },
-  { value: "on_leave", label: "Чөлөөтэй" },
-  { value: "archive", label: "Архив" },
+/** PC-20 (A) / U-05: «Профайлгүй» and «Нэгж сонгоогүй» chips appear only when such people exist. */
+const STATUS_FILTERS: { value: StatusFilter; label: string; match: (r: EmployeeRow) => boolean; hideWhenEmpty?: boolean }[] = [
+  { value: "all",        label: "Бүгд",           match: () => true },
+  { value: "active",     label: "Идэвхтэй",       match: (r) => r.profileStatus === "active" },
+  { value: "on_leave",   label: "Чөлөөтэй",       match: (r) => r.profileStatus === "on_leave" },
+  { value: "archive",    label: "Архив",          match: (r) => r.profileStatus === "archive" },
+  { value: "no_profile", label: "Профайлгүй",     match: (r) => !r.profileStatus, hideWhenEmpty: true },
+  { value: "no_unit",    label: "Нэгж сонгоогүй", match: (r) => !!r.profileStatus && r.profileStatus !== "archive" && !r.orgUnitId, hideWhenEmpty: true },
 ];
 
 const GENDER_LABEL: Record<string, string> = { male: "Эрэгтэй", female: "Эмэгтэй" };
@@ -140,7 +143,7 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
   const filtered = useMemo(() => {
     return data.filter(
       (r) =>
-        (statusFilter === "all" || r.profileStatus === statusFilter) &&
+        STATUS_FILTERS.find((f) => f.value === statusFilter)!.match(r) &&
         (!unitFilter || r.orgUnitId === unitFilter)
     );
   }, [data, statusFilter, unitFilter]);
@@ -260,7 +263,8 @@ export function EmployeesTable({ data }: { data: EmployeeRow[] }) {
       {/* Профайл төлвийн шүүлт */}
       <div className="flex flex-wrap gap-1.5">
         {STATUS_FILTERS.map((f) => {
-          const count = f.value === "all" ? data.length : data.filter((r) => r.profileStatus === f.value).length;
+          const count = data.filter(f.match).length;
+          if (f.hideWhenEmpty && count === 0 && statusFilter !== f.value) return null;
           const active = statusFilter === f.value;
           return (
             <button
