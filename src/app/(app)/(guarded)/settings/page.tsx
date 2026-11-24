@@ -1,73 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { Heart, Target, ShieldCheck, Sparkles, Award } from "lucide-react";
+import { PageHeader } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { cn } from "@/lib/utils";
-
-const SETTINGS_CARDS = [
-  {
-    href:          "/settings/values",
-    label:         "Үнэт зүйлс",
-    description:   "Байгууллагын үнэт зүйлсийн жагсаалт болон тэдгээрийн дараалал, идэвхтэй байдлыг удирдах.",
-    icon:          Heart,
-    permission:    "values:manage" as string,
-    anyPermission: null as string[] | null,
-  },
-  {
-    href:          "/vision",
-    label:         "Алсын харааны тохиргоо",
-    description:   "Байгууллагын алсын харааны болон эрхэм зорилгын мэдэгдлийг тохируулах.",
-    icon:          Target,
-    permission:    "vision:manage" as string,
-    anyPermission: null as string[] | null,
-  },
-  {
-    href:          "/settings/competencies",
-    label:         "Ур чадвар",
-    description:   "360° санал өгөхөд ашиглах ур чадваруудын жагсаалт, дараалал, идэвхтэй байдлыг удирдах.",
-    icon:          Sparkles,
-    permission:    "review:manage" as string,
-    anyPermission: null as string[] | null,
-  },
-  {
-    href:          "/settings/badges",
-    label:         "Цол",
-    description:   "Ажилтны амжилтын цол, түвшний нэр, өнгө, босгыг тохируулах болон гараар олгох.",
-    icon:          Award,
-    permission:    "badge:manage" as string,
-    anyPermission: null as string[] | null,
-  },
-  {
-    href:          "/safety-briefings",
-    label:         "ХАБЭА заавар",
-    description:   "Нэгж бүрийн хөдөлмөрийн аюулгүй байдал, эрүүл ахуйн зааврыг тохируулах.",
-    icon:          ShieldCheck,
-    permission:    null as string | null,
-    anyPermission: ["safety:manage", "safety:manage:unit"] as string[],
-  },
-];
+import { visibleSettingsItems } from "./_components/settings-items";
 
 export default function SettingsPage() {
-  const perms = usePermissions();
-
-  const canSee = (card: (typeof SETTINGS_CARDS)[number]) => {
-    if (perms.includes("*")) return true;
-    if (card.anyPermission) return card.anyPermission.some((p) => perms.includes(p));
-    if (card.permission) return perms.includes(card.permission);
-    return true;
-  };
-
-  const visibleCards = SETTINGS_CARDS.filter(canSee);
+  const visibleCards = visibleSettingsItems(usePermissions());
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-foreground">Тохиргоо</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Системийн тохиргоо болон брэндийн удирдлага
-        </p>
-      </div>
+      <PageHeader title="Тохиргоо" description="Байгууллагын тохиргоонууд" />
 
       {visibleCards.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-8 text-center">

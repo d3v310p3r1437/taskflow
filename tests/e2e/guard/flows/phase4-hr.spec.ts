@@ -44,7 +44,7 @@ test("Q-46(2): ХН өөрийн бүртгэлийн хүсэлтийг ший�
   const phone = `${E2E}${Date.now()}`;
   const id = await fileRequest("hr.a@test.local", phone);
   const { ctx, page } = await openAs(browser, "hr.a");
-  await page.goto("/hr/change-requests");
+  await page.goto("/hr?tab=requests");
   const card = page.locator("div.rounded-xl").filter({ hasText: phone });
   await expect(card.getByText("Таны өөрийн хүсэлт тул өөр ХН-ийн ажилтан шийдвэрлэнэ.")).toBeVisible();
   await expect(card.getByRole("button", { name: "Батлах" })).toHaveCount(0);
@@ -61,7 +61,7 @@ test("Q-46(3)/HR-016: бичлэг өөрчлөгдсөн бол зөрүүг х
             from users u where u.id = ep.user_id and u.email = 'emp1.a@test.local'`;
 
   const { ctx, page } = await openAs(browser, "hr.a");
-  await page.goto("/hr/change-requests");
+  await page.goto("/hr?tab=requests");
   const card = page.locator("div.rounded-xl").filter({ hasText: phone });
   await expect(card.getByText("Хүсэлт гаргаснаас хойш дараах мэдээлэл өөрчлөгдсөн байна")).toBeVisible();
   await expect(card.getByText("99119911")).toBeVisible();

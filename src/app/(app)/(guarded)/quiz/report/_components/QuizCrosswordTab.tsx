@@ -7,7 +7,7 @@ import { formatNumber } from "@/lib/utils/format";
 import type { CrosswordReportData } from "@/server/actions/crossword-report";
 import {
   ByCrosswordTable, ByEmployeeTable, formatCrosswordDuration,
-} from "@/app/(app)/(guarded)/crossword/report/_components/CrosswordReportTables";
+} from "./CrosswordReportTables";
 
 interface Props {
   data: CrosswordReportData;

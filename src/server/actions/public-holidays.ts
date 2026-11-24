@@ -101,7 +101,7 @@ async function announceRecalc(orgId: string, actorId: string, outcome: RecalcOut
         organizationId: orgId, userId, actorId, type: "leave_recalculated",
         title: "Амралтын дуусах огноо өөрчлөгдлөө",
         body: (actor) => `${actor} баярын өдрийг өөрчилснөөр таны ${c.startDate}-нээс эхлэх амралтын хүсэлтийн дуусах огноо ${c.oldEnd} → ${c.newEnd} боллоо.`,
-        link: "/leave",
+        link: "/leave?tab=my",
       });
     }
   }
@@ -111,7 +111,7 @@ async function announceRecalc(orgId: string, actorId: string, outcome: RecalcOut
         organizationId: orgId, userId, actorId, type: "leave_recalc_pending",
         title: "Батлагдсан амралтыг дахин тооцох шаардлагатай",
         body: () => `Баярын өдөр өөрчлөгдсөнөөр ${outcome.approvedToConfirm} батлагдсан амралтын огноо зөрж байна. Шалгаад баталгаажуулна уу.`,
-        link: "/leave/requests",
+        link: "/leave?tab=requests",
       });
     }
   }
@@ -380,7 +380,7 @@ export async function confirmLeaveRecalc(id: string): Promise<ActionResult> {
       organizationId: orgId, userId: owner.userId, actorId: session.user.id, type: "leave_recalculated",
       title: "Амралтын огноо шинэчлэгдлээ",
       body: (actor) => `${actor} баярын өдөр өөрчлөгдсөний дагуу таны ${applied.r.startDate}-нээс эхлэх амралтын ${change} болгож баталгаажууллаа.`,
-      link: "/leave",
+      link: "/leave?tab=my",
     });
   }
   void writeAuditLog({

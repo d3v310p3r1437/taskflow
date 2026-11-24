@@ -272,7 +272,7 @@ export async function setMaxConcurrent(input: unknown): Promise<ActionResult> {
       set:    { maxConcurrent, updatedAt: new Date() },
     });
 
-  revalidatePath("/leave/rules");
+  revalidatePath("/leave");
   return { ok: true, data: undefined };
 }
 
@@ -330,7 +330,7 @@ export async function addConflictPair(input: unknown): Promise<ActionResult> {
     throw err;
   }
 
-  revalidatePath("/leave/rules");
+  revalidatePath("/leave");
   return { ok: true, data: undefined };
 }
 
@@ -351,7 +351,7 @@ export async function removeConflictPair(id: string): Promise<ActionResult> {
 
   await db.delete(leaveConflictPairs).where(eq(leaveConflictPairs.id, id));
 
-  revalidatePath("/leave/rules");
+  revalidatePath("/leave");
   return { ok: true, data: undefined };
 }
 

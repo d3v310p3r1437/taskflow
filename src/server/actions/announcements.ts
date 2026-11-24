@@ -820,7 +820,7 @@ export async function updateAnnouncement(
     });
     revalidatePath("/announcements");
     revalidatePath(`/announcements/${id}`);
-    revalidatePath("/announcements/manage");
+    revalidatePath("/announcements");
 
     const newRecipientIds = await resolveAnnouncementRecipients(orgId, audienceType, newTargets);
     void Promise.all(
@@ -886,7 +886,7 @@ export async function archiveAnnouncement(id: string): Promise<ActionResult<void
     });
     revalidatePath("/announcements");
     revalidatePath(`/announcements/${id}`);
-    revalidatePath("/announcements/manage");
+    revalidatePath("/announcements");
     return { ok: true, data: undefined };
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: err.message };
@@ -926,7 +926,7 @@ export async function togglePin(id: string): Promise<ActionResult<{ isPinned: bo
 
     revalidatePath("/announcements");
     revalidatePath(`/announcements/${id}`);
-    revalidatePath("/announcements/manage");
+    revalidatePath("/announcements");
     return { ok: true, data: { isPinned: newIsPinned } };
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: err.message };

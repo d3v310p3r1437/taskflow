@@ -253,3 +253,46 @@ Docker Compose нь named volume бүрд **project нэрийг prefix** бол
 7. **ХН-ийн гар ажил:** билгийн тооллын баяруудыг (Цагаан сар г.м.) жил бүр «Баярын өдрүүд»-д оруулна (кодод таамаглахгүй, 4.4b).
 
 **Буцаах:** schema өөрчлөлтүүд нэмэлт тул хуучин image-ийг асаахад ажиллана (шинэ багана үл тоогдоно). Бүтцийн rollback SQL файл бүрийн төгсгөлд. Өгөгдлийн засварууд (имэйл нормчлол, баяр, хаагдсан тоглоомын гацсан оролдлого, судалгаа хаах) бизнес дүрмийн засвар тул буцаахгүй — шаардлагатай бол backup-аас.
+
+## Сайжруулалтын 5-р үе шат — production-д гаргах (dark/light, UI)
+Schema, өгөгдөл, эрхийн өөрчлөлт **байхгүй** — зөвхөн код. Dry-run, SQL, эрхийн sync шаардлагагүй.
+Командууд **Git Bash**-д (`cd /d/taskflow`). Git Bash нь `/tmp/...` мэт container доторх замыг Windows зам болгож эвддэг —
+ийм зам дамжуулах `docker exec/cp/run` командын өмнө `MSYS_NO_PATHCONV=1` тавина (доорх алхмуудад шаардлагагүй).
+
+1. **Backup** — Windows-д туршигдсан PowerShell скриптийг Git Bash-аас дуудна (`backup-db.sh` нь Linux хостод; Git Bash-д
+   `MSYS_NO_PATHCONV=1`-гүй бол container зам эвдэрнэ):
+   ```bash
+   powershell -ExecutionPolicy Bypass -File scripts/backup-db.ps1
+   tail -3 backups/backup.log        # «БҮГД АМЖИЛТТАЙ»
+   ```
+2. **Буцаах image-ийг хадгалах:**
+   ```bash
+   docker images taskflow-app        # latest байгааг шалгах
+   docker tag taskflow-app:latest taskflow-app:pre-phase5
+   ```
+3. **Код** — production ба dev нэг хавтас тул build-ийн өмнө заавал `master`:
+   ```bash
+   git switch master && git pull --ff-only && git log --oneline -1   # a07b072 (эсвэл шинэ merge)
+   ```
+4. **Build + асаах** (`NEXT_PUBLIC_APP_URL` build үед `.env.production`-оос шингэнэ — `npm run build`-ийг шууд бүү ажиллуул):
+   ```bash
+   docker compose --env-file .env.production up -d --build
+   docker compose ps                 # taskflow-app: Up (healthy)
+   docker compose logs --tail 100 app
+   ```
+5. **Шалгах** (хөтчөөр):
+   - тохиргоо «Цайвар» + OS бараан, мөн эсрэгээр — badge/icon сонгосон горимоо дагаж байгаа;
+   - brand өнгөтэй байгууллагаар товч, идэвхтэй цэс, холбоос хоёр горимд уншигдаж байгаа;
+   - HR дашбоард, үнэлгээ/хурлын тайлангийн графикууд (dark-д анивчихгүй);
+   - ажилтны жагсаалтад чөлөөтэй ажилтны «төрөл · огноо хүртэл» шошго.
+6. **Буцаах (шаардлагатай бол)** — DB өөрчлөгдөөгүй тул өөр алхамгүй:
+   ```bash
+   docker tag taskflow-app:pre-phase5 taskflow-app:latest
+   docker compose --env-file .env.production up -d      # --build-гүй
+   ```
+7. **1–2 өдрийн дараа:**
+   ```bash
+   docker image rm taskflow-app:pre-phase5 taskflow-app:pre-phase34
+   docker builder prune
+   ```
+8. Deploy-ийн дараа dev ажлаа үргэлжлүүлэхдээ: `git switch improve/phase-6-navigation`.

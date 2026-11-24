@@ -336,7 +336,7 @@ export async function requestProfileChange(
       type:           "change_request_submitted",
       title:          "Мэдээлэл засах хүсэлт ирлээ",
       body:           (actor) => `[${actor}] холбоо/хаяг мэдээллийг өөрчлөх хүсэлт илгээлээ.`,
-      link:           "/hr/change-requests",
+      link:           "/hr?tab=requests",
     });
   }
 
@@ -438,7 +438,7 @@ export async function requestEntityChange(
       type:           "change_request_submitted",
       title:          "Мэдээлэл засах хүсэлт ирлээ",
       body:           (actor) => `[${actor}] "${entityLabel}" мэдээллийг өөрчлөх хүсэлт илгээлээ.`,
-      link:           "/hr/change-requests",
+      link:           "/hr?tab=requests",
     });
   }
 
@@ -830,8 +830,7 @@ export async function approveChangeRequest(
   if (!txResult.ok) return txResult;
 
   // Revalidate affected pages
-  revalidatePath("/hr/change-requests");
-  revalidatePath("/hr/children");
+  revalidatePath("/hr");
   revalidatePath("/hr");
 
   // Notify the employee (fire-and-forget, outside transaction)
@@ -986,6 +985,6 @@ export async function cancelChangeRequest(id: string): Promise<ActionResult> {
   });
 
   revalidatePath("/my-profile");
-  revalidatePath("/hr/change-requests");
+  revalidatePath("/hr");
   return { ok: true, data: undefined };
 }

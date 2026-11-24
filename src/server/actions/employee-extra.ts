@@ -110,7 +110,7 @@ async function nextOrder(
 
 function revalidate(profileId: string, userId?: string | null) {
   revalidatePath(`/hr`);
-  revalidatePath(`/hr/children`);
+  revalidatePath("/hr");
   if (userId) revalidatePath(`/hr/${userId}`);
 }
 

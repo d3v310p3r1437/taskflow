@@ -69,7 +69,7 @@ test("TASK-009: хугацаа нь огноо — өнөөдрийг сонго
   await page.getByPlaceholder("Хайх...").first().fill("Анар");
   await page.getByRole("button", { name: /Болд Анар/ }).click();
   await page.getByRole("button", { name: "Даалгавар өгөх" }).click();
-  await page.waitForURL("**/tasks/assigned");
+  await page.waitForURL("**/tasks?tab=assigned");
 
   const [t] = await sql`select to_char(due_date at time zone 'Asia/Ulaanbaatar', 'YYYY-MM-DD HH24:MI:SS') as due
                         from tasks where title = ${title}`;

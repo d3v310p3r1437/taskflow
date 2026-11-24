@@ -27,7 +27,7 @@ export default async function EditPositionPage({ params }: Props) {
       <PageHeader
         title="Албан тушаал засах"
         breadcrumbs={[
-          { label: "Албан тушаалууд", href: "/positions" },
+          { label: "Албан тушаалууд", href: "/units?tab=positions" },
           { label: position.name },
         ]}
       />

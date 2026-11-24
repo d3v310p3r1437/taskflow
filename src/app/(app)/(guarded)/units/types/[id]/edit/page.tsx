@@ -25,7 +25,7 @@ export default async function EditUnitTypePage({ params, searchParams }: Props) 
     if (unitType.organizationId !== orgId) notFound();
   }
 
-  const returnUrl = `/units/types${orgParam ? `?org=${orgParam}` : superAdmin ? `?org=${unitType.organizationId}` : ""}`;
+  const returnUrl = `/units?tab=types${orgParam ? `&org=${orgParam}` : superAdmin ? `&org=${unitType.organizationId}` : ""}`;
 
   return (
     <div>

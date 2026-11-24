@@ -43,7 +43,7 @@ test("ХН өөрийн амралтын хүсэлтийг батлахгүй �
                           values (${hr.org}, ${hr.pid}, ${hr.id}, '2031-04-07', '2031-04-08', 2, ${reason}, 'pending') returning id`;
 
   const { ctx, page } = await openAs(browser, "hr.a");
-  await page.goto("/leave/requests");
+  await page.goto("/leave?tab=requests");
   const tableRow = page.getByRole("row").filter({ hasText: "2031" }).first();
   await tableRow.getByRole("button", { name: /Зөвшөөрөх/ }).click();
   const confirm = page.getByRole("dialog").getByRole("button", { name: "Батлах" });
@@ -67,7 +67,7 @@ test("Q-53: сарын хуваарийг батлахад төлөв, snapshot,
 
   // approveSchedule is what the page's "Батлах" button calls (the month picker would need ~60 clicks)
   const { ctx } = await openAs(browser, "admin.a");
-  const res = await ctx.request.post("/work-schedule/monthly", {
+  const res = await ctx.request.post("/work-schedule?tab=monthly", {
     headers: { "Next-Action": actionId("src/server/actions/monthly-schedule.ts", "approveSchedule"), "Content-Type": "text/plain;charset=UTF-8", Accept: "text/x-component" },
     data: JSON.stringify([sched.id]),
   });
@@ -84,7 +84,7 @@ test("Q-53: сарын хуваарийг батлахад төлөв, snapshot,
 
 test("Q-41: амралт хоорондын зай байгууллагын тохиргоогоор хадгалагдана", async ({ browser }) => {
   const { ctx, page } = await openAs(browser, "admin.a");
-  await page.goto("/leave/rules");
+  await page.goto("/leave?tab=settings");
   await page.locator("#leave-gap-months").selectOption("6");
   await page.getByRole("button", { name: "Хадгалах" }).click();
   await expect(page.getByText("Тохиргоо хадгалагдлаа.")).toBeVisible();

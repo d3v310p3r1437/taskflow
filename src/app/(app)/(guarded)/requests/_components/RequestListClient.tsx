@@ -280,7 +280,7 @@ export function RequestListClient({
         </div>
 
         <Link
-          href="/requests/report"
+          href="/requests?tab=report"
           className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors"
         >
           <BarChart2 className="h-4 w-4" />

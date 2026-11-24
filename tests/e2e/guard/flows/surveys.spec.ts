@@ -25,7 +25,7 @@ test("surveys: admin.a судалгаа үүсгэж нийтэлнэ", async ({
   await page.getByRole("button", { name: "Чөлөөт текст" }).first().click();
   await page.getByPlaceholder("Асуултын текст...").fill("E2E·Таны санал?");
   await page.getByRole("button", { name: "Ноорог хадгалах" }).click();
-  await page.waitForURL("**/surveys/manage");
+  await page.waitForURL("**/surveys?tab=manage");
   const row = page.getByRole("row").filter({ hasText: title });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Нийтлэх" }).click();

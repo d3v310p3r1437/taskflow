@@ -12,7 +12,7 @@ export default async function NewTaskPage() {
         title="Даалгавар өгөх"
         description="Шинэ даалгавар үүсгэж, хэрэглэгчдэд хуваарилах"
         breadcrumbs={[
-          { label: "Өгсөн даалгавар", href: "/tasks/assigned" },
+          { label: "Өгсөн даалгавар", href: "/tasks?tab=assigned" },
           { label: "Шинэ даалгавар" },
         ]}
       />

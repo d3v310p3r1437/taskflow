@@ -569,3 +569,146 @@ export async function removeRoleFromUser(
     return { ok: false, error: actionErrorMessage(err) };
   }
 }
+
+// ── Role editor helpers (RBAC_PROPOSAL Г, PHASE6 6.4) ─────────────────────────
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ROLE_NAME_MAX = 100; // roles.name varchar(100)
+
+export type PermissionHolders = { roles: { id: string; name: string }[]; users: { id: string; name: string; viaRoles: string[] }[] };
+
+/**
+ * «Энэ эрх хэнд байгаа вэ?» — the organization's roles that grant `key` and the users holding them.
+ * The organization comes from the role being edited (same checks as getRoleById), never from the client.
+ */
+export async function getPermissionHolders(roleId: string, key: string): Promise<ActionResult<PermissionHolders>> {
+  try {
+    const session = await requirePermission("roles:list");
+    const superAdmin = await isSuperAdmin(session.user.id);
+    if (typeof key !== "string" || key.length > 100 || !UUID_RE.test(roleId)) return { ok: false, error: "Буруу өгөгдөл." };
+    const role = await findRoleById(roleId, superAdmin);
+    if (!role) return { ok: false, error: "Дүр олдсонгүй." };
+    if (!superAdmin && (role.isSystem || role.organizationId !== (await getSessionOrgId()))) {
+      return { ok: false, error: "Дүр олдсонгүй." };
+    }
+    const orgId = role.organizationId;
+    if (!orgId) return { ok: true, data: { roles: [], users: [] } }; // system role: no single organization
+
+    const rows = await withOrg(orgId, (tx) => tx
+      .select({ roleId: roles.id, roleName: roles.name, userId: users.id, lastName: users.lastName, firstName: users.firstName })
+      .from(roles)
+      .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+      .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
+      .leftJoin(userRoles, eq(userRoles.roleId, roles.id))
+      .leftJoin(users, and(eq(users.id, userRoles.userId), eq(users.organizationId, orgId)))
+      .where(and(eq(roles.organizationId, orgId), eq(permissions.key, key)))
+      .orderBy(roles.name, users.lastName));
+
+    const roleMap = new Map<string, string>();
+    const userMap = new Map<string, { id: string; name: string; viaRoles: string[] }>();
+    for (const r of rows) {
+      roleMap.set(r.roleId, r.roleName);
+      if (!r.userId) continue;
+      const u = userMap.get(r.userId) ?? { id: r.userId, name: `${r.lastName ?? ""} ${r.firstName ?? ""}`.trim(), viaRoles: [] };
+      if (!u.viaRoles.includes(r.roleName)) u.viaRoles.push(r.roleName);
+      userMap.set(r.userId, u);
+    }
+    return {
+      ok: true,
+      data: { roles: [...roleMap].map(([id, name]) => ({ id, name })), users: [...userMap.values()] },
+    };
+  } catch (err: unknown) {
+    logActionError("roles#getPermissionHolders", err);
+    return { ok: false, error: actionErrorMessage(err) };
+  }
+}
+
+/** A user's effective permissions and the roles each comes from (users/[id]/edit «Нийт эрх»). */
+export async function getUserEffectivePermissions(userId: string): Promise<{ key: string; roles: string[] }[]> {
+  const session = await requirePermission("users:update");
+  // AUTH-005: only users of the caller's org (a super-admin may read any) — same rule as getUserRoles.
+  if (!(await isSuperAdmin(session.user.id))) {
+    const [target] = await db.select({ organizationId: users.organizationId }).from(users).where(eq(users.id, userId)).limit(1);
+    if (!target || target.organizationId !== (await getSessionOrgId())) return [];
+  }
+  const targetOrgId = await getUserOrgId(userId);
+  if (!targetOrgId) return [];
+  const rows = await withOrg(targetOrgId, (tx) => tx
+    .select({ key: permissions.key, roleName: roles.name })
+    .from(userRoles)
+    .innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
+    .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
+    .where(eq(userRoles.userId, userId))
+    .orderBy(permissions.key, roles.name));
+  const map = new Map<string, string[]>();
+  for (const r of rows) {
+    const list = map.get(r.key) ?? [];
+    if (!list.includes(r.roleName)) list.push(r.roleName);
+    map.set(r.key, list);
+  }
+  return [...map].map(([key, roleNames]) => ({ key, roles: roleNames }));
+}
+
+/** «Дүр хуулах» — a new role in the same organization with the same permissions (ceiling enforced). */
+export async function duplicateRole(roleId: string): Promise<ActionResult<{ id: string }>> {
+  try {
+    const session = await requirePermission("roles:create");
+    if (!UUID_RE.test(roleId)) return { ok: false, error: "Буруу өгөгдөл." };
+    const superAdmin = await isSuperAdmin(session.user.id);
+    const role = await findRoleById(roleId, superAdmin);
+    if (!role) return { ok: false, error: "Дүр олдсонгүй." };
+    if (role.isSystem || !role.organizationId) return { ok: false, error: "Системийн дүрийг хуулах боломжгүй." };
+    const orgId = role.organizationId;
+    if (!superAdmin && orgId !== (await getSessionOrgId())) return { ok: false, error: "Дүр олдсонгүй." };
+
+    const perms = await db
+      .select({ id: permissions.id, key: permissions.key })
+      .from(rolePermissions)
+      .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
+      .where(eq(rolePermissions.roleId, roleId));
+
+    // AUTH-004 ceiling: copying grants every key again, so the editor must hold them all.
+    if (!superAdmin) {
+      const offending = findUngrantableKeys({ addedKeys: perms.map((p) => p.key), editorKeys: new Set(await getMyPermissions()) });
+      if (offending.length > 0) {
+        return { ok: false, error: `Өөрт байхгүй эрхтэй дүрийг хуулах боломжгүй: ${offending.join(", ")}` };
+      }
+    }
+
+    const created = await withOrg(orgId, async (tx) => {
+      const taken = new Set(
+        (await tx.select({ name: roles.name }).from(roles).where(eq(roles.organizationId, orgId))).map((r) => r.name),
+      );
+      // keep within varchar(100) even for long names and many copies
+      const base = role.name.slice(0, ROLE_NAME_MAX - " (хуулбар 999)".length).trimEnd();
+      let name = `${base} (хуулбар)`;
+      for (let i = 2; taken.has(name); i++) name = `${base} (хуулбар ${i})`;
+      const [row] = await tx
+        .insert(roles)
+        .values({ organizationId: orgId, name, description: role.description, isSystem: false })
+        .returning({ id: roles.id, name: roles.name });
+      if (perms.length > 0) {
+        await tx.insert(rolePermissions).values(perms.map((p) => ({ roleId: row.id, permissionId: p.id }))).onConflictDoNothing();
+      }
+      return row;
+    });
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId:    session.user.id,
+      actorName:      session.user.name ?? null,
+      action:         "role.created",
+      targetType:     "role",
+      targetId:       created.id,
+      targetLabel:    created.name,
+      summary:        `"${role.name}" дүрээс "${created.name}" хуулбар үүслээ (${perms.length} эрх)`,
+    });
+
+    revalidatePath("/roles");
+    return { ok: true, data: { id: created.id } };
+  } catch (err: unknown) {
+    logActionError("roles#duplicateRole", err);
+    return { ok: false, error: actionErrorMessage(err) };
+  }
+}

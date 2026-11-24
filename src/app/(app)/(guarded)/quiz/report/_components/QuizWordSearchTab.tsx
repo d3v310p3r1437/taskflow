@@ -7,7 +7,7 @@ import { formatNumber } from "@/lib/utils/format";
 import type { WordSearchReportData } from "@/server/actions/wordsearch-report";
 import {
   ByPuzzleTable, ByEmployeeTable, formatWordSearchDuration,
-} from "@/app/(app)/(guarded)/wordsearch/report/_components/WordSearchReportTables";
+} from "./WordSearchReportTables";
 
 interface Props {
   data: WordSearchReportData;

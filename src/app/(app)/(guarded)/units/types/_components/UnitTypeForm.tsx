@@ -65,12 +65,12 @@ export function UnitTypeForm({ unitType, organizationId, returnUrl }: UnitTypeFo
         setServerError(result.error);
         return;
       }
-      router.push(returnUrl ?? "/units/types");
+      router.push(returnUrl ?? "/units?tab=types");
       router.refresh();
     });
   }
 
-  const back = returnUrl ?? "/units/types";
+  const back = returnUrl ?? "/units?tab=types";
 
   return (
     <FormProvider {...form}>

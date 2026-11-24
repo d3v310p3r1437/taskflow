@@ -256,3 +256,20 @@
 - ✅ 5.13 `UI_REPORT.md` + бие даасан шалгалт (opus): Ноцтой 0, 7 мэдэгдлээс 6 баталгаажсан, 1 хэсэгчлэн (ангиллын/status өнгө давхцал, Дунд) → зассан + тест. `verify --e2e` ногоон (69/69). PR: `PR_phase-5.md`.
   - Засагдаагүй (Бага): `text-chart-6/7` жижиг текстэд light-д 3.0–3.6:1; TopPerformersTable мөнгөн rank-ийн бүдэг ring; D-31 (б) modal → Dialog 9-р үе шатанд.
   - Дараагийнх: PR хянаж merge → 6-р үе шат (хуудас нэгтгэх, навигаци) шинэ branch-аар.
+
+## 6-р үе шат — явц (branch `improve/phase-6-navigation`, төлөвлөгөө `PHASE6_PLAN.md`)
+- 5-р үе шат PR #2 master-т merge (a07b072, 2026-11-19). Production deploy-ийн заавар: `DEPLOYMENT.md` «Сайжруулалтын 5-р үе шат» (зөвхөн код).
+- ✅ 6.0 `PHASE6_PLAN.md` (2026-11-19): багц 6.0–6.5, хойшлуулах/татгалзах санал, 6 асуулт (D-09, D-10 г.м.). Хэрэглэгч бүгдийг баталсан (2026-11-19; D-09, D-10 = A).
+- ✅ 6.0 78264e3 nav-config нэг эх сурвалж, хамгийн урт prefix-ээр идэвхтэй цэс, URL breadcrumb (AutoBreadcrumbs), ?tab= (TabNav сервер / useUrlTab client), redirect бүртгэл + unit/e2e тест.
+- ✅ 6.1 1a9deee PC-01+PC-04 (+SP-04), 3ab7681 PC-08, 62cf839 PC-13/14, 928aa0e PC-23, 92d1c5d PC-24/26. 10 redirect. verify --e2e: функц бүгд ногоон, visual зөвхөн tab-тай хуудсууд → snapshot шинэчилсэн.
+  - Тэмдэглэл: хуучин /crossword/report-д forbidden байсан hr/manager/emp1 одоо /quiz/report (өөрийн статистик) руу очно — үгийн сүлжээний өгөгдөл crossword:manage-гүйд харагдахгүй хэвээр.
+  - Ажиглалт (Шалгах): зарлалын картын урьдчилсан текстэд `<p>` HTML шошго харагдана.
+  - Сургамж: `.next/types` хуучирвал устгасан хуудсыг заан tsc унана → `rm -rf .next/types .next/dev/types`.
+- ✅ 6.2 ae0b877 PC-11 (/tasks), dbcb68e PC-15/16 (/leave, HR-д «Хүсэлтүүд» анхдагч; мэдэгдлийн link тодорхой tab руу), 497311e PC-17 (/work-schedule «ХҮНИЙ НӨӨЦ»-д; хуваарийн мэдэгдэл ажилтанд эрхгүй /work-schedule руу заадаг байсныг /my-schedule болгосон), 57203ac PC-18 (/hr; дашбоардын loading → tab Suspense skeleton; хүсэлтийн badge «Хүний нөөц»-д). 380601d access baseline: зөвхөн шинэ /tasks нэмэгдсэн (эрхийн бусад өөрчлөлт 0).
+- ✅ 6.3 3075bab PC-22 «Байгууллагын бүтэц» (/units tab; нэгжийн төрлийн tab unit-types:list шаардана — SEC-003), 3ae8222 PC-05 (/settings дэд цэс; /vision → /settings/vision, /safety-briefings → /settings/safety, эрхийн ангилал хуучнаар baseline-д), 46ff9e5 PC-20 A (/users = нэвтрэх эрх, томилгоо → /hr/[id], «Профайлгүй / Нэгж сонгоогүй» шүүлтүүр).
+- ✅ 6.4 cd0bfb5 /roles засварлагч (RBAC Г): каталогийн модуль/Монгол шошго, «Бүх байгууллага / Өөрийн нэгж» нэг сонголт, implies + :list түгжээтэй, Эмзэг/Платформ тэмдэг, таазын (AUTH-004) сануулга, «Хэнд?» (getPermissionHolders), дүр хуулах (duplicateRole, тааз шалгана), хэрэглэгчийн «Нийт эрх». Тест: `permission-groups.test.ts`, e2e `flows/phase6-roles.spec.ts`.
+- Тоо: хуудас 125 → 101, redirect 28 (байнгийн), sidebar ≈59 → 39 цэг, бүлэг 14 → 11, breadcrumb: PageHeader-тэй бүх дэд хуудсанд автомат.
+- ✅ 6.5 хаалт (2026-11-24): verify --e2e ногоон (71/71). Замдаа: seed-ийн emp1 даалгаврын хугацаа 2026-11-20 өнгөрч хугацаа хэтэрсэн modal ажилтны 7 урсгалыг хааж байсан → 2027-12-31 + seed байгаа мөрийн огноог сэргээдэг (d101c23); засварлагчид гараар сонгосон ч шаардлагатай эрх түгжээтэй болсон (da43472).
+  - Давхар шалгалт (opus, бие даасан): 7 мэдэгдэл бүгд баталгаажсан, Ноцтой 0. Засварласан: duplicateRole нэр varchar(100) хэтрэх (Дунд), roleId uuid шалгалт (Дунд), roles:update-гүй хүн хуулсны дараа /forbidden, breadcrumb redirect хоп, OverdueModal/unit-types/тайлбарын цэвэрлэгээ (Бага).
+  - Нээлттэй шийдвэр: **D-34** — тааз `x` эзэмшигчид `x:unit` олгохыг зөвшөөрөх үү (одоо org-admin нэгжийн хүрээтэй дүр үүсгэж чадахгүй).
+  - PR тайлбар: `PR_phase-6.md`. Дараагийнх: PR хянаж merge → 7-р үе шат (хувилбар шинэчлэх).

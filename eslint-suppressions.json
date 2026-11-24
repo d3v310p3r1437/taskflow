@@ -98,22 +98,22 @@
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/hr/dashboard/_components/LanguageBarChart.tsx": {
+  "src/app/(app)/(guarded)/hr/_components/dashboard/LanguageBarChart.tsx": {
     "react/display-name": {
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/hr/dashboard/_components/ServiceDurationBarChart.tsx": {
+  "src/app/(app)/(guarded)/hr/_components/dashboard/ServiceDurationBarChart.tsx": {
     "react/display-name": {
       "count": 2
     }
   },
-  "src/app/(app)/(guarded)/leave/calendar/_components/LeaveCalendarClient.tsx": {
+  "src/app/(app)/(guarded)/leave/_components/LeaveCalendarClient.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/leave/calendar/_components/LeaveTimeline.tsx": {
+  "src/app/(app)/(guarded)/leave/_components/LeaveTimeline.tsx": {
     "react-hooks/preserve-manual-memoization": {
       "count": 1
     }
@@ -186,27 +186,22 @@
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/requests/report/_components/RequestByAssigneeTable.tsx": {
+  "src/app/(app)/(guarded)/requests/_components/RequestByAssigneeTable.tsx": {
     "react-hooks/static-components": {
       "count": 5
     }
   },
-  "src/app/(app)/(guarded)/surveys/manage/new/_components/SurveyForm.tsx": {
-    "@next/next/no-html-link-for-pages": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/tasks/assigned/_components/BatchList.tsx": {
+  "src/app/(app)/(guarded)/tasks/_components/BatchList.tsx": {
     "react-hooks/purity": {
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/tasks/my/_components/MyTasksTabs.tsx": {
+  "src/app/(app)/(guarded)/tasks/_components/MyTasksTabs.tsx": {
     "react-hooks/purity": {
       "count": 2
     }
   },
-  "src/app/(app)/(guarded)/tasks/unit/_components/UnitTasksTabs.tsx": {
+  "src/app/(app)/(guarded)/tasks/_components/UnitTasksTabs.tsx": {
     "react-hooks/purity": {
       "count": 2
     }
@@ -231,17 +226,17 @@
       "count": 6
     }
   },
-  "src/app/(app)/(guarded)/work-schedule/monthly/_components/MonthlyScheduleClient.tsx": {
+  "src/app/(app)/(guarded)/work-schedule/_components/MonthlyScheduleClient.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/work-schedule/report/_components/ScheduleMatrixReport.tsx": {
+  "src/app/(app)/(guarded)/work-schedule/_components/ScheduleMatrixReport.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "src/app/(app)/(guarded)/work-schedule/report/_components/ScheduleReportClient.tsx": {
+  "src/app/(app)/(guarded)/work-schedule/_components/ScheduleReportClient.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

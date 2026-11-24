@@ -173,7 +173,7 @@ async function afterApprovedChange(
       organizationId: orgId, userId: o.userId, actorId: actor.id, type: "schedule_changed",
       title: "Таны ажлын хуваарь өөрчлөгдлөө",
       body: (a) => `${a} ${sched.year} оны ${sched.month}-р сарын батлагдсан хуваарийг өөрчиллөө (${dates}).`,
-      link: "/work-schedule",
+      link: "/my-schedule",
     });
   }
   void writeAuditLog({
@@ -899,7 +899,7 @@ async function transitionSchedule(scheduleId: string, action: "approve" | "lock"
         organizationId: orgId, userId: p.userId, actorId: session.user.id, type: "schedule_approved",
         title: `${sched.year} оны ${sched.month}-р сарын ажлын хуваарь батлагдлаа`,
         body: (a) => `${a} ${sched.year} оны ${sched.month}-р сарын ажлын хуваарийг баталлаа. Өөрийн хуваарийг шалгана уу.`,
-        link: "/work-schedule",
+        link: "/my-schedule",
       });
     }
   }

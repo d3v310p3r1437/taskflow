@@ -52,7 +52,7 @@ test("leave: emp1.a ээлжийн амралт хүснэ (2 хүсэлт)", as
 
 test("leave: hr.a нэгийг татгалзаж, нөгөөг батална", async ({ browser }) => {
   const { ctx, page } = await openAs(browser, "hr.a");
-  await page.goto("/leave/requests");
+  await page.goto("/leave?tab=requests");
   const rejectRow = page.getByRole("row").filter({ hasText: reasonReject });
   await expect(rejectRow).toBeVisible();
   await rejectRow.getByRole("button", { name: "Татгалзах" }).click();

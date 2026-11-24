@@ -1,14 +1,12 @@
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { AutoBreadcrumbs } from "./AutoBreadcrumbs";
+import { BreadcrumbTrail, type Breadcrumb } from "./BreadcrumbTrail";
 
-export interface Breadcrumb {
-  label: string;
-  href?: string;
-}
+export type { Breadcrumb };
 
 interface PageHeaderProps {
   title: string;
   description?: string;
+  /** Explicit trail; when omitted the trail is derived from the URL (NV-05). */
   breadcrumbs?: Breadcrumb[];
   actions?: React.ReactNode;
 }
@@ -16,30 +14,7 @@ interface PageHeaderProps {
 export function PageHeader({ title, description, breadcrumbs, actions }: PageHeaderProps) {
   return (
     <div className="mb-8 flex flex-col gap-1.5">
-      {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav aria-label="breadcrumb" className="flex items-center gap-1 text-xs text-muted-foreground">
-          {breadcrumbs.map((crumb, i) => {
-            const isLast = i === breadcrumbs.length - 1;
-            return (
-              <span key={i} className="flex items-center gap-1">
-                {i > 0 && <ChevronRight className="h-3 w-3 opacity-50" />}
-                {crumb.href && !isLast ? (
-                  <Link
-                    href={crumb.href}
-                    className="hover:text-foreground transition-colors"
-                  >
-                    {crumb.label}
-                  </Link>
-                ) : (
-                  <span className={isLast ? "text-foreground/70 font-medium" : ""}>
-                    {crumb.label}
-                  </span>
-                )}
-              </span>
-            );
-          })}
-        </nav>
-      )}
+      {breadcrumbs && breadcrumbs.length > 0 ? <BreadcrumbTrail crumbs={breadcrumbs} /> : <AutoBreadcrumbs />}
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
