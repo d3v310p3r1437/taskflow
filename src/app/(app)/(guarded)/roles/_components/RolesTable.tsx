@@ -40,7 +40,9 @@ export function RolesTable({ roles }: Props) {
         return;
       }
       toast.success("Дүрийн хуулбар үүслээ.");
-      router.push(`/roles/${result.data.id}/edit`);
+      // the editor needs roles:update; without it just show the new row
+      if (canUpdate) router.push(`/roles/${result.data.id}/edit`);
+      else router.refresh();
     });
   }
 

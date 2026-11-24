@@ -572,6 +572,9 @@ export async function removeRoleFromUser(
 
 // ── Role editor helpers (RBAC_PROPOSAL Г, PHASE6 6.4) ─────────────────────────
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ROLE_NAME_MAX = 100; // roles.name varchar(100)
+
 export type PermissionHolders = { roles: { id: string; name: string }[]; users: { id: string; name: string; viaRoles: string[] }[] };
 
 /**
@@ -582,7 +585,7 @@ export async function getPermissionHolders(roleId: string, key: string): Promise
   try {
     const session = await requirePermission("roles:list");
     const superAdmin = await isSuperAdmin(session.user.id);
-    if (typeof key !== "string" || key.length > 100) return { ok: false, error: "Буруу өгөгдөл." };
+    if (typeof key !== "string" || key.length > 100 || !UUID_RE.test(roleId)) return { ok: false, error: "Буруу өгөгдөл." };
     const role = await findRoleById(roleId, superAdmin);
     if (!role) return { ok: false, error: "Дүр олдсонгүй." };
     if (!superAdmin && (role.isSystem || role.organizationId !== (await getSessionOrgId()))) {
@@ -651,6 +654,7 @@ export async function getUserEffectivePermissions(userId: string): Promise<{ key
 export async function duplicateRole(roleId: string): Promise<ActionResult<{ id: string }>> {
   try {
     const session = await requirePermission("roles:create");
+    if (!UUID_RE.test(roleId)) return { ok: false, error: "Буруу өгөгдөл." };
     const superAdmin = await isSuperAdmin(session.user.id);
     const role = await findRoleById(roleId, superAdmin);
     if (!role) return { ok: false, error: "Дүр олдсонгүй." };
@@ -676,8 +680,10 @@ export async function duplicateRole(roleId: string): Promise<ActionResult<{ id: 
       const taken = new Set(
         (await tx.select({ name: roles.name }).from(roles).where(eq(roles.organizationId, orgId))).map((r) => r.name),
       );
-      let name = `${role.name} (хуулбар)`;
-      for (let i = 2; taken.has(name); i++) name = `${role.name} (хуулбар ${i})`;
+      // keep within varchar(100) even for long names and many copies
+      const base = role.name.slice(0, ROLE_NAME_MAX - " (хуулбар 999)".length).trimEnd();
+      let name = `${base} (хуулбар)`;
+      for (let i = 2; taken.has(name); i++) name = `${base} (хуулбар ${i})`;
       const [row] = await tx
         .insert(roles)
         .values({ organizationId: orgId, name, description: role.description, isSystem: false })

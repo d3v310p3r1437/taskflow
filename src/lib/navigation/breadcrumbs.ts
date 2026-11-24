@@ -14,6 +14,7 @@ export interface Crumb {
 const ROUTE_LABELS: Record<string, string> = {
   "/quiz/practice": "Дадлага",
   "/quiz/live": "Тэмцээн",
+  // parents of the create/edit forms; the crumb links straight to the /units tab (no redirect hop)
   "/units/types": "Нэгжийн төрөл",
   "/positions": "Албан тушаал",
   "/settings/evaluation": "Үнэлгээний тохиргоо",
@@ -23,6 +24,12 @@ const ROUTE_LABELS: Record<string, string> = {
   "/settings/vision": "Алсын хараа",
   "/settings/competencies": "Ур чадвар",
   "/my-schedule": "Миний хуваарь",
+};
+
+/** Parent pages that now live as a tab elsewhere — link there directly. */
+const CRUMB_HREF: Record<string, string> = {
+  "/units/types": "/units?tab=types",
+  "/positions": "/units?tab=positions",
 };
 
 const SEGMENT_LABELS: Record<string, string> = {
@@ -45,7 +52,7 @@ export function buildBreadcrumbs(pathname: string, navLabels: ReadonlyMap<string
     const seg = segments[i];
     const label = navLabels.get(path) ?? ROUTE_LABELS[path] ?? (ID.test(seg) ? "Дэлгэрэнгүй" : SEGMENT_LABELS[seg]);
     if (!label) continue;
-    crumbs.push({ label, href: path });
+    crumbs.push({ label, href: CRUMB_HREF[path] ?? path });
   }
   if (crumbs.length) delete crumbs[crumbs.length - 1].href; // current page is not a link
   return crumbs;

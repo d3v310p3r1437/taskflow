@@ -23,7 +23,8 @@ export function OverdueModal({ overdueTasks }: Props) {
   const router   = useRouter();
   const [open, setOpen] = useState(false);
 
-  const KNOWN_TASK_PAGES = ["my", "assigned", "new"];
+  // /tasks (all tabs, PC-11) and a task's own page are where the user acts on it
+  const KNOWN_TASK_PAGES = ["new"];
   const isTaskDetail =
     pathname.startsWith("/tasks/") &&
     !KNOWN_TASK_PAGES.some((p) => pathname === `/tasks/${p}` || pathname.startsWith(`/tasks/${p}/`));

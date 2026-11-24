@@ -12,8 +12,7 @@ import { zodFieldErrors } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 
 function revalidate() {
-  revalidatePath("/units");
-  revalidatePath("/units");
+  revalidatePath("/units"); // unit types are a tab of /units (PC-22)
 }
 
 // ── Read ────────────────────────────────────────────────────
