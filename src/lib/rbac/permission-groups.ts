@@ -55,17 +55,23 @@ export function groupPermissions(perms: readonly PermissionRef[]): PermissionGro
     .map(([module, rows]) => ({ module, label: PERMISSION_MODULES[module] ?? "Бусад", rows }));
 }
 
-/** Keys added because something selected needs them (and are therefore locked on). */
+/**
+ * Keys another selected key needs — locked on in the editor, whether or not they were also picked by hand
+ * (otherwise unticking them would silently do nothing).
+ */
 export function requiredKeys(selected: ReadonlySet<string>, available: ReadonlySet<string>): Set<string> {
   const forced = new Set<string>();
+  const seen = new Set<string>();
   const queue = [...selected];
   while (queue.length) {
     const key = queue.pop()!;
+    if (seen.has(key)) continue;
+    seen.add(key);
     const needs = [...(PERMISSION_BY_KEY.get(key)?.implies ?? [])];
     const prefix = key.split(":")[0];
     if (prefix && key !== `${prefix}:list`) needs.push(`${prefix}:list`); // server rule (setRolePermissions)
     for (const n of needs) {
-      if (!available.has(n) || selected.has(n) || forced.has(n)) continue;
+      if (n === key || !available.has(n)) continue;
       forced.add(n);
       queue.push(n);
     }

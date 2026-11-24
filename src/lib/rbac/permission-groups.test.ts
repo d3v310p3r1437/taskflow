@@ -25,10 +25,13 @@ describe("groupPermissions", () => {
 });
 
 describe("requiredKeys («засах ⇒ харах»)", () => {
-  it("adds implied and :list keys transitively, never the selected ones", () => {
+  it("adds implied and :list keys transitively, never the key itself", () => {
     const forced = requiredKeys(new Set(["units:update"]), available);
     expect(forced.has("units:list")).toBe(true);
     expect(forced.has("units:update")).toBe(false);
+  });
+  it("a required key stays locked even when also picked by hand", () => {
+    expect(requiredKeys(new Set(["units:update", "units:list"]), available).has("units:list")).toBe(true);
   });
   it("nothing selected → nothing forced", () => {
     expect(requiredKeys(new Set(), available).size).toBe(0);

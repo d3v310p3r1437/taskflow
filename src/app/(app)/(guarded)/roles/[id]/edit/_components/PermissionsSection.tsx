@@ -103,6 +103,7 @@ export function PermissionsSection({ roleId, allPermissions, currentPermissionId
             type="button"
             onClick={handleSave}
             disabled={isPending || !dirty}
+            aria-label="Эрхүүдийг хадгалах"
             className="flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
