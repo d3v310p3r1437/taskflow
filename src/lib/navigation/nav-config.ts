@@ -73,8 +73,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: "/briefings/report",  label: "Танилцсан тайлан", icon: Activity,  anyPermission: ["briefing:report", "safety:manage", "briefing:report:unit"] },
       { href: "/organizations", label: "Байгууллагууд",   icon: Building2,  permission: "organizations:list" },
-      { href: "/units",         label: "Нэгжийн бүтэц",  icon: LayoutGrid, permission: "units:list" },
-      { href: "/positions",     label: "Албан тушаалууд", icon: Briefcase,  permission: "positions:list" },
+      { href: "/units",         label: "Байгууллагын бүтэц", icon: LayoutGrid, anyPermission: ["units:list", "unit-types:list", "positions:list"] },
       { href: "/users",         label: "Хэрэглэгчид",    icon: Users,      permission: "users:list" },
       { href: "/roles",         label: "Дүрүүд",         icon: Shield,     permission: "roles:list" },
       { href: "/audit-logs",    label: "Үйлдлийн лог",   icon: ScrollText, permission: "audit:read" },

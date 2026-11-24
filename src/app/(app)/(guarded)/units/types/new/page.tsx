@@ -18,9 +18,9 @@ export default async function NewUnitTypePage({ searchParams }: Props) {
     ? (orgParam ?? await getSessionOrgId())
     : await getSessionOrgId();
 
-  if (!organizationId) redirect("/units/types");
+  if (!organizationId) redirect("/units?tab=types");
 
-  const returnUrl = `/units/types${orgParam ? `?org=${orgParam}` : ""}`;
+  const returnUrl = `/units?tab=types${orgParam ? `&org=${orgParam}` : ""}`;
 
   return (
     <div>

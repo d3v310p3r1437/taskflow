@@ -12,7 +12,7 @@ import { zodFieldErrors } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 
 function revalidate() {
-  revalidatePath("/units/types");
+  revalidatePath("/units");
   revalidatePath("/units");
 }
 

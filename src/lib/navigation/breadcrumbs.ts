@@ -15,6 +15,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/quiz/practice": "Дадлага",
   "/quiz/live": "Тэмцээн",
   "/units/types": "Нэгжийн төрөл",
+  "/positions": "Албан тушаал",
   "/settings/evaluation": "Үнэлгээний тохиргоо",
   "/settings/badges": "Цол",
   "/settings/values": "Үнэт зүйлс",

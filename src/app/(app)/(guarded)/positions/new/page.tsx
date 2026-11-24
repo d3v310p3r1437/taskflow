@@ -21,7 +21,7 @@ export default async function NewPositionPage() {
       <PageHeader
         title="Албан тушаал нэмэх"
         breadcrumbs={[
-          { label: "Албан тушаалууд", href: "/positions" },
+          { label: "Албан тушаалууд", href: "/units?tab=positions" },
           { label: "Нэмэх" },
         ]}
       />

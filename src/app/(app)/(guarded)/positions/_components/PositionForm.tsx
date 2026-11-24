@@ -105,7 +105,7 @@ export function PositionForm({ position, orgUnits, defaultOrgUnitId, allPosition
         setServerError(result.error);
         return;
       }
-      router.push("/positions");
+      router.push("/units?tab=positions");
       router.refresh();
     });
   }
@@ -177,7 +177,7 @@ export function PositionForm({ position, orgUnits, defaultOrgUnitId, allPosition
         )}
 
         <FormActions
-          onCancel={() => router.push("/positions")}
+          onCancel={() => router.push("/units?tab=positions")}
           submitLabel={position ? "Хадгалах" : "Нэмэх"}
           isLoading={isPending}
         />

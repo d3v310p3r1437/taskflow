@@ -6,12 +6,15 @@ import { tabHref, type TabDef } from "@/lib/navigation/tabs";
  * Server-rendered tab bar: each tab is a link to `?tab=key`, so deep links, Back and notification links
  * work and only the active tab's data is fetched on the server (PHASE6 6.0 / NV-08).
  */
-export function TabNav<K extends string>({ tabs, active, pathname, label }: {
+export function TabNav<K extends string>({ tabs, active, pathname, label, keep }: {
   tabs: readonly TabDef<K>[];
   active: K;
   pathname: string;
   label?: string;
+  /** Query params carried across tabs (e.g. a super-admin's `org`). */
+  keep?: Record<string, string | undefined>;
 }) {
+  const kept = Object.fromEntries(Object.entries(keep ?? {}).filter((e): e is [string, string] => !!e[1]));
   const visible = tabs.filter((t) => t.visible !== false);
   if (visible.length < 2) return null;
   return (
@@ -22,7 +25,7 @@ export function TabNav<K extends string>({ tabs, active, pathname, label }: {
           return (
             <li key={t.key}>
               <Link
-                href={tabHref(pathname, t.key)}
+                href={tabHref(pathname, t.key, kept)}
                 scroll={false}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(

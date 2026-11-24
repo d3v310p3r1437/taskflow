@@ -193,7 +193,7 @@ export async function createPosition(
       targetLabel:    parsed.data.name,
       summary:        `Албан тушаал "${parsed.data.name}" үүслээ`,
     });
-    revalidatePath("/positions");
+    revalidatePath("/units");
     return { ok: true, data: { id: created.id } };
   } catch (err: unknown) {
     logActionError("positions#createPosition", err);
@@ -283,7 +283,7 @@ export async function updatePosition(
       summary:        `Албан тушаал "${parsed.data.name}" шинэчлэгдлээ`,
       metadata:       { unitChanged: oldOrgUnitId !== newOrgUnitId },
     });
-    revalidatePath("/positions");
+    revalidatePath("/units");
     revalidatePath(`/positions/${id}/edit`);
     return { ok: true, data: undefined };
   } catch (err: unknown) {
@@ -354,7 +354,7 @@ export async function deletePosition(id: string): Promise<ActionResult> {
       summary:        `Албан тушаал "${current.name}" устгагдлаа`,
     });
 
-    revalidatePath("/positions");
+    revalidatePath("/units");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
     logActionError("positions#deletePosition", err);
@@ -419,7 +419,7 @@ export async function movePosition(
       }
     });
 
-    revalidatePath("/positions");
+    revalidatePath("/units");
     return { ok: true, data: undefined };
   } catch (err: unknown) {
     logActionError("positions#movePosition", err);
