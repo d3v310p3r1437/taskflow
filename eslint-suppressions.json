@@ -98,6 +98,26 @@
       "count": 1
     }
   },
+  "src/app/(app)/(guarded)/hr/_components/dashboard/LanguageBarChart.tsx": {
+    "react/display-name": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/hr/_components/dashboard/ServiceDurationBarChart.tsx": {
+    "react/display-name": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/leave/_components/LeaveCalendarClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/leave/_components/LeaveTimeline.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    }
+  },
   "src/app/(app)/(guarded)/meetings/[id]/page.tsx": {
     "react/no-unescaped-entities": {
       "count": 2
@@ -171,6 +191,21 @@
       "count": 5
     }
   },
+  "src/app/(app)/(guarded)/tasks/_components/BatchList.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/tasks/_components/MyTasksTabs.tsx": {
+    "react-hooks/purity": {
+      "count": 2
+    }
+  },
+  "src/app/(app)/(guarded)/tasks/_components/UnitTasksTabs.tsx": {
+    "react-hooks/purity": {
+      "count": 2
+    }
+  },
   "src/app/(app)/(guarded)/wordsearch/_components/WordFoundToast.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -189,6 +224,21 @@
   "src/app/(app)/(guarded)/wordsearch/manage/new/_components/PuzzleForm.tsx": {
     "react/no-unescaped-entities": {
       "count": 6
+    }
+  },
+  "src/app/(app)/(guarded)/work-schedule/_components/MonthlyScheduleClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/work-schedule/_components/ScheduleMatrixReport.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "src/app/(app)/(guarded)/work-schedule/_components/ScheduleReportClient.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "src/app/(app)/my-profile/page.tsx": {
@@ -288,56 +338,6 @@
   "src/server/actions/quiz-take.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/tasks/_components/BatchList.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/tasks/_components/MyTasksTabs.tsx": {
-    "react-hooks/purity": {
-      "count": 2
-    }
-  },
-  "src/app/(app)/(guarded)/tasks/_components/UnitTasksTabs.tsx": {
-    "react-hooks/purity": {
-      "count": 2
-    }
-  },
-  "src/app/(app)/(guarded)/leave/_components/LeaveCalendarClient.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/leave/_components/LeaveTimeline.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/work-schedule/_components/MonthlyScheduleClient.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/work-schedule/_components/ScheduleMatrixReport.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/work-schedule/_components/ScheduleReportClient.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/hr/_components/dashboard/LanguageBarChart.tsx": {
-    "react/display-name": {
-      "count": 1
-    }
-  },
-  "src/app/(app)/(guarded)/hr/_components/dashboard/ServiceDurationBarChart.tsx": {
-    "react/display-name": {
-      "count": 2
     }
   }
 }
