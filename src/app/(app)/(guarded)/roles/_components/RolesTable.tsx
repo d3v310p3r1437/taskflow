@@ -3,11 +3,11 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Pencil, Trash2, Shield, ShieldCheck } from "lucide-react";
+import { Pencil, Trash2, Shield, ShieldCheck, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { StatusBadge, ConfirmDialog, EmptyState, DataCardField } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
-import { deleteRole } from "@/server/actions/roles";
+import { deleteRole, duplicateRole } from "@/server/actions/roles";
 
 export type RoleRow = {
   id: string;
@@ -29,6 +29,20 @@ export function RolesTable({ roles }: Props) {
   const perms = usePermissions();
   const canUpdate = perms.includes("*") || perms.includes("roles:update");
   const canDelete = perms.includes("*") || perms.includes("roles:delete");
+  const canCreate = perms.includes("*") || perms.includes("roles:create");
+
+  /** RBAC Г «Дүр хуулах»: copy, then open the copy for editing. */
+  function handleDuplicate(id: string) {
+    startTransition(async () => {
+      const result = await duplicateRole(id);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Дүрийн хуулбар үүслээ.");
+      router.push(`/roles/${result.data.id}/edit`);
+    });
+  }
 
   function handleDeleteConfirm() {
     if (!deleteTarget) return Promise.resolve();
@@ -68,9 +82,21 @@ export function RolesTable({ roles }: Props) {
   }
 
   function renderRoleActions(role: RoleRow) {
-    if (role.isSystem || (!canUpdate && !canDelete)) return null;
+    if (role.isSystem || (!canUpdate && !canDelete && !canCreate)) return null;
     return (
       <>
+        {canCreate && (
+          <button
+            type="button"
+            onClick={() => handleDuplicate(role.id)}
+            disabled={isPending}
+            className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+            title="Хуулах"
+            aria-label={`«${role.name}» дүрийг хуулах`}
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+        )}
         {canUpdate && (
           <Link
             href={`/roles/${role.id}/edit`}

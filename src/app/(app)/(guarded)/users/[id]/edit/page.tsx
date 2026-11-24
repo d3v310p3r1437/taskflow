@@ -5,7 +5,7 @@ import { getUserById } from "@/server/actions/users";
 import { getUserAssignments } from "@/server/actions/assignments";
 import { getOrgUnits } from "@/server/actions/org-units";
 import { getPositions } from "@/server/actions/positions";
-import { getUserRoles, getRoles } from "@/server/actions/roles";
+import { getUserRoles, getRoles, getUserEffectivePermissions } from "@/server/actions/roles";
 import { getOrganizationsLight } from "@/server/actions/organizations";
 import { guard, requirePermission, isSuperAdmin } from "@/lib/rbac";
 import { db } from "@/db";
@@ -16,6 +16,7 @@ import { AssignmentsSection } from "./_components/AssignmentsSection";
 import { UserRolesSection } from "./_components/UserRolesSection";
 import { PasswordResetSection } from "./_components/PasswordResetSection";
 import { LockoutSection } from "./_components/LockoutSection";
+import { EffectivePermissionsSection } from "./_components/EffectivePermissionsSection";
 import { isLocked } from "@/lib/auth/lockout";
 
 interface Props { params: Promise<{ id: string }> }
@@ -29,7 +30,7 @@ export default async function EditUserPage({ params }: Props) {
   const user = await guard(getUserById(id));
   if (!user) notFound();
 
-  const [assignments, allUnits, allPositions, userRoles, allRoles, orgOptions, hrProfileRow] = await guard(
+  const [assignments, allUnits, allPositions, userRoles, allRoles, orgOptions, hrProfileRow, effectivePerms] = await guard(
     Promise.all([
       getUserAssignments(id),
       getOrgUnits(user.organizationId),
@@ -38,6 +39,7 @@ export default async function EditUserPage({ params }: Props) {
       getRoles(),
       superAdmin ? getOrganizationsLight() : Promise.resolve([]),
       db.select({ id: employeeProfiles.id }).from(employeeProfiles).where(eq(employeeProfiles.userId, id)).limit(1),
+      getUserEffectivePermissions(id),
     ])
   );
 
@@ -86,6 +88,7 @@ export default async function EditUserPage({ params }: Props) {
           description: r.description,
         }))}
       />
+      <EffectivePermissionsSection permissions={effectivePerms} />
     </div>
   );
 }
