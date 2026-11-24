@@ -32,6 +32,13 @@ describe("permission catalog — AUTH-004 ceiling", () => {
     expect(findUngrantableKeys({ addedKeys: ["nope:unit"], editorKeys: new Set(["nope"]) })).toEqual(["nope:unit"]);
   });
 
+  it("D-34 convention: every catalog :unit key has its org-wide base key (same module)", () => {
+    const orphans = PERMISSIONS.filter((p) => p.key.endsWith(":unit"))
+      .filter((p) => PERMISSION_BY_KEY.get(p.key.slice(0, -":unit".length))?.module !== p.module)
+      .map((p) => p.key);
+    expect(orphans).toEqual([]);
+  });
+
   it("platform keys are refused even when the editor holds them", () => {
     expect(findUngrantableKeys({ addedKeys: ["organizations:create"], editorKeys: new Set(["organizations:create"]) })).toEqual([
       "organizations:create",

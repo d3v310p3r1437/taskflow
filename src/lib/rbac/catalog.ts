@@ -249,6 +249,10 @@ export const SELF_SCOPED_PERMISSION_KEYS: ReadonlySet<string> = new Set(
 const UNIT_SUFFIX = ":unit";
 
 /**
+ * Convention (D-34): every `x:unit` key must be a strict subset of its base `x` — same actions, limited to the
+ * grantee's own units (getUnitScopeIds) — and must not unlock anything `x` cannot. editorCanGrant relies on it;
+ * catalog.test.ts checks that each `:unit` key has a base key.
+ *
  * May a non-super-admin editor hand out `key`? Never a platform key; otherwise a key they hold, a
  * self-scoped key, or (D-34) the own-unit variant `x:unit` of an org-wide key `x` they hold — the unit
  * scope is a subset of the organization scope, so granting it gives away nothing the editor lacks.
