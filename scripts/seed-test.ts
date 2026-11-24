@@ -217,9 +217,11 @@ async function seedOrg(org: Org, suffix: "a" | "b", names: { hq: string; d1: str
     ]);
   }
 
-  // Tasks (fixed dates; one overdue, one submitted, one closed)
+  // Tasks (fixed dates; one overdue, one submitted, one closed). emp1's open task is due far in the future:
+  // a near date (was 2026-11-20) turned overdue as the calendar moved on and put the overdue modal over
+  // every page of the employee e2e flows.
   const taskRows = [
-    { title: "Тест: Сарын тайлан бэлтгэх", assignedTo: emp1.user.id, status: "new", priority: "normal", dueDate: new Date("2026-11-20T09:00:00+08:00") },
+    { title: "Тест: Сарын тайлан бэлтгэх", assignedTo: emp1.user.id, status: "new", priority: "normal", dueDate: new Date("2027-12-31T09:00:00+08:00") },
     { title: "Тест: Гэрээний төсөл хянах", assignedTo: emp1.user.id, status: "submitted", priority: "urgent", dueDate: new Date("2026-11-10T18:00:00+08:00") },
     { title: "Тест: Хугацаа хэтэрсэн даалгавар", assignedTo: emp2.user.id, status: "new", priority: "very_urgent", dueDate: new Date("2026-10-15T18:00:00+08:00") },
     { title: "Тест: Хаагдсан даалгавар", assignedTo: emp2.user.id, status: "closed", priority: "normal", dueDate: new Date("2026-10-01T18:00:00+08:00"), starRating: 4, closedAt: new Date("2026-09-30T15:00:00+08:00") },
@@ -228,6 +230,7 @@ async function seedOrg(org: Org, suffix: "a" | "b", names: { hq: string; d1: str
     const [has] = await db.select({ id: schema.tasks.id }).from(schema.tasks)
       .where(and(eq(schema.tasks.organizationId, org.id), eq(schema.tasks.title, t.title))).limit(1);
     if (!has) await db.insert(schema.tasks).values({ ...t, organizationId: org.id, batchId: randomUUID(), assignedBy: manager.user.id, orgUnitId: d1.id });
+    else await db.update(schema.tasks).set({ dueDate: t.dueDate }).where(eq(schema.tasks.id, has.id)); // keep fixture dates as defined
   }
 
   // Meeting + assignments
