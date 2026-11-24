@@ -54,7 +54,6 @@
     "/roles": "ok",
     "/roles/[id]/edit": "ok",
     "/roles/new": "ok",
-    "/safety-briefings": "ok",
     "/settings": "ok",
     "/settings/badges": "ok",
     "/settings/competencies": "ok",
@@ -72,11 +71,12 @@
     "/users": "ok",
     "/users/[id]/edit": "ok",
     "/users/new": "ok",
-    "/vision": "ok",
     "/wordsearch/bank": "ok",
     "/wordsearch/manage": "ok",
     "/wordsearch/manage/new": "ok",
-    "/work-schedule": "ok"
+    "/work-schedule": "ok",
+    "/settings/vision": "ok",
+    "/settings/safety": "ok"
   },
   "hr.a": {
     "/": "redirect",
@@ -133,7 +133,6 @@
     "/roles": "forbidden",
     "/roles/[id]/edit": "forbidden",
     "/roles/new": "forbidden",
-    "/safety-briefings": "forbidden",
     "/settings": "ok",
     "/settings/badges": "forbidden",
     "/settings/competencies": "forbidden",
@@ -151,11 +150,12 @@
     "/users": "forbidden",
     "/users/[id]/edit": "forbidden",
     "/users/new": "forbidden",
-    "/vision": "forbidden",
     "/wordsearch/bank": "forbidden",
     "/wordsearch/manage": "forbidden",
     "/wordsearch/manage/new": "forbidden",
-    "/work-schedule": "forbidden"
+    "/work-schedule": "forbidden",
+    "/settings/vision": "forbidden",
+    "/settings/safety": "forbidden"
   },
   "manager.a": {
     "/": "redirect",
@@ -212,7 +212,6 @@
     "/roles": "forbidden",
     "/roles/[id]/edit": "forbidden",
     "/roles/new": "forbidden",
-    "/safety-briefings": "ok",
     "/settings": "ok",
     "/settings/badges": "forbidden",
     "/settings/competencies": "forbidden",
@@ -230,11 +229,12 @@
     "/users": "forbidden",
     "/users/[id]/edit": "forbidden",
     "/users/new": "forbidden",
-    "/vision": "forbidden",
     "/wordsearch/bank": "forbidden",
     "/wordsearch/manage": "forbidden",
     "/wordsearch/manage/new": "forbidden",
-    "/work-schedule": "forbidden"
+    "/work-schedule": "forbidden",
+    "/settings/vision": "forbidden",
+    "/settings/safety": "ok"
   },
   "emp1.a": {
     "/": "redirect",
@@ -291,7 +291,6 @@
     "/roles": "forbidden",
     "/roles/[id]/edit": "forbidden",
     "/roles/new": "forbidden",
-    "/safety-briefings": "forbidden",
     "/settings": "ok",
     "/settings/badges": "forbidden",
     "/settings/competencies": "forbidden",
@@ -309,11 +308,12 @@
     "/users": "forbidden",
     "/users/[id]/edit": "forbidden",
     "/users/new": "forbidden",
-    "/vision": "forbidden",
     "/wordsearch/bank": "forbidden",
     "/wordsearch/manage": "forbidden",
     "/wordsearch/manage/new": "forbidden",
-    "/work-schedule": "forbidden"
+    "/work-schedule": "forbidden",
+    "/settings/vision": "forbidden",
+    "/settings/safety": "forbidden"
   },
   "quiz.a": {
     "/": "redirect",
@@ -370,7 +370,6 @@
     "/roles": "redirect",
     "/roles/[id]/edit": "redirect",
     "/roles/new": "redirect",
-    "/safety-briefings": "redirect",
     "/settings": "redirect",
     "/settings/badges": "redirect",
     "/settings/competencies": "redirect",
@@ -388,10 +387,11 @@
     "/users": "redirect",
     "/users/[id]/edit": "redirect",
     "/users/new": "redirect",
-    "/vision": "redirect",
     "/wordsearch/bank": "redirect",
     "/wordsearch/manage": "redirect",
     "/wordsearch/manage/new": "redirect",
-    "/work-schedule": "redirect"
+    "/work-schedule": "redirect",
+    "/settings/vision": "redirect",
+    "/settings/safety": "redirect"
   }
 }

@@ -260,7 +260,7 @@ export async function upsertVision(input: unknown): Promise<ActionResult> {
       targetId: orgId,
       summary: `Байгууллагын эрхэм зорилго шинэчлэгдлээ`,
     });
-    revalidatePath("/vision");
+    revalidatePath("/settings/vision");
     return { ok: true, data: undefined };
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: err.message };
@@ -323,7 +323,7 @@ export async function upsertSafetyBriefing(input: unknown): Promise<ActionResult
       summary: `Аюулгүй ажиллагааны мэдээлэл шинэчлэгдлээ`,
       metadata: { orgUnitId },
     });
-    revalidatePath("/safety-briefings");
+    revalidatePath("/settings/safety");
     return { ok: true, data: undefined };
   } catch (err) {
     if (err instanceof AuthError) return { ok: false, error: err.message };

@@ -44,4 +44,7 @@ export const NAV_REDIRECTS: NavRedirect[] = [
   // PC-22: байгууллагын бүтэц hub
   { source: "/units/types", destination: "/units?tab=types" },
   { source: "/positions", destination: "/units?tab=positions" },
+  // PC-05: тохиргооны хуудсууд /settings дор
+  { source: "/vision", destination: "/settings/vision" },
+  { source: "/safety-briefings", destination: "/settings/safety" },
 ];

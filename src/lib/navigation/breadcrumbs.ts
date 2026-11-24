@@ -19,7 +19,9 @@ const ROUTE_LABELS: Record<string, string> = {
   "/settings/evaluation": "Үнэлгээний тохиргоо",
   "/settings/badges": "Цол",
   "/settings/values": "Үнэт зүйлс",
-  "/safety-briefings": "ХАБЭА заавар",
+  "/settings/safety": "ХАБЭА заавар",
+  "/settings/vision": "Алсын хараа",
+  "/settings/competencies": "Ур чадвар",
   "/my-schedule": "Миний хуваарь",
 };
 
