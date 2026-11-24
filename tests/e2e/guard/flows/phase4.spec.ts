@@ -59,7 +59,9 @@ test("Q-31: хавсран гишүүнчлэлтэй хүн нэгжийн ме
 
 test("TASK-009: хугацаа нь огноо — өнөөдрийг сонгож болно, 23:59:59 UB гэж хадгална", async ({ browser }) => {
   const title = `${stamp()} Өнөөдрийн хугацаатай`;
-  const [{ today }] = await sql`select current_date::text as today`; // DB session runs in UB (Q-50)
+  // the app's "today" is the Ulaanbaatar date (ubToday); CI's DB runs in UTC, so ask for UB explicitly —
+  // `current_date` was a day behind between 00:00 and 08:00 UB and the form rejected it as past
+  const [{ today }] = await sql`select (now() at time zone 'Asia/Ulaanbaatar')::date::text as today`;
   const { ctx, page } = await openAs(browser, "manager.a");
   await page.goto("/tasks/new");
   const due = page.locator('input[name="dueDate"]');
