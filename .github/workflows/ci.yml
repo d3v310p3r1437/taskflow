@@ -51,6 +51,12 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx drizzle-kit push --force
+      # D-42 (8.7d): the schema must be idempotent — a second push on the same DB changes nothing
+      # (catches constraints drizzle-kit can't introspect and would recreate on every deploy).
+      - name: Schema push is idempotent
+        run: |
+          npx drizzle-kit push --force 2>&1 | tee push2.log
+          grep -q "No changes detected" push2.log
       # The app role must exist before seeding: seeds reuse app helpers (createDefaultRolesForOrg → db).
       - name: RLS stage 1 (app role + policies)
         run: npx tsx scripts/rls-setup.ts

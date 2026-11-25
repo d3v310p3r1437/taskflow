@@ -1,5 +1,6 @@
+import { statusCheck } from "./_status-check";
 import {
-  pgTable, uuid, varchar, text, date, timestamp, integer, uniqueIndex, boolean,
+  pgTable, uuid, varchar, text, date, timestamp, integer, uniqueIndex, boolean, foreignKey,
 } from "drizzle-orm/pg-core";
 import { organizations, positions } from "./organizations";
 import { users } from "./users";
@@ -71,8 +72,9 @@ export const meetingAssignmentTargets = pgTable(
     id:               uuid("id").primaryKey().defaultRandom(),
     organizationId:   uuid("organization_id").notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
-    assignmentId:     uuid("assignment_id").notNull()
-      .references(() => meetingAssignments.id, { onDelete: "cascade" }),
+    // FK declared below with a short name: the generated one is 66 chars, Postgres truncates it
+    // to 63 and db:push then recreates it on every run (8.7d).
+    assignmentId:     uuid("assignment_id").notNull(),
     assigneeUserId:   uuid("assignee_user_id").notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     sourceType:       varchar("source_type", { length: 20 }).notNull(),
@@ -97,6 +99,9 @@ export const meetingAssignmentTargets = pgTable(
   },
   (t) => [
     uniqueIndex("mat_assignment_assignee_unique").on(t.assignmentId, t.assigneeUserId),
+    foreignKey({ name: "mat_assignment_id_fk", columns: [t.assignmentId], foreignColumns: [meetingAssignments.id] })
+      .onDelete("cascade"),
+    statusCheck("meeting_assignment_targets_status_check", t.status, MEETING_ASSIGNMENT_TARGET_STATUS),
   ],
 );
 

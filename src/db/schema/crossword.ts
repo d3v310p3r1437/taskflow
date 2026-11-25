@@ -1,3 +1,4 @@
+import { statusCheck } from "./_status-check";
 import { pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique, jsonb } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { quizCategories, QUIZ_AUDIENCE_TYPE, type QuizAudienceType } from "./quiz";
@@ -85,6 +86,7 @@ export const crosswords = pgTable(
   (t) => [
     index("crosswords_org_idx").on(t.organizationId),
     index("crosswords_org_status_idx").on(t.organizationId, t.status),
+    statusCheck("crosswords_status_check", t.status, CROSSWORD_STATUS),
   ],
 );
 
@@ -214,6 +216,7 @@ export const crosswordAttempts = pgTable(
     unique("crossword_attempts_crossword_user_uniq").on(t.crosswordId, t.userId),
     index("crossword_attempts_org_user_idx").on(t.organizationId, t.userId),
     index("crossword_attempts_user_idx").on(t.userId),
+    statusCheck("crossword_attempts_status_check", t.status, CROSSWORD_ATTEMPT_STATUS),
   ],
 );
 

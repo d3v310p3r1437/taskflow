@@ -1,3 +1,4 @@
+import { statusCheck } from "./_status-check";
 import {
   pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique, jsonb,
 } from "drizzle-orm/pg-core";
@@ -158,6 +159,7 @@ export const quizzes = pgTable(
   },
   (t) => [
     index("quizzes_org_status_idx").on(t.organizationId, t.status),
+    statusCheck("quizzes_status_check", t.status, QUIZ_STATUS),
   ],
 );
 
@@ -226,6 +228,7 @@ export const quizAttempts = pgTable(
   (t) => [
     index("quiz_attempts_quiz_user_idx").on(t.quizId, t.userId),
     index("quiz_attempts_user_idx").on(t.userId),
+    statusCheck("quiz_attempts_status_check", t.status, QUIZ_ATTEMPT_STATUS),
   ],
 );
 
@@ -309,6 +312,7 @@ export const liveSessions = pgTable(
   (t) => [
     index("live_sessions_org_status_idx").on(t.organizationId, t.status),
     index("live_sessions_quiz_idx").on(t.quizId),
+    statusCheck("live_sessions_status_check", t.status, LIVE_SESSION_STATUS),
   ],
 );
 

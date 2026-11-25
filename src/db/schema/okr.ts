@@ -1,3 +1,4 @@
+import { statusCheck } from "./_status-check";
 import {
   pgTable, uuid, varchar, text, timestamp, integer, numeric, date, index,
 } from "drizzle-orm/pg-core";
@@ -79,6 +80,7 @@ export const okrCycles = pgTable(
   },
   (t) => [
     index("okr_cycles_org_status_idx").on(t.organizationId, t.status),
+    statusCheck("okr_cycles_status_check", t.status, OKR_CYCLE_STATUS),
   ],
 );
 
@@ -110,6 +112,7 @@ export const okrObjectives = pgTable(
   (t) => [
     index("okr_objectives_org_cycle_idx").on(t.organizationId, t.cycleId),
     index("okr_objectives_parent_idx").on(t.parentObjectiveId),
+    statusCheck("okr_objectives_status_check", t.status, OKR_OBJECTIVE_STATUS),
   ],
 );
 

@@ -1,3 +1,4 @@
+import { statusCheck } from "./_status-check";
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, index } from "drizzle-orm/pg-core";
 // title is text (not varchar) — stores the full task body typed in one textarea
 import { organizations, orgUnits } from "./organizations";
@@ -29,6 +30,8 @@ export const TASK_ACTION_TYPE = [
 ] as const;
 export type TaskActionType = (typeof TASK_ACTION_TYPE)[number];
 
+// DB-003 (8.7d): user FKs are restrict — users are never hard-deleted (is_active); a manual
+// DELETE must not wipe the task history they authored or received.
 export const tasks = pgTable("tasks", {
   id:             uuid("id").primaryKey().defaultRandom(),
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
@@ -38,8 +41,8 @@ export const tasks = pgTable("tasks", {
   dueDate:        timestamp("due_date", { withTimezone: true }),
   priority:       varchar("priority", { length: 20 }).notNull().default("normal"),
   status:         varchar("status", { length: 20 }).notNull().default("new"),
-  assignedBy:     uuid("assigned_by").notNull().references(() => users.id, { onDelete: "cascade" }),
-  assignedTo:     uuid("assigned_to").notNull().references(() => users.id, { onDelete: "cascade" }),
+  assignedBy:     uuid("assigned_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  assignedTo:     uuid("assigned_to").notNull().references(() => users.id, { onDelete: "restrict" }),
   orgUnitId:      uuid("org_unit_id").references(() => orgUnits.id, { onDelete: "set null" }),
   attachmentUrl:   text("attachment_url"),
   starRating:      integer("star_rating"),
@@ -51,6 +54,7 @@ export const tasks = pgTable("tasks", {
   index("tasks_assignee_status_idx").on(t.assignedTo, t.status),
   index("tasks_assigned_by_idx").on(t.assignedBy),
   index("tasks_org_unit_idx").on(t.organizationId, t.orgUnitId),
+  statusCheck("tasks_status_check", t.status, TASK_STATUS),
 ]);
 
 export const EXTENSION_REQUEST_STATUS = ["pending", "approved", "rejected"] as const;
@@ -60,7 +64,7 @@ export const taskExtensionRequests = pgTable("task_extension_requests", {
   id:             uuid("id").primaryKey().defaultRandom(),
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
   taskId:         uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
-  requestedBy:    uuid("requested_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+  requestedBy:    uuid("requested_by").notNull().references(() => users.id, { onDelete: "restrict" }),
   newDueDate:     timestamp("new_due_date", { withTimezone: true }).notNull(),
   reason:         text("reason").notNull(),
   status:         varchar("status", { length: 20 }).notNull().default("pending"),
@@ -69,12 +73,14 @@ export const taskExtensionRequests = pgTable("task_extension_requests", {
   reviewNote:     text("review_note"),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  statusCheck("task_extension_requests_status_check", t.status, EXTENSION_REQUEST_STATUS),
+]);
 
 export const taskActions = pgTable("task_actions", {
   id:            uuid("id").primaryKey().defaultRandom(),
   taskId:        uuid("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
-  actorId:       uuid("actor_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  actorId:       uuid("actor_id").notNull().references(() => users.id, { onDelete: "restrict" }),
   actionType:    varchar("action_type", { length: 20 }).notNull(),
   note:          text("note"),
   attachmentUrl: text("attachment_url"),

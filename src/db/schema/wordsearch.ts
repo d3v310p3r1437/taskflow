@@ -1,3 +1,4 @@
+import { statusCheck } from "./_status-check";
 import { pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique, jsonb } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { QUIZ_AUDIENCE_TYPE, type QuizAudienceType } from "./quiz";
@@ -120,6 +121,7 @@ export const wordsearchPuzzles = pgTable(
   (t) => [
     index("wordsearch_puzzles_org_idx").on(t.organizationId),
     index("wordsearch_puzzles_org_status_idx").on(t.organizationId, t.status),
+    statusCheck("wordsearch_puzzles_status_check", t.status, WORDSEARCH_STATUS),
   ],
 );
 
@@ -244,6 +246,7 @@ export const wordsearchAttempts = pgTable(
     unique("wordsearch_attempts_puzzle_user_uniq").on(t.puzzleId, t.userId),
     index("wordsearch_attempts_org_user_idx").on(t.organizationId, t.userId),
     index("wordsearch_attempts_user_idx").on(t.userId),
+    statusCheck("wordsearch_attempts_status_check", t.status, WORDSEARCH_ATTEMPT_STATUS),
   ],
 );
 

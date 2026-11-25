@@ -1,3 +1,4 @@
+import { statusCheck } from "./_status-check";
 import {
   pgTable, uuid, varchar, text, timestamp, date, integer, unique, boolean, index,
 } from "drizzle-orm/pg-core";
@@ -54,6 +55,7 @@ export const annualLeaveRequests = pgTable("annual_leave_requests", {
 }, (t) => [orgIsolation(),
     index("annual_leave_requests_org_status_idx").on(t.organizationId, t.status),
     index("annual_leave_requests_employee_idx").on(t.employeeId),
+    statusCheck("annual_leave_requests_status_check", t.status, ANNUAL_LEAVE_STATUSES),
   ]).enableRLS();
 
 export type AnnualLeaveRequest    = typeof annualLeaveRequests.$inferSelect;

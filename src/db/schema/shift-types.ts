@@ -1,6 +1,9 @@
+import { sql } from "drizzle-orm";
+import { SCHEDULE_STATUSES } from "../../lib/work-schedule/rules";
+import { statusCheck } from "./_status-check";
 import {
   pgTable, uuid, varchar, timestamp, boolean, integer,
-  time, doublePrecision, unique, date, index,
+  time, doublePrecision, unique, uniqueIndex, date, index,
 } from "drizzle-orm/pg-core";
 import { organizations, orgUnits, positions } from "./organizations";
 import { employeeProfiles } from "./employee-profiles";
@@ -87,7 +90,13 @@ export const monthlySchedules = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("uq_monthly_schedule").on(t.organizationId, t.year, t.month, t.orgUnitId)],
+  (t) => [unique("uq_monthly_schedule").on(t.organizationId, t.year, t.month, t.orgUnitId),
+    // SCHED-006: NULL org_unit_id (the org-wide schedule) is never equal in a UNIQUE, so two
+    // concurrent first opens could create two headers. (NULLS NOT DISTINCT is not introspected by
+    // drizzle-kit and would be recreated on every push — a partial unique index is.)
+    uniqueIndex("uq_monthly_schedule_org_wide").on(t.organizationId, t.year, t.month).where(sql`${t.orgUnitId} IS NULL`),
+    statusCheck("monthly_schedules_status_check", t.status, SCHEDULE_STATUSES),
+  ],
 );
 
 // ── Schedule entries (sparse — only assigned cells stored) ────

@@ -324,5 +324,16 @@ Schema, өгөгдөл, эрхийн өөрчлөлт **байхгүй** — з�
    ```
    Давтан ажиллуулж болно (`IF NOT EXISTS`). Алдаа гарвал хагас үүссэн `INVALID` index-ийг `DROP INDEX CONCURRENTLY` хийгээд дахин ажиллуул.
    ⚠ `db:push`-ийг production-д ажиллуулах бол эхлээд diff-ийг хар: dev дээр push нь **баталгаажуулалтгүй** гүйцэтгэдэг бөгөөд өмнөх зөрүү (2 FK constraint-ийн нэр: `meeting_assignment_targets`, `monthly_schedules`) байна — index-үүд diff-д гарах ёсгүй.
+2b. **Бүрэн бүтэн байдал (8.7d)** — эхлээд dry-run, дараа нь SQL:
+   ```bash
+   ALLOW_PROD_READONLY=1 node scripts/with-prod-env.mjs npx tsx scripts/dry-run/integrity-8.7.ts   # эсвэл DATABASE_URL-ийг prod руу заан
+   ```
+   1-р хэсэг (төлөвийн буруу утга) ба 2-р хэсэг (давхардсан хуваарь) **0** байх ёстой — 0 биш бол зогсоож шийдвэр гарга. Дараа нь:
+   ```bash
+   docker cp docs/improvement/migrations/phase8-integrity.sql taskflow-db:/tmp/
+   MSYS_NO_PATHCONV=1 docker exec taskflow-db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/phase8-integrity.sql'
+   ```
+   (18 төлөвийн CHECK, FK нэр 3, даалгаврын хэрэглэгчийн FK → RESTRICT, `uq_monthly_schedule_org_wide`.)
+   Үүний дараа `db:push` нь index/constraint-ийн хувьд «өөрчлөлтгүй» байх ёстой (CI ижил шалгалт хийдэг).
 3. Build + асаах: `docker compose --env-file .env.production build --pull app && docker compose --env-file .env.production up -d`.
 4. Шалгах: мэдэгдлийн хонх/`/notifications` хуудаслалт, чатын жагсаалт (сүүлийн мессеж), захидал «цааш үзэх», sidebar навигаци.
