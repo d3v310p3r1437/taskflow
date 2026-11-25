@@ -131,6 +131,25 @@ describe("readFirstSheet (DEP-004)", () => {
     expect((await timed(relsBomb)).ok).toBe(false);
   });
 
+  it("stripping can't splice a new <definedNames> out of the surrounding text", async () => {
+    const base = await build((ws) => { ws.getCell("A1").value = "ok"; });
+    const bomb = await patch(base, {
+      "xl/workbook.xml": (x) => x.replace("</workbook>",
+        `<defined<definedNames/>Names><definedName name="big">Sheet1!$A$1:$XFD$1048576</definedName></definedNames></workbook>`),
+    });
+    expect((await timed(bomb)).ok).toBe(false);
+  });
+
+  it("counts real central-directory headers, not the (spoofable) EOCD total", async () => {
+    const zip = await JSZip.loadAsync(await build((ws) => { ws.getCell("A1").value = "ok"; }));
+    for (let i = 0; i < 1_500; i++) zip.file(`junk/${i}`, "");
+    const buf = await zip.generateAsync({ type: "uint8array" });
+    const eocd = buf.lastIndexOf(0x06) - 3; // PK\x05\x06
+    expect([buf[eocd], buf[eocd + 1], buf[eocd + 2], buf[eocd + 3]]).toEqual([0x50, 0x4b, 0x05, 0x06]);
+    buf[eocd + 8] = 1; buf[eocd + 9] = 0; buf[eocd + 10] = 1; buf[eocd + 11] = 0; // claim 1 entry
+    expect(await timed(buf)).toEqual({ ok: false, reason: "too-large" });
+  });
+
   it("accepts single-quoted attributes", async () => {
     const base = await build((ws) => { ws.getCell("A1").value = "ok"; });
     const buf = await patch(base, {

@@ -44,7 +44,7 @@ const MAX_CELLS_PER_ROW = 256;
 const MAX_PART_BYTES: Record<"workbook" | "rels" | "sharedStrings" | "styles" | "sheet", number> = {
   workbook: 1 * 1024 * 1024,
   rels: 1 * 1024 * 1024,
-  sharedStrings: 16 * 1024 * 1024,
+  sharedStrings: 6 * 1024 * 1024,
   styles: 4 * 1024 * 1024,
   sheet: 32 * 1024 * 1024,
 };
@@ -129,19 +129,25 @@ function tagAt(xml: string, start: number): { text: string; end: number } {
   return { text: xml.slice(start, gt + 1), end: gt + 1 };
 }
 
-/** Removes every `<tag …/>` and `<tag …>…</tag>` element (non-nesting tags only). */
+/**
+ * Removes every `<tag …/>` and `<tag …>…</tag>` element (non-nesting tags only).
+ * Each removal leaves a space so the two sides can't splice into a new tag
+ * (`<defined<definedNames/>Names>`), and the result is re-checked.
+ */
 function stripElement(xml: string, tag: string): string {
   let out = "";
   let pos = 0;
   for (let i = findTag(xml, tag, 0); i !== -1; i = findTag(xml, tag, pos)) {
     const open = tagAt(xml, i);
-    out += xml.slice(pos, i);
+    out += xml.slice(pos, i) + " ";
     if (open.text.endsWith("/>")) { pos = open.end; continue; }
     const close = xml.indexOf(`</${tag}>`, open.end);
     if (close === -1) throw new Malformed();
     pos = close + tag.length + 3;
   }
-  return out + xml.slice(pos);
+  const result = out + xml.slice(pos);
+  if (findTag(result, tag, 0) !== -1) throw new Malformed();
+  return result;
 }
 
 /** Attribute value from a single (bounded) tag; `name` may include a prefix pattern. */
@@ -158,17 +164,19 @@ function countRuns(xml: string, limit: number): number {
 }
 
 /**
- * Entry count from the ZIP end-of-central-directory record, read before JSZip builds an
- * object per entry (100k empty entries ≈ 800 MB). null when no EOCD is found.
+ * Counts central-directory headers (`PK\x01\x02`) in the raw bytes before JSZip builds an
+ * object per entry (100k empty entries ≈ 800 MB). The EOCD's own count can't be trusted:
+ * JSZip reads every header regardless of it. Stops at `limit + 1`.
  */
-function zipEntryCount(data: Uint8Array): number | null {
-  const min = Math.max(0, data.length - 22 - 0xffff);
-  for (let i = data.length - 22; i >= min; i--) {
-    if (data[i] === 0x50 && data[i + 1] === 0x4b && data[i + 2] === 0x05 && data[i + 3] === 0x06) {
-      return data[i + 10] | (data[i + 11] << 8);
+function centralHeaderCount(data: Uint8Array, limit: number): number {
+  let n = 0;
+  for (let i = 0; i + 3 < data.length; i++) {
+    if (data[i] === 0x50 && data[i + 1] === 0x4b && data[i + 2] === 0x01 && data[i + 3] === 0x02) {
+      if (++n > limit) break;
+      i += 3;
     }
   }
-  return null;
+  return n;
 }
 
 const MAX_ZIP_ENTRIES = 1_000; // real workbooks: a few dozen
@@ -179,9 +187,7 @@ const MAX_RICH_RUNS = 100_000;
  * Throws TooLarge on caps, other errors on malformed input; returns null if no sheet.
  */
 async function minimalWorkbook(data: Uint8Array): Promise<Uint8Array | null> {
-  const entries = zipEntryCount(data);
-  // 0xFFFF = ZIP64 marker — never needed for a ≤ 10 MB spreadsheet.
-  if (entries !== null && (entries > MAX_ZIP_ENTRIES || entries === 0xffff)) throw new TooLarge();
+  if (centralHeaderCount(data, MAX_ZIP_ENTRIES) > MAX_ZIP_ENTRIES) throw new TooLarge();
 
   const JSZip = (await import("jszip")).default;
   const zip = await JSZip.loadAsync(data); // central directory only — nothing inflated yet
@@ -267,9 +273,19 @@ export function normalizeCellValue(v: unknown): SheetCell {
   return "";
 }
 
-export async function readFirstSheet(
+// One read at a time per process: a single upload within the caps can take a few hundred
+// MB transiently, so concurrent imports are queued instead of stacking up on the heap.
+let queue: Promise<unknown> = Promise.resolve();
+
+export function readFirstSheet(data: ArrayBuffer | Uint8Array, opts: ReadSheetOptions = {}): Promise<ReadSheetResult> {
+  const run = queue.then(() => readFirstSheetNow(data, opts));
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+async function readFirstSheetNow(
   data: ArrayBuffer | Uint8Array,
-  opts: ReadSheetOptions = {},
+  opts: ReadSheetOptions,
 ): Promise<ReadSheetResult> {
   const maxRows = opts.maxRows ?? DEFAULT_MAX_ROWS;
   const maxCols = opts.maxCols ?? DEFAULT_MAX_COLS;
