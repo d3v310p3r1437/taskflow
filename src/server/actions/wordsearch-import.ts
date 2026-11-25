@@ -48,7 +48,11 @@ async function readAndParse(formData: FormData, orgId: string): Promise<ReadResu
   }
   const sheet = await readFirstSheet(await file.arrayBuffer());
   if (!sheet.ok) {
-    return { ok: false, error: sheet.reason === "no-sheet" ? "Excel-д хуудас олдсонгүй." : "Excel файлыг уншиж чадсангүй." };
+    const error =
+      sheet.reason === "no-sheet"  ? "Excel-д хуудас олдсонгүй." :
+      sheet.reason === "too-large" ? "Файл хэт олон мөртэй байна. Файлыг хуваан импортлоно уу." :
+                                     "Excel файлыг уншиж чадсангүй.";
+    return { ok: false, error };
   }
   const aoa = sheet.rows;
 

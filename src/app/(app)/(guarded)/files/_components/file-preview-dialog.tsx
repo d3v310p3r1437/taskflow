@@ -81,7 +81,7 @@ export function FilePreviewDialog({ open, onOpenChange, file }: FilePreviewDialo
       (async () => {
         try {
           const [{ readFirstSheet }, res] = await Promise.all([import("@/lib/excel/read-sheet"), fetch(url)]);
-          const sheet = await readFirstSheet(await res.arrayBuffer());
+          const sheet = await readFirstSheet(await res.arrayBuffer(), { maxRows: 20_000 });
           const rows = sheet.ok ? sheet.rows.slice(0, 100).map((r) => r.map((c) => String(c))) : null;
           if (!cancelled) setXlsxData(rows);
         } catch {
