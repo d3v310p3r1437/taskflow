@@ -296,3 +296,20 @@ Schema, өгөгдөл, эрхийн өөрчлөлт **байхгүй** — з�
    docker builder prune
    ```
 8. Deploy-ийн дараа dev ажлаа үргэлжлүүлэхдээ: `git switch improve/phase-6-navigation`.
+
+## Сайжруулалтын 7-р үе шат — production-д гаргах (хувилбар шинэчлэл)
+Schema, өгөгдөл, эрхийн өөрчлөлт **байхгүй** — зөвхөн хамаарлын хувилбар + код (`xlsx` → `exceljs` уншигч). Dry-run, SQL,
+эрхийн sync шаардлагагүй. Image нь `npm ci`-аар шинэ `package-lock.json`-оос бүтнэ. Node `node:22-alpine` хэвээр
+(`engines`: `^22.22.2 || >=24.15.0`; deploy-ийн өмнөх production runtime v22.23.5).
+
+1. **Backup** ба **буцаах image** — 5-р үе шатны 1–2-р алхамтай ижил (`taskflow-app:pre-phase7` гэж tag).
+2. **Код:** `git switch master && git pull --ff-only`.
+3. **Build + асаах:** `docker compose --env-file .env.production build --pull app && docker compose --env-file .env.production up -d` → `docker compose ps` (healthy), `docker compose logs --tail 100 app`.
+   `--pull` нь кэшэд үлдсэн хуучин `node:22-alpine`-ийг шинэчилнэ — build дотор `node -v` ≥ 22.22.2 байх ёстой (`npm ci` `engines` анхааруулга гаргавал зогсоож шалга).
+4. **Шалгах** (хөтчөөр):
+   - нэвтрэх/гарах (better-auth 1.7.28);
+   - тестийн сан → «Excel импорт»: загварыг татаж бөглөөд урьдчилан харах → импортлох; хуучин `.xls` → «Хуучин .xls формат дэмжигдэхгүй» мэдээлэл;
+   - файлын хадгалагчид `.xlsx` урьдчилан харах;
+   - зарлал/мэдээний editor (tiptap 3.35) — текст, зураг, өнгө, тэгшлэлт; хадгалсан HTML зөв харагдана.
+5. **Буцаах:** `docker tag taskflow-app:pre-phase7 taskflow-app:latest && docker compose --env-file .env.production up -d`.
+6. **1–2 өдрийн дараа:** `docker image rm taskflow-app:pre-phase7 && docker builder prune`.
