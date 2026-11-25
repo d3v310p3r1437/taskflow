@@ -895,6 +895,16 @@ export async function startLeave(
 
     if (validationError) return { ok: false, error: validationError };
 
+    // HR-015 (8.7): leave start is audited (status change active -> on_leave).
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "employee.leave_started",
+      targetType:     "employee_profile",
+      targetId:       profileId,
+      summary:        "Ажилтан чөлөө авсан (on_leave)",
+      metadata:       { leaveType, startDate, expectedEndDate: expectedEndDate ?? null, appointmentId },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Чөлөө баталгаажлаа", body: (actor: string) => `[${actor}] таны чөлөөг баталгаажуулсан байна.`, link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -1076,6 +1086,16 @@ export async function returnFromLeave(
 
     if (leaveValidationError) return { ok: false, error: leaveValidationError };
 
+    // HR-015 (8.7): return from leave is audited (on_leave -> active).
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      action:         "employee.leave_returned",
+      targetType:     "employee_profile",
+      targetId:       profileId,
+      summary:        "Ажилтан чөлөөнөөс ажилдаа эргэн орсон",
+      metadata:       { substituteAppointmentEnded: Boolean(subData) },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Ажилдаа эргэн оролоо", body: (actor: string) => `[${actor}] таны чөлөөг дуусгавар болгон ажилдаа эргэн орсноор бүртгэлд тэмдэглэлээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };

@@ -9,6 +9,7 @@ import { requireSession, getSessionOrgId, requirePermission } from "@/lib/rbac";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import { zodFieldErrors } from "./types";
+import { writeAuditLog } from "@/lib/audit";
 import type { ActionResult } from "./types";
 
 // ── Types ──────────────────────────────────────────────────────
@@ -135,7 +136,7 @@ export async function createOrgValue(
   data: { name: string; description?: string; icon?: string; color?: string }
 ): Promise<ActionResult<OrgValueItem>> {
   try {
-    await requirePermission("values:manage");
+    const session = await requirePermission("values:manage");
     const orgId = await getSessionOrgId();
 
     const parsed = valueSchema.safeParse(data);
@@ -160,6 +161,10 @@ export async function createOrgValue(
       })
       .returning();
 
+    // VAL-001 (8.7): org values CRUD is audited.
+    void writeAuditLog({ organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: "org_value.created", targetType: "org_value", targetId: row.id, targetLabel: row.name,
+      summary: `"${row.name}" үнэт зүйл нэмэгдлээ` });
     revalidatePath("/settings/values");
     return {
       ok: true,
@@ -185,7 +190,7 @@ export async function updateOrgValue(
   data: { name: string; description?: string; icon?: string; color?: string }
 ): Promise<ActionResult<OrgValueItem>> {
   try {
-    await requirePermission("values:manage");
+    const session = await requirePermission("values:manage");
     const orgId = await getSessionOrgId();
 
     const parsed = valueSchema.safeParse(data);
@@ -207,6 +212,10 @@ export async function updateOrgValue(
 
     if (!row) return { ok: false, error: "Үнэт зүйл олдсонгүй." };
 
+    // VAL-001 (8.7): org values CRUD is audited.
+    void writeAuditLog({ organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: "org_value.updated", targetType: "org_value", targetId: row.id, targetLabel: row.name,
+      summary: `"${row.name}" үнэт зүйл шинэчлэгдлээ` });
     revalidatePath("/settings/values");
     return {
       ok: true,
@@ -229,7 +238,7 @@ export async function updateOrgValue(
 
 export async function toggleOrgValueActive(id: string): Promise<ActionResult> {
   try {
-    await requirePermission("values:manage");
+    const session = await requirePermission("values:manage");
     const orgId = await getSessionOrgId();
 
     const [current] = await db
@@ -247,6 +256,10 @@ export async function toggleOrgValueActive(id: string): Promise<ActionResult> {
       .set({ isActive: !current.isActive, updatedAt: new Date() })
       .where(eq(orgValues.id, id));
 
+    // VAL-001 (8.7): org values CRUD is audited.
+    void writeAuditLog({ organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: current.isActive ? "org_value.deactivated" : "org_value.activated", targetType: "org_value", targetId: id,
+      summary: current.isActive ? "Үнэт зүйл идэвхгүй болголоо" : "Үнэт зүйл идэвхжүүллээ" });
     revalidatePath("/settings/values");
     return { ok: true, data: undefined };
   } catch {
@@ -258,7 +271,7 @@ export async function toggleOrgValueActive(id: string): Promise<ActionResult> {
 
 export async function reorderOrgValues(orderedIds: string[]): Promise<ActionResult> {
   try {
-    await requirePermission("values:manage");
+    const session = await requirePermission("values:manage");
     const orgId = await getSessionOrgId();
 
     await db.transaction(async (tx) => {
@@ -270,6 +283,10 @@ export async function reorderOrgValues(orderedIds: string[]): Promise<ActionResu
       }
     });
 
+    // VAL-001 (8.7): org values CRUD is audited.
+    void writeAuditLog({ organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
+      action: "org_value.reordered", targetType: "org_value", targetId: orgId,
+      summary: "Үнэт зүйлсийн эрэмбэ өөрчлөгдлөө", metadata: { count: orderedIds.length } });
     revalidatePath("/settings/values");
     return { ok: true, data: undefined };
   } catch {
