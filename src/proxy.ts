@@ -4,6 +4,7 @@ import { getSessionCookie, stripUntrustedIpHeaders } from "@/lib/security/proxy-
 const PUBLIC_PATHS = [
   "/login",
   "/api/auth",
+  "/api/health", // OPS-003: Docker healthcheck (no session, up/down only)
   "/uploads/avatars/",
   "/uploads/logos/",
 ];

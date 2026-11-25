@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { log } from "@/lib/log";
 import { withOrg } from "@/db/with-org";
 import { notifications, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -46,7 +47,7 @@ export async function notify(params: NotifyParams): Promise<void> {
     );
   } catch (err) {
     // Notification failures must not surface to the user, but must not vanish either.
-    console.error("[notify] failed:", err);
+    log.error("notify_failed", { type: params.type, organizationId: params.organizationId }, err);
   }
 }
 
@@ -84,7 +85,7 @@ export async function notifyMany(params: NotifyManyParams): Promise<void> {
       }))),
     );
   } catch (err) {
-    console.error("[notifyMany] failed:", err);
+    log.error("notify_failed", { type: params.type, organizationId: params.organizationId, recipients: userIds.length }, err);
   }
 }
 
