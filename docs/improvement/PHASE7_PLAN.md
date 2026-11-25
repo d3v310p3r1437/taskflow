@@ -46,3 +46,13 @@
 `npm audit` өмнө/дараа, `FINDING_STATUS.md` (DEP-004), `DEPLOYMENT.md` «Сайжруулалтын 7-р үе шат» (зөвхөн код + `npm ci`, schema өөрчлөлтгүй — better-auth шаардахгүй бол), `PR_phase-7.md`, бие даасан давхар шалгалт (opus): 7.2 (импортын хэлбэр ижил эсэх) ба 7.3-f/d.
 
 ## Шийдвэр шаардсан асуултууд → DECISIONS.md D-35…D-37
+Хэрэглэгч бүгдийг зөвлөмжөөр баталсан (2026-11-25): D-35 (а) exceljs, D-36 (а), D-37 (а) Node 22.
+
+## 7.3 урьдчилсан судалгаа (release notes, 2026-11-25)
+- `isomorphic-dompurify` 4: функцийн өөрчлөлтгүй, зөвхөн Node `^22.22.2 || ^24.15.0` шаардана → D-37-тэй нийцнэ.
+- `@hookform/resolvers` 6/7: breaking нь зөвхөн effect-ts ба typebox resolver-т; zodResolver өөрчлөлтгүй (7.0.7 zod 4 overload засвар).
+- `dotenv` 18: `.env.vault` ба preload хасагдсан, injection мессеж stderr руу; `import "dotenv/config"` ба `parse()` хэвээр — төсөлд vault/preload байхгүй.
+- `vitest` 5: Node 22 + Vite 6.4; mock-ийг тест бүрийн өмнө цэвэрлэдэг болсон, ancestor config хайхгүй. Төслийн config энгийн.
+- `postgres` 4 — **хойшлуулна**: `infer: false` анхдагч болсон (параметрийн төрлийг сервер шийднэ), `timestamp`/`date`-ийг UTC гэж уншдаг/бичдэг, `PGSSLMODE` уншдаг болсон, транзакцийн дүрэм чангарсан (`UNSAFE_TRANSACTION`, `TRANSACTION_ROLLED_BACK`). Release notes-д drizzle-orm-ийн нийцлийн тухай юу ч дурдаагүй. Огнооны утга чимээгүй өөрчлөгдөх эрсдэлтэй (phase 4-ийн сургамж: `sql`` `-д Date), тестээр бүрэн барихгүй → ROADMAP (drizzle v4 дэмжлэг зарлахад).
+- `eslint` 10 — **хойшлуулна**: `eslint-plugin-react` (PR #4022 нээлттэй), `eslint-plugin-import` (ESLint 10-тай release гараагүй) — `eslint-config-next` 16.4-ийн хамаарал. Тэдгээр гарахад.
+- `typescript` 7 — D-36-аар хойшилсон.
