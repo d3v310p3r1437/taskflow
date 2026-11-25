@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ubToday } from "@/lib/utils/tz";
 
 interface Filters {
   startDate: string;
@@ -20,38 +21,40 @@ interface Props {
 function pad(n: number) {
   return n.toString().padStart(2, "0");
 }
-function fmtDate(d: Date) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** "yyyy-MM-dd" shifted by `days` (pure calendar arithmetic, no time zone involved). */
+function addDays(day: string, days: number) {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
+// BRIEF-006: presets use the Ulaanbaatar calendar day (same as the server), not the browser's zone.
 const PRESETS = [
   {
     key: "month",
     label: "Энэ сар",
     getDates: () => {
-      const t = new Date();
-      const y = t.getFullYear();
-      const m = pad(t.getMonth() + 1);
-      const last = new Date(y, t.getMonth() + 1, 0).getDate();
-      return { startDate: `${y}-${m}-01`, endDate: `${y}-${m}-${pad(last)}` };
+      const today = ubToday();
+      const y = Number(today.slice(0, 4));
+      const m = Number(today.slice(5, 7));
+      const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      return { startDate: `${y}-${pad(m)}-01`, endDate: `${y}-${pad(m)}-${pad(last)}` };
     },
   },
   {
     key: "last7",
     label: "Сүүлийн 7 хоног",
     getDates: () => {
-      const t = new Date();
-      const f = new Date(t.getTime() - 6 * 24 * 60 * 60 * 1000);
-      return { startDate: fmtDate(f), endDate: fmtDate(t) };
+      const today = ubToday();
+      return { startDate: addDays(today, -6), endDate: today };
     },
   },
   {
     key: "last30",
     label: "Сүүлийн 30 хоног",
     getDates: () => {
-      const t = new Date();
-      const f = new Date(t.getTime() - 29 * 24 * 60 * 60 * 1000);
-      return { startDate: fmtDate(f), endDate: fmtDate(t) };
+      const today = ubToday();
+      return { startDate: addDays(today, -29), endDate: today };
     },
   },
 ] as const;

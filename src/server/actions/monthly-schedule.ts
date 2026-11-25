@@ -10,7 +10,7 @@ import { notify } from "@/lib/notify";
 import { canEditScheduleCell, changeNeedsNotice, nextScheduleStatus, SCHEDULE_STATUS_LABELS, type ScheduleStatus } from "@/lib/work-schedule/rules";
 import { type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
-import { bulkScheduleEntriesSchema } from "@/lib/validators/monthly-schedule";
+import { bulkScheduleEntriesSchema, yearMonthSchema } from "@/lib/validators/monthly-schedule";
 import { allInOrg } from "@/server/queries/same-org";
 import {
   shiftTypes,
@@ -452,6 +452,10 @@ export async function getOrCreateScheduleMatrix(
   month: number,
   orgUnitId?: string,
 ): Promise<ActionResult<ScheduleMatrixData>> {
+  // SCHED-006: client-supplied — opening e.g. month=13 / year=99999 used to create a header row.
+  const ym = yearMonthSchema.safeParse({ year, month });
+  if (!ym.success) return { ok: false, error: "Он, сар буруу байна." };
+  ({ year, month } = ym.data);
   const { session, orgId, hasOrgScope, scopeUnitIds } = await scheduleScope();
   if (orgUnitId && scopeUnitIds && !scopeUnitIds.includes(orgUnitId)) {
     return { ok: false, error: "Энэ нэгжийн хуваарьт хандах эрх байхгүй." };
