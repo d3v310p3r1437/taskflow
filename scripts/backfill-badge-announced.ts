@@ -9,13 +9,16 @@
  * үлдэнэ гэвэл дараагийн ажиллуулалтад тэдгээр нь ч announced болно —
  * тиймээс энэ script-ийг зөвхөн Үе 2 нэвтрүүлэх үед НЭГ УДАА ажиллуул).
  *
- * Usage:  npx tsx scripts/backfill-badge-announced.ts
+ * Usage:  npx tsx scripts/backfill-badge-announced.ts (--org=<uuid> | --all-orgs)
  */
 import "dotenv/config";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import * as schema from "../src/db/schema";
+import { orgScopeFromArgs } from "./lib/org-scope";
+
+const { orgId } = orgScopeFromArgs(process.argv.slice(2), "npx tsx scripts/backfill-badge-announced.ts");
 
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema });
@@ -26,7 +29,10 @@ async function main() {
   const result = await db
     .update(schema.badgeHistory)
     .set({ announcedAt: sql`${schema.badgeHistory.awardedAt}` })
-    .where(isNull(schema.badgeHistory.announcedAt))
+    .where(and(
+      isNull(schema.badgeHistory.announcedAt),
+      orgId ? eq(schema.badgeHistory.organizationId, orgId) : undefined,
+    ))
     .returning({ id: schema.badgeHistory.id });
 
   console.log(`✅ ${result.length} мөр тэмдэглэгдлээ (announced_at = awarded_at).`);

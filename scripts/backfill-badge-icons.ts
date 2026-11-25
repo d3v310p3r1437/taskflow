@@ -7,7 +7,7 @@
  * Tier чимэглэлийг зөвхөн icon IS NULL үед л тавина (шинэ багана тул анх бүх NULL).
  *
  * Idempotent — дахин ажиллуулбал хор хөнөөлгүй (нөхцөл давхар хамгаална).
- * db:push-ийн ДАРАА ажиллуулна.  Usage:  npx tsx scripts/backfill-badge-icons.ts
+ * db:push-ийн ДАРАА ажиллуулна.  Usage:  npx tsx scripts/backfill-badge-icons.ts (--org=<uuid> | --all-orgs)
  */
 import "dotenv/config";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -15,6 +15,9 @@ import postgres from "postgres";
 import { and, eq, isNull } from "drizzle-orm";
 import * as schema from "../src/db/schema";
 import { BADGE_SEED, TIER_DECO_ICON } from "../src/lib/badges/seed-data";
+import { orgScopeFromArgs } from "./lib/org-scope";
+
+const { orgId } = orgScopeFromArgs(process.argv.slice(2), "npx tsx scripts/backfill-badge-icons.ts");
 
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema });
@@ -35,7 +38,11 @@ async function main() {
     const rows = await db
       .update(schema.badgeDefinitions)
       .set({ icon: b.icon, updatedAt: new Date() })
-      .where(and(eq(schema.badgeDefinitions.key, b.key), eq(schema.badgeDefinitions.icon, oldEmoji)))
+      .where(and(
+        eq(schema.badgeDefinitions.key, b.key),
+        eq(schema.badgeDefinitions.icon, oldEmoji),
+        orgId ? eq(schema.badgeDefinitions.organizationId, orgId) : undefined,
+      ))
       .returning({ id: schema.badgeDefinitions.id });
     coreUpdated += rows.length;
   }
@@ -49,7 +56,11 @@ async function main() {
     const rows = await db
       .update(schema.badgeTiers)
       .set({ icon: deco, updatedAt: new Date() })
-      .where(and(eq(schema.badgeTiers.tierLevel, level), isNull(schema.badgeTiers.icon)))
+      .where(and(
+        eq(schema.badgeTiers.tierLevel, level),
+        isNull(schema.badgeTiers.icon),
+        orgId ? eq(schema.badgeTiers.organizationId, orgId) : undefined,
+      ))
       .returning({ id: schema.badgeTiers.id });
     decoUpdated += rows.length;
   }

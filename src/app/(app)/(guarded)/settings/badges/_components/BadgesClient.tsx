@@ -135,10 +135,13 @@ export function BadgesClient({ initialBadges, users }: Props) {
 
   // ── Def update helper (toggle active + inline edit) ──────────
   function saveDef(badge: BadgeDefItem, patch: Partial<Pick<BadgeDefItem, "name" | "description" | "icon" | "isActive">>) {
+    // BADGE-005: a field present in the patch wins even when cleared (undefined) — `??` used to
+    // bring the old description/icon back. Absent fields (e.g. the active toggle) keep their value.
+    const pick = <K extends "description" | "icon">(k: K) => ((k in patch ? patch[k] : badge[k]) || undefined);
     const payload = {
       name:        patch.name ?? badge.name,
-      description: (patch.description ?? badge.description) || undefined,
-      icon:        (patch.icon ?? badge.icon) || undefined,
+      description: pick("description"),
+      icon:        pick("icon"),
       isActive:    patch.isActive ?? badge.isActive,
     };
     startTransition(async () => {
