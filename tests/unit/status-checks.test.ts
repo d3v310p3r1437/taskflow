@@ -6,7 +6,7 @@ import { STATUS_CHECKS } from "../../scripts/lib/status-checks";
 
 // 8.7d (D-41): every status column listed for the production CHECK SQL has the same CHECK in the
 // drizzle schema (db:push keeps it), and the CHECK lists exactly the code's allowed values.
-const tables = Object.values(schema).filter((v): v is PgTable => is(v, PgTable));
+const tables = (Object.values(schema) as unknown[]).filter((v): v is PgTable => is(v as object, PgTable));
 const byName = new Map(tables.map((t) => [getTableConfig(t).name, t]));
 
 describe("status CHECK constraints (D-41)", () => {
