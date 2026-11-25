@@ -286,27 +286,32 @@ export async function setBadgeHidden(badgeId: string, hidden: boolean): Promise<
     const parsed = hiddenSchema.safeParse({ badgeId, hidden });
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл." };
 
-    const [row] = await db
-      .update(employeeBadges)
-      .set({ isHidden: parsed.data.hidden, updatedAt: new Date() })
-      .where(and(
-        eq(employeeBadges.userId, userId),
-        eq(employeeBadges.badgeDefinitionId, parsed.data.badgeId),
-        eq(employeeBadges.organizationId, orgId),
-      ))
-      .returning({ id: employeeBadges.id });
-    if (!row) return { ok: false, error: "Цол олдсонгүй." };
-
-    // Хэрэв нуусан цол нь featured байсан бол featured-ийг цэвэрлэнэ
-    if (parsed.data.hidden) {
-      await db
-        .update(userBadgeSettings)
-        .set({ featuredBadgeId: null, updatedAt: new Date() })
+    // CODE-003 (8.3): hide + clear "featured" together — never a hidden badge left featured.
+    const found = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(employeeBadges)
+        .set({ isHidden: parsed.data.hidden, updatedAt: new Date() })
         .where(and(
-          eq(userBadgeSettings.userId, userId),
-          eq(userBadgeSettings.featuredBadgeId, parsed.data.badgeId),
-        ));
-    }
+          eq(employeeBadges.userId, userId),
+          eq(employeeBadges.badgeDefinitionId, parsed.data.badgeId),
+          eq(employeeBadges.organizationId, orgId),
+        ))
+        .returning({ id: employeeBadges.id });
+      if (!row) return false;
+
+      // Хэрэв нуусан цол нь featured байсан бол featured-ийг цэвэрлэнэ
+      if (parsed.data.hidden) {
+        await tx
+          .update(userBadgeSettings)
+          .set({ featuredBadgeId: null, updatedAt: new Date() })
+          .where(and(
+            eq(userBadgeSettings.userId, userId),
+            eq(userBadgeSettings.featuredBadgeId, parsed.data.badgeId),
+          ));
+      }
+      return true;
+    });
+    if (!found) return { ok: false, error: "Цол олдсонгүй." };
 
     revalidatePath("/my-profile");
     return { ok: true, data: undefined };
