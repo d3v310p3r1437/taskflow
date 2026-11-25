@@ -7,49 +7,73 @@ BEGIN;
 
 -- A. Status CHECKs (names/values = drizzle schema statusCheck())
 ALTER TABLE annual_leave_requests DROP CONSTRAINT IF EXISTS annual_leave_requests_status_check;
-ALTER TABLE annual_leave_requests ADD CONSTRAINT annual_leave_requests_status_check CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')) NOT VALID;
+ALTER TABLE annual_leave_requests DROP CONSTRAINT IF EXISTS annual_leave_requests_status_check_b0117534;
+ALTER TABLE annual_leave_requests ADD CONSTRAINT annual_leave_requests_status_check_b0117534 CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')) NOT VALID;
 ALTER TABLE crosswords DROP CONSTRAINT IF EXISTS crosswords_status_check;
-ALTER TABLE crosswords ADD CONSTRAINT crosswords_status_check CHECK (status IN ('draft', 'published', 'closed')) NOT VALID;
+ALTER TABLE crosswords DROP CONSTRAINT IF EXISTS crosswords_status_check_ac80797e;
+ALTER TABLE crosswords ADD CONSTRAINT crosswords_status_check_ac80797e CHECK (status IN ('draft', 'published', 'closed')) NOT VALID;
 ALTER TABLE crossword_attempts DROP CONSTRAINT IF EXISTS crossword_attempts_status_check;
-ALTER TABLE crossword_attempts ADD CONSTRAINT crossword_attempts_status_check CHECK (status IN ('in_progress', 'submitted')) NOT VALID;
+ALTER TABLE crossword_attempts DROP CONSTRAINT IF EXISTS crossword_attempts_status_check_67666f95;
+ALTER TABLE crossword_attempts ADD CONSTRAINT crossword_attempts_status_check_67666f95 CHECK (status IN ('in_progress', 'submitted')) NOT VALID;
 ALTER TABLE meeting_assignment_targets DROP CONSTRAINT IF EXISTS meeting_assignment_targets_status_check;
-ALTER TABLE meeting_assignment_targets ADD CONSTRAINT meeting_assignment_targets_status_check CHECK (status IN ('assigned', 'submitted', 'evaluated')) NOT VALID;
+ALTER TABLE meeting_assignment_targets DROP CONSTRAINT IF EXISTS meeting_assignment_targets_status_check_aa9abcc5;
+ALTER TABLE meeting_assignment_targets ADD CONSTRAINT meeting_assignment_targets_status_check_aa9abcc5 CHECK (status IN ('assigned', 'submitted', 'evaluated')) NOT VALID;
 ALTER TABLE okr_cycles DROP CONSTRAINT IF EXISTS okr_cycles_status_check;
-ALTER TABLE okr_cycles ADD CONSTRAINT okr_cycles_status_check CHECK (status IN ('draft', 'active', 'closed')) NOT VALID;
+ALTER TABLE okr_cycles DROP CONSTRAINT IF EXISTS okr_cycles_status_check_528c21be;
+ALTER TABLE okr_cycles ADD CONSTRAINT okr_cycles_status_check_528c21be CHECK (status IN ('draft', 'active', 'closed')) NOT VALID;
 ALTER TABLE okr_objectives DROP CONSTRAINT IF EXISTS okr_objectives_status_check;
-ALTER TABLE okr_objectives ADD CONSTRAINT okr_objectives_status_check CHECK (status IN ('active', 'achieved', 'cancelled')) NOT VALID;
+ALTER TABLE okr_objectives DROP CONSTRAINT IF EXISTS okr_objectives_status_check_f0690b5b;
+ALTER TABLE okr_objectives ADD CONSTRAINT okr_objectives_status_check_f0690b5b CHECK (status IN ('active', 'achieved', 'cancelled')) NOT VALID;
 ALTER TABLE performance_evaluations DROP CONSTRAINT IF EXISTS performance_evaluations_status_check;
-ALTER TABLE performance_evaluations ADD CONSTRAINT performance_evaluations_status_check CHECK (status IN ('initiated', 'self_evaluated', 'completed', 'cancelled')) NOT VALID;
+ALTER TABLE performance_evaluations DROP CONSTRAINT IF EXISTS performance_evaluations_status_check_711a5b94;
+ALTER TABLE performance_evaluations ADD CONSTRAINT performance_evaluations_status_check_711a5b94 CHECK (status IN ('initiated', 'self_evaluated', 'completed', 'cancelled')) NOT VALID;
 ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_status_check;
-ALTER TABLE quizzes ADD CONSTRAINT quizzes_status_check CHECK (status IN ('draft', 'published', 'closed')) NOT VALID;
+ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_status_check_ac80797e;
+ALTER TABLE quizzes ADD CONSTRAINT quizzes_status_check_ac80797e CHECK (status IN ('draft', 'published', 'closed')) NOT VALID;
 ALTER TABLE quiz_attempts DROP CONSTRAINT IF EXISTS quiz_attempts_status_check;
-ALTER TABLE quiz_attempts ADD CONSTRAINT quiz_attempts_status_check CHECK (status IN ('in_progress', 'submitted', 'expired')) NOT VALID;
+ALTER TABLE quiz_attempts DROP CONSTRAINT IF EXISTS quiz_attempts_status_check_42f7d870;
+ALTER TABLE quiz_attempts ADD CONSTRAINT quiz_attempts_status_check_42f7d870 CHECK (status IN ('in_progress', 'submitted', 'expired')) NOT VALID;
 ALTER TABLE live_sessions DROP CONSTRAINT IF EXISTS live_sessions_status_check;
-ALTER TABLE live_sessions ADD CONSTRAINT live_sessions_status_check CHECK (status IN ('lobby', 'active', 'question_result', 'finished')) NOT VALID;
+ALTER TABLE live_sessions DROP CONSTRAINT IF EXISTS live_sessions_status_check_1c0e79e3;
+ALTER TABLE live_sessions ADD CONSTRAINT live_sessions_status_check_1c0e79e3 CHECK (status IN ('lobby', 'active', 'question_result', 'finished')) NOT VALID;
 ALTER TABLE review_cycles DROP CONSTRAINT IF EXISTS review_cycles_status_check;
-ALTER TABLE review_cycles ADD CONSTRAINT review_cycles_status_check CHECK (status IN ('draft', 'active', 'closed')) NOT VALID;
+ALTER TABLE review_cycles DROP CONSTRAINT IF EXISTS review_cycles_status_check_528c21be;
+ALTER TABLE review_cycles ADD CONSTRAINT review_cycles_status_check_528c21be CHECK (status IN ('draft', 'active', 'closed')) NOT VALID;
 ALTER TABLE service_requests DROP CONSTRAINT IF EXISTS service_requests_status_check;
-ALTER TABLE service_requests ADD CONSTRAINT service_requests_status_check CHECK (status IN ('new', 'in_progress', 'completed', 'rejected')) NOT VALID;
+ALTER TABLE service_requests DROP CONSTRAINT IF EXISTS service_requests_status_check_46361693;
+ALTER TABLE service_requests ADD CONSTRAINT service_requests_status_check_46361693 CHECK (status IN ('new', 'in_progress', 'completed', 'rejected')) NOT VALID;
 ALTER TABLE surveys DROP CONSTRAINT IF EXISTS surveys_status_check;
-ALTER TABLE surveys ADD CONSTRAINT surveys_status_check CHECK (status IN ('draft', 'published', 'closed')) NOT VALID;
+ALTER TABLE surveys DROP CONSTRAINT IF EXISTS surveys_status_check_ac80797e;
+ALTER TABLE surveys ADD CONSTRAINT surveys_status_check_ac80797e CHECK (status IN ('draft', 'published', 'closed')) NOT VALID;
 ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_status_check;
-ALTER TABLE tasks ADD CONSTRAINT tasks_status_check CHECK (status IN ('new', 'in_progress', 'submitted', 'returned', 'closed', 'cancelled')) NOT VALID;
+ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_status_check_e033bbf5;
+ALTER TABLE tasks ADD CONSTRAINT tasks_status_check_e033bbf5 CHECK (status IN ('new', 'in_progress', 'submitted', 'returned', 'closed', 'cancelled')) NOT VALID;
 ALTER TABLE task_extension_requests DROP CONSTRAINT IF EXISTS task_extension_requests_status_check;
-ALTER TABLE task_extension_requests ADD CONSTRAINT task_extension_requests_status_check CHECK (status IN ('pending', 'approved', 'rejected')) NOT VALID;
+ALTER TABLE task_extension_requests DROP CONSTRAINT IF EXISTS task_extension_requests_status_check_2e71eee3;
+ALTER TABLE task_extension_requests ADD CONSTRAINT task_extension_requests_status_check_2e71eee3 CHECK (status IN ('pending', 'approved', 'rejected')) NOT VALID;
 ALTER TABLE wordsearch_puzzles DROP CONSTRAINT IF EXISTS wordsearch_puzzles_status_check;
-ALTER TABLE wordsearch_puzzles ADD CONSTRAINT wordsearch_puzzles_status_check CHECK (status IN ('draft', 'published', 'closed')) NOT VALID;
+ALTER TABLE wordsearch_puzzles DROP CONSTRAINT IF EXISTS wordsearch_puzzles_status_check_ac80797e;
+ALTER TABLE wordsearch_puzzles ADD CONSTRAINT wordsearch_puzzles_status_check_ac80797e CHECK (status IN ('draft', 'published', 'closed')) NOT VALID;
 ALTER TABLE wordsearch_attempts DROP CONSTRAINT IF EXISTS wordsearch_attempts_status_check;
-ALTER TABLE wordsearch_attempts ADD CONSTRAINT wordsearch_attempts_status_check CHECK (status IN ('in_progress', 'submitted')) NOT VALID;
+ALTER TABLE wordsearch_attempts DROP CONSTRAINT IF EXISTS wordsearch_attempts_status_check_67666f95;
+ALTER TABLE wordsearch_attempts ADD CONSTRAINT wordsearch_attempts_status_check_67666f95 CHECK (status IN ('in_progress', 'submitted')) NOT VALID;
 ALTER TABLE monthly_schedules DROP CONSTRAINT IF EXISTS monthly_schedules_status_check;
-ALTER TABLE monthly_schedules ADD CONSTRAINT monthly_schedules_status_check CHECK (status IN ('draft', 'approved', 'locked')) NOT VALID;
+ALTER TABLE monthly_schedules DROP CONSTRAINT IF EXISTS monthly_schedules_status_check_ae02e6c7;
+ALTER TABLE monthly_schedules ADD CONSTRAINT monthly_schedules_status_check_ae02e6c7 CHECK (status IN ('draft', 'approved', 'locked')) NOT VALID;
 
 -- C. FK names drizzle generates (db:push otherwise recreates them on every run)
 ALTER TABLE meeting_assignment_targets DROP CONSTRAINT IF EXISTS meeting_assignment_targets_assignment_id_meeting_assignments_id;
 ALTER TABLE meeting_assignment_targets DROP CONSTRAINT IF EXISTS mat_assignment_id_fk;
 ALTER TABLE meeting_assignment_targets ADD CONSTRAINT mat_assignment_id_fk
   FOREIGN KEY (assignment_id) REFERENCES meeting_assignments(id) ON DELETE CASCADE NOT VALID;
-ALTER TABLE monthly_schedules RENAME CONSTRAINT monthly_schedules_approved_by_fkey TO monthly_schedules_approved_by_users_id_fk;
-ALTER TABLE monthly_schedules RENAME CONSTRAINT monthly_schedules_locked_by_fkey TO monthly_schedules_locked_by_users_id_fk;
+DO $$ BEGIN  -- re-runnable: rename only while the hand-written name is still there
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'monthly_schedules_approved_by_fkey') THEN
+    ALTER TABLE monthly_schedules RENAME CONSTRAINT monthly_schedules_approved_by_fkey TO monthly_schedules_approved_by_users_id_fk;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'monthly_schedules_locked_by_fkey') THEN
+    ALTER TABLE monthly_schedules RENAME CONSTRAINT monthly_schedules_locked_by_fkey TO monthly_schedules_locked_by_users_id_fk;
+  END IF;
+END $$;
 
 -- D. DB-003: task history is kept — users are never hard-deleted (is_active)
 ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_assigned_by_users_id_fk;
@@ -64,24 +88,24 @@ ALTER TABLE task_actions ADD CONSTRAINT task_actions_actor_id_users_id_fk FOREIG
 COMMIT;
 
 -- Validate (existing rows checked; does not block reads/writes)
-ALTER TABLE annual_leave_requests VALIDATE CONSTRAINT annual_leave_requests_status_check;
-ALTER TABLE crosswords VALIDATE CONSTRAINT crosswords_status_check;
-ALTER TABLE crossword_attempts VALIDATE CONSTRAINT crossword_attempts_status_check;
-ALTER TABLE meeting_assignment_targets VALIDATE CONSTRAINT meeting_assignment_targets_status_check;
-ALTER TABLE okr_cycles VALIDATE CONSTRAINT okr_cycles_status_check;
-ALTER TABLE okr_objectives VALIDATE CONSTRAINT okr_objectives_status_check;
-ALTER TABLE performance_evaluations VALIDATE CONSTRAINT performance_evaluations_status_check;
-ALTER TABLE quizzes VALIDATE CONSTRAINT quizzes_status_check;
-ALTER TABLE quiz_attempts VALIDATE CONSTRAINT quiz_attempts_status_check;
-ALTER TABLE live_sessions VALIDATE CONSTRAINT live_sessions_status_check;
-ALTER TABLE review_cycles VALIDATE CONSTRAINT review_cycles_status_check;
-ALTER TABLE service_requests VALIDATE CONSTRAINT service_requests_status_check;
-ALTER TABLE surveys VALIDATE CONSTRAINT surveys_status_check;
-ALTER TABLE tasks VALIDATE CONSTRAINT tasks_status_check;
-ALTER TABLE task_extension_requests VALIDATE CONSTRAINT task_extension_requests_status_check;
-ALTER TABLE wordsearch_puzzles VALIDATE CONSTRAINT wordsearch_puzzles_status_check;
-ALTER TABLE wordsearch_attempts VALIDATE CONSTRAINT wordsearch_attempts_status_check;
-ALTER TABLE monthly_schedules VALIDATE CONSTRAINT monthly_schedules_status_check;
+ALTER TABLE annual_leave_requests VALIDATE CONSTRAINT annual_leave_requests_status_check_b0117534;
+ALTER TABLE crosswords VALIDATE CONSTRAINT crosswords_status_check_ac80797e;
+ALTER TABLE crossword_attempts VALIDATE CONSTRAINT crossword_attempts_status_check_67666f95;
+ALTER TABLE meeting_assignment_targets VALIDATE CONSTRAINT meeting_assignment_targets_status_check_aa9abcc5;
+ALTER TABLE okr_cycles VALIDATE CONSTRAINT okr_cycles_status_check_528c21be;
+ALTER TABLE okr_objectives VALIDATE CONSTRAINT okr_objectives_status_check_f0690b5b;
+ALTER TABLE performance_evaluations VALIDATE CONSTRAINT performance_evaluations_status_check_711a5b94;
+ALTER TABLE quizzes VALIDATE CONSTRAINT quizzes_status_check_ac80797e;
+ALTER TABLE quiz_attempts VALIDATE CONSTRAINT quiz_attempts_status_check_42f7d870;
+ALTER TABLE live_sessions VALIDATE CONSTRAINT live_sessions_status_check_1c0e79e3;
+ALTER TABLE review_cycles VALIDATE CONSTRAINT review_cycles_status_check_528c21be;
+ALTER TABLE service_requests VALIDATE CONSTRAINT service_requests_status_check_46361693;
+ALTER TABLE surveys VALIDATE CONSTRAINT surveys_status_check_ac80797e;
+ALTER TABLE tasks VALIDATE CONSTRAINT tasks_status_check_e033bbf5;
+ALTER TABLE task_extension_requests VALIDATE CONSTRAINT task_extension_requests_status_check_2e71eee3;
+ALTER TABLE wordsearch_puzzles VALIDATE CONSTRAINT wordsearch_puzzles_status_check_ac80797e;
+ALTER TABLE wordsearch_attempts VALIDATE CONSTRAINT wordsearch_attempts_status_check_67666f95;
+ALTER TABLE monthly_schedules VALIDATE CONSTRAINT monthly_schedules_status_check_ae02e6c7;
 ALTER TABLE meeting_assignment_targets VALIDATE CONSTRAINT mat_assignment_id_fk;
 ALTER TABLE tasks VALIDATE CONSTRAINT tasks_assigned_by_users_id_fk;
 ALTER TABLE tasks VALIDATE CONSTRAINT tasks_assigned_to_users_id_fk;
@@ -92,5 +116,5 @@ ALTER TABLE task_actions VALIDATE CONSTRAINT task_actions_actor_id_users_id_fk;
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_monthly_schedule_org_wide
   ON monthly_schedules USING btree (organization_id, year, month) WHERE org_unit_id IS NULL;
 
--- Rollback: DROP INDEX CONCURRENTLY uq_monthly_schedule_org_wide; ALTER TABLE <t> DROP CONSTRAINT <t>_status_check;
+-- Rollback: DROP INDEX CONCURRENTLY uq_monthly_schedule_org_wide; ALTER TABLE <t> DROP CONSTRAINT <t>_status_check_<hash>;
 -- restore ON DELETE CASCADE on the four task FKs; FK renames are harmless to keep.

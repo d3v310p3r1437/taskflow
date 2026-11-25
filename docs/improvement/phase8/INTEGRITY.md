@@ -2,14 +2,15 @@
 
 Dry-run: `scripts/dry-run/integrity-8.7.ts` (dev 2026-11-25): буруу төлөвийн утга **0** (18 багана), давхардсан хуваарь **0**, drizzle-тэй таарахгүй FK нэр **3**. Production-д deploy-ийн өмнө `ALLOW_PROD_READONLY=1`-ээр дахин ажиллуулж 0 байгааг баталгаажуулна (0 биш бол зогсоож танд мэдэгдэнэ).
 
-Хэрэгжүүлэх зарчим: бүгд **drizzle schema-д** (`check()`, `unique().nullsNotDistinct()`, `foreignKey({ name })`) тодорхойлогдоно — `db:push` тэдгээрийг устгахгүй, хоёр дахь push «өөрчлөлтгүй» байхыг scratch DB дээр шалгана (D-42-ийн CI шалгалтыг үүний дараа нэмнэ). Production-д `migrations/phase8-integrity.sql`.
+Хэрэгжүүлэх зарчим: бүгд **drizzle schema-д** (`check()`, partial `uniqueIndex().where()`, `foreignKey({ name })`) тодорхойлогдоно — `db:push` тэдгээрийг устгахгүй, хоёр дахь push «өөрчлөлтгүй» байхыг scratch DB дээр шалгана (D-42-ийн CI шалгалтыг үүний дараа нэмнэ). Production-д `migrations/phase8-integrity.sql`.
 
 ## A. Төлөвийн CHECK (DB-006) — 18 багана
-`<table>_status_check CHECK (status IN (…))`, утгууд кодын тогтмолоос (`TASK_STATUS`, `ANNUAL_LEAVE_STATUSES`, `QUIZ_STATUS` …): `annual_leave_requests, crosswords, crossword_attempts, meeting_assignment_targets, okr_cycles, okr_objectives, performance_evaluations, quizzes, quiz_attempts, live_sessions, review_cycles, service_requests, surveys, tasks, task_extension_requests, wordsearch_puzzles, wordsearch_attempts, monthly_schedules`.
+`<table>_status_check_<hash8> CHECK (status IN (…))` (нэрэнд утгын жагсаалтын hash — drizzle-kit push ижил нэртэй CHECK-ийн өөрчлөгдсөн илэрхийллийг хэрэгжүүлдэггүй тул жагсаалт өөрчлөгдөхөд нэр солигдож push хуучныг устгаж шинийг нэмнэ), утгууд кодын тогтмолоос (`TASK_STATUS`, `ANNUAL_LEAVE_STATUSES`, `QUIZ_STATUS` …): `annual_leave_requests, crosswords, crossword_attempts, meeting_assignment_targets, okr_cycles, okr_objectives, performance_evaluations, quizzes, quiz_attempts, live_sessions, review_cycles, service_requests, surveys, tasks, task_extension_requests, wordsearch_puzzles, wordsearch_attempts, monthly_schedules`.
 Production: `ADD CONSTRAINT … NOT VALID` → `VALIDATE CONSTRAINT` (бичилтийг хаахгүй түгжээ).
 Нөлөө: кодонд шинэ төлөв нэмэхэд тогтмол + schema хамт өөрчлөгдөнө (нэг эх сурвалж).
 
-## B. SCHED-006 — `uq_monthly_schedule … NULLS NOT DISTINCT`
+## B. SCHED-006 — partial unique index `uq_monthly_schedule_org_wide … WHERE org_unit_id IS NULL`
+_(Хэрэгжүүлэлт: `NULLS NOT DISTINCT`-ийг drizzle-kit introspect хийдэггүй тул push бүрд дахин үүсгэдэг байсан — partial unique index-ээр сольсон.)_
 `org_unit_id IS NULL` (байгууллагын нийт хуваарь) мөрөнд UNIQUE ажилладаггүй байсан — зэрэг нээхэд хоёр header үүсэх боломжтой. Constraint-ийг дахин үүсгэнэ (dev/prod давхардал 0 байх ёстой).
 
 ## C. FK нэр (D-42 — push-ийн мөнхийн зөрүү)

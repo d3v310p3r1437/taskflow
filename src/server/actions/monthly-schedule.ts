@@ -255,9 +255,9 @@ async function findOrCreateSchedule(
 
   if (existing) return existing.id;
 
-  // onConflictDoNothing handles the UNIQUE constraint for non-null orgUnitId.
-  // For null orgUnitId the PG constraint won't fire (NULL != NULL), so a race
-  // could produce two rows — the re-SELECT below returns whichever wins.
+  // onConflictDoNothing (no target) covers both uq_monthly_schedule (unit schedules) and the
+  // partial uq_monthly_schedule_org_wide (NULL unit, SCHED-006): a concurrent first open loses
+  // the insert and the re-SELECT below returns the winner's row.
   const [created] = await db
     .insert(monthlySchedules)
     .values({ organizationId: orgId, year, month, orgUnitId: orgUnitId ?? null, createdBy })

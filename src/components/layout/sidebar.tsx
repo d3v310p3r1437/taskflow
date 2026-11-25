@@ -66,6 +66,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
         prefetch={false}
         onMouseEnter={() => router.prefetch(item.href)}
         onFocus={() => router.prefetch(item.href)}
+        onTouchStart={() => router.prefetch(item.href)} // touch has no hover: prefetch on touch-down
         title={collapsed ? item.label : undefined}
         onClick={onNavigate}
         className={cn(

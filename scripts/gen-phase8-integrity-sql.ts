@@ -5,6 +5,7 @@
  */
 import fs from "node:fs";
 import { STATUS_CHECKS } from "./lib/status-checks";
+import { statusCheckName } from "../src/db/schema/_status-check";
 
 const q = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
@@ -18,7 +19,9 @@ BEGIN;
 -- A. Status CHECKs (names/values = drizzle schema statusCheck())
 `;
 for (const [table, column, values] of STATUS_CHECKS) {
-  const name = `${table}_${column}_check`;
+  // hashed name (statusCheckName): push only applies a changed list when the name changes
+  const name = statusCheckName(`${table}_${column}_check`, values);
+  out += `ALTER TABLE ${table} DROP CONSTRAINT IF EXISTS ${table}_${column}_check;\n`;
   out += `ALTER TABLE ${table} DROP CONSTRAINT IF EXISTS ${name};\n`;
   out += `ALTER TABLE ${table} ADD CONSTRAINT ${name} CHECK (${column} IN (${values.map(q).join(", ")})) NOT VALID;\n`;
 }
@@ -28,8 +31,14 @@ ALTER TABLE meeting_assignment_targets DROP CONSTRAINT IF EXISTS meeting_assignm
 ALTER TABLE meeting_assignment_targets DROP CONSTRAINT IF EXISTS mat_assignment_id_fk;
 ALTER TABLE meeting_assignment_targets ADD CONSTRAINT mat_assignment_id_fk
   FOREIGN KEY (assignment_id) REFERENCES meeting_assignments(id) ON DELETE CASCADE NOT VALID;
-ALTER TABLE monthly_schedules RENAME CONSTRAINT monthly_schedules_approved_by_fkey TO monthly_schedules_approved_by_users_id_fk;
-ALTER TABLE monthly_schedules RENAME CONSTRAINT monthly_schedules_locked_by_fkey TO monthly_schedules_locked_by_users_id_fk;
+DO $$ BEGIN  -- re-runnable: rename only while the hand-written name is still there
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'monthly_schedules_approved_by_fkey') THEN
+    ALTER TABLE monthly_schedules RENAME CONSTRAINT monthly_schedules_approved_by_fkey TO monthly_schedules_approved_by_users_id_fk;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'monthly_schedules_locked_by_fkey') THEN
+    ALTER TABLE monthly_schedules RENAME CONSTRAINT monthly_schedules_locked_by_fkey TO monthly_schedules_locked_by_users_id_fk;
+  END IF;
+END $$;
 
 -- D. DB-003: task history is kept — users are never hard-deleted (is_active)
 `;
@@ -47,7 +56,9 @@ COMMIT;
 
 -- Validate (existing rows checked; does not block reads/writes)
 `;
-for (const [table, column] of STATUS_CHECKS) out += `ALTER TABLE ${table} VALIDATE CONSTRAINT ${table}_${column}_check;\n`;
+for (const [table, column, values] of STATUS_CHECKS) {
+  out += `ALTER TABLE ${table} VALIDATE CONSTRAINT ${statusCheckName(`${table}_${column}_check`, values)};\n`;
+}
 out += `ALTER TABLE meeting_assignment_targets VALIDATE CONSTRAINT mat_assignment_id_fk;\n`;
 for (const [table, name] of [
   ["tasks", "tasks_assigned_by_users_id_fk"], ["tasks", "tasks_assigned_to_users_id_fk"],
@@ -58,7 +69,7 @@ out += `
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_monthly_schedule_org_wide
   ON monthly_schedules USING btree (organization_id, year, month) WHERE org_unit_id IS NULL;
 
--- Rollback: DROP INDEX CONCURRENTLY uq_monthly_schedule_org_wide; ALTER TABLE <t> DROP CONSTRAINT <t>_status_check;
+-- Rollback: DROP INDEX CONCURRENTLY uq_monthly_schedule_org_wide; ALTER TABLE <t> DROP CONSTRAINT <t>_status_check_<hash>;
 -- restore ON DELETE CASCADE on the four task FKs; FK renames are harmless to keep.
 `;
 fs.writeFileSync("docs/improvement/migrations/phase8-integrity.sql", out);

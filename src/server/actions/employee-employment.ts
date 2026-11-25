@@ -56,7 +56,7 @@ async function getWriteScope() {
   const session = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
-  return { orgId, actorId: session.user.id };
+  return { orgId, actorId: session.user.id, actorName: session.user.name ?? null };
 }
 
 function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
@@ -835,7 +835,7 @@ export async function startLeave(
   input: unknown,
 ): Promise<ActionResult> {
   try {
-    const { orgId, actorId } = await getWriteScope();
+    const { orgId, actorId, actorName } = await getWriteScope();
     const profile = await resolveProfile(profileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -899,6 +899,7 @@ export async function startLeave(
     void writeAuditLog({
       organizationId: profile.orgId,
       actorUserId:    actorId,
+      actorName,
       action:         "employee.leave_started",
       targetType:     "employee_profile",
       targetId:       profileId,
@@ -918,7 +919,7 @@ export async function returnFromLeave(
   input: unknown,
 ): Promise<ActionResult> {
   try {
-    const { orgId, actorId } = await getWriteScope();
+    const { orgId, actorId, actorName } = await getWriteScope();
     const profile = await resolveProfile(profileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -1090,6 +1091,7 @@ export async function returnFromLeave(
     void writeAuditLog({
       organizationId: profile.orgId,
       actorUserId:    actorId,
+      actorName,
       action:         "employee.leave_returned",
       targetType:     "employee_profile",
       targetId:       profileId,
