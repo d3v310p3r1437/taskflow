@@ -88,8 +88,13 @@ async function assertPasswordSettled(userId: string): Promise<void> {
  * pending temporary password also gets null (API routes, downloads, streams: AUTH-009) unless
  * `allowPendingPasswordChange` — layouts/pages that route them to /change-password pass it.
  */
+// PLAT-004 (8.2): one Better-Auth session lookup (sessions + users rows) per request instead
+// of one per requireSession()/layout call. `headers()` returns the same object for the whole
+// request, so React's per-request cache dedupes; route handlers (no React scope) just call through.
+const getBetterAuthSession = cache((hdrs: Headers) => auth.api.getSession({ headers: hdrs }));
+
 export async function getActiveSession(hdrs: Headers, opts?: { allowPendingPasswordChange?: boolean }) {
-  const session = await auth.api.getSession({ headers: hdrs });
+  const session = await getBetterAuthSession(hdrs);
   if (!session?.user) return null;
   const state = await getAccountState(session.user.id);
   if (!state.active) return null;

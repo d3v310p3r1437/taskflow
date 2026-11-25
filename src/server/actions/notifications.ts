@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, count } from "drizzle-orm";
 import { withOrg } from "@/db/with-org";
 import { notifications } from "@/db/schema";
 import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
@@ -51,8 +51,9 @@ export async function getUnreadCount(): Promise<number> {
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
-  const rows = await withOrg(orgId, (tx) => tx
-    .select({ id: notifications.id })
+  // NOTIF-001: COUNT in the DB instead of fetching every unread row (polled every 60 s).
+  const [row] = await withOrg(orgId, (tx) => tx
+    .select({ n: count() })
     .from(notifications)
     .where(
       and(
@@ -62,7 +63,7 @@ export async function getUnreadCount(): Promise<number> {
       )
     ));
 
-  return rows.length;
+  return row?.n ?? 0;
 }
 
 // ── Mutations ─────────────────────────────────────────────────

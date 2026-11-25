@@ -45,5 +45,6 @@ test("baseline perf", async ({ browser }) => {
   }
   await ctx.close();
   fs.mkdirSync("docs/improvement/screenshots/baseline", { recursive: true });
-  fs.writeFileSync("docs/improvement/screenshots/baseline/perf.json", JSON.stringify(out, null, 2));
+  // PERF_OUT lets later phases measure without overwriting the phase-0 baseline.
+  fs.writeFileSync(process.env.PERF_OUT ?? "docs/improvement/screenshots/baseline/perf.json", JSON.stringify(out, null, 2));
 });

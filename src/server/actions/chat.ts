@@ -242,8 +242,9 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
       .innerJoin(users, eq(users.id, conversationMembers.userId))
       .where(inArray(conversationMembers.conversationId, convIds));
 
+    // CHAT-008: only the latest message per conversation (DISTINCT ON), not every message.
     const allMsgs = await withOrg(orgId, (tx) => tx
-      .select({
+      .selectDistinctOn([chatMessages.conversationId], {
         conversationId: chatMessages.conversationId,
         content:        chatMessages.content,
         type:           chatMessages.type,
@@ -255,7 +256,7 @@ export async function getMyConversations(): Promise<ActionResult<ConversationLis
         inArray(chatMessages.conversationId, convIds),
         isNull(chatMessages.deletedAt),
       ))
-      .orderBy(desc(chatMessages.createdAt)));
+      .orderBy(chatMessages.conversationId, desc(chatMessages.createdAt)));
 
     const unreadRows = await withOrg(orgId, (tx) => tx
       .select({

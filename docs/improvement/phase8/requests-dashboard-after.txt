@@ -1,0 +1,11 @@
+10
+GET /dashboard 
+GET /favicon.ico 
+GET /api/auth/get-session 
+POST /dashboard ACTION
+GET /api/chat/stream 
+GET /chat PREFETCH
+GET /my-profile PREFETCH
+GET /chat PREFETCH
+GET /my-profile PREFETCH
+POST /dashboard ACTION
