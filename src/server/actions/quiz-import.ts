@@ -45,11 +45,11 @@ async function readAndParse(formData: FormData, autoCreate: boolean, orgId: stri
   if (isLegacyXls(new Uint8Array(await file.slice(0, 8).arrayBuffer()))) {
     return { ok: false, error: "Хуучин .xls формат дэмжигдэхгүй. Excel-ээр .xlsx болгож хадгалаад дахин оруулна уу." };
   }
-  const sheet = await readFirstSheet(await file.arrayBuffer());
+  const sheet = await readFirstSheet(await file.arrayBuffer(), { maxRows: 1_000 });
   if (!sheet.ok) {
     const error =
       sheet.reason === "no-sheet"  ? "Excel-д хуудас олдсонгүй." :
-      sheet.reason === "too-large" ? "Файл хэт олон мөртэй байна. Файлыг хуваан импортлоно уу." :
+      sheet.reason === "too-large" ? "Файл хэт том эсвэл хэт олон мөр/баганатай байна. Файлыг хуваан импортлоно уу." :
                                      "Excel файлыг уншиж чадсангүй.";
     return { ok: false, error };
   }

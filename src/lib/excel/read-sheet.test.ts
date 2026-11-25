@@ -68,6 +68,58 @@ describe("readFirstSheet (DEP-004)", () => {
     expect(Date.now() - t).toBeLessThan(2_000);
   });
 
+  async function patch(buf: Uint8Array, edits: Record<string, (xml: string) => string>): Promise<Uint8Array> {
+    const zip = await JSZip.loadAsync(buf);
+    for (const [path, fn] of Object.entries(edits)) zip.file(path, fn(await zip.file(path)!.async("string")));
+    return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+  }
+  const timed = async (buf: Uint8Array) => {
+    const t = Date.now();
+    const r = await readFirstSheet(buf);
+    expect(Date.now() - t).toBeLessThan(2_000);
+    return r;
+  };
+
+  it("does not expand <cols max> or workbook <definedNames> ranges (DoS, D-38)", async () => {
+    const base = await build((ws) => { ws.getCell("A1").value = "ok"; });
+    const bomb = await patch(base, {
+      "xl/worksheets/sheet1.xml": (x) => x.replace("<sheetData>", `<cols><col min="1" max="50000000" width="9"/></cols><sheetData>`),
+      "xl/workbook.xml": (x) => x.replace("</workbook>",
+        `<definedNames><definedName name="big">Sheet1!$A$1:$XFD$1048576</definedName></definedNames></workbook>`),
+    });
+    expect(await timed(bomb)).toEqual({ ok: true, rows: [["ok"]] });
+  });
+
+  it("never parses sheets other than the first (bombs in later sheets are dropped)", async () => {
+    const base = await build((ws) => { ws.getCell("A1").value = "first"; });
+    const bomb = await patch(base, {
+      "xl/worksheets/sheet2.xml": (x) => x.replace("</sheetData>",
+        `</sheetData><mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells>`)
+        .replace("<sheetData>", `<cols><col min="1" max="50000000"/></cols><sheetData>`),
+    });
+    expect(await timed(bomb)).toEqual({ ok: true, rows: [["first"]] });
+  });
+
+  it("follows workbook order, not file names, for the first sheet", async () => {
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet("A").getCell("A1").value = "a";
+    wb.addWorksheet("B").getCell("A1").value = "b";
+    const buf = await patch(new Uint8Array(await wb.xlsx.writeBuffer()), {
+      // swap the two <sheet> entries so workbook order is B, A
+      "xl/workbook.xml": (x) => x.replace(/(<sheet [^>]*name="A"[^>]*\/>)(<sheet [^>]*name="B"[^>]*\/>)/, "$2$1"),
+    });
+    const r = await readFirstSheet(buf);
+    expect(r.ok && r.rows).toEqual([["b"]]);
+  });
+
+  it("aborts inflating a zip-bombed part (size checked while inflating)", async () => {
+    const base = await build((ws) => { ws.getCell("A1").value = "ok"; });
+    const pad = " ".repeat(40 * 1024 * 1024); // ~40 MB of whitespace deflates to ~40 KB
+    const bomb = await patch(base, { "xl/worksheets/sheet1.xml": (x) => x.replace("<sheetData>", pad + "<sheetData>") });
+    expect(bomb.length).toBeLessThan(1024 * 1024);
+    expect(await timed(bomb)).toEqual({ ok: false, reason: "too-large" });
+  });
+
   it("rejects sheets past the row cap and ignores columns past the column cap", async () => {
     const far = await build((ws) => { ws.getCell("A1").value = "x"; ws.getCell("A1048576").value = "y"; });
     expect(await readFirstSheet(far)).toEqual({ ok: false, reason: "too-large" });
