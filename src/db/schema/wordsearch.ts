@@ -177,6 +177,7 @@ export const wordsearchTargets = pgTable(
     // Тусдаа index шаардлагагүй — доорх UNIQUE (puzzleId, userId) аль хэдийн энэ
     // хосолмолын индексийг агуулна.
     unique("wordsearch_targets_puzzle_user_uniq").on(t.puzzleId, t.userId),
+    index("wordsearch_targets_user_idx").on(t.userId),
   ],
 );
 
@@ -202,6 +203,7 @@ export const wordsearchParticipants = pgTable(
   (t) => [
     index("wordsearch_participants_puzzle_idx").on(t.puzzleId),
     unique("wordsearch_participants_puzzle_user_uniq").on(t.puzzleId, t.userId),
+    index("wordsearch_participants_user_idx").on(t.userId),
   ],
 );
 
@@ -241,6 +243,7 @@ export const wordsearchAttempts = pgTable(
   (t) => [
     unique("wordsearch_attempts_puzzle_user_uniq").on(t.puzzleId, t.userId),
     index("wordsearch_attempts_org_user_idx").on(t.organizationId, t.userId),
+    index("wordsearch_attempts_user_idx").on(t.userId),
   ],
 );
 

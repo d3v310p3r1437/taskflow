@@ -110,6 +110,7 @@ export const crosswordTargets = pgTable(
   (t) => [
     index("crossword_targets_crossword_user_idx").on(t.crosswordId, t.userId),
     unique("crossword_targets_crossword_user_uniq").on(t.crosswordId, t.userId),
+    index("crossword_targets_user_idx").on(t.userId),
   ],
 );
 
@@ -136,6 +137,7 @@ export const crosswordParticipants = pgTable(
   (t) => [
     index("crossword_participants_crossword_idx").on(t.crosswordId),
     unique("crossword_participants_crossword_user_uniq").on(t.crosswordId, t.userId),
+    index("crossword_participants_user_idx").on(t.userId),
   ],
 );
 
@@ -211,6 +213,7 @@ export const crosswordAttempts = pgTable(
   (t) => [
     unique("crossword_attempts_crossword_user_uniq").on(t.crosswordId, t.userId),
     index("crossword_attempts_org_user_idx").on(t.organizationId, t.userId),
+    index("crossword_attempts_user_idx").on(t.userId),
   ],
 );
 

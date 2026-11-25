@@ -313,3 +313,16 @@ Schema, өгөгдөл, эрхийн өөрчлөлт **байхгүй** — з�
    - зарлал/мэдээний editor (tiptap 3.35) — текст, зураг, өнгө, тэгшлэлт; хадгалсан HTML зөв харагдана.
 5. **Буцаах:** `docker tag taskflow-app:pre-phase7 taskflow-app:latest && docker compose --env-file .env.production up -d`.
 6. **1–2 өдрийн дараа:** `docker image rm taskflow-app:pre-phase7 && docker builder prune`.
+
+## Сайжруулалтын 8-р үе шат — production-д гаргах
+### 8a (гүйцэтгэл, цэгцлэл)
+1. Backup + `taskflow-app:pre-phase8` tag (5-р үе шатны 1–2-р алхам).
+2. **Index (8.1)** — апп ажиллаж байхад, транзакцгүй (`CONCURRENTLY` — хүснэгт түгжихгүй):
+   ```bash
+   docker cp docs/improvement/migrations/phase8-indexes.sql taskflow-db:/tmp/
+   MSYS_NO_PATHCONV=1 docker exec taskflow-db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/phase8-indexes.sql'
+   ```
+   Давтан ажиллуулж болно (`IF NOT EXISTS`). Алдаа гарвал хагас үүссэн `INVALID` index-ийг `DROP INDEX CONCURRENTLY` хийгээд дахин ажиллуул.
+   ⚠ `db:push`-ийг production-д ажиллуулах бол эхлээд diff-ийг хар: dev дээр push нь **баталгаажуулалтгүй** гүйцэтгэдэг бөгөөд өмнөх зөрүү (2 FK constraint-ийн нэр: `meeting_assignment_targets`, `monthly_schedules`) байна — index-үүд diff-д гарах ёсгүй.
+3. Build + асаах: `docker compose --env-file .env.production build --pull app && docker compose --env-file .env.production up -d`.
+4. Шалгах: мэдэгдлийн хонх/`/notifications` хуудаслалт, чатын жагсаалт (сүүлийн мессеж), захидал «цааш үзэх», sidebar навигаци.

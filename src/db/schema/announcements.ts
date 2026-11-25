@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, text, boolean, timestamp,
-  unique,
+  unique, index,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { orgUnits } from "./organizations";
@@ -64,7 +64,9 @@ export const announcementTargets = pgTable("announcement_targets", {
   userId:         uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
   // ANN-005 / Q-30: нэгжийн зорилтод дэд нэгжүүдийг оруулах (анхдагч — зөвхөн сонгосон нэгж)
   includeSubunits: boolean("include_subunits").notNull().default(false),
-});
+}, (t) => [
+  index("announcement_targets_user_idx").on(t.userId),
+]);
 
 export const announcementReads = pgTable(
   "announcement_reads",
@@ -74,7 +76,9 @@ export const announcementReads = pgTable(
     userId:         uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     readAt:         timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.announcementId, t.userId)],
+  (t) => [unique().on(t.announcementId, t.userId),
+    index("announcement_reads_user_idx").on(t.userId),
+  ],
 );
 
 export const announcementReactions = pgTable(
@@ -86,5 +90,7 @@ export const announcementReactions = pgTable(
     reactionType:   varchar("reaction_type", { length: 20 }).notNull(),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.announcementId, t.userId)],
+  (t) => [unique().on(t.announcementId, t.userId),
+    index("announcement_reactions_user_idx").on(t.userId),
+  ],
 );

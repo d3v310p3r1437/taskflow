@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, timestamp, unique,
+  pgTable, uuid, varchar, text, timestamp, unique, index,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -18,7 +18,9 @@ export const letters = pgTable("letters", {
   sentAt:         timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, () => [orgIsolation()]).enableRLS();
+}, (t) => [orgIsolation(),
+    index("letters_sender_sent_idx").on(t.senderId, t.sentAt.desc()),
+  ]).enableRLS();
 
 export const letterRecipients = pgTable(
   "letter_recipients",
@@ -31,7 +33,9 @@ export const letterRecipients = pgTable(
     targetType:     varchar("target_type", { length: 20 }).notNull().default("user"),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.letterId, t.userId)],
+  (t) => [unique().on(t.letterId, t.userId),
+    index("letter_recipients_user_idx").on(t.userId, t.organizationId),
+  ],
 );
 
 export const letterAttachments = pgTable("letter_attachments", {

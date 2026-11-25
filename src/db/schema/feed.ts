@@ -80,6 +80,7 @@ export const feedReactions = pgTable(
   },
   (t) => [
     uniqueIndex("feed_reactions_unique_idx").on(t.postId, t.userId, t.emoji),
+    index("feed_reactions_user_idx").on(t.userId),
   ],
 );
 
@@ -111,6 +112,7 @@ export const kudosRecipients = pgTable(
   },
   (t) => [
     uniqueIndex("kudos_recipients_unique_idx").on(t.postId, t.userId),
+    index("kudos_recipients_user_idx").on(t.userId),
   ],
 );
 
@@ -147,5 +149,6 @@ export const feedPollVotes = pgTable(
   },
   (t) => [
     uniqueIndex("feed_poll_votes_unique_idx").on(t.pollId, t.userId, t.optionId),
+    index("feed_poll_votes_user_idx").on(t.userId),
   ],
 );

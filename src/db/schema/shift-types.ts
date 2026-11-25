@@ -1,6 +1,6 @@
 import {
   pgTable, uuid, varchar, timestamp, boolean, integer,
-  time, doublePrecision, unique, date,
+  time, doublePrecision, unique, date, index,
 } from "drizzle-orm/pg-core";
 import { organizations, orgUnits, positions } from "./organizations";
 import { employeeProfiles } from "./employee-profiles";
@@ -110,7 +110,9 @@ export const scheduleEntries = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("uq_schedule_entry").on(t.scheduleId, t.employeeId, t.workDate)],
+  (t) => [unique("uq_schedule_entry").on(t.scheduleId, t.employeeId, t.workDate),
+    index("schedule_entries_employee_idx").on(t.employeeId),
+  ],
 );
 
 export type MonthlySchedule  = typeof monthlySchedules.$inferSelect;

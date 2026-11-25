@@ -198,6 +198,7 @@ export const quizTargets = pgTable(
   (t) => [
     index("quiz_targets_quiz_user_idx").on(t.quizId, t.userId),
     unique("quiz_targets_quiz_user_uniq").on(t.quizId, t.userId),
+    index("quiz_targets_user_idx").on(t.userId),
   ],
 );
 
@@ -224,6 +225,7 @@ export const quizAttempts = pgTable(
   },
   (t) => [
     index("quiz_attempts_quiz_user_idx").on(t.quizId, t.userId),
+    index("quiz_attempts_user_idx").on(t.userId),
   ],
 );
 
@@ -350,6 +352,7 @@ export const liveParticipants = pgTable(
   (t) => [
     unique("live_participants_session_user_uniq").on(t.sessionId, t.userId),
     index("live_participants_session_score_idx").on(t.sessionId, t.totalScore),
+    index("live_participants_user_idx").on(t.userId),
   ],
 );
 

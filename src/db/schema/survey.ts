@@ -147,6 +147,7 @@ export const surveyResponses = pgTable(
   (t) => [
     unique("survey_responses_survey_user_uq").on(t.surveyId, t.userId),
     index("survey_responses_survey_idx").on(t.surveyId),
+    index("survey_responses_user_idx").on(t.userId),
   ],
 );
 

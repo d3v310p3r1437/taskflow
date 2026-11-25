@@ -104,6 +104,7 @@ export const messageReactions = pgTable(
   (t) => [
     uniqueIndex("mr_msg_user_emoji_unique").on(t.messageId, t.userId, t.emoji),
     index("mr_message_idx").on(t.messageId),
+    index("message_reactions_user_idx").on(t.userId),
   ]
 );
 

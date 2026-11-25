@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean, index } from "drizzle-orm/pg-core";
 // title is text (not varchar) — stores the full task body typed in one textarea
 import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
@@ -47,7 +47,11 @@ export const tasks = pgTable("tasks", {
   dueWarningSent:  boolean("due_warning_sent").notNull().default(false),
   createdAt:       timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("tasks_assignee_status_idx").on(t.assignedTo, t.status),
+  index("tasks_assigned_by_idx").on(t.assignedBy),
+  index("tasks_org_unit_idx").on(t.organizationId, t.orgUnitId),
+]);
 
 export const EXTENSION_REQUEST_STATUS = ["pending", "approved", "rejected"] as const;
 export type ExtensionRequestStatus = (typeof EXTENSION_REQUEST_STATUS)[number];
