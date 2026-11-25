@@ -326,7 +326,7 @@ Schema, өгөгдөл, эрхийн өөрчлөлт **байхгүй** — з�
    ⚠ `db:push`-ийг production-д ажиллуулах бол эхлээд diff-ийг хар: dev дээр push нь **баталгаажуулалтгүй** гүйцэтгэдэг бөгөөд өмнөх зөрүү (2 FK constraint-ийн нэр: `meeting_assignment_targets`, `monthly_schedules`) байна — index-үүд diff-д гарах ёсгүй.
 2b. **Бүрэн бүтэн байдал (8.7d)** — эхлээд dry-run, дараа нь SQL:
    ```bash
-   ALLOW_PROD_READONLY=1 node scripts/with-prod-env.mjs npx tsx scripts/dry-run/integrity-8.7.ts   # эсвэл DATABASE_URL-ийг prod руу заан
+   ALLOW_PROD_READONLY=1 DATABASE_URL=<prod owner url> npx tsx scripts/dry-run/integrity-8.7.ts
    ```
    1-р хэсэг (төлөвийн буруу утга) ба 2-р хэсэг (давхардсан хуваарь) **0** байх ёстой — 0 биш бол зогсоож шийдвэр гарга. Дараа нь:
    ```bash
