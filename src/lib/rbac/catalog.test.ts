@@ -21,6 +21,24 @@ describe("permission catalog — AUTH-004 ceiling", () => {
     expect(findUngrantableKeys({ addedKeys: ["quiz:take"], editorKeys: new Set(["quiz:manage"]) })).toEqual([]);
   });
 
+  it("D-34: the org-wide key covers its own-unit variant, not the other way round", () => {
+    expect(findUngrantableKeys({ addedKeys: ["hr:read:unit"], editorKeys: new Set(["hr:read"]) })).toEqual([]);
+    expect(findUngrantableKeys({ addedKeys: ["hr:read"], editorKeys: new Set(["hr:read:unit"]) })).toEqual(["hr:read"]);
+    expect(findUngrantableKeys({ addedKeys: ["okr:manage:unit"], editorKeys: new Set(["hr:read"]) })).toEqual(["okr:manage:unit"]);
+  });
+
+  it("D-34: only real catalog pairs count (no invented :unit keys)", () => {
+    expect(findUngrantableKeys({ addedKeys: ["audit:read:unit"], editorKeys: new Set(["audit:read"]) })).toEqual(["audit:read:unit"]);
+    expect(findUngrantableKeys({ addedKeys: ["nope:unit"], editorKeys: new Set(["nope"]) })).toEqual(["nope:unit"]);
+  });
+
+  it("D-34 convention: every catalog :unit key has its org-wide base key (same module)", () => {
+    const orphans = PERMISSIONS.filter((p) => p.key.endsWith(":unit"))
+      .filter((p) => PERMISSION_BY_KEY.get(p.key.slice(0, -":unit".length))?.module !== p.module)
+      .map((p) => p.key);
+    expect(orphans).toEqual([]);
+  });
+
   it("platform keys are refused even when the editor holds them", () => {
     expect(findUngrantableKeys({ addedKeys: ["organizations:create"], editorKeys: new Set(["organizations:create"]) })).toEqual([
       "organizations:create",

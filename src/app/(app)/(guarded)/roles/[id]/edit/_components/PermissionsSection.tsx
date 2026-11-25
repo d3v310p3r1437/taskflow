@@ -11,7 +11,7 @@ import {
   applyScope, groupPermissions, permissionMeta, requiredKeys, scopeOf,
   type PermissionRef, type PermissionRow, type ScopeChoice,
 } from "@/lib/rbac/permission-groups";
-import { SELF_SCOPED_PERMISSION_KEYS } from "@/lib/rbac/catalog";
+import { editorCanGrant } from "@/lib/rbac/catalog";
 import { getPermissionHolders, setRolePermissions, type PermissionHolders } from "@/server/actions/roles";
 
 interface Props {
@@ -57,8 +57,9 @@ export function PermissionsSection({ roleId, allPermissions, currentPermissionId
   const dirty = effective.size !== initial.size || [...effective].some((k) => !initial.has(k));
 
   /** May the editor turn this key on? (removing is always allowed) */
-  const grantable = (key: string) =>
-    editorIsSuper || (!permissionMeta(key).platform && (editorPerms.includes(key) || SELF_SCOPED_PERMISSION_KEYS.has(key)));
+  const editorKeys = useMemo(() => new Set(editorPerms), [editorPerms]);
+  /** Same rule as the server ceiling (AUTH-004 + D-34: org-wide `x` lets you grant `x:unit`). */
+  const grantable = (key: string) => editorIsSuper || editorCanGrant(key, editorKeys);
 
   const matches = (p: PermissionRef | null) => {
     if (!p) return false;

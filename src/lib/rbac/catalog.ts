@@ -246,16 +246,34 @@ export const SELF_SCOPED_PERMISSION_KEYS: ReadonlySet<string> = new Set(
   PERMISSIONS.filter((p) => p.scope === "self").map((p) => p.key),
 );
 
+const UNIT_SUFFIX = ":unit";
+
 /**
- * AUTH-004 ceiling for a non-super-admin editing or assigning a role: every key being ADDED must be
- * one the editor holds (or a self-scoped key) and must not be platform-level. Keys already on the role may stay or be removed.
- * Returns the offending keys (empty = allowed).
+ * Convention (D-34): every `x:unit` key must be a strict subset of its base `x` — same actions, limited to the
+ * grantee's own units (getUnitScopeIds) — and must not unlock anything `x` cannot. editorCanGrant relies on it;
+ * catalog.test.ts checks that each `:unit` key has a base key.
+ *
+ * May a non-super-admin editor hand out `key`? Never a platform key; otherwise a key they hold, a
+ * self-scoped key, or (D-34) the own-unit variant `x:unit` of an org-wide key `x` they hold — the unit
+ * scope is a subset of the organization scope, so granting it gives away nothing the editor lacks.
+ */
+export function editorCanGrant(key: string, editorKeys: ReadonlySet<string>): boolean {
+  if (isPlatformPermission(key)) return false;
+  if (editorKeys.has(key) || SELF_SCOPED_PERMISSION_KEYS.has(key)) return true;
+  if (key.endsWith(UNIT_SUFFIX)) {
+    const base = key.slice(0, -UNIT_SUFFIX.length);
+    return PERMISSION_BY_KEY.has(key) && PERMISSION_BY_KEY.has(base) && editorKeys.has(base);
+  }
+  return false;
+}
+
+/**
+ * AUTH-004 ceiling for a non-super-admin editing or assigning a role: every key being ADDED must pass
+ * editorCanGrant. Keys already on the role may stay or be removed. Returns the offending keys (empty = allowed).
  */
 export function findUngrantableKeys(args: {
   addedKeys: string[];
   editorKeys: ReadonlySet<string>;
 }): string[] {
-  return args.addedKeys.filter(
-    (k) => isPlatformPermission(k) || (!args.editorKeys.has(k) && !SELF_SCOPED_PERMISSION_KEYS.has(k)),
-  );
+  return args.addedKeys.filter((k) => !editorCanGrant(k, args.editorKeys));
 }
