@@ -120,6 +120,38 @@ describe("readFirstSheet (DEP-004)", () => {
     expect(await timed(bomb)).toEqual({ ok: false, reason: "too-large" });
   });
 
+  it("scans unclosed tags in linear time (no regex backtracking)", async () => {
+    const base = await build((ws) => { ws.getCell("A1").value = "ok"; });
+    const junk = "<cols".repeat(200_000); // ~1 MB, deflates to a few KB
+    const sheetBomb = await patch(base, { "xl/worksheets/sheet1.xml": (x) => x.replace("<sheetData>", junk + "<sheetData>") });
+    expect((await timed(sheetBomb)).ok).toBe(false);
+    const wbBomb = await patch(base, { "xl/workbook.xml": (x) => x.replace("<sheets>", "<definedNames".repeat(200_000) + "<sheets>") });
+    expect((await timed(wbBomb)).ok).toBe(false);
+    const relsBomb = await patch(base, { "xl/_rels/workbook.xml.rels": (x) => x.replace(/<Relationship /g, "<Relationship".repeat(50_000) + " ") });
+    expect((await timed(relsBomb)).ok).toBe(false);
+  });
+
+  it("accepts single-quoted attributes", async () => {
+    const base = await build((ws) => { ws.getCell("A1").value = "ok"; });
+    const buf = await patch(base, {
+      "xl/workbook.xml": (x) => x.replace(/r:id="([^"]+)"/, "r:id='$1'"),
+      "xl/_rels/workbook.xml.rels": (x) => x.replace(/Id="(rId\d+)"/g, "Id='$1'"),
+    });
+    expect(await readFirstSheet(buf)).toEqual({ ok: true, rows: [["ok"]] });
+  });
+
+  it("rejects too many zip entries and too many rich-text runs", async () => {
+    const zip = await JSZip.loadAsync(await build((ws) => { ws.getCell("A1").value = "ok"; }));
+    for (let i = 0; i < 1_500; i++) zip.file(`junk/${i}`, "");
+    expect(await timed(await zip.generateAsync({ type: "uint8array" }))).toEqual({ ok: false, reason: "too-large" });
+
+    const runs = "<r><t>a</t></r>".repeat(120_000);
+    const runBomb = await patch(await build((ws) => { ws.getCell("A1").value = "ok"; }), {
+      "xl/sharedStrings.xml": (x) => x.replace("</sst>", `<si>${runs}</si></sst>`),
+    });
+    expect(await timed(runBomb)).toEqual({ ok: false, reason: "too-large" });
+  });
+
   it("rejects sheets past the row cap and ignores columns past the column cap", async () => {
     const far = await build((ws) => { ws.getCell("A1").value = "x"; ws.getCell("A1048576").value = "y"; });
     expect(await readFirstSheet(far)).toEqual({ ok: false, reason: "too-large" });

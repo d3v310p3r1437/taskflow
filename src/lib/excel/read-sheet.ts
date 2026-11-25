@@ -64,7 +64,7 @@ type ZipEntryStream = {
 };
 
 /** Inflates one entry, aborting as soon as `cap` bytes are exceeded. */
-function inflateCapped(entry: JSZipType.JSZipObject, cap: number): Promise<string> {
+function inflateCapped(entry: JSZipType.JSZipObject, cap: number): Promise<{ text: string; size: number }> {
   return new Promise((resolve, reject) => {
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -83,7 +83,7 @@ function inflateCapped(entry: JSZipType.JSZipObject, cap: number): Promise<strin
         const all = new Uint8Array(size);
         let off = 0;
         for (const c of chunks) { all.set(c, off); off += c.length; }
-        resolve(new TextDecoder("utf-8").decode(all));
+        resolve({ text: new TextDecoder("utf-8").decode(all), size });
       })
       .resume();
   });
@@ -104,19 +104,93 @@ function resolveTarget(target: string): string {
   return parts.join("/");
 }
 
+// ── Linear XML scanning (no regex over attacker-sized input) ──────────────────
+// A lazy `[\s\S]*?` regex over a 32 MB part is O(n²) when the closing tag is missing
+// (7 KB zip → tens of seconds of blocked event loop), so everything below uses
+// forward-only indexOf scans. Regexes only ever run on single tags capped at MAX_TAG.
+
+const MAX_TAG = 4096;
+
+class Malformed extends Error {}
+
+const TAG_END = new Set([" ", "\t", "\n", "\r", ">", "/"]);
+
+/** Index of the next `<tag` whose name ends there (so `<cols` ≠ `<colsX`), or -1. */
+function findTag(xml: string, tag: string, from: number): number {
+  let i = xml.indexOf("<" + tag, from);
+  while (i !== -1 && !TAG_END.has(xml[i + tag.length + 1] ?? "")) i = xml.indexOf("<" + tag, i + 1);
+  return i;
+}
+
+/** The opening tag text starting at `start` (bounded). */
+function tagAt(xml: string, start: number): { text: string; end: number } {
+  const gt = xml.indexOf(">", start);
+  if (gt === -1 || gt - start > MAX_TAG) throw new Malformed();
+  return { text: xml.slice(start, gt + 1), end: gt + 1 };
+}
+
+/** Removes every `<tag …/>` and `<tag …>…</tag>` element (non-nesting tags only). */
+function stripElement(xml: string, tag: string): string {
+  let out = "";
+  let pos = 0;
+  for (let i = findTag(xml, tag, 0); i !== -1; i = findTag(xml, tag, pos)) {
+    const open = tagAt(xml, i);
+    out += xml.slice(pos, i);
+    if (open.text.endsWith("/>")) { pos = open.end; continue; }
+    const close = xml.indexOf(`</${tag}>`, open.end);
+    if (close === -1) throw new Malformed();
+    pos = close + tag.length + 3;
+  }
+  return out + xml.slice(pos);
+}
+
+/** Attribute value from a single (bounded) tag; `name` may include a prefix pattern. */
+function attr(tagText: string, name: RegExp): string | undefined {
+  const m = new RegExp(`\\s${name.source}\\s*=\\s*(["'])(.*?)\\1`).exec(tagText);
+  return m?.[2];
+}
+
+/** Occurrences of `<r>`/`<r ` (rich-text runs) — each becomes an exceljs object. */
+function countRuns(xml: string, limit: number): number {
+  let n = 0;
+  for (let i = findTag(xml, "r", 0); i !== -1; i = findTag(xml, "r", i + 2)) if (++n > limit) break;
+  return n;
+}
+
+/**
+ * Entry count from the ZIP end-of-central-directory record, read before JSZip builds an
+ * object per entry (100k empty entries ≈ 800 MB). null when no EOCD is found.
+ */
+function zipEntryCount(data: Uint8Array): number | null {
+  const min = Math.max(0, data.length - 22 - 0xffff);
+  for (let i = data.length - 22; i >= min; i--) {
+    if (data[i] === 0x50 && data[i + 1] === 0x4b && data[i + 2] === 0x05 && data[i + 3] === 0x06) {
+      return data[i + 10] | (data[i + 11] << 8);
+    }
+  }
+  return null;
+}
+
+const MAX_ZIP_ENTRIES = 1_000; // real workbooks: a few dozen
+const MAX_RICH_RUNS = 100_000;
+
 /**
  * Builds a reduced .xlsx with only what exceljs needs to read the first sheet's values.
  * Throws TooLarge on caps, other errors on malformed input; returns null if no sheet.
  */
 async function minimalWorkbook(data: Uint8Array): Promise<Uint8Array | null> {
+  const entries = zipEntryCount(data);
+  // 0xFFFF = ZIP64 marker — never needed for a ≤ 10 MB spreadsheet.
+  if (entries !== null && (entries > MAX_ZIP_ENTRIES || entries === 0xffff)) throw new TooLarge();
+
   const JSZip = (await import("jszip")).default;
   const zip = await JSZip.loadAsync(data); // central directory only — nothing inflated yet
   let total = 0;
   const read = async (path: string, kind: keyof typeof MAX_PART_BYTES): Promise<string | null> => {
     const entry = findEntry(zip, path);
     if (!entry) return null;
-    const text = await inflateCapped(entry, Math.min(MAX_PART_BYTES[kind], MAX_TOTAL_BYTES - total));
-    total += text.length;
+    const { text, size } = await inflateCapped(entry, Math.min(MAX_PART_BYTES[kind], MAX_TOTAL_BYTES - total));
+    total += size;
     return text;
   };
 
@@ -125,12 +199,23 @@ async function minimalWorkbook(data: Uint8Array): Promise<Uint8Array | null> {
   if (!workbook || !rels) return null;
 
   // First <sheet> in workbook order (what SheetNames[0] / worksheets[0] meant before).
-  const sheetTag = /<sheets\b[^>]*>\s*(<sheet\b[^>]*\/?>)/.exec(workbook)?.[1];
-  const rid = sheetTag && /\s\w+:id="([^"]+)"/.exec(sheetTag)?.[1];
-  if (!sheetTag || !rid) return null;
-  const relTag = [...rels.matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0])
-    .find((t) => /\sId="([^"]+)"/.exec(t)?.[1] === rid);
-  const target = relTag && /\bTarget="([^"]+)"/.exec(relTag)?.[1];
+  const sheetsAt = findTag(workbook, "sheets", 0);
+  if (sheetsAt === -1) return null;
+  const sheetsOpen = tagAt(workbook, sheetsAt);
+  const sheetsClose = sheetsOpen.text.endsWith("/>") ? -1 : workbook.indexOf("</sheets>", sheetsOpen.end);
+  if (sheetsClose === -1) return null;
+  const sheetAt = findTag(workbook, "sheet", sheetsOpen.end);
+  if (sheetAt === -1 || sheetAt > sheetsClose) return null;
+  const sheetTag = tagAt(workbook, sheetAt).text;
+  const rid = attr(sheetTag, /\w+:id/);
+  if (!rid) return null;
+
+  let target: string | undefined;
+  for (let i = findTag(rels, "Relationship", 0); i !== -1; ) {
+    const t = tagAt(rels, i);
+    if (attr(t.text, /Id/) === rid) { target = attr(t.text, /Target/); break; }
+    i = findTag(rels, "Relationship", t.end);
+  }
   if (!target) return null;
   const sheetPath = resolveTarget(target);
   // exceljs only reads worksheets named xl/worksheets/sheetN.xml.
@@ -140,16 +225,19 @@ async function minimalWorkbook(data: Uint8Array): Promise<Uint8Array | null> {
   if (sheet === null) return null;
   const sharedStrings = await read("xl/sharedStrings.xml", "sharedStrings");
   const styles = await read("xl/styles.xml", "styles");
+  // Rich-text runs aren't covered by the row/cell caps; each is an object in exceljs.
+  if (countRuns(sheet, MAX_RICH_RUNS) + countRuns(sharedStrings ?? "", MAX_RICH_RUNS) > MAX_RICH_RUNS) {
+    throw new TooLarge();
+  }
+
+  const singleSheet = sheetTag.endsWith("/>") ? sheetTag : sheetTag + "</sheet>";
+  const reducedWorkbook =
+    workbook.slice(0, sheetsOpen.end) + singleSheet + workbook.slice(sheetsClose);
 
   const out = new JSZip();
-  out.file(
-    "xl/workbook.xml",
-    workbook
-      .replace(/<definedNames\b[\s\S]*?<\/definedNames>|<definedNames\b[^>]*\/>/g, "")
-      .replace(/<sheets\b[^>]*>[\s\S]*?<\/sheets>/, `<sheets>${sheetTag.endsWith("/>") ? sheetTag : sheetTag + "</sheet>"}</sheets>`),
-  );
+  out.file("xl/workbook.xml", stripElement(reducedWorkbook, "definedNames"));
   out.file("xl/_rels/workbook.xml.rels", rels);
-  out.file(sheetPath, sheet.replace(/<cols\b[\s\S]*?<\/cols>|<cols\b[^>]*\/>/g, ""));
+  out.file(sheetPath, stripElement(sheet, "cols"));
   if (sharedStrings !== null) out.file("xl/sharedStrings.xml", sharedStrings);
   if (styles !== null) out.file("xl/styles.xml", styles);
   return out.generateAsync({ type: "uint8array", compression: "STORE" });
