@@ -80,12 +80,10 @@ export function FilePreviewDialog({ open, onOpenChange, file }: FilePreviewDialo
     } else if (mode === "xlsx") {
       (async () => {
         try {
-          const [XLSX, res] = await Promise.all([import("xlsx"), fetch(url)]);
-          const buffer = await res.arrayBuffer();
-          const wb = XLSX.read(new Uint8Array(buffer), { type: "array" });
-          const sheet = wb.Sheets[wb.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, defval: "" }) as string[][];
-          if (!cancelled) setXlsxData(rows.slice(0, 100));
+          const [{ readFirstSheet }, res] = await Promise.all([import("@/lib/excel/read-sheet"), fetch(url)]);
+          const sheet = await readFirstSheet(await res.arrayBuffer(), { maxRows: 5_000 });
+          const rows = sheet.ok ? sheet.rows.slice(0, 100).map((r) => r.map((c) => String(c))) : null;
+          if (!cancelled) setXlsxData(rows);
         } catch {
           if (!cancelled) setXlsxData(null);
         } finally {

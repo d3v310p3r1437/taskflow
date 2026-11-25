@@ -112,7 +112,7 @@ export function ImportQuestionsDialog({ open, onOpenChange, onImported }: Props)
               <input
                 ref={inputRef}
                 type="file"
-                accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 className="hidden"
                 onChange={(e) => selectFile(e.target.files?.[0] ?? null)}
               />

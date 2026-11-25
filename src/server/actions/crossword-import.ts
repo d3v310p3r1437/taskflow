@@ -7,6 +7,7 @@ import { crosswordQuestions } from "@/db/schema/crossword";
 import { requirePermission, getSessionOrgId, AuthError } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import type { ActionResult } from "./types";
+import { isLegacyXls, readFirstSheet } from "@/lib/excel/read-sheet";
 import {
   parseCrosswordWorkbook,
   IMPORT_MAX_ROWS,
@@ -38,15 +39,21 @@ async function readAndParse(formData: FormData, orgId: string): Promise<ReadResu
   const file = formData.get("file") as File | null;
   if (!file || file.size === 0) return { ok: false, error: "Excel файл сонгоогүй байна." };
   if (file.size > MAX_BYTES)    return { ok: false, error: "Файлын хэмжээ 10MB-аас хэтрэхгүй байх ёстой." };
-  if (!(await sniffExcel(file))) return { ok: false, error: "Excel (.xlsx/.xls) файл биш байна." };
+  if (!(await sniffExcel(file))) return { ok: false, error: "Excel (.xlsx) файл биш байна." };
 
-  // Read the sheet as an array-of-arrays (mirrors quiz-import.ts pattern).
-  const XLSX = await import("xlsx");
-  const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array" });
-  const sheetName = wb.SheetNames[0];
-  const sheet = sheetName ? wb.Sheets[sheetName] : undefined;
-  if (!sheet) return { ok: false, error: "Excel-д хуудас олдсонгүй." };
-  const aoa = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "" });
+  // Read the first sheet as an array-of-arrays (exceljs — DEP-004 / D-35).
+  if (isLegacyXls(new Uint8Array(await file.slice(0, 8).arrayBuffer()))) {
+    return { ok: false, error: "Хуучин .xls формат дэмжигдэхгүй. Excel-ээр .xlsx болгож хадгалаад дахин оруулна уу." };
+  }
+  const sheet = await readFirstSheet(await file.arrayBuffer(), { maxRows: 1_000 });
+  if (!sheet.ok) {
+    const error =
+      sheet.reason === "no-sheet"  ? "Excel-д хуудас олдсонгүй." :
+      sheet.reason === "too-large" ? "Файл хэт том эсвэл хэт олон мөр/баганатай байна. Файлыг хуваан импортлоно уу." :
+                                     "Excel файлыг уншиж чадсангүй.";
+    return { ok: false, error };
+  }
+  const aoa = sheet.rows;
 
   // Load existing normalized answers (dup warning).
   const existing = await db
