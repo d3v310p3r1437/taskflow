@@ -16,7 +16,7 @@ import {
   getSessionOrgId,
   getMyPermissions,
 } from "@/lib/rbac";
-import { notify } from "@/lib/notify";
+import { notify, notifyMany } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
@@ -445,10 +445,10 @@ export async function createKudos(params: {
       return p;
     });
 
-    for (const recipient of validUsers) {
-      void notify({
+    {
+      void notifyMany({
         organizationId: orgId,
-        userId:         recipient.id,
+        userIds:        validUsers.map((recipient) => recipient.id),
         actorId:        session.user.id,
         type:           "kudos_received",
         title:          "Та магтаал хүлээн авлаа",

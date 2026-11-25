@@ -50,6 +50,44 @@ export async function notify(params: NotifyParams): Promise<void> {
   }
 }
 
+export interface NotifyManyParams extends Omit<NotifyParams, "userId"> {
+  userIds: Iterable<string>;
+}
+
+/**
+ * NOTIF-003: the same actor notification to many users — one actor lookup and one insert
+ * instead of N of each. Skips the actor and duplicates; same failure policy as `notify`.
+ */
+export async function notifyMany(params: NotifyManyParams): Promise<void> {
+  const userIds = [...new Set(params.userIds)].filter((id) => !shouldSkipSelfNotify(id, params.actorId));
+  if (userIds.length === 0) return;
+  try {
+    let bodyText: string;
+    if (typeof params.body === "function") {
+      const [actor] = await db
+        .select({ lastName: users.lastName, firstName: users.firstName })
+        .from(users)
+        .where(eq(users.id, params.actorId))
+        .limit(1);
+      bodyText = params.body(formatActorLabel(actor));
+    } else {
+      bodyText = params.body;
+    }
+    await withOrg(params.organizationId, (tx) =>
+      tx.insert(notifications).values(userIds.map((userId) => ({
+        organizationId: params.organizationId,
+        userId,
+        type:  params.type,
+        title: params.title,
+        body:  bodyText,
+        link:  params.link ?? null,
+      }))),
+    );
+  } catch (err) {
+    console.error("[notifyMany] failed:", err);
+  }
+}
+
 export interface NotifySystemParams {
   organizationId: string;
   userIds: string[];

@@ -21,7 +21,7 @@ import {
 import { requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { yearlyStatsUnitFilter } from "@/lib/leave/unit-filter";
 import { collectDescendantUnitIds } from "@/server/queries/org-units";
-import { notify } from "@/lib/notify";
+import { notify, notifyMany } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
@@ -291,10 +291,7 @@ function conflictMessage(r: NonNullable<Awaited<ReturnType<typeof blockingConfli
 /** LEAVE-006: tell HR about a new / withdrawn request (never the requester themself). */
 function notifyHr(orgId: string, actorId: string, title: string, body: (actor: string) => string) {
   void hrWriteUserIds(orgId).then((ids) => {
-    for (const userId of ids) {
-      if (userId === actorId) continue;
-      void notify({ organizationId: orgId, userId, actorId, type: "leave_request_hr", title, body, link: "/leave?tab=requests" });
-    }
+    void notifyMany({ organizationId: orgId, userIds: ids, actorId, type: "leave_request_hr", title, body, link: "/leave?tab=requests" });
   }).catch((e) => console.error("[leave] HR notify failed:", e));
 }
 

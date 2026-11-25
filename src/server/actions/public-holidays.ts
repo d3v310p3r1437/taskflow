@@ -10,7 +10,7 @@ import { addPublicHolidaySchema, replacePublicHolidaySchema } from "@/lib/valida
 import { computeHolidayRecalc } from "@/lib/leave/holiday-recalc";
 import { z } from "zod";
 import { ubToday, ubYear } from "@/lib/utils/tz";
-import { notify } from "@/lib/notify";
+import { notify, notifyMany } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { hrWriteUserIds } from "@/server/queries/hr-recipients";
 import { missingLunarHolidays } from "@/lib/mn-holiday-data";
@@ -106,9 +106,9 @@ async function announceRecalc(orgId: string, actorId: string, outcome: RecalcOut
     }
   }
   if (outcome.approvedToConfirm > 0) {
-    for (const userId of await hrWriteUserIds(orgId)) {
-      void notify({
-        organizationId: orgId, userId, actorId, type: "leave_recalc_pending",
+    {
+      void notifyMany({
+        organizationId: orgId, userIds: await hrWriteUserIds(orgId), actorId, type: "leave_recalc_pending",
         title: "Батлагдсан амралтыг дахин тооцох шаардлагатай",
         body: () => `Баярын өдөр өөрчлөгдсөнөөр ${outcome.approvedToConfirm} батлагдсан амралтын огноо зөрж байна. Шалгаад баталгаажуулна уу.`,
         link: "/leave?tab=requests",
