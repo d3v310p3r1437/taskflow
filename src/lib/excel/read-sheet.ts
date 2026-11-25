@@ -39,16 +39,16 @@ export type ReadSheetOptions = {
 const DEFAULT_MAX_ROWS = 5_000;
 const DEFAULT_MAX_COLS = 64;
 // Hard cap on <c> elements per <row> enforced by exceljs while parsing.
-const MAX_CELLS_PER_ROW = 256;
+const MAX_CELLS_PER_ROW = 128;
 // Inflated-size caps for the parts kept by the pre-pass (bytes).
 const MAX_PART_BYTES: Record<"workbook" | "rels" | "sharedStrings" | "styles" | "sheet", number> = {
   workbook: 1 * 1024 * 1024,
   rels: 1 * 1024 * 1024,
   sharedStrings: 6 * 1024 * 1024,
   styles: 4 * 1024 * 1024,
-  sheet: 32 * 1024 * 1024,
+  sheet: 8 * 1024 * 1024, // a 1 000-row import is < 1 MB; text is copied several times in exceljs
 };
-const MAX_TOTAL_BYTES = 40 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 const IGNORED_NODES = ["mergeCells", "dataValidations", "conditionalFormatting", "hyperlinks", "cols", "extLst"];
 
 class TooLarge extends Error {}
@@ -278,9 +278,19 @@ export function normalizeCellValue(v: unknown): SheetCell {
 let queue: Promise<unknown> = Promise.resolve();
 
 export function readFirstSheet(data: ArrayBuffer | Uint8Array, opts: ReadSheetOptions = {}): Promise<ReadSheetResult> {
-  const run = queue.then(() => readFirstSheetNow(data, opts));
+  const run = queue.then(() => withTimeout(readFirstSheetNow(data, opts)));
   queue = run.catch(() => undefined);
   return run;
+}
+
+// Defence in depth: a read that never settles must not block every later import.
+const READ_TIMEOUT_MS = 30_000;
+function withTimeout(p: Promise<ReadSheetResult>): Promise<ReadSheetResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<ReadSheetResult>((resolve) => {
+    timer = setTimeout(() => resolve({ ok: false, reason: "too-large" }), READ_TIMEOUT_MS);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
 async function readFirstSheetNow(
