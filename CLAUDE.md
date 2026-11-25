@@ -292,6 +292,13 @@ Ask before adding new dependencies or making architectural changes.
   never await).
 - Seed inserts on org creation must be idempotent (`onConflictDoNothing` or prior
   existence check).
+- Notify many recipients with one call: `void notifyMany({ userIds, … })` (one insert), not a loop.
+- Users and organizations are never hard-deleted — deactivate (`is_active`). Task history FKs to
+  `users` are RESTRICT; other modules use their own soft delete (`deleted_at` / status) — DB-004.
+- Status columns have DB CHECKs generated from the `as const` lists (`statusCheck()` in the
+  schema): adding a status = change the list + `db:push` (+ production SQL).
+- Indexes/constraints live in the drizzle schema (`index()`, `check()`, `foreignKey({ name })`);
+  `db:push` drops anything it doesn't know. A second push must report "No changes" (CI checks it).
 
 ## Working style
 - Be concise. Don't explain each step in detail as you go.
@@ -309,10 +316,12 @@ Ask before adding new dependencies or making architectural changes.
 - **RBAC:** `src/lib/rbac/index.ts` — `requireSession`, `requirePermission`, `isSuperAdmin`
   (system role `super-admin`, org_id NULL). Unit-scoped permissions use `:unit` suffix keys.
   Permission list + default roles: `scripts/seed.ts`, `src/lib/default-roles.ts`.
-- **Multi-tenancy (actual state):** app-level `organization_id` filtering only. **No Postgres RLS
-  policies exist in the codebase** (no `CREATE POLICY` / `set_config`) despite the principle above.
-- **Schema management:** `npm run db:push` (drizzle-kit push from `src/db/schema`). `src/db/migrations/`
-  is stale (stops at 0014) — not the source of truth.
+- **Multi-tenancy (actual state):** app-level `organization_id` filtering everywhere, plus Postgres
+  RLS stage 1 (D-24) on 7 tables (user_roles, roles, notifications, audit_logs, chat_messages, letters,
+  annual_leave_requests) via `taskflow_app` role + `withOrg()`; stage 2/3 = phase 8b.
+- **Schema management:** `npm run db:push` (drizzle-kit push from `src/db/schema`) + per-phase SQL in
+  `docs/improvement/migrations/` for production (D-42). `src/db/migrations/` is stale (0014) — not the
+  source of truth. Ops: `/api/health` (Docker healthcheck), JSON logs via `src/lib/log.ts`.
 - **Background work:** no job queue. In-process timers (`src/lib/live-quiz-tick.ts`,
   `src/lib/wordsearch/emitter.ts`), SSE routes under `src/app/api/*/stream`, and lazy
   "check on request" functions (e.g. leave auto-return, crossword close sweep).
