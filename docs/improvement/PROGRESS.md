@@ -292,3 +292,12 @@
 - ✅ 7.4 хаалт: `npm audit` 55 → 6 moderate (drizzle-kit→esbuild dev-only ×4, exceljs→uuid `buf` ашиглагдаагүй ×2; `audit fix --force` нь бууруулна — хэрэглэхгүй). FINDING_STATUS: DEP-004 засагдсан (нээлттэй 0). DEPLOYMENT «Сайжруулалтын 7-р үе шат», `PR_phase-7.md`.
   - Ажиглалт (Шалгах, хувилбартай холбоогүй): `(guarded)/layout.tsx:46` compliance gate-ийн `getSessionOrgId()` redirect-ийг `catch` барьж «org lookup failed» лог бичдэг (e2e-д 3 удаа).
   - Дараагийнх: PR → merge → 8-р үе шат (гүйцэтгэл ба кодын цэгцлэл; RLS 2/3-р шат).
+
+## 8-р үе шат — явц (branch `improve/phase-8-perf`, төлөвлөгөө `PHASE8_PLAN.md`)
+- 7-р үе шат PR #5 master-т merge (d632ec8, 2026-11-25).
+- ✅ 8.0 ffc74b4 `PHASE8_PLAN.md` + D-39…D-43 — хэрэглэгч бүгдийг зөвлөмжөөр баталсан (2026-11-25). PR-ийг 8a (8.0–8.3, 8.7) / 8b (RLS + uploads) болгоно.
+- ✅ 8.0 хэмжилт: `tests/e2e/baseline/queries.spec.ts` (хуудас тутмын query + серверийн request, pg_stat_statements), `perf.spec` `PERF_OUT`. Үр дүн `phase8/perf-before.json`, `queries-after-8.2a.json`.
+  - Олдвор: /dashboard нэг харагдахад 42 серверийн request — 36 нь sidebar-ын 18 холбоосын viewport prefetch; Better-Auth session request бүрт хэд хэдэн удаа. Хуудас тутамд ~90–100 query (dev-д тус бүр < 0.1 мс) — ихэнх нь request бүрийн auth шалгалт.
+- ✅ 8.2 (418ffa6, 1719e61, 3306222, 2006ca3): session `cache()` (perf ажиллуулалтад session lookup 877 → 426), sidebar prefetch hover/focus дээр (/dashboard 42 → 10 request), NOTIF-001 COUNT, CHAT-008 DISTINCT ON, NOTIF-003 `notifyMany` (11 давталт), LET-004 DB pagination (+ limit/offset clamp), PERF-002 `/notifications` 50/хуудас + shared `Pager`. CODE-004 өмнө нь засагдсан. Audit log аль хэдийн сервер pagination-тай.
+  - Хойшилсон (шийдвэр шаардлагагүй, хэмжээ): даалгаврын жагсаалтын сервер pagination — «Статистик» tab бүх мөрөөр тооцдог тул SQL aggregate refactor хэрэгтэй (8.7-ийн дараа эсвэл 8b).
+- ⏸ 8.1 `phase8/INDEXES.md` — 20 халуун + 19 «миний X» index; drizzle `index()` + production `CONCURRENTLY` SQL. **Хэрэглэгчийн зөвшөөрөл хүлээж байна.**
