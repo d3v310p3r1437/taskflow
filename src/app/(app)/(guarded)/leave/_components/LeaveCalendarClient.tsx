@@ -9,6 +9,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, LabelList,
 } from "recharts";
 import { useTheme } from "next-themes";
+import { ubToday } from "@/lib/utils/tz";
 
 function TypeCheckbox({ checked, onChange, color, label }: {
   checked: boolean;
@@ -63,7 +64,7 @@ function YearlyOverview({ year, stats, currentMonth }: {
   const peakMonth = months.reduce((a, b) => (b.count > a.count ? b : a), months[0]);
 
   // Сар бүрийн байрлал өнөөдөртэй харьцангуй (Asia/Ulaanbaatar)
-  const todayStr  = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date());
+  const todayStr  = ubToday();
   const [realYear, realMonth] = todayStr.split("-").map(Number);
   const isCurrentYear = year === realYear;
   const posOf = (m: number): "past" | "current" | "future" =>
@@ -275,7 +276,7 @@ export function LeaveCalendarClient({
 
   // Өнөөдөр (YYYY-MM-DD) — сервертэй нийцүүлэн Asia/Ulaanbaatar-аар. Мөр харьцуулалт лексикографоор зөв.
   const todayStr = useMemo(
-    () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date()),
+    () => ubToday(),
     [],
   );
 

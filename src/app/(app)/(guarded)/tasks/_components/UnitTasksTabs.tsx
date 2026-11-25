@@ -14,6 +14,7 @@ import type { UnitTask } from "@/server/actions/tasks";
 import type { StatusVariant } from "@/components/shared";
 import { cn } from "@/lib/utils";
 import { UnitTaskStats } from "./UnitTaskStats";
+import { formatDateTime } from "@/lib/utils/format";
 
 const PRIORITY_VARIANT: Record<TaskPriority, StatusVariant> = {
   normal:      "neutral",
@@ -41,11 +42,9 @@ const LIST_TABS: { id: TabId; label: string }[] = [
   { id: "closed", label: "Хаагдсан"      },
 ];
 
+// CODE-005 (8.7): the standard UB formatter, not the browser/server time zone.
 function formatDate(date: Date): string {
-  return new Intl.DateTimeFormat("mn-MN", {
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit",
-  }).format(new Date(date));
+  return formatDateTime(date);
 }
 
 function dueDateColor(date: Date | null, isActive: boolean): string {

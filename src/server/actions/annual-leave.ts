@@ -116,7 +116,7 @@ async function calcServiceYears(profileId: string): Promise<number> {
 /** Асиа/Улаанбаатар цагийн бүсээр өнөөдрийн он (серверийн TZ-ээс үл хамааран). */
 function currentYearUB(): number {
   return Number(
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date()).slice(0, 4),
+    ubToday().slice(0, 4),
   );
 }
 
@@ -1628,7 +1628,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
 
   // Өнөөдрийн огноо (YYYY-MM-DD) — серверийн TZ-ээс үл хамааран Asia/Ulaanbaatar-аар.
   // Мөр харьцуулалт zero-padded ISO дээр лексикографоор зөв.
-  const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date());
+  const todayStr = ubToday();
 
   const months = Array.from({ length: 12 }, (_, i) => {
     const m          = i + 1;
