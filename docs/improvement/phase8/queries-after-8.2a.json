@@ -1,0 +1,52 @@
+{
+  "/dashboard": {
+    "queries": 100,
+    "serverRequests": 10,
+    "prefetches": 4
+  },
+  "/hr": {
+    "queries": 90,
+    "serverRequests": 35,
+    "prefetches": 29
+  },
+  "/tasks": {
+    "queries": 90,
+    "serverRequests": 15,
+    "prefetches": 9
+  },
+  "/meetings": {
+    "queries": 89,
+    "serverRequests": 14,
+    "prefetches": 8
+  },
+  "/leave": {
+    "queries": 97,
+    "serverRequests": 16,
+    "prefetches": 9
+  },
+  "/announcements": {
+    "queries": 88,
+    "serverRequests": 19,
+    "prefetches": 12
+  },
+  "/chat": {
+    "queries": 92,
+    "serverRequests": 8,
+    "prefetches": 2
+  },
+  "/feed": {
+    "queries": 93,
+    "serverRequests": 10,
+    "prefetches": 4
+  },
+  "/users": {
+    "queries": 89,
+    "serverRequests": 26,
+    "prefetches": 20
+  },
+  "/audit-logs": {
+    "queries": 95,
+    "serverRequests": 10,
+    "prefetches": 4
+  }
+}

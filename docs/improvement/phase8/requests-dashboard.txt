@@ -1,0 +1,43 @@
+42
+GET /dashboard 
+GET /favicon.ico?favicon.2vob68tjqpejf.ico 
+GET /api/auth/get-session 
+POST /dashboard ACTION
+GET /api/chat/stream 
+GET /feed?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /announcements?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /chat?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /letters?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /requests?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /briefings/report?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /organizations?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /units?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /users?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /roles?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /audit-logs?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /hr?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /leave?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /work-schedule?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /my-schedule?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /my-profile?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /files?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /settings?_rsc=j79Vj4yH5aoiafxS PREFETCH RSC
+GET /feed?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /announcements?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /chat?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /letters?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /requests?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /briefings/report?_rsc=MeLeIxxrTVsjhALw PREFETCH RSC
+GET /organizations?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /units?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /users?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /roles?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /audit-logs?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /hr?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /leave?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /work-schedule?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /my-schedule?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /my-profile?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /files?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+GET /settings?_rsc=IOe_mmh6jQxP6_Ru PREFETCH RSC
+POST /dashboard ACTION

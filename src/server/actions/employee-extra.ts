@@ -90,7 +90,7 @@ async function getSensitiveReadScope() {
   const session = await requirePermission("hr:read-sensitive");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
-  return { orgId, actorId: session.user.id };
+  return { orgId, actorId: session.user.id, actorName: session.user.name ?? null };
 }
 
 function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
@@ -133,7 +133,7 @@ export async function upsertFamily(
   profileId: string,
   data: unknown,
 ): Promise<ActionResult> {
-  const { orgId, actorId } = await getWriteScope();
+  const { orgId, actorId, actorName } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -163,6 +163,17 @@ export async function upsertFamily(
     });
   }
 
+  // HR-015 (8.7): profile detail edits are audited like the other tabs.
+  void writeAuditLog({
+    organizationId: profile.orgId,
+    actorUserId: actorId,
+    actorName,
+    action: id ? "family_member.updated" : "family_member.created",
+    targetType: "employee_family",
+    targetId: id ?? profileId,
+    summary: id ? "Гэр бүлийн гишүүн шинэчлэгдлээ" : "Гэр бүлийн гишүүн нэмэгдлээ",
+    metadata: { profileId },
+  });
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны гэр бүлийн мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
@@ -207,7 +218,7 @@ export async function upsertMilitary(
   profileId: string,
   data: unknown,
 ): Promise<ActionResult> {
-  const { orgId, actorId } = await getWriteScope();
+  const { orgId, actorId, actorName } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -239,6 +250,17 @@ export async function upsertMilitary(
     });
   }
 
+  // HR-015 (8.7): profile detail edits are audited like the other tabs.
+  void writeAuditLog({
+    organizationId: profile.orgId,
+    actorUserId: actorId,
+    actorName,
+    action: existing ? "military_record.updated" : "military_record.created",
+    targetType: "employee_military",
+    targetId: existing?.id ?? profileId,
+    summary: existing ? "Цэргийн алба шинэчлэгдлээ" : "Цэргийн алба нэмэгдлээ",
+    metadata: { profileId },
+  });
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны цэргийн мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
@@ -263,7 +285,7 @@ export async function upsertAward(
   profileId: string,
   data: unknown,
 ): Promise<ActionResult> {
-  const { orgId, actorId } = await getWriteScope();
+  const { orgId, actorId, actorName } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -293,6 +315,17 @@ export async function upsertAward(
     });
   }
 
+  // HR-015 (8.7): profile detail edits are audited like the other tabs.
+  void writeAuditLog({
+    organizationId: profile.orgId,
+    actorUserId: actorId,
+    actorName,
+    action: id ? "award.updated" : "award.created",
+    targetType: "employee_award",
+    targetId: id ?? profileId,
+    summary: id ? "Шагнал шинэчлэгдлээ" : "Шагнал нэмэгдлээ",
+    metadata: { profileId },
+  });
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны шагналын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
@@ -441,7 +474,7 @@ export async function upsertLegalRecord(
   data: unknown,
 ): Promise<ActionResult> {
   // hr:read-sensitive required for both read and write
-  const { orgId, actorId } = await getSensitiveReadScope();
+  const { orgId, actorId, actorName } = await getSensitiveReadScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -471,6 +504,17 @@ export async function upsertLegalRecord(
     });
   }
 
+  // HR-015 (8.7): profile detail edits are audited like the other tabs.
+  void writeAuditLog({
+    organizationId: profile.orgId,
+    actorUserId: actorId,
+    actorName,
+    action: id ? "legal_record.updated" : "legal_record.created",
+    targetType: "employee_legal_record",
+    targetId: id ?? profileId,
+    summary: id ? "Эрх зүйн бүртгэл шинэчлэгдлээ" : "Эрх зүйн бүртгэл нэмэгдлээ",
+    metadata: { profileId },
+  });
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хууль эрх зүйн мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
@@ -514,7 +558,7 @@ export async function upsertWork(
   profileId: string,
   data: unknown,
 ): Promise<ActionResult> {
-  const { orgId, actorId } = await getWriteScope();
+  const { orgId, actorId, actorName } = await getWriteScope();
   const profile = await resolveProfile(profileId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
@@ -544,6 +588,17 @@ export async function upsertWork(
     });
   }
 
+  // HR-015 (8.7): profile detail edits are audited like the other tabs.
+  void writeAuditLog({
+    organizationId: profile.orgId,
+    actorUserId: actorId,
+    actorName,
+    action: id ? "work.updated" : "work.created",
+    targetType: "employee_work",
+    targetId: id ?? profileId,
+    summary: id ? "Бүтээл шинэчлэгдлээ" : "Бүтээл нэмэгдлээ",
+    metadata: { profileId },
+  });
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны бүтээлийн мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };

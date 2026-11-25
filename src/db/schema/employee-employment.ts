@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, timestamp, date, integer, boolean,
+  pgTable, uuid, varchar, text, timestamp, date, integer, boolean, index,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { orgUnits, positions } from "./organizations";
@@ -139,7 +139,9 @@ export const employmentHistory = pgTable("employment_history", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("employment_history_employee_idx").on(t.employeeId),
+]);
 
 // ── employee_appointments ─────────────────────────────────────
 export const employeeAppointments = pgTable("employee_appointments", {
@@ -163,7 +165,9 @@ export const employeeAppointments = pgTable("employee_appointments", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("employee_appointments_employee_idx").on(t.employeeId),
+]);
 
 // ── employee_leaves ───────────────────────────────────────────
 export const employeeLeaves = pgTable("employee_leaves", {

@@ -46,17 +46,17 @@ function avgOrNull(values: (number | null)[]): number | null {
 }
 
 /** Objective-ийн ахиц — өөрийн KR дундаж, KR байхгүй бол дэд O дундаж (cancelled хасна). */
-export function objectiveProgress(node: {
-  keyResults: { unit: OkrKrUnit | string; startValue: number | string; targetValue: number | string; currentValue: number | string }[];
-  children: { status: string; keyResults: { unit: OkrKrUnit | string; startValue: number | string; targetValue: number | string; currentValue: number | string }[]; children: unknown[] }[];
-}): number | null {
+type KeyResultLike = { unit: OkrKrUnit | string; startValue: number | string; targetValue: number | string; currentValue: number | string };
+/** An objective and its sub-objectives (CODE-007: recursive type instead of an `any` cast). */
+export type ObjectiveNode = { status?: string; keyResults: KeyResultLike[]; children: ObjectiveNode[] };
+
+export function objectiveProgress(node: ObjectiveNode): number | null {
   const krProgress = avgOrNull(node.keyResults.map((kr) => keyResultProgress(kr)));
   if (krProgress != null) return krProgress;
 
   // fallback: дэд objective-ууд (cancelled бишийг л тооцно)
   const childValues = node.children
     .filter((c) => c.status !== "cancelled")
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .map((c) => objectiveProgress(c as any));
+    .map((c) => objectiveProgress(c));
   return avgOrNull(childValues);
 }

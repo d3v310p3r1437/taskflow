@@ -21,7 +21,7 @@ import {
 import { requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { yearlyStatsUnitFilter } from "@/lib/leave/unit-filter";
 import { collectDescendantUnitIds } from "@/server/queries/org-units";
-import { notify } from "@/lib/notify";
+import { notify, notifyMany } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { calcServiceDuration } from "@/lib/utils/service-duration";
@@ -116,7 +116,7 @@ async function calcServiceYears(profileId: string): Promise<number> {
 /** Асиа/Улаанбаатар цагийн бүсээр өнөөдрийн он (серверийн TZ-ээс үл хамааран). */
 function currentYearUB(): number {
   return Number(
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date()).slice(0, 4),
+    ubToday().slice(0, 4),
   );
 }
 
@@ -291,10 +291,7 @@ function conflictMessage(r: NonNullable<Awaited<ReturnType<typeof blockingConfli
 /** LEAVE-006: tell HR about a new / withdrawn request (never the requester themself). */
 function notifyHr(orgId: string, actorId: string, title: string, body: (actor: string) => string) {
   void hrWriteUserIds(orgId).then((ids) => {
-    for (const userId of ids) {
-      if (userId === actorId) continue;
-      void notify({ organizationId: orgId, userId, actorId, type: "leave_request_hr", title, body, link: "/leave?tab=requests" });
-    }
+    void notifyMany({ organizationId: orgId, userIds: ids, actorId, type: "leave_request_hr", title, body, link: "/leave?tab=requests" });
   }).catch((e) => console.error("[leave] HR notify failed:", e));
 }
 
@@ -1631,7 +1628,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
 
   // Өнөөдрийн огноо (YYYY-MM-DD) — серверийн TZ-ээс үл хамааран Asia/Ulaanbaatar-аар.
   // Мөр харьцуулалт zero-padded ISO дээр лексикографоор зөв.
-  const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date());
+  const todayStr = ubToday();
 
   const months = Array.from({ length: 12 }, (_, i) => {
     const m          = i + 1;

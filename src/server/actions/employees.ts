@@ -469,64 +469,67 @@ export async function updateEmployee(
       }
     }
 
-    // Update users table
-    await db
-      .update(users)
-      .set({
-        lastName:  d.lastName,
-        firstName: d.firstName,
-        registerNo:registerNo,
-        isForeign: d.isForeign,
-        foreignDocumentNumber,
-        birthDate,
+    // CODE-003 (8.3): users row + employee_profiles upsert commit together.
+    await db.transaction(async (tx) => {
+      // Update users table
+      await tx
+        .update(users)
+        .set({
+          lastName:  d.lastName,
+          firstName: d.firstName,
+          registerNo:registerNo,
+          isForeign: d.isForeign,
+          foreignDocumentNumber,
+          birthDate,
+          gender,
+          phone:     d.phone || null,
+          email:     d.email,
+          name:      `${d.lastName} ${d.firstName}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, id));
+
+      // Upsert employee_profiles
+      const profilePayload = {
+        userId:                  id,
+        organizationId:          current.organizationId,
+        citizenship:             d.citizenship || null,
+        clanName:                d.clanName || null,
         gender,
-        phone:     d.phone || null,
-        email:     d.email,
-        name:      `${d.lastName} ${d.firstName}`,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, id));
+        birthDate,
+        ethnicity:               d.ethnicity || null,
+        birthProvince:           d.birthProvince || null,
+        birthSum:                d.birthSum || null,
+        permanentAddress:        d.permanentAddress || null,
+        permanentLat:            d.permanentLat ?? null,
+        permanentLng:            d.permanentLng ?? null,
+        temporaryAddress:        d.temporaryAddress || null,
+        phone2:                  d.phone2 || null,
+        emergencyContactName:    d.emergencyContactName || null,
+        emergencyContactRelation:d.emergencyContactRelation || null,
+        emergencyContactPhone:   d.emergencyContactPhone || null,
+        maritalStatus:           d.maritalStatus || null,
+        socialInsuranceNo:       d.socialInsuranceNo || null,
+        // HR-011: profile_status is never edited here — only the lifecycle actions change it
+        // (terminate → archive, leave → on_leave/active, a new current primary appointment → active)
+        updatedAt:               new Date(),
+      };
 
-    // Upsert employee_profiles
-    const profilePayload = {
-      userId:                  id,
-      organizationId:          current.organizationId,
-      citizenship:             d.citizenship || null,
-      clanName:                d.clanName || null,
-      gender,
-      birthDate,
-      ethnicity:               d.ethnicity || null,
-      birthProvince:           d.birthProvince || null,
-      birthSum:                d.birthSum || null,
-      permanentAddress:        d.permanentAddress || null,
-      permanentLat:            d.permanentLat ?? null,
-      permanentLng:            d.permanentLng ?? null,
-      temporaryAddress:        d.temporaryAddress || null,
-      phone2:                  d.phone2 || null,
-      emergencyContactName:    d.emergencyContactName || null,
-      emergencyContactRelation:d.emergencyContactRelation || null,
-      emergencyContactPhone:   d.emergencyContactPhone || null,
-      maritalStatus:           d.maritalStatus || null,
-      socialInsuranceNo:       d.socialInsuranceNo || null,
-      // HR-011: profile_status is never edited here — only the lifecycle actions change it
-      // (terminate → archive, leave → on_leave/active, a new current primary appointment → active)
-      updatedAt:               new Date(),
-    };
+      const [existing] = await tx
+        .select({ id: employeeProfiles.id })
+        .from(employeeProfiles)
+        .where(eq(employeeProfiles.userId, id))
+        .limit(1);
 
-    const [existing] = await db
-      .select({ id: employeeProfiles.id })
-      .from(employeeProfiles)
-      .where(eq(employeeProfiles.userId, id))
-      .limit(1);
-
-    if (existing) {
-      await db
-        .update(employeeProfiles)
-        .set(profilePayload)
-        .where(eq(employeeProfiles.userId, id));
-    } else {
-      await db.insert(employeeProfiles).values({ ...profilePayload, profileStatus: "active" });
-    }
+      if (existing) {
+        await tx
+          .update(employeeProfiles)
+          .set(profilePayload)
+          .where(eq(employeeProfiles.userId, id));
+      } else {
+        await tx.insert(employeeProfiles).values({ ...profilePayload, profileStatus: "active" });
+      }
+    });
 
     void writeAuditLog({
       organizationId: current.organizationId,

@@ -348,8 +348,8 @@ export async function getReceivedLetters(
 ): Promise<LetterListResult> {
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
-  const LIMIT   = opts?.limit ?? 20;
-  const OFFSET  = opts?.offset ?? 0;
+  const LIMIT   = Math.min(Math.max(Math.trunc(Number(opts?.limit ?? 20)) || 20, 1), 100);
+  const OFFSET  = Math.max(Math.trunc(Number(opts?.offset ?? 0)) || 0, 0);
 
   const senderAlias = alias(users, "sender_u");
 
@@ -374,7 +374,8 @@ export async function getReceivedLetters(
         eq(letterRecipients.organizationId, orgId),
       ),
     )
-    .orderBy(desc(letters.sentAt), desc(letters.id)));
+    .orderBy(desc(letters.sentAt), desc(letters.id))
+    .limit(OFFSET + LIMIT + 1)); // LET-004: the merged top-K needs at most each source's top-K
 
   // Letters I sent that received at least one reply
   const meSenderAlias = alias(users, "me_sender");
@@ -394,7 +395,9 @@ export async function getReceivedLetters(
       letterReplies,
       and(eq(letterReplies.letterId, letters.id), eq(letterReplies.organizationId, orgId)),
     )
-    .where(and(eq(letters.senderId, session.user.id), eq(letters.organizationId, orgId))));
+    .where(and(eq(letters.senderId, session.user.id), eq(letters.organizationId, orgId)))
+    .orderBy(desc(letters.sentAt), desc(letters.id))
+    .limit(OFFSET + LIMIT + 1));
 
   // Recipient counts for all collected letter IDs
   const allIds = [...new Set([...regularRows.map((r) => r.id), ...replyThreadRows.map((r) => r.id)])];
@@ -493,8 +496,8 @@ export async function getSentLetters(
 ): Promise<LetterListResult> {
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
-  const LIMIT   = opts?.limit ?? 20;
-  const OFFSET  = opts?.offset ?? 0;
+  const LIMIT   = Math.min(Math.max(Math.trunc(Number(opts?.limit ?? 20)) || 20, 1), 100);
+  const OFFSET  = Math.max(Math.trunc(Number(opts?.offset ?? 0)) || 0, 0);
 
   const rows = await withOrg(orgId, (tx) => tx
     .select({
@@ -509,9 +512,13 @@ export async function getSentLetters(
     .from(letters)
     .innerJoin(users, eq(users.id, letters.senderId))
     .where(and(eq(letters.senderId, session.user.id), eq(letters.organizationId, orgId)))
-    .orderBy(desc(letters.sentAt), desc(letters.id)));
+    .orderBy(desc(letters.sentAt), desc(letters.id))
+    .offset(OFFSET)
+    .limit(LIMIT + 1)); // LET-004: page in the DB (one extra row tells hasMore)
 
-  const ids = rows.map((r) => r.id);
+  const hasMore = rows.length > LIMIT;
+  const pageRows = rows.slice(0, LIMIT);
+  const ids = pageRows.map((r) => r.id);
   if (ids.length === 0) return { items: [], hasMore: false };
 
   const idSql = sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
@@ -542,7 +549,7 @@ export async function getSentLetters(
     entry.count++;
   }
 
-  const allItems: LetterListItem[] = rows.map((r) => {
+  const items: LetterListItem[] = pageRows.map((r) => {
     const recips = recipMap.get(r.id);
     return {
       id:                   r.id,
@@ -558,8 +565,7 @@ export async function getSentLetters(
     };
   });
 
-  const hasMore = allItems.length > OFFSET + LIMIT;
-  return { items: allItems.slice(OFFSET, OFFSET + LIMIT), hasMore };
+  return { items, hasMore };
 }
 
 // ── Get Letter By Id ──────────────────────────────────────────

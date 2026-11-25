@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, varchar, text, timestamp, integer, boolean, numeric, date, unique,
+  pgTable, uuid, varchar, text, timestamp, integer, boolean, numeric, date, unique, index,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -68,6 +68,7 @@ export const kpiValues = pgTable(
   },
   (t) => [
     unique("uq_kpi_value").on(t.kpiDefinitionId, t.userId, t.periodStart, t.periodEnd),
+    index("kpi_values_user_idx").on(t.userId),
   ],
 );
 

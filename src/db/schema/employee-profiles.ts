@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, date, doublePrecision, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, date, doublePrecision, integer, boolean, index } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
 
@@ -42,7 +42,9 @@ export const employeeProfiles = pgTable("employee_profiles", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("employee_profiles_org_idx").on(t.organizationId),
+]);
 
 export type EmployeeProfile    = typeof employeeProfiles.$inferSelect;
 export type NewEmployeeProfile = typeof employeeProfiles.$inferInsert;

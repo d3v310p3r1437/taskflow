@@ -1,3 +1,4 @@
+import { statusCheck } from "./_status-check";
 import {
   pgTable, uuid, varchar, text, timestamp, index,
 } from "drizzle-orm/pg-core";
@@ -55,6 +56,7 @@ export const serviceRequests = pgTable(
     index("sr_org_assignee_idx").on(t.organizationId, t.assigneeId),
     index("sr_org_requester_idx").on(t.organizationId, t.requesterId),
     index("sr_status_idx").on(t.status),
+    statusCheck("service_requests_status_check", t.status, SERVICE_REQUEST_STATUSES),
   ],
 );
 

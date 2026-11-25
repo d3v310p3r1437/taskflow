@@ -1,5 +1,6 @@
+import { statusCheck } from "./_status-check";
 import {
-  pgTable, uuid, varchar, text, timestamp, integer, date, unique, jsonb,
+  pgTable, uuid, varchar, text, timestamp, integer, date, unique, jsonb, index,
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
@@ -57,6 +58,8 @@ export const performanceEvaluations = pgTable(
   (t) => [
     // Нэг ажилтан нэг хугацаанд нэг л үнэлгээтэй байна
     unique("uq_perf_eval").on(t.organizationId, t.employeeId, t.periodStart, t.periodEnd),
+    index("performance_evaluations_employee_idx").on(t.employeeId),
+    statusCheck("performance_evaluations_status_check", t.status, PERF_EVAL_STATUS),
   ],
 );
 

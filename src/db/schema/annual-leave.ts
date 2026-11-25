@@ -1,5 +1,6 @@
+import { statusCheck } from "./_status-check";
 import {
-  pgTable, uuid, varchar, text, timestamp, date, integer, unique, boolean,
+  pgTable, uuid, varchar, text, timestamp, date, integer, unique, boolean, index,
 } from "drizzle-orm/pg-core";
 import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
@@ -51,7 +52,11 @@ export const annualLeaveRequests = pgTable("annual_leave_requests", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, () => [orgIsolation()]).enableRLS();
+}, (t) => [orgIsolation(),
+    index("annual_leave_requests_org_status_idx").on(t.organizationId, t.status),
+    index("annual_leave_requests_employee_idx").on(t.employeeId),
+    statusCheck("annual_leave_requests_status_check", t.status, ANNUAL_LEAVE_STATUSES),
+  ]).enableRLS();
 
 export type AnnualLeaveRequest    = typeof annualLeaveRequests.$inferSelect;
 export type NewAnnualLeaveRequest = typeof annualLeaveRequests.$inferInsert;

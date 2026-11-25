@@ -1,0 +1,172 @@
+{
+  "/dashboard": {
+    "ttfb": 116,
+    "fcp": 324,
+    "lcp": 324,
+    "domContentLoaded": 160,
+    "load": 388,
+    "jsBytes": 398684,
+    "totalBytes": 475745,
+    "requests": 32
+  },
+  "/hr": {
+    "ttfb": 288,
+    "fcp": 564,
+    "lcp": 564,
+    "domContentLoaded": 343,
+    "load": 640,
+    "jsBytes": 575066,
+    "totalBytes": 682409,
+    "requests": 65
+  },
+  "/hr/dashboard": {
+    "ttfb": 416,
+    "fcp": 892,
+    "lcp": 892,
+    "domContentLoaded": 688,
+    "load": 969,
+    "jsBytes": 575066,
+    "totalBytes": 668243,
+    "requests": 43
+  },
+  "/tasks": {
+    "ttfb": 87,
+    "fcp": 240,
+    "lcp": 240,
+    "domContentLoaded": 126,
+    "load": 306,
+    "jsBytes": 416411,
+    "totalBytes": 498363,
+    "requests": 39
+  },
+  "/meetings": {
+    "ttfb": 97,
+    "fcp": 296,
+    "lcp": 296,
+    "domContentLoaded": 141,
+    "load": 349,
+    "jsBytes": 550511,
+    "totalBytes": 632663,
+    "requests": 41
+  },
+  "/leave": {
+    "ttfb": 184,
+    "fcp": 504,
+    "lcp": 504,
+    "domContentLoaded": 300,
+    "load": 626,
+    "jsBytes": 594190,
+    "totalBytes": 687423,
+    "requests": 44
+  },
+  "/announcements": {
+    "ttfb": 155,
+    "fcp": 552,
+    "lcp": 552,
+    "domContentLoaded": 229,
+    "load": 614,
+    "jsBytes": 411432,
+    "totalBytes": 505872,
+    "requests": 43
+  },
+  "/evaluations": {
+    "ttfb": 266,
+    "fcp": 464,
+    "lcp": 464,
+    "domContentLoaded": 315,
+    "load": 548,
+    "jsBytes": 423372,
+    "totalBytes": 500304,
+    "requests": 34
+  },
+  "/work-schedule": {
+    "ttfb": 87,
+    "fcp": 316,
+    "lcp": 1184,
+    "domContentLoaded": 176,
+    "load": 387,
+    "jsBytes": 604399,
+    "totalBytes": 686451,
+    "requests": 44
+  },
+  "/feed": {
+    "ttfb": 203,
+    "fcp": 560,
+    "lcp": 560,
+    "domContentLoaded": 272,
+    "load": 619,
+    "jsBytes": 414381,
+    "totalBytes": 491166,
+    "requests": 34
+  },
+  "/chat": {
+    "ttfb": 70,
+    "fcp": 232,
+    "lcp": 232,
+    "domContentLoaded": 112,
+    "load": 287,
+    "jsBytes": 412132,
+    "totalBytes": 486239,
+    "requests": 32
+  },
+  "/quiz": {
+    "ttfb": 69,
+    "fcp": 244,
+    "lcp": 244,
+    "domContentLoaded": 101,
+    "load": 255,
+    "jsBytes": 406914,
+    "totalBytes": 484816,
+    "requests": 36
+  },
+  "/okr": {
+    "ttfb": 66,
+    "fcp": 212,
+    "lcp": 212,
+    "domContentLoaded": 94,
+    "load": 313,
+    "jsBytes": 440847,
+    "totalBytes": 517154,
+    "requests": 36
+  },
+  "/kpi": {
+    "ttfb": 68,
+    "fcp": 208,
+    "lcp": 724,
+    "domContentLoaded": 99,
+    "load": 312,
+    "jsBytes": 557993,
+    "totalBytes": 638686,
+    "requests": 41
+  },
+  "/users": {
+    "ttfb": 73,
+    "fcp": 236,
+    "lcp": 236,
+    "domContentLoaded": 107,
+    "load": 327,
+    "jsBytes": 406758,
+    "totalBytes": 502714,
+    "requests": 49
+  },
+  "/units": {
+    "ttfb": 76,
+    "fcp": 252,
+    "lcp": 252,
+    "domContentLoaded": 111,
+    "load": 259,
+    "jsBytes": 404638,
+    "totalBytes": 516056,
+    "requests": 65
+  },
+  "/audit-logs": {
+    "ttfb": 91,
+    "fcp": 260,
+    "lcp": 260,
+    "domContentLoaded": 129,
+    "load": 350,
+    "jsBytes": 403956,
+    "totalBytes": 487079,
+    "requests": 33
+  }
+}

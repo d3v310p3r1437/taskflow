@@ -17,7 +17,7 @@ import {
   getMyPermissions,
   AuthError,
 } from "@/lib/rbac";
-import { notify } from "@/lib/notify";
+import { notify, notifyMany } from "@/lib/notify";
 import { resolveWriteMode, checkSubmit, checkEvaluate, isTargetOverdue, canViewAllMeetings, checkDeletable } from "@/lib/meetings/status";
 import { summarizeScores, TOP_PERFORMER_MIN_EVALUATED } from "@/lib/utils/meeting-utils";
 import { activeProfileFilter } from "@/lib/leave-guard";
@@ -234,17 +234,15 @@ export async function updateMeeting(
     )
     .where(and(eq(meetingAssignments.meetingId, id), liveAssignment));
 
-  for (const { userId } of targetRows) {
-    void notify({
-      organizationId: orgId,
-      userId,
-      actorId: session.user.id,
-      type:    "meeting_updated",
-      title:   "Хурлын мэдээлэл шинэчлэгдлээ",
-      body:    (actor) => `${actor} хурлын мэдээллийг шинэчлэв.`,
-      link:    `/meetings/${id}`,
-    });
-  }
+  void notifyMany({
+    organizationId: orgId,
+    userIds: targetRows.map((r) => r.userId),
+    actorId: session.user.id,
+    type:    "meeting_updated",
+    title:   "Хурлын мэдээлэл шинэчлэгдлээ",
+    body:    (actor) => `${actor} хурлын мэдээллийг шинэчлэв.`,
+    link:    `/meetings/${id}`,
+  });
 
   revalidatePath(`/meetings/${id}`);
   revalidatePath("/meetings");
@@ -469,17 +467,15 @@ export async function updateAssignment(
     .from(meetingAssignmentTargets)
     .where(eq(meetingAssignmentTargets.assignmentId, id));
 
-  for (const { userId } of targetRows) {
-    void notify({
-      organizationId: orgId,
-      userId,
-      actorId: session.user.id,
-      type:    "meeting_assignment_updated",
-      title:   "Хурлын үүрэг шинэчлэгдлээ",
-      body:    (actor) => `${actor} хурлын үүргийг шинэчлэв.`,
-      link:    `/meetings/${existing.meetingId}`,
-    });
-  }
+  void notifyMany({
+    organizationId: orgId,
+    userIds: targetRows.map((r) => r.userId),
+    actorId: session.user.id,
+    type:    "meeting_assignment_updated",
+    title:   "Хурлын үүрэг шинэчлэгдлээ",
+    body:    (actor) => `${actor} хурлын үүргийг шинэчлэв.`,
+    link:    `/meetings/${existing.meetingId}`,
+  });
 
   revalidatePath(`/meetings/${existing.meetingId}`);
   return { ok: true, data: undefined };
@@ -752,17 +748,15 @@ export async function deleteMeeting(id: string): Promise<ActionResult<void>> {
     summary: `"${outcome.title}" хурал устгагдлаа`,
     metadata: { softDelete: true, targetCount: outcome.userIds.length },
   });
-  for (const userId of outcome.userIds) {
-    void notify({
-      organizationId: orgId,
-      userId,
-      actorId: session.user.id,
-      type:    "meeting_deleted",
-      title:   "Хурал устгагдлаа",
-      body:    (actor) => `${actor} "${outcome.title}" хурлыг устгав. Холбогдох үүргүүд хаагдсан.`,
-      link:    "/meetings",
-    });
-  }
+  void notifyMany({
+    organizationId: orgId,
+    userIds: outcome.userIds,
+    actorId: session.user.id,
+    type:    "meeting_deleted",
+    title:   "Хурал устгагдлаа",
+    body:    (actor) => `${actor} "${outcome.title}" хурлыг устгав. Холбогдох үүргүүд хаагдсан.`,
+    link:    "/meetings",
+  });
 
   revalidatePath("/meetings");
   revalidatePath("/meetings");
@@ -811,17 +805,15 @@ export async function deleteAssignment(id: string): Promise<ActionResult<void>> 
     summary: `Хурлын үүрэг устгагдлаа`,
     metadata: { assignmentId: id, softDelete: true, targetCount: outcome.userIds.length },
   });
-  for (const userId of outcome.userIds) {
-    void notify({
-      organizationId: orgId,
-      userId,
-      actorId: session.user.id,
-      type:    "meeting_assignment_deleted",
-      title:   "Хурлын үүрэг устгагдлаа",
-      body:    (actor) => `${actor} хурлын үүргийг устгав.`,
-      link:    `/meetings/${outcome.meetingId}`,
-    });
-  }
+  void notifyMany({
+    organizationId: orgId,
+    userIds: outcome.userIds,
+    actorId: session.user.id,
+    type:    "meeting_assignment_deleted",
+    title:   "Хурлын үүрэг устгагдлаа",
+    body:    (actor) => `${actor} хурлын үүргийг устгав.`,
+    link:    `/meetings/${outcome.meetingId}`,
+  });
 
   revalidatePath(`/meetings/${outcome.meetingId}`);
   revalidatePath("/meetings");

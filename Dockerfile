@@ -68,9 +68,9 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # entrypoint root-оор эхэлж зөвхөн upload volume-ийн эзэмшлийг засаад su-exec-ээр эрхээ хаядаг.
 EXPOSE 3000
 
-# OPS-004: /login (нийтийн, нэвтрэлтгүй) 200 буцааж байвал healthy. node fetch — нэмэлт багцгүй.
+# OPS-003/004: /api/health (нийтийн, DB ping) 200 буцааж байвал healthy. node fetch — нэмэлт багцгүй.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/login',{redirect:'manual'}).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "server.js"]
 

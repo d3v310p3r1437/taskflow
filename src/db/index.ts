@@ -62,3 +62,6 @@ export const db = drizzle(queryClient, { schema });
 export const dbSystem = drizzle(systemClient, { schema });
 
 export const migrationDb = drizzle(migrationClient, { schema });
+
+/** The `tx` handed to `db.transaction(...)` / `withOrg(...)` callbacks. */
+export type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];

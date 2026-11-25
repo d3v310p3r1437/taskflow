@@ -34,7 +34,7 @@ const anyMembership = alias(userOrgUnits, "any_membership");
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import { sanitizeHtml } from "@/lib/sanitize";
-import { formatDate } from "@/lib/utils/format";
+import { ubToday } from "@/lib/utils/tz";
 import { isValidDateStr } from "@/lib/utils/tz";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { generateDates, calcBriefingStats } from "@/lib/briefing/report-stats";
@@ -71,7 +71,7 @@ export type SafetyBriefingRow = {
 // ── Helpers ────────────────────────────────────────────────────
 
 function todayStr(): string {
-  return formatDate(new Date());
+  return ubToday(); // BRIEF-006: UB calendar day, not the server TZ
 }
 
 function hasContent(v: VisionData | null): boolean {

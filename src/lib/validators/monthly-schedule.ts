@@ -17,3 +17,9 @@ export const bulkScheduleEntriesSchema = z
   .max(BULK_ENTRIES_MAX, `Нэг удаад хамгийн ихдээ ${BULK_ENTRIES_MAX} нүд бичнэ.`);
 
 export type BulkScheduleEntry = z.output<typeof bulkScheduleEntrySchema>;
+
+/** SCHED-006: the month a schedule matrix is opened for (client-supplied). */
+export const yearMonthSchema = z.object({
+  year:  z.coerce.number().int(m.number).min(2000, "Он 2000–2100 хооронд байна.").max(2100, "Он 2000–2100 хооронд байна."),
+  month: z.coerce.number().int(m.number).min(1, "Сар 1–12 хооронд байна.").max(12, "Сар 1–12 хооронд байна."),
+});

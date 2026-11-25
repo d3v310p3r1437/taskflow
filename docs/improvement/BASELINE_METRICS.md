@@ -82,3 +82,17 @@ node scripts/with-dev-env.mjs npm run build && node scripts/with-dev-env.mjs npx
 npx playwright test tests/e2e/baseline
 ```
 `scripts/with-dev-env.mjs`: `.env`-ийн утгыг процессын орчинд оруулж ажиллуулах wrapper (production build `.env.production`-ийг давуу уншдаг тул заавал).
+
+## 8-р үе шат (8a) — өмнө / дараа (2026-11-25)
+Арга: master (`d632ec8`) ба `improve/phase-8-perf`-ийн production build-ийг **зэрэг** асааж (3002 / 3001, ижил dev DB), `perf.spec`-ийг ээлжлэн 2 удаа (master, branch, master, branch) ажиллуулсан — машины ачааллын нөлөөг тэнцүүлэх. Түүхий өгөгдөл: `phase8/perf-ab-*.json`, хураангуй `phase8/perf-ab-summary.txt`.
+
+| Үзүүлэлт (17 хуудасны дундаж) | master | 8a |
+|---|---|---|
+| TTFB (мс) | 360 | 165 |
+| LCP (мс) | 756 | 491 |
+| Хуудас ачаалахад гарах request | 70 | 42 |
+
+- `/dashboard` нэг харагдахад серверийн request 42 → 10 (sidebar viewport prefetch 36 байсан; `phase8/requests-dashboard*.txt`).
+- Session lookup (perf ажиллуулалт): 877 → 426; хуудас тутмын DB query ~88–100 (`phase8/queries-after.json`; dev-д тус бүр < 0.1 мс).
+- Bundle `.next/static/chunks`: 9.5 MB (0-р үе шат) → 7.2 MB (`xlsx` хасагдсан, 7-р үе шат). Том chunk-ууд (exceljs+jszip 912 KB, prosemirror 440 KB, recharts 396 KB) бүгд dynamic import — тухайн боломжийг ашиглах үед л ачаалагдана (PERF-003).
+- Тэмдэглэл: нэг удаагийн хэмжилт хэлбэлзэлтэй (e2e-ийн дараа шууд хэмжихэд TTFB 3 с хүрсэн нь давтагдаагүй) — харьцуулалтыг зөвхөн зэрэгцээ A/B-гээр хийсэн.

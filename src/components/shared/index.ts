@@ -6,6 +6,7 @@ export { DataTable, DataCardField } from "./DataTable";
 export type { ColumnDef } from "./DataTable";
 
 export { EmptyState } from "./EmptyState";
+export { Pager } from "./Pager";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { StatusBadge } from "./StatusBadge";
 export type { StatusVariant } from "./StatusBadge";

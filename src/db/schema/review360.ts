@@ -1,3 +1,4 @@
+import { statusCheck } from "./_status-check";
 import {
   pgTable, uuid, varchar, text, integer, boolean, timestamp, date, index, unique,
 } from "drizzle-orm/pg-core";
@@ -84,6 +85,7 @@ export const reviewCycles = pgTable(
   },
   (t) => [
     index("review_cycles_org_status_idx").on(t.organizationId, t.status),
+    statusCheck("review_cycles_status_check", t.status, REVIEW_CYCLE_STATUS),
   ],
 );
 

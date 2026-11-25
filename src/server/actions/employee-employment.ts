@@ -56,7 +56,7 @@ async function getWriteScope() {
   const session = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId = superAdmin ? null : await getSessionOrgId();
-  return { orgId, actorId: session.user.id };
+  return { orgId, actorId: session.user.id, actorName: session.user.name ?? null };
 }
 
 function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
@@ -835,7 +835,7 @@ export async function startLeave(
   input: unknown,
 ): Promise<ActionResult> {
   try {
-    const { orgId, actorId } = await getWriteScope();
+    const { orgId, actorId, actorName } = await getWriteScope();
     const profile = await resolveProfile(profileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -895,6 +895,17 @@ export async function startLeave(
 
     if (validationError) return { ok: false, error: validationError };
 
+    // HR-015 (8.7): leave start is audited (status change active -> on_leave).
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      actorName,
+      action:         "employee.leave_started",
+      targetType:     "employee_profile",
+      targetId:       profileId,
+      summary:        "Ажилтан чөлөө авсан (on_leave)",
+      metadata:       { leaveType, startDate, expectedEndDate: expectedEndDate ?? null, appointmentId },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Чөлөө баталгаажлаа", body: (actor: string) => `[${actor}] таны чөлөөг баталгаажуулсан байна.`, link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -908,7 +919,7 @@ export async function returnFromLeave(
   input: unknown,
 ): Promise<ActionResult> {
   try {
-    const { orgId, actorId } = await getWriteScope();
+    const { orgId, actorId, actorName } = await getWriteScope();
     const profile = await resolveProfile(profileId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
@@ -1076,6 +1087,17 @@ export async function returnFromLeave(
 
     if (leaveValidationError) return { ok: false, error: leaveValidationError };
 
+    // HR-015 (8.7): return from leave is audited (on_leave -> active).
+    void writeAuditLog({
+      organizationId: profile.orgId,
+      actorUserId:    actorId,
+      actorName,
+      action:         "employee.leave_returned",
+      targetType:     "employee_profile",
+      targetId:       profileId,
+      summary:        "Ажилтан чөлөөнөөс ажилдаа эргэн орсон",
+      metadata:       { substituteAppointmentEnded: Boolean(subData) },
+    });
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Ажилдаа эргэн оролоо", body: (actor: string) => `[${actor}] таны чөлөөг дуусгавар болгон ажилдаа эргэн орсноор бүртгэлд тэмдэглэлээ.`, link: "/my-profile" });
     return { ok: true, data: undefined };

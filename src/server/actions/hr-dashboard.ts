@@ -1041,7 +1041,7 @@ export async function getHrDashboardData(
   // ── Хөдөлмөрийн чадвар алдалт (идэвхтэй) ─────────────────────
   // TZ-safe: одоогийн жилийг Asia/Ulaanbaatar-аар. disabilityOverlapsYear pure функцээр шүүнэ.
   const disabilityYear = Number(
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date()).slice(0, 4),
+    ubToday().slice(0, 4),
   );
   // Нэг ажилтанд олон идэвхтэй бичлэг байвал сүүлд эхэлсэн (startDate max)-ыг үзүүлнэ.
   const disabilityByEmp = new Map<string, (typeof disabilityRows)[number]>();

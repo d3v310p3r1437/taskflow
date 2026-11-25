@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, boolean, date, integer } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, boolean, date, integer, index } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { organizations, orgUnits, positions } from "./organizations";
 
@@ -36,7 +36,9 @@ export const users = pgTable("users", {
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("users_org_idx").on(t.organizationId),
+]);
 
 export const userOrgUnits = pgTable("user_org_units", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -50,7 +52,10 @@ export const userOrgUnits = pgTable("user_org_units", {
   isPrimary: boolean("is_primary").notNull().default(false),
   isManager: boolean("is_manager").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("user_org_units_user_idx").on(t.userId),
+  index("user_org_units_unit_idx").on(t.orgUnitId),
+]);
 
 // ── Better-Auth tables ──────────────────────────────────────
 export const sessions = pgTable("sessions", {
@@ -66,7 +71,9 @@ export const sessions = pgTable("sessions", {
   userAgent: text("user_agent"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("sessions_user_idx").on(t.userId),
+]);
 
 export const accounts = pgTable("accounts", {
   id: text("id").primaryKey(),
@@ -84,7 +91,9 @@ export const accounts = pgTable("accounts", {
   password: text("password"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("accounts_user_idx").on(t.userId),
+]);
 
 export const verifications = pgTable("verifications", {
   id: text("id").primaryKey(),

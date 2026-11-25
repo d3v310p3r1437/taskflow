@@ -34,7 +34,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const orgId = userRow.organizationId;
 
   const [puzzle] = await db
-    .select({ id: wordsearchPuzzles.id })
+    .select({ id: wordsearchPuzzles.id, status: wordsearchPuzzles.status })
     .from(wordsearchPuzzles)
     .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
     .limit(1);
@@ -44,6 +44,23 @@ export async function GET(req: NextRequest, { params }: Params) {
   // жагсаалт харах) ЭСВЭЛ тухайн puzzle-д нэгдсэн тоглогч (leaderboard харах).
   const permissions = await getMyPermissions();
   const isAdmin = permissions.includes("*") || permissions.includes("wordsearch:manage");
+
+  // WS-005: players never see a draft puzzle's stream.
+  if (!isAdmin && puzzle.status === "draft") return new Response("Үг олдог олдсонгүй.", { status: 404 });
+
+  // WS-005: a player removed from the puzzle loses the stream on the next watch tick.
+  const participantStillIn = async () => {
+    const [p] = await db
+      .select({ id: wordsearchParticipants.id })
+      .from(wordsearchParticipants)
+      .where(and(
+        eq(wordsearchParticipants.puzzleId, puzzleId),
+        eq(wordsearchParticipants.userId, userId),
+        eq(wordsearchParticipants.organizationId, orgId),
+      ))
+      .limit(1);
+    return !!p;
+  };
 
   if (!isAdmin) {
     const [participant] = await db
@@ -93,7 +110,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       }, 15_000);
       // CHAT-007: deactivated user / revoked session → end the stream.
       stopWatch = startStreamSessionWatch(
-        () => isStreamSessionValid(sessionToken, userId),
+        async () => (await isStreamSessionValid(sessionToken, userId)) && (isAdmin || (await participantStillIn())),
         () => {
           cleanup();
           try { c.close(); } catch { /* already closed */ }

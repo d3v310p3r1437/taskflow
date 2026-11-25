@@ -2,15 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { eq, and, inArray, asc, sql, desc } from "drizzle-orm";
-import { db } from "@/db";
+import { db, type DbTransaction } from "@/db";
 import {
   quizzes, quizComposition, quizTargets, quizAttempts, quizAttemptQuestions,
-  quizQuestions, quizAnswers, quizCategories,
-  type QuizAudienceType,
-  QUIZ_DIFFICULTY_POINTS,
-  type QuizDifficulty,
+  quizQuestions, quizAnswers,
 } from "@/db/schema/quiz";
-import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import { scoreAttemptQuestions } from "@/lib/quiz/attempt-scoring";
@@ -106,9 +102,8 @@ function isExpired(startedAt: Date, durationMinutes: number): boolean {
 
 // ── Internal: score and finalize an attempt ───────────────────
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function finalizeAttempt(
-  tx: any,
+  tx: DbTransaction,
   attemptId: string,
   orgId: string,
   status: "submitted" | "expired",

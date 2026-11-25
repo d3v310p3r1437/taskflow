@@ -1,12 +1,26 @@
 import { Bell } from "lucide-react";
-import { getMyNotifications } from "@/server/actions/notifications";
+import { getMyNotifications, getMyNotificationCount, getUnreadCount } from "@/server/actions/notifications";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { Pager } from "@/components/shared/Pager";
 import { MarkAllReadButton } from "./_components/MarkAllReadButton";
 import { NotificationItem } from "./_components/NotificationItem";
 
-export default async function NotificationsPage() {
-  const items = await getMyNotifications(100);
-  const unreadCount = items.filter((n) => !n.isRead).length;
+const PAGE_SIZE = 50;
+
+interface Props {
+  searchParams: Promise<{ page?: string | string[] }>;
+}
+
+// PERF-002 / D-40: 50 per page in the DB (previously the latest 100, no paging); the unread
+// count is the real total, not "unread among the loaded rows".
+export default async function NotificationsPage({ searchParams }: Props) {
+  const sp = await searchParams;
+  const requested = Math.max(1, parseInt(typeof sp.page === "string" ? sp.page : "1", 10) || 1);
+
+  const [total, unreadCount] = await Promise.all([getMyNotificationCount(), getUnreadCount()]);
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(requested, totalPages);
+  const items = await getMyNotifications(PAGE_SIZE, (page - 1) * PAGE_SIZE);
 
   return (
     <div className="space-y-6">
@@ -22,11 +36,14 @@ export default async function NotificationsPage() {
           <p className="text-muted-foreground">Мэдэгдэл байхгүй байна</p>
         </div>
       ) : (
-        <div className="rounded-lg border border-border divide-y divide-border">
-          {items.map((item) => (
-            <NotificationItem key={item.id} item={item} />
-          ))}
-        </div>
+        <>
+          <div className="rounded-lg border border-border divide-y divide-border">
+            {items.map((item) => (
+              <NotificationItem key={item.id} item={item} />
+            ))}
+          </div>
+          <Pager page={page} totalPages={totalPages} basePath="/notifications" />
+        </>
       )}
     </div>
   );

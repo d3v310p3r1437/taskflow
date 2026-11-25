@@ -27,6 +27,7 @@ import {
   reviewExtensionRequest,
 } from "@/server/actions/tasks";
 import type { TaskDetail, ExtensionRequest } from "@/server/actions/tasks";
+import { formatDateTime } from "@/lib/utils/format";
 
 interface Props {
   task: TaskDetail;
@@ -610,7 +611,7 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
             <div className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground space-y-1">
               <p>
                 <span className="font-medium">Шинэ хугацаа:</span>{" "}
-                {new Intl.DateTimeFormat("mn-MN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(extensionRequest.newDueDate))}
+                {formatDateTime(extensionRequest.newDueDate)}
               </p>
               <p className="text-xs">{extensionRequest.reason}</p>
             </div>

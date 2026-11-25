@@ -22,7 +22,7 @@ import {
 import { revalidatePath } from "next/cache";
 import { requireSession, requirePermission, getSessionOrgId, assertMayManageUser, allowWhileGated } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
-import { notify } from "@/lib/notify";
+import { notify, notifyMany } from "@/lib/notify";
 import { contactAddressSchema, getEntityPayloadSchema } from "@/lib/validators/employee-change-requests";
 import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { z } from "zod";
@@ -328,17 +328,15 @@ export async function requestProfileChange(
     metadata: { entityType: "profile" },
   });
   const hrUserIds = await getHrUserIds(profile.organizationId);
-  for (const hrUserId of hrUserIds) {
-    void notify({
-      organizationId: profile.organizationId,
-      userId:         hrUserId,
-      actorId:        userId,
-      type:           "change_request_submitted",
-      title:          "Мэдээлэл засах хүсэлт ирлээ",
-      body:           (actor) => `[${actor}] холбоо/хаяг мэдээллийг өөрчлөх хүсэлт илгээлээ.`,
-      link:           "/hr?tab=requests",
-    });
-  }
+  void notifyMany({
+    organizationId: profile.organizationId,
+    userIds:        hrUserIds,
+    actorId:        userId,
+    type:           "change_request_submitted",
+    title:          "Мэдээлэл засах хүсэлт ирлээ",
+    body:           (actor) => `[${actor}] холбоо/хаяг мэдээллийг өөрчлөх хүсэлт илгээлээ.`,
+    link:           "/hr?tab=requests",
+  });
 
   return { ok: true, data: undefined };
 }
@@ -430,17 +428,15 @@ export async function requestEntityChange(
     metadata: { entityType, action },
   });
   const hrUserIds   = await getHrUserIds(profile.organizationId);
-  for (const hrUserId of hrUserIds) {
-    void notify({
-      organizationId: profile.organizationId,
-      userId:         hrUserId,
-      actorId:        userId,
-      type:           "change_request_submitted",
-      title:          "Мэдээлэл засах хүсэлт ирлээ",
-      body:           (actor) => `[${actor}] "${entityLabel}" мэдээллийг өөрчлөх хүсэлт илгээлээ.`,
-      link:           "/hr?tab=requests",
-    });
-  }
+  void notifyMany({
+    organizationId: profile.organizationId,
+    userIds:        hrUserIds,
+    actorId:        userId,
+    type:           "change_request_submitted",
+    title:          "Мэдээлэл засах хүсэлт ирлээ",
+    body:           (actor) => `[${actor}] "${entityLabel}" мэдээллийг өөрчлөх хүсэлт илгээлээ.`,
+    link:           "/hr?tab=requests",
+  });
 
   return { ok: true, data: undefined };
 }

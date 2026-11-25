@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, CircleUser, GraduationCap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/components/providers/permissions-provider";
@@ -30,6 +30,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
   const [collapsedState, setCollapsed] = useState(false);
   const collapsed = isDrawer ? false : collapsedState;
   const pathname = usePathname();
+  const router = useRouter();
   const perms = usePermissions();
 
   const canSee = ({ permission, anyPermission }: NavItem) => {
@@ -60,6 +61,12 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
       <Link
         key={item.href}
         href={item.href}
+        // PLAT-004 (8.2): viewport prefetch re-rendered the (app) layout for every visible item
+        // (36 server renders per page view). Prefetch on intent instead.
+        prefetch={false}
+        onMouseEnter={() => router.prefetch(item.href)}
+        onFocus={() => router.prefetch(item.href)}
+        onTouchStart={() => router.prefetch(item.href)} // touch has no hover: prefetch on touch-down
         title={collapsed ? item.label : undefined}
         onClick={onNavigate}
         className={cn(

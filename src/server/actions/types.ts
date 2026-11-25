@@ -1,3 +1,4 @@
+import { log } from "@/lib/log";
 /** Shared types and utilities for Server Actions. Not a "use server" file. */
 
 export type FieldErrors = Record<string, string>;
@@ -42,5 +43,5 @@ export function actionErrorMessage(err: unknown, fallback = "Алдаа гарл
  */
 export function logActionError(action: string, err: unknown): void {
   if (err instanceof Error && isExpectedError(err)) return;
-  console.error(`[action ${action}]`, err);
+  log.error("action_failed", { action }, err); // OPS-003: JSON line for docker logs
 }

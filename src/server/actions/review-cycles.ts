@@ -20,7 +20,7 @@ import {
 } from "@/lib/review/scope";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { writeAuditLog } from "@/lib/audit";
-import { notify } from "@/lib/notify";
+import { notify, notifyMany } from "@/lib/notify";
 import { actionErrorMessage, zodFieldErrors, type ActionResult } from "./types";
 
 // ── Public types ───────────────────────────────────────────────
@@ -722,10 +722,10 @@ export async function setReviewers(
 
     // active мөчлөгт шинэ үнэлэгчид нэмэгдвэл notify (мөчлөг эхэлсэн тул).
     if (row.status === "active" && toAdd.length > 0) {
-      for (const uid of toAdd) {
-        void notify({
+      {
+        void notifyMany({
           organizationId: orgId,
-          userId:         uid,
+          userIds:        toAdd,
           actorId:        session.user.id,
           type:           "review.assigned",
           title:          "360° санал өгөх үнэлгээ",

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, count } from "drizzle-orm";
 import { withOrg } from "@/db/with-org";
 import { notifications } from "@/db/schema";
 import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
@@ -20,10 +20,13 @@ export type NotificationRow = {
 
 // ── Read ──────────────────────────────────────────────────────
 
-export async function getMyNotifications(limit = 50): Promise<NotificationRow[]> {
+export async function getMyNotifications(limit = 50, offset = 0): Promise<NotificationRow[]> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   const orgId = await getSessionOrgId();
+  // Client-callable: clamp what reaches the query.
+  const take = Math.min(Math.max(Math.trunc(Number(limit)) || 50, 1), 100);
+  const skip = Math.max(Math.trunc(Number(offset)) || 0, 0);
 
   return withOrg(orgId, (tx) => tx
     .select({
@@ -42,8 +45,21 @@ export async function getMyNotifications(limit = 50): Promise<NotificationRow[]>
         eq(notifications.organizationId, orgId)
       )
     )
-    .orderBy(desc(notifications.createdAt))
-    .limit(limit));
+    .orderBy(desc(notifications.createdAt), desc(notifications.id))
+    .offset(skip)
+    .limit(take));
+}
+
+/** Total notifications of the current user (for the /notifications pager). */
+export async function getMyNotificationCount(): Promise<number> {
+  allowWhileGated("self"); // AUTH-009: usable while gated
+  const session = await requireSession();
+  const orgId = await getSessionOrgId();
+  const [row] = await withOrg(orgId, (tx) => tx
+    .select({ n: count() })
+    .from(notifications)
+    .where(and(eq(notifications.userId, session.user.id), eq(notifications.organizationId, orgId))));
+  return row?.n ?? 0;
 }
 
 export async function getUnreadCount(): Promise<number> {
@@ -51,8 +67,9 @@ export async function getUnreadCount(): Promise<number> {
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
-  const rows = await withOrg(orgId, (tx) => tx
-    .select({ id: notifications.id })
+  // NOTIF-001: COUNT in the DB instead of fetching every unread row (polled every 60 s).
+  const [row] = await withOrg(orgId, (tx) => tx
+    .select({ n: count() })
     .from(notifications)
     .where(
       and(
@@ -62,7 +79,7 @@ export async function getUnreadCount(): Promise<number> {
       )
     ));
 
-  return rows.length;
+  return row?.n ?? 0;
 }
 
 // ── Mutations ─────────────────────────────────────────────────

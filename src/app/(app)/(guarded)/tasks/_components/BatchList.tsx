@@ -13,6 +13,7 @@ import {
 import type { AssignedBatch } from "@/server/actions/tasks";
 import type { StatusVariant } from "@/components/shared";
 import { cn } from "@/lib/utils";
+import { formatDateTime, formatDate as formatYmd } from "@/lib/utils/format";
 
 const PRIORITY_VARIANT: Record<TaskPriority, StatusVariant> = {
   normal:      "neutral",
@@ -31,17 +32,13 @@ const STATUS_VARIANT: Record<TaskStatus, StatusVariant> = {
 
 const ACTIVE_STATUSES: TaskStatus[] = ["new", "in_progress", "returned"];
 
+// CODE-005 (8.7): the standard UB formatter, not the browser/server time zone.
 function formatDate(date: Date): string {
-  return new Intl.DateTimeFormat("mn-MN", {
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit",
-  }).format(new Date(date));
+  return formatDateTime(date);
 }
 
 function formatDateShort(date: Date): string {
-  return new Intl.DateTimeFormat("mn-MN", {
-    year: "numeric", month: "2-digit", day: "2-digit",
-  }).format(new Date(date));
+  return formatYmd(date);
 }
 
 function StarRow({ rating }: { rating: number }) {

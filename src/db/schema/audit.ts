@@ -23,4 +23,5 @@ export const auditLogs = pgTable("audit_logs", {
 }, (t) => [
   index("audit_logs_org_created_idx").on(t.organizationId, t.createdAt),
   orgIsolation(),
-]).enableRLS();
+    index("audit_logs_actor_idx").on(t.actorUserId),
+  ]).enableRLS();
