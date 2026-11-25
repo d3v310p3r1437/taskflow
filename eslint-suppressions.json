@@ -334,10 +334,5 @@
     "prefer-const": {
       "count": 1
     }
-  },
-  "src/server/actions/quiz-take.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
   }
 }
