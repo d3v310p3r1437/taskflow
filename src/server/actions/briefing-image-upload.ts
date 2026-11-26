@@ -2,13 +2,14 @@
 
 import { requireSession, getMyPermissions, getSessionOrgId } from "@/lib/rbac";
 import { privateStorage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
+import { registerUpload } from "@/lib/storage/registry";
 import type { ActionResult } from "./types";
 
 export async function uploadBriefingImage(
   formData: FormData,
 ): Promise<ActionResult<{ url: string }>> {
   try {
-    await requireSession();
+    const session = await requireSession();
     const perms = await getMyPermissions();
     const allowed =
       perms.includes("*") ||
@@ -20,6 +21,7 @@ export async function uploadBriefingImage(
     const check = await validateUpload(file, { types: UPLOAD_PRESETS.image });
     if (!check.ok) return { ok: false, error: check.error };
     const { url } = await privateStorage.uploadFile(file!, `briefings/${orgId}`, { ext: check.file.ext });
+    await registerUpload({ url, uploaderId: session.user.id, fileName: check.file.safeName, mimeType: check.file.mime, sizeBytes: check.file.size });
     return { ok: true, data: { url } };
   } catch {
     return { ok: false, error: "Зураг хуулахад алдаа гарлаа." };

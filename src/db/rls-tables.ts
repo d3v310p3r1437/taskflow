@@ -47,7 +47,10 @@ const stage2: RlsTable[] = (
   ] as const
 ).map(([ts, sql]) => ({ ts, sql, stage: 2 as const, kind: "org" as const, enforced: true }));
 
-export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2];
+/** 8b.4 (D-46): the uploads registry is born under RLS (`enforced` once phase8b-uploads.sql is applied). */
+const uploadsTable: RlsTable = { ts: "uploads", sql: "uploads", stage: 2, kind: "org", enforced: false };
+
+export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2, uploadsTable];
 
 /**
  * 8b.3 (D-45): column grants of the app role on the Better-Auth tables

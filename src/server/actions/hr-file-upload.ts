@@ -6,6 +6,8 @@ import { withOrg, withOrgOrSystem } from "@/db/with-org";
 import { employeeProfiles } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { privateStorage, validateUpload, storageKeyFromUrl, UPLOAD_PRESETS, UUID_RE } from "@/lib/storage";
+import { registerUpload, attachUploads, forgetUpload } from "@/lib/storage/registry";
+import { parseUploadKey } from "@/lib/storage/upload-key";
 import type { ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 import { resolveHrStorageFolder } from "@/lib/files/rules";
@@ -28,6 +30,7 @@ export async function uploadHrFile(
     if (!check.ok) return { ok: false, error: check.error };
 
     const { url } = await privateStorage.uploadFile(file!, storageFolder, { ext: check.file.ext });
+    await registerUpload({ url, uploaderId: session.user.id, fileName: check.file.safeName, mimeType: check.file.mime, sizeBytes: check.file.size });
     if (!superAdmin && orgId) {
       void writeAuditLog({
         organizationId: orgId,
@@ -77,11 +80,13 @@ export async function uploadEmployeePhoto(
     const { url } = await privateStorage.uploadFile(
       file!, `${profile.organizationId}/employee-photos`, { ext: check.file.ext },
     );
+    await registerUpload({ url, uploaderId: session.user.id, fileName: check.file.safeName, mimeType: check.file.mime, sizeBytes: check.file.size });
 
     await withOrg(profile.organizationId, (tx) => tx
       .update(employeeProfiles)
       .set({ photoUrl: url, updatedAt: new Date() })
       .where(eq(employeeProfiles.id, profileId)));
+    await attachUploads(null, profile.organizationId, { type: "employee_profile", id: profileId }, { urls: [url] });
 
     void writeAuditLog({
       organizationId: profile.organizationId,
@@ -122,6 +127,8 @@ export async function deleteHrFile(url: string): Promise<ActionResult> {
     }
 
     await privateStorage.deleteFile(key);
+    const keyOrg = parseUploadKey(key)?.orgId;
+    if (keyOrg) await forgetUpload(keyOrg, url);
     if (auditOrgId) {
       void writeAuditLog({
         organizationId: auditOrgId,

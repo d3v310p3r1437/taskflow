@@ -5,6 +5,7 @@ import { eq, and } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { withOrg } from "@/db/with-org";
 import { privateStorage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
+import { registerUpload, attachUploads } from "@/lib/storage/registry";
 import {
   users,
   employeeProfiles,
@@ -239,12 +240,14 @@ export async function uploadMyPhoto(
     const { url } = await privateStorage.uploadFile(
       file!, `${profile.organizationId}/employee-photos`, { ext: check.file.ext },
     );
+    await registerUpload({ url, uploaderId: userId, fileName: check.file.safeName, mimeType: check.file.mime, sizeBytes: check.file.size });
 
     await withOrg(orgId, async (tx) => {
       await tx
         .update(employeeProfiles)
         .set({ photoUrl: url, updatedAt: new Date() })
         .where(eq(employeeProfiles.id, profile.id));
+      await attachUploads(tx, orgId, { type: "employee_profile", id: profile.id }, { urls: [url] });
       await tx
         .update(users)
         .set({ image: url, avatarUrl: url, updatedAt: new Date() })

@@ -7,6 +7,7 @@ import { requireAnyPermission, getSessionOrgId } from "@/lib/rbac";
 import {
   privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS,
 } from "@/lib/storage";
+import { mayDeleteUnattached, forgetUpload } from "@/lib/storage/registry";
 import type { ActionResult } from "./types";
 
 /**
@@ -19,7 +20,7 @@ import type { ActionResult } from "./types";
  */
 export async function deleteAnnouncementFile(url: string): Promise<ActionResult> {
   try {
-    await requireAnyPermission(["announcement:manage", "announcement:manage:unit"]);
+    const { session } = await requireAnyPermission(["announcement:manage", "announcement:manage:unit"]);
     const orgId = await getSessionOrgId();
 
     const owned = parseOwnedUploadUrl(url, {
@@ -32,7 +33,12 @@ export async function deleteAnnouncementFile(url: string): Promise<ActionResult>
       .from(announcements)
       .where(and(eq(announcements.organizationId, orgId), eq(announcements.attachmentUrl, url)))
       .limit(1);
-    if (!used) await privateStorage.deleteFile(owned.key);
+    if (!used) {
+      // D-46: only the uploader may remove a file nobody attached yet (unregistered → no)
+      if (!(await mayDeleteUnattached(orgId, url, session.user.id))) return { ok: false, error: "Хандах эрхгүй." };
+      await privateStorage.deleteFile(owned.key);
+      await forgetUpload(orgId, url);
+    }
 
     return { ok: true, data: undefined };
   } catch {

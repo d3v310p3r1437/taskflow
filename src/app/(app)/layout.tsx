@@ -19,6 +19,7 @@ import { checkAutoFeedPosts } from "@/server/jobs/feed-auto";
 import { checkBadgesDaily } from "@/server/jobs/badges-auto";
 import { checkLeaveReturns } from "@/server/jobs/leave-auto";
 import { checkDepartures } from "@/server/jobs/departures";
+import { checkOrphanUploads } from "@/server/jobs/uploads-orphans";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { getUnreadLetterCount } from "@/server/actions/letters";
@@ -70,6 +71,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ]);
 
     if (orgId) after(() => checkBadgesDaily(session.user.id, orgId));
+    if (orgId) after(() => checkOrphanUploads(session.user.id, orgId)); // D-46: daily, after the response
 
     // Header аватарын featured tier (db:push хийгдээгүй/алдаа ч гэсэн header эвдрэхгүй)
     const headerTier = orgId
