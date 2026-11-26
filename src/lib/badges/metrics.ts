@@ -5,6 +5,7 @@
  * buildUsersMetricResolver хэв маягаар query тоо хэрэглэгчийн тооноос ХАМААРАХГҮЙ.
  */
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { and, eq, inArray, sql, isNull } from "drizzle-orm";
 import { employeeAppointments } from "@/db/schema/employee-employment";
 import { quizAttempts, quizzes } from "@/db/schema/quiz";
@@ -27,7 +28,7 @@ async function getTenureBatch(orgId: string, employeeIds: string[]): Promise<Map
   const map = new Map<string, TenureStat>();
   if (employeeIds.length === 0) return map;
   const idList = sql.join(employeeIds.map((id) => sql`${id}`), sql`, `);
-  const rows = await db.execute(sql`
+  const rows = await withOrg(orgId, (tx) => tx.execute(sql`
     SELECT t.employee_id::text AS employee_id,
            DATE_PART('year', AGE(CURRENT_DATE, MIN(t.d)))::int AS years,
            (CURRENT_DATE - MIN(t.d))::int AS days
@@ -41,7 +42,7 @@ async function getTenureBatch(orgId: string, employeeIds: string[]): Promise<Map
       WHERE organization_id = ${orgId} AND employee_id IN (${idList})
     ) t
     GROUP BY t.employee_id
-  `);
+  `));
   for (const r of rows as unknown as { employee_id: string; years: number; days: number }[]) {
     map.set(r.employee_id, { years: r.years ?? 0, days: r.days ?? 0 });
   }
@@ -51,7 +52,7 @@ async function getTenureBatch(orgId: string, employeeIds: string[]): Promise<Map
 async function getPositionYearsBatch(orgId: string, employeeIds: string[]): Promise<Map<string, number>> {
   const map = new Map<string, number>();
   if (employeeIds.length === 0) return map;
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({
       employeeId: employeeAppointments.employeeId,
       years: sql<number>`DATE_PART('year', AGE(CURRENT_DATE, MIN(${employeeAppointments.appointedDate})::date))::int`,
@@ -64,7 +65,7 @@ async function getPositionYearsBatch(orgId: string, employeeIds: string[]): Prom
         inArray(employeeAppointments.employeeId, employeeIds),
       ),
     )
-    .groupBy(employeeAppointments.employeeId);
+    .groupBy(employeeAppointments.employeeId));
   for (const r of rows) map.set(r.employeeId, r.years ?? 0);
   return map;
 }

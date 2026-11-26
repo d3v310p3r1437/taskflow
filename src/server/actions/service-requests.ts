@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   serviceRequests,
   serviceRequestAttachments,
@@ -118,7 +119,7 @@ async function checkAssignee(
   assigneeId: string,
   orgId: string,
 ): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
-  const [u] = await db
+  const [u] = await withOrg(orgId, (tx) => tx
     .select({
       lastName: users.lastName, firstName: users.firstName, isActive: users.isActive,
       profileStatus: employeeProfiles.profileStatus,
@@ -126,7 +127,7 @@ async function checkAssignee(
     .from(users)
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
     .where(and(eq(users.id, assigneeId), eq(users.organizationId, orgId)))
-    .limit(1);
+    .limit(1));
   if (!u) return { ok: false, error: "Хүлээн авагч олдсонгүй." };
   if (!u.isActive) return { ok: false, error: "Хүлээн авагчийн эрх идэвхгүй байна. Өөр хүн сонгоно уу." };
   if (u.profileStatus && u.profileStatus !== "active") {
@@ -1088,7 +1089,7 @@ export async function getOrgUsersForRequest(): Promise<ActionResult<OrgUserOptio
     const orgId    = await getSessionOrgId();
     const primaryU = alias(userOrgUnits, "primary_unit");
 
-    const rows = await db
+    const rows = await withOrg(orgId, (tx) => tx
       .select({
         id:             users.id,
         lastName:       users.lastName,
@@ -1117,7 +1118,7 @@ export async function getOrgUsersForRequest(): Promise<ActionResult<OrgUserOptio
         sql`${positions.sortOrder} NULLS LAST`,
         users.lastName,
         users.firstName,
-      );
+      ));
 
     return { ok: true, data: rows };
   } catch {

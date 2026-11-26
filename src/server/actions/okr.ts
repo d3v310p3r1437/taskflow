@@ -15,7 +15,6 @@ import {
 } from "@/db/schema/okr";
 import { users, userOrgUnits } from "@/db/schema/users";
 import { orgUnits } from "@/db/schema/organizations";
-import { employeeProfiles } from "@/db/schema/employee-profiles";
 import {
   requireSession, requirePermission, getSessionOrgId, getMyPermissions,
   isSuperAdmin, getUnitScopeIds, AuthError,

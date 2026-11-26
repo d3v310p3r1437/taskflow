@@ -13,6 +13,7 @@
  *   • Утга байхгүй (бүгд null) → null ("—", 0 биш).
  */
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { userOrgUnits } from "@/db/schema/users";
 import { orgUnits } from "@/db/schema/organizations";
@@ -66,7 +67,7 @@ export async function resolveAutoKrValues(
   const allActiveUsers: string[] = [];
   const primaryUnitByUser = new Map<string, string | null>();
   if (usedLevels.has("unit") || usedLevels.has("org")) {
-    const rows = await db
+    const rows = await withOrg(orgId, (tx) => tx
       .select({
         userId:      employeeProfiles.userId,
         primaryUnit: userOrgUnits.orgUnitId,
@@ -77,7 +78,7 @@ export async function resolveAutoKrValues(
         and(eq(userOrgUnits.userId, employeeProfiles.userId), eq(userOrgUnits.isPrimary, true)),
       )
       .where(and(eq(employeeProfiles.organizationId, orgId), eq(employeeProfiles.profileStatus, "active")))
-      .orderBy(userOrgUnits.orgUnitId); // first-wins primary (compute.ts-тэй parity)
+      .orderBy(userOrgUnits.orgUnitId)); // first-wins primary (compute.ts-тэй parity)
     for (const r of rows) {
       if (primaryUnitByUser.has(r.userId)) continue;
       primaryUnitByUser.set(r.userId, r.primaryUnit ?? null);
@@ -154,10 +155,10 @@ export async function resolveAutoKrValues(
 
   // ── employeeId map (attendance метрикт хэрэгтэй) ──
   const employeeIdByUser = new Map<string, string | null>();
-  const profRows = await db
+  const profRows = await withOrg(orgId, (tx) => tx
     .select({ userId: employeeProfiles.userId, employeeId: employeeProfiles.id })
     .from(employeeProfiles)
-    .where(and(eq(employeeProfiles.organizationId, orgId), inArray(employeeProfiles.userId, unionUsers)));
+    .where(and(eq(employeeProfiles.organizationId, orgId), inArray(employeeProfiles.userId, unionUsers))));
   for (const r of profRows) if (!employeeIdByUser.has(r.userId)) employeeIdByUser.set(r.userId, r.employeeId);
 
   // ── Batch resolver (KPI Үе 2 дахин ашиглана) ──

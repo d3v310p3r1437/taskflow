@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, count, isNull, sql, ne } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { positions, orgUnits, userOrgUnits, employeeAppointments, meetingAssignmentTargets, positionShiftTypes } from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
 import { requirePermission, isSuperAdmin, getSessionOrgId } from "@/lib/rbac";
@@ -295,10 +296,10 @@ export async function updatePosition(
 // ── Delete ──────────────────────────────────────────────────
 
 /** ORG-006: where a position is still referenced, as Mongolian phrases ("3 хэрэглэгчийн оноолт", …). */
-async function positionUsages(id: string): Promise<string[]> {
+async function positionUsages(id: string, orgId: string): Promise<string[]> {
   const [[uou], [apt], [mt], [shift]] = await Promise.all([
     db.select({ n: count() }).from(userOrgUnits).where(eq(userOrgUnits.positionId, id)),
-    db.select({ n: count() }).from(employeeAppointments).where(eq(employeeAppointments.positionId, id)),
+    withOrg(orgId, (tx) => tx.select({ n: count() }).from(employeeAppointments).where(eq(employeeAppointments.positionId, id))),
     db.select({ n: count() }).from(meetingAssignmentTargets).where(and(eq(meetingAssignmentTargets.sourcePositionId, id), liveMeetingTarget)),
     db.select({ n: count() }).from(positionShiftTypes).where(eq(positionShiftTypes.positionId, id)),
   ]);
@@ -331,7 +332,7 @@ export async function deletePosition(id: string): Promise<ActionResult> {
 
     // ORG-006: block while anything still points at the position — deleting would silently null
     // HR appointment history and meeting targets (FK set null) and drop shift defaults (cascade).
-    const usages = await positionUsages(id);
+    const usages = await positionUsages(id, current.organizationId);
     if (usages.length > 0) {
       return {
         ok: false,

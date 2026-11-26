@@ -56,3 +56,16 @@ export async function withOrgOrSystem<T>(
   // dbSystem: super-admin cross-organization read — no single org context exists.
   return fn(dbSystem);
 }
+
+/**
+ * Transactional `withOrgOrSystem`: `withOrg` when `orgId` is set, otherwise one owner transaction
+ * (super-admin action with no single org). Prefer passing the target record's org instead of null.
+ */
+export async function withOrgOrSystemTx<T>(
+  orgId: string | null,
+  fn: (tx: OrgTx) => Promise<T>,
+): Promise<T> {
+  if (orgId) return withOrg(orgId, fn);
+  // dbSystem: super-admin action spanning organizations — keep it atomic.
+  return dbSystem.transaction(fn);
+}

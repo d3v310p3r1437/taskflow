@@ -116,14 +116,14 @@ async function scheduleScope() {
 }
 
 /** D-29: every employee id must have a primary unit inside the caller's scope (org scope → always). */
-async function employeesInScope(employeeIds: string[], scopeUnitIds: string[] | null): Promise<boolean> {
+async function employeesInScope(orgId: string, employeeIds: string[], scopeUnitIds: string[] | null): Promise<boolean> {
   if (!scopeUnitIds) return true;
   if (scopeUnitIds.length === 0 || employeeIds.length === 0) return employeeIds.length === 0;
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .selectDistinct({ id: employeeProfiles.id })
     .from(employeeProfiles)
     .innerJoin(userOrgUnits, and(eq(userOrgUnits.userId, employeeProfiles.userId), eq(userOrgUnits.isPrimary, true)))
-    .where(and(inArray(employeeProfiles.id, employeeIds), inArray(userOrgUnits.orgUnitId, scopeUnitIds)));
+    .where(and(inArray(employeeProfiles.id, employeeIds), inArray(userOrgUnits.orgUnitId, scopeUnitIds))));
   return rows.length === new Set(employeeIds).size;
 }
 
@@ -131,9 +131,9 @@ async function employeesInScope(employeeIds: string[], scopeUnitIds: string[] | 
  * SCHED-002 / Q-52: the last working day of an employee who has left (archived profile or inactive
  * account) — cells after it can't be changed. null = still employed.
  */
-async function departedOn(employeeIds: string[]): Promise<Map<string, string>> {
+async function departedOn(orgId: string, employeeIds: string[]): Promise<Map<string, string>> {
   if (employeeIds.length === 0) return new Map();
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({
       id: employeeProfiles.id,
       lastDay: sql<string | null>`(
@@ -145,7 +145,7 @@ async function departedOn(employeeIds: string[]): Promise<Map<string, string>> {
     .where(and(
       inArray(employeeProfiles.id, employeeIds),
       or(eq(employeeProfiles.profileStatus, "archive"), eq(users.isActive, false)),
-    ));
+    )));
   return new Map(rows.filter((r) => r.lastDay).map((r) => [r.id, r.lastDay as string]));
 }
 
@@ -162,10 +162,10 @@ async function afterApprovedChange(
   if (!changeNeedsNotice(sched.status) || changes.length === 0) return;
   const setCells = changes.filter((c) => !c.cleared);
   if (setCells.length > 0) await snapshotEntries(sched.id, setCells.map((c) => ({ employeeId: c.employeeId, workDate: c.workDate })));
-  const owners = await db
+  const owners = await withOrg(orgId, (tx) => tx
     .select({ id: employeeProfiles.id, userId: employeeProfiles.userId })
     .from(employeeProfiles)
-    .where(inArray(employeeProfiles.id, [...new Set(changes.map((c) => c.employeeId))]));
+    .where(inArray(employeeProfiles.id, [...new Set(changes.map((c) => c.employeeId))])));
   for (const o of owners) {
     if (!o.userId) continue;
     const dates = changes.filter((c) => c.employeeId === o.id).map((c) => c.workDate.slice(5)).join(", ");
@@ -217,15 +217,15 @@ async function loadWritableSchedule(scheduleId: string, employeeIds: string[]) {
   if (!canEditScheduleCell(sched.status, scope.hasOrgScope)) {
     return { error: "Хуваарь түгжигдсэн тул зөвхөн байгууллагын хуваарийн эрхтэй хэрэглэгч засна." } as const;
   }
-  if (!(await employeesInScope(employeeIds, scope.scopeUnitIds))) {
+  if (!(await employeesInScope(scope.orgId, employeeIds, scope.scopeUnitIds))) {
     return { error: "Энэ ажилтны хуваарийг засах эрх байхгүй (өөрийн нэгжийн ажилтан биш)." } as const;
   }
   return { scope, sched } as const;
 }
 
 /** SCHED-002: refuse cells after an employee's departure. */
-async function departureError(entries: Array<{ employeeId: string; workDate: string }>): Promise<string | null> {
-  const gone = await departedOn([...new Set(entries.map((e) => e.employeeId))]);
+async function departureError(orgId: string, entries: Array<{ employeeId: string; workDate: string }>): Promise<string | null> {
+  const gone = await departedOn(orgId, [...new Set(entries.map((e) => e.employeeId))]);
   const bad = entries.find((e) => gone.has(e.employeeId) && e.workDate > gone.get(e.employeeId)!);
   return bad ? `Ажилтан ${gone.get(bad.employeeId)}-нд ажлаас гарсан тул түүнээс хойших хуваарийг засах боломжгүй.` : null;
 }
@@ -286,7 +286,7 @@ async function fetchRotatingEmployees(
   const empShift = alias(shiftTypes, "emp_shift");
   const posShift = alias(shiftTypes, "pos_shift");
 
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .selectDistinct({
       id:           employeeProfiles.id,
       lastName:     users.lastName,
@@ -323,7 +323,7 @@ async function fetchRotatingEmployees(
         scopeUnitIds ? inArray(userOrgUnits.orgUnitId, scopeUnitIds) : undefined,
       ),
     )
-    .orderBy(users.lastName, users.firstName);
+    .orderBy(users.lastName, users.firstName));
 
   return rows.map((r) => ({
     id:           r.id,
@@ -345,7 +345,7 @@ export async function getScheduleOrgUnits(): Promise<OrgUnitOption[]> {
   const empShift = alias(shiftTypes, "emp_shift");
   const posShift = alias(shiftTypes, "pos_shift");
 
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .selectDistinct({ id: orgUnits.id, name: orgUnits.name })
     .from(employeeProfiles)
     .innerJoin(users, and(eq(users.id, employeeProfiles.userId), eq(users.isActive, true)))
@@ -373,7 +373,7 @@ export async function getScheduleOrgUnits(): Promise<OrgUnitOption[]> {
         scopeUnitIds ? inArray(orgUnits.id, scopeUnitIds) : undefined,
       ),
     )
-    .orderBy(orgUnits.name);
+    .orderBy(orgUnits.name));
 
   return rows;
 }
@@ -390,7 +390,7 @@ export async function getRotatingPositions(): Promise<ActionResult<PositionOptio
 
   const overrideShift = alias(shiftTypes, "override_shift");
 
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .selectDistinct({ id: positions.id, name: positions.name, sortOrder: positions.sortOrder })
     .from(positions)
     .where(
@@ -399,7 +399,7 @@ export async function getRotatingPositions(): Promise<ActionResult<PositionOptio
         or(
           // (a) position-level rotating default
           exists(
-            db.select({ _: sql`1` })
+            tx.select({ _: sql`1` })
               .from(positionShiftTypes)
               .innerJoin(
                 shiftTypes,
@@ -413,7 +413,7 @@ export async function getRotatingPositions(): Promise<ActionResult<PositionOptio
           ),
           // (b) at least one employee in this position has a rotating override
           exists(
-            db.select({ _: sql`1` })
+            tx.select({ _: sql`1` })
               .from(userOrgUnits)
               .innerJoin(users, and(eq(users.id, userOrgUnits.userId), eq(users.isActive, true)))
               .innerJoin(
@@ -438,7 +438,7 @@ export async function getRotatingPositions(): Promise<ActionResult<PositionOptio
         ),
       ),
     )
-    .orderBy(positions.sortOrder, positions.name);
+    .orderBy(positions.sortOrder, positions.name));
 
   return { ok: true, data: rows };
 }
@@ -476,7 +476,7 @@ export async function getOrCreateScheduleMatrix(
   // rotating keep their rows (history) — filtered by the unit they belonged to during the month.
   const unitFilter = orgUnitId ? [orgUnitId] : scopeUnitIds;
   const currentIds = new Set(current.map((e) => e.id));
-  const historical = await db
+  const historical = await withOrg(orgId, (tx) => tx
     .selectDistinct({
       id: employeeProfiles.id, lastName: users.lastName, firstName: users.firstName,
       lastDay: sql<string | null>`(
@@ -489,11 +489,11 @@ export async function getOrCreateScheduleMatrix(
     .from(scheduleEntries)
     .innerJoin(employeeProfiles, eq(employeeProfiles.id, scheduleEntries.employeeId))
     .innerJoin(users, eq(users.id, employeeProfiles.userId))
-    .where(eq(scheduleEntries.scheduleId, scheduleId));
+    .where(eq(scheduleEntries.scheduleId, scheduleId)));
   const extra = historical
     .filter((h) => !currentIds.has(h.id) && (!unitFilter || h.lastDay))
     .map((h) => ({ id: h.id, lastName: h.lastName, firstName: h.firstName, positionId: null, positionName: null, orgUnitName: null, lastDay: h.lastDay }));
-  const gone = await departedOn(extra.map((e) => e.id));
+  const gone = await departedOn(orgId, extra.map((e) => e.id));
   const readOnlyAfter: Record<string, string> = {};
   for (const e of extra) {
     const until = gone.get(e.id) ?? (e.lastDay && e.lastDay < lastDay ? e.lastDay : null);
@@ -643,7 +643,7 @@ export async function setScheduleEntry(
   if ("error" in loaded) return { ok: false, error: loaded.error as string };
   const { sched, scope } = loaded;
   const orgId = scope.orgId;
-  const departed = await departureError([{ employeeId, workDate }]);
+  const departed = await departureError(scope.orgId, [{ employeeId, workDate }]);
   if (departed) return { ok: false, error: departed };
 
   // Validate workDate belongs to the schedule's year/month
@@ -651,11 +651,11 @@ export async function setScheduleEntry(
   if (!workDate.startsWith(expectedPrefix) || !/^\d{4}-\d{2}-\d{2}$/.test(workDate))
     return { ok: false, error: "Огноо хуваарийн сарт хамаарахгүй байна." };
 
-  const [emp] = await db
+  const [emp] = await withOrg(orgId, (tx) => tx
     .select({ id: employeeProfiles.id })
     .from(employeeProfiles)
     .where(and(eq(employeeProfiles.id, employeeId), eq(employeeProfiles.organizationId, orgId)))
-    .limit(1);
+    .limit(1));
   if (!emp) return { ok: false, error: "Ажилтан олдсонгүй." };
 
   if (shiftTypeId) {
@@ -727,7 +727,7 @@ export async function clearScheduleEntry(
   const loaded = await loadWritableSchedule(scheduleId, [employeeId]);
   if ("error" in loaded) return { ok: false, error: loaded.error as string };
   const { sched, scope } = loaded;
-  const departed = await departureError([{ employeeId, workDate }]);
+  const departed = await departureError(scope.orgId, [{ employeeId, workDate }]);
   if (departed) return { ok: false, error: departed };
 
   const removed = await db
@@ -771,7 +771,7 @@ export async function bulkSetEntries(
   const orgId = scope.orgId;
   const session = scope.session;
   if (entries.length === 0) return { ok: true, data: undefined };
-  const departed = await departureError(entries);
+  const departed = await departureError(scope.orgId, entries);
   if (departed) return { ok: false, error: departed };
 
   // Validate all workDates belong to the schedule's year/month
@@ -782,10 +782,10 @@ export async function bulkSetEntries(
 
   // Validate all unique employeeIds belong to this org
   const uniqueEmpIds = [...new Set(entries.map((e) => e.employeeId))];
-  const validEmps = await db
+  const validEmps = await withOrg(orgId, (tx) => tx
     .select({ id: employeeProfiles.id })
     .from(employeeProfiles)
-    .where(and(inArray(employeeProfiles.id, uniqueEmpIds), eq(employeeProfiles.organizationId, orgId)));
+    .where(and(inArray(employeeProfiles.id, uniqueEmpIds), eq(employeeProfiles.organizationId, orgId))));
   if (validEmps.length !== uniqueEmpIds.length)
     return { ok: false, error: "Нэг буюу хэд хэдэн ажилтан олдсонгүй." };
 
@@ -892,11 +892,11 @@ async function transitionSchedule(scheduleId: string, action: "approve" | "lock"
   if (action === "approve") {
     await snapshotEntries(scheduleId); // SCHED-008
     // ХТХ 87.1: everyone with a cell in the month is told
-    const people = await db
+    const people = await withOrg(orgId, (tx) => tx
       .selectDistinct({ userId: employeeProfiles.userId })
       .from(scheduleEntries)
       .innerJoin(employeeProfiles, eq(employeeProfiles.id, scheduleEntries.employeeId))
-      .where(eq(scheduleEntries.scheduleId, scheduleId));
+      .where(eq(scheduleEntries.scheduleId, scheduleId)));
     for (const p of people) {
       if (!p.userId) continue;
       void notify({

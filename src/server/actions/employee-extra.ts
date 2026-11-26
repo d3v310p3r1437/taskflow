@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { activeLeaveColumns } from "@/lib/hr/active-leave-sql";
 import { eq, and, max, sql, inArray, desc } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrg, withOrgOrSystem } from "@/db/with-org";
 import {
   employeeFamily,
   employeeMilitary,
@@ -42,12 +43,12 @@ import type { ActionResult } from "./types";
 
 // ── Internal helpers ──────────────────────────────────────────
 
-async function resolveProfile(profileId: string) {
-  const [row] = await db
+async function resolveProfile(profileId: string, orgId: string | null) {
+  const [row] = await withOrgOrSystem(orgId, (tx) => tx
     .select({ orgId: employeeProfiles.organizationId, userId: employeeProfiles.userId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, profileId))
-    .limit(1);
+    .limit(1));
   return row ?? null;
 }
 
@@ -100,11 +101,12 @@ function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
 async function nextOrder(
   table: typeof employeeFamily | typeof employeeAwards | typeof employeeLegalRecords | typeof employeeWorks,
   profileId: string,
+  orgId: string,
 ): Promise<number> {
-  const [row] = await db
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({ m: max((table as typeof employeeFamily).orderIndex) })
     .from(table as typeof employeeFamily)
-    .where(eq((table as typeof employeeFamily).employeeId, profileId));
+    .where(eq((table as typeof employeeFamily).employeeId, profileId)));
   return (row?.m ?? -1) + 1;
 }
 
@@ -120,13 +122,13 @@ function revalidate(profileId: string, userId?: string | null) {
 
 export async function listFamily(profileId: string) {
   const { orgId } = await getHrReadScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeFamily)
     .where(eq(employeeFamily.employeeId, profileId))
-    .orderBy(employeeFamily.orderIndex, employeeFamily.createdAt);
+    .orderBy(employeeFamily.orderIndex, employeeFamily.createdAt));
 }
 
 export async function upsertFamily(
@@ -134,7 +136,7 @@ export async function upsertFamily(
   data: unknown,
 ): Promise<ActionResult> {
   const { orgId, actorId, actorName } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
@@ -149,18 +151,18 @@ export async function upsertFamily(
   const { id, ...vals } = parsed.data;
 
   if (id) {
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .update(employeeFamily)
       .set({ ...vals, updatedAt: new Date() })
-      .where(and(eq(employeeFamily.id, id), eq(employeeFamily.employeeId, profileId)));
+      .where(and(eq(employeeFamily.id, id), eq(employeeFamily.employeeId, profileId))));
   } else {
-    const order = await nextOrder(employeeFamily, profileId);
-    await db.insert(employeeFamily).values({
+    const order = await nextOrder(employeeFamily, profileId, profile.orgId);
+    await withOrg(profile.orgId, (tx) => tx.insert(employeeFamily).values({
       ...vals,
       employeeId: profileId,
       organizationId: profile.orgId,
       orderIndex: order,
-    });
+    }));
   }
 
   // HR-015 (8.7): profile detail edits are audited like the other tabs.
@@ -184,15 +186,15 @@ export async function deleteFamily(
   id: string,
 ): Promise<ActionResult> {
   const { orgId, actorId } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
   const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
   if (denied) return denied;
-  await db
+  await withOrg(profile.orgId, (tx) => tx
     .delete(employeeFamily)
-    .where(and(eq(employeeFamily.id, id), eq(employeeFamily.employeeId, profileId)));
+    .where(and(eq(employeeFamily.id, id), eq(employeeFamily.employeeId, profileId))));
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны гэр бүлийн мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
@@ -204,13 +206,13 @@ export async function deleteFamily(
 
 export async function getMilitary(profileId: string) {
   const { orgId } = await getHrReadScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return null;
-  const [row] = await db
+  const [row] = await withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeMilitary)
     .where(eq(employeeMilitary.employeeId, profileId))
-    .limit(1);
+    .limit(1));
   return row ?? null;
 }
 
@@ -219,7 +221,7 @@ export async function upsertMilitary(
   data: unknown,
 ): Promise<ActionResult> {
   const { orgId, actorId, actorName } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
@@ -231,23 +233,23 @@ export async function upsertMilitary(
     return { ok: false, error: "Оролт буруу", fieldErrors: zodFieldErrors(parsed.error.issues) };
   }
 
-  const [existing] = await db
+  const [existing] = await withOrg(profile.orgId, (tx) => tx
     .select({ id: employeeMilitary.id })
     .from(employeeMilitary)
     .where(eq(employeeMilitary.employeeId, profileId))
-    .limit(1);
+    .limit(1));
 
   if (existing) {
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .update(employeeMilitary)
       .set({ ...parsed.data, updatedAt: new Date() })
-      .where(eq(employeeMilitary.id, existing.id));
+      .where(eq(employeeMilitary.id, existing.id)));
   } else {
-    await db.insert(employeeMilitary).values({
+    await withOrg(profile.orgId, (tx) => tx.insert(employeeMilitary).values({
       ...parsed.data,
       employeeId: profileId,
       organizationId: profile.orgId,
-    });
+    }));
   }
 
   // HR-015 (8.7): profile detail edits are audited like the other tabs.
@@ -272,13 +274,13 @@ export async function upsertMilitary(
 
 export async function listAwards(profileId: string) {
   const { orgId } = await getHrReadScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeAwards)
     .where(eq(employeeAwards.employeeId, profileId))
-    .orderBy(employeeAwards.orderIndex, employeeAwards.createdAt);
+    .orderBy(employeeAwards.orderIndex, employeeAwards.createdAt));
 }
 
 export async function upsertAward(
@@ -286,7 +288,7 @@ export async function upsertAward(
   data: unknown,
 ): Promise<ActionResult> {
   const { orgId, actorId, actorName } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
@@ -301,18 +303,18 @@ export async function upsertAward(
   const { id, ...vals } = parsed.data;
 
   if (id) {
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .update(employeeAwards)
       .set({ ...vals, updatedAt: new Date() })
-      .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId)));
+      .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId))));
   } else {
-    const order = await nextOrder(employeeAwards, profileId);
-    await db.insert(employeeAwards).values({
+    const order = await nextOrder(employeeAwards, profileId, profile.orgId);
+    await withOrg(profile.orgId, (tx) => tx.insert(employeeAwards).values({
       ...vals,
       employeeId: profileId,
       organizationId: profile.orgId,
       orderIndex: order,
-    });
+    }));
   }
 
   // HR-015 (8.7): profile detail edits are audited like the other tabs.
@@ -336,15 +338,15 @@ export async function deleteAward(
   id: string,
 ): Promise<ActionResult> {
   const { orgId, actorId } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
   const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
   if (denied) return denied;
-  await db
+  await withOrg(profile.orgId, (tx) => tx
     .delete(employeeAwards)
-    .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId)));
+    .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId))));
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны шагналын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
@@ -360,13 +362,13 @@ export async function listDisabilityRecords(profileId: string) {
   // Эмнэлгийн онош (diseaseName/diseaseCode) агуулдаг тул уншихыг бичихтэй адил
   // hr:write-аар хаана (children:read:unit гэх сул эрхээр хандахаас сэргийлнэ).
   const { orgId } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeDisabilityRecords)
     .where(eq(employeeDisabilityRecords.employeeId, profileId))
-    .orderBy(desc(employeeDisabilityRecords.startDate), desc(employeeDisabilityRecords.createdAt));
+    .orderBy(desc(employeeDisabilityRecords.startDate), desc(employeeDisabilityRecords.createdAt)));
 }
 
 export async function upsertDisabilityRecord(
@@ -374,7 +376,7 @@ export async function upsertDisabilityRecord(
   data: unknown,
 ): Promise<ActionResult> {
   const { orgId, actorId, actorName } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
@@ -397,17 +399,17 @@ export async function upsertDisabilityRecord(
   };
 
   if (id) {
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .update(employeeDisabilityRecords)
       .set({ ...values, updatedAt: new Date() })
-      .where(and(eq(employeeDisabilityRecords.id, id), eq(employeeDisabilityRecords.employeeId, profileId)));
+      .where(and(eq(employeeDisabilityRecords.id, id), eq(employeeDisabilityRecords.employeeId, profileId))));
   } else {
-    await db.insert(employeeDisabilityRecords).values({
+    await withOrg(profile.orgId, (tx) => tx.insert(employeeDisabilityRecords).values({
       ...values,
       employeeId:     profileId,
       organizationId: profile.orgId,
       createdBy:      actorId,
-    });
+    }));
   }
 
   void writeAuditLog({
@@ -430,15 +432,15 @@ export async function deleteDisabilityRecord(
   id: string,
 ): Promise<ActionResult> {
   const { orgId, actorId, actorName } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
   const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
   if (denied) return denied;
-  await db
+  await withOrg(profile.orgId, (tx) => tx
     .delete(employeeDisabilityRecords)
-    .where(and(eq(employeeDisabilityRecords.id, id), eq(employeeDisabilityRecords.employeeId, profileId)));
+    .where(and(eq(employeeDisabilityRecords.id, id), eq(employeeDisabilityRecords.employeeId, profileId))));
   void writeAuditLog({
     organizationId: profile.orgId,
     actorUserId: actorId,
@@ -460,13 +462,13 @@ export async function deleteDisabilityRecord(
 
 export async function listLegalRecords(profileId: string) {
   const { orgId } = await getSensitiveReadScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeLegalRecords)
     .where(eq(employeeLegalRecords.employeeId, profileId))
-    .orderBy(employeeLegalRecords.orderIndex, employeeLegalRecords.createdAt);
+    .orderBy(employeeLegalRecords.orderIndex, employeeLegalRecords.createdAt));
 }
 
 export async function upsertLegalRecord(
@@ -475,7 +477,7 @@ export async function upsertLegalRecord(
 ): Promise<ActionResult> {
   // hr:read-sensitive required for both read and write
   const { orgId, actorId, actorName } = await getSensitiveReadScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
@@ -490,18 +492,18 @@ export async function upsertLegalRecord(
   const { id, ...vals } = parsed.data;
 
   if (id) {
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .update(employeeLegalRecords)
       .set({ ...vals, updatedAt: new Date() })
-      .where(and(eq(employeeLegalRecords.id, id), eq(employeeLegalRecords.employeeId, profileId)));
+      .where(and(eq(employeeLegalRecords.id, id), eq(employeeLegalRecords.employeeId, profileId))));
   } else {
-    const order = await nextOrder(employeeLegalRecords, profileId);
-    await db.insert(employeeLegalRecords).values({
+    const order = await nextOrder(employeeLegalRecords, profileId, profile.orgId);
+    await withOrg(profile.orgId, (tx) => tx.insert(employeeLegalRecords).values({
       ...vals,
       employeeId: profileId,
       organizationId: profile.orgId,
       orderIndex: order,
-    });
+    }));
   }
 
   // HR-015 (8.7): profile detail edits are audited like the other tabs.
@@ -525,15 +527,15 @@ export async function deleteLegalRecord(
   id: string,
 ): Promise<ActionResult> {
   const { orgId, actorId } = await getSensitiveReadScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
   const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
   if (denied) return denied;
-  await db
+  await withOrg(profile.orgId, (tx) => tx
     .delete(employeeLegalRecords)
-    .where(and(eq(employeeLegalRecords.id, id), eq(employeeLegalRecords.employeeId, profileId)));
+    .where(and(eq(employeeLegalRecords.id, id), eq(employeeLegalRecords.employeeId, profileId))));
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны хууль эрх зүйн мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
@@ -545,13 +547,13 @@ export async function deleteLegalRecord(
 
 export async function listWorks(profileId: string) {
   const { orgId } = await getHrReadScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeWorks)
     .where(eq(employeeWorks.employeeId, profileId))
-    .orderBy(employeeWorks.orderIndex, employeeWorks.createdAt);
+    .orderBy(employeeWorks.orderIndex, employeeWorks.createdAt));
 }
 
 export async function upsertWork(
@@ -559,7 +561,7 @@ export async function upsertWork(
   data: unknown,
 ): Promise<ActionResult> {
   const { orgId, actorId, actorName } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
@@ -574,18 +576,18 @@ export async function upsertWork(
   const { id, ...vals } = parsed.data;
 
   if (id) {
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .update(employeeWorks)
       .set({ ...vals, updatedAt: new Date() })
-      .where(and(eq(employeeWorks.id, id), eq(employeeWorks.employeeId, profileId)));
+      .where(and(eq(employeeWorks.id, id), eq(employeeWorks.employeeId, profileId))));
   } else {
-    const order = await nextOrder(employeeWorks, profileId);
-    await db.insert(employeeWorks).values({
+    const order = await nextOrder(employeeWorks, profileId, profile.orgId);
+    await withOrg(profile.orgId, (tx) => tx.insert(employeeWorks).values({
       ...vals,
       employeeId: profileId,
       organizationId: profile.orgId,
       orderIndex: order,
-    });
+    }));
   }
 
   // HR-015 (8.7): profile detail edits are audited like the other tabs.
@@ -609,15 +611,15 @@ export async function deleteWork(
   id: string,
 ): Promise<ActionResult> {
   const { orgId, actorId } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
   const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
   if (denied) return denied;
-  await db
+  await withOrg(profile.orgId, (tx) => tx
     .delete(employeeWorks)
-    .where(and(eq(employeeWorks.id, id), eq(employeeWorks.employeeId, profileId)));
+    .where(and(eq(employeeWorks.id, id), eq(employeeWorks.employeeId, profileId))));
   revalidate(profileId, profile.userId);
   if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны бүтээлийн мэдээллийг шинэчиллээ.`, link: "/my-profile" });
   return { ok: true, data: undefined };
@@ -629,15 +631,15 @@ export async function deleteWork(
 
 export async function listChildren(profileId: string) {
   const { orgId, isScoped, userId } = await getReadScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
   // HR-002: children:read:unit only reaches employees inside the caller's unit scope
   if (isScoped && !(await isUserInUnitScope(userId, profile.orgId, profile.userId))) return [];
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeChildren)
     .where(eq(employeeChildren.employeeId, profileId))
-    .orderBy(employeeChildren.birthDate, employeeChildren.createdAt);
+    .orderBy(employeeChildren.birthDate, employeeChildren.createdAt));
 }
 
 export async function upsertChild(
@@ -645,7 +647,7 @@ export async function upsertChild(
   data: unknown,
 ): Promise<ActionResult> {
   const { orgId, actorId, actorName } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
@@ -680,16 +682,16 @@ export async function upsertChild(
   };
 
   if (id) {
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .update(employeeChildren)
       .set({ ...vals, updatedAt: new Date() })
-      .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId)));
+      .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId))));
   } else {
-    await db.insert(employeeChildren).values({
+    await withOrg(profile.orgId, (tx) => tx.insert(employeeChildren).values({
       ...vals,
       employeeId:     profileId,
       organizationId: profile.orgId,
-    });
+    }));
   }
 
   void writeAuditLog({
@@ -712,15 +714,15 @@ export async function deleteChild(
   id: string,
 ): Promise<ActionResult> {
   const { orgId, actorId, actorName } = await getWriteScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) {
     return { ok: false, error: "Хандах эрхгүй" };
   }
   const denied = await denyIfProtected(actorId, profile.userId); // SEC-005
   if (denied) return denied;
-  await db
+  await withOrg(profile.orgId, (tx) => tx
     .delete(employeeChildren)
-    .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId)));
+    .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId))));
   void writeAuditLog({
     organizationId: profile.orgId,
     actorUserId: actorId,
@@ -802,7 +804,7 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
     );
   }
 
-  const rows = await db
+  const rows = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       childId:        employeeChildren.id,
       lastName:       employeeChildren.lastName,
@@ -844,7 +846,7 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
     .leftJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
     .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
     .where(and(...whereConditions))
-    .orderBy(...orgPeopleOrderBy(), employeeChildren.birthDate);
+    .orderBy(...orgPeopleOrderBy(), employeeChildren.birthDate));
 
   return rows.map(r => ({
     childId:        r.childId,

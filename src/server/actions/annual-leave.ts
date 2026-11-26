@@ -18,7 +18,7 @@ import {
   positions,
   userOrgUnits,
 } from "@/db/schema";
-import { requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
+import { requireSession, requireAnyPermission, requirePermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds, getUserOrgId } from "@/lib/rbac";
 import { yearlyStatsUnitFilter } from "@/lib/leave/unit-filter";
 import { collectDescendantUnitIds } from "@/server/queries/org-units";
 import { notify, notifyMany } from "@/lib/notify";
@@ -77,7 +77,9 @@ export type LeaveRequestRow = {
 // ── Internal helpers ──────────────────────────────────────────────
 
 async function resolveMyProfile(userId: string) {
-  const [row] = await db
+  const orgId = await getUserOrgId(userId);
+  if (!orgId) return null;
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({
       id:                employeeProfiles.id,
       organizationId:    employeeProfiles.organizationId,
@@ -89,25 +91,25 @@ async function resolveMyProfile(userId: string) {
     })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.userId, userId))
-    .limit(1);
+    .limit(1));
   return row ?? null;
 }
 
-async function calcServiceYears(profileId: string): Promise<number> {
+async function calcServiceYears(profileId: string, orgId: string): Promise<number> {
   const [historyRows, aptRows] = await Promise.all([
-    db.select({
+    withOrg(orgId, (tx) => tx.select({
       startDate:        employmentHistory.startDate,
       endDate:          employmentHistory.endDate,
       isCurrent:        employmentHistory.isCurrent,
       isInternal:       employmentHistory.isInternal,
       positionCategory: employmentHistory.positionCategory,
-    }).from(employmentHistory).where(eq(employmentHistory.employeeId, profileId)),
-    db.select({
+    }).from(employmentHistory).where(eq(employmentHistory.employeeId, profileId))),
+    withOrg(orgId, (tx) => tx.select({
       appointedDate:      employeeAppointments.appointedDate,
       endDate:            employeeAppointments.endDate,
       isCurrent:          employeeAppointments.isCurrent,
       appointmentSubtype: employeeAppointments.appointmentSubtype,
-    }).from(employeeAppointments).where(eq(employeeAppointments.employeeId, profileId)),
+    }).from(employeeAppointments).where(eq(employeeAppointments.employeeId, profileId))),
   ]);
   const dur = calcServiceDuration(historyRows, aptRows);
   return Math.floor(dur.totalServiceMonths / 12);
@@ -125,11 +127,11 @@ function currentYearUB(): number {
  * бичлэгтэй эсэх → байвал суурь амралт 15→20 (calcLeaveEntitlement-ийн 3-р аргумент).
  * Overlap шийдвэрийг pure disabilityOverlapsYear-аар гаргана (нэг эх сурвалж).
  */
-async function hasActiveDisabilityInYear(employeeId: string, year: number): Promise<boolean> {
-  const rows = await db
+async function hasActiveDisabilityInYear(employeeId: string, year: number, orgId: string): Promise<boolean> {
+  const rows = await withOrg(orgId, (tx) => tx
     .select({ startDate: employeeDisabilityRecords.startDate, endDate: employeeDisabilityRecords.endDate })
     .from(employeeDisabilityRecords)
-    .where(eq(employeeDisabilityRecords.employeeId, employeeId));
+    .where(eq(employeeDisabilityRecords.employeeId, employeeId)));
   return rows.some((r) => disabilityOverlapsYear(r.startDate, r.endDate, year));
 }
 
@@ -170,7 +172,7 @@ async function getOrgHolidaySet(orgId: string, year?: number): Promise<Set<strin
 
 /** Тухайн байгууллагад хамгийн эртний томилгооны огноог буцаана. */
 async function getEarliestAppointedDate(profileId: string, orgId: string): Promise<string | null> {
-  const [row] = await db
+  const [row] = await withOrgOrSystem(orgId, (tx) => tx
     .select({ appointedDate: employeeAppointments.appointedDate })
     .from(employeeAppointments)
     .where(and(
@@ -178,7 +180,7 @@ async function getEarliestAppointedDate(profileId: string, orgId: string): Promi
       eq(employeeAppointments.organizationId, orgId),
     ))
     .orderBy(asc(employeeAppointments.appointedDate))
-    .limit(1);
+    .limit(1));
   return row?.appointedDate ?? null;
 }
 
@@ -274,7 +276,7 @@ const SPLIT_MESSAGE = `Ээлжийн амралтыг хэсэгчлэн ава
 
 /** Q-41 overlap rules for one leave: blocking result (unit cap / approved conflict pair) or null. */
 async function blockingConflicts(orgId: string, profileId: string, startDate: string, endDate: string) {
-  const unitId = await primaryUnitOf(profileId);
+  const unitId = await primaryUnitOf(profileId, orgId);
   if (!unitId) return null;
   const r = await checkConflictsCore(orgId, unitId, startDate, endDate, profileId);
   return isBlockingConflict(r) ? r : null;
@@ -298,9 +300,9 @@ function notifyHr(orgId: string, actorId: string, title: string, body: (actor: s
 /** Q-46 for leave (decision 2026-11-18): nobody decides their own leave — another HR user or an admin does. */
 const OWN_LEAVE_MESSAGE = "Өөрийн амралтын хүсэлтийг өөрөө шийдвэрлэх боломжгүй. Өөр ХН-ийн ажилтан эсвэл админ шийдвэрлэнэ.";
 
-async function profileUserId(profileId: string): Promise<string | null> {
-  const [row] = await db.select({ userId: employeeProfiles.userId }).from(employeeProfiles)
-    .where(eq(employeeProfiles.id, profileId)).limit(1);
+async function profileUserId(profileId: string, orgId: string): Promise<string | null> {
+  const [row] = await withOrg(orgId, (tx) => tx.select({ userId: employeeProfiles.userId }).from(employeeProfiles)
+    .where(eq(employeeProfiles.id, profileId)).limit(1));
   return row?.userId ?? null;
 }
 
@@ -319,11 +321,11 @@ export async function getMyLeaveEntitlement(): Promise<LeaveEntitlementInfo> {
 
   const year = currentYearUB();
   const [serviceYears, { usedDays, pendingDays }, eligibility, orgHolidaySet, disabledInYear] = await Promise.all([
-    calcServiceYears(profile.id),
+    calcServiceYears(profile.id, profile.organizationId),
     getYearUsage(profile.id, year, profile.organizationId),
     checkEligibility(profile.id, profile.organizationId),
     getOrgHolidaySet(profile.organizationId, year),
-    hasActiveDisabilityInYear(profile.id, year),
+    hasActiveDisabilityInYear(profile.id, year, profile.organizationId),
   ]);
 
   const isDisabled = baseIsTwenty(profile, disabledInYear, ubToday());
@@ -410,7 +412,7 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
   // requestedBy/reviewedBy + employee userId-г нэгтгэн нэг batch-д татна.
   // orgPeopleOrderBy-аар эрэмбэлж, эрэмбийн index-ийг эцсийн жагсаалт sort хийхэд ашиглана.
   const profileIds  = [...new Set(requestRows.map((r) => r.employeeId))];
-  const profileRows = await db
+  const profileRows = await withOrgOrSystem(orgId, (tx) => tx
     .select({ id: employeeProfiles.id, userId: employeeProfiles.userId })
     .from(employeeProfiles)
     .innerJoin(users, eq(users.id, employeeProfiles.userId))
@@ -418,7 +420,7 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
     .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
     .leftJoin(positions, eq(positions.id, userOrgUnits.positionId))
     .where(inArray(employeeProfiles.id, profileIds))
-    .orderBy(...orgPeopleOrderBy());
+    .orderBy(...orgPeopleOrderBy()));
 
   const profileToUser = new Map(profileRows.map((p) => [p.id, p.userId]));
   const employeeRank  = new Map(profileRows.map((p, i) => [p.id, i]));
@@ -510,8 +512,8 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
 
   const year = leaveYear;
   const [serviceYears, disabledInYear] = await Promise.all([
-    calcServiceYears(profile.id),
-    hasActiveDisabilityInYear(profile.id, year),
+    calcServiceYears(profile.id, profile.organizationId),
+    hasActiveDisabilityInYear(profile.id, year, profile.organizationId),
   ]);
   const entitlementDays = calcLeaveEntitlement(
     serviceYears,
@@ -634,7 +636,7 @@ export async function approveLeaveRequest(
   if (!req) return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
   if (req.status !== "pending") return { ok: false, error: "Зөвхөн хүлээгдэж буй хүсэлтийг батлах боломжтой." };
-  if ((await profileUserId(req.employeeId)) === session.user.id) return { ok: false, error: OWN_LEAVE_MESSAGE };
+  if ((await profileUserId(req.employeeId, req.organizationId)) === session.user.id) return { ok: false, error: OWN_LEAVE_MESSAGE };
 
   // Q-41: rules are re-checked at approval (time passed / settings changed since the request)
   const ruleErrors = await tenureAndGapViolations(req.employeeId, req.organizationId, req.startDate);
@@ -680,8 +682,8 @@ export async function approveLeaveRequest(
     let entitlement: number | null = null;
     if (empProfileRow) {
       const [serviceYears, disabledInYear] = await Promise.all([
-        calcServiceYears(req.employeeId),
-        hasActiveDisabilityInYear(req.employeeId, leaveYear),
+        calcServiceYears(req.employeeId, req.organizationId),
+        hasActiveDisabilityInYear(req.employeeId, leaveYear, req.organizationId),
       ]);
       entitlement = calcLeaveEntitlement(
         serviceYears,
@@ -746,11 +748,11 @@ export async function approveLeaveRequest(
 
   if (!txResult.ok) return txResult;
 
-  const [profile] = await db
+  const [profile] = await withOrg(req.organizationId, (tx) => tx
     .select({ userId: employeeProfiles.userId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, req.employeeId))
-    .limit(1);
+    .limit(1));
 
   void writeAuditLog({
     organizationId: req.organizationId,
@@ -803,7 +805,7 @@ export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> 
   if (!req) return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (orgId && req.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
   if (req.status !== "pending") return { ok: false, error: "Зөвхөн хүлээгдэж буй хүсэлтийг татгалзах боломжтой." };
-  if ((await profileUserId(req.employeeId)) === session.user.id) return { ok: false, error: OWN_LEAVE_MESSAGE };
+  if ((await profileUserId(req.employeeId, req.organizationId)) === session.user.id) return { ok: false, error: OWN_LEAVE_MESSAGE };
 
   const [rejected] = await withOrg(req.organizationId, (tx) => tx
     .update(annualLeaveRequests)
@@ -812,11 +814,11 @@ export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> 
     .returning({ id: annualLeaveRequests.id }));
   if (!rejected) return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
-  const [profile] = await db
+  const [profile] = await withOrg(req.organizationId, (tx) => tx
     .select({ userId: employeeProfiles.userId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, req.employeeId))
-    .limit(1);
+    .limit(1));
 
   void writeAuditLog({
     organizationId: req.organizationId,
@@ -922,11 +924,11 @@ export async function getLeaveCalendarData(params: {
       workDays: annualLeaveRequests.workDays,
     }).from(annualLeaveRequests).where(orgAnnualCond)),
 
-    db.select({
+    withOrgOrSystem(orgId, (tx) => tx.select({
       id: employeeLeaves.id, profileId: employeeLeaves.profileId,
       startDate: employeeLeaves.startDate, expectedEndDate: employeeLeaves.expectedEndDate,
       actualEndDate: employeeLeaves.actualEndDate, leaveType: employeeLeaves.leaveType,
-    }).from(employeeLeaves).where(orgLifecycleCond),
+    }).from(employeeLeaves).where(orgLifecycleCond)),
     orgId ? getOrgHolidaySet(orgId, year) : Promise.resolve(new Set<string>()),
   ]);
 
@@ -943,7 +945,7 @@ export async function getLeaveCalendarData(params: {
   const profileIdArr = [...profileIds];
 
   const [profileRows, aptRows] = await Promise.all([
-    db.select({
+    withOrgOrSystem(orgId, (tx) => tx.select({
       id: employeeProfiles.id, userId: employeeProfiles.userId,
       lastName: users.lastName, firstName: users.firstName,
     })
@@ -953,9 +955,9 @@ export async function getLeaveCalendarData(params: {
     .leftJoin(orgUnits, eq(orgUnits.id, userOrgUnits.orgUnitId))
     .leftJoin(positions, eq(positions.id, userOrgUnits.positionId))
     .where(inArray(employeeProfiles.id, profileIdArr))
-    .orderBy(...orgPeopleOrderBy()),
+    .orderBy(...orgPeopleOrderBy())),
 
-    db.select({
+    withOrgOrSystem(orgId, (tx) => tx.select({
       employeeId: employeeAppointments.employeeId,
       orgUnitId: employeeAppointments.orgUnitId,
       appointmentSubtype: employeeAppointments.appointmentSubtype,
@@ -963,7 +965,7 @@ export async function getLeaveCalendarData(params: {
     })
     .from(employeeAppointments)
     .leftJoin(orgUnits, eq(employeeAppointments.orgUnitId, orgUnits.id))
-    .where(and(inArray(employeeAppointments.employeeId, profileIdArr), eq(employeeAppointments.isCurrent, true))),
+    .where(and(inArray(employeeAppointments.employeeId, profileIdArr), eq(employeeAppointments.isCurrent, true)))),
   ]);
 
   const profileMap  = new Map(profileRows.map((p) => [p.id, p]));
@@ -1048,7 +1050,7 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
 
   // Batch-fetch design: one query per data type then assemble in memory.
   // Safe at current scale (~200 active employees). Add pagination if > 1000.
-  const profileRows = await db
+  const profileRows = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       id: employeeProfiles.id, userId: employeeProfiles.userId,
       lastName: users.lastName, firstName: users.firstName,
@@ -1067,7 +1069,7 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
       eq(employeeProfiles.profileStatus, "active"),
     ))
     .orderBy(...orgPeopleOrderBy())
-    .limit(1000);
+    .limit(1000));
 
   if (profileRows.length === 0) return [];
   const allProfileIds = profileRows.map((p) => p.id);
@@ -1076,19 +1078,19 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
   // Unique org IDs to fetch holidays per org
   const uniqueOrgIds = [...new Set(profileRows.map((p) => p.organizationId))];
   const [allHistory, allApts, usageRows, disabilityRows, ...holidaySets] = await Promise.all([
-    db.select({
+    withOrgOrSystem(orgId, (tx) => tx.select({
       employeeId: employmentHistory.employeeId,
       startDate: employmentHistory.startDate, endDate: employmentHistory.endDate,
       isCurrent: employmentHistory.isCurrent, isInternal: employmentHistory.isInternal,
       positionCategory: employmentHistory.positionCategory,
-    }).from(employmentHistory).where(inArray(employmentHistory.employeeId, allProfileIds)),
+    }).from(employmentHistory).where(inArray(employmentHistory.employeeId, allProfileIds))),
 
-    db.select({
+    withOrgOrSystem(orgId, (tx) => tx.select({
       employeeId: employeeAppointments.employeeId,
       appointedDate: employeeAppointments.appointedDate, endDate: employeeAppointments.endDate,
       isCurrent: employeeAppointments.isCurrent, appointmentSubtype: employeeAppointments.appointmentSubtype,
       orgUnitId: employeeAppointments.orgUnitId, positionId: employeeAppointments.positionId,
-    }).from(employeeAppointments).where(inArray(employeeAppointments.employeeId, allProfileIds)),
+    }).from(employeeAppointments).where(inArray(employeeAppointments.employeeId, allProfileIds))),
 
     withOrgOrSystem(orgId, (tx) => tx.select({
       employeeId: annualLeaveRequests.employeeId,
@@ -1103,11 +1105,11 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
     ))),
 
     // Бүх ажилтны хөдөлмөрийн чадвар алдалтын бичлэг — НЭГ query (N+1 биш).
-    db.select({
+    withOrgOrSystem(orgId, (tx) => tx.select({
       employeeId: employeeDisabilityRecords.employeeId,
       startDate:  employeeDisabilityRecords.startDate,
       endDate:    employeeDisabilityRecords.endDate,
-    }).from(employeeDisabilityRecords).where(inArray(employeeDisabilityRecords.employeeId, allProfileIds)),
+    }).from(employeeDisabilityRecords).where(inArray(employeeDisabilityRecords.employeeId, allProfileIds))),
 
     ...uniqueOrgIds.map((oid) => getOrgHolidaySet(oid)),
   ]);
@@ -1201,7 +1203,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
   }
   const { employeeId, startDate, endDate, reason, forceOverride } = parsed.data;
 
-  const [profile] = await db
+  const [profile] = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       id: employeeProfiles.id, organizationId: employeeProfiles.organizationId,
       userId: employeeProfiles.userId, workCondition: employeeProfiles.workCondition,
@@ -1210,7 +1212,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
     })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, employeeId))
-    .limit(1);
+    .limit(1));
 
   if (!profile) return { ok: false, error: "Ажилтны профайл олдсонгүй." };
   if (orgId && profile.organizationId !== orgId) return { ok: false, error: "Эрх байхгүй." };
@@ -1251,8 +1253,8 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
   }
 
   const [serviceYears, disabledInYear] = await Promise.all([
-    calcServiceYears(profile.id),
-    hasActiveDisabilityInYear(profile.id, year),
+    calcServiceYears(profile.id, profile.organizationId),
+    hasActiveDisabilityInYear(profile.id, year, profile.organizationId),
   ]);
   const entitlementDays = calcLeaveEntitlement(
     serviceYears, (profile.workCondition ?? "normal") as WorkCondition,
@@ -1411,7 +1413,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
   if (req.status === "cancelled" || req.status === "rejected") {
     return { ok: false, error: "Амралт аль хэдийн цуцлагдсан эсвэл татгалзагдсан байна." };
   }
-  if ((await profileUserId(req.employeeId)) === session.user.id) return { ok: false, error: OWN_LEAVE_MESSAGE };
+  if ((await profileUserId(req.employeeId, req.organizationId)) === session.user.id) return { ok: false, error: OWN_LEAVE_MESSAGE };
 
   const todayISO  = ubToday();
   // LEAVE-005: a leave already fully taken can't be cancelled (its days would return to the balance)
@@ -1492,11 +1494,11 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
     if (!cancelled) return { ok: false, error: "Амралт аль хэдийн өөр төлөвт шилжсэн байна." };
   }
 
-  const [profile] = await db
+  const [profile] = await withOrg(req.organizationId, (tx) => tx
     .select({ userId: employeeProfiles.userId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, req.employeeId))
-    .limit(1);
+    .limit(1));
 
   void writeAuditLog({
     organizationId: req.organizationId,
@@ -1565,7 +1567,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
   let allowedProfileIds: Set<string> | null = unitSet ? new Set<string>() : null;
   if (unitSet && leaves.length > 0) {
     const profileIds = [...new Set(leaves.map((r) => r.employeeId))];
-    const aptRows = await db
+    const aptRows = await withOrgOrSystem(orgId, (tx) => tx
       .select({
         employeeId:         employeeAppointments.employeeId,
         orgUnitId:          employeeAppointments.orgUnitId,
@@ -1575,7 +1577,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
       .where(and(
         inArray(employeeAppointments.employeeId, profileIds),
         eq(employeeAppointments.isCurrent, true),
-      ));
+      )));
 
     const unitForProfile = new Map<string, string | null>();
     for (const apt of aptRows) {
@@ -1602,7 +1604,7 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
   if (unitSet && unitSet.size === 0) {
     totalEmployees = 0;
   } else if (unitSet) {
-    const rows = await db
+    const rows = await withOrgOrSystem(orgId, (tx) => tx
       .selectDistinct({ id: employeeProfiles.id })
       .from(employeeProfiles)
       .innerJoin(employeeAppointments, eq(employeeAppointments.employeeId, employeeProfiles.id))
@@ -1611,16 +1613,16 @@ export async function getYearlyLeaveStats(year: number, unitId?: string): Promis
         eq(employeeProfiles.profileStatus, "active"),
         inArray(employeeAppointments.orgUnitId, [...unitSet]),
         eq(employeeAppointments.isCurrent, true),
-      ));
+      )));
     totalEmployees = rows.length;
   } else {
-    const rows = await db
+    const rows = await withOrgOrSystem(orgId, (tx) => tx
       .select({ id: employeeProfiles.id })
       .from(employeeProfiles)
       .where(and(
         orgId ? eq(employeeProfiles.organizationId, orgId) : undefined,
         eq(employeeProfiles.profileStatus, "active"),
-      ));
+      )));
     totalEmployees = rows.length;
   }
 

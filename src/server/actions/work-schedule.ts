@@ -3,6 +3,7 @@
 import { eq, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { requirePermission, requireAnyPermission, getSessionOrgId } from "@/lib/rbac";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
@@ -257,11 +258,11 @@ export async function setEmployeeShiftSetting(input: SetEmployeeShiftSettingInpu
   // Normalize empty string (from select reset) to null
   const shiftTypeId = parsed.data.shiftTypeId || null;
 
-  const [ep] = await db
+  const [ep] = await withOrg(orgId, (tx) => tx
     .select({ id: employeeProfiles.id, lastName: users.lastName, firstName: users.firstName })
     .from(employeeProfiles)
     .innerJoin(users, eq(users.id, employeeProfiles.userId))
-    .where(and(eq(employeeProfiles.id, employeeId), eq(employeeProfiles.organizationId, orgId)));
+    .where(and(eq(employeeProfiles.id, employeeId), eq(employeeProfiles.organizationId, orgId))));
   if (!ep) return { ok: false, error: "Ажилтан олдсонгүй." };
 
   // Verify the override shift type belongs to the same org
@@ -350,10 +351,10 @@ export async function getEmployeeEffectiveShift(employeeProfileId: string): Prom
   await requireAnyPermission(["hr:write", "schedule:manage"]);
   const orgId = await getSessionOrgId();
 
-  const [ep] = await db
+  const [ep] = await withOrg(orgId, (tx) => tx
     .select({ userId: employeeProfiles.userId })
     .from(employeeProfiles)
-    .where(and(eq(employeeProfiles.id, employeeProfileId), eq(employeeProfiles.organizationId, orgId)));
+    .where(and(eq(employeeProfiles.id, employeeProfileId), eq(employeeProfiles.organizationId, orgId))));
   if (!ep) return { ok: false, error: "Ажилтан олдсонгүй." };
 
   const [setting] = await db

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { withOrg, setTxOrg, type OrgTx } from "@/db/with-org";
+import { withOrg, setTxOrg, type OrgTx, withOrgOrSystem } from "@/db/with-org";
 import { publicHolidays, annualLeaveRequests, employeeProfiles, users } from "@/db/schema";
 import { requirePermission, requireAnyPermission, getSessionOrgId, isSuperAdmin } from "@/lib/rbac";
 import { addPublicHolidaySchema, replacePublicHolidaySchema } from "@/lib/validators/public-holidays";
@@ -89,10 +89,10 @@ async function recalcLeaveEndDate(orgId: string, client: OrgTx): Promise<RecalcO
 /** After the transaction: tell employees whose pending request moved, and HR about approved ones to confirm. */
 async function announceRecalc(orgId: string, actorId: string, outcome: RecalcOutcome) {
   if (outcome.pendingChanged.length > 0) {
-    const owners = await db
+    const owners = await withOrgOrSystem(orgId, (tx) => tx
       .select({ id: employeeProfiles.id, userId: employeeProfiles.userId })
       .from(employeeProfiles)
-      .where(inArray(employeeProfiles.id, [...new Set(outcome.pendingChanged.map((c) => c.employeeId))]));
+      .where(inArray(employeeProfiles.id, [...new Set(outcome.pendingChanged.map((c) => c.employeeId))])));
     const userOf = new Map(owners.map((o) => [o.id, o.userId]));
     for (const c of outcome.pendingChanged) {
       const userId = userOf.get(c.employeeId);
@@ -332,11 +332,11 @@ export async function getLeavesNeedingRecalc(): Promise<LeaveRecalcRow[]> {
   if (!orgId) return [];
   const stale = await withOrg(orgId, (tx) => staleLeaves(tx, orgId, "approved"));
   if (stale.length === 0) return [];
-  const names = await db
+  const names = await withOrgOrSystem(orgId, (tx) => tx
     .select({ id: employeeProfiles.id, lastName: users.lastName, firstName: users.firstName })
     .from(employeeProfiles)
     .innerJoin(users, eq(users.id, employeeProfiles.userId))
-    .where(inArray(employeeProfiles.id, [...new Set(stale.map((x) => x.r.employeeId))]));
+    .where(inArray(employeeProfiles.id, [...new Set(stale.map((x) => x.r.employeeId))])));
   const nameOf = new Map(names.map((n) => [n.id, `${n.lastName} ${n.firstName}`]));
   return stale.map(({ r, patch }) => ({
     id: r.id,
@@ -370,8 +370,8 @@ export async function confirmLeaveRecalc(id: string): Promise<ActionResult> {
   if (applied === "own") return { ok: false, error: "Өөрийн амралтыг өөрөө баталгаажуулах боломжгүй. Өөр ХН-ийн ажилтан эсвэл админ баталгаажуулна." };
   if (!applied) return { ok: false, error: "Энэ амралтыг дахин тооцох шаардлагагүй болсон байна." };
 
-  const [owner] = await db.select({ userId: employeeProfiles.userId }).from(employeeProfiles)
-    .where(eq(employeeProfiles.id, applied.r.employeeId)).limit(1);
+  const [owner] = await withOrgOrSystem(orgId, (tx) => tx.select({ userId: employeeProfiles.userId }).from(employeeProfiles)
+    .where(eq(employeeProfiles.id, applied.r.employeeId)).limit(1));
   const change = "endDate" in applied.patch
     ? `дуусах огноо ${applied.r.endDate} → ${applied.patch.endDate}`
     : `ажлын өдөр ${applied.r.workDays} → ${applied.patch.workDays}`;

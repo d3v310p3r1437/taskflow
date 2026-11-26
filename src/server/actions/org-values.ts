@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { orgValues, users, employeeProfiles } from "@/db/schema";
 import { requireSession, getSessionOrgId, requirePermission } from "@/lib/rbac";
 import { activeProfileFilter } from "@/lib/leave-guard";
@@ -92,7 +93,7 @@ export async function getOrgActiveUsersForKudos(): Promise<ActionResult<OrgUserO
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
-    const rows = await db
+    const rows = await withOrg(orgId, (tx) => tx
       .select({
         id:        users.id,
         lastName:  users.lastName,
@@ -115,7 +116,7 @@ export async function getOrgActiveUsersForKudos(): Promise<ActionResult<OrgUserO
           activeProfileFilter,
         )
       )
-      .orderBy(asc(users.lastName), asc(users.firstName));
+      .orderBy(asc(users.lastName), asc(users.firstName)));
 
     return {
       ok: true,

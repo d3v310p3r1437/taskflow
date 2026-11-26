@@ -3,6 +3,7 @@
 
 import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   feedPosts,
   employeeProfiles,
@@ -53,7 +54,7 @@ export async function checkAutoFeedPosts(
     orgDailyCache.set(orgId, today);
 
     // ── 1. Birthdays ──────────────────────────────────────────
-    const birthdayUsers = await db
+    const birthdayUsers = await withOrg(orgId, (tx) => tx
       .select({
         userId:    employeeProfiles.userId,
         lastName:  users.lastName,
@@ -70,7 +71,7 @@ export async function checkAutoFeedPosts(
           sql`EXTRACT(MONTH FROM ${employeeProfiles.birthDate}::date) = EXTRACT(MONTH FROM CURRENT_DATE)`,
           sql`EXTRACT(DAY   FROM ${employeeProfiles.birthDate}::date) = EXTRACT(DAY   FROM CURRENT_DATE)`,
         )
-      );
+      ));
 
     for (const u of birthdayUsers) {
       const name = formatShortName(u.lastName, u.firstName);
@@ -89,7 +90,7 @@ export async function checkAutoFeedPosts(
     }
 
     // ── 2. Work anniversaries (≥1 year, based on earliest internal start_date) ──
-    const anniversaryRows = await db
+    const anniversaryRows = await withOrg(orgId, (tx) => tx
       .select({
         userId:    employeeProfiles.userId,
         lastName:  users.lastName,
@@ -119,7 +120,7 @@ export async function checkAutoFeedPosts(
           // At least 1 full year
           sql`DATE_PART('year', AGE(CURRENT_DATE, MIN(${employmentHistory.startDate})::date)) >= 1`,
         )
-      );
+      ));
 
     for (const u of anniversaryRows) {
       const name = formatShortName(u.lastName, u.firstName);
@@ -140,7 +141,7 @@ export async function checkAutoFeedPosts(
     // ── 3. New employees (profile created within last 7 days, active) ──
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-    const newEmployeeRows = await db
+    const newEmployeeRows = await withOrg(orgId, (tx) => tx
       .select({
         userId:           employeeProfiles.userId,
         lastName:         users.lastName,
@@ -156,7 +157,7 @@ export async function checkAutoFeedPosts(
           eq(employeeProfiles.profileStatus, "active"),
           gte(employeeProfiles.createdAt, sevenDaysAgo),
         )
-      );
+      ));
 
     for (const u of newEmployeeRows) {
       const eventDate = u.eventDate;
@@ -177,7 +178,7 @@ export async function checkAutoFeedPosts(
     }
 
     // ── 4. Promotions (current appointment created within last 7 days) ──
-    const promotionRows = await db
+    const promotionRows = await withOrg(orgId, (tx) => tx
       .select({
         userId:          employeeProfiles.userId,
         lastName:        users.lastName,
@@ -198,11 +199,11 @@ export async function checkAutoFeedPosts(
           eq(employeeAppointments.isCurrent, true),
           gte(employeeAppointments.createdAt, sevenDaysAgo),
         )
-      );
+      ));
 
     for (const u of promotionRows) {
       // FEED-005: өмнөх (хаагдсан) томилгооноос албан тушаал бодитоор өөрчлөгдсөн үед л
-      const [prev] = await db
+      const [prev] = await withOrg(orgId, (tx) => tx
         .select({ positionId: employeeAppointments.positionId, endDate: sql<string | null>`${employeeAppointments.endDate}::text` })
         .from(employeeAppointments)
         .where(and(
@@ -211,7 +212,7 @@ export async function checkAutoFeedPosts(
           ne(employeeAppointments.id, u.appointmentId),
         ))
         .orderBy(desc(employeeAppointments.appointedDate), desc(employeeAppointments.createdAt))
-        .limit(1);
+        .limit(1));
       if (!isPositionChange({ positionId: u.positionId, appointedDate: u.appointedDate }, prev ?? null)) continue;
       if (await recentAutoPostExists(orgId, "promotion", u.userId)) continue;
       const eventDate = u.eventDate;

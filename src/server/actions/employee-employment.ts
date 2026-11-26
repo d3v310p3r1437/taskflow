@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and, max, not, inArray, isNull, isNotNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { withOrg, withOrgOrSystem } from "@/db/with-org";
 import {
   employmentHistory,
   employeeAppointments,
@@ -36,12 +37,12 @@ import type { ActionResult } from "./types";
 
 // ── Internal helpers ──────────────────────────────────────────
 
-async function resolveProfile(profileId: string) {
-  const [row] = await db
+async function resolveProfile(profileId: string, orgId: string | null) {
+  const [row] = await withOrgOrSystem(orgId, (tx) => tx
     .select({ orgId: employeeProfiles.organizationId, userId: employeeProfiles.userId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, profileId))
-    .limit(1);
+    .limit(1));
   return row ?? null;
 }
 
@@ -203,19 +204,19 @@ async function buildHistoryNames(
   };
 }
 
-async function nextHistoryOrderIndex(profileId: string) {
-  const [row] = await db
+async function nextHistoryOrderIndex(profileId: string, orgId: string) {
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({ m: max(employmentHistory.orderIndex) })
     .from(employmentHistory)
-    .where(eq(employmentHistory.employeeId, profileId));
+    .where(eq(employmentHistory.employeeId, profileId)));
   return (row?.m ?? -1) + 1;
 }
 
-async function nextAppointmentOrderIndex(profileId: string) {
-  const [row] = await db
+async function nextAppointmentOrderIndex(profileId: string, orgId: string) {
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({ m: max(employeeAppointments.orderIndex) })
     .from(employeeAppointments)
-    .where(eq(employeeAppointments.employeeId, profileId));
+    .where(eq(employeeAppointments.employeeId, profileId)));
   return (row?.m ?? -1) + 1;
 }
 
@@ -225,14 +226,14 @@ async function nextAppointmentOrderIndex(profileId: string) {
 
 export async function listEmploymentHistory(employeeProfileId: string) {
   const { orgId } = await getReadScope();
-  const profile = await resolveProfile(employeeProfileId);
+  const profile = await resolveProfile(employeeProfileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
 
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employmentHistory)
     .where(eq(employmentHistory.employeeId, employeeProfileId))
-    .orderBy(employmentHistory.startDate, employmentHistory.orderIndex);
+    .orderBy(employmentHistory.startDate, employmentHistory.orderIndex));
 }
 
 export async function upsertEmploymentHistory(
@@ -241,7 +242,7 @@ export async function upsertEmploymentHistory(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const { orgId, actorId } = await getWriteScope();
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -257,46 +258,46 @@ export async function upsertEmploymentHistory(
     if (id) {
       // Одоогийн болгох үед өмнөхийг clear хийнэ
       if (data.isCurrent) {
-        await db
+        await withOrg(profile.orgId, (tx) => tx
           .update(employmentHistory)
           .set({ isCurrent: false, updatedAt: new Date() })
           .where(and(
             eq(employmentHistory.employeeId, employeeProfileId),
             eq(employmentHistory.isCurrent, true),
-          ));
+          )));
       }
-      await db
+      await withOrg(profile.orgId, (tx) => tx
         .update(employmentHistory)
         .set({ ...data, updatedAt: new Date() })
         .where(and(
           eq(employmentHistory.id, id),
           eq(employmentHistory.employeeId, employeeProfileId),
-        ));
+        )));
       revalidatePath(`/hr/${profile.userId}`);
       if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны ажлын туршлагын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
       return { ok: true, data: { id } };
     }
 
     if (data.isCurrent) {
-      await db
+      await withOrg(profile.orgId, (tx) => tx
         .update(employmentHistory)
         .set({ isCurrent: false, updatedAt: new Date() })
         .where(and(
           eq(employmentHistory.employeeId, employeeProfileId),
           eq(employmentHistory.isCurrent, true),
-        ));
+        )));
     }
 
-    const [maxRow] = await db
+    const [maxRow] = await withOrg(profile.orgId, (tx) => tx
       .select({ m: max(employmentHistory.orderIndex) })
       .from(employmentHistory)
-      .where(eq(employmentHistory.employeeId, employeeProfileId));
+      .where(eq(employmentHistory.employeeId, employeeProfileId)));
     const orderIndex = (maxRow?.m ?? -1) + 1;
 
-    const [inserted] = await db
+    const [inserted] = await withOrg(profile.orgId, (tx) => tx
       .insert(employmentHistory)
       .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
-      .returning({ id: employmentHistory.id });
+      .returning({ id: employmentHistory.id }));
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: (actor: string) => `[${actor}] таны ажлын туршлагын мэдээллийг шинэчиллээ.`, link: "/my-profile" });
@@ -312,17 +313,17 @@ export async function deleteEmploymentHistory(
 ): Promise<ActionResult> {
   try {
     const { orgId, actorId } = await getWriteScope();
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
     if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .delete(employmentHistory)
       .where(and(
         eq(employmentHistory.id, id),
         eq(employmentHistory.employeeId, employeeProfileId),
-      ));
+      )));
     void writeAuditLog({
       organizationId: profile.orgId,
       actorUserId:    actorId,
@@ -346,13 +347,13 @@ export async function deleteEmploymentHistory(
 
 export async function listAppointments(employeeProfileId: string) {
   const { orgId } = await getReadScope();
-  const profile = await resolveProfile(employeeProfileId);
+  const profile = await resolveProfile(employeeProfileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
 
   const coveredEp = alias(employeeProfiles, "covered_ep");
   const coveredUs = alias(users, "covered_us");
 
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select({
       id:                   employeeAppointments.id,
       employeeId:           employeeAppointments.employeeId,
@@ -386,7 +387,7 @@ export async function listAppointments(employeeProfileId: string) {
       eq(employeeAppointments.employeeId, employeeProfileId),
       eq(employeeAppointments.isCurrent, true),
     ))
-    .orderBy(employeeAppointments.appointedDate, employeeAppointments.orderIndex);
+    .orderBy(employeeAppointments.appointedDate, employeeAppointments.orderIndex));
 }
 
 export type AppointmentWithNames = Awaited<ReturnType<typeof listAppointments>>[number];
@@ -397,7 +398,7 @@ export async function upsertAppointment(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const { orgId, actorId } = await getWriteScope();
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -412,7 +413,7 @@ export async function upsertAppointment(
 
     // Verify coversUserId belongs to the same org (defense-in-depth; client list is already scoped)
     if (data.coversUserId) {
-      const coveredProfile = await resolveProfile(data.coversUserId);
+      const coveredProfile = await resolveProfile(data.coversUserId, orgId);
       if (!coveredProfile || coveredProfile.orgId !== profile.orgId) {
         return { ok: false, error: "Орлох хүн буруу байна." };
       }
@@ -429,7 +430,7 @@ export async function upsertAppointment(
       ),
     );
 
-    const txResult = await db.transaction(async (tx) => {
+    const txResult = await withOrg(profile.orgId, async (tx) => {
       if (id) {
         const [oldApt] = await tx
           .select({ isCurrent: employeeAppointments.isCurrent, appointmentSubtype: employeeAppointments.appointmentSubtype })
@@ -527,7 +528,7 @@ export async function deleteAppointment(
 ): Promise<ActionResult> {
   try {
     const { orgId, actorId } = await getWriteScope();
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -535,7 +536,7 @@ export async function deleteAppointment(
 
     // HR-005 / HR-017: one transaction; only a current *primary* appointment owns the primary unit
     // (deleting a havsran / tur_orlon appointment keeps the person's own unit and manager flag)
-    await db.transaction(async (tx) => {
+    await withOrg(profile.orgId, async (tx) => {
       const [apt] = await tx
         .delete(employeeAppointments)
         .where(and(
@@ -576,7 +577,7 @@ export async function terminateEmployment(
 ): Promise<ActionResult> {
   try {
     const { orgId, actorId } = await getWriteScope();
-    const profile = await resolveProfile(profileId);
+    const profile = await resolveProfile(profileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -588,7 +589,7 @@ export async function terminateEmployment(
     }
     const { appointmentId, terminationType, endDate, endOrderNo, reason } = parsed.data;
 
-    const [apt] = await db
+    const [apt] = await withOrg(profile.orgId, (tx) => tx
       .select({
         orgUnitId:     employeeAppointments.orgUnitId,
         positionId:    employeeAppointments.positionId,
@@ -602,14 +603,14 @@ export async function terminateEmployment(
         eq(employeeAppointments.employeeId, profileId),
         eq(employeeAppointments.isCurrent, true),
       ))
-      .limit(1);
+      .limit(1));
 
     if (!apt) return { ok: false, error: "Идэвхтэй томилгоо олдсонгүй." };
 
     const names = await buildHistoryNames(profile.orgId, apt.orgUnitId, apt.positionId);
-    const histIdx = await nextHistoryOrderIndex(profileId);
+    const histIdx = await nextHistoryOrderIndex(profileId, profile.orgId);
 
-    const archived = await db.transaction(async tx => {
+    const archived = await withOrg(profile.orgId, async tx => {
       // Close any active leave — terminated employee's leave ends on the termination date
       await tx
         .update(employeeLeaves)
@@ -715,7 +716,7 @@ export async function transferAppointment(
 ): Promise<ActionResult> {
   try {
     const { orgId, actorId } = await getWriteScope();
-    const profile = await resolveProfile(profileId);
+    const profile = await resolveProfile(profileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -729,7 +730,7 @@ export async function transferAppointment(
     const fkError = await checkUnitPositionInOrg(profile.orgId, newOrgUnitId, newPositionId);
     if (fkError) return { ok: false, error: fkError };
 
-    const [apt] = await db
+    const [apt] = await withOrg(profile.orgId, (tx) => tx
       .select({
         orgUnitId:     employeeAppointments.orgUnitId,
         positionId:    employeeAppointments.positionId,
@@ -743,15 +744,15 @@ export async function transferAppointment(
         eq(employeeAppointments.employeeId, profileId),
         eq(employeeAppointments.isCurrent, true),
       ))
-      .limit(1);
+      .limit(1));
 
     if (!apt) return { ok: false, error: "Идэвхтэй томилгоо олдсонгүй." };
 
     const names = await buildHistoryNames(profile.orgId, apt.orgUnitId, apt.positionId);
-    const histIdx = await nextHistoryOrderIndex(profileId);
-    const aptIdx  = await nextAppointmentOrderIndex(profileId);
+    const histIdx = await nextHistoryOrderIndex(profileId, profile.orgId);
+    const aptIdx  = await nextAppointmentOrderIndex(profileId, profile.orgId);
 
-    await db.transaction(async tx => {
+    await withOrg(profile.orgId, async tx => {
       await endCurrentAppointment(tx, appointmentId, profileId, endDate);
 
       await tx.insert(employmentHistory).values({
@@ -816,17 +817,17 @@ export async function transferAppointment(
 
 export async function getActiveLeave(profileId: string): Promise<EmployeeLeave | null> {
   const { orgId } = await getReadScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return null;
 
-  const [row] = await db
+  const [row] = await withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeLeaves)
     .where(and(
       eq(employeeLeaves.profileId, profileId),
       eq(employeeLeaves.status, "active"),
     ))
-    .limit(1);
+    .limit(1));
   return row ?? null;
 }
 
@@ -836,7 +837,7 @@ export async function startLeave(
 ): Promise<ActionResult> {
   try {
     const { orgId, actorId, actorName } = await getWriteScope();
-    const profile = await resolveProfile(profileId);
+    const profile = await resolveProfile(profileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -850,7 +851,7 @@ export async function startLeave(
 
     let validationError: string | null = null;
 
-    await db.transaction(async tx => {
+    await withOrg(profile.orgId, async tx => {
       const [profileRow] = await tx
         .select({ profileStatus: employeeProfiles.profileStatus })
         .from(employeeProfiles)
@@ -920,7 +921,7 @@ export async function returnFromLeave(
 ): Promise<ActionResult> {
   try {
     const { orgId, actorId, actorName } = await getWriteScope();
-    const profile = await resolveProfile(profileId);
+    const profile = await resolveProfile(profileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -946,7 +947,7 @@ export async function returnFromLeave(
     } | null = null;
 
     if (terminateSubstituteApptId) {
-      const [subApt] = await db
+      const [subApt] = await withOrg(profile.orgId, (tx) => tx
         .select({
           employeeId:         employeeAppointments.employeeId,
           orgUnitId:          employeeAppointments.orgUnitId,
@@ -961,16 +962,16 @@ export async function returnFromLeave(
           eq(employeeAppointments.isCurrent, true),
           eq(employeeAppointments.coversUserId, profileId),
         ))
-        .limit(1);
+        .limit(1));
 
       if (subApt) {
-        const [subProfile] = await db
+        const [subProfile] = await withOrg(profile.orgId, (tx) => tx
           .select({ userId: employeeProfiles.userId })
           .from(employeeProfiles)
           .where(eq(employeeProfiles.id, subApt.employeeId))
-          .limit(1);
+          .limit(1));
         const names   = await buildHistoryNames(profile.orgId, subApt.orgUnitId, subApt.positionId);
-        const histIdx = await nextHistoryOrderIndex(subApt.employeeId);
+        const histIdx = await nextHistoryOrderIndex(subApt.employeeId, profile.orgId);
         subData = {
           employeeId:    subApt.employeeId,
           userId:        subProfile?.userId ?? null,
@@ -987,7 +988,7 @@ export async function returnFromLeave(
 
     let leaveValidationError: string | null = null;
 
-    await db.transaction(async tx => {
+    await withOrg(profile.orgId, async tx => {
       const [leave] = await tx
         .select({ id: employeeLeaves.id })
         .from(employeeLeaves)
@@ -1112,7 +1113,7 @@ export async function changePositionAppointment(
 ): Promise<ActionResult> {
   try {
     const { orgId, actorId } = await getWriteScope();
-    const profile = await resolveProfile(profileId);
+    const profile = await resolveProfile(profileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -1126,7 +1127,7 @@ export async function changePositionAppointment(
     const fkError = await checkUnitPositionInOrg(profile.orgId, null, newPositionId);
     if (fkError) return { ok: false, error: fkError };
 
-    const [apt] = await db
+    const [apt] = await withOrg(profile.orgId, (tx) => tx
       .select({
         orgUnitId:     employeeAppointments.orgUnitId,
         positionId:    employeeAppointments.positionId,
@@ -1140,15 +1141,15 @@ export async function changePositionAppointment(
         eq(employeeAppointments.employeeId, profileId),
         eq(employeeAppointments.isCurrent, true),
       ))
-      .limit(1);
+      .limit(1));
 
     if (!apt) return { ok: false, error: "Идэвхтэй томилгоо олдсонгүй." };
 
     const names = await buildHistoryNames(profile.orgId, apt.orgUnitId, apt.positionId);
-    const histIdx = await nextHistoryOrderIndex(profileId);
-    const aptIdx  = await nextAppointmentOrderIndex(profileId);
+    const histIdx = await nextHistoryOrderIndex(profileId, profile.orgId);
+    const aptIdx  = await nextAppointmentOrderIndex(profileId, profile.orgId);
 
-    await db.transaction(async tx => {
+    await withOrg(profile.orgId, async tx => {
       await endCurrentAppointment(tx, appointmentId, profileId, appointedDate);
 
       await tx.insert(employmentHistory).values({
@@ -1218,11 +1219,12 @@ export async function getOnLeaveCandidates(
   positionId: string,
 ): Promise<{ profileId: string; lastName: string; firstName: string }[]> {
   const { orgId } = await getReadScope();
-  const profile = await resolveProfile(profileId);
+  const profile = await resolveProfile(profileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
 
   // Аль хэдийн хэн нэгэн орлож байгаа ажилтны profileId-уудыг sub-query-аар авна
-  const alreadyCoveredSubquery = db
+  return withOrg(profile.orgId, (tx) => {
+   const alreadyCoveredSubquery = tx
     .select({ coveredId: employeeAppointments.coversUserId })
     .from(employeeAppointments)
     .where(and(
@@ -1231,7 +1233,7 @@ export async function getOnLeaveCandidates(
       isNotNull(employeeAppointments.coversUserId),
     ));
 
-  return db
+   return tx
     .select({
       profileId: employeeProfiles.id,
       lastName:  users.lastName,
@@ -1254,6 +1256,7 @@ export async function getOnLeaveCandidates(
       // Аль хэдийн орлогч томилгоотой ажилтныг харуулахгүй
       not(inArray(employeeProfiles.id, alreadyCoveredSubquery)),
     ));
+  });
 }
 
 // Тухайн хүнийг орлож байгаа идэвхтэй орлогч томилгоонууд
@@ -1267,10 +1270,10 @@ export async function getActiveSubstitutes(coveredProfileId: string): Promise<{
   subtype:              string | null;
 }[]> {
   const { orgId } = await getReadScope();
-  const profile = await resolveProfile(coveredProfileId);
+  const profile = await resolveProfile(coveredProfileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
 
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select({
       appointmentId:       employeeAppointments.id,
       substituteProfileId: employeeProfiles.id,
@@ -1287,7 +1290,7 @@ export async function getActiveSubstitutes(coveredProfileId: string): Promise<{
       eq(employeeAppointments.coversUserId, coveredProfileId),
       eq(employeeAppointments.isCurrent, true),
       inArray(employeeAppointments.appointmentSubtype, [...COVER_SUBTYPES]), // HR-007: only stand-in subtypes
-    ));
+    )));
 }
 
 export type SubstituteInfo = Awaited<ReturnType<typeof getActiveSubstitutes>>[number];

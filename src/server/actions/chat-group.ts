@@ -322,7 +322,7 @@ export async function removeGroupMember(
     if (!membership)                 return { ok: false, error: "Энэ чатад хандах эрхгүй." };
     if (membership.role !== "admin") return { ok: false, error: "Зөвхөн админ гишүүн хасаж болно." };
 
-    const targetName = await fetchName(db, targetUserId);
+    const targetName = await fetchName(db, targetUserId); // rls-ok: reads users only (not under RLS)
 
     const removed = await withOrg(orgId, async (tx) => {
       const del = await tx

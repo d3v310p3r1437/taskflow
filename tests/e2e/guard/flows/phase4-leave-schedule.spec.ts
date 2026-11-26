@@ -78,8 +78,10 @@ test("Q-53: сарын хуваарийг батлахад төлөв, snapshot,
   const [cell] = await sql`select snap_start_time::text as s, snap_work_hours as h from schedule_entries where schedule_id = ${sched.id}`;
   expect(cell.s).toBe(st.start);
   expect(Number(cell.h)).toBe(Number(st.work_hours));
-  const notes = await sql`select 1 from notifications where user_id = ${emp.user_id} and type = 'schedule_approved' and created_at >= ${since}`;
-  expect(notes.length).toBe(1);
+  // notify() is fire-and-forget (void) — wait for the insert instead of reading once
+  await expect.poll(async () =>
+    (await sql`select 1 from notifications where user_id = ${emp.user_id} and type = 'schedule_approved' and created_at >= ${since}`).length,
+  ).toBe(1);
 });
 
 test("Q-41: амралт хоорондын зай байгууллагын тохиргоогоор хадгалагдана", async ({ browser }) => {

@@ -128,7 +128,7 @@ async function isSuperAdminUser(userId: string): Promise<boolean> {
 export const SIGN_IN_RATE_LIMIT = { window: 60, max: 60 } as const;
 
 export const auth = betterAuth({
-  database: drizzleAdapter(db, {
+  database: drizzleAdapter(db, { // rls-ok: Better-Auth reads users/sessions/accounts (no RLS); moves to dbSystem in 8b.3
     provider: "pg",
     schema: {
       user: schema.users,

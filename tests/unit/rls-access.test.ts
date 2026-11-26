@@ -23,39 +23,6 @@ const RLS_TABLES = RLS_TABLE_DEFS.map((t) => t.ts);
  * before phase8b-rls.sql is applied. Each entry must still offend (stale entries fail the test).
  */
 const PENDING_STAGE2: string[] = [
-  "src/lib/badges/compute.ts",
-  "src/lib/badges/metrics.ts",
-  "src/lib/kpi/compute.ts",
-  "src/lib/okr/auto-progress.ts",
-  "src/lib/quiz/compliance-audience.ts",
-  "src/server/actions/annual-leave.ts",
-  "src/server/actions/daily-briefing.ts",
-  "src/server/actions/employee-change-requests.ts",
-  "src/server/actions/employee-details.ts",
-  "src/server/actions/employee-employment.ts",
-  "src/server/actions/employee-extra.ts",
-  "src/server/actions/employees.ts",
-  "src/server/actions/hr-dashboard.ts",
-  "src/server/actions/hr-file-upload.ts",
-  "src/server/actions/kpi.ts",
-  "src/server/actions/leave-overlap.ts",
-  "src/server/actions/leave-rules.ts",
-  "src/server/actions/meetings.ts",
-  "src/server/actions/monthly-schedule.ts",
-  "src/server/actions/my-profile.ts",
-  "src/server/actions/okr.ts",
-  "src/server/actions/org-values.ts",
-  "src/server/actions/performance-evaluations.ts",
-  "src/server/actions/positions.ts",
-  "src/server/actions/public-holidays.ts",
-  "src/server/actions/review-cycles.ts",
-  "src/server/actions/schedule-report.ts",
-  "src/server/actions/service-requests.ts",
-  "src/server/actions/tasks.ts",
-  "src/server/actions/work-schedule.ts",
-  "src/server/jobs/feed-auto.ts",
-  "src/server/jobs/leave-auto.ts",
-  "src/server/queries/leave-conflicts.ts",
 ];
 
 // Files allowed to reference the tables without the rules above (with the reason).
@@ -168,6 +135,13 @@ function directDbUses(src: string, tables: string[]): string[] {
       const line = src.slice(0, m.index).split("\n").length;
       offenders.push(`line ${line}: db.${m[1]}`);
     }
+  }
+  // `helper(db, …)` — the app client handed to a query helper runs it outside the org context
+  const argRe = /[(,]\s*db\s*(?=[,)])/g;
+  while ((m = argRe.exec(src))) {
+    const line = src.slice(0, m.index).split("\n").length;
+    if (/\/\/\s*rls-ok:\s*\S/.test(src.split("\n")[line - 1] ?? "")) continue; // reviewed: "// rls-ok: <why>"
+    offenders.push(`line ${line}: db passed as an argument`);
   }
   return offenders;
 }

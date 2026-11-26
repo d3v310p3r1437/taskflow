@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import { eq, and, or, inArray, notInArray, ne, desc } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   tasks,
   taskActions,
@@ -121,7 +122,7 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
           activeProfile,
         );
 
-  const rawRows = await db
+  const rawRows = await withOrg(orgId, (tx) => tx
     .selectDistinctOn([users.id], {
       id:             users.id,
       lastName:       users.lastName,
@@ -138,7 +139,7 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
     .leftJoin(positions,    eq(userOrgUnits.positionId, positions.id))
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
     .where(baseCondition as ReturnType<typeof and>)
-    .orderBy(users.id);
+    .orderBy(users.id));
 
   const sorted = rawRows
     .sort((a, b) => {
@@ -510,7 +511,7 @@ export async function createTasks(
   }
 
   // Verify all assignees belong to org, are active, and not on leave
-  const validAssignees = await db
+  const validAssignees = await withOrg(orgId, (tx) => tx
     .select({
       id:     users.id,
       unitId: userOrgUnits.orgUnitId,
@@ -525,7 +526,7 @@ export async function createTasks(
         inArray(users.id, assigneeIds),
         activeProfileFilter,
       )
-    );
+    ));
 
   const validIds = new Set(validAssignees.map((u) => u.id));
   const invalidIds = assigneeIds.filter((id) => !validIds.has(id));

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   reviewCycles, reviewSubjects, reviewAssignments,
   REVIEW_PEER_MIN, REVIEW_PEER_MAX, REVIEW_MIN_RESPONSES_DEFAULT,
@@ -94,7 +95,7 @@ const cycleSchema = z
 async function resolveActiveOrgUserIds(orgId: string, userIds: string[]): Promise<string[]> {
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return [];
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({ id: users.id })
     .from(users)
     .leftJoin(
@@ -106,7 +107,7 @@ async function resolveActiveOrgUserIds(orgId: string, userIds: string[]): Promis
       eq(users.isActive, true),
       inArray(users.id, ids),
       activeProfileFilter,
-    ));
+    )));
   return rows.map((r) => r.id);
 }
 
@@ -562,7 +563,7 @@ export async function getReviewerSuggestions(
 
     // managers: primary нэгжийн is_manager (өөрийг хасна) — олдохгүй бол хоосон (fail-soft)
     const managers = primaryUnitIds.length
-      ? await db
+      ? await withOrg(orgId, (tx) => tx
           .selectDistinct({ id: users.id, label: labelExpr.as("label") })
           .from(userOrgUnits)
           .innerJoin(users, eq(userOrgUnits.userId, users.id))
@@ -578,12 +579,12 @@ export async function getReviewerSuggestions(
             ne(users.id, subjectUserId),
             activeProfileFilter,
           ))
-          .orderBy(asc(users.lastName), asc(users.firstName))
+          .orderBy(asc(users.lastName), asc(users.firstName)))
       : [];
 
     // reports: subject-ийн удирддаг нэгж(үүд)-ийн primary гишүүд (өөрийг хасна)
     const reports = managedUnitIds.length
-      ? await db
+      ? await withOrg(orgId, (tx) => tx
           .selectDistinct({ id: users.id, label: labelExpr.as("label") })
           .from(userOrgUnits)
           .innerJoin(users, eq(userOrgUnits.userId, users.id))
@@ -599,7 +600,7 @@ export async function getReviewerSuggestions(
             ne(users.id, subjectUserId),
             activeProfileFilter,
           ))
-          .orderBy(asc(users.lastName), asc(users.firstName))
+          .orderBy(asc(users.lastName), asc(users.firstName)))
       : [];
 
     return { ok: true, data: { managers, reports } };
@@ -912,7 +913,7 @@ export async function getReviewOrgUsers(): Promise<ActionResult<ReviewUserOption
   try {
     const { orgId } = await requireReviewManager();
 
-    const rows = await db
+    const rows = await withOrg(orgId, (tx) => tx
       .select({
         id:    users.id,
         label: sql<string>`concat(${users.lastName}, ' ', ${users.firstName})`.as("label"),
@@ -923,7 +924,7 @@ export async function getReviewOrgUsers(): Promise<ActionResult<ReviewUserOption
         and(eq(employeeProfiles.userId, users.id), eq(employeeProfiles.organizationId, users.organizationId)),
       )
       .where(and(eq(users.organizationId, orgId), eq(users.isActive, true), activeProfileFilter))
-      .orderBy(asc(users.lastName), asc(users.firstName));
+      .orderBy(asc(users.lastName), asc(users.firstName)));
 
     return { ok: true, data: rows };
   } catch {
@@ -939,7 +940,7 @@ export async function getReviewSubjectCandidates(): Promise<ActionResult<ReviewU
   try {
     const { orgId, scope } = await requireReviewManager();
 
-    const rows = await db
+    const rows = await withOrg(orgId, (tx) => tx
       .select({
         id:    users.id,
         label: sql<string>`concat(${users.lastName}, ' ', ${users.firstName})`.as("label"),
@@ -950,7 +951,7 @@ export async function getReviewSubjectCandidates(): Promise<ActionResult<ReviewU
         and(eq(employeeProfiles.userId, users.id), eq(employeeProfiles.organizationId, users.organizationId)),
       )
       .where(and(eq(users.organizationId, orgId), eq(users.isActive, true), activeProfileFilter))
-      .orderBy(asc(users.lastName), asc(users.firstName));
+      .orderBy(asc(users.lastName), asc(users.firstName)));
 
     if (scope.hasManage) return { ok: true, data: rows };
 

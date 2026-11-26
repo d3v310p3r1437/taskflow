@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   meetings,
   meetingAssignments,
@@ -291,7 +292,7 @@ export async function addAssignment(
 
   if (positionRecipients.length > 0) {
     const positionIds = positionRecipients.map((r) => r.id);
-    const allPositionUsers = await db
+    const allPositionUsers = await withOrg(orgId, (tx) => tx
       .selectDistinct({
         userId:        userOrgUnits.userId,
         positionId:    userOrgUnits.positionId,
@@ -307,7 +308,7 @@ export async function addAssignment(
           eq(orgUnits.organizationId, orgId),
           eq(users.isActive, true),
         ),
-      );
+      ));
     const positionUsers = allPositionUsers.filter(
       (u) => !u.profileStatus || u.profileStatus === "active",
     );
@@ -335,7 +336,7 @@ export async function addAssignment(
 
   if (userRecipients.length > 0) {
     const userIds = userRecipients.map((r) => r.id);
-    const validUsers = await db
+    const validUsers = await withOrg(orgId, (tx) => tx
       .select({ id: users.id })
       .from(users)
       .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
@@ -346,7 +347,7 @@ export async function addAssignment(
           eq(users.isActive, true),
           activeProfileFilter,
         )
-      );
+      ));
     const validUserSet = new Set(validUsers.map((u) => u.id));
     skippedUserCount += userRecipients.length - validUserSet.size;
     for (const r of userRecipients) {
@@ -863,7 +864,7 @@ export async function addTargets(
 
   if (positionRecipients.length > 0) {
     const positionIds = positionRecipients.map((r) => r.id);
-    const allPositionUsers = await db
+    const allPositionUsers = await withOrg(orgId, (tx) => tx
       .selectDistinct({
         userId:        userOrgUnits.userId,
         positionId:    userOrgUnits.positionId,
@@ -879,7 +880,7 @@ export async function addTargets(
           eq(orgUnits.organizationId, orgId),
           eq(users.isActive, true),
         ),
-      );
+      ));
     const positionUsers = allPositionUsers.filter(
       (u) => !u.profileStatus || u.profileStatus === "active",
     );
@@ -907,7 +908,7 @@ export async function addTargets(
 
   if (userRecipients.length > 0) {
     const userIds = userRecipients.map((r) => r.id);
-    const validUsers = await db
+    const validUsers = await withOrg(orgId, (tx) => tx
       .select({ id: users.id })
       .from(users)
       .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
@@ -918,7 +919,7 @@ export async function addTargets(
           eq(users.isActive, true),
           activeProfileFilter,
         )
-      );
+      ));
     const validUserSet = new Set(validUsers.map((u) => u.id));
     skippedUserCount += userRecipients.length - validUserSet.size;
     for (const r of userRecipients) {
@@ -998,7 +999,7 @@ export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
 
   const primaryUou = alias(userOrgUnits, "primary_uou");
 
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({
       id:             users.id,
       lastName:       users.lastName,
@@ -1017,7 +1018,7 @@ export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
         eq(users.isActive, true),
         activeProfileFilter,
       )
-    );
+    ));
 
   const seen = new Set<string>();
   return sortByUnitPosition(rows)
@@ -1042,7 +1043,7 @@ export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
 
   const primaryUou = alias(userOrgUnits, "primary_uou");
 
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .selectDistinctOn([users.id], {
       id:             users.id,
       lastName:       users.lastName,
@@ -1065,7 +1066,7 @@ export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
         activeProfileFilter,
       ),
     )
-    .orderBy(users.id);
+    .orderBy(users.id));
 
   return sortByUnitPosition(rows)
     .map(({ id, lastName, firstName }) => ({ id, lastName, firstName }));

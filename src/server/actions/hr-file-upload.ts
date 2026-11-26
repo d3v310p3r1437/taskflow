@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
+import { withOrg, withOrgOrSystem } from "@/db/with-org";
 import { employeeProfiles } from "@/db/schema";
 import { requirePermission, getSessionOrgId, isSuperAdmin, assertMayManageUser } from "@/lib/rbac";
 import { privateStorage, validateUpload, storageKeyFromUrl, UPLOAD_PRESETS, UUID_RE } from "@/lib/storage";
@@ -52,12 +52,13 @@ export async function uploadEmployeePhoto(
   try {
     const session = await requirePermission("hr:write");
     const superAdmin = await isSuperAdmin(session.user.id);
+    const orgId = superAdmin ? null : await getSessionOrgId();
 
-    const [profile] = await db
+    const [profile] = await withOrgOrSystem(orgId, (tx) => tx
       .select({ organizationId: employeeProfiles.organizationId, userId: employeeProfiles.userId })
       .from(employeeProfiles)
       .where(eq(employeeProfiles.id, profileId))
-      .limit(1);
+      .limit(1));
 
     if (!profile) return { ok: false, error: "Хандах эрхгүй" };
     if (profile.userId) await assertMayManageUser(session.user.id, profile.userId); // SEC-005
@@ -77,10 +78,10 @@ export async function uploadEmployeePhoto(
       file!, `${profile.organizationId}/employee-photos`, { ext: check.file.ext },
     );
 
-    await db
+    await withOrg(profile.organizationId, (tx) => tx
       .update(employeeProfiles)
       .set({ photoUrl: url, updatedAt: new Date() })
-      .where(eq(employeeProfiles.id, profileId));
+      .where(eq(employeeProfiles.id, profileId)));
 
     void writeAuditLog({
       organizationId: profile.organizationId,

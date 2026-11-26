@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { withOrg, type OrgTx } from "@/db/with-org";
 import { kpiDefinitions, kpiValues } from "@/db/schema/kpi";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { users, userOrgUnits } from "@/db/schema/users";
@@ -446,7 +447,7 @@ export async function getKpiReport(periodStart: string, periodEnd: string): Prom
         .limit(1);
       targetUsers = me ? [me] : [];
     } else {
-      const base = db
+      const base = (tx: OrgTx) => tx
         .select({ userId: users.id, lastName: users.lastName, firstName: users.firstName })
         .from(employeeProfiles)
         .innerJoin(users, eq(employeeProfiles.userId, users.id));
@@ -455,7 +456,7 @@ export async function getKpiReport(periodStart: string, periodEnd: string): Prom
         // KPI-006 / Q-31: anyone with a membership in the scope, once (no duplicate primary rows)
         const scopeUserIds = await usersInUnits(orgId, resolved.unitIds);
         if (scopeUserIds.length === 0) return { ok: true, data: emptyReport("unit") };
-        targetUsers = await base
+        targetUsers = await withOrg(orgId, (tx) => base(tx)
           .where(
             and(
               eq(employeeProfiles.organizationId, orgId),
@@ -463,11 +464,11 @@ export async function getKpiReport(periodStart: string, periodEnd: string): Prom
               inArray(users.id, scopeUserIds),
             ),
           )
-          .orderBy(users.lastName, users.firstName);
+          .orderBy(users.lastName, users.firstName));
       } else {
-        targetUsers = await base
+        targetUsers = await withOrg(orgId, (tx) => base(tx)
           .where(and(eq(employeeProfiles.organizationId, orgId), headcountWhere("active")))
-          .orderBy(users.lastName, users.firstName);
+          .orderBy(users.lastName, users.firstName));
       }
     }
 

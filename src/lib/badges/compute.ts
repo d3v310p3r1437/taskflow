@@ -5,6 +5,7 @@
  * fail-safe (метрик null → олгохгүй), badge_history-д tier бүрийг нэг удаа тэмдэглэнэ.
  */
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   badgeDefinitions, badgeTiers, employeeBadges, badgeHistory,
@@ -49,10 +50,10 @@ export async function computeBadgesForUsers(orgId: string, userIds: string[]): P
   for (const arr of tiersByDef.values()) arr.sort((a, b) => a.tierLevel - b.tierLevel);
 
   // 3. employeeId (tenure/position метрикт хэрэгтэй) — batch, first-wins
-  const profileRows = await db
+  const profileRows = await withOrg(orgId, (tx) => tx
     .select({ userId: employeeProfiles.userId, employeeId: employeeProfiles.id })
     .from(employeeProfiles)
-    .where(and(eq(employeeProfiles.organizationId, orgId), inArray(employeeProfiles.userId, userIds)));
+    .where(and(eq(employeeProfiles.organizationId, orgId), inArray(employeeProfiles.userId, userIds))));
   const employeeIdByUser = new Map<string, string | null>();
   for (const r of profileRows) {
     if (!employeeIdByUser.has(r.userId)) employeeIdByUser.set(r.userId, r.employeeId ?? null);
