@@ -77,7 +77,8 @@ interface Props {
 
 export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, complianceQuizzes, crosswords, wordsearches }: Props) {
   const [typeFilter,   setTypeFilter]   = useState<TypeKey | "all">("all");
-  const [statusFilter, setStatusFilter] = useState<StatusKey | "all">("all");
+  // Opens on what still needs doing; «Дууссан» / «Бүгд» show the history.
+  const [statusFilter, setStatusFilter] = useState<StatusKey | "all">("active");
   const [search,       setSearch]       = useState("");
   const [dateFilter,   setDateFilter]   = useState<DateKey>("all");
 
@@ -262,7 +263,11 @@ export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, compliance
 
           {/* Үр дүн */}
           {grouped.length === 0 ? (
-            <EmptyState title="Тохирох тест олдсонгүй" description="Шүүлт эсвэл хайлтаа өөрчилж үзнэ үү." />
+            statusFilter === "active" && !search && typeFilter === "all" && dateFilter === "all" ? (
+              <EmptyState title="Идэвхтэй тест алга" description="Өмнөх тестүүдээ харахын тулд «Дууссан» эсвэл «Бүгд»-ийг сонгоно уу." />
+            ) : (
+              <EmptyState title="Тохирох тест олдсонгүй" description="Шүүлт эсвэл хайлтаа өөрчилж үзнэ үү." />
+            )
           ) : (
             <div className="space-y-8">
               {grouped.map(({ type, items }) => {
