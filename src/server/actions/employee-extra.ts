@@ -151,10 +151,13 @@ export async function upsertFamily(
   const { id, ...vals } = parsed.data;
 
   if (id) {
-    await withOrg(profile.orgId, (tx) => tx
+    // only an existing row of THIS profile — otherwise no audit / notification (8a review)
+    const [updated] = await withOrg(profile.orgId, (tx) => tx
       .update(employeeFamily)
       .set({ ...vals, updatedAt: new Date() })
-      .where(and(eq(employeeFamily.id, id), eq(employeeFamily.employeeId, profileId))));
+      .where(and(eq(employeeFamily.id, id), eq(employeeFamily.employeeId, profileId)))
+      .returning({ id: employeeFamily.id }));
+    if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
   } else {
     const order = await nextOrder(employeeFamily, profileId, profile.orgId);
     await withOrg(profile.orgId, (tx) => tx.insert(employeeFamily).values({
@@ -303,10 +306,13 @@ export async function upsertAward(
   const { id, ...vals } = parsed.data;
 
   if (id) {
-    await withOrg(profile.orgId, (tx) => tx
+    // only an existing row of THIS profile — otherwise no audit / notification (8a review)
+    const [updated] = await withOrg(profile.orgId, (tx) => tx
       .update(employeeAwards)
       .set({ ...vals, updatedAt: new Date() })
-      .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId))));
+      .where(and(eq(employeeAwards.id, id), eq(employeeAwards.employeeId, profileId)))
+      .returning({ id: employeeAwards.id }));
+    if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
   } else {
     const order = await nextOrder(employeeAwards, profileId, profile.orgId);
     await withOrg(profile.orgId, (tx) => tx.insert(employeeAwards).values({
@@ -399,10 +405,13 @@ export async function upsertDisabilityRecord(
   };
 
   if (id) {
-    await withOrg(profile.orgId, (tx) => tx
+    // only an existing row of THIS profile — otherwise no audit / notification (8a review)
+    const [updated] = await withOrg(profile.orgId, (tx) => tx
       .update(employeeDisabilityRecords)
       .set({ ...values, updatedAt: new Date() })
-      .where(and(eq(employeeDisabilityRecords.id, id), eq(employeeDisabilityRecords.employeeId, profileId))));
+      .where(and(eq(employeeDisabilityRecords.id, id), eq(employeeDisabilityRecords.employeeId, profileId)))
+      .returning({ id: employeeDisabilityRecords.id }));
+    if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
   } else {
     await withOrg(profile.orgId, (tx) => tx.insert(employeeDisabilityRecords).values({
       ...values,
@@ -492,10 +501,13 @@ export async function upsertLegalRecord(
   const { id, ...vals } = parsed.data;
 
   if (id) {
-    await withOrg(profile.orgId, (tx) => tx
+    // only an existing row of THIS profile — otherwise no audit / notification (8a review)
+    const [updated] = await withOrg(profile.orgId, (tx) => tx
       .update(employeeLegalRecords)
       .set({ ...vals, updatedAt: new Date() })
-      .where(and(eq(employeeLegalRecords.id, id), eq(employeeLegalRecords.employeeId, profileId))));
+      .where(and(eq(employeeLegalRecords.id, id), eq(employeeLegalRecords.employeeId, profileId)))
+      .returning({ id: employeeLegalRecords.id }));
+    if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
   } else {
     const order = await nextOrder(employeeLegalRecords, profileId, profile.orgId);
     await withOrg(profile.orgId, (tx) => tx.insert(employeeLegalRecords).values({
@@ -576,10 +588,13 @@ export async function upsertWork(
   const { id, ...vals } = parsed.data;
 
   if (id) {
-    await withOrg(profile.orgId, (tx) => tx
+    // only an existing row of THIS profile — otherwise no audit / notification (8a review)
+    const [updated] = await withOrg(profile.orgId, (tx) => tx
       .update(employeeWorks)
       .set({ ...vals, updatedAt: new Date() })
-      .where(and(eq(employeeWorks.id, id), eq(employeeWorks.employeeId, profileId))));
+      .where(and(eq(employeeWorks.id, id), eq(employeeWorks.employeeId, profileId)))
+      .returning({ id: employeeWorks.id }));
+    if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
   } else {
     const order = await nextOrder(employeeWorks, profileId, profile.orgId);
     await withOrg(profile.orgId, (tx) => tx.insert(employeeWorks).values({
@@ -682,10 +697,13 @@ export async function upsertChild(
   };
 
   if (id) {
-    await withOrg(profile.orgId, (tx) => tx
+    // only an existing row of THIS profile — otherwise no audit / notification (8a review)
+    const [updated] = await withOrg(profile.orgId, (tx) => tx
       .update(employeeChildren)
       .set({ ...vals, updatedAt: new Date() })
-      .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId))));
+      .where(and(eq(employeeChildren.id, id), eq(employeeChildren.employeeId, profileId)))
+      .returning({ id: employeeChildren.id }));
+    if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
   } else {
     await withOrg(profile.orgId, (tx) => tx.insert(employeeChildren).values({
       ...vals,

@@ -1,7 +1,7 @@
 /**
  * D-46 (8b.4): uploads registry against the dev/CI database (npm run test:db).
  * - registerUpload writes an RLS-scoped row; mayDeleteUnattached = uploader + unattached only;
- * - the orphan sweep deletes an old unreferenced file (row + disk) and only marks a referenced one
+ * - the orphan sweep (>7 days) deletes an old unreferenced file (row + disk) and only marks a referenced one
  *   attached (reference = employee_profiles.photo_url, restored afterwards).
  */
 import fs from "node:fs";
@@ -81,7 +81,7 @@ describe("uploads registry", () => {
       writeFile(k);
       await registerUpload({ url: `/uploads/${k}`, uploaderId: userId, mimeType: "application/pdf", sizeBytes: 1 });
     }
-    const old = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+    const old = new Date(Date.now() - 8 * 24 * 3600 * 1000);
     await owner`update uploads set created_at = ${old} where storage_key in (${orphan}, ${referenced})`;
     await owner`update employee_profiles set photo_url = ${`/uploads/${referenced}`} where id = ${profile!.id}`;
 

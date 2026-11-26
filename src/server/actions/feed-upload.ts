@@ -23,8 +23,6 @@ export async function deleteFeedMedia(url: string): Promise<ActionResult> {
 
     const owned = parseOwnedUploadUrl(url, { module: "feed", orgId, allowedTypes: UPLOAD_PRESETS.feed });
     if (!owned) return { ok: false, error: "Хандах эрхгүй." };
-    // D-46: only the uploader may remove a file nobody attached yet (unregistered → no)
-    if (!(await mayDeleteUnattached(orgId, url, session.user.id))) return { ok: false, error: "Хандах эрхгүй." };
 
     const [used] = await db
       .select({ id: feedPostMedia.id })
@@ -32,6 +30,8 @@ export async function deleteFeedMedia(url: string): Promise<ActionResult> {
       .where(and(eq(feedPostMedia.organizationId, orgId), eq(feedPostMedia.fileUrl, url)))
       .limit(1);
     if (used) return { ok: false, error: "Нийтлэгдсэн постын файлыг устгах боломжгүй." };
+    // D-46: only the uploader may remove a file nobody attached yet (unregistered → no); after the «already sent» check so its message stays
+    if (!(await mayDeleteUnattached(orgId, url, session.user.id))) return { ok: false, error: "Хандах эрхгүй." };
 
     await privateStorage.deleteFile(owned.key);
     await forgetUpload(orgId, url);

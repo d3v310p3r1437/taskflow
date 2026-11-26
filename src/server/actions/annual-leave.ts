@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and, or, desc, asc, gte, lte, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 // RLS: org-scoped queries run in withOrg; withOrgOrSystem → dbSystem only for a super-admin (orgId null) acting across orgs.
-import { withOrg, withOrgOrSystem } from "@/db/with-org";
+import { withOrg, withOrgOrSystem, type OrgTx } from "@/db/with-org";
 import {
   annualLeaveRequests,
   employeeProfiles,
@@ -95,22 +95,22 @@ async function resolveMyProfile(userId: string) {
   return row ?? null;
 }
 
-async function calcServiceYears(profileId: string, orgId: string): Promise<number> {
-  const [historyRows, aptRows] = await Promise.all([
-    withOrg(orgId, (tx) => tx.select({
+/** `tx`: run inside the caller's org transaction (no extra pooled connections while it holds a lock). */
+async function calcServiceYears(profileId: string, orgId: string, tx?: OrgTx): Promise<number> {
+  const run = <T,>(fn: (q: OrgTx) => Promise<T>): Promise<T> => (tx ? fn(tx) : withOrg(orgId, fn));
+  const historyRows = await run((tx) => tx.select({
       startDate:        employmentHistory.startDate,
       endDate:          employmentHistory.endDate,
       isCurrent:        employmentHistory.isCurrent,
       isInternal:       employmentHistory.isInternal,
       positionCategory: employmentHistory.positionCategory,
-    }).from(employmentHistory).where(eq(employmentHistory.employeeId, profileId))),
-    withOrg(orgId, (tx) => tx.select({
+    }).from(employmentHistory).where(eq(employmentHistory.employeeId, profileId)));
+  const aptRows = await run((tx) => tx.select({
       appointedDate:      employeeAppointments.appointedDate,
       endDate:            employeeAppointments.endDate,
       isCurrent:          employeeAppointments.isCurrent,
       appointmentSubtype: employeeAppointments.appointmentSubtype,
-    }).from(employeeAppointments).where(eq(employeeAppointments.employeeId, profileId))),
-  ]);
+    }).from(employeeAppointments).where(eq(employeeAppointments.employeeId, profileId)));
   const dur = calcServiceDuration(historyRows, aptRows);
   return Math.floor(dur.totalServiceMonths / 12);
 }
@@ -127,11 +127,12 @@ function currentYearUB(): number {
  * бичлэгтэй эсэх → байвал суурь амралт 15→20 (calcLeaveEntitlement-ийн 3-р аргумент).
  * Overlap шийдвэрийг pure disabilityOverlapsYear-аар гаргана (нэг эх сурвалж).
  */
-async function hasActiveDisabilityInYear(employeeId: string, year: number, orgId: string): Promise<boolean> {
-  const rows = await withOrg(orgId, (tx) => tx
+async function hasActiveDisabilityInYear(employeeId: string, year: number, orgId: string, tx?: OrgTx): Promise<boolean> {
+  const query = (q: OrgTx) => q
     .select({ startDate: employeeDisabilityRecords.startDate, endDate: employeeDisabilityRecords.endDate })
     .from(employeeDisabilityRecords)
-    .where(eq(employeeDisabilityRecords.employeeId, employeeId)));
+    .where(eq(employeeDisabilityRecords.employeeId, employeeId));
+  const rows = await (tx ? query(tx) : withOrg(orgId, query));
   return rows.some((r) => disabilityOverlapsYear(r.startDate, r.endDate, year));
 }
 
@@ -681,10 +682,9 @@ export async function approveLeaveRequest(
     const leaveYear = Number(req.startDate.slice(0, 4));
     let entitlement: number | null = null;
     if (empProfileRow) {
-      const [serviceYears, disabledInYear] = await Promise.all([
-        calcServiceYears(req.employeeId, req.organizationId),
-        hasActiveDisabilityInYear(req.employeeId, leaveYear, req.organizationId),
-      ]);
+      // 8b review: same transaction, sequentially — no extra connections while the advisory lock is held
+      const serviceYears = await calcServiceYears(req.employeeId, req.organizationId, tx);
+      const disabledInYear = await hasActiveDisabilityInYear(req.employeeId, leaveYear, req.organizationId, tx);
       entitlement = calcLeaveEntitlement(
         serviceYears,
         (empProfileRow.workCondition ?? "normal") as WorkCondition,

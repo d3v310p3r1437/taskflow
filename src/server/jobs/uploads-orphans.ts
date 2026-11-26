@@ -1,7 +1,7 @@
 // Server-only job (NOT a "use server" module, SEC-001).
 /**
  * D-46 (8b.4): daily lazy sweep of uploads nobody attached (no job queue — same pattern as
- * checkLeaveReturns). A file uploaded more than 24 h ago whose registry row is still unattached is
+ * checkLeaveReturns). A file uploaded more than 7 days ago whose registry row is still unattached is
  * looked up in every column that can hold an upload URL first (`findUploadReferences`): if some record
  * refers to it the row is marked attached (self-healing for saves that do not call attachUploads),
  * otherwise the row and the file are removed. At most BATCH per organization per day.
@@ -15,7 +15,8 @@ import { ubToday } from "@/lib/utils/tz";
 import { log } from "@/lib/log";
 
 const BATCH = 200;
-const MIN_AGE_MS = 24 * 60 * 60 * 1000;
+// 7 days, not 24 h (8b review): a form left open overnight must not lose its uploaded file.
+const MIN_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Cache resets on server restart — the sweep is idempotent.
 const orgDailyCache = new Map<string, string>(); // orgId → "YYYY-MM-DD"

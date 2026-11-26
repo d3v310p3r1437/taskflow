@@ -102,10 +102,13 @@ export async function upsertEducation(
     const { id, ...data } = parsed.data;
 
     if (id) {
-      await withOrg(profile.orgId, (tx) => tx
+      // only an existing row of THIS profile — otherwise no notification (8b review)
+      const [updated] = await withOrg(profile.orgId, (tx) => tx
         .update(employeeEducation)
         .set({ ...data, updatedAt: new Date() })
-        .where(and(eq(employeeEducation.id, id), eq(employeeEducation.employeeId, employeeProfileId))));
+        .where(and(eq(employeeEducation.id, id), eq(employeeEducation.employeeId, employeeProfileId)))
+        .returning({ id: employeeEducation.id }));
+      if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
       revalidatePath(`/hr/${profile.userId}`);
       if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны боловсролын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
       return { ok: true, data: { id } };
@@ -189,10 +192,13 @@ export async function upsertTraining(
     const { id, ...data } = parsed.data;
 
     if (id) {
-      await withOrg(profile.orgId, (tx) => tx
+      // only an existing row of THIS profile — otherwise no notification (8b review)
+      const [updated] = await withOrg(profile.orgId, (tx) => tx
         .update(employeeTrainings)
         .set({ ...data, updatedAt: new Date() })
-        .where(and(eq(employeeTrainings.id, id), eq(employeeTrainings.employeeId, employeeProfileId))));
+        .where(and(eq(employeeTrainings.id, id), eq(employeeTrainings.employeeId, employeeProfileId)))
+        .returning({ id: employeeTrainings.id }));
+      if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
       revalidatePath(`/hr/${profile.userId}`);
       if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны сургалтын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
       return { ok: true, data: { id } };
@@ -364,10 +370,13 @@ export async function upsertLanguage(
     const { id, ...data } = parsed.data;
 
     if (id) {
-      await withOrg(profile.orgId, (tx) => tx
+      // only an existing row of THIS profile — otherwise no notification (8b review)
+      const [updated] = await withOrg(profile.orgId, (tx) => tx
         .update(employeeLanguages)
         .set({ ...data, updatedAt: new Date() })
-        .where(and(eq(employeeLanguages.id, id), eq(employeeLanguages.employeeId, employeeProfileId))));
+        .where(and(eq(employeeLanguages.id, id), eq(employeeLanguages.employeeId, employeeProfileId)))
+        .returning({ id: employeeLanguages.id }));
+      if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
       revalidatePath(`/hr/${profile.userId}`);
       if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны хэлний мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
       return { ok: true, data: { id } };

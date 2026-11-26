@@ -86,6 +86,36 @@ const FRAGMENT_HELPERS: Record<string, string> = {
   activeLeaveColumns: "employeeLeaves",
 };
 
+/**
+ * Local consts / functions whose body is raw SQL naming an RLS table, plus (transitively) those
+ * built from them — e.g. `entryUnitFilter()` (NOT EXISTS employee_appointments) → `unitConditions()`.
+ */
+function sqlFragmentNames(src: string): string[] {
+  const defs: Array<{ name: string; body: string }> = [];
+  const fnRe = /(?:^|\n)\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*\(/g;
+  let m: RegExpExecArray | null;
+  while ((m = fnRe.exec(src))) {
+    const open = src.indexOf("{", m.index + m[0].length);
+    if (open < 0) continue;
+    let depth = 0, i = open;
+    for (; i < src.length; i++) { if (src[i] === "{") depth++; else if (src[i] === "}" && --depth === 0) break; }
+    defs.push({ name: m[1], body: src.slice(open, i + 1) });
+  }
+  const constRe = /(?:const|let)\s+(\w+)\s*(?::[^=]+)?=\s*/g;
+  while ((m = constRe.exec(src))) defs.push({ name: m[1], body: expressionAt(src, m.index + m[0].length) });
+
+  const raw = RLS_TABLE_DEFS.map((t) => rawSqlRe(t.sql));
+  const names = new Set(defs.filter((d) => /\bsql\s*`|sql\.raw\(/.test(d.body) && raw.some((r) => r.test(d.body))).map((d) => d.name));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const d of defs) {
+      if (names.has(d.name)) continue;
+      if ([...names].some((n) => new RegExp(`(?<![\\w.])${n}\\b`).test(d.body))) { names.add(d.name); grew = true; }
+    }
+  }
+  return [...names];
+}
+
 /** Strip the "schema." / "raw:" prefix (or map a fragment helper) → the Drizzle table name. */
 const baseName = (t: string) => FRAGMENT_HELPERS[t] ?? t.replace(/^(schema\.|raw:)/, "");
 
@@ -176,6 +206,26 @@ describe("RLS stage 1: tables are only queried inside withOrg / dbSystem", () =>
     return { bad: [...bad], stage2Only: [...stage2Only] };
   }
 
+  it("no direct db query uses a local SQL fragment that reads an RLS table (fragments in variables)", () => {
+    // 8b review: sql`… employee_appointments …` kept in a const / helper function and handed to
+    // db.select().where(x) escapes the expression check above (NOT EXISTS → fail-open without org).
+    const found: string[] = [];
+    for (const u of users) {
+      if (!u.tables.some((t) => t.startsWith("raw:"))) continue;
+      const names = sqlFragmentNames(u.src);
+      if (names.length === 0) continue;
+      const nameRe = new RegExp(`(?<![\\w.])(${names.join("|")})\\b`);
+      const dbCall = /(?<![\w.$])db\s*\.\s*(select|selectDistinct|selectDistinctOn|insert|update|delete|transaction|execute|query)\b/g;
+      let m: RegExpExecArray | null;
+      while ((m = dbCall.exec(u.src))) {
+        if (nameRe.test(expressionAt(u.src, m.index))) {
+          found.push(`${u.f}:${u.src.slice(0, m.index).split("\n").length} db.${m[1]}`);
+        }
+      }
+    }
+    expect(found).toEqual([]);
+  });
+
   it("every such file imports withOrg (or dbSystem) and has no direct db query on an RLS table", () => {
     const { bad, stage2Only } = offenders();
     expect(bad).toEqual([]);
@@ -207,6 +257,18 @@ describe("rls-access heuristic self-test", () => {
       `await db.select().from(users).leftJoin(r, eq(r.id, users.id));`,
     ].join("\n");
     expect(directDbUses(src, importedRlsTables(src))).toHaveLength(2);
+  });
+
+  it("tracks local SQL fragments that read an RLS table, transitively", () => {
+    const src = [
+      "function entryUnitFilter(ids: string[]): SQL {",
+      "  return sql`(not exists (select 1 from employee_appointments ea where ea.x = 1))`;",
+      "}",
+      "function unitConditions(a: string) { const parts = [entryUnitFilter([a])]; return and(...parts); }",
+      "const plain = sql`select 1 from org_units`;",
+      "const posType = sql`(SELECT 1 FROM employee_profiles p)`;",
+    ].join("\n");
+    expect(sqlFragmentNames(src).sort()).toEqual(["entryUnitFilter", "parts", "posType", "unitConditions"]);
   });
 
   it("flags raw SQL and fragment helpers that read an RLS table", () => {

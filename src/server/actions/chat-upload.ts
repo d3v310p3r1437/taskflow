@@ -25,8 +25,6 @@ export async function deleteChatFile(url: string): Promise<ActionResult> {
 
     const owned = parseOwnedUploadUrl(url, { module: "chat", orgId, allowedTypes: CHAT_TYPES });
     if (!owned) return { ok: false, error: "Хандах эрхгүй." };
-    // D-46: only the uploader may remove a file nobody attached yet (unregistered → no)
-    if (!(await mayDeleteUnattached(orgId, url, session.user.id))) return { ok: false, error: "Хандах эрхгүй." };
 
     const [used] = await db
       .select({ id: messageAttachments.id })
@@ -34,6 +32,8 @@ export async function deleteChatFile(url: string): Promise<ActionResult> {
       .where(and(eq(messageAttachments.organizationId, orgId), eq(messageAttachments.fileUrl, url)))
       .limit(1);
     if (used) return { ok: false, error: "Илгээгдсэн мессежийн файлыг устгах боломжгүй." };
+    // D-46: only the uploader may remove a file nobody attached yet (unregistered → no); after the «already sent» check so its message stays
+    if (!(await mayDeleteUnattached(orgId, url, session.user.id))) return { ok: false, error: "Хандах эрхгүй." };
 
     await privateStorage.deleteFile(owned.key);
     await forgetUpload(orgId, url);
