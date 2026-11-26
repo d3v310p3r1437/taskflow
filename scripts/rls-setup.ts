@@ -1,6 +1,6 @@
 /**
  * RLS stage 1 setup for dev/CI (D-24): creates the NOBYPASSRLS app role `taskflow_app` with its
- * grants and applies docs/improvement/migrations/phase3-rls.sql + phase8b-rls.sql. Idempotent.
+ * grants and applies docs/improvement/migrations/phase3-rls.sql + phase8b-rls.sql + phase8b-auth-grants.sql. Idempotent.
  * Usage: APP_DB_PASSWORD=<pw> npx tsx scripts/rls-setup.ts   (DATABASE_URL = owner connection)
  * Refuses the production DB — production applies the SQL by hand during deployment.
  */
@@ -32,8 +32,8 @@ async function main() {
   await sql.unsafe(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO taskflow_app`);
   await sql.unsafe(`ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO taskflow_app`);
   await sql.unsafe(`ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO taskflow_app`);
-  // stage 1 (3.7) + stage 2 HR tables (8b, D-44 (б))
-  for (const file of ["phase3-rls.sql", "phase8b-rls.sql"]) {
+  // stage 1 (3.7) + stage 2 HR tables (8b, D-44 (б)) + auth column grants (8b.3, D-45)
+  for (const file of ["phase3-rls.sql", "phase8b-rls.sql", "phase8b-auth-grants.sql"]) {
     await sql.unsafe(fs.readFileSync(`docs/improvement/migrations/${file}`, "utf8"));
   }
   console.log("RLS ready (taskflow_app + stage 1/2 policies)");

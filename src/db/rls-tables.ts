@@ -51,10 +51,10 @@ export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2];
 
 /**
  * 8b.3 (D-45): column grants of the app role on the Better-Auth tables
- * (migrations/phase8b-auth-grants.sql). `enforced` flips to true once the SQL is applied.
+ * (migrations/phase8b-auth-grants.sql).
  */
 export const AUTH_GRANTS = {
-  enforced: false,
+  enforced: true,
   /** columns the app role must NOT be able to read */
   secretColumns: [
     ["accounts", "password"], ["accounts", "access_token"], ["accounts", "refresh_token"], ["accounts", "id_token"],
