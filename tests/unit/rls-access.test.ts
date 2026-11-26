@@ -75,8 +75,12 @@ function importedRlsTables(src: string): string[] {
   return [...found];
 }
 
+/** "from" → "[Ff][Rr][Oo][Mm]": case-insensitive inside a larger case-sensitive regex. Inline
+ *  `(?i:…)` modifiers need V8 12.5+ (Node 24) — CI and production run Node 22. */
+const ci = (s: string) => s.replace(/[a-z]/gi, (c) => `[${c.toUpperCase()}${c.toLowerCase()}]`);
+
 function rawSqlRe(sqlName: string): RegExp {
-  return new RegExp(`\\b(?:from|join|into|update)\\s+"?${sqlName}"?(?![\\w])`, "i");
+  return new RegExp(`\\b(?:${["from", "join", "into", "update"].map(ci).join("|")})\\s+"?${ci(sqlName)}"?(?![\\w])`);
 }
 
 /** Helpers (allowlisted fragment modules) → the RLS table their SQL reads. */
@@ -154,7 +158,7 @@ function directDbUses(src: string, tables: string[]): string[] {
     .map((t) => RLS_TABLE_DEFS.find((d) => d.ts === baseName(t))!.sql);
   const identRe = new RegExp([
     ...(plain.length ? [`(?<![\\w.])(${plain.map((t) => t.replace(".", "\\.")).join("|")})\\b`] : []),
-    ...raw.map((n) => `(?i:${rawSqlRe(n).source})`), // case-insensitive for SQL keywords only
+    ...raw.map((n) => rawSqlRe(n).source), // case-insensitive by construction (see ci())
   ].join("|"));
   const offenders: string[] = [];
   const dbRe = /(?<![\w.$])db\s*\.\s*(select|selectDistinct|selectDistinctOn|insert|update|delete|transaction|execute|query)\b/g;
