@@ -1,4 +1,5 @@
 import { pgTable, uuid, varchar, text, timestamp, jsonb, index } from "drizzle-orm/pg-core";
+import { orgIsolation } from "./rls";
 import { organizations } from "./organizations";
 import { users } from "./users";
 import { employeeProfiles } from "./employee-profiles";
@@ -26,7 +27,7 @@ export const employeeChangeRequests = pgTable("employee_change_requests", {
   reviewNote: text("review_note"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [
+}, (t) => [orgIsolation(),
   index("employee_change_requests_org_status_idx").on(t.organizationId, t.status),
 ]);
 

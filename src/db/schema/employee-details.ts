@@ -1,6 +1,7 @@
 import {
   pgTable, uuid, varchar, text, timestamp, date, integer, boolean, unique,
 } from "drizzle-orm/pg-core";
+import { orgIsolation } from "./rls";
 import { organizations } from "./organizations";
 import { employeeProfiles } from "./employee-profiles";
 import { users } from "./users";
@@ -93,7 +94,7 @@ export const employeeEducation = pgTable("employee_education", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── employee_trainings ────────────────────────────────────────
 export const employeeTrainings = pgTable("employee_trainings", {
@@ -113,7 +114,7 @@ export const employeeTrainings = pgTable("employee_trainings", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── employee_competencies ─────────────────────────────────────
 export const employeeCompetencies = pgTable(
@@ -132,7 +133,7 @@ export const employeeCompetencies = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("uq_employee_competency").on(t.employeeId, t.competencyKey)],
+  (t) => [orgIsolation(), unique("uq_employee_competency").on(t.employeeId, t.competencyKey)],
 );
 
 // ── employee_languages ────────────────────────────────────────
@@ -153,7 +154,7 @@ export const employeeLanguages = pgTable("employee_languages", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── Inferred types ────────────────────────────────────────────
 export type EmployeeEducation  = typeof employeeEducation.$inferSelect;

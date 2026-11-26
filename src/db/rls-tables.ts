@@ -25,7 +25,7 @@ const stage1: RlsTable[] = [
   { ts: "annualLeaveRequests", sql: "annual_leave_requests", stage: 1, kind: "org", enforced: true },
 ];
 
-/** Stage 2 (8b, D-44 (б)): HR tables. `enforced` flips to true with phase8b-rls.sql. */
+/** Stage 2 (8b, D-44 (б)): HR tables — phase8b-rls.sql. */
 const stage2: RlsTable[] = (
   [
     ["employeeProfiles", "employee_profiles"],
@@ -45,6 +45,6 @@ const stage2: RlsTable[] = (
     ["employeeChangeRequests", "employee_change_requests"],
     ["employeeDisabilityRecords", "employee_disability_records"],
   ] as const
-).map(([ts, sql]) => ({ ts, sql, stage: 2 as const, kind: "org" as const, enforced: false }));
+).map(([ts, sql]) => ({ ts, sql, stage: 2 as const, kind: "org" as const, enforced: true }));
 
 export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2];

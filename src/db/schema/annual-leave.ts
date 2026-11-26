@@ -80,7 +80,7 @@ export const employeeDisabilityRecords = pgTable("employee_disability_records", 
   createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 export type EmployeeDisabilityRecord    = typeof employeeDisabilityRecords.$inferSelect;
 export type NewEmployeeDisabilityRecord = typeof employeeDisabilityRecords.$inferInsert;
