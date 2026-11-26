@@ -61,7 +61,7 @@ export function LiveSessionCard({ session }: { session: MyLiveSessionItem }) {
   const isRunning = session.sessionStatus === "active" || session.sessionStatus === "question_result";
 
   return (
-    <div className="rounded-xl border-2 border-chart-3/30 bg-gradient-to-br from-chart-3 to-chart-3 p-5 flex flex-col gap-3 shadow-sm">
+    <div className="rounded-xl border-2 border-chart-3/30 bg-chart-3/10 p-5 flex flex-col gap-3 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
