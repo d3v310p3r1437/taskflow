@@ -47,8 +47,8 @@ const stage2: RlsTable[] = (
   ] as const
 ).map(([ts, sql]) => ({ ts, sql, stage: 2 as const, kind: "org" as const, enforced: true }));
 
-/** 8b.4 (D-46): the uploads registry is born under RLS (`enforced` once phase8b-uploads.sql is applied). */
-const uploadsTable: RlsTable = { ts: "uploads", sql: "uploads", stage: 2, kind: "org", enforced: false };
+/** 8b.4 (D-46): the uploads registry is born under RLS (phase8b-uploads.sql). */
+const uploadsTable: RlsTable = { ts: "uploads", sql: "uploads", stage: 2, kind: "org", enforced: true };
 
 export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2, uploadsTable];
 
