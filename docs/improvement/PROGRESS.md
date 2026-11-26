@@ -309,3 +309,8 @@
 - ✅ 8a хаалт: давхар шалгалт (opus) 10-аас 9 баталгаажсан, Ноцтой 0; Дунд 2 (push CHECK өөрчлөлт, logger `cause`) + Бага → 28fa5b0. `verify --e2e` ногоон (72/72) засварын өмнө ба дараа. A/B хэмжилт (зэрэгцээ build): TTFB 360 → 165 мс, LCP 756 → 491 мс, request 70 → 42 (`BASELINE_METRICS.md`). PR тайлбар `PR_phase-8a.md`.
   - Хойшилсон: даалгаврын жагсаалтын сервер pagination (SQL aggregate refactor), OPS-006 (backup гадаад хуулбар — дэд бүтэц), WS-006 (ROADMAP), Бага: notifyMany нэг insert бүтэлгүйтвэл бүгд алдагдана, employee-extra upsert 0 мөр шинэчлэгдсэн ч audit.
   - Дараагийнх: PR (8a) → merge → 8b (RLS 2-р шат + `uploads`, D-39 (а)).
+
+## 8b үе шат — явц (branch `improve/phase-8b-rls`, төлөвлөгөө `PHASE8B_PLAN.md`)
+- 8a PR #6 master-т merge (60d75e9); PR #7 quiz карт (047b0e1).
+- ✅ `PHASE8B_PLAN.md` + D-44 (б), D-45 (а), D-46 (а) — хэрэглэгч зөвлөмжөөр баталсан (2026-11-26). SQL (8b.2/8b.3) ба `uploads` schema (8b.4) тус бүр хэрэглэхийн өмнө зөвшөөрөл.
+- 8a-аас хойшилсон (мартахгүй, PHASE8B_PLAN §4): даалгаврын сервер pagination (SQL aggregate), OPS-006 (шийдвэр), WS-006 → ROADMAP, WS-005 бүртгэлийн зөрүү (efb8e5d).
