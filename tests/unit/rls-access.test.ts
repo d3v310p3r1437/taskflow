@@ -1,5 +1,5 @@
 /**
- * RLS stage 1 (D-24, docs/improvement/research/RLS_DESIGN.md): the tables below get FORCE RLS
+ * RLS (D-24 / D-44): the tables in `src/db/rls-tables.ts` get FORCE RLS
  * keyed on `app.org_id`. Every query on them must run inside `withOrg()` (or deliberately via
  * `dbSystem` / `withOrgOrSystem`), otherwise it silently returns 0 rows once RLS is on.
  *
@@ -13,14 +13,54 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const RLS_TABLES = [
-  "userRoles",
-  "roles",
-  "notifications",
-  "auditLogs",
-  "chatMessages",
-  "letters",
-  "annualLeaveRequests",
+import { RLS_TABLES as RLS_TABLE_DEFS } from "@/db/rls-tables";
+
+const RLS_TABLES = RLS_TABLE_DEFS.map((t) => t.ts);
+
+/**
+ * 8b.1 (D-44 (б)): files that still query a stage-2 (HR) table outside withOrg. RLS for those
+ * tables is not enforced yet (`enforced: false`); this list may only shrink and must be empty
+ * before phase8b-rls.sql is applied. Each entry must still offend (stale entries fail the test).
+ */
+const PENDING_STAGE2: string[] = [
+"src/app/(app)/(guarded)/dashboard/page.tsx",
+  "src/app/(app)/(guarded)/users/[id]/edit/page.tsx",
+  "src/app/(app)/layout.tsx",
+  "src/lib/badges/compute.ts",
+  "src/lib/badges/metrics.ts",
+  "src/lib/kpi/compute.ts",
+  "src/lib/leave-guard.ts",
+  "src/lib/okr/auto-progress.ts",
+  "src/lib/quiz/compliance-audience.ts",
+  "src/server/actions/annual-leave.ts",
+  "src/server/actions/daily-briefing.ts",
+  "src/server/actions/employee-change-requests.ts",
+  "src/server/actions/employee-details.ts",
+  "src/server/actions/employee-employment.ts",
+  "src/server/actions/employee-extra.ts",
+  "src/server/actions/employees.ts",
+  "src/server/actions/hr-dashboard.ts",
+  "src/server/actions/hr-file-upload.ts",
+  "src/server/actions/kpi.ts",
+  "src/server/actions/leave-overlap.ts",
+  "src/server/actions/leave-rules.ts",
+  "src/server/actions/meetings.ts",
+  "src/server/actions/monthly-schedule.ts",
+  "src/server/actions/my-profile.ts",
+  "src/server/actions/okr.ts",
+  "src/server/actions/org-values.ts",
+  "src/server/actions/performance-evaluations.ts",
+  "src/server/actions/positions.ts",
+  "src/server/actions/public-holidays.ts",
+  "src/server/actions/review-cycles.ts",
+  "src/server/actions/schedule-report.ts",
+  "src/server/actions/service-requests.ts",
+  "src/server/actions/tasks.ts",
+  "src/server/actions/work-schedule.ts",
+  "src/server/jobs/feed-auto.ts",
+  "src/server/jobs/leave-auto.ts",
+  "src/server/queries/headcount.ts",
+  "src/server/queries/leave-conflicts.ts",
 ];
 
 // Files allowed to reference the tables without the rules above (with the reason).
@@ -111,6 +151,8 @@ const HELPER_IMPORT_RE = /from\s*["']@\/db\/with-org["']|import\s*\{[^}]*\bdbSys
 
 describe("RLS stage 1: tables are only queried inside withOrg / dbSystem", () => {
   const files = listSourceFiles("src").filter((f) => !(f in ALLOWLIST));
+  const stage2 = new Set(RLS_TABLE_DEFS.filter((t) => t.stage === 2).map((t) => t.ts));
+  const pendingAllowed = !RLS_TABLE_DEFS.some((t) => t.stage === 2 && t.enforced);
   const users = files
     .map((f) => ({ f, src: fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n") }))
     .map(({ f, src }) => ({ f, src, tables: importedRlsTables(src) }))
@@ -120,13 +162,31 @@ describe("RLS stage 1: tables are only queried inside withOrg / dbSystem", () =>
     expect(users.length).toBeGreaterThan(15);
   });
 
-  it("every such file imports withOrg (or dbSystem)", () => {
-    expect(users.filter((u) => !HELPER_IMPORT_RE.test(u.src)).map((u) => u.f)).toEqual([]);
+  /** Offending files, with the stage-2-only offenders split out. */
+  function offenders() {
+    const bad = new Set<string>();
+    const stage2Only = new Set<string>();
+    for (const u of users) {
+      const s1 = u.tables.filter((t) => !stage2.has(t.replace(/^schema./, "")));
+      const missingHelper = !HELPER_IMPORT_RE.test(u.src);
+      const direct1 = directDbUses(u.src, s1);
+      const directAll = directDbUses(u.src, u.tables);
+      if ((missingHelper && s1.length > 0) || direct1.length > 0) bad.add(u.f);
+      else if ((missingHelper && u.tables.length > 0) || directAll.length > 0) stage2Only.add(u.f);
+    }
+    return { bad: [...bad], stage2Only: [...stage2Only] };
+  }
+
+  it("every such file imports withOrg (or dbSystem) and has no direct db query on an RLS table", () => {
+    const { bad, stage2Only } = offenders();
+    expect(bad).toEqual([]);
+    const pending = pendingAllowed ? new Set(PENDING_STAGE2) : new Set<string>();
+    expect(stage2Only.filter((f) => !pending.has(f)).sort()).toEqual([]);
   });
 
-  it("no direct db query or db.transaction touches an RLS table", () => {
-    const offenders = users.flatMap((u) => directDbUses(u.src, u.tables).map((o) => `${u.f} ${o}`));
-    expect(offenders).toEqual([]);
+  it("PENDING_STAGE2 only shrinks (every entry still offends)", () => {
+    const { stage2Only } = offenders();
+    expect(PENDING_STAGE2.filter((f) => !stage2Only.includes(f))).toEqual([]);
   });
 
   it("every allowlisted file still exists", () => {

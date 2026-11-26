@@ -61,6 +61,8 @@ jobs:
       - name: RLS stage 1 (app role + policies)
         run: npx tsx scripts/rls-setup.ts
       - run: npm run db:seed:test
+      # 8b.0: RLS enforced in the DB (app role sees only its org; nothing without app.org_id).
+      - run: npm run test:db
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --project=guard
