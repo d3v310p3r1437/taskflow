@@ -314,3 +314,6 @@
 - 8a PR #6 master-т merge (60d75e9); PR #7 quiz карт (047b0e1).
 - ✅ `PHASE8B_PLAN.md` + D-44 (б), D-45 (а), D-46 (а) — хэрэглэгч зөвлөмжөөр баталсан (2026-11-26). SQL (8b.2/8b.3) ба `uploads` schema (8b.4) тус бүр хэрэглэхийн өмнө зөвшөөрөл.
 - 8a-аас хойшилсон (мартахгүй, PHASE8B_PLAN §4): даалгаврын сервер pagination (SQL aggregate), OPS-006 (шийдвэр), WS-006 → ROADMAP, WS-005 бүртгэлийн зөрүү (efb8e5d).
+- ✅ 8b.0 344bf64: `src/db/rls-tables.ts` (нэг жагсаалт), DB түвшний RLS тест `tests/integration/rls-db.test.ts` (`npm run test:db`, CI-д seed-ийн дараа; 23 тест, буруу тохиолдлыг барьдгийг баталсан), static тестэд `PENDING_STAGE2`.
+- ✅ 8b.1 ed758ca + cd258dc: ХН-ийн 16 хүснэгтийн бүх query org контекстэд (38 файл). Static тест raw SQL, SQL fragment helper, `db`-г аргумент болгох (`// rls-ok:`)-ыг барьдаг болсон. Олдвор: `departures` бичих үеийн NOT EXISTS шалгалт RLS-тэй үед дахин томилогдсон хүнийг идэвхгүй болгох байсан; `loadSnapshot/staleInfo(db, …)` static тестээс гадуур байсан. hr-dashboard 25 query → нэг транзакц. `verify --e2e` 72/72.
+- ⏳ 8b.2 `migrations/phase8b-rls.sql` бэлэн — SQL зөвшөөрөл хүлээж байна.
