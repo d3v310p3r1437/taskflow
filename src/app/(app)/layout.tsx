@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { PermissionsProvider } from "@/components/providers/permissions-provider";
 import { getMyPermissions, getActiveSession } from "@/lib/rbac";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { users, employeeChangeRequests } from "@/db/schema";
 import { isManagementUser, getProfileStatus } from "@/lib/leave-guard";
 import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
@@ -118,15 +119,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     let hrPendingCount = 0;
     const isHr = permissions.includes("*") || permissions.includes("hr:write");
     if (isHr && userRow?.organizationId) {
-      const [countRow] = await db
+      const hrOrgId = userRow.organizationId;
+      const [countRow] = await withOrg(hrOrgId, (tx) => tx
         .select({ value: count() })
         .from(employeeChangeRequests)
         .where(
           and(
-            eq(employeeChangeRequests.organizationId, userRow.organizationId),
+            eq(employeeChangeRequests.organizationId, hrOrgId),
             eq(employeeChangeRequests.status, "pending"),
           )
-        );
+        ));
       hrPendingCount = countRow?.value ?? 0;
     }
 

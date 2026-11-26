@@ -8,7 +8,7 @@ import { getPositions } from "@/server/actions/positions";
 import { getUserRoles, getRoles, getUserEffectivePermissions } from "@/server/actions/roles";
 import { getOrganizationsLight } from "@/server/actions/organizations";
 import { guard, requirePermission, isSuperAdmin } from "@/lib/rbac";
-import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { employeeProfiles } from "@/db/schema";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { UserForm } from "../../_components/UserForm";
@@ -38,7 +38,8 @@ export default async function EditUserPage({ params }: Props) {
       getUserRoles(id),
       getRoles(),
       superAdmin ? getOrganizationsLight() : Promise.resolve([]),
-      db.select({ id: employeeProfiles.id }).from(employeeProfiles).where(eq(employeeProfiles.userId, id)).limit(1),
+      withOrg(user.organizationId, (tx) =>
+        tx.select({ id: employeeProfiles.id }).from(employeeProfiles).where(eq(employeeProfiles.userId, id)).limit(1)),
       getUserEffectivePermissions(id),
     ])
   );
