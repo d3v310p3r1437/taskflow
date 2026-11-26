@@ -12,7 +12,7 @@
  */
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { RLS_TABLES } from "@/db/rls-tables";
+import { AUTH_GRANTS, RLS_TABLES } from "@/db/rls-tables";
 
 const ownerUrl = process.env.DATABASE_URL;
 const appUrl = process.env.DATABASE_URL_APP;
@@ -119,5 +119,30 @@ describe("RLS: writes", () => {
                  values (${u.organization_id}, ${u.id}, 'rls_probe', 'rls probe')`;
       }),
     ).rejects.toThrow(/row-level security/);
+  });
+});
+
+describe.runIf(AUTH_GRANTS.enforced)("Auth tables: app role column grants (D-45)", () => {
+  it.each(AUTH_GRANTS.secretColumns.map(([t, c]) => `${t}.${c}`))("app role cannot read %s", async (tc) => {
+    const [t, c] = tc.split(".");
+    const [r] = await owner`select has_column_privilege('taskflow_app', ${t}, ${c}, 'SELECT') as ok`;
+    expect(r.ok).toBe(false);
+  });
+
+  it.each(AUTH_GRANTS.required.map(([t, p]) => `${t}:${p}`))("app role keeps %s", async (tp) => {
+    const [t, p] = tp.split(":");
+    const [r] = await owner`select has_table_privilege('taskflow_app', ${t}, ${p}) as ok`;
+    expect(r.ok).toBe(true);
+  });
+
+  it.each(AUTH_GRANTS.requiredColumns.map(([t, c, p]) => `${t}.${c}:${p}`))("app role keeps %s", async (tcp) => {
+    const [tc, p] = tcp.split(":");
+    const [t, c] = tc.split(".");
+    const [r] = await owner`select has_column_privilege('taskflow_app', ${t}, ${c}, ${p}) as ok`;
+    expect(r.ok).toBe(true);
+  });
+
+  it("a real read of accounts.password as the app role is refused", async () => {
+    await expect(app`select password from accounts limit 1`).rejects.toThrow(/permission denied/);
   });
 });

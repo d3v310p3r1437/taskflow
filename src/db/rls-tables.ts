@@ -48,3 +48,24 @@ const stage2: RlsTable[] = (
 ).map(([ts, sql]) => ({ ts, sql, stage: 2 as const, kind: "org" as const, enforced: true }));
 
 export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2];
+
+/**
+ * 8b.3 (D-45): column grants of the app role on the Better-Auth tables
+ * (migrations/phase8b-auth-grants.sql). `enforced` flips to true once the SQL is applied.
+ */
+export const AUTH_GRANTS = {
+  enforced: false,
+  /** columns the app role must NOT be able to read */
+  secretColumns: [
+    ["accounts", "password"], ["accounts", "access_token"], ["accounts", "refresh_token"], ["accounts", "id_token"],
+    ["sessions", "token"],
+    ["verifications", "value"], ["verifications", "identifier"],
+  ] as const,
+  /** privileges the app flows still need */
+  required: [
+    ["accounts", "INSERT"], ["sessions", "DELETE"],
+  ] as const,
+  requiredColumns: [
+    ["accounts", "user_id", "SELECT"], ["accounts", "password", "UPDATE"], ["sessions", "user_id", "SELECT"], ["sessions", "id", "SELECT"],
+  ] as const,
+} as const;

@@ -2,7 +2,7 @@
 
 import { and, eq, ne } from "drizzle-orm";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { db } from "@/db";
+import { db, dbSystem } from "@/db";
 import { users, accounts, sessions } from "@/db/schema";
 import { revalidatePath } from "next/cache";
 import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
@@ -72,7 +72,7 @@ export async function forceChangePassword(formData: FormData): Promise<ActionRes
       // Same as changeMyPassword: other sessions are revoked, this one stays.
       await tx
         .delete(sessions)
-        .where(and(eq(sessions.userId, userId), ne(sessions.token, session.session.token)));
+        .where(and(eq(sessions.userId, userId), ne(sessions.id, session.session.id)));
     });
 
     // org read above: getSessionOrgId() would refuse here (the pending flag is cached for this request).
@@ -134,7 +134,8 @@ export async function changeMyPassword(formData: FormData): Promise<ActionResult
     }
 
     // Credential бүртгэл ба одоогийн хэшийг авах
-    const [credential] = await db
+    // dbSystem: the app role cannot read password hashes (D-45 column grants).
+    const [credential] = await dbSystem
       .select({ id: accounts.id, password: accounts.password })
       .from(accounts)
       .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")))
@@ -172,7 +173,7 @@ export async function changeMyPassword(formData: FormData): Promise<ActionResult
       // Аюулгүй байдал — энэ session-оос БУСАД идэвхтэй session-уудыг цуцлах
       await tx
         .delete(sessions)
-        .where(and(eq(sessions.userId, userId), ne(sessions.token, session.session.token)));
+        .where(and(eq(sessions.userId, userId), ne(sessions.id, session.session.id)));
     });
 
     // Audit — нууц үгийн утга хадгалахгүй

@@ -128,7 +128,9 @@ async function isSuperAdminUser(userId: string): Promise<boolean> {
 export const SIGN_IN_RATE_LIMIT = { window: 60, max: 60 } as const;
 
 export const auth = betterAuth({
-  database: drizzleAdapter(db, { // rls-ok: Better-Auth reads users/sessions/accounts (no RLS); moves to dbSystem in 8b.3
+  // dbSystem (D-45): Better-Auth reads password hashes / session tokens, which the app role cannot
+  // (column grants in migrations/phase8b-auth-grants.sql). No org context exists before sign-in.
+  database: drizzleAdapter(dbSystem, {
     provider: "pg",
     schema: {
       user: schema.users,
