@@ -1,0 +1,21 @@
+route | TTFB master/8b | LCP master/8b | requests master/8b
+/dashboard | 204/191 | 438/388 | 32/32
+/hr | 237/239 | 532/478 | 65/65
+/hr/dashboard | 310/117 | 704/394 | 43/43
+/tasks | 155/110 | 378/296 | 39/39
+/meetings | 123/316 | 346/496 | 41/41
+/leave | 134/232 | 344/444 | 44/44
+/announcements | 142/116 | 372/372 | 43/43
+/evaluations | 110/267 | 278/462 | 34/34
+/work-schedule | 225/177 | 608/622 | 43/43
+/feed | 158/150 | 454/382 | 34/34
+/chat | 149/121 | 318/332 | 32/32
+/quiz | 121/87 | 326/278 | 36/36
+/okr | 126/88 | 308/264 | 36/36
+/kpi | 102/104 | 1052/1066 | 41/41
+/users | 396/191 | 626/428 | 48/49
+/units | 134/792 | 324/996 | 65/64
+/audit-logs | 168/560 | 444/822 | 33/32
+AVERAGE (17) | 176/227 | 462/501 | 42/42
+ROUND 2 ONLY (warm) | TTFB 83/72 | LCP 333/287 | requests 42/42
+ROUND 2, HR routes (/hr /hr/dashboard /leave /work-schedule /users) | TTFB 92/75 | LCP 358/320
