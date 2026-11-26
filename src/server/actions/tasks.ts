@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import { eq, and, or, inArray, notInArray, ne, desc } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   tasks,
   taskActions,
@@ -27,6 +28,7 @@ import { notify } from "@/lib/notify";
 import { usersInUnits } from "@/server/queries/scope";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { privateStorage, validateUpload, UPLOAD_PRESETS, parseOwnedUploadUrl } from "@/lib/storage";
+import { registerUpload } from "@/lib/storage/registry";
 import {
   createTasksSchema,
   submitTaskSchema,
@@ -121,7 +123,7 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
           activeProfile,
         );
 
-  const rawRows = await db
+  const rawRows = await withOrg(orgId, (tx) => tx
     .selectDistinctOn([users.id], {
       id:             users.id,
       lastName:       users.lastName,
@@ -138,7 +140,7 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
     .leftJoin(positions,    eq(userOrgUnits.positionId, positions.id))
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
     .where(baseCondition as ReturnType<typeof and>)
-    .orderBy(users.id);
+    .orderBy(users.id));
 
   const sorted = rawRows
     .sort((a, b) => {
@@ -455,11 +457,12 @@ export async function getTaskById(
 // ── File upload ──────────────────────────────────────────────
 
 /** Q-33: даалгаврын хавсралтыг нэгдсэн validateUpload-аар шалгаад `tasks/{orgId}`-д хадгална. */
-async function storeTaskFile(formData: FormData, orgId: string): Promise<ActionResult<{ url: string }>> {
+async function storeTaskFile(formData: FormData, orgId: string, uploaderId: string): Promise<ActionResult<{ url: string }>> {
   const file = formData.get("file") as File | null;
   const check = await validateUpload(file, { types: UPLOAD_PRESETS.task });
   if (!check.ok) return { ok: false, error: check.error };
   const { url } = await privateStorage.uploadFile(file!, `tasks/${orgId}`, { ext: check.file.ext });
+  await registerUpload({ url, uploaderId: uploaderId, fileName: check.file.safeName, mimeType: check.file.mime, sizeBytes: check.file.size });
   return { ok: true, data: { url } };
 }
 
@@ -467,9 +470,9 @@ export async function uploadTaskFile(
   formData: FormData
 ): Promise<ActionResult<{ url: string }>> {
   try {
-    await requirePermission("tasks:assign");
+    const session = await requirePermission("tasks:assign");
     const orgId = await getSessionOrgId();
-    return await storeTaskFile(formData, orgId);
+    return await storeTaskFile(formData, orgId, session.user.id);
   } catch {
     return { ok: false, error: "Файл хуулахад алдаа гарлаа" };
   }
@@ -510,7 +513,7 @@ export async function createTasks(
   }
 
   // Verify all assignees belong to org, are active, and not on leave
-  const validAssignees = await db
+  const validAssignees = await withOrg(orgId, (tx) => tx
     .select({
       id:     users.id,
       unitId: userOrgUnits.orgUnitId,
@@ -525,7 +528,7 @@ export async function createTasks(
         inArray(users.id, assigneeIds),
         activeProfileFilter,
       )
-    );
+    ));
 
   const validIds = new Set(validAssignees.map((u) => u.id));
   const invalidIds = assigneeIds.filter((id) => !validIds.has(id));
@@ -618,9 +621,9 @@ export async function uploadSubmissionFile(
   formData: FormData
 ): Promise<ActionResult<{ url: string }>> {
   try {
-    await requireSession();
+    const session = await requireSession();
     const orgId = await getSessionOrgId();
-    return await storeTaskFile(formData, orgId);
+    return await storeTaskFile(formData, orgId, session.user.id);
   } catch {
     return { ok: false, error: "Файл хуулахад алдаа гарлаа" };
   }

@@ -38,11 +38,11 @@ export async function getLeaveOverlaps(input: unknown): Promise<LeaveOverlap[]> 
   const ids = [...new Set([...userIds, ...fromPositions.map((r) => r.userId)])];
   if (ids.length === 0) return [];
 
-  const profiles = await db
+  const profiles = await withOrg(orgId, (tx) => tx
     .select({ id: employeeProfiles.id, userId: employeeProfiles.userId, lastName: users.lastName, firstName: users.firstName })
     .from(employeeProfiles)
     .innerJoin(users, eq(users.id, employeeProfiles.userId))
-    .where(and(inArray(employeeProfiles.userId, ids), eq(employeeProfiles.organizationId, orgId)));
+    .where(and(inArray(employeeProfiles.userId, ids), eq(employeeProfiles.organizationId, orgId))));
   if (profiles.length === 0) return [];
 
   const leaves = await withOrg(orgId, (tx) => tx

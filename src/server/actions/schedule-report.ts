@@ -148,7 +148,7 @@ export async function getScheduleSummary(
   // Alias to avoid table name collision (orgUnits used twice via different joins)
   const empOrgUnit = alias(orgUnits, "emp_org_unit");
 
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({
       employeeId:     scheduleEntries.employeeId,
       lastName:       users.lastName,
@@ -193,7 +193,7 @@ export async function getScheduleSummary(
         unitConditions(orgUnitId, scopeUnitIds),
       ),
     )
-    .orderBy(users.lastName, users.firstName);
+    .orderBy(users.lastName, users.firstName));
 
   // Group by employee and aggregate.
   // Guard against the same (employeeId, workDate) appearing in both an org-wide
@@ -337,7 +337,7 @@ export async function getScheduleMatrixReport(
   const empOrgUnit = alias(orgUnits, "emp_org_unit");
 
   // ── Query 1: all schedule entries in range (one query) ──
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({
       employeeId:  scheduleEntries.employeeId,
       lastName:    users.lastName,
@@ -376,7 +376,7 @@ export async function getScheduleMatrixReport(
         unitConditions(orgUnitId, scopeUnitIds),
       ),
     )
-    .orderBy(users.lastName, users.firstName);
+    .orderBy(users.lastName, users.firstName));
 
   const empMap  = new Map<string, MatrixEmployeeRow>();
   const seenDay = new Set<string>(); // "employeeId|workDate" — org-wide + unit давхардал хамгаална
@@ -456,7 +456,7 @@ export async function getScheduleMatrixReport(
   ];
   if (leaveOnlyIds.length > 0) {
     const [profileRows, aptRows] = await Promise.all([
-      db
+      withOrg(orgId, (tx) => tx
         .select({
           id:        employeeProfiles.id,
           lastName:  users.lastName,
@@ -469,8 +469,8 @@ export async function getScheduleMatrixReport(
             eq(employeeProfiles.organizationId, orgId),
             inArray(employeeProfiles.id, leaveOnlyIds),
           ),
-        ),
-      db
+        )),
+      withOrg(orgId, (tx) => tx
         .select({
           employeeId:         employeeAppointments.employeeId,
           orgUnitId:          employeeAppointments.orgUnitId,
@@ -484,7 +484,7 @@ export async function getScheduleMatrixReport(
             inArray(employeeAppointments.employeeId, leaveOnlyIds),
             eq(employeeAppointments.isCurrent, true),
           ),
-        ),
+        )),
     ]);
 
     // Одоогийн нэгж (undsen томилгоог тэргүүлж)
@@ -582,7 +582,7 @@ export async function getMyMonthlySchedule(
   const posShift = alias(shiftTypes, "pos_shift");
 
   // Find the employee's profile + resolve effective shift type's isRotating flag
-  const [profileRow] = await db
+  const [profileRow] = await withOrg(orgId, (tx) => tx
     .select({
       employeeId:     employeeProfiles.id,
       empShiftTypeId: employeeShiftSettings.shiftTypeId,
@@ -611,7 +611,7 @@ export async function getMyMonthlySchedule(
     )
     // orderBy stabilises the row when isPrimary=true is not strictly unique
     .orderBy(asc(userOrgUnits.createdAt))
-    .limit(1);
+    .limit(1));
 
   const daysInMonth = new Date(year, month, 0).getDate();
 

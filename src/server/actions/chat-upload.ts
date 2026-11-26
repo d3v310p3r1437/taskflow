@@ -7,6 +7,7 @@ import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import {
   privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS,
 } from "@/lib/storage";
+import { mayDeleteUnattached, forgetUpload } from "@/lib/storage/registry";
 import type { ActionResult } from "./types";
 
 /** Чатын хавсралтын allowlist. Хуулах нь D-18: `/api/uploads?module=chat`. */
@@ -19,7 +20,7 @@ const CHAT_TYPES = UPLOAD_PRESETS.chat;
 export async function deleteChatFile(url: string): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
-    await requireSession();
+    const session = await requireSession();
     const orgId = await getSessionOrgId();
 
     const owned = parseOwnedUploadUrl(url, { module: "chat", orgId, allowedTypes: CHAT_TYPES });
@@ -31,8 +32,11 @@ export async function deleteChatFile(url: string): Promise<ActionResult> {
       .where(and(eq(messageAttachments.organizationId, orgId), eq(messageAttachments.fileUrl, url)))
       .limit(1);
     if (used) return { ok: false, error: "Илгээгдсэн мессежийн файлыг устгах боломжгүй." };
+    // D-46: only the uploader may remove a file nobody attached yet (unregistered → no); after the «already sent» check so its message stays
+    if (!(await mayDeleteUnattached(orgId, url, session.user.id))) return { ok: false, error: "Хандах эрхгүй." };
 
     await privateStorage.deleteFile(owned.key);
+    await forgetUpload(orgId, url);
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Файл устгахад алдаа гарлаа." };

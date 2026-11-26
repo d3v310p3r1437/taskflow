@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and, sql, gte, lte, inArray, desc } from "drizzle-orm";
 import { writeAuditLog } from "@/lib/audit";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   orgVision,
   safetyBriefings,
@@ -523,7 +524,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
 
     if (rawUnits.length > 0) {
       const unitIds = rawUnits.map((u) => u.id);
-      const countRows = await db
+      const countRows = await withOrg(orgId, (tx) => tx
         .select({
           orgUnitId: userOrgUnits.orgUnitId,
           cnt: sql<number>`COUNT(DISTINCT ${userOrgUnits.userId})::int`,
@@ -539,7 +540,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
         )
         .innerJoin(users, and(eq(users.id, userOrgUnits.userId), eq(users.isActive, true)))
         .where(inArray(userOrgUnits.orgUnitId, unitIds))
-        .groupBy(userOrgUnits.orgUnitId);
+        .groupBy(userOrgUnits.orgUnitId));
 
       const countMap = new Map(countRows.map((r) => [r.orgUnitId, r.cnt]));
       unitList = rawUnits.map((u) => ({ ...u, count: countMap.get(u.id) ?? 0 }));
@@ -547,7 +548,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
   }
 
   // Active employees in scope
-  const empRows = await db
+  const empRows = await withOrg(orgId, (tx) => tx
     .select({
       userId:    users.id,
       firstName: users.firstName,
@@ -577,7 +578,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
             : undefined,
       )
     )
-    .orderBy(...orgPeopleOrderBy());
+    .orderBy(...orgPeopleOrderBy()));
 
   // Ack records for these employees in range
   const empIds = empRows.map((e) => e.userId);

@@ -31,6 +31,8 @@ import {
 } from "@/lib/announcements/audience";
 import { notify } from "@/lib/notify";
 import { privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS } from "@/lib/storage";
+import { forgetUpload } from "@/lib/storage/registry";
+import { parseUploadKey } from "@/lib/storage/upload-key";
 import { announcementSchema, updateAnnouncementSchema } from "@/lib/validators/announcements";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -142,7 +144,11 @@ async function deleteAnnouncementFileIfUnreferenced(url: string, key: string): P
       .from(announcements)
       .where(eq(announcements.attachmentUrl, url))
       .limit(1);
-    if (!stillUsed) await privateStorage.deleteFile(key);
+    if (!stillUsed) {
+      await privateStorage.deleteFile(key);
+      const keyOrg = parseUploadKey(key)?.orgId;
+      if (keyOrg) await forgetUpload(keyOrg, url);
+    }
   } catch (err) {
     console.error("[announcements] хуучин хавсралт устгахад алдаа:", err);
   }

@@ -31,18 +31,8 @@ export class AuthError extends Error {
   }
 }
 
-/**
- * The organization a user belongs to (users is not under RLS), or null for an unknown id.
- * RLS on user_roles/roles needs it: role lookups run inside `withOrg(<user's org>)`.
- */
-export const getUserOrgId = cache(async (userId: string): Promise<string | null> => {
-  const [row] = await db
-    .select({ organizationId: users.organizationId })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  return row?.organizationId ?? null;
-});
+import { getUserOrgId } from "./user-org";
+export { getUserOrgId };
 
 /** Role ids held by a user, read in the user's own org context (RLS on user_roles). */
 async function getUserRoleIds(userId: string): Promise<string[]> {

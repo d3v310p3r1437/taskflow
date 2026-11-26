@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq, and, max } from "drizzle-orm";
-import { db } from "@/db";
+import { withOrg, withOrgOrSystem } from "@/db/with-org";
 import {
   employeeEducation,
   employeeTrainings,
@@ -35,12 +35,12 @@ export type CompetencyEntry = {
 
 // ── Internal helpers ──────────────────────────────────────────
 
-async function resolveProfile(profileId: string) {
-  const [row] = await db
+async function resolveProfile(profileId: string, orgId: string | null) {
+  const [row] = await withOrgOrSystem(orgId, (tx) => tx
     .select({ orgId: employeeProfiles.organizationId, userId: employeeProfiles.userId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, profileId))
-    .limit(1);
+    .limit(1));
   return row ?? null;
 }
 
@@ -68,14 +68,14 @@ function isAuthorized(profileOrgId: string, sessionOrgId: string | null) {
 
 export async function listEducation(employeeProfileId: string) {
   const { orgId } = await getReadScope();
-  const profile = await resolveProfile(employeeProfileId);
+  const profile = await resolveProfile(employeeProfileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
 
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeEducation)
     .where(eq(employeeEducation.employeeId, employeeProfileId))
-    .orderBy(employeeEducation.orderIndex, employeeEducation.createdAt);
+    .orderBy(employeeEducation.orderIndex, employeeEducation.createdAt));
 }
 
 export async function upsertEducation(
@@ -84,7 +84,7 @@ export async function upsertEducation(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const { orgId, userId: actorId } = await getWriteScope();
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -102,25 +102,28 @@ export async function upsertEducation(
     const { id, ...data } = parsed.data;
 
     if (id) {
-      await db
+      // only an existing row of THIS profile — otherwise no notification (8b review)
+      const [updated] = await withOrg(profile.orgId, (tx) => tx
         .update(employeeEducation)
         .set({ ...data, updatedAt: new Date() })
-        .where(and(eq(employeeEducation.id, id), eq(employeeEducation.employeeId, employeeProfileId)));
+        .where(and(eq(employeeEducation.id, id), eq(employeeEducation.employeeId, employeeProfileId)))
+        .returning({ id: employeeEducation.id }));
+      if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
       revalidatePath(`/hr/${profile.userId}`);
       if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны боловсролын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
       return { ok: true, data: { id } };
     }
 
-    const [maxRow] = await db
+    const [maxRow] = await withOrg(profile.orgId, (tx) => tx
       .select({ m: max(employeeEducation.orderIndex) })
       .from(employeeEducation)
-      .where(eq(employeeEducation.employeeId, employeeProfileId));
+      .where(eq(employeeEducation.employeeId, employeeProfileId)));
     const orderIndex = (maxRow?.m ?? -1) + 1;
 
-    const [inserted] = await db
+    const [inserted] = await withOrg(profile.orgId, (tx) => tx
       .insert(employeeEducation)
       .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
-      .returning({ id: employeeEducation.id });
+      .returning({ id: employeeEducation.id }));
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны боловсролын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
@@ -133,14 +136,14 @@ export async function upsertEducation(
 export async function deleteEducation(id: string, employeeProfileId: string): Promise<ActionResult> {
   try {
     const { orgId, userId: actorId } = await getWriteScope();
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
     if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .delete(employeeEducation)
-      .where(and(eq(employeeEducation.id, id), eq(employeeEducation.employeeId, employeeProfileId)));
+      .where(and(eq(employeeEducation.id, id), eq(employeeEducation.employeeId, employeeProfileId))));
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны боловсролын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -155,14 +158,14 @@ export async function deleteEducation(id: string, employeeProfileId: string): Pr
 
 export async function listTrainings(employeeProfileId: string) {
   const { orgId } = await getReadScope();
-  const profile = await resolveProfile(employeeProfileId);
+  const profile = await resolveProfile(employeeProfileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
 
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeTrainings)
     .where(eq(employeeTrainings.employeeId, employeeProfileId))
-    .orderBy(employeeTrainings.orderIndex, employeeTrainings.createdAt);
+    .orderBy(employeeTrainings.orderIndex, employeeTrainings.createdAt));
 }
 
 export async function upsertTraining(
@@ -171,7 +174,7 @@ export async function upsertTraining(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const { orgId, userId: actorId } = await getWriteScope();
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -189,25 +192,28 @@ export async function upsertTraining(
     const { id, ...data } = parsed.data;
 
     if (id) {
-      await db
+      // only an existing row of THIS profile — otherwise no notification (8b review)
+      const [updated] = await withOrg(profile.orgId, (tx) => tx
         .update(employeeTrainings)
         .set({ ...data, updatedAt: new Date() })
-        .where(and(eq(employeeTrainings.id, id), eq(employeeTrainings.employeeId, employeeProfileId)));
+        .where(and(eq(employeeTrainings.id, id), eq(employeeTrainings.employeeId, employeeProfileId)))
+        .returning({ id: employeeTrainings.id }));
+      if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
       revalidatePath(`/hr/${profile.userId}`);
       if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны сургалтын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
       return { ok: true, data: { id } };
     }
 
-    const [maxRow] = await db
+    const [maxRow] = await withOrg(profile.orgId, (tx) => tx
       .select({ m: max(employeeTrainings.orderIndex) })
       .from(employeeTrainings)
-      .where(eq(employeeTrainings.employeeId, employeeProfileId));
+      .where(eq(employeeTrainings.employeeId, employeeProfileId)));
     const orderIndex = (maxRow?.m ?? -1) + 1;
 
-    const [inserted] = await db
+    const [inserted] = await withOrg(profile.orgId, (tx) => tx
       .insert(employeeTrainings)
       .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
-      .returning({ id: employeeTrainings.id });
+      .returning({ id: employeeTrainings.id }));
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны сургалтын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
@@ -220,14 +226,14 @@ export async function upsertTraining(
 export async function deleteTraining(id: string, employeeProfileId: string): Promise<ActionResult> {
   try {
     const { orgId, userId: actorId } = await getWriteScope();
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
     if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .delete(employeeTrainings)
-      .where(and(eq(employeeTrainings.id, id), eq(employeeTrainings.employeeId, employeeProfileId)));
+      .where(and(eq(employeeTrainings.id, id), eq(employeeTrainings.employeeId, employeeProfileId))));
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны сургалтын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
     return { ok: true, data: undefined };
@@ -242,7 +248,7 @@ export async function deleteTraining(id: string, employeeProfileId: string): Pro
 
 export async function listCompetencies(employeeProfileId: string): Promise<CompetencyEntry[]> {
   const { orgId } = await getReadScope();
-  const profile = await resolveProfile(employeeProfileId);
+  const profile = await resolveProfile(employeeProfileId, orgId);
 
   const empty: CompetencyEntry[] = COMPETENCY_KEYS.map(key => ({
     id: null, competencyKey: key, score: null, assessedDate: null, assessedByName: null,
@@ -250,7 +256,7 @@ export async function listCompetencies(employeeProfileId: string): Promise<Compe
 
   if (!profile || !isAuthorized(profile.orgId, orgId)) return empty;
 
-  const rows = await db
+  const rows = await withOrg(profile.orgId, (tx) => tx
     .select({
       id:            employeeCompetencies.id,
       competencyKey: employeeCompetencies.competencyKey,
@@ -261,7 +267,7 @@ export async function listCompetencies(employeeProfileId: string): Promise<Compe
     })
     .from(employeeCompetencies)
     .leftJoin(users, eq(employeeCompetencies.assessedBy, users.id))
-    .where(eq(employeeCompetencies.employeeId, employeeProfileId));
+    .where(eq(employeeCompetencies.employeeId, employeeProfileId)));
 
   const byKey = Object.fromEntries(rows.map(r => [r.competencyKey, r]));
 
@@ -288,7 +294,7 @@ export async function upsertCompetency(
     const { orgId, userId } = await getWriteScope();
     const assessedBy = userId;
     const actorId = userId;
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -303,7 +309,7 @@ export async function upsertCompetency(
     const { competencyKey, score, assessedDate } = parsed.data;
     const orderIndex = COMPETENCY_KEYS.indexOf(competencyKey);
 
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .insert(employeeCompetencies)
       .values({
         employeeId: employeeProfileId,
@@ -317,7 +323,7 @@ export async function upsertCompetency(
       .onConflictDoUpdate({
         target: [employeeCompetencies.employeeId, employeeCompetencies.competencyKey],
         set: { score, assessedDate: assessedDate ?? null, assessedBy, updatedAt: new Date() },
-      });
+      }));
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны чадварын мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
@@ -333,14 +339,14 @@ export async function upsertCompetency(
 
 export async function listLanguages(employeeProfileId: string) {
   const { orgId } = await getReadScope();
-  const profile = await resolveProfile(employeeProfileId);
+  const profile = await resolveProfile(employeeProfileId, orgId);
   if (!profile || !isAuthorized(profile.orgId, orgId)) return [];
 
-  return db
+  return withOrg(profile.orgId, (tx) => tx
     .select()
     .from(employeeLanguages)
     .where(eq(employeeLanguages.employeeId, employeeProfileId))
-    .orderBy(employeeLanguages.orderIndex, employeeLanguages.createdAt);
+    .orderBy(employeeLanguages.orderIndex, employeeLanguages.createdAt));
 }
 
 export async function upsertLanguage(
@@ -349,7 +355,7 @@ export async function upsertLanguage(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     const { orgId, userId: actorId } = await getWriteScope();
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
@@ -364,25 +370,28 @@ export async function upsertLanguage(
     const { id, ...data } = parsed.data;
 
     if (id) {
-      await db
+      // only an existing row of THIS profile — otherwise no notification (8b review)
+      const [updated] = await withOrg(profile.orgId, (tx) => tx
         .update(employeeLanguages)
         .set({ ...data, updatedAt: new Date() })
-        .where(and(eq(employeeLanguages.id, id), eq(employeeLanguages.employeeId, employeeProfileId)));
+        .where(and(eq(employeeLanguages.id, id), eq(employeeLanguages.employeeId, employeeProfileId)))
+        .returning({ id: employeeLanguages.id }));
+      if (!updated) return { ok: false, error: "Бичлэг олдсонгүй." };
       revalidatePath(`/hr/${profile.userId}`);
       if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны хэлний мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
       return { ok: true, data: { id } };
     }
 
-    const [maxRow] = await db
+    const [maxRow] = await withOrg(profile.orgId, (tx) => tx
       .select({ m: max(employeeLanguages.orderIndex) })
       .from(employeeLanguages)
-      .where(eq(employeeLanguages.employeeId, employeeProfileId));
+      .where(eq(employeeLanguages.employeeId, employeeProfileId)));
     const orderIndex = (maxRow?.m ?? -1) + 1;
 
-    const [inserted] = await db
+    const [inserted] = await withOrg(profile.orgId, (tx) => tx
       .insert(employeeLanguages)
       .values({ ...data, employeeId: employeeProfileId, organizationId: profile.orgId, orderIndex })
-      .returning({ id: employeeLanguages.id });
+      .returning({ id: employeeLanguages.id }));
 
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны хэлний мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
@@ -395,14 +404,14 @@ export async function upsertLanguage(
 export async function deleteLanguage(id: string, employeeProfileId: string): Promise<ActionResult> {
   try {
     const { orgId, userId: actorId } = await getWriteScope();
-    const profile = await resolveProfile(employeeProfileId);
+    const profile = await resolveProfile(employeeProfileId, orgId);
     if (!profile || !isAuthorized(profile.orgId, orgId)) {
       return { ok: false, error: "Хандах эрхгүй" };
     }
     if (profile.userId) await assertMayManageUser(actorId, profile.userId); // SEC-005
-    await db
+    await withOrg(profile.orgId, (tx) => tx
       .delete(employeeLanguages)
-      .where(and(eq(employeeLanguages.id, id), eq(employeeLanguages.employeeId, employeeProfileId)));
+      .where(and(eq(employeeLanguages.id, id), eq(employeeLanguages.employeeId, employeeProfileId))));
     revalidatePath(`/hr/${profile.userId}`);
     if (profile.userId) void notify({ organizationId: profile.orgId, userId: profile.userId, actorId, type: "hr_profile_updated", title: "Мэдээлэл шинэчлэгдлээ", body: "Таны хэлний мэдээлэл шинэчлэгдлээ", link: "/my-profile" });
     return { ok: true, data: undefined };

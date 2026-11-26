@@ -39,9 +39,10 @@ const queryClient = postgres(appConnectionString, {
   connection,
 });
 
-// Owner pool for the few code paths that have no organization context by nature.
+// Owner pool for the code paths that have no organization context by nature. Since 8b.3 (D-45)
+// Better-Auth runs here too (session lookup on every request), hence 10.
 const systemClient = postgres(ownerConnectionString, {
-  max: 5,
+  max: 10,
   idle_timeout: 30,
   connect_timeout: 10,
   connection,
@@ -56,7 +57,7 @@ export const db = drizzle(queryClient, { schema });
 
 /**
  * Owner client — bypasses RLS. Only for code with no organization context by nature
- * (auth hooks before sign-in, background jobs spanning orgs). Every use carries a comment
+ * (Better-Auth, auth hooks before sign-in, background jobs spanning orgs). Every use carries a comment
  * saying why; `tests/unit/rls-access.test.ts` tracks it.
  */
 export const dbSystem = drizzle(systemClient, { schema });

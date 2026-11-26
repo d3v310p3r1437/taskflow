@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { performanceEvaluations } from "@/db/schema/performance-evaluations";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { userOrgUnits, users } from "@/db/schema/users";
@@ -148,7 +149,7 @@ async function getScopedEmployeeProfileIds(
 ): Promise<string[]> {
   if (scopeUnitIds.length === 0) return [];
   // EVAL-008 / Q-31: any membership (primary or secondary) puts the employee in scope
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .selectDistinct({ id: employeeProfiles.id })
     .from(employeeProfiles)
     .innerJoin(
@@ -158,7 +159,7 @@ async function getScopedEmployeeProfileIds(
         inArray(userOrgUnits.orgUnitId, scopeUnitIds),
       ),
     )
-    .where(eq(employeeProfiles.organizationId, orgId));
+    .where(eq(employeeProfiles.organizationId, orgId)));
   return rows.map((r) => r.id);
 }
 
@@ -250,7 +251,7 @@ export async function getActiveEmployeesForEval(): Promise<ActionResult<Employee
       if (profileIds.length === 0) return { ok: true, data: [] };
     }
 
-    const rows = await db
+    const rows = await withOrg(orgId, (tx) => tx
       .select({
         id:        employeeProfiles.id,
         userId:    employeeProfiles.userId,
@@ -274,7 +275,7 @@ export async function getActiveEmployeesForEval(): Promise<ActionResult<Employee
         sql`${positions.sortOrder} NULLS LAST`,
         users.lastName,
         users.firstName,
-      );
+      ));
 
     return { ok: true, data: rows };
   } catch {
@@ -313,7 +314,7 @@ export async function initiateEvaluation(
       return { ok: false, error: "Хугацааны төрөл ба огноо таарахгүй байна.", fieldErrors: { periodStart: "Хугацааны төрөл ба огноо таарахгүй байна." } };
     }
 
-    const [emp] = await db
+    const [emp] = await withOrg(orgId, (tx) => tx
       .select({ id: employeeProfiles.id, userId: employeeProfiles.userId, profileStatus: employeeProfiles.profileStatus })
       .from(employeeProfiles)
       .where(
@@ -322,7 +323,7 @@ export async function initiateEvaluation(
           eq(employeeProfiles.organizationId, orgId),
         ),
       )
-      .limit(1);
+      .limit(1));
     if (!emp) return { ok: false, error: "Ажилтан олдсонгүй." };
     // EVAL-005 / Q-07: only active employees (not on leave / archived) — same list as the picker
     if (emp.profileStatus !== "active") {
@@ -439,7 +440,7 @@ export async function getEvaluations(): Promise<ActionResult<EvaluationListItem[
 
     const initiatedByUser = alias(users, "initiated_by_user");
 
-    const rows = await db
+    const rows = await withOrg(orgId, (tx) => tx
       .select({
         id:                   performanceEvaluations.id,
         employeeId:           performanceEvaluations.employeeId,
@@ -463,7 +464,7 @@ export async function getEvaluations(): Promise<ActionResult<EvaluationListItem[
           ...(profileIds ? [inArray(performanceEvaluations.employeeId, profileIds)] : []),
         ),
       )
-      .orderBy(desc(performanceEvaluations.createdAt));
+      .orderBy(desc(performanceEvaluations.createdAt)));
 
     return {
       ok: true,
@@ -501,7 +502,7 @@ export async function getEvaluationById(
     const initiatedByUser = alias(users, "initiated_by_user");
     const evaluatedByUser = alias(users, "evaluated_by_user");
 
-    const [row] = await db
+    const [row] = await withOrg(orgId, (tx) => tx
       .select({
         id:                   performanceEvaluations.id,
         employeeId:           performanceEvaluations.employeeId,
@@ -537,7 +538,7 @@ export async function getEvaluationById(
           eq(performanceEvaluations.organizationId, orgId),
         ),
       )
-      .limit(1);
+      .limit(1));
 
     if (!row) return { ok: false, error: "Үнэлгээ олдсонгүй." };
 
@@ -622,7 +623,7 @@ export async function submitSelfEvaluation(
     }
     const { score, comment } = parsed.data;
 
-    const [row] = await db
+    const [row] = await withOrg(orgId, (tx) => tx
       .select({
         id:             performanceEvaluations.id,
         status:         performanceEvaluations.status,
@@ -642,7 +643,7 @@ export async function submitSelfEvaluation(
           eq(performanceEvaluations.organizationId, orgId),
         ),
       )
-      .limit(1);
+      .limit(1));
 
     if (!row) return { ok: false, error: "Үнэлгээ олдсонгүй." };
     // completed бол ажилтан засаж чадахгүй; initiated → self_evaluated; self_evaluated → хэвээр
@@ -726,7 +727,7 @@ export async function finalizeEvaluation(
     }
     const { score, comment } = parsed.data;
 
-    const [row] = await db
+    const [row] = await withOrg(orgId, (tx) => tx
       .select({
         id:             performanceEvaluations.id,
         status:         performanceEvaluations.status,
@@ -746,7 +747,7 @@ export async function finalizeEvaluation(
           eq(performanceEvaluations.organizationId, orgId),
         ),
       )
-      .limit(1);
+      .limit(1));
 
     if (!row) return { ok: false, error: "Үнэлгээ олдсонгүй." };
 
@@ -837,7 +838,7 @@ export async function reopenEvaluation(evaluationId: string, raw: unknown): Prom
     }
     const { reason } = parsed.data;
 
-    const [row] = await db
+    const [row] = await withOrg(orgId, (tx) => tx
       .select({
         status:         performanceEvaluations.status,
         updatedAt:      performanceEvaluations.updatedAt,
@@ -854,7 +855,7 @@ export async function reopenEvaluation(evaluationId: string, raw: unknown): Prom
       .from(performanceEvaluations)
       .innerJoin(employeeProfiles, eq(performanceEvaluations.employeeId, employeeProfiles.id))
       .where(and(eq(performanceEvaluations.id, evaluationId), eq(performanceEvaluations.organizationId, orgId)))
-      .limit(1);
+      .limit(1));
     if (!row) return { ok: false, error: "Үнэлгээ олдсонгүй." };
     if (row.employeeUserId === session.user.id) return { ok: false, error: "Өөрийн үнэлгээг дахин нээх боломжгүй." };
     const reopenCheck = checkReopen(row.status, row.selfScore !== null);
@@ -928,7 +929,7 @@ export async function cancelEvaluation(evaluationId: string, raw: unknown): Prom
     }
     const { reason } = parsed.data;
 
-    const [row] = await db
+    const [row] = await withOrg(orgId, (tx) => tx
       .select({
         status:         performanceEvaluations.status,
         updatedAt:      performanceEvaluations.updatedAt,
@@ -941,7 +942,7 @@ export async function cancelEvaluation(evaluationId: string, raw: unknown): Prom
       .from(performanceEvaluations)
       .innerJoin(employeeProfiles, eq(performanceEvaluations.employeeId, employeeProfiles.id))
       .where(and(eq(performanceEvaluations.id, evaluationId), eq(performanceEvaluations.organizationId, orgId)))
-      .limit(1);
+      .limit(1));
     if (!row) return { ok: false, error: "Үнэлгээ олдсонгүй." };
     if (row.employeeUserId === session.user.id) return { ok: false, error: "Өөрийн үнэлгээг цуцлах боломжгүй." };
     const check = checkCancel(row.status);
@@ -1112,7 +1113,7 @@ export async function getEvaluationDashboard(filters?: { year?: number }): Promi
           ),
         ),
 
-      db
+      withOrg(orgId, (tx) => tx
         .select({
           employeeId: performanceEvaluations.employeeId,
           lastName:   users.lastName,
@@ -1131,7 +1132,7 @@ export async function getEvaluationDashboard(filters?: { year?: number }): Promi
           ),
         )
         .groupBy(performanceEvaluations.employeeId, users.lastName, users.firstName)
-        .orderBy(sql`AVG(${performanceEvaluations.finalScore}) DESC NULLS LAST`),
+        .orderBy(sql`AVG(${performanceEvaluations.finalScore}) DESC NULLS LAST`)),
     ]);
 
     const buckets = bucketScores(scoreRows.map((r) => r.score));
@@ -1200,7 +1201,7 @@ export async function getMyEvaluationHistory(): Promise<ActionResult<MyEvaluatio
 
     const evaluatedByUser = alias(users, "evaluated_by_user");
 
-    const rows = await db
+    const rows = await withOrg(orgId, (tx) => tx
       .select({
         id:                   performanceEvaluations.id,
         periodType:           performanceEvaluations.periodType,
@@ -1225,7 +1226,7 @@ export async function getMyEvaluationHistory(): Promise<ActionResult<MyEvaluatio
           eq(employeeProfiles.userId, session.user.id),
         ),
       )
-      .orderBy(desc(performanceEvaluations.periodStart));
+      .orderBy(desc(performanceEvaluations.periodStart)));
 
     return {
       ok: true,

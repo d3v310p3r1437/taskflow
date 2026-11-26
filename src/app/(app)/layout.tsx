@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { PermissionsProvider } from "@/components/providers/permissions-provider";
 import { getMyPermissions, getActiveSession } from "@/lib/rbac";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { users, employeeChangeRequests } from "@/db/schema";
 import { isManagementUser, getProfileStatus } from "@/lib/leave-guard";
 import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
@@ -18,6 +19,7 @@ import { checkAutoFeedPosts } from "@/server/jobs/feed-auto";
 import { checkBadgesDaily } from "@/server/jobs/badges-auto";
 import { checkLeaveReturns } from "@/server/jobs/leave-auto";
 import { checkDepartures } from "@/server/jobs/departures";
+import { checkOrphanUploads } from "@/server/jobs/uploads-orphans";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { getUnreadLetterCount } from "@/server/actions/letters";
@@ -69,6 +71,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ]);
 
     if (orgId) after(() => checkBadgesDaily(session.user.id, orgId));
+    if (orgId) after(() => checkOrphanUploads(session.user.id, orgId)); // D-46: daily, after the response
 
     // Header аватарын featured tier (db:push хийгдээгүй/алдаа ч гэсэн header эвдрэхгүй)
     const headerTier = orgId
@@ -118,15 +121,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     let hrPendingCount = 0;
     const isHr = permissions.includes("*") || permissions.includes("hr:write");
     if (isHr && userRow?.organizationId) {
-      const [countRow] = await db
+      const hrOrgId = userRow.organizationId;
+      const [countRow] = await withOrg(hrOrgId, (tx) => tx
         .select({ value: count() })
         .from(employeeChangeRequests)
         .where(
           and(
-            eq(employeeChangeRequests.organizationId, userRow.organizationId),
+            eq(employeeChangeRequests.organizationId, hrOrgId),
             eq(employeeChangeRequests.status, "pending"),
           )
-        );
+        ));
       hrPendingCount = countRow?.value ?? 0;
     }
 

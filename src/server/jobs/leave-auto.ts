@@ -4,6 +4,7 @@
 import { and, eq, lt, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import {
   employeeLeaves,
   employeeProfiles,
@@ -44,7 +45,7 @@ export async function checkLeaveReturns(
     orgDailyCache.set(orgId, today);
 
     // Эргэх огноо өнгөрсөн, идэвхтэй чөлөөнүүд (тухайн байгууллагын)
-    const expired = await db
+    const expired = await withOrg(orgId, (tx) => tx
       .select({
         leaveId:         employeeLeaves.id,
         profileId:       employeeLeaves.profileId,
@@ -62,14 +63,14 @@ export async function checkLeaveReturns(
           isNotNull(employeeLeaves.expectedEndDate),
           lt(employeeLeaves.expectedEndDate, sql`CURRENT_DATE`),
         ),
-      );
+      ));
 
     if (expired.length === 0) return;
 
     const returnedNames: string[] = [];
 
     for (const lv of expired) {
-      const changed = await db.transaction(async (tx) => {
+      const changed = await withOrg(orgId, async (tx) => {
         // Чөлөөг дуусгах — actual_end_date = төлөвлөсөн эргэх огноо (CURRENT_DATE биш).
         // status шалгуур нь давхар ажиллалт (TOCTOU)-аас хамгаална.
         const ended = await tx

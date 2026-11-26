@@ -20,7 +20,7 @@ import {
   permissions,
 } from "@/db/schema";
 import { revalidatePath } from "next/cache";
-import { requireSession, requirePermission, getSessionOrgId, assertMayManageUser, allowWhileGated } from "@/lib/rbac";
+import { requireSession, requirePermission, getSessionOrgId, assertMayManageUser, allowWhileGated, getUserOrgId } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { notify, notifyMany } from "@/lib/notify";
 import { contactAddressSchema, getEntityPayloadSchema } from "@/lib/validators/employee-change-requests";
@@ -87,7 +87,9 @@ async function getHrUserIds(orgId: string): Promise<string[]> {
 }
 
 async function getOwnProfile(userId: string) {
-  const [row] = await db
+  const orgId = await getUserOrgId(userId);
+  if (!orgId) return null;
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({
       id:                       employeeProfiles.id,
       organizationId:           employeeProfiles.organizationId,
@@ -100,7 +102,7 @@ async function getOwnProfile(userId: string) {
     })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.userId, userId))
-    .limit(1);
+    .limit(1));
   return row ?? null;
 }
 
@@ -303,7 +305,7 @@ export async function requestProfileChange(
   );
   if (!hasChange) return { ok: false, error: "Өөрчлөгдсөн мэдээлэл байхгүй байна." };
 
-  await db.transaction(async (tx) => {
+  await withOrg(profile.organizationId, async (tx) => {
     await supersedePending(tx, profile.id, "profile", "update", null);
     await tx.insert(employeeChangeRequests).values({
       employeeId:     profile.id,
@@ -391,14 +393,14 @@ export async function requestEntityChange(
     if (!targetId && entityType !== "military") {
       return { ok: false, error: "Бичлэгийн ID олдсонгүй." };
     }
-    const snap = await loadSnapshot(db, entityType, profile.id, targetId);
+    const snap = await withOrg(profile.organizationId, (tx) => loadSnapshot(tx, entityType, profile.id, targetId));
     // military may not exist yet (first-time request) — oldPayload stays {}
     if (!snap && entityType !== "military") return { ok: false, error: "Бичлэг олдсонгүй." };
     oldPayload = snap ?? {};
   }
   if (action === "delete") cleanPayload = oldPayload;
 
-  await db.transaction(async (tx) => {
+  await withOrg(profile.organizationId, async (tx) => {
     // Supersede for update/delete (add requests don't supersede each other)
     if (action === "update" || action === "delete") {
       await supersedePending(tx, profile.id, entityType, action, targetId);
@@ -449,7 +451,7 @@ export async function getMyPendingChangeRequests(): Promise<PendingRequestRef[]>
   const profile = await getOwnProfile(session.user.id);
   if (!profile) return [];
 
-  const rows = await db
+  const rows = await withOrg(profile.organizationId, (tx) => tx
     .select({
       id:         employeeChangeRequests.id,
       createdAt:  employeeChangeRequests.createdAt,
@@ -464,7 +466,7 @@ export async function getMyPendingChangeRequests(): Promise<PendingRequestRef[]>
         eq(employeeChangeRequests.status,     "pending"),
       )
     )
-    .orderBy(desc(employeeChangeRequests.createdAt));
+    .orderBy(desc(employeeChangeRequests.createdAt)));
 
   return rows;
 }
@@ -478,7 +480,7 @@ export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
   const empUser = alias(users, "emp_user");
   const reqUser = alias(users, "req_user");
 
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({
       id:          employeeChangeRequests.id,
       employeeId:  employeeChangeRequests.employeeId,
@@ -508,9 +510,10 @@ export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
         eq(employeeChangeRequests.status, "pending"),
       )
     )
-    .orderBy(desc(employeeChangeRequests.createdAt));
+    .orderBy(desc(employeeChangeRequests.createdAt)));
 
-  return Promise.all(rows.map(async (r) => ({
+  // One org transaction for every stale check (postgres-js queues the queries on it).
+  return withOrg(orgId, (tx) => Promise.all(rows.map(async (r) => ({
     id:              r.id,
     employeeId:      r.employeeId,
     entityType:      r.entityType,
@@ -524,9 +527,9 @@ export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
     reviewedAt:      r.reviewedAt,
     employeeName:    `${r.empLastName ?? ""} ${r.empFirstName ?? ""}`.trim(),
     requestedByName: `${r.reqLastName ?? ""} ${r.reqFirstName ?? ""}`.trim(),
-    ...(await staleInfo(db, r)),
+    ...(await staleInfo(tx, r)),
     isOwn:           isOwnRequest(r, r.ownerUserId, session.user.id),
-  })));
+  }))));
 }
 
 // ── HR: get pending count (used by layout badge) ───────────────
@@ -534,7 +537,7 @@ export async function listPendingChangeRequests(): Promise<ChangeRequestRow[]> {
 export async function getPendingChangeRequestsCount(): Promise<number> {
   await requirePermission("hr:write");
   const orgId = await getSessionOrgId();
-  const [row] = await db
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({ value: count() })
     .from(employeeChangeRequests)
     .where(
@@ -542,7 +545,7 @@ export async function getPendingChangeRequestsCount(): Promise<number> {
         eq(employeeChangeRequests.organizationId, orgId),
         eq(employeeChangeRequests.status, "pending"),
       )
-    );
+    ));
   return row?.value ?? 0;
 }
 
@@ -559,22 +562,22 @@ export async function approveChangeRequest(
   const ack = ackSchema.safeParse(acknowledgedStale);
   if (!idSchema.safeParse(id).success || !ack.success) return { ok: false, error: "Хүсэлт олдсонгүй." };
 
-  const [request] = await db
+  const [request] = await withOrg(orgId, (tx) => tx
     .select()
     .from(employeeChangeRequests)
     .where(eq(employeeChangeRequests.id, id))
-    .limit(1);
+    .limit(1));
 
   if (!request)                          return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (request.organizationId !== orgId)  return { ok: false, error: "Зөвшөөрөлгүй." };
   if (request.status !== "pending")      return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
   // SEC-005: a super-admin's HR record may only be changed by a super-admin
-  const [owner] = await db
+  const [owner] = await withOrg(orgId, (tx) => tx
     .select({ userId: employeeProfiles.userId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, request.employeeId))
-    .limit(1);
+    .limit(1));
   // Q-46(2): no reviewing your own request
   if (isOwnRequest(request, owner?.userId, session.user.id)) {
     return { ok: false, error: "Өөрийн хүсэлтийг өөрөө шийдвэрлэх боломжгүй. Өөр ХН-ийн ажилтан шийдвэрлэнэ." };
@@ -590,7 +593,7 @@ export async function approveChangeRequest(
   const payload  = request.payload  as Record<string, string | null>;
   const now      = new Date();
 
-  const txResult = await db.transaction(async (tx) => {
+  const txResult = await withOrg(orgId, async (tx) => {
     // HR-004: lock the request and require it to be still pending (concurrent approve/reject)
     const [claim] = await tx
       .select({ id: employeeChangeRequests.id })
@@ -830,11 +833,11 @@ export async function approveChangeRequest(
   revalidatePath("/hr");
 
   // Notify the employee (fire-and-forget, outside transaction)
-  const [profileRow] = await db
+  const [profileRow] = await withOrg(orgId, (tx) => tx
     .select({ userId: employeeProfiles.userId, organizationId: employeeProfiles.organizationId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, request.employeeId))
-    .limit(1);
+    .limit(1));
 
   if (profileRow) {
     revalidatePath(`/hr/${profileRow.userId}`);
@@ -876,21 +879,21 @@ export async function rejectChangeRequest(
   if (!idSchema.safeParse(id).success) return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (!note?.trim()) return { ok: false, error: "Татгалзах шалтгааныг оруулна уу." };
 
-  const [request] = await db
+  const [request] = await withOrg(orgId, (tx) => tx
     .select()
     .from(employeeChangeRequests)
     .where(eq(employeeChangeRequests.id, id))
-    .limit(1);
+    .limit(1));
 
   if (!request)                         return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (request.organizationId !== orgId) return { ok: false, error: "Зөвшөөрөлгүй." };
   if (request.status !== "pending")     return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
-  const [owner] = await db
+  const [owner] = await withOrg(orgId, (tx) => tx
     .select({ userId: employeeProfiles.userId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, request.employeeId))
-    .limit(1);
+    .limit(1));
   // Q-46(2): no reviewing your own request (the requester cancels instead)
   if (isOwnRequest(request, owner?.userId, session.user.id)) {
     return { ok: false, error: "Өөрийн хүсэлтийг өөрөө шийдвэрлэх боломжгүй. Өөр ХН-ийн ажилтан шийдвэрлэнэ." };
@@ -898,7 +901,7 @@ export async function rejectChangeRequest(
 
   const now = new Date();
 
-  const [rejected] = await db
+  const [rejected] = await withOrg(orgId, (tx) => tx
     .update(employeeChangeRequests)
     .set({
       status:     "rejected",
@@ -908,14 +911,14 @@ export async function rejectChangeRequest(
       updatedAt:  now,
     })
     .where(and(eq(employeeChangeRequests.id, id), eq(employeeChangeRequests.status, "pending")))
-    .returning({ id: employeeChangeRequests.id });
+    .returning({ id: employeeChangeRequests.id }));
   if (!rejected) return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
-  const [profileRow] = await db
+  const [profileRow] = await withOrg(orgId, (tx) => tx
     .select({ userId: employeeProfiles.userId, organizationId: employeeProfiles.organizationId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, request.employeeId))
-    .limit(1);
+    .limit(1));
 
   if (profileRow) {
     const entityLabel = ENTITY_TYPE_LABELS[request.entityType] ?? request.entityType;
@@ -949,16 +952,17 @@ export async function cancelChangeRequest(id: string): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
   if (!idSchema.safeParse(id).success) return { ok: false, error: "Хүсэлт олдсонгүй." };
-  const [request] = await db
+  const orgId = await getSessionOrgId();
+  const [request] = await withOrg(orgId, (tx) => tx
     .select()
     .from(employeeChangeRequests)
     .where(eq(employeeChangeRequests.id, id))
-    .limit(1);
+    .limit(1));
   if (!request || request.requestedBy !== session.user.id) return { ok: false, error: "Хүсэлт олдсонгүй." };
   if (!canCancel(request, session.user.id)) return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
   const now = new Date();
-  const [cancelled] = await db
+  const [cancelled] = await withOrg(orgId, (tx) => tx
     .update(employeeChangeRequests)
     .set({ status: "cancelled", updatedAt: now })
     .where(and(
@@ -966,7 +970,7 @@ export async function cancelChangeRequest(id: string): Promise<ActionResult> {
       eq(employeeChangeRequests.requestedBy, session.user.id),
       eq(employeeChangeRequests.status, "pending"),
     ))
-    .returning({ id: employeeChangeRequests.id });
+    .returning({ id: employeeChangeRequests.id }));
   if (!cancelled) return { ok: false, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
   void writeAuditLog({

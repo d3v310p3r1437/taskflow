@@ -28,3 +28,4 @@ export * from "./kpi";
 export * from "./okr";
 export * from "./badges";
 export * from "./wordsearch";
+export * from "./uploads";

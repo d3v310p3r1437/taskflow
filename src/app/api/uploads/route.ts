@@ -18,6 +18,7 @@ import {
   FILE_NAME_HEADER, checkContentLength, decodeFileNameHeader, headOnlyUpload, isSameOriginRequest,
 } from "@/lib/storage/upload-request";
 import type { UploadRouteData } from "@/lib/storage/upload-client";
+import { registerUpload } from "@/lib/storage/registry";
 import { UPLOAD_MODULES } from "./modules";
 
 export const runtime = "nodejs";
@@ -39,7 +40,8 @@ export async function POST(req: NextRequest) {
   if (!mod) return fail(400, "Хүсэлт буруу байна.");
 
   // 1. Нэвтрэлт + эрх (body-д огт хүрэхгүй). Түр нууц үгтэй/идэвхгүй хэрэглэгч → null (AUTH-009).
-  if (!(await getActiveSession(req.headers))) return fail(401, "Нэвтрэх шаардлагатай.");
+  const session = await getActiveSession(req.headers);
+  if (!session) return fail(401, "Нэвтрэх шаардлагатай.");
   let target;
   try {
     target = await mod.authorize(params);
@@ -80,6 +82,17 @@ export async function POST(req: NextRequest) {
   if (!check.ok) {
     await privateStorage.deleteFile(stored.key);
     return fail(415, check.error);
+  }
+
+  // 5. D-46: registry row (uploader + module); on failure the stored file is removed again
+  try {
+    await registerUpload({
+      url: stored.url, uploaderId: session.user.id,
+      fileName: check.file.safeName, mimeType: check.file.mime, sizeBytes: check.file.size,
+    });
+  } catch (err) {
+    console.error("[uploads] register failed:", err);
+    return fail(500, "Файл хуулахад алдаа гарлаа.");
   }
 
   const data: UploadRouteData = {

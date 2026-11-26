@@ -13,6 +13,7 @@ async function hasFilesAdmin(): Promise<boolean> {
   return ctx.isSuperAdmin || ctx.perms.has("files:admin");
 }
 import { privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS } from "@/lib/storage";
+import { attachUploads, forgetUpload } from "@/lib/storage/registry";
 import { fileExtension, typeByExtension } from "@/lib/storage/validate-upload";
 import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors, type ActionResult } from "./types";
@@ -758,7 +759,7 @@ export async function registerRepositoryFile(raw: unknown): Promise<ActionResult
 
     // Бүртгэл амжилтгүй бол дөнгөж хуулсан (холбогдоогүй) файлыг устгана.
     const discard = (error: string): ActionResult<{ id: string }> => {
-      void privateStorage.deleteFile(owned.key);
+      void privateStorage.deleteFile(owned.key).then(() => forgetUpload(orgId, fileUrl)).catch(() => {});
       return { ok: false, error };
     };
 
@@ -801,6 +802,7 @@ export async function registerRepositoryFile(raw: unknown): Promise<ActionResult
           uploadedBy: session.user.id,
         })
         .returning({ id: repositoryFiles.id });
+      await attachUploads(tx, orgId, { type: "repository_file", id: created.id }, { urls: [fileUrl] });
       return { id: created.id, name };
     });
 
@@ -920,7 +922,7 @@ export async function deleteRepositoryFile(id: string): Promise<ActionResult> {
       .delete(repositoryFiles)
       .where(and(eq(repositoryFiles.id, id), eq(repositoryFiles.organizationId, orgId)));
 
-    void privateStorage.deleteFile(file.fileUrl.replace("/uploads/", ""));
+    void privateStorage.deleteFile(file.fileUrl.replace("/uploads/", "")).then(() => forgetUpload(orgId, file.fileUrl)).catch(() => {});
 
     void writeAuditLog({
       organizationId: orgId,
@@ -1004,7 +1006,7 @@ export async function deleteFolderCascade(id: string): Promise<ActionResult> {
     for (const url of fileUrls) {
       const key = url.replace("/uploads/", "");
       if (key.startsWith(expectedPrefix)) {
-        void privateStorage.deleteFile(key);
+        void privateStorage.deleteFile(key).then(() => forgetUpload(orgId, url)).catch(() => {});
       }
     }
 

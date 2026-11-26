@@ -5,6 +5,7 @@ import { activeLeaveColumns } from "@/lib/hr/active-leave-sql";
 import { eq, and, sql, inArray, ne } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "@/db";
+import { withOrg, withOrgOrSystem } from "@/db/with-org";
 import {
   users,
   accounts,
@@ -39,7 +40,7 @@ export async function getEmployees() {
     if (scopeUnitIds.length === 0) return [];
   }
 
-  const rows = await db
+  const rows = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       id:              users.id,
       organizationId:  users.organizationId,
@@ -137,7 +138,7 @@ export async function getEmployees() {
         ? inArray(userOrgUnits.orgUnitId, scopeUnitIds)
         : undefined,
     ))
-    .orderBy(...orgPeopleOrderBy());
+    .orderBy(...orgPeopleOrderBy()));
 
   return rows;
 }
@@ -146,8 +147,9 @@ export async function getEmployeeById(id: string) {
   const { session, grantedKeys } = await requireAnyPermission(["hr:read", "hr:read:unit"]);
   const superAdmin = await isSuperAdmin(session.user.id);
   const isScoped = !superAdmin && !grantedKeys.includes("hr:read") && grantedKeys.includes("hr:read:unit");
+  const orgId = superAdmin ? null : await getSessionOrgId();
 
-  const [row] = await db
+  const [row] = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       id:              users.id,
       organizationId:  users.organizationId,
@@ -186,7 +188,7 @@ export async function getEmployeeById(id: string) {
     .from(users)
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
     .where(eq(users.id, id))
-    .limit(1);
+    .limit(1));
 
   if (!row) return null;
   if (!superAdmin) {
@@ -263,7 +265,7 @@ export async function createEmployee(
     // All three inserts in one transaction; uniqueness checks inside → no TOCTOU
     let created!: { id: string };
     try {
-      created = await db.transaction(async (tx) => {
+      created = await withOrg(orgId, async (tx) => {
         const [emailExists] = await tx
           .select({ id: users.id })
           .from(users)
@@ -470,7 +472,7 @@ export async function updateEmployee(
     }
 
     // CODE-003 (8.3): users row + employee_profiles upsert commit together.
-    await db.transaction(async (tx) => {
+    await withOrg(current.organizationId, async (tx) => {
       // Update users table
       await tx
         .update(users)

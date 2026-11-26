@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { eq, and } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { privateStorage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
+import { registerUpload, attachUploads } from "@/lib/storage/registry";
 import {
   users,
   employeeProfiles,
@@ -27,7 +28,7 @@ import {
   COMPETENCY_KEYS,
 } from "@/db/schema";
 import type { CompetencyKey } from "@/db/schema";
-import { requireSession, allowWhileGated } from "@/lib/rbac";
+import { requireSession, allowWhileGated, getSessionOrgId } from "@/lib/rbac";
 import type { ActionResult } from "./types";
 import type { CompetencyEntry } from "./employee-details";
 import type { AppointmentWithNames } from "./employee-employment";
@@ -36,13 +37,14 @@ import type { AppointmentWithNames } from "./employee-employment";
 
 async function getOwnProfileId(): Promise<{ profileId: string; userId: string } | null> {
   const session = await requireSession();
+  const orgId = await getSessionOrgId();
   const userId = session.user.id;
 
-  const [row] = await db
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({ id: employeeProfiles.id })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.userId, userId))
-    .limit(1);
+    .limit(1));
 
   if (!row) return null;
   return { profileId: row.id, userId };
@@ -53,10 +55,11 @@ async function getOwnProfileId(): Promise<{ profileId: string; userId: string } 
 export async function getMyFullEmployeeData() {
   allowWhileGated("self"); // AUTH-009: usable while gated
   const session = await requireSession();
+  const orgId = await getSessionOrgId();
   const userId = session.user.id;
 
   // Get user + profile in one query
-  const [row] = await db
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({
       id:              users.id,
       organizationId:  users.organizationId,
@@ -94,7 +97,7 @@ export async function getMyFullEmployeeData() {
     .from(users)
     .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
     .where(eq(users.id, userId))
-    .limit(1);
+    .limit(1));
 
   if (!row) return null;
   if (!row.profileId) return { employee: row, noProfile: true as const };
@@ -102,7 +105,7 @@ export async function getMyFullEmployeeData() {
   const profileId = row.profileId;
 
   // Competencies with assessedBy name
-  const compRows = await db
+  const compRows = await withOrg(orgId, (tx) => tx
     .select({
       id:            employeeCompetencies.id,
       competencyKey: employeeCompetencies.competencyKey,
@@ -113,7 +116,7 @@ export async function getMyFullEmployeeData() {
     })
     .from(employeeCompetencies)
     .leftJoin(users, eq(employeeCompetencies.assessedBy, users.id))
-    .where(eq(employeeCompetencies.employeeId, profileId));
+    .where(eq(employeeCompetencies.employeeId, profileId)));
 
   const compByKey = Object.fromEntries(compRows.map(r => [r.competencyKey, r]));
   const competencies: CompetencyEntry[] = COMPETENCY_KEYS.map((key: CompetencyKey) => {
@@ -132,7 +135,7 @@ export async function getMyFullEmployeeData() {
   // Appointments with unit/position names + covered person name
   const coveredEp = alias(employeeProfiles, "covered_ep");
   const coveredUs = alias(users, "covered_us");
-  const appointments: AppointmentWithNames[] = await db
+  const appointments: AppointmentWithNames[] = await withOrg(orgId, (tx) => tx
     .select({
       id:                   employeeAppointments.id,
       employeeId:           employeeAppointments.employeeId,
@@ -163,7 +166,7 @@ export async function getMyFullEmployeeData() {
     .leftJoin(coveredEp,  eq(employeeAppointments.coversUserId, coveredEp.id))
     .leftJoin(coveredUs,  eq(coveredEp.userId, coveredUs.id))
     .where(eq(employeeAppointments.employeeId, profileId))
-    .orderBy(employeeAppointments.appointedDate, employeeAppointments.orderIndex);
+    .orderBy(employeeAppointments.appointedDate, employeeAppointments.orderIndex));
 
   const [
     educations,
@@ -178,17 +181,17 @@ export async function getMyFullEmployeeData() {
     works,
     children,
   ] = await Promise.all([
-    db.select().from(employeeEducation).where(eq(employeeEducation.employeeId, profileId)).orderBy(employeeEducation.orderIndex),
-    db.select().from(employeeTrainings).where(eq(employeeTrainings.employeeId, profileId)).orderBy(employeeTrainings.orderIndex),
-    db.select().from(employeeLanguages).where(eq(employeeLanguages.employeeId, profileId)).orderBy(employeeLanguages.orderIndex),
-    db.select().from(employmentHistory).where(eq(employmentHistory.employeeId, profileId)).orderBy(employmentHistory.startDate, employmentHistory.orderIndex),
-    db.select().from(employeeLeaves).where(and(eq(employeeLeaves.profileId, profileId), eq(employeeLeaves.status, "active"))).limit(1).then(r => r[0] ?? null),
-    db.select().from(employeeFamily).where(eq(employeeFamily.employeeId, profileId)).orderBy(employeeFamily.orderIndex),
-    db.select().from(employeeMilitary).where(eq(employeeMilitary.employeeId, profileId)).limit(1).then(r => r[0] ?? null),
-    db.select().from(employeeAwards).where(eq(employeeAwards.employeeId, profileId)).orderBy(employeeAwards.orderIndex),
-    db.select().from(employeeLegalRecords).where(eq(employeeLegalRecords.employeeId, profileId)).orderBy(employeeLegalRecords.orderIndex),
-    db.select().from(employeeWorks).where(eq(employeeWorks.employeeId, profileId)).orderBy(employeeWorks.orderIndex),
-    db.select().from(employeeChildren).where(eq(employeeChildren.employeeId, profileId)).orderBy(employeeChildren.birthDate, employeeChildren.createdAt),
+    withOrg(orgId, (tx) => tx.select().from(employeeEducation).where(eq(employeeEducation.employeeId, profileId)).orderBy(employeeEducation.orderIndex)),
+    withOrg(orgId, (tx) => tx.select().from(employeeTrainings).where(eq(employeeTrainings.employeeId, profileId)).orderBy(employeeTrainings.orderIndex)),
+    withOrg(orgId, (tx) => tx.select().from(employeeLanguages).where(eq(employeeLanguages.employeeId, profileId)).orderBy(employeeLanguages.orderIndex)),
+    withOrg(orgId, (tx) => tx.select().from(employmentHistory).where(eq(employmentHistory.employeeId, profileId)).orderBy(employmentHistory.startDate, employmentHistory.orderIndex)),
+    withOrg(orgId, (tx) => tx.select().from(employeeLeaves).where(and(eq(employeeLeaves.profileId, profileId), eq(employeeLeaves.status, "active"))).limit(1).then(r => r[0] ?? null)),
+    withOrg(orgId, (tx) => tx.select().from(employeeFamily).where(eq(employeeFamily.employeeId, profileId)).orderBy(employeeFamily.orderIndex)),
+    withOrg(orgId, (tx) => tx.select().from(employeeMilitary).where(eq(employeeMilitary.employeeId, profileId)).limit(1).then(r => r[0] ?? null)),
+    withOrg(orgId, (tx) => tx.select().from(employeeAwards).where(eq(employeeAwards.employeeId, profileId)).orderBy(employeeAwards.orderIndex)),
+    withOrg(orgId, (tx) => tx.select().from(employeeLegalRecords).where(eq(employeeLegalRecords.employeeId, profileId)).orderBy(employeeLegalRecords.orderIndex)),
+    withOrg(orgId, (tx) => tx.select().from(employeeWorks).where(eq(employeeWorks.employeeId, profileId)).orderBy(employeeWorks.orderIndex)),
+    withOrg(orgId, (tx) => tx.select().from(employeeChildren).where(eq(employeeChildren.employeeId, profileId)).orderBy(employeeChildren.birthDate, employeeChildren.createdAt)),
   ]);
 
   return {
@@ -219,13 +222,14 @@ export async function uploadMyPhoto(
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const session = await requireSession();
+    const orgId = await getSessionOrgId();
     const userId = session.user.id;
 
-    const [profile] = await db
+    const [profile] = await withOrg(orgId, (tx) => tx
       .select({ id: employeeProfiles.id, organizationId: employeeProfiles.organizationId })
       .from(employeeProfiles)
       .where(eq(employeeProfiles.userId, userId))
-      .limit(1);
+      .limit(1));
 
     if (!profile) return { ok: false, error: "Таны хувийн хэрэг олдсонгүй" };
 
@@ -236,12 +240,14 @@ export async function uploadMyPhoto(
     const { url } = await privateStorage.uploadFile(
       file!, `${profile.organizationId}/employee-photos`, { ext: check.file.ext },
     );
+    await registerUpload({ url, uploaderId: userId, fileName: check.file.safeName, mimeType: check.file.mime, sizeBytes: check.file.size });
 
-    await db.transaction(async (tx) => {
+    await withOrg(orgId, async (tx) => {
       await tx
         .update(employeeProfiles)
         .set({ photoUrl: url, updatedAt: new Date() })
         .where(eq(employeeProfiles.id, profile.id));
+      await attachUploads(tx, orgId, { type: "employee_profile", id: profile.id }, { urls: [url] });
       await tx
         .update(users)
         .set({ image: url, avatarUrl: url, updatedAt: new Date() })
@@ -262,12 +268,13 @@ export async function updateHideBirthday(hide: boolean): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
     const own = await getOwnProfileId();
+    const orgId = await getSessionOrgId();
     if (!own) return { ok: false, error: "Таны хувийн хэрэг олдсонгүй." };
 
-    await db
+    await withOrg(orgId, (tx) => tx
       .update(employeeProfiles)
       .set({ hideBirthday: hide, updatedAt: new Date() })
-      .where(eq(employeeProfiles.id, own.profileId));
+      .where(eq(employeeProfiles.id, own.profileId)));
 
     revalidatePath("/my-profile");
     return { ok: true, data: undefined };

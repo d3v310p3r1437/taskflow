@@ -2,6 +2,7 @@
 
 import { eq, and, inArray, gte, lte, sql, or, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrgOrSystem, type DbClient } from "@/db/with-org";
 import {
   users,
   employeeProfiles,
@@ -262,9 +263,12 @@ export async function getHrDashboardData(
     retiredRows,
     activeLeaveListRows,
     disabilityRows,
-  ] = await Promise.all([
+  ] = await withOrgOrSystem(orgId, (q) => {
+    // One org transaction for the whole dashboard (postgres-js pipelines the queries on it).
+    const w = <T,>(fn: (tx: DbClient) => T): T => fn(q);
+    return Promise.all([
     // 1. Snapshot: profile status counts (unit+gender filter)
-    db
+    w((tx) => tx
       .select({
         profileStatus: employeeProfiles.profileStatus,
         isActive: users.isActive,
@@ -276,11 +280,11 @@ export async function getHrDashboardData(
       .leftJoin(userOrgUnits, primaryUnitJoin)
       .where(and(orgFilter, genderFilter, unitFilter))
       // Q-13: is_active is part of the definition (calcHeadcount)
-      .groupBy(employeeProfiles.profileStatus, users.isActive),
+      .groupBy(employeeProfiles.profileStatus, users.isActive)),
 
     // 2. Subtype тус бүрийн идэвхтэй тоо — DISTINCT employee-аар
     //    Нэг хүн 2 subtype-тэй бол тус бүрийн bucket-т нэг удаа тоологдоно
-    db
+    w((tx) => tx
       .select({
         subtype: employeeAppointments.appointmentSubtype,
         cnt: sql<number>`cast(count(distinct ${employeeAppointments.employeeId}) as integer)`,
@@ -297,11 +301,11 @@ export async function getHrDashboardData(
           unitFilter
         )
       )
-      .groupBy(employeeAppointments.appointmentSubtype),
+      .groupBy(employeeAppointments.appointmentSubtype)),
 
     // 3. Орлон гүйцэтгэх — covers_user_id IS NOT NULL, subtype-аас НЕЗАВИСИМО
     //    "Хэний оронд" гэсэн ойлголт; subtype-ийн тоотой хольж болохгүй
-    db
+    w((tx) => tx
       .select({
         cnt: sql<number>`cast(count(distinct ${employeeAppointments.employeeId}) as integer)`,
       })
@@ -317,10 +321,10 @@ export async function getHrDashboardData(
           genderFilter,
           unitFilter
         )
-      ),
+      )),
 
     // 3b. Хавсран + covers_user_id IS NOT NULL — хүний оронд хавсрансан тоо
-    db
+    w((tx) => tx
       .select({
         cnt: sql<number>`cast(count(distinct ${employeeAppointments.employeeId}) as integer)`,
       })
@@ -337,10 +341,10 @@ export async function getHrDashboardData(
           genderFilter,
           unitFilter
         )
-      ),
+      )),
 
     // 4. Хүлээгдэж буй хүсэлт (NO unit/gender filter)
-    db
+    w((tx) => tx
       .select({ cnt: sql<number>`cast(count(*) as integer)` })
       .from(employeeChangeRequests)
       .where(
@@ -348,10 +352,10 @@ export async function getHrDashboardData(
           orgId ? eq(employeeChangeRequests.organizationId, orgId) : undefined,
           eq(employeeChangeRequests.status, "pending")
         )
-      ),
+      )),
 
     // 5. Томилогдсон (unit+gender+date)
-    db
+    w((tx) => tx
       .select({
         cnt: sql<number>`cast(count(distinct ${employeeAppointments.employeeId}) as integer)`,
       })
@@ -366,10 +370,10 @@ export async function getHrDashboardData(
           genderFilter,
           unitFilter
         )
-      ),
+      )),
 
     // 6. Чөлөөлөгдсөн (unit+gender+date)
-    db
+    w((tx) => tx
       .select({
         cnt: sql<number>`cast(count(distinct ${employeeAppointments.employeeId}) as integer)`,
       })
@@ -384,10 +388,10 @@ export async function getHrDashboardData(
           genderFilter,
           unitFilter
         )
-      ),
+      )),
 
     // 7. Шинэ бүртгэл (unit+gender+date, by employeeProfiles.createdAt)
-    db
+    w((tx) => tx
       .select({ cnt: sql<number>`cast(count(*) as integer)` })
       .from(users)
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
@@ -399,10 +403,10 @@ export async function getHrDashboardData(
           genderFilter,
           unitFilter
         )
-      ),
+      )),
 
     // 8. Хүйсийн харьцаа (unit шүүгдэнэ, gender filter ХЭРЭГЛЭХГҮЙ — хуваарилалт харуулна)
-    db
+    w((tx) => tx
       .select({
         gender: employeeProfiles.gender,
         cnt: sql<number>`cast(count(distinct ${users.id}) as integer)`,
@@ -411,10 +415,10 @@ export async function getHrDashboardData(
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
       .leftJoin(userOrgUnits, primaryUnitJoin)
       .where(and(orgFilter, unitFilter, headcountWhere("total"))) // Q-13: current staff only
-      .groupBy(employeeProfiles.gender),
+      .groupBy(employeeProfiles.gender)),
 
     // 9. Насны бүтэц + profileId (стаж тооцоонд "history-гүй" ажилтан илрүүлэхэд ашиглана)
-    db
+    w((tx) => tx
       .selectDistinct({
         birthDate: employeeProfiles.birthDate,
         profileId: employeeProfiles.id,
@@ -422,10 +426,10 @@ export async function getHrDashboardData(
       .from(users)
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
       .leftJoin(userOrgUnits, primaryUnitJoin)
-      .where(and(orgFilter, genderFilter, unitFilter, headcountWhere("total"))),
+      .where(and(orgFilter, genderFilter, unitFilter, headcountWhere("total")))),
 
     // 10. Нэгжийн хуваарилалт (innerJoin — зөвхөн primary unit бүхий ажилчид)
-    db
+    w((tx) => tx
       .select({
         unitId: orgUnits.id,
         unitName: orgUnits.name,
@@ -440,10 +444,10 @@ export async function getHrDashboardData(
       .innerJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
       .where(and(orgFilter, genderFilter, unitFilter, headcountWhere("total")))
       .groupBy(orgUnits.id, orgUnits.name)
-      .orderBy(sql`count(distinct ${users.id}) desc`),
+      .orderBy(sql`count(distinct ${users.id}) desc`)),
 
     // 11. Боловсрол — ажилтан тус бүрийн бүх бичлэг (JS дотор хамгийн өндрийг авна)
-    db
+    w((tx) => tx
       .select({
         employeeId: employeeEducation.employeeId,
         level: employeeEducation.level,
@@ -458,11 +462,11 @@ export async function getHrDashboardData(
           genderFilter,
           unitFilter
         )
-      ),
+      )),
 
     // 12. Гадаад хэл — language + дундаж чадамжийн түвшин (beginner/intermediate/advanced)
     //   4 ур чадвараас (listening/speaking/reading/writing) хамгийн өндрийг авна
-    db
+    w((tx) => tx
       .select({
         language: employeeLanguages.language,
         level: sql<string>`CASE
@@ -498,10 +502,10 @@ export async function getHrDashboardData(
           THEN 'intermediate'
           ELSE 'beginner'
         END`
-      ),
+      )),
 
     // 13. Чадамжийн дундаж оноо
-    db
+    w((tx) => tx
       .select({
         competencyKey: employeeCompetencies.competencyKey,
         avg: sql<number>`round(avg(${employeeCompetencies.score})::numeric, 2)`,
@@ -517,10 +521,10 @@ export async function getHrDashboardData(
           unitFilter
         )
       )
-      .groupBy(employeeCompetencies.competencyKey),
+      .groupBy(employeeCompetencies.competencyKey)),
 
     // 14. Ажилласан хугацаа — employment_history (JS дотор merge)
-    db
+    w((tx) => tx
       .select({
         employeeId: employmentHistory.employeeId,
         startDate:  employmentHistory.startDate,
@@ -537,10 +541,10 @@ export async function getHrDashboardData(
           genderFilter,
           unitFilter
         )
-      ),
+      )),
 
     // 14b. Ажилласан хугацаа — appointments (нийт стаж + байгуулагад)
-    db
+    w((tx) => tx
       .select({
         employeeId:         employeeAppointments.employeeId,
         appointedDate:      employeeAppointments.appointedDate,
@@ -558,11 +562,11 @@ export async function getHrDashboardData(
           genderFilter,
           unitFilter
         )
-      ),
+      )),
 
     // 15. Тэтгэвэрт дөхсөн / хүрсэн ажилтнууд (Q-56): current staff, foreign citizens excluded;
     //   SQL keeps everyone who could be within the warn window, JS applies the birth-year rule.
-    db
+    w((tx) => tx
       .selectDistinctOn([users.id], {
         userId:    users.id,
         firstName: users.firstName,
@@ -593,10 +597,10 @@ export async function getHrDashboardData(
           )
         )
       )
-      .orderBy(users.id),
+      .orderBy(users.id)),
 
     // 16. Албан тушаалын бүтэц (primary позицийн positionType-аар)
-    db
+    w((tx) => tx
       .select({
         positionType: positions.positionType,
         cnt: sql<number>`cast(count(distinct ${users.id}) as integer)`,
@@ -609,10 +613,10 @@ export async function getHrDashboardData(
       )
       .innerJoin(positions, eq(positions.id, userOrgUnits.positionId))
       .where(and(orgFilter, genderFilter, unitFilter, headcountWhere("total")))
-      .groupBy(positions.positionType),
+      .groupBy(positions.positionType)),
 
     // 17. Даалгаврын нэгтгэл: интервал + одоогийн snapshot (нэг query, conditional aggregate)
-    db
+    w((tx) => tx
       .select({
         assignedInPeriod: sql<number>`cast(count(*) filter (where ${tasks.createdAt}::date between ${filters.dateFrom}::date and ${filters.dateTo}::date) as integer)`,
         closedInPeriod:   sql<number>`cast(count(*) filter (where ${tasks.closedAt}::date between ${filters.dateFrom}::date and ${filters.dateTo}::date and ${tasks.status} = 'closed') as integer)`,
@@ -628,10 +632,10 @@ export async function getHrDashboardData(
         orgId ? eq(tasks.organizationId, orgId) : undefined,
         taskUnitFilter,
         genderFilter,
-      )),
+      ))),
 
     // 18. Топ ажилтнууд — интервалд 2+ хаагдсан + одоор үнэлэгдсэн даалгавар
-    db
+    w((tx) => tx
       .select({
         userId:         users.id,
         firstName:      users.firstName,
@@ -656,10 +660,10 @@ export async function getHrDashboardData(
       .groupBy(users.id, users.firstName, users.lastName, orgUnits.name)
       .having(sql`count(*) >= 2`)
       .orderBy(sql`avg(${tasks.starRating}) desc`, sql`count(*) desc`)
-      .limit(10),
+      .limit(10)),
 
     // 19. Нэгжийн харьцуулалт — orgUnitId-аар бүлэглэж
-    db
+    w((tx) => tx
       .select({
         unitId:          orgUnits.id,
         unitName:        orgUnits.name,
@@ -675,10 +679,10 @@ export async function getHrDashboardData(
         taskUnitFilter,
         genderFilter,
       ))
-      .groupBy(orgUnits.id, orgUnits.name),
+      .groupBy(orgUnits.id, orgUnits.name)),
 
     // 20. Чөлөөний төрлийн задаргаа (идэвхтэй чөлөө, unit+gender шүүгдэнэ)
-    db
+    w((tx) => tx
       .select({
         leaveType: employeeLeaves.leaveType,
         cnt: sql<number>`cast(count(*) as integer)`,
@@ -695,10 +699,10 @@ export async function getHrDashboardData(
           unitFilter,
         )
       )
-      .groupBy(employeeLeaves.leaveType),
+      .groupBy(employeeLeaves.leaveType)),
 
     // 21. Тэтгэвэрт гарсан тоо (интервалд, isInternal=true)
-    db
+    w((tx) => tx
       .select({ cnt: sql<number>`cast(count(distinct ${employmentHistory.employeeId}) as integer)` })
       .from(employmentHistory)
       .innerJoin(employeeProfiles, eq(employeeProfiles.id, employmentHistory.employeeId))
@@ -713,10 +717,10 @@ export async function getHrDashboardData(
           genderFilter,
           unitFilter,
         )
-      ),
+      )),
 
     // 22. Одоо чөлөөтэй ажилтны жагсаалт (max 20, unit+gender шүүгдэнэ)
-    db
+    w((tx) => tx
       .select({
         userId:          users.id,
         firstName:       users.firstName,
@@ -740,13 +744,13 @@ export async function getHrDashboardData(
         )
       )
       .orderBy(employeeLeaves.startDate)
-      .limit(20),
+      .limit(20)),
 
     // 23. Хөдөлмөрийн чадвар алдалт (идэвхтэй бичлэг, зөвхөн hr:write).
     //     Түүхий бичлэгийг татаж JS-д disabilityOverlapsYear-ээр шүүнэ (нэг эх сурвалж).
     //     Онош (diseaseName/diseaseCode) СОНГОХГҮЙ — дашбоард дээр харуулахгүй.
     canSeeDisability
-      ? db
+      ? w((tx) => tx
           .select({
             userId:     users.id,
             firstName:  users.firstName,
@@ -768,9 +772,10 @@ export async function getHrDashboardData(
               genderFilter,
               unitFilter,
             )
-          )
+          ))
       : Promise.resolve([]),
   ]);
+  });
 
   // ── Snapshot count processing ───────────────────────────────
   const headcount = calcHeadcount(snapshotRows);
@@ -1133,7 +1138,7 @@ export async function getHrOrgUnitsForFilter() {
   if (unitsData.length === 0) return [];
 
   const unitIds = unitsData.map((u) => u.id);
-  const countRows = await db
+  const countRows = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       orgUnitId: userOrgUnits.orgUnitId,
       cnt: sql<number>`COUNT(DISTINCT ${userOrgUnits.userId})::int`,
@@ -1149,7 +1154,7 @@ export async function getHrOrgUnitsForFilter() {
     )
     .innerJoin(users, and(eq(users.id, userOrgUnits.userId), eq(users.isActive, true)))
     .where(inArray(userOrgUnits.orgUnitId, unitIds))
-    .groupBy(userOrgUnits.orgUnitId);
+    .groupBy(userOrgUnits.orgUnitId));
 
   const countMap = new Map(countRows.map((r) => [r.orgUnitId, r.cnt]));
   return unitsData.map((u) => ({ ...u, count: countMap.get(u.id) ?? 0 }));

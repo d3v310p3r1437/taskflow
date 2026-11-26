@@ -106,7 +106,9 @@ export async function deactivateDeparted(orgId: string, onlyUserIds?: string[]):
   const departed = await findDeparted(orgId, onlyUserIds);
   if (departed.length === 0) return [];
   const ids = departed.map((d) => d.id);
-  const changedIds = await db.transaction(async (tx) => {
+  // withOrg: the re-check reads employee_profiles/appointments (RLS stage 2) — without the org
+  // context NOT EXISTS would see no appointment and deactivate a re-hired user.
+  const changedIds = await withOrg(orgId, async (tx) => {
     // Re-check at write time: a re-hire (new current appointment) in between keeps the user active
     const changed = await tx.update(users).set({ isActive: false, updatedAt: new Date() })
       .where(and(

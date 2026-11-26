@@ -1,8 +1,9 @@
 import { cache } from "react";
 import { and, eq, isNull, or } from "drizzle-orm";
-import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { users } from "@/db/schema/users";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
+import { getUserOrgId } from "@/lib/rbac/user-org";
 
 // Management-level keys from the permission catalog (src/lib/rbac/catalog.ts; checked by its test).
 const MANAGEMENT_PERMS = [
@@ -35,7 +36,9 @@ export const activeProfileFilter = or(
  * React-cached — deduplicated across layouts within the same request.
  */
 export const getProfileStatus = cache(async (userId: string): Promise<string | null> => {
-  const [row] = await db
+  const orgId = await getUserOrgId(userId);
+  if (!orgId) return null;
+  const [row] = await withOrg(orgId, (tx) => tx
     .select({ profileStatus: employeeProfiles.profileStatus })
     .from(users)
     .leftJoin(
@@ -46,6 +49,6 @@ export const getProfileStatus = cache(async (userId: string): Promise<string | n
       ),
     )
     .where(eq(users.id, userId))
-    .limit(1);
+    .limit(1));
   return row?.profileStatus ?? null;
 });

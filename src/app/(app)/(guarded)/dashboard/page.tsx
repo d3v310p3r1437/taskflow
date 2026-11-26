@@ -1,5 +1,6 @@
 import { Users, LayoutGrid, Briefcase } from "lucide-react";
 import { db } from "@/db";
+import { withOrg, type OrgTx } from "@/db/with-org";
 import {
   users, orgUnits, positions, unitTypes,
   employeeProfiles,
@@ -29,7 +30,7 @@ export default async function DashboardPage() {
         AND (ea.appointment_subtype IS NULL OR ea.appointment_subtype IN (${sql.raw(PRIMARY_SUBTYPES_SQL_LIST)}))
       ORDER BY ea.appointed_date DESC NULLS LAST, ea.id LIMIT 1)
   )`;
-  const perPerson = db
+  const perPersonOf = (tx: OrgTx) => tx
     .select({ positionType: personPosType.as("position_type") })
     .from(users)
     .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
@@ -38,9 +39,9 @@ export default async function DashboardPage() {
 
   const [empRow, unitRow, posRow, unitBreakdownRows, posBreakdownRows, empByPosTypeRows, orgRow, visionRow] = await Promise.all([
     // DASH-001 / Q-13: Нийт = is_active ∧ profile not archived (on_leave counts), profile required
-    db.select({ c: count() }).from(users)
+    withOrg(orgId, (tx) => tx.select({ c: count() }).from(users)
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
-      .where(and(eq(users.organizationId, orgId), headcountWhere("total"))),
+      .where(and(eq(users.organizationId, orgId), headcountWhere("total")))),
     db.select({ c: count() }).from(orgUnits).where(and(eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true))),
     db.select({ c: count() }).from(positions).where(eq(positions.organizationId, orgId)),
     db
@@ -55,10 +56,13 @@ export default async function DashboardPage() {
       .from(positions)
       .where(eq(positions.organizationId, orgId))
       .groupBy(positions.positionType),
-    db
-      .select({ positionType: perPerson.positionType, c: count() })
-      .from(perPerson)
-      .groupBy(perPerson.positionType),
+    withOrg(orgId, (tx) => {
+      const perPerson = perPersonOf(tx);
+      return tx
+        .select({ positionType: perPerson.positionType, c: count() })
+        .from(perPerson)
+        .groupBy(perPerson.positionType);
+    }),
     db
       .select({ name: organizations.name, logoUrl: organizations.logoUrl, brandColor: organizations.brandColor })
       .from(organizations)

@@ -1,6 +1,7 @@
 import {
   pgTable, uuid, varchar, text, timestamp, date, integer, boolean, index,
 } from "drizzle-orm/pg-core";
+import { orgIsolation } from "./rls";
 import { organizations } from "./organizations";
 import { orgUnits, positions } from "./organizations";
 import { employeeProfiles } from "./employee-profiles";
@@ -139,7 +140,7 @@ export const employmentHistory = pgTable("employment_history", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [
+}, (t) => [orgIsolation(),
   index("employment_history_employee_idx").on(t.employeeId),
 ]);
 
@@ -165,7 +166,7 @@ export const employeeAppointments = pgTable("employee_appointments", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [
+}, (t) => [orgIsolation(),
   index("employee_appointments_employee_idx").on(t.employeeId),
 ]);
 
@@ -186,7 +187,7 @@ export const employeeLeaves = pgTable("employee_leaves", {
   status:          varchar("status", { length: 20 }).notNull().default("active"),
   createdAt:       timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── Inferred types ────────────────────────────────────────────
 export type EmploymentHistory    = typeof employmentHistory.$inferSelect;

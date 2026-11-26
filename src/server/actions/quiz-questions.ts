@@ -14,6 +14,7 @@ import {
 import { crosswordQuestions } from "@/db/schema/crossword";
 import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS } from "@/lib/storage";
+import { forgetUpload } from "@/lib/storage/registry";
 import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors, type ActionResult } from "./types";
 import {
@@ -32,7 +33,7 @@ function escapeLike(s: string): string {
 function deleteStorageFile(url: string, orgId: string): void {
   const owned = parseOwnedUploadUrl(url, { module: "quiz", orgId, allowedTypes: UPLOAD_PRESETS.image });
   if (!owned) return;
-  void privateStorage.deleteFile(owned.key);
+  void privateStorage.deleteFile(owned.key).then(() => forgetUpload(orgId, url)).catch(() => {});
 }
 
 /**

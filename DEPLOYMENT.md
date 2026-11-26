@@ -337,3 +337,29 @@ Schema, өгөгдөл, эрхийн өөрчлөлт **байхгүй** — з�
    Үүний дараа `db:push` нь index/constraint-ийн хувьд «өөрчлөлтгүй» байх ёстой (CI ижил шалгалт хийдэг).
 3. Build + асаах: `docker compose --env-file .env.production build --pull app && docker compose --env-file .env.production up -d`.
 4. Шалгах: мэдэгдлийн хонх/`/notifications` хуудаслалт, чатын жагсаалт (сүүлийн мессеж), захидал «цааш үзэх», sidebar навигаци.
+
+### 8b (RLS 2-р шат, auth баганын эрх, uploads)
+⚠ Дараалал чухал: `uploads` хүснэгт image-ээс **өмнө** (шинэ код upload бүрийг бүртгэнэ), RLS ба grant image-ийн **дараа** (хуучин код ХН-ийн хүснэгтэд org контекстгүй хандана, Better-Auth нь app role-оор нууц үг уншина).
+1. Backup + `taskflow-app:pre-phase8b` tag.
+2. **uploads хүснэгт (8b.4)** — хуучин апп ажиллаж байхад (хуучин код энэ хүснэгтийг ашигладаггүй):
+   ```bash
+   docker cp docs/improvement/migrations/phase8b-uploads.sql taskflow-db:/tmp/
+   MSYS_NO_PATHCONV=1 docker exec taskflow-db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/phase8b-uploads.sql'
+   ```
+   ⚠ `db:push` хүснэгтийг өөрөө үүсгэвэл policy нь USING/WITH CHECK-гүй (бүх мөрийг зөвшөөрдөг) болно — энэ SQL-ийг заавал ажиллуул (policy-г дахин үүсгэж FORCE тавина).
+3. Build + асаах (8b image): `docker compose --env-file .env.production build --pull app && docker compose --env-file .env.production up -d`.
+4. **RLS 2-р шат + auth эрх (8b.2/8b.3)** — шинэ image асаасны дараа шууд:
+   ```bash
+   for f in phase8b-rls.sql phase8b-auth-grants.sql; do docker cp docs/improvement/migrations/$f taskflow-db:/tmp/; done
+   MSYS_NO_PATHCONV=1 docker exec taskflow-db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/phase8b-rls.sql -f /tmp/phase8b-auth-grants.sql'
+   ```
+   `.env.production`-д `DATABASE_URL_APP` (taskflow_app) байх ёстой — үгүй бол апп owner-оор ажиллаж RLS хэрэгжихгүй (лог: `[db] DATABASE_URL_APP is not set`).
+5. Шалгах (smoke): нэвтрэх/гарах, нууц үг солих (бусад session цуцлагдана), ХН-ийн ажилтны 7 tab + засвар, амралт хүсэх/батлах, бүртгэлийн хүсэлт, ХН самбар, сарын хуваарь батлах, чат/feed/зарлалд файл хавсаргах ба илгээхээс өмнө устгах, файлын санд хуулах.
+   DB-д: `SELECT has_column_privilege('taskflow_app','accounts','password','SELECT');` → `f`; `SELECT relforcerowsecurity FROM pg_class WHERE relname IN ('employee_profiles','uploads');` → `t`.
+6. **Backfill (D-46)** — эхлээд dry-run (зөвхөн уншина), тайланг хянаад:
+   ```bash
+   ALLOW_PROD_READONLY=1 DATABASE_URL=<prod owner url> npx tsx scripts/backfill-uploads.ts
+   ALLOW_PROD_WRITE=1   DATABASE_URL=<prod owner url> npx tsx scripts/backfill-uploads.ts --apply
+   ```
+   (`private/uploads` нь volume-д байгаа тул скриптийг тухайн замыг харах орчинд ажиллуул.) Бүртгэлгүй файлыг зөвхөн админд харуулах хязгаарлалт — тайлангийн дараа тусдаа шийдвэр.
+**Буцаах:** эхлээд `phase8b-auth-grants.sql` ба `phase8b-rls.sql`-ийн «Rollback» блок, дараа нь `taskflow-app:pre-phase8b` image. `uploads` хүснэгтийг үлдээж болно (хуучин код ашигладаггүй).

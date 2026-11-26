@@ -3,6 +3,7 @@
  * оноог тооцно. getMyKpi / getKpiForUser / үнэлгээний лавлагаа бүгд эндээс уншина.
  */
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { kpiDefinitions, kpiValues } from "@/db/schema/kpi";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { userOrgUnits } from "@/db/schema/users";
@@ -53,11 +54,11 @@ export function notEmployedInPeriod(hasProfile: boolean, firstAppointedDate: str
 async function firstAppointedDates(orgId: string, employeeIds: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (employeeIds.length === 0) return out;
-  const rows = await db
+  const rows = await withOrg(orgId, (tx) => tx
     .select({ employeeId: employeeAppointments.employeeId, first: sql<string>`min(${employeeAppointments.appointedDate})::text` })
     .from(employeeAppointments)
     .where(and(eq(employeeAppointments.organizationId, orgId), inArray(employeeAppointments.employeeId, employeeIds)))
-    .groupBy(employeeAppointments.employeeId);
+    .groupBy(employeeAppointments.employeeId));
   for (const r of rows) if (r.first) out.set(r.employeeId, r.first);
   return out;
 }
@@ -93,7 +94,7 @@ export async function computeUserKpi(input: {
   const { orgId, userId, periodStart, periodEnd } = input;
 
   // employeeProfile.id (хуваарь) + primary албан тушаал
-  const [profile] = await db
+  const [profile] = await withOrg(orgId, (tx) => tx
     .select({
       employeeId: employeeProfiles.id,
       positionId: userOrgUnits.positionId,
@@ -105,7 +106,7 @@ export async function computeUserKpi(input: {
     )
     .where(and(eq(employeeProfiles.userId, userId), eq(employeeProfiles.organizationId, orgId)))
     .orderBy(userOrgUnits.orgUnitId)
-    .limit(1);
+    .limit(1));
 
   const employeeId = profile?.employeeId ?? null;
   const positionId = profile?.positionId ?? null;
@@ -170,7 +171,7 @@ export async function computeUsersKpi(input: {
   if (userIds.length === 0) return result;
 
   // 1. Profiles (employeeId + primary positionId) — batch, first-wins (single limit-1 parity)
-  const profileRows = await db
+  const profileRows = await withOrg(orgId, (tx) => tx
     .select({
       userId:     employeeProfiles.userId,
       employeeId: employeeProfiles.id,
@@ -182,7 +183,7 @@ export async function computeUsersKpi(input: {
       and(eq(userOrgUnits.userId, employeeProfiles.userId), eq(userOrgUnits.isPrimary, true)),
     )
     .where(and(eq(employeeProfiles.organizationId, orgId), inArray(employeeProfiles.userId, userIds)))
-    .orderBy(userOrgUnits.orgUnitId); // single limit(1)-тэй ижил primary сонголт (тогтвортой)
+    .orderBy(userOrgUnits.orgUnitId)); // single limit(1)-тэй ижил primary сонголт (тогтвортой)
 
   const employeeIdByUser = new Map<string, string | null>();
   const positionByUser = new Map<string, string | null>();

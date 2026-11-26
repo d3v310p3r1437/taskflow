@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq, and, inArray } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrg, withOrgOrSystem } from "@/db/with-org";
 import {
   leaveOverlapRules,
   leaveConflictPairs,
@@ -70,16 +71,17 @@ export async function checkLeaveConflictsAsEmployee(params: {
   endDate:   string;
 }): Promise<ConflictResult | null> {
   const session = await requireSession();
+  const orgId = await getSessionOrgId();
 
-  const [profile] = await db
+  const [profile] = await withOrg(orgId, (tx) => tx
     .select({ id: employeeProfiles.id, organizationId: employeeProfiles.organizationId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.userId, session.user.id))
-    .limit(1);
+    .limit(1));
 
   if (!profile) return null;
 
-  const unitId = await primaryUnitOf(profile.id);
+  const unitId = await primaryUnitOf(profile.id, profile.organizationId);
   if (!unitId) return null;
 
   return checkConflictsCore(profile.organizationId, unitId, params.startDate, params.endDate, profile.id);
@@ -97,18 +99,18 @@ export async function checkLeaveConflictsForProfile(params: {
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
 
-  const [profile] = await db
+  const [profile] = await withOrgOrSystem(orgId, (tx) => tx
     .select({ organizationId: employeeProfiles.organizationId })
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, params.profileId))
-    .limit(1);
+    .limit(1));
 
   if (!profile) return null;
   if (orgId && profile.organizationId !== orgId) return null;
 
   let orgUnitId = params.orgUnitId ?? null;
 
-  if (!orgUnitId) orgUnitId = await primaryUnitOf(params.profileId);
+  if (!orgUnitId) orgUnitId = await primaryUnitOf(params.profileId, profile.organizationId);
 
   if (!orgUnitId) return null;
 
@@ -153,11 +155,11 @@ export async function getOverlapRules(orgUnitId: string): Promise<OverlapRulesDa
     ...pairRows.map((p) => p.profileId2),
   ])];
 
-  const nameRows = await db
+  const nameRows = await withOrgOrSystem(orgId, (tx) => tx
     .select({ id: employeeProfiles.id, lastName: users.lastName, firstName: users.firstName })
     .from(employeeProfiles)
     .innerJoin(users, eq(employeeProfiles.userId, users.id))
-    .where(inArray(employeeProfiles.id, profileIds));
+    .where(inArray(employeeProfiles.id, profileIds)));
 
   const nameMap = new Map(nameRows.map((r) => [
     r.id,
@@ -181,7 +183,7 @@ export async function getUnitEmployees(orgUnitId: string): Promise<UnitEmployeeO
   const { session, orgId, isScoped } = await resolveRulesScope();
   if (isScoped && orgId) await assertUnitInScope(orgUnitId, session.user.id, orgId, isScoped);
 
-  const aptRows = await db
+  const aptRows = await withOrgOrSystem(orgId, (tx) => tx
     .select({
       employeeId: employeeAppointments.employeeId,
       lastName:   users.lastName,
@@ -194,7 +196,7 @@ export async function getUnitEmployees(orgUnitId: string): Promise<UnitEmployeeO
       eq(employeeAppointments.orgUnitId, orgUnitId),
       eq(employeeAppointments.isCurrent, true),
       orgId ? eq(employeeProfiles.organizationId, orgId) : undefined,
-    ));
+    )));
 
   const seen = new Set<string>();
   return aptRows
@@ -300,13 +302,13 @@ export async function addConflictPair(input: unknown): Promise<ActionResult> {
   const effectiveOrgId = orgId ?? unit.organizationId;
 
   // Verify both profiles belong to this organization
-  const validProfiles = await db
+  const validProfiles = await withOrgOrSystem(orgId, (tx) => tx
     .select({ id: employeeProfiles.id })
     .from(employeeProfiles)
     .where(and(
       inArray(employeeProfiles.id, [profileId1, profileId2]),
       eq(employeeProfiles.organizationId, effectiveOrgId),
-    ));
+    )));
   if (validProfiles.length !== 2) {
     return { ok: false, error: "Сонгосон ажилтнууд олдсонгүй эсвэл эрх байхгүй." };
   }

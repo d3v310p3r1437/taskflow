@@ -1,5 +1,5 @@
 import { and, eq, gt } from "drizzle-orm";
-import { db } from "@/db";
+import { dbSystem } from "@/db";
 import { sessions, users, organizations } from "@/db/schema";
 import { isSuperAdmin } from "@/lib/rbac";
 
@@ -13,7 +13,8 @@ export { STREAM_SESSION_CHECK_MS, startStreamSessionWatch } from "./watch";
  * context, so a `cache()`d answer would never change for the life of the stream.
  */
 export async function isStreamSessionValid(sessionToken: string, userId: string): Promise<boolean> {
-  const [row] = await db
+  // dbSystem: matches on sessions.token, which the app role cannot read (D-45 column grants).
+  const [row] = await dbSystem
     .select({
       userActive:         users.isActive,
       mustChangePassword: users.mustChangePassword,

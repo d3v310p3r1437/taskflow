@@ -12,6 +12,7 @@
 // "use server" биш — server action болж ил гарахгүй.
 
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { and, eq, lt, sql } from "drizzle-orm";
 import { quizzes, quizTargets, type QuizAudienceSelection } from "@/db/schema/quiz";
 import { users, userOrgUnits } from "@/db/schema/users";
@@ -87,14 +88,14 @@ async function loadUserFacts(userId: string, orgId: string): Promise<UserAudienc
       .from(userOrgUnits).where(eq(userOrgUnits.userId, userId)),
     db.select({ quizId: quizTargets.quizId }).from(quizTargets)
       .where(and(eq(quizTargets.userId, userId), eq(quizTargets.organizationId, orgId))),
-    db.select({
+    withOrg(orgId, (tx) => tx.select({
         appointedDate: sql<string>`${employeeAppointments.appointedDate}::text`,
         endDate: sql<string | null>`${employeeAppointments.endDate}::text`,
         isCurrent: employeeAppointments.isCurrent,
       })
       .from(employeeAppointments)
       .innerJoin(employeeProfiles, eq(employeeProfiles.id, employeeAppointments.employeeId))
-      .where(and(eq(employeeProfiles.userId, userId), eq(employeeAppointments.organizationId, orgId))),
+      .where(and(eq(employeeProfiles.userId, userId), eq(employeeAppointments.organizationId, orgId)))),
     db.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, userId)).limit(1),
   ]);
   const first = employmentRunStart(joined);

@@ -7,6 +7,7 @@ import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import {
   privateStorage, parseOwnedUploadUrl, UPLOAD_PRESETS,
 } from "@/lib/storage";
+import { mayDeleteUnattached, forgetUpload } from "@/lib/storage/registry";
 import type { ActionResult } from "./types";
 
 /**
@@ -17,7 +18,7 @@ import type { ActionResult } from "./types";
  */
 export async function deleteFeedMedia(url: string): Promise<ActionResult> {
   try {
-    await requireSession();
+    const session = await requireSession();
     const orgId = await getSessionOrgId();
 
     const owned = parseOwnedUploadUrl(url, { module: "feed", orgId, allowedTypes: UPLOAD_PRESETS.feed });
@@ -29,8 +30,11 @@ export async function deleteFeedMedia(url: string): Promise<ActionResult> {
       .where(and(eq(feedPostMedia.organizationId, orgId), eq(feedPostMedia.fileUrl, url)))
       .limit(1);
     if (used) return { ok: false, error: "Нийтлэгдсэн постын файлыг устгах боломжгүй." };
+    // D-46: only the uploader may remove a file nobody attached yet (unregistered → no); after the «already sent» check so its message stays
+    if (!(await mayDeleteUnattached(orgId, url, session.user.id))) return { ok: false, error: "Хандах эрхгүй." };
 
     await privateStorage.deleteFile(owned.key);
+    await forgetUpload(orgId, url);
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Файл устгахад алдаа гарлаа." };

@@ -31,14 +31,14 @@ export function isBlockingConflict(r: ConflictResult | null): boolean {
 }
 
 /** The employee's primary unit: a current primary-subtype appointment (undsen first), else any current one. */
-export async function primaryUnitOf(profileId: string): Promise<string | null> {
-  const apts = await db
+export async function primaryUnitOf(profileId: string, orgId: string): Promise<string | null> {
+  const apts = await withOrg(orgId, (tx) => tx
     .select({
       orgUnitId:          employeeAppointments.orgUnitId,
       appointmentSubtype: employeeAppointments.appointmentSubtype,
     })
     .from(employeeAppointments)
-    .where(and(eq(employeeAppointments.employeeId, profileId), eq(employeeAppointments.isCurrent, true)));
+    .where(and(eq(employeeAppointments.employeeId, profileId), eq(employeeAppointments.isCurrent, true))));
   const isPrimary = (s: string | null) => !s || (PRIMARY_SUBTYPES as readonly string[]).includes(s);
   const primary =
     apts.find((a) => a.appointmentSubtype === "undsen") ??
@@ -66,13 +66,13 @@ export async function checkConflictsCore(
   const maxConcurrent = rule?.maxConcurrent ?? null;
 
   // 2. All current employees in the unit (deduplicated, excluding self)
-  const aptRows = await db
+  const aptRows = await withOrg(orgId, (tx) => tx
     .select({ employeeId: employeeAppointments.employeeId })
     .from(employeeAppointments)
     .where(and(
       eq(employeeAppointments.orgUnitId, orgUnitId),
       eq(employeeAppointments.isCurrent, true),
-    ));
+    )));
 
   const unitProfileIds = [...new Set(aptRows.map((a) => a.employeeId))]
     .filter((id) => id !== excludeProfileId);
@@ -132,11 +132,11 @@ export async function checkConflictsCore(
         )));
 
       if (pairedLeaves.length > 0) {
-        const nameRows = await db
+        const nameRows = await withOrg(orgId, (tx) => tx
           .select({ id: employeeProfiles.id, lastName: users.lastName, firstName: users.firstName })
           .from(employeeProfiles)
           .innerJoin(users, eq(employeeProfiles.userId, users.id))
-          .where(inArray(employeeProfiles.id, [...new Set(pairedLeaves.map((r) => r.employeeId))]));
+          .where(inArray(employeeProfiles.id, [...new Set(pairedLeaves.map((r) => r.employeeId))])));
 
         const nameMap = new Map(nameRows.map((r) => [
           r.id,

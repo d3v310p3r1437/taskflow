@@ -19,7 +19,9 @@
     "test:watch": "vitest",
     "verify": "node scripts/verify.mjs",
     "test:e2e": "node scripts/with-dev-env.mjs npx playwright test --project=guard",
-    "db:seed:test": "tsx scripts/seed.ts && tsx scripts/seed-test.ts && tsx scripts/backfill-permissions.ts"
+    "db:seed:test": "tsx scripts/seed.ts && tsx scripts/seed-test.ts && tsx scripts/backfill-permissions.ts",
+    "test:db": "node scripts/with-dev-env.mjs npx vitest run --config vitest.integration.config.ts",
+    "db:push:dev": "node scripts/with-dev-env.mjs npx drizzle-kit push --config=drizzle.devcheck.config.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

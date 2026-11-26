@@ -1,6 +1,7 @@
 import {
   pgTable, uuid, varchar, text, timestamp, date, integer, boolean, unique,
 } from "drizzle-orm/pg-core";
+import { orgIsolation } from "./rls";
 import { organizations } from "./organizations";
 import { employeeProfiles } from "./employee-profiles";
 
@@ -93,7 +94,7 @@ export const employeeFamily = pgTable("employee_family", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── employee_military (1:1 per employee) ─────────────────────
 export const employeeMilitary = pgTable(
@@ -110,7 +111,7 @@ export const employeeMilitary = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("uq_employee_military").on(t.employeeId)],
+  (t) => [orgIsolation(), unique("uq_employee_military").on(t.employeeId)],
 );
 
 // ── employee_awards ───────────────────────────────────────────
@@ -128,7 +129,7 @@ export const employeeAwards = pgTable("employee_awards", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── employee_legal_records (SENSITIVE: hr:read-sensitive) ─────
 export const employeeLegalRecords = pgTable("employee_legal_records", {
@@ -144,7 +145,7 @@ export const employeeLegalRecords = pgTable("employee_legal_records", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── employee_works ────────────────────────────────────────────
 export const employeeWorks = pgTable("employee_works", {
@@ -160,7 +161,7 @@ export const employeeWorks = pgTable("employee_works", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── employee_children ─────────────────────────────────────────
 export const employeeChildren = pgTable("employee_children", {
@@ -179,7 +180,7 @@ export const employeeChildren = pgTable("employee_children", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── Inferred types ────────────────────────────────────────────
 export type EmployeeFamily      = typeof employeeFamily.$inferSelect;
