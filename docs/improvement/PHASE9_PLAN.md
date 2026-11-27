@@ -82,3 +82,21 @@ axe өмнө/дараа (`BASELINE_METRICS.md`), visual snapshot шинэчлэ�
 
 ## 5. Production-д үлдсэн (8b-ээс, сануулга)
 A1 (1–2 өдрийн дараа image/cache prune), A5 (DB-ийн 3 эвдэрсэн файлын линк), OPS-006 (backup гадаад хуулбар) — `PRODUCTION_ROLLOUT_8b.md`.
+
+## 6. 9.0-ийн үр дүн (2026-11-27)
+**axe** (`audit/a11y-*-before9.json`, 77 хуудас — 6-р үе шатанд нэгдсэн; алдаа 0). Хуудас / зангилаа, light (dark бараг ижил):
+
+| Дүрэм | Нөлөө | 1-р үе шат | Одоо | Гол эх үүсвэр (давтагдах target) |
+|---|---|---|---|---|
+| color-contrast | serious | 99 / 495 | 75 / 527 (dark 489) | **sidebar бүлгийн гарчиг** `text-muted-foreground/50` — 288 зангилаа (UI-001 засагдаагүй байсан); мэдэгдлийн тоон badge `.-right-1` 33; brand идэвхтэй цэс `.bg-primary/10` 29 (UI-002) |
+| label-content-name-mismatch | serious | 99 / 99 | 76 / 76 | мэдэгдлийн хонх `aria-label="Мэдэгдэл"` (UI-003) — бүх хуудас |
+| label | critical | 21 / 42 | 15 / 31 | огнооны `input[type=date/datetime-local]`, `#isForeign`, тоон input |
+| select-name | critical | 22 / 35 | 16 / 25 | шүүлтүүрийн `select` |
+| button-name | critical | 11 / 24 | 7 / 14 | combobox цэвэрлэх/нээх icon товч, нууц үг харах |
+| aria-input-field-name | serious | 4 / 5 | 4 / 5 | tiptap editor |
+| scrollable-region-focusable | serious | 2 / 2 | 1 / 1 | — |
+| link-name | serious | 1 / 1 | 1 / 1 | — |
+
+→ 3 нийтлэг компонент (sidebar, мэдэгдлийн хонх, brand цэс) засахад color-contrast ба label-content-name-mismatch-ийн ихэнх арилна.
+
+**Статик скан:** гараар modal (`fixed inset-0`, Dialog/Sheet-гүй) 40 файл — primitive, лайв тестийн бүтэн дэлгэц, медиа viewer зэрэг modal биш нь 9.3-т ангилна; `react-hook-form` 16 файл бүгд `FormField`-тэй, RHF-гүй `useState` форм 23 (9.5); DataTable 5, гар `<table>` 46 файл (9.6); англи текст 3 (`aria-label="breadcrumb"`, `title="Emoji"` ×2) + Next-ийн анхдагч алдаа/404 (9.4).

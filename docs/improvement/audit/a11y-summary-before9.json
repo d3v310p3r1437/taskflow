@@ -1,0 +1,86 @@
+{
+  "light": {
+    "color-contrast": {
+      "impact": "serious",
+      "pages": 75,
+      "nodes": 527
+    },
+    "label-content-name-mismatch": {
+      "impact": "serious",
+      "pages": 76,
+      "nodes": 76
+    },
+    "label": {
+      "impact": "critical",
+      "pages": 15,
+      "nodes": 31
+    },
+    "select-name": {
+      "impact": "critical",
+      "pages": 16,
+      "nodes": 25
+    },
+    "scrollable-region-focusable": {
+      "impact": "serious",
+      "pages": 1,
+      "nodes": 1
+    },
+    "button-name": {
+      "impact": "critical",
+      "pages": 7,
+      "nodes": 14
+    },
+    "aria-input-field-name": {
+      "impact": "serious",
+      "pages": 4,
+      "nodes": 5
+    },
+    "link-name": {
+      "impact": "serious",
+      "pages": 1,
+      "nodes": 1
+    }
+  },
+  "dark": {
+    "color-contrast": {
+      "impact": "serious",
+      "pages": 75,
+      "nodes": 489
+    },
+    "label-content-name-mismatch": {
+      "impact": "serious",
+      "pages": 76,
+      "nodes": 76
+    },
+    "label": {
+      "impact": "critical",
+      "pages": 15,
+      "nodes": 31
+    },
+    "select-name": {
+      "impact": "critical",
+      "pages": 16,
+      "nodes": 25
+    },
+    "scrollable-region-focusable": {
+      "impact": "serious",
+      "pages": 1,
+      "nodes": 1
+    },
+    "button-name": {
+      "impact": "critical",
+      "pages": 7,
+      "nodes": 14
+    },
+    "aria-input-field-name": {
+      "impact": "serious",
+      "pages": 4,
+      "nodes": 5
+    },
+    "link-name": {
+      "impact": "serious",
+      "pages": 1,
+      "nodes": 1
+    }
+  }
+}
