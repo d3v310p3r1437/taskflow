@@ -136,7 +136,7 @@ async function main() {
           insert into uploads (organization_id, uploader_id, module, storage_key, entity_type, entity_id,
                                mime_type, size_bytes, created_at, attached_at)
           values (${orgId}, ${owner.id}, ${f.module}, ${f.key}, ${ref ? ref.type : "legacy"}, ${ref ? ref.id : null},
-                  ${MIME[ext] ?? "application/octet-stream"}, ${stat.size}, ${stat.mtime}, ${ref ? new Date() : null})
+                  ${MIME[ext] ?? "application/octet-stream"}, ${stat.size}, ${stat.mtime.toISOString()}, ${ref ? new Date().toISOString() : null})
           on conflict (storage_key) do nothing`;
       }
       console.log(`  written`);
