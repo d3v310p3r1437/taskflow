@@ -5,6 +5,10 @@
  *   ALLOW_PROD_READONLY=1 npx tsx scripts/backfill-uploads.ts   dry run on production (read-only)
  *   npx tsx scripts/backfill-uploads.ts --apply [--org <uuid>]  write rows (refuses production
  *                                                             unless ALLOW_PROD_WRITE=1)
+ *   --listing <file>   production: the files live in the docker volume, not on the host —
+ *                      read "key|size|mtimeEpoch" lines instead of walking private/uploads:
+ *     docker run --rm -v taskflow_taskflow_uploads:/u:ro postgres:16 find /u -type f -printf "%P|%s|%T@\n" > uploads-listing.txt
+ * The dry run also works before phase8b-uploads.sql (no uploads table yet → nothing registered).
  *
  * For each stored file under a tracked folder (see parseUploadKey) without a registry row:
  * - referenced by a record (findUploadReferences) → row attached to that record;
@@ -24,6 +28,7 @@ import { UPLOAD_REFERENCE_SOURCES, findUploadReferences } from "../src/lib/stora
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
 const onlyOrg = args.includes("--org") ? args[args.indexOf("--org") + 1] : null;
+const listingFile = args.includes("--listing") ? args[args.indexOf("--listing") + 1] : null;
 
 const url = new URL(process.env.DATABASE_URL!);
 const isProd = (url.port || "5432") === "5432" || url.pathname === "/taskflow";
@@ -46,6 +51,25 @@ const MIME: Record<string, string> = {
   txt: "text/plain", csv: "text/csv", zip: "application/zip",
 };
 
+type DiskFile = { size: number; mtime: Date };
+
+/** key → size/mtime, from the volume listing or by walking private/uploads. */
+function diskFiles(): Map<string, DiskFile> {
+  const out = new Map<string, DiskFile>();
+  if (listingFile) {
+    for (const line of fs.readFileSync(listingFile, "utf8").split("\n")) {
+      const [key, size, mtime] = line.trim().split("|");
+      if (key && size) out.set(key.replace(/^\.\//, ""), { size: Number(size), mtime: new Date(Number(mtime) * 1000) });
+    }
+    return out;
+  }
+  for (const k of walk(ROOT)) {
+    const st = fs.statSync(path.join(ROOT, k));
+    out.set(k, { size: st.size, mtime: st.mtime });
+  }
+  return out;
+}
+
 function walk(dir: string, rel = ""): string[] {
   if (!fs.existsSync(dir)) return [];
   const out: string[] = [];
@@ -61,9 +85,13 @@ async function main() {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
   const db = drizzle(sql);
   try {
-    const all = walk(ROOT);
+    const disk = diskFiles();
+    const all = [...disk.keys()];
     const tracked = all.map((k) => parseUploadKey(k)).filter((p): p is ParsedUploadKey => !!p);
-    const existing = new Set((await sql`select storage_key from uploads`).map((r) => r.storage_key as string));
+    const hasTable = (await sql`select to_regclass('public.uploads') is not null as ok`)[0].ok as boolean;
+    if (apply && !hasTable) throw new Error("uploads table missing — apply phase8b-uploads.sql first");
+    const existing = new Set(hasTable ? (await sql`select storage_key from uploads`).map((r) => r.storage_key as string) : []);
+    if (!hasTable) console.log("(uploads table not created yet — counting everything as unregistered)");
     const orgIds = new Set((await sql`select id::text as id from organizations`).map((r) => r.id as string));
 
     const byOrg = new Map<string, ParsedUploadKey[]>();
@@ -102,7 +130,7 @@ async function main() {
       if (!owner) { console.log(`  skipped: org has no users`); continue; }
       for (const f of files) {
         const ref = refs.get(f.key);
-        const stat = fs.statSync(path.join(ROOT, f.key));
+        const stat = disk.get(f.key)!;
         const ext = f.key.split(".").pop()!.toLowerCase();
         await sql`
           insert into uploads (organization_id, uploader_id, module, storage_key, entity_type, entity_id,
