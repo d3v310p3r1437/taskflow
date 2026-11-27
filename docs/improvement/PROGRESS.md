@@ -323,3 +323,6 @@
 - ✅ 8b.5 1291aaf + (энэ commit): давхар шалгалт (code-reviewer) — Ноцтой 0, Дунд 2 (амралт батлах түгжээн дотор нэмэлт транзакц; өнчин цэвэрлэгээ 24 ц → 7 хоног), Бага 4 (локал SQL fragment static шалгалт, employee-details 0 мөр, чат/feed мессежийн дараалал, ашиглагдаагүй withOrgOrSystemTx) — бүгд засагдсан. A/B хэмжилт: халсан давталтад TTFB 83 → 72 мс, ХН 92 → 75 мс (master owner role-оор), `BASELINE_METRICS.md`. FINDING_STATUS: WS-005 засагдсан (override хуучирсан байсан), WS-006 → ROADMAP RM-12, AUTH-007 хэсэгчлэн. ROADMAP RM-07 шинэчлэгдсэн. DEPLOYMENT «8b», `PR_phase-8b.md`.
   - Хүлээгдэж буй: OPS-006 шийдвэр; бүртгэлгүй файлыг админ-only болгох (prod backfill-ийн дараа); даалгаврын сервер pagination.
 - ✅ 8b production (2026-11-27, хэрэглэгчтэй алхам алхмаар, `PRODUCTION_ROLLOUT_8b.md`): backup → uploads SQL → image `25e0a461` → RLS + auth grant → smoke → backfill (PR #10 Date засвар) — 11 файл бүртгэлтэй. Үлдсэн: A1 (image/cache prune 1–2 өдрийн дараа), A5 (DB-ийн 3 эвдэрсэн файлын линк), OPS-006.
+
+## 9-р үе шат — явц (branch `improve/phase-9-ux`, төлөвлөгөө `PHASE9_PLAN.md`)
+- ✅ `PHASE9_PLAN.md` + D-47 (а), D-48 (а), D-49 (б), D-50 (а) — хэрэглэгч зөвлөмжөөр баталсан (2026-11-27). PR-ийг 9a (CSP, a11y, локализаци) / 9b (modal, төлөв, form, responsive, санал) болгоно.
