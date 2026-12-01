@@ -106,9 +106,9 @@ export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, un
         <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
 
         {/* Name + meta */}
-        <span className="flex-1 font-medium text-foreground">{node.name}</span>
+        <span className="min-w-0 flex-1 break-words font-medium text-foreground">{node.name}</span>
         {node.code && (
-          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+          <span className="hidden rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground sm:inline">
             {node.code}
           </span>
         )}
@@ -128,15 +128,15 @@ export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, un
           className="hidden sm:inline-flex"
         />
 
-        {/* Actions (visible on hover) */}
-        <div className="ml-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+        {/* Actions: always visible on phones (no hover); desktop shows them on hover / keyboard focus. Reordering is desktop-only. */}
+        <div className="ml-2 flex shrink-0 items-center gap-1 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
           {canMove && (
             <>
               <button
                 type="button"
                 onClick={() => handleMove("up")}
                 disabled={isPending || isFirst}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                className="hidden h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30 sm:flex"
                 title="Дээш зөөх"
               >
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -145,7 +145,7 @@ export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, un
                 type="button"
                 onClick={() => handleMove("down")}
                 disabled={isPending || isLast}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                className="hidden h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30 sm:flex"
                 title="Доош зөөх"
               >
                 <ChevronDown className="h-3.5 w-3.5" />

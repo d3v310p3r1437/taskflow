@@ -15,15 +15,15 @@ export function PageHeader({ title, description, breadcrumbs, actions }: PageHea
   return (
     <div className="mb-8 flex flex-col gap-1.5">
       {breadcrumbs && breadcrumbs.length > 0 ? <BreadcrumbTrail crumbs={breadcrumbs} /> : <AutoBreadcrumbs />}
-      <div className="flex items-start justify-between gap-4">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
           {description && (
             <p className="mt-1 text-sm text-muted-foreground">{description}</p>
           )}
         </div>
         {actions && (
-          <div className="flex shrink-0 items-center gap-2 pt-0.5">{actions}</div>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">{actions}</div>
         )}
       </div>
     </div>
