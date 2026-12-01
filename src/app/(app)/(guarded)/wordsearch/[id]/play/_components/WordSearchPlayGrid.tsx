@@ -298,7 +298,7 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
                     className="relative flex items-center gap-1.5 rounded-md border border-border bg-card py-1 pl-2 pr-7"
                   >
                     {found && <Check className="h-3.5 w-3.5 shrink-0 text-success" />}
-                    <span className={`truncate ${found ? "text-muted-foreground/50 line-through" : "text-foreground"}`}>{w.word}</span>
+                    <span className={`truncate ${found ? "text-muted-foreground line-through" : "text-foreground"}`}>{w.word}</span>
                     {total > 0 && (
                       <span
                         title={`${foundByCount}/${total} оролцогч тааcан`}

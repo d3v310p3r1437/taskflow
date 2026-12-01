@@ -198,6 +198,7 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-foreground">Нээх хугацаа</label>
             <input
+              aria-label="Нээх хугацаа"
               type="datetime-local"
               value={opensAt}
               onChange={(e) => setOpensAt(e.target.value)}
@@ -207,6 +208,7 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-foreground">Хаах хугацаа</label>
             <input
+              aria-label="Хаах хугацаа"
               type="datetime-local"
               value={closesAt}
               onChange={(e) => setClosesAt(e.target.value)}

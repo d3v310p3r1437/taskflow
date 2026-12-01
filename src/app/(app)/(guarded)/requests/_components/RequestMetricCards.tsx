@@ -70,7 +70,7 @@ export function RequestMetricCards({ metrics, scope }: Props) {
             <p className="text-2xl font-bold text-foreground">{c.value}</p>
             <p className="text-xs text-muted-foreground mt-0.5">{c.label}</p>
             {c.sub && (
-              <p className="text-xs text-muted-foreground/70 mt-0.5">{c.sub}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">{c.sub}</p>
             )}
           </div>
         </div>

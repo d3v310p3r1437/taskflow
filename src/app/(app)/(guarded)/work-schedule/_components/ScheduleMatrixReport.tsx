@@ -291,7 +291,7 @@ function CellGroup({
   const c = cell ?? { workedHours: 0, nightHours: 0, shiftCount: 0, annualLeaveDays: 0 };
   const base = `px-2 py-2 text-center tabular-nums ${footer ? "" : ""}`;
   const bg   = strong ? "bg-primary/5" : "";
-  const dim  = "text-muted-foreground/50";
+  const dim  = "text-muted-foreground";
   return (
     <>
       <td className={`${base} ${bg} ${leftBorder ? (strong ? "border-l-2" : "border-l") + " border-border" : ""} font-medium ${c.workedHours ? "text-chart-3" : dim}`}>

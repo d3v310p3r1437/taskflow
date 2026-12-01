@@ -68,7 +68,7 @@ export function PeriodPicker({ onChange, standardOnly = false }: Props) {
             setSubPeriod(pt === "month" ? currentMonth : 1);
           }}
         >
-          <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-[150px]" aria-label="Хугацааны төрөл"><SelectValue /></SelectTrigger>
           <SelectContent>
             {typeOptions.map((o) => (
               <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
@@ -81,7 +81,7 @@ export function PeriodPicker({ onChange, standardOnly = false }: Props) {
         <div className="space-y-1.5">
           <Label className="text-xs">Жил</Label>
           <Select value={String(year)} onValueChange={(v) => setYear(parseInt(v, 10))}>
-            <SelectTrigger className="w-[110px]"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-[110px]" aria-label="Он"><SelectValue /></SelectTrigger>
             <SelectContent>
               {YEAR_OPTIONS.map((y) => (
                 <SelectItem key={y} value={String(y)}>{y} он</SelectItem>
@@ -129,7 +129,7 @@ function PeriodSubSelect({
     <div className="space-y-1.5">
       <Label className="text-xs">{label}</Label>
       <Select value={String(value)} onValueChange={(v) => onChange(parseInt(v, 10))}>
-        <SelectTrigger className="w-[130px]"><SelectValue /></SelectTrigger>
+        <SelectTrigger className="w-[130px]" aria-label="Улирал эсвэл сар"><SelectValue /></SelectTrigger>
         <SelectContent>
           {options.map((o) => (
             <SelectItem key={o.value} value={String(o.value)}>{o.label}</SelectItem>

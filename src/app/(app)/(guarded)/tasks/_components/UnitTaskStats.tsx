@@ -123,7 +123,7 @@ export function UnitTaskStats({ tasks }: Props) {
               onClick={() => setTimeFilter(f)}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 timeFilter === f
-                  ? "bg-primary/10 text-primary"
+                  ? "bg-primary/10 text-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >

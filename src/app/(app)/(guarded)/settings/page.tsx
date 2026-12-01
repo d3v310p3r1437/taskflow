@@ -31,7 +31,7 @@ export default function SettingsPage() {
                 )}
               >
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary/20 transition-colors">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-foreground group-hover:bg-primary/20 transition-colors">
                     <Icon className="h-5 w-5" />
                   </div>
                   <p className="font-semibold text-sm text-foreground leading-tight">{card.label}</p>

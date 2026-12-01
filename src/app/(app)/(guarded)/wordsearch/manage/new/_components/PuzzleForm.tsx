@@ -48,6 +48,7 @@ function NumberField({ label, value, onChange, onBlurClamp, error }: NumberField
     <div className="space-y-1.5">
       <label className="text-sm font-medium text-foreground">{label}</label>
       <input
+        aria-label={label}
         type="text"
         inputMode="numeric"
         value={value}
@@ -134,6 +135,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">Хэл</label>
           <select
+            aria-label="Хэл"
             value={language}
             onChange={(e) => setLanguage(e.target.value as WordSearchLanguage)}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -206,6 +208,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Бүртгэл эхлэх хугацаа</label>
             <input
+              aria-label="Бүртгэл эхлэх хугацаа"
               type="datetime-local"
               value={registrationOpensAt}
               onChange={(e) => setRegistrationOpensAt(e.target.value)}
@@ -216,6 +219,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Бүртгэл дуусах хугацаа</label>
             <input
+              aria-label="Бүртгэл дуусах хугацаа"
               type="datetime-local"
               value={registrationClosesAt}
               onChange={(e) => setRegistrationClosesAt(e.target.value)}

@@ -498,6 +498,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-foreground">Эхлэх огноо <span className="text-destructive">*</span></label>
                 <input
+                  aria-label="Эхлэх огноо"
                   type="datetime-local"
                   value={availableFrom}
                   onChange={(e) => setAvailableFrom(e.target.value)}
@@ -508,6 +509,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-foreground">Дуусах огноо <span className="text-destructive">*</span></label>
                 <input
+                  aria-label="Дуусах огноо"
                   type="datetime-local"
                   value={availableTo}
                   onChange={(e) => setAvailableTo(e.target.value)}
@@ -532,6 +534,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Тэнцэх эцсийн хугацаа <span className="text-destructive">*</span></label>
               <input
+                aria-label="Тэнцэх эцсийн хугацаа"
                 type="datetime-local"
                 value={complianceDueAt}
                 onChange={(e) => setComplianceDueAt(e.target.value)}
@@ -542,6 +545,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Шинэ ажилтанд өгөх хугацаа (хоног) <span className="text-destructive">*</span></label>
               <input
+                aria-label="Шинэ ажилтанд өгөх хугацаа (хоног)"
                 type="number"
                 min={1}
                 max={365}
@@ -555,6 +559,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Үргэлжлэх хугацаа (минут) <span className="text-destructive">*</span></label>
               <input
+                aria-label="Үргэлжлэх хугацаа (минут)"
                 type="number"
                 min={5}
                 max={480}
@@ -577,6 +582,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Эхлэх огноо <span className="text-destructive">*</span></label>
               <input
+                aria-label="Эхлэх огноо"
                 type="datetime-local"
                 value={availableFrom}
                 onChange={(e) => setAvailableFrom(e.target.value)}
@@ -587,6 +593,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Дуусах огноо <span className="text-destructive">*</span></label>
               <input
+                aria-label="Дуусах огноо"
                 type="datetime-local"
                 value={availableTo}
                 onChange={(e) => setAvailableTo(e.target.value)}
@@ -599,6 +606,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-foreground">Үргэлжлэх хугацаа (минут) <span className="text-destructive">*</span></label>
             <input
+              aria-label="Үргэлжлэх хугацаа (минут)"
               type="number"
               min={5}
               max={480}
@@ -621,6 +629,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Тэнцэх босго (%)</label>
               <input
+                aria-label="Тэнцэх босго (%)"
                 type="number"
                 min={1}
                 max={100}
@@ -634,6 +643,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-foreground">Оролдлогын тоо</label>
                 <input
+                  aria-label="Оролдлогын тоо"
                   type="number"
                   min={1}
                   max={5}
@@ -881,6 +891,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-foreground">Асуулт бүрийн хугацаа</label>
                   <select
+                    aria-label="Асуулт бүрийн хугацаа"
                     value={randomDuration}
                     onChange={(e) => setRandomDuration(Number(e.target.value))}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -988,6 +999,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                             <div className="flex items-center gap-2 mt-2">
                               <label className="text-xs text-muted-foreground shrink-0">Хугацаа:</label>
                               <select
+                                aria-label="Хугацаа"
                                 value={s.durationSeconds}
                                 onChange={(e) => setDuration(idx, Number(e.target.value))}
                                 className="text-xs rounded border border-input bg-background px-2 py-1 outline-none focus:ring-1 focus:ring-ring"

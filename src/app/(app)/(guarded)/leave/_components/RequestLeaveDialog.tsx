@@ -192,7 +192,7 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-medium text-muted-foreground">
                     Дуусах огноо
-                    <span className="ml-1 text-muted-foreground/60">(авто)</span>
+                    <span className="ml-1 text-muted-foreground">(авто)</span>
                   </label>
                   <input
                     type="date"

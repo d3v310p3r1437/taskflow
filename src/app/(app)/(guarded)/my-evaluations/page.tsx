@@ -86,7 +86,7 @@ export default async function MyEvaluationsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-xs text-muted-foreground">Өөрийгөө үнэлсэн</p>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground/60">
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
                     {selfEvaluated.length} / {evals.length} үнэлгээ
                     {evals.length > 0 && ` (${Math.round((selfEvaluated.length / evals.length) * 100)}%)`}
                   </p>
@@ -104,7 +104,7 @@ export default async function MyEvaluationsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-xs text-muted-foreground">Өөрийн vs удирдлагын зөрүү</p>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground/60">
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
                     {gap == null
                       ? "Дуусгасан үнэлгээ байхгүй"
                       : gap > 3

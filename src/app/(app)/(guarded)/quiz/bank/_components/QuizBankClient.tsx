@@ -262,6 +262,7 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
 
           {/* Category filter */}
           <select
+            aria-label="Ангиллаар шүүх"
             value={categoryId}
             onChange={(e) => handleCatChange(e.target.value)}
             className="rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -274,6 +275,7 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
 
           {/* Difficulty filter */}
           <select
+            aria-label="Хүндрэлээр шүүх"
             value={difficulty}
             onChange={(e) => handleDiffChange(e.target.value)}
             className="rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -296,7 +298,7 @@ export function QuizBankClient({ categories, initialQuestions, initialTotal }: P
           <div className="ml-auto flex items-center gap-2">
             <button
               onClick={() => setShowCategories((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${showCategories ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted"}`}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${showCategories ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted"}`}
             >
               <Filter className="h-3.5 w-3.5" />
               Ангилал

@@ -9,6 +9,8 @@ import fs from "node:fs";
 import { login, pageRoutes, resolveDynamic, stabilize } from "../helpers";
 
 const OUT = "docs/improvement/audit";
+// A11Y_SUFFIX keeps earlier baselines (e.g. A11Y_SUFFIX=-before9 → a11y-light-before9.json)
+const SUFFIX = process.env.A11Y_SUFFIX ?? "";
 
 for (const theme of ["light", "dark"] as const) {
   test(`axe ${theme}`, async ({ browser }) => {
@@ -34,13 +36,13 @@ for (const theme of ["light", "dark"] as const) {
     }
     await ctx.close();
     fs.mkdirSync(OUT, { recursive: true });
-    fs.writeFileSync(`${OUT}/a11y-${theme}.json`, JSON.stringify(perPage, null, 2));
+    fs.writeFileSync(`${OUT}/a11y-${theme}${SUFFIX}.json`, JSON.stringify(perPage, null, 2));
     const sum: Record<string, { impact: string | null; pages: number; nodes: number }> = {};
     for (const v of Object.values(perPage)) if (Array.isArray(v)) for (const x of v) {
       sum[x.id] ??= { impact: x.impact, pages: 0, nodes: 0 }; sum[x.id].pages++; sum[x.id].nodes += x.nodes;
     }
-    const prev = fs.existsSync(`${OUT}/a11y-summary.json`) ? JSON.parse(fs.readFileSync(`${OUT}/a11y-summary.json`, "utf8")) : {};
+    const prev = fs.existsSync(`${OUT}/a11y-summary${SUFFIX}.json`) ? JSON.parse(fs.readFileSync(`${OUT}/a11y-summary${SUFFIX}.json`, "utf8")) : {};
     prev[theme] = sum;
-    fs.writeFileSync(`${OUT}/a11y-summary.json`, JSON.stringify(prev, null, 2));
+    fs.writeFileSync(`${OUT}/a11y-summary${SUFFIX}.json`, JSON.stringify(prev, null, 2));
   });
 }

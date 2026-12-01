@@ -41,7 +41,7 @@ export function NotificationItem({ item }: { item: NotificationRow }) {
             {item.title}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
-          <p className="mt-1.5 text-xs text-muted-foreground/60">
+          <p className="mt-1.5 text-xs text-muted-foreground">
             {timeAgo(new Date(item.createdAt))}
           </p>
         </div>

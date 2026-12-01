@@ -216,6 +216,7 @@ export function LettersListClient({ received, sent, initialTab, unreadCount: ini
         </div>
         {tab === "received" && (
           <select
+            aria-label="Уншсан эсэхээр шүүх"
             value={readFilter}
             onChange={(e) => setReadFilter(e.target.value as ReadFilter)}
             className="rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"

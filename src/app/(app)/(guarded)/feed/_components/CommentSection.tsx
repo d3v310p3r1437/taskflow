@@ -142,7 +142,7 @@ export function CommentSection({ postId, currentUserId, onCountChanged, readOnly
                   className="h-7 w-7 flex-shrink-0 rounded-full object-cover border border-border"
                 />
               ) : (
-                <div className="h-7 w-7 flex-shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-semibold border border-border">
+                <div className="h-7 w-7 flex-shrink-0 rounded-full bg-primary/10 text-foreground flex items-center justify-center text-[10px] font-semibold border border-border">
                   {c.author.displayName.charAt(0).toUpperCase()}
                 </div>
               )}

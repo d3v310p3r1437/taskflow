@@ -30,7 +30,7 @@ export function EmployeeMatrixTable({ employees, dates }: Props) {
   return (
     <>
     <p className="mb-2 text-[11px] text-muted-foreground md:hidden">← Хүснэгтийг хажуу тийш гүйлгэнэ үү</p>
-    <div className="overflow-auto rounded-lg border border-border">
+    <div className="overflow-auto rounded-lg border border-border" tabIndex={0} role="region" aria-label="Ажилтны танилцуулгын хүснэгт">
       <table className="min-w-max text-xs border-collapse">
         <thead>
           <tr className="border-b border-border bg-muted/40">

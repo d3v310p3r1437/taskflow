@@ -27,7 +27,7 @@ export function SettingsNav() {
                 className={cn(
                   "flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors",
                   active
-                    ? "bg-primary/10 font-semibold text-primary"
+                    ? "bg-primary/10 font-semibold text-foreground" // 9.2: brand text fails on its own tint
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { securityHeaders, reportOnlyCsp, enforcedCsp, PERMISSIONS_POLICY } from "./headers";
+import { securityHeaders, enforcedCsp, PERMISSIONS_POLICY } from "./headers";
 
-const get = (dev: boolean) => Object.fromEntries(securityHeaders({ dev }).map((h) => [h.key, h.value]));
+const get = (_dev?: boolean) => Object.fromEntries(securityHeaders().map((h) => [h.key, h.value]));
 
 describe("security headers (OPS-005 / PLAT-005)", () => {
   it("үндсэн header-үүд", () => {
@@ -23,11 +23,8 @@ describe("security headers (OPS-005 / PLAT-005)", () => {
     expect(enforcedCsp()).toBe("frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   });
 
-  it("report-only CSP: production-д unsafe-eval/ws байхгүй, dev-д байна", () => {
-    expect(reportOnlyCsp({ dev: false })).not.toContain("unsafe-eval");
-    expect(reportOnlyCsp({ dev: false })).not.toContain("ws:");
-    expect(reportOnlyCsp({ dev: true })).toContain("'unsafe-eval'");
-    expect(reportOnlyCsp({ dev: true })).toContain("ws:");
-    expect(reportOnlyCsp({ dev: false })).toContain("object-src 'none'");
+  it("strict / report-only CSP is per request (proxy), not a static header", () => {
+    const h = get(false);
+    expect(h["Content-Security-Policy-Report-Only"]).toBeUndefined();
   });
 });

@@ -12,6 +12,7 @@
  */
 "use client";
 
+import { Children, cloneElement, isValidElement, type ReactElement } from "react";
 import { useFormContext } from "react-hook-form";
 import { cn } from "@/lib/utils";
 
@@ -27,10 +28,22 @@ interface FormFieldProps {
 export function FormField({ name, label, required, hint, className, children }: FormFieldProps) {
   const { formState: { errors } } = useFormContext();
   const error = errors[name]?.message as string | undefined;
+  const errorId = `${name}-error`;
+
+  // 9.2 (axe «label»): the <label htmlFor={name}> only names the control if the control has id={name}.
+  // A single element child gets the id (unless it set its own) plus aria-invalid / aria-describedby.
+  const only = Children.count(children) === 1 && isValidElement(children) ? (children as ReactElement<Record<string, unknown>>) : null;
+  const control = only
+    ? cloneElement(only, {
+        id: (only.props.id as string | undefined) ?? name,
+        "aria-invalid": error ? true : (only.props["aria-invalid"] as boolean | undefined),
+        "aria-describedby": error ? errorId : (only.props["aria-describedby"] as string | undefined),
+      })
+    : children;
 
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <label htmlFor={name} className="text-sm font-medium text-foreground">
+      <label htmlFor={(only?.props.id as string | undefined) ?? name} className="text-sm font-medium text-foreground">
         {label}
         {required && <span className="ml-1 text-destructive">*</span>}
       </label>
@@ -40,16 +53,16 @@ export function FormField({ name, label, required, hint, className, children }: 
             "[&_input]:border-destructive [&_input]:bg-destructive/5 [&_select]:border-destructive [&_select]:bg-destructive/5 [&_textarea]:border-destructive [&_textarea]:bg-destructive/5"
         )}
       >
-        {children}
+        {control}
       </div>
       {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <FormError message={error} />}
+      {error && <FormError message={error} id={errorId} />}
     </div>
   );
 }
 
-export function FormError({ message }: { message: string }) {
-  return <p className="text-xs text-destructive">{message}</p>;
+export function FormError({ message, id }: { message: string; id?: string }) {
+  return <p id={id} role="alert" className="text-xs text-destructive">{message}</p>;
 }
 
 export function FormLabel({

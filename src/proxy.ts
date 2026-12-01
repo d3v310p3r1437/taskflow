@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie, stripUntrustedIpHeaders } from "@/lib/security/proxy-helpers";
+import { CSP_REPORT_PATH, cspHeaderName, cspMode, generateNonce, strictCsp } from "@/lib/security/csp";
 
 const PUBLIC_PATHS = [
   "/login",
   "/api/auth",
   "/api/health", // OPS-003: Docker healthcheck (no session, up/down only)
+  CSP_REPORT_PATH, // 9.1: browsers post CSP violations without (or before) a session
   "/uploads/avatars/",
   "/uploads/logos/",
 ];
@@ -32,7 +34,17 @@ export function proxy(request: NextRequest) {
   // Rate-limit IP (3.8): a client-sent X-Forwarded-For is untrusted (no reverse proxy). Dropping
   // it makes Next refill it from the TCP socket address, which Better-Auth then keys on.
   stripUntrustedIpHeaders(requestHeaders);
-  return NextResponse.next({ request: { headers: requestHeaders } });
+
+  // 9.1 (D-47): strict CSP with a per-request nonce. Next reads the nonce from the REQUEST CSP
+  // header and stamps its inline scripts; the root layout passes `x-nonce` to next-themes.
+  const nonce = generateNonce();
+  const header = cspHeaderName(cspMode(process.env.CSP_MODE));
+  const policy = strictCsp({ nonce, dev: process.env.NODE_ENV !== "production" });
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set(header, policy);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set(header, policy);
+  return response;
 }
 
 export const config = {

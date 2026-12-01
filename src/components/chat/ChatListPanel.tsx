@@ -146,7 +146,7 @@ export function ChatListPanel() {
             >
               {soundEnabled
                 ? <Volume2 className="h-4 w-4" />
-                : <VolumeX  className="h-4 w-4 text-muted-foreground/50" />
+                : <VolumeX  className="h-4 w-4 text-muted-foreground" />
               }
             </button>
             <button

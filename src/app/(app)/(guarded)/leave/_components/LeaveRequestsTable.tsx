@@ -491,7 +491,7 @@ export function LeaveRequestsTable({ rows, orgHolidaysByYear }: Props) {
                 <DataCardField label="Огноо">
                   <span className="whitespace-nowrap">{fmtDate(row.startDate)} — {fmtDate(row.endDate)}</span>
                   {isEarlyTerminated && row.originalEndDate && (
-                    <div className="text-xs text-muted-foreground/70 mt-0.5">
+                    <div className="text-xs text-muted-foreground mt-0.5">
                       (анх: {fmtDate(row.originalEndDate)} хүртэл)
                     </div>
                   )}
@@ -543,7 +543,7 @@ export function LeaveRequestsTable({ rows, orgHolidaysByYear }: Props) {
                   <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
                     {fmtDate(row.startDate)} — {fmtDate(row.endDate)}
                     {isEarlyTerminated && row.originalEndDate && (
-                      <div className="text-xs text-muted-foreground/70 mt-0.5">
+                      <div className="text-xs text-muted-foreground mt-0.5">
                         (анх: {fmtDate(row.originalEndDate)} хүртэл)
                       </div>
                     )}

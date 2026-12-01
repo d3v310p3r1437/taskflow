@@ -302,6 +302,7 @@ export function RequestListClient({
         </div>
 
         <select
+          aria-label="Төлөвөөр шүүх"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as ServiceRequestStatus | "")}
           className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -313,6 +314,7 @@ export function RequestListClient({
         </select>
 
         <select
+          aria-label="Ач холбогдлоор шүүх"
           value={priorityFilter}
           onChange={(e) => setPriorityFilter(e.target.value as ServiceRequestPriority | "")}
           className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"

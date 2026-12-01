@@ -269,6 +269,7 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
                 </span>
                 <Switch
                   id="isForeign"
+                  aria-label="Гадаад иргэн"
                   checked={isForeign}
                   onCheckedChange={handleCitizenshipSwitch}
                 />

@@ -109,6 +109,7 @@ export function OrgUnitForm({
             name="unitTypeId"
             render={({ field }) => (
               <select
+                aria-label="Нэгжийн төрөл"
                 value={field.value ?? ""}
                 onChange={(e) => field.onChange(e.target.value || null)}
                 className={inputClass}
@@ -129,6 +130,7 @@ export function OrgUnitForm({
             name="parentId"
             render={({ field }) => (
               <select
+                aria-label="Эцэг нэгж"
                 value={field.value ?? ""}
                 onChange={(e) => field.onChange(e.target.value || null)}
                 className={inputClass}

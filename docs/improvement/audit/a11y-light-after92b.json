@@ -1,0 +1,310 @@
+{
+  "/": [],
+  "/announcements": [],
+  "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".border-destructive\\/30"
+      ]
+    }
+  ],
+  "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": [],
+  "/announcements/new": [],
+  "/audit-logs": [],
+  "/briefings/report": [],
+  "/change-password": [],
+  "/chat": [],
+  "/crossword/bank": [],
+  "/crossword/manage": [],
+  "/crossword/manage/new": [],
+  "/dashboard": [],
+  "/evaluations": [],
+  "/evaluations/360": [],
+  "/evaluations/360/my": [],
+  "/evaluations/dashboard": [],
+  "/feed": [],
+  "/files": [],
+  "/forbidden": [],
+  "/hr": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        ".bg-primary-foreground\\/20",
+        ".hover\\:bg-muted\\/80.bg-muted:nth-child(2)",
+        ".hover\\:bg-muted\\/80.bg-muted:nth-child(3)",
+        ".hover\\:bg-muted\\/80.bg-muted:nth-child(4)",
+        ".hover\\:bg-muted\\/80.bg-muted:nth-child(5)"
+      ]
+    }
+  ],
+  "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 7,
+      "targets": [
+        "#radix-_R_dbsnpfivcpfdb_-trigger-employment",
+        "#radix-_R_dbsnpfivcpfdb_-trigger-education",
+        "#radix-_R_dbsnpfivcpfdb_-trigger-competency",
+        "#radix-_R_dbsnpfivcpfdb_-trigger-family",
+        "#radix-_R_dbsnpfivcpfdb_-trigger-extra"
+      ]
+    }
+  ],
+  "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".bg-muted\\/50 > span"
+      ]
+    }
+  ],
+  "/hr/new": [],
+  "/kpi": [],
+  "/leave": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 6,
+      "targets": [
+        ".text-left:nth-child(1)",
+        ".text-left:nth-child(2)",
+        ".text-left:nth-child(3)",
+        ".text-left:nth-child(4)",
+        ".text-left:nth-child(5)"
+      ]
+    }
+  ],
+  "/letters": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".gap-1\\.5.py-1\\.5.font-medium:nth-child(2)"
+      ]
+    }
+  ],
+  "/letters/new": [],
+  "/meetings": [],
+  "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        ".pt-0\\.5 > .gap-2 > .border-destructive\\/30.text-destructive.hover\\:bg-destructive\\/10",
+        ".gap-2.shrink-0 > .border-destructive\\/30.text-destructive.hover\\:bg-destructive\\/10"
+      ]
+    }
+  ],
+  "/my-evaluations": [],
+  "/my-profile": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 10,
+      "targets": [
+        ".p-4.rounded-xl.bg-card:nth-child(1) > .items-start.gap-3.flex > .min-w-0.flex-1 > .font-medium.text-xs",
+        ".p-4.rounded-xl.bg-card:nth-child(2) > .items-start.gap-3.flex > .min-w-0.flex-1 > .font-medium.text-xs",
+        ".p-4.rounded-xl.bg-card:nth-child(3) > .items-start.gap-3.flex > .min-w-0.flex-1 > .font-medium.text-xs",
+        "span[title=\"Дээд түвшин\"] > .font-medium.text-xs",
+        "#radix-_R_35fivcpfdb_-trigger-employment"
+      ]
+    }
+  ],
+  "/my-schedule": [],
+  "/notifications": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 14,
+      "targets": [
+        ".text-left.px-5.py-4:nth-child(1) > .items-start.gap-3.flex > .min-w-0.flex-1 > .mt-1",
+        ".text-left.px-5.py-4:nth-child(1) > .items-start.gap-3.flex > .min-w-0.flex-1 > .mt-1\\.5.text-xs",
+        ".text-left.px-5.py-4:nth-child(2) > .items-start.gap-3.flex > .min-w-0.flex-1 > .mt-1",
+        ".text-left.px-5.py-4:nth-child(2) > .items-start.gap-3.flex > .min-w-0.flex-1 > .mt-1\\.5.text-xs",
+        ".text-left.px-5.py-4:nth-child(3) > .items-start.gap-3.flex > .min-w-0.flex-1 > .mt-1"
+      ]
+    }
+  ],
+  "/okr": [],
+  "/okr/manage": [],
+  "/okr/my": [],
+  "/okr/report": [],
+  "/organizations": [],
+  "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": [],
+  "/organizations/new": [],
+  "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": [],
+  "/positions/new": [],
+  "/quiz": [],
+  "/quiz/bank": [],
+  "/quiz/manage": [],
+  "/quiz/manage/live/new": [],
+  "/quiz/manage/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        ".bg-primary\\/5 > .font-normal.opacity-70.text-xs",
+        ".bg-transparent.hover\\:border-border\\/80.border-2:nth-child(2) > .font-normal.opacity-70.text-xs",
+        ".bg-transparent.hover\\:border-border\\/80.border-2:nth-child(3) > .font-normal.opacity-70.text-xs",
+        ".bg-transparent.hover\\:border-border\\/80.border-2:nth-child(4) > .font-normal.opacity-70.text-xs"
+      ]
+    }
+  ],
+  "/quiz/report": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".bg-muted\\/30"
+      ]
+    }
+  ],
+  "/requests": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        ".rounded-md.px-4.font-medium:nth-child(2)",
+        ".rounded-md.px-4.font-medium:nth-child(2) > .text-xs",
+        ".rounded-md.px-4.font-medium:nth-child(3)",
+        ".rounded-md.px-4.font-medium:nth-child(3) > .text-xs"
+      ]
+    }
+  ],
+  "/requests/new": [],
+  "/roles": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 4,
+      "targets": [
+        "th:nth-child(1)",
+        "th:nth-child(2)",
+        "th:nth-child(3)",
+        "th:nth-child(4)"
+      ]
+    }
+  ],
+  "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "#perm-group-organizations > .bg-muted.py-0\\.5.rounded-full"
+      ]
+    }
+  ],
+  "/roles/new": [],
+  "/settings": [],
+  "/settings/badges": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 7,
+      "targets": [
+        "a[aria-current=\"page\"]",
+        ".p-4.rounded-xl.bg-card:nth-child(1) > .gap-3 > .min-w-0.flex-1 > .gap-2 > .rounded.bg-muted.px-1\\.5",
+        ".p-4.rounded-xl.bg-card:nth-child(2) > .gap-3 > .min-w-0.flex-1 > .gap-2 > .rounded.bg-muted.px-1\\.5",
+        ".p-4.rounded-xl.bg-card:nth-child(3) > .gap-3 > .min-w-0.flex-1 > .gap-2 > .rounded.bg-muted.px-1\\.5",
+        ".p-4.rounded-xl.bg-card:nth-child(4) > .gap-3 > .min-w-0.flex-1 > .gap-2 > .rounded.bg-muted.px-1\\.5"
+      ]
+    }
+  ],
+  "/settings/competencies": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "a[aria-current=\"page\"]"
+      ]
+    }
+  ],
+  "/settings/safety": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "a[href$=\"safety\"]",
+        ".border-2",
+        ".px-0\\.5"
+      ]
+    }
+  ],
+  "/settings/values": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "a[aria-current=\"page\"]"
+      ]
+    }
+  ],
+  "/settings/vision": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 3,
+      "targets": [
+        "a[href$=\"vision\"]",
+        ".space-y-3:nth-child(1) > .overflow-hidden.border.border-border > .bg-muted\\/40.flex-wrap.py-1\\.5 > .relative[data-rte-popup=\"true\"]:nth-child(15) > .px-1\\.5.gap-1[title=\"Тодруулах\"] > .px-0\\.5.text-xs.font-bold",
+        ".space-y-3:nth-child(2) > .overflow-hidden.border.border-border > .bg-muted\\/40.flex-wrap.py-1\\.5 > .relative[data-rte-popup=\"true\"]:nth-child(15) > .px-1\\.5.gap-1[title=\"Тодруулах\"] > .px-0\\.5.text-xs.font-bold"
+      ]
+    }
+  ],
+  "/surveys": [],
+  "/surveys/manage/new": [],
+  "/tasks": [],
+  "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": [],
+  "/tasks/new": [],
+  "/units": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 9,
+      "targets": [
+        ".p-2 > li:nth-child(1) > .hover\\:bg-muted\\/50.px-2.gap-2 > .font-mono.bg-muted.px-1\\.5",
+        ".p-2 > li:nth-child(1) > ul > li:nth-child(1) > .hover\\:bg-muted\\/50.px-2.gap-2 > .font-mono.bg-muted.px-1\\.5",
+        ".p-2 > li:nth-child(1) > ul > li:nth-child(2) > .hover\\:bg-muted\\/50.px-2.gap-2 > .font-mono.bg-muted.px-1\\.5",
+        ".p-2 > li:nth-child(2) > .hover\\:bg-muted\\/50.px-2.gap-2 > .font-mono.bg-muted.px-1\\.5",
+        ".p-2 > li:nth-child(2) > ul > li:nth-child(1) > .hover\\:bg-muted\\/50.px-2.gap-2 > .font-mono.bg-muted.px-1\\.5"
+      ]
+    }
+  ],
+  "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": [],
+  "/units/new": [],
+  "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": [],
+  "/units/types/new": [],
+  "/users": [],
+  "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".bg-muted\\/50 > span"
+      ]
+    }
+  ],
+  "/users/new": [],
+  "/wordsearch/bank": [],
+  "/wordsearch/manage": [],
+  "/wordsearch/manage/new": [],
+  "/work-schedule": []
+}

@@ -108,6 +108,7 @@ export function ChangePasswordSection() {
                   className={inputClass}
                 />
                 <button
+                  aria-label="Нууц үг харах эсвэл нуух"
                   type="button"
                   tabIndex={-1}
                   onClick={() => toggle(f.name)}

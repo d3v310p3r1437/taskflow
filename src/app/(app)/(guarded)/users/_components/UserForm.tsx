@@ -253,7 +253,7 @@ export function UserForm({ user, isSuperAdmin = false, organizations = [] }: Use
             <span className={`text-sm font-medium transition-colors ${!isForeign ? "text-primary" : "text-muted-foreground"}`}>
               Монгол
             </span>
-            <Switch id="isForeign" checked={isForeign} onCheckedChange={handleCitizenshipSwitch} />
+            <Switch id="isForeign" aria-label="Гадаад иргэн" checked={isForeign} onCheckedChange={handleCitizenshipSwitch} />
             <span className={`text-sm font-medium transition-colors ${isForeign ? "text-primary" : "text-muted-foreground"}`}>
               Гадаад
             </span>

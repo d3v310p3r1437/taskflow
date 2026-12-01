@@ -203,7 +203,7 @@ export function UsersTable({ data }: { data: UserRow[] }) {
         return formatted ? (
           <span className="text-sm tabular-nums text-muted-foreground">{formatted}</span>
         ) : (
-          <span className="text-sm text-muted-foreground/60">Нэвтрээгүй</span>
+          <span className="text-sm text-muted-foreground">Нэвтрээгүй</span>
         );
       },
     },
@@ -256,7 +256,7 @@ export function UsersTable({ data }: { data: UserRow[] }) {
                   {row.lastLoginAt ? (
                     <span className="tabular-nums">{formatDateTime(row.lastLoginAt)}</span>
                   ) : (
-                    <span className="text-muted-foreground/60">Нэвтрээгүй</span>
+                    <span className="text-muted-foreground">Нэвтрээгүй</span>
                   )}
                 </DataCardField>
               </div>

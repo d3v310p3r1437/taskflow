@@ -72,7 +72,8 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
         className={cn(
           "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-150",
           active
-            ? "bg-primary/10 text-primary font-semibold"
+            // 9.2 (axe): label in foreground — brand primary is ≥4.5:1 on the page background, not on its own tint
+            ? "bg-primary/10 text-foreground font-semibold"
             : "text-muted-foreground hover:bg-muted hover:text-foreground"
         )}
       >
@@ -156,7 +157,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
           return (
             <div key={gi}>
               {group.label && !collapsed && (
-                <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/50 select-none">
+                <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground select-none">
                   {group.label}
                 </p>
               )}

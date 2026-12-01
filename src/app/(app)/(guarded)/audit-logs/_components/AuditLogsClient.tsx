@@ -236,6 +236,7 @@ export function AuditLogsClient({ rows, total, page, limit, actors, actions, cur
 
             {/* Actor */}
             <select
+              aria-label="Хэрэглэгчээр шүүх"
               value={currentFilters.actorId ?? ""}
               onChange={(e) => navigate({ actorId: e.target.value || undefined })}
               className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -248,6 +249,7 @@ export function AuditLogsClient({ rows, total, page, limit, actors, actions, cur
 
             {/* Action */}
             <select
+              aria-label="Үйлдлээр шүүх"
               value={currentFilters.action ?? ""}
               onChange={(e) => navigate({ action: e.target.value || undefined })}
               className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -260,6 +262,7 @@ export function AuditLogsClient({ rows, total, page, limit, actors, actions, cur
 
             {/* Result */}
             <select
+              aria-label="Үр дүнгээр шүүх"
               value={currentFilters.result ?? ""}
               onChange={(e) => navigate({ result: e.target.value || undefined })}
               className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -271,6 +274,7 @@ export function AuditLogsClient({ rows, total, page, limit, actors, actions, cur
 
             {/* Date from */}
             <input
+              aria-label="Эхлэх огноо"
               type="date"
               value={currentFilters.from ?? ""}
               onChange={(e) => navigate({ from: e.target.value || undefined })}
@@ -279,6 +283,7 @@ export function AuditLogsClient({ rows, total, page, limit, actors, actions, cur
 
             {/* Date to */}
             <input
+              aria-label="Дуусах огноо"
               type="date"
               value={currentFilters.to ?? ""}
               onChange={(e) => navigate({ to: e.target.value || undefined })}
@@ -302,7 +307,7 @@ export function AuditLogsClient({ rows, total, page, limit, actors, actions, cur
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-16 text-center">
             <ScrollText className="mb-3 h-10 w-10 text-muted-foreground/40" />
             <p className="text-sm font-medium text-muted-foreground">Үйлдлийн лог байхгүй байна</p>
-            <p className="mt-1 text-xs text-muted-foreground/60">Шүүлтүүрийн утгыг өөрчлөөд дахин харна уу</p>
+            <p className="mt-1 text-xs text-muted-foreground">Шүүлтүүрийн утгыг өөрчлөөд дахин харна уу</p>
           </div>
         ) : (
           <div className="rounded-xl border border-border bg-card overflow-hidden">
@@ -318,7 +323,7 @@ export function AuditLogsClient({ rows, total, page, limit, actors, actions, cur
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-foreground">{getAuditLabel(row.action)}</p>
-                      <p className="font-mono text-[10px] text-muted-foreground/60">{row.action}</p>
+                      <p className="font-mono text-[10px] text-muted-foreground">{row.action}</p>
                     </div>
                     <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/40" />
                   </div>
@@ -362,7 +367,7 @@ export function AuditLogsClient({ rows, total, page, limit, actors, actions, cur
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className="text-foreground">{getAuditLabel(row.action)}</span>
-                        <span className="ml-1.5 text-xs text-muted-foreground/60">{row.action}</span>
+                        <span className="ml-1.5 text-xs text-muted-foreground">{row.action}</span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex flex-col">

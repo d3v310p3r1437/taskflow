@@ -268,11 +268,13 @@ interface Props {
   disabled?:        boolean;
   minHeight?:       number;
   placeholder?:     string;
+  /** Accessible name of the editing area (9.2 axe «aria-input-field-name»). */
+  ariaLabel?:       string;
   uploadImageFn?:   (fd: FormData) => Promise<{ ok: true; data: { url: string } } | { ok: false; error: string }>;
 }
 
 // ── Component ─────────────────────────────────────────────────────
-export function RichTextEditor({ value, onChange, disabled, minHeight = 200, placeholder, uploadImageFn }: Props) {
+export function RichTextEditor({ value, onChange, disabled, minHeight = 200, placeholder, ariaLabel, uploadImageFn }: Props) {
   const [uploading,      setUploading]     = useState(false);
   const [showColors,     setShowColors]    = useState(false);
   const [showHighlight,  setShowHighlight] = useState(false);
@@ -307,6 +309,9 @@ export function RichTextEditor({ value, onChange, disabled, minHeight = 200, pla
     ],
     content: value || "",
     immediatelyRender: false,
+    editorProps: {
+      attributes: { role: "textbox", "aria-multiline": "true", "aria-label": ariaLabel ?? placeholder ?? "Текст засварлагч" },
+    },
     editable: !disabled,
     onUpdate: ({ editor }) => {
       const html = editor.isEmpty ? "" : editor.getHTML();

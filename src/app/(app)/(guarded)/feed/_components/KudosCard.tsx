@@ -91,7 +91,7 @@ export function KudosCard({
               className="h-8 w-8 rounded-full object-cover border border-border"
             />
           ) : (
-            <div className="h-8 w-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold border border-border">
+            <div className="h-8 w-8 rounded-full bg-primary/10 text-foreground flex items-center justify-center text-xs font-semibold border border-border">
               {post.author?.displayName.charAt(0).toUpperCase() ?? "?"}
             </div>
           )}

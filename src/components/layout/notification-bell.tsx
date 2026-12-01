@@ -82,11 +82,11 @@ export function NotificationBell() {
       <button
         onClick={handleOpen}
         className="relative flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        aria-label="Мэдэгдэл"
+        aria-label={count > 0 ? `Мэдэгдэл, уншаагүй ${count > 99 ? "99+" : count}` : "Мэдэгдэл"} // UI-003
       >
         <Bell className="h-4 w-4" />
         {count > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-accent-foreground">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-danger-foreground">
             {count > 99 ? "99+" : count}
           </span>
         )}
@@ -144,7 +144,7 @@ export function NotificationBell() {
                         {item.title}
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{item.body}</p>
-                      <p className="mt-1 text-[10px] text-muted-foreground/70">
+                      <p className="mt-1 text-[10px] text-muted-foreground">
                         {timeAgo(new Date(item.createdAt))}
                       </p>
                     </div>

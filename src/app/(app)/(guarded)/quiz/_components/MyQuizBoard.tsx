@@ -277,7 +277,7 @@ export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, compliance
                     <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-widest mb-3 flex items-center gap-2">
                       <Icon className="h-3.5 w-3.5" />
                       {label} тест
-                      <span className="text-muted-foreground/60 normal-case tracking-normal font-normal">({items.length})</span>
+                      <span className="text-muted-foreground normal-case tracking-normal font-normal">({items.length})</span>
                     </h2>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       {items.map((e) => <div key={e.key}>{e.node}</div>)}

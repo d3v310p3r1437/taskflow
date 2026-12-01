@@ -93,6 +93,7 @@ export function UnitTypeForm({ unitType, organizationId, returnUrl }: UnitTypeFo
               name="icon"
               render={({ field }) => (
                 <select
+                  aria-label="Дүрс"
                   value={field.value ?? ""}
                   onChange={(e) => field.onChange(e.target.value || "")}
                   className={`${inputClass} flex-1`}

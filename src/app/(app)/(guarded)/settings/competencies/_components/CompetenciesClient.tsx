@@ -178,7 +178,7 @@ export function CompetenciesClient({ initialItems }: Props) {
                 key={c.id}
                 className={cn("flex items-center gap-3 px-4 py-3 transition-colors", !c.isActive && "opacity-50")}
               >
-                <span className="flex-shrink-0 h-8 w-8 rounded-full flex items-center justify-center text-sm font-medium bg-primary/10 text-primary">
+                <span className="flex-shrink-0 h-8 w-8 rounded-full flex items-center justify-center text-sm font-medium bg-primary/10 text-foreground">
                   {c.name.charAt(0).toUpperCase()}
                 </span>
                 <div className="flex-1 min-w-0">

@@ -45,7 +45,7 @@ export function MetricCard({ label, value, icon: Icon, colorClass, bgClass, subl
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground leading-none truncate">{label}</p>
           {sublabel && (
-            <p className="mt-0.5 text-[10px] text-muted-foreground/60 leading-none">{sublabel}</p>
+            <p className="mt-0.5 text-[10px] text-muted-foreground leading-none">{sublabel}</p>
           )}
           <p className={cn("mt-2.5 text-3xl font-bold tracking-tight", colorClass)}>{value}</p>
         </div>

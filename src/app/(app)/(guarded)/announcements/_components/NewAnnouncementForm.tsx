@@ -115,6 +115,7 @@ export function NewAnnouncementForm({ units, users, allowAll = true }: Props) {
         <div className="flex-1 min-w-40 space-y-1.5">
           <label className="text-sm font-medium text-foreground">Ач холбогдол</label>
           <select
+            aria-label="Ач холбогдол"
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -142,6 +143,7 @@ export function NewAnnouncementForm({ units, users, allowAll = true }: Props) {
       <div className="space-y-1.5">
         <label className="text-sm font-medium text-foreground">Дуусах огноо (заавал биш)</label>
         <input
+          aria-label="Дуусах огноо (заавал биш)"
           type="date"
           value={expiresAt}
           onChange={(e) => setExpiresAt(e.target.value)}

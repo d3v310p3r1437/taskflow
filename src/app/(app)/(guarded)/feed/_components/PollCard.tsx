@@ -183,7 +183,7 @@ export function PollCard({
               className="h-9 w-9 flex-shrink-0 rounded-full object-cover border border-border"
             />
           ) : (
-            <div className="h-9 w-9 flex-shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-sm font-semibold border border-border">
+            <div className="h-9 w-9 flex-shrink-0 rounded-full bg-primary/10 text-foreground flex items-center justify-center text-sm font-semibold border border-border">
               {post.author?.displayName.charAt(0).toUpperCase() ?? "?"}
             </div>
           )}

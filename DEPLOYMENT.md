@@ -363,3 +363,12 @@ Schema, өгөгдөл, эрхийн өөрчлөлт **байхгүй** — з�
    ```
    (`private/uploads` нь volume-д байгаа тул скриптийг тухайн замыг харах орчинд ажиллуул.) Бүртгэлгүй файлыг зөвхөн админд харуулах хязгаарлалт — тайлангийн дараа тусдаа шийдвэр.
 **Буцаах:** эхлээд `phase8b-auth-grants.sql` ба `phase8b-rls.sql`-ийн «Rollback» блок, дараа нь `taskflow-app:pre-phase8b` image. `uploads` хүснэгтийг үлдээж болно (хуучин код ашигладаггүй).
+
+## Сайжруулалтын 9-р үе шат — production-д гаргах
+### 9a (strict CSP Report-Only, хүртээмж)
+Schema / SQL өөрчлөлтгүй — зөвхөн код. `.env.production`-д шинэ заавал хувьсагч байхгүй (`CSP_MODE` анхдагч нь Report-Only).
+1. Backup + `docker tag taskflow-app:latest taskflow-app:pre-phase9a`.
+2. `git switch master && git pull --ff-only`; build + асаах: `docker compose --env-file .env.production build --pull app && docker compose --env-file .env.production up -d`.
+3. Шалгах: `curl -sI http://localhost:3000/login | grep -i content-security-policy-report-only` — `nonce-…` ба `strict-dynamic` агуулна; хуудсууд нээгдэнэ, бараан/цайвар горим анивчихгүй (next-themes nonce).
+4. **Ажиглалт (1 долоо хоног):** `docker compose --env-file .env.production logs --since 168h app | grep csp.violation` — `directive`/`blocked`/`page`-ээр бүлэглэн хянах. Хэвийн бус зүйл гарвал (жишээ нь browser extension-ийн `blocked` origin) Claude-д үзүүл.
+5. **Мөрдөх:** зөрчил 0 (эсвэл зөвхөн extension) бол `.env.production`-д `CSP_MODE=enforce` нэмээд `docker compose --env-file .env.production up -d` (build хэрэггүй — env runtime-д уншигдана). Буцаах: мөрийг хасаад дахин `up -d`.

@@ -242,7 +242,7 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1">
                     <label className="text-xs font-medium text-muted-foreground">
-                      Ажлын өдөр <span className="text-muted-foreground/60">(хоног)</span>
+                      Ажлын өдөр <span className="text-muted-foreground">(хоног)</span>
                     </label>
                     <input
                       type="number"
@@ -268,7 +268,7 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
                 </div>
 
                 {workDaysInput !== "" && (workDaysInput as number) > 0 && endDate && (
-                  <div className={`rounded-lg px-3 py-2 text-sm space-y-0.5 ${exceedsBalance ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
+                  <div className={`rounded-lg px-3 py-2 text-sm space-y-0.5 ${exceedsBalance ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-foreground"}`}>
                     {exceedsBalance ? (
                       <p>⚠ Ажлын өдөр: {workDaysInput} — үлдэгдлээс ({employee.remainingDays} өдөр) хэтрэх тул хадгалах боломжгүй.</p>
                     ) : (

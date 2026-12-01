@@ -71,6 +71,7 @@ export default function ChangePasswordPage() {
               disabled={isPending}
             />
             <button
+              aria-label="Нууц үг харах эсвэл нуух"
               type="button"
               tabIndex={-1}
               onClick={() => setShowNew((v) => !v)}
@@ -101,6 +102,7 @@ export default function ChangePasswordPage() {
               disabled={isPending}
             />
             <button
+              aria-label="Нууц үг харах эсвэл нуух"
               type="button"
               tabIndex={-1}
               onClick={() => setShowConfirm((v) => !v)}
