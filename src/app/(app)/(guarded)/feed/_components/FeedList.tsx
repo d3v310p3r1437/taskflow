@@ -5,6 +5,7 @@ import { getMainFeed } from "@/server/actions/feed";
 import type { FeedPostRow } from "@/server/actions/feed";
 import { FeedPost } from "./FeedPost";
 import { Loader2, Pin } from "lucide-react";
+import { toast } from "sonner";
 
 interface Props {
   pinned:        FeedPostRow[];
@@ -60,6 +61,8 @@ export function FeedList({
     setIsLoading(false);
     if (result.ok) {
       onMoreLoaded(result.data.posts, result.data.nextCursor);
+    } else {
+      toast.error(result.error);
     }
   }
 

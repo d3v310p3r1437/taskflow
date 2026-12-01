@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCheck } from "lucide-react";
 import { markAllAsRead } from "@/server/actions/notifications";
+import { toast } from "sonner";
 
 export function MarkAllReadButton() {
   const router = useRouter();
@@ -11,7 +12,8 @@ export function MarkAllReadButton() {
 
   function handleClick() {
     startTransition(async () => {
-      await markAllAsRead();
+      const result = await markAllAsRead();
+      if (!result.ok) { toast.error(result.error); return; }
       router.refresh();
     });
   }

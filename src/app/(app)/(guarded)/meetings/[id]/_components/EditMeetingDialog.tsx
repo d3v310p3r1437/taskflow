@@ -7,6 +7,7 @@ import { Pencil } from "lucide-react";
 import { updateMeeting } from "@/server/actions/meetings";
 import type { MeetingDetail } from "@/server/actions/meetings";
 import { ModalFrame } from "@/components/shared/ModalFrame";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 interface Props {
   meeting: Pick<MeetingDetail, "id" | "title" | "meetingDate" | "meetingNo" | "note">;
@@ -67,25 +68,16 @@ export function EditMeetingDialog({ meeting }: Props) {
         busy={isPending}
       >
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">
-              Гарчиг <span className="text-destructive">*</span>
-            </label>
+          <FieldShell id="title" label="Гарчиг" required error={errors.title}>
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               disabled={isPending}
               className={inputClass}
             />
-            {errors.title && (
-              <p className="text-xs text-destructive">{errors.title}</p>
-            )}
-          </div>
+          </FieldShell>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">
-              Огноо <span className="text-destructive">*</span>
-            </label>
+          <FieldShell id="meetingDate" label="Огноо" required error={errors.meetingDate}>
             <input
               type="date"
               value={meetingDate}
@@ -93,13 +85,9 @@ export function EditMeetingDialog({ meeting }: Props) {
               disabled={isPending}
               className={inputClass}
             />
-            {errors.meetingDate && (
-              <p className="text-xs text-destructive">{errors.meetingDate}</p>
-            )}
-          </div>
+          </FieldShell>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">Дугаар</label>
+          <FieldShell id="meetingNo" label="Дугаар" error={errors.meetingNo}>
             <input
               value={meetingNo}
               onChange={(e) => setMeetingNo(e.target.value)}
@@ -107,10 +95,9 @@ export function EditMeetingDialog({ meeting }: Props) {
               placeholder="№2026-06"
               className={inputClass}
             />
-          </div>
+          </FieldShell>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">Тэмдэглэл</label>
+          <FieldShell id="note" label="Тэмдэглэл" error={errors.note}>
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -118,7 +105,7 @@ export function EditMeetingDialog({ meeting }: Props) {
               disabled={isPending}
               className={`${inputClass} resize-none`}
             />
-          </div>
+          </FieldShell>
 
           <div className="flex justify-end gap-3 pt-1 border-t border-border">
             <button

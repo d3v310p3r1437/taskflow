@@ -12,6 +12,7 @@ import {
 import { AudienceSelector } from "./AudienceSelector";
 import { AnnouncementFileUpload } from "./AnnouncementFileUpload";
 import type { OrgUnitOption, UserOption } from "@/server/actions/announcements";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 interface Props {
   units: OrgUnitOption[];
@@ -64,24 +65,17 @@ export function NewAnnouncementForm({ units, users, allowAll = true }: Props) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       {/* Title */}
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">
-          Гарчиг <span className="text-destructive">*</span>
-        </label>
+      <FieldShell id="title" label="Гарчиг" required error={errors.title}>
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Зарлалын гарчиг"
           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
         />
-        {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
-      </div>
+      </FieldShell>
 
       {/* Content */}
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">
-          Агуулга <span className="text-destructive">*</span>
-        </label>
+      <FieldShell id="content" label="Агуулга" required error={errors.content}>
         <textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
@@ -89,8 +83,7 @@ export function NewAnnouncementForm({ units, users, allowAll = true }: Props) {
           placeholder="Зарлалын агуулга..."
           className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
         />
-        {errors.content && <p className="text-xs text-destructive">{errors.content}</p>}
-      </div>
+      </FieldShell>
 
       {/* Audience */}
       <div className="space-y-1.5">
@@ -140,16 +133,14 @@ export function NewAnnouncementForm({ units, users, allowAll = true }: Props) {
       </div>
 
       {/* Expires at */}
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">Дуусах огноо (заавал биш)</label>
+      <FieldShell id="expiresAt" label="Дуусах огноо (заавал биш)" error={errors.expiresAt}>
         <input
-          aria-label="Дуусах огноо (заавал биш)"
           type="date"
           value={expiresAt}
           onChange={(e) => setExpiresAt(e.target.value)}
           className="rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
         />
-      </div>
+      </FieldShell>
 
       {/* Attachment */}
       <div className="space-y-1.5">

@@ -9,6 +9,7 @@ import { Plus, X, Search } from "lucide-react";
 import { addAssignment } from "@/server/actions/meetings";
 import type { OrgPositionOption, OrgUserOption } from "@/server/actions/meetings";
 import { ModalFrame } from "@/components/shared/ModalFrame";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 interface Props {
   meetingId: string;
@@ -147,10 +148,7 @@ export function AddAssignmentDialog({ meetingId, positions, users }: Props) {
       >
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {/* Content */}
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">
-              Үүрэг агуулга <span className="text-destructive">*</span>
-            </label>
+          <FieldShell id="content" label="Үүрэг агуулга" required error={errors.content}>
             <textarea
               value={content}
               onChange={(e) => setContent(e.target.value)}
@@ -159,17 +157,10 @@ export function AddAssignmentDialog({ meetingId, positions, users }: Props) {
               disabled={isPending}
               className={`${inputClass} resize-none`}
             />
-            {errors.content && (
-              <p className="text-xs text-destructive">{errors.content}</p>
-            )}
-          </div>
+          </FieldShell>
 
           {/* Due date */}
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">
-              Биелүүлэх хугацаа
-              <span className="ml-1.5 text-xs text-muted-foreground">(заавал биш)</span>
-            </label>
+          <FieldShell id="dueDate" label={<>Биелүүлэх хугацаа<span className="ml-1.5 text-xs text-muted-foreground">(заавал биш)</span></>} error={errors.dueDate}>
             <input
               type="date"
               value={dueDate}
@@ -177,7 +168,7 @@ export function AddAssignmentDialog({ meetingId, positions, users }: Props) {
               disabled={isPending}
               className={inputClass}
             />
-          </div>
+          </FieldShell>
 
           {/* LEAVE-011 / Q-40 */}
           <LeaveOverlapNotice dueDate={dueDate} userIds={[...selectedUsers]} positionIds={[...selectedPositions]} />
@@ -219,7 +210,7 @@ export function AddAssignmentDialog({ meetingId, positions, users }: Props) {
               <div className="space-y-2">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                  <input
+                  <input aria-label="Албан тушаал хайх"
                     value={posSearch}
                     onChange={(e) => setPosSearch(e.target.value)}
                     placeholder="Албан тушаал хайх..."
@@ -260,7 +251,7 @@ export function AddAssignmentDialog({ meetingId, positions, users }: Props) {
               <div className="space-y-2">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                  <input
+                  <input aria-label="Хэрэглэгч хайх"
                     value={userSearch}
                     onChange={(e) => setUserSearch(e.target.value)}
                     placeholder="Хэрэглэгч хайх..."

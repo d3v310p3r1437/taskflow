@@ -9,6 +9,7 @@ import { QuestionBuilder, emptyQuestion, type DraftQuestion } from "./QuestionBu
 import { createSurvey, updateSurvey } from "@/server/actions/survey";
 import type { SurveyEditData, SurveyTargetOption } from "@/server/actions/survey";
 import type { SurveyAudienceType, SurveyTargetType } from "@/db/schema/survey";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 interface Props {
   units:     SurveyTargetOption[];
@@ -116,6 +117,14 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
     start(async () => {
       const res = isEdit ? await updateSurvey(initial!.id, payload) : await createSurvey(payload);
       if (!res.ok) {
+        // 9.5: server Zod issues inline — "questions.2.text" → the form's "q2.text" key
+        if (res.fieldErrors) {
+          const mapped: Record<string, string> = {};
+          for (const [k, v] of Object.entries(res.fieldErrors)) {
+            mapped[k.replace(/^questions\.(\d+)\./, "q$1.").replace(/^targets\..*/, "targets")] = v;
+          }
+          setErrors(mapped);
+        }
         setServerError(res.error);
         toast.error(res.error);
         return;
@@ -137,19 +146,16 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
       <section className="rounded-xl border border-border bg-card p-6 space-y-5">
         <h2 className="text-sm font-semibold text-foreground">Үндсэн мэдээлэл</h2>
 
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-foreground">Гарчиг <span className="text-destructive">*</span></label>
+        <FieldShell id="title" label="Гарчиг" required error={errors.title}>
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Судалгааны нэр..."
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
-          {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
-        </div>
+        </FieldShell>
 
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-foreground">Тайлбар</label>
+        <FieldShell id="description" label="Тайлбар">
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -157,7 +163,7 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
             rows={3}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
-        </div>
+        </FieldShell>
       </section>
 
       {/* 2. Тохиргоо */}
@@ -195,27 +201,22 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
         </label>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-foreground">Нээх хугацаа</label>
+          <FieldShell id="opensAt" label="Нээх хугацаа">
             <input
-              aria-label="Нээх хугацаа"
               type="datetime-local"
               value={opensAt}
               onChange={(e) => setOpensAt(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-foreground">Хаах хугацаа</label>
+          </FieldShell>
+          <FieldShell id="closesAt" label="Хаах хугацаа" error={errors.closesAt}>
             <input
-              aria-label="Хаах хугацаа"
               type="datetime-local"
               value={closesAt}
               onChange={(e) => setClosesAt(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {errors.closesAt && <p className="text-xs text-destructive">{errors.closesAt}</p>}
-          </div>
+          </FieldShell>
         </div>
         <p className="text-xs text-muted-foreground">Хоосон орхивол хугацаагүй (үргэлж нээлттэй) судалгаа болно.</p>
       </section>

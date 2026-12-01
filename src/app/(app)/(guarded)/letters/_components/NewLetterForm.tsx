@@ -9,6 +9,7 @@ import { sendLetter } from "@/server/actions/letters";
 import { uploadLetterImage } from "@/server/actions/letter-image-upload";
 import type { OrgUserOption, OrgUnitOption, PositionOption } from "@/server/actions/letters";
 import type { LetterSelectorType } from "@/lib/validators/letters";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 interface Props {
   orgUsers:     OrgUserOption[];
@@ -46,10 +47,7 @@ export function NewLetterForm({ orgUsers, orgPositions, orgUnitsData }: Props) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       {/* Subject */}
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">
-          Гарчиг <span className="text-destructive">*</span>
-        </label>
+      <FieldShell id="subject" label="Гарчиг" required error={fieldErrors.subject}>
         <input
           type="text"
           value={subject}
@@ -58,10 +56,7 @@ export function NewLetterForm({ orgUsers, orgPositions, orgUnitsData }: Props) {
           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
           disabled={pending}
         />
-        {fieldErrors.subject && (
-          <p className="text-xs text-destructive">{fieldErrors.subject}</p>
-        )}
-      </div>
+      </FieldShell>
 
       {/* Recipients */}
       <div className="space-y-1.5">

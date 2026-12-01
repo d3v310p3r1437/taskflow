@@ -7,6 +7,7 @@ import { Star } from "lucide-react";
 import { evaluateTarget } from "@/server/actions/meetings";
 import { scoreTextClass } from "@/lib/utils/grade";
 import { ModalFrame } from "@/components/shared/ModalFrame";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 interface Props {
   targetId: string;
@@ -77,11 +78,14 @@ export function EvaluateDialog({ targetId, currentScore, currentNote, assigneeNa
 
           {/* Score input */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">
+            <label htmlFor="score" className="text-sm font-medium text-foreground">
               Оноо (0–100) <span className="text-destructive">*</span>
             </label>
             <div className="flex items-center gap-3">
               <input
+                id="score"
+                aria-invalid={errors.score ? true : undefined}
+                aria-describedby={errors.score ? "score-error" : undefined}
                 type="number"
                 min={0}
                 max={100}
@@ -97,15 +101,11 @@ export function EvaluateDialog({ targetId, currentScore, currentNote, assigneeNa
                 </span>
               )}
             </div>
-            {errors.score && <p className="text-xs text-destructive">{errors.score}</p>}
+            {errors.score && <p id="score-error" role="alert" className="text-xs text-destructive">{errors.score}</p>}
           </div>
 
           {/* Note */}
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">
-              Тайлбар
-              <span className="ml-1.5 text-xs text-muted-foreground">(заавал биш)</span>
-            </label>
+          <FieldShell id="note" label={<>Тайлбар<span className="ml-1.5 text-xs text-muted-foreground">(заавал биш)</span></>} error={errors.note}>
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -114,7 +114,7 @@ export function EvaluateDialog({ targetId, currentScore, currentNote, assigneeNa
               placeholder="Үнэлгээний тайлбар, санал..."
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50 resize-none"
             />
-          </div>
+          </FieldShell>
 
           <div className="flex justify-end gap-3 pt-1 border-t border-border">
             <button

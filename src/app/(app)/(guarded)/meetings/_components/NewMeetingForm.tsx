@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createMeeting } from "@/server/actions/meetings";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 /** PC-14: rendered inside NewMeetingDialog on /meetings (old /meetings/new → /meetings?new=1). */
 export function NewMeetingForm({ onCancel }: { onCancel: () => void }) {
@@ -38,10 +39,7 @@ export function NewMeetingForm({ onCancel }: { onCancel: () => void }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       {/* Title */}
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">
-          Гарчиг <span className="text-destructive">*</span>
-        </label>
+      <FieldShell id="title" label="Гарчиг" required error={errors.title}>
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -49,14 +47,10 @@ export function NewMeetingForm({ onCancel }: { onCancel: () => void }) {
           disabled={isPending}
           className={inputClass}
         />
-        {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
-      </div>
+      </FieldShell>
 
       {/* Date */}
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">
-          Огноо <span className="text-destructive">*</span>
-        </label>
+      <FieldShell id="meetingDate" label="Огноо" required error={errors.meetingDate}>
         <input
           type="date"
           value={meetingDate}
@@ -64,17 +58,10 @@ export function NewMeetingForm({ onCancel }: { onCancel: () => void }) {
           disabled={isPending}
           className={inputClass}
         />
-        {errors.meetingDate && (
-          <p className="text-xs text-destructive">{errors.meetingDate}</p>
-        )}
-      </div>
+      </FieldShell>
 
       {/* Meeting number */}
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">
-          Хурлын дугаар
-          <span className="ml-1.5 text-xs text-muted-foreground">(заавал биш)</span>
-        </label>
+      <FieldShell id="meetingNo" label={<>Хурлын дугаар<span className="ml-1.5 text-xs text-muted-foreground">(заавал биш)</span></>} error={errors.meetingNo}>
         <input
           value={meetingNo}
           onChange={(e) => setMeetingNo(e.target.value)}
@@ -82,17 +69,10 @@ export function NewMeetingForm({ onCancel }: { onCancel: () => void }) {
           disabled={isPending}
           className={inputClass}
         />
-        {errors.meetingNo && (
-          <p className="text-xs text-destructive">{errors.meetingNo}</p>
-        )}
-      </div>
+      </FieldShell>
 
       {/* Note */}
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">
-          Тэмдэглэл
-          <span className="ml-1.5 text-xs text-muted-foreground">(заавал биш)</span>
-        </label>
+      <FieldShell id="note" label={<>Тэмдэглэл<span className="ml-1.5 text-xs text-muted-foreground">(заавал биш)</span></>} error={errors.note}>
         <textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -101,7 +81,7 @@ export function NewMeetingForm({ onCancel }: { onCancel: () => void }) {
           disabled={isPending}
           className={`${inputClass} resize-none`}
         />
-      </div>
+      </FieldShell>
 
       {/* Actions */}
       <div className="flex justify-end gap-3 pt-2">

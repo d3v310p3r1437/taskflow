@@ -7,6 +7,7 @@ import { Pencil } from "lucide-react";
 import { updateAssignment } from "@/server/actions/meetings";
 import type { AssignmentDetail } from "@/server/actions/meetings";
 import { ModalFrame } from "@/components/shared/ModalFrame";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 interface Props {
   assignment: Pick<AssignmentDetail, "id" | "content" | "dueDate">;
@@ -63,10 +64,7 @@ export function EditAssignmentDialog({ assignment }: Props) {
         busy={isPending}
       >
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">
-              Үүрэг агуулга <span className="text-destructive">*</span>
-            </label>
+          <FieldShell id="content" label="Үүрэг агуулга" required error={errors.content}>
             <textarea
               value={content}
               onChange={(e) => setContent(e.target.value)}
@@ -74,16 +72,9 @@ export function EditAssignmentDialog({ assignment }: Props) {
               disabled={isPending}
               className={`${inputClass} resize-none`}
             />
-            {errors.content && (
-              <p className="text-xs text-destructive">{errors.content}</p>
-            )}
-          </div>
+          </FieldShell>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">
-              Биелүүлэх хугацаа
-              <span className="ml-1.5 text-xs text-muted-foreground">(заавал биш)</span>
-            </label>
+          <FieldShell id="dueDate" label={<>Биелүүлэх хугацаа<span className="ml-1.5 text-xs text-muted-foreground">(заавал биш)</span></>} error={errors.dueDate}>
             <input
               type="date"
               value={dueDate}
@@ -91,7 +82,7 @@ export function EditAssignmentDialog({ assignment }: Props) {
               disabled={isPending}
               className={inputClass}
             />
-          </div>
+          </FieldShell>
 
           <div className="flex justify-end gap-3 pt-1 border-t border-border">
             <button

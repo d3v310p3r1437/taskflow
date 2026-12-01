@@ -8,6 +8,7 @@ import { RequestByAssigneeTable } from "./RequestByAssigneeTable";
 import { RequestTrendChart } from "./RequestTrendChart";
 import { RequestPriorityChart } from "./RequestPriorityChart";
 import type { RequestReportData } from "@/server/actions/service-requests";
+import { toast } from "sonner";
 
 const SCOPE_LABEL: Record<"org" | "unit" | "self", string> = {
   org:  "Байгууллагын нэгдсэн тайлан",
@@ -32,6 +33,7 @@ export function RequestReportClient({ initial }: Props) {
         endDate:   endDate   || undefined,
       });
       if (result.ok) setData(result.data);
+      else toast.error(result.error);
     });
   }
 
@@ -41,6 +43,7 @@ export function RequestReportClient({ initial }: Props) {
     startTransition(async () => {
       const result = await getRequestReport();
       if (result.ok) setData(result.data);
+      else toast.error(result.error);
     });
   }
 

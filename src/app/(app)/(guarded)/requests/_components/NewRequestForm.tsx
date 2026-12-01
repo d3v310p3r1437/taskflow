@@ -10,6 +10,7 @@ import { uploadServiceRequestImage } from "@/server/actions/service-request-file
 import { uploadViaRoute } from "@/lib/storage/upload-client";
 import type { OrgUserOption } from "@/server/actions/service-requests";
 import { AssigneeSelector } from "./AssigneeSelector";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 interface Attachment {
   fileUrl:  string;
@@ -94,10 +95,7 @@ export function NewRequestForm({ orgUsers }: Props) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       {/* Title */}
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium text-foreground">
-          Гарчиг <span className="text-destructive">*</span>
-        </label>
+      <FieldShell id="title" label="Гарчиг" required error={fieldErrors.title}>
         <input
           type="text"
           value={title}
@@ -106,8 +104,7 @@ export function NewRequestForm({ orgUsers }: Props) {
           className={inputClass}
           disabled={pending}
         />
-        {fieldErrors.title && <p className="text-xs text-destructive">{fieldErrors.title}</p>}
-      </div>
+      </FieldShell>
 
       {/* Assignee */}
       <div className="space-y-1.5">
