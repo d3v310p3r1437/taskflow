@@ -327,7 +327,12 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
     const missing: string[] = [];
     for (const { route, file, src } of pages) {
       const dir = path.dirname(file);
-      if (!fs.existsSync(path.join(dir, "loading.tsx")) || route in OPEN) continue;
+      // 9.4: a loading.tsx in ANY ancestor segment (up to the guarded root) wraps this page in Suspense too.
+      let hasLoading = false;
+      for (let d = dir; d.length >= ROOT.length; d = path.dirname(d)) {
+        if (fs.existsSync(path.join(d, "loading.tsx"))) { hasLoading = true; break; }
+      }
+      if (!hasLoading || route in OPEN) continue;
       if (!/redirect\("\/forbidden"\)|guard\(|getMyPermissions\(\)/.test(src)) continue;
       const layout = path.join(dir, "layout.tsx");
       if (!fs.existsSync(layout) || !/guard\(require(?:Any)?Permission/.test(fs.readFileSync(layout, "utf8"))) missing.push(dir);
@@ -335,8 +340,23 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
     expect(missing).toEqual([]);
   });
 
+  it("no page under a loading.tsx calls notFound() — it would stream a 200 instead of 404 (9.4 / D-51)", () => {
+    const offenders: string[] = [];
+    for (const { file, src } of pages) {
+      if (!/\bnotFound\(\)/.test(src)) continue;
+      for (let d = path.dirname(file); d.length >= ROOT.length; d = path.dirname(d)) {
+        if (fs.existsSync(path.join(d, "loading.tsx"))) { offenders.push(file); break; }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it("the guarded area has a Mongolian error boundary", () => {
-    const src = fs.readFileSync(path.join(ROOT, "error.tsx"), "utf8");
+    // 9.4: every error.tsx renders the shared ErrorScreen (Mongolian copy, digest only).
+    for (const f of [path.join(ROOT, "error.tsx"), "src/app/(app)/error.tsx", "src/app/error.tsx", "src/app/global-error.tsx"]) {
+      expect(fs.readFileSync(f, "utf8"), f).toMatch(/<ErrorScreen\b/);
+    }
+    const src = fs.readFileSync("src/components/shared/ErrorScreen.tsx", "utf8");
     expect(src).toMatch(/алдаа гарлаа/);
     expect(src).not.toMatch(/error\.message/);
   });

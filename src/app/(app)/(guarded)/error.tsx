@@ -1,19 +1,8 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
-import { EmptyState } from "@/components/shared/EmptyState";
+import { ErrorScreen } from "@/components/shared/ErrorScreen";
 
-/**
- * SEC-002: Mongolian fallback instead of Next's English "This page couldn't load".
- * Never shows the internal error text (it may hold DB / stack details).
- */
-export default function GuardedError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  return (
-    <EmptyState
-      icon={AlertTriangle}
-      title="Хуудсыг ачаалахад алдаа гарлаа"
-      description="Түр зуурын алдаа байж магадгүй. Дахин оролдоно уу. Алдаа давтагдвал системийн администраторт хандана уу."
-      action={{ label: "Дахин оролдох", onClick: reset }}
-    />
-  );
+/** SEC-002 / 9.4: errors inside a guarded page — the app shell (sidebar, header) stays. */
+export default function GuardedError(props: { error: Error & { digest?: string }; reset: () => void }) {
+  return <ErrorScreen {...props} />;
 }
