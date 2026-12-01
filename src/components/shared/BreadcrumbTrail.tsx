@@ -8,7 +8,7 @@ export interface Breadcrumb {
 
 export function BreadcrumbTrail({ crumbs }: { crumbs: Breadcrumb[] }) {
   return (
-    <nav aria-label="breadcrumb" className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+    <nav aria-label="Байршил" className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
       {crumbs.map((crumb, i) => {
         const isLast = i === crumbs.length - 1;
         return (

@@ -260,6 +260,7 @@ export function NewTaskForm({ assignableUsers, hasNoUnit }: NewTaskFormProps) {
           />
           {search && (
             <button
+              aria-label="Хайлтыг цэвэрлэх"
               type="button"
               onClick={() => setSearch("")}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"

@@ -173,6 +173,7 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
             render={({ field }) => (
               <div className="flex items-center gap-3">
                 <input
+                  aria-label="Брэнд өнгө сонгох"
                   type="color"
                   value={field.value ?? "#6366f1"}
                   onChange={(e) => field.onChange(e.target.value)}

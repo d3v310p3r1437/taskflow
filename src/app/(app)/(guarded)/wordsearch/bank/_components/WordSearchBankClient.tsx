@@ -186,6 +186,7 @@ export function WordSearchBankClient({ initialWords, initialTotal, categories }:
 
           {/* Category filter */}
           <select
+            aria-label="Ангиллаар шүүх"
             value={categoryFilter}
             onChange={(e) => handleCategoryChange(e.target.value)}
             className="rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -196,6 +197,7 @@ export function WordSearchBankClient({ initialWords, initialTotal, categories }:
 
           {/* Language filter */}
           <select
+            aria-label="Хэлээр шүүх"
             value={languageFilter}
             onChange={(e) => handleLanguageChange(e.target.value as "" | WordSearchLanguage)}
             className="rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -208,6 +210,7 @@ export function WordSearchBankClient({ initialWords, initialTotal, categories }:
 
           {/* Active filter */}
           <select
+            aria-label="Төлөвөөр шүүх"
             value={activeFilter}
             onChange={(e) => handleActiveChange(e.target.value as "" | "active" | "inactive")}
             className="rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"

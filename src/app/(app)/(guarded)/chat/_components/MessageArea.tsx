@@ -617,7 +617,7 @@ export function MessageArea({
       <div className="hidden flex-1 flex-col items-center justify-center gap-3 bg-muted/10 text-center md:flex">
         <MessageSquare className="h-10 w-10 text-muted-foreground/25" />
         <p className="text-sm text-muted-foreground">Чат сонгоно уу</p>
-        <p className="text-xs text-muted-foreground/60">эсвэл шинэ чат эхлүүлнэ үү</p>
+        <p className="text-xs text-muted-foreground">эсвэл шинэ чат эхлүүлнэ үү</p>
       </div>
     );
   }
@@ -663,7 +663,7 @@ export function MessageArea({
             {!isGroup && (
               <span className={cn(
                 "text-[11px] leading-tight",
-                isOtherOnline ? "text-success" : "text-muted-foreground/50"
+                isOtherOnline ? "text-success" : "text-muted-foreground"
               )}>
                 {isOtherOnline ? "Онлайн" : "Офлайн"}
               </span>
@@ -739,7 +739,7 @@ export function MessageArea({
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <MessageSquare className="h-8 w-8 text-muted-foreground/25" />
             <p className="text-sm text-muted-foreground">Мессеж байхгүй байна.</p>
-            <p className="text-xs text-muted-foreground/60">Эхлэгч болоорой!</p>
+            <p className="text-xs text-muted-foreground">Эхлэгч болоорой!</p>
           </div>
         ) : (
           <>
@@ -750,7 +750,7 @@ export function MessageArea({
               </div>
             ) : !hasMore ? (
               <div className="flex justify-center py-3">
-                <span className="text-xs text-muted-foreground/50">— Эхлэл —</span>
+                <span className="text-xs text-muted-foreground">— Эхлэл —</span>
               </div>
             ) : null}
           <div className="space-y-1">
@@ -952,11 +952,11 @@ export function MessageArea({
                         "flex items-center gap-1.5 px-1 mt-0.5",
                         isMine ? "flex-row-reverse" : "flex-row"
                       )}>
-                        <p className="text-[10px] text-muted-foreground/70">
+                        <p className="text-[10px] text-muted-foreground">
                           {formatMsgTime(msg.createdAt)}
                         </p>
                         {msg.editedAt && (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground/80 font-medium">
+                          <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground font-medium">
                             <Pencil className="h-2.5 w-2.5" />
                             засварласан
                           </span>

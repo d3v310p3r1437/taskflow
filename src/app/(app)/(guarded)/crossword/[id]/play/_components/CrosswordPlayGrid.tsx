@@ -379,7 +379,7 @@ export function CrosswordPlayGrid({ grid }: Props) {
                         onClick={() => focusPlacement(p)}
                         className={
                           filled
-                            ? "flex items-start gap-1.5 text-left text-sm text-muted-foreground/50 line-through transition-colors hover:text-muted-foreground"
+                            ? "flex items-start gap-1.5 text-left text-sm text-muted-foreground line-through transition-colors hover:text-muted-foreground"
                             : "flex items-start gap-1.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
                         }
                       >
@@ -405,7 +405,7 @@ export function CrosswordPlayGrid({ grid }: Props) {
                         onClick={() => focusPlacement(p)}
                         className={
                           filled
-                            ? "flex items-start gap-1.5 text-left text-sm text-muted-foreground/50 line-through transition-colors hover:text-muted-foreground"
+                            ? "flex items-start gap-1.5 text-left text-sm text-muted-foreground line-through transition-colors hover:text-muted-foreground"
                             : "flex items-start gap-1.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
                         }
                       >

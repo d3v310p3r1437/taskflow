@@ -73,7 +73,7 @@ export function RecentActivity({ entries }: Props) {
                 {actionLabel(entry.action, entry.entityType)}
               </span>
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground/70">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               {formatRelative(entry.createdAt)}
             </p>
           </div>

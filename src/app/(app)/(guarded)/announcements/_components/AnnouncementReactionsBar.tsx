@@ -69,7 +69,7 @@ export function AnnouncementReactionsBar({ announcementId, initialSummary, canRe
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-all select-none",
                 isSelected
-                  ? "border-primary bg-primary/10 text-primary font-medium ring-1 ring-primary/20"
+                  ? "border-primary bg-primary/10 text-foreground font-medium ring-1 ring-primary/20"
                   : "border-border bg-muted/50 text-foreground",
                 canReact && !isPending && "hover:bg-muted cursor-pointer",
                 !canReact && "cursor-default",

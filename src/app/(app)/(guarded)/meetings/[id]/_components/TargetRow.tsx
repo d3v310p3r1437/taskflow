@@ -77,7 +77,7 @@ export function TargetRow({ target, currentUserId, canEvaluate }: Props) {
           <User className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span className="text-sm text-foreground font-medium">{assigneeName}</span>
           {target.sourceType === "position" && (
-            <span className="text-[10px] text-muted-foreground/60">(тушаалаар)</span>
+            <span className="text-[10px] text-muted-foreground">(тушаалаар)</span>
           )}
         </div>
         <StatusBadge variant={STATUS_VARIANT[status] ?? "neutral"} label={statusLabel} />

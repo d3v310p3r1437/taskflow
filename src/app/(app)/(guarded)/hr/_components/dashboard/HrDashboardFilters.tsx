@@ -220,7 +220,7 @@ export function HrDashboardFilters({ units, filters }: Props) {
           ))}
         </div>
 
-        <span className="text-muted-foreground/50 text-xs">|</span>
+        <span className="text-muted-foreground text-xs">|</span>
 
         {/* Manual date inputs */}
         <div className="flex items-center gap-2">

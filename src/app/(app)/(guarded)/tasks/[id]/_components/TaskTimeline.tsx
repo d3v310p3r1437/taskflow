@@ -77,7 +77,7 @@ export function TaskTimeline({ task }: { task: TaskDetail }) {
                     </p>
                   )}
 
-                  <p className="mt-0.5 text-[10px] text-muted-foreground/60">
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
                     {formatDateTime(action.createdAt)}
                   </p>
                 </div>

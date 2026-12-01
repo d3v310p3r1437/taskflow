@@ -628,7 +628,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
               </div>
             ) : !hasMore ? (
               <div className="flex justify-center py-1">
-                <span className="text-[10px] text-muted-foreground/50">— Эхлэл —</span>
+                <span className="text-[10px] text-muted-foreground">— Эхлэл —</span>
               </div>
             ) : null}
           {messages.map((msg) => {
@@ -689,7 +689,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
                         <button
                           onClick={() => setReactionMsgId(reactionMsgId === msg.id ? null : msg.id)}
                           className="h-5 w-5 flex items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                          title="Emoji"
+                          title="Эможи"
                         >
                           <Smile className="h-3 w-3" />
                         </button>
@@ -961,7 +961,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
           <button
             onClick={() => setEmojiOpen((o) => !o)}
             className="h-7 w-7 flex items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-            title="Emoji"
+            title="Эможи"
           >
             <Smile className="h-4 w-4" />
           </button>

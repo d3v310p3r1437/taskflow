@@ -118,6 +118,7 @@ export function PasswordResetSection({ userId, userName }: Props) {
                 className={`${inputClass} pr-10`}
               />
               <button
+                aria-label="Нууц үг харах эсвэл нуух"
                 type="button"
                 tabIndex={-1}
                 onClick={() => setShowCustom((v) => !v)}

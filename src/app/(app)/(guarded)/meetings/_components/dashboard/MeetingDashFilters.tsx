@@ -201,7 +201,7 @@ export function MeetingDashFilters({ units, filters }: Props) {
           ))}
         </div>
 
-        <span className="text-muted-foreground/50 text-xs">|</span>
+        <span className="text-muted-foreground text-xs">|</span>
 
         <div className="flex items-center gap-2">
           <input

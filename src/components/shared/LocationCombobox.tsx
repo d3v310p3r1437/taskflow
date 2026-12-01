@@ -85,6 +85,7 @@ export function LocationCombobox({
         <div className="absolute inset-y-0 right-0 flex items-center pr-2 gap-0.5">
           {query && (
             <button
+              aria-label="Сонголтыг цэвэрлэх"
               type="button"
               onClick={handleClear}
               className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-foreground"
@@ -94,6 +95,7 @@ export function LocationCombobox({
             </button>
           )}
           <button
+            aria-label="Жагсаалтыг нээх"
             type="button"
             onClick={() => { setOpen((o) => !o); inputRef.current?.focus(); }}
             className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-foreground"

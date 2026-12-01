@@ -130,7 +130,7 @@ export function RequestReportClient({ initial }: Props) {
             <h3 className="text-sm font-semibold text-foreground">Ажилтнаар</h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               Хүсэлт хүлээн авсан ажилтан тус бүрийн гүйцэтгэл.
-              <span className="ml-1 text-muted-foreground/70">
+              <span className="ml-1 text-muted-foreground">
                 Гүйцэтгэсэн тоо = дуусгасан огноогоор. Шийдвэрлэлт% = тухайн хугацаанд ирсэн хүсэлтийн cohort.
               </span>
             </p>

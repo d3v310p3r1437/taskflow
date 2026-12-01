@@ -70,7 +70,7 @@ function ScoreBar({ score }: { score: number | null }) {
       {score !== null ? (
         <span className="text-xs text-muted-foreground">{SCORE_LABELS[score]}</span>
       ) : (
-        <span className="text-xs text-muted-foreground/50">Тогтоогоогүй</span>
+        <span className="text-xs text-muted-foreground">Тогтоогоогүй</span>
       )}
     </div>
   );
@@ -130,7 +130,7 @@ function CompetencyScoreDialog({
                   onClick={() => setScore(n.toString())}
                   className={`flex flex-col items-center rounded-lg border py-3 px-2 text-xs font-medium transition-colors ${
                     score === n.toString()
-                      ? "border-primary bg-primary/10 text-primary"
+                      ? "border-primary bg-primary/10 text-foreground"
                       : "border-border bg-background text-muted-foreground hover:border-primary/50"
                   }`}
                 >
@@ -166,7 +166,7 @@ function CompetencyScoreDialog({
 // ── Language level badge ──────────────────────────────────────
 
 function LevelBadge({ level }: { level: string | null | undefined }) {
-  if (!level) return <span className="text-xs text-muted-foreground/50">—</span>;
+  if (!level) return <span className="text-xs text-muted-foreground">—</span>;
   const label = LANGUAGE_LEVEL_LABELS[level as keyof typeof LANGUAGE_LEVEL_LABELS] ?? level;
   const variantMap: Record<string, "neutral" | "info" | "success"> = {
     beginner:     "neutral",

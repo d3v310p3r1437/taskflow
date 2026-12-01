@@ -351,7 +351,7 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
                             {u.avatarUrl ? (
                               <img src={u.avatarUrl} alt={u.displayName} className="h-6 w-6 rounded-full object-cover flex-shrink-0" />
                             ) : (
-                              <div className="h-6 w-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold flex-shrink-0">
+                              <div className="h-6 w-6 rounded-full bg-primary/10 text-foreground flex items-center justify-center text-xs font-semibold flex-shrink-0">
                                 {u.displayName.charAt(0)}
                               </div>
                             )}

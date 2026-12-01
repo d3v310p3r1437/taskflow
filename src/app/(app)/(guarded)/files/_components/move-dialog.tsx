@@ -152,7 +152,7 @@ export function MoveDialog({ open, onOpenChange, item }: MoveDialogProps) {
                   onClick={() => setSelectedId(null)}
                   className={cn(
                     "flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-muted transition-colors",
-                    selectedId === null && "bg-primary/10 text-primary font-medium"
+                    selectedId === null && "bg-primary/10 text-foreground font-medium"
                   )}
                 >
                   <Home className="h-4 w-4 shrink-0" />
@@ -167,7 +167,7 @@ export function MoveDialog({ open, onOpenChange, item }: MoveDialogProps) {
                   onClick={() => setSelectedId(node.id)}
                   className={cn(
                     "flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-muted transition-colors",
-                    selectedId === node.id && "bg-primary/10 text-primary font-medium"
+                    selectedId === node.id && "bg-primary/10 text-foreground font-medium"
                   )}
                   style={{ paddingLeft: `${(node.depth) * 16 + 12}px` }}
                 >

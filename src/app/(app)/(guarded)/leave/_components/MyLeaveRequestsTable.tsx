@@ -105,7 +105,7 @@ export function MyLeaveRequestsTable({ rows }: Props) {
               {fmtDate(row.startDate)} — {fmtDate(row.endDate)}
             </p>
             {row.earlyTerminated && row.originalEndDate && (
-              <p className="text-xs text-muted-foreground/70 mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 (анх: {fmtDate(row.originalEndDate)} хүртэл)
               </p>
             )}
@@ -145,7 +145,7 @@ export function MyLeaveRequestsTable({ rows }: Props) {
                 <td className="px-4 py-3 text-foreground whitespace-nowrap">
                   {fmtDate(row.startDate)} — {fmtDate(row.endDate)}
                   {row.earlyTerminated && row.originalEndDate && (
-                    <div className="text-xs text-muted-foreground/70 mt-0.5">
+                    <div className="text-xs text-muted-foreground mt-0.5">
                       (анх: {fmtDate(row.originalEndDate)} хүртэл)
                     </div>
                   )}

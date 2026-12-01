@@ -62,6 +62,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Мөрийн тоо</label>
             <input
+              aria-label="Мөрийн тоо"
               type="number"
               min={5}
               max={30}
@@ -74,6 +75,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Баганын тоо</label>
             <input
+              aria-label="Баганын тоо"
               type="number"
               min={5}
               max={30}
@@ -96,6 +98,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Бүртгэл эхлэх хугацаа</label>
             <input
+              aria-label="Бүртгэл эхлэх хугацаа"
               type="datetime-local"
               value={registrationOpensAt}
               onChange={(e) => setRegistrationOpensAt(e.target.value)}
@@ -106,6 +109,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Бүртгэл дуусах хугацаа</label>
             <input
+              aria-label="Бүртгэл дуусах хугацаа"
               type="datetime-local"
               value={registrationClosesAt}
               onChange={(e) => setRegistrationClosesAt(e.target.value)}

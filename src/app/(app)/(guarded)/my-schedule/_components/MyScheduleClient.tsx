@@ -74,13 +74,13 @@ export function MyScheduleClient({ initialYear, initialMonth }: Props) {
     <div className="space-y-5">
       {/* Month navigator */}
       <div className="flex items-center gap-1">
-        <Button variant="outline" size="icon" onClick={prevMonth} className="h-8 w-8">
+        <Button variant="outline" size="icon" onClick={prevMonth} className="h-8 w-8" aria-label="Өмнөх сар">
           <ChevronLeft className="h-4 w-4" />
         </Button>
         <span className="min-w-[100px] text-center text-sm font-medium">
           {year} / {MONTH_LABELS[month]}
         </span>
-        <Button variant="outline" size="icon" onClick={nextMonth} className="h-8 w-8">
+        <Button variant="outline" size="icon" onClick={nextMonth} className="h-8 w-8" aria-label="Дараагийн сар">
           <ChevronRight className="h-4 w-4" />
         </Button>
       </div>

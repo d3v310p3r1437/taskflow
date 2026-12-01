@@ -76,6 +76,7 @@ export function CompositionBuilder({ categories, value, onChange, error }: Props
         {rows.map((row) => (
           <div key={row.key} className="flex flex-wrap gap-2 items-center">
             <select
+              aria-label="Ангилал"
               value={row.categoryId}
               onChange={(e) => updateRow(row.key, { categoryId: e.target.value })}
               className="flex-1 min-w-36 rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -87,6 +88,7 @@ export function CompositionBuilder({ categories, value, onChange, error }: Props
             </select>
 
             <select
+              aria-label="Хүндрэл"
               value={row.difficulty}
               onChange={(e) => updateRow(row.key, { difficulty: e.target.value as QuizDifficulty })}
               className="rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -98,6 +100,7 @@ export function CompositionBuilder({ categories, value, onChange, error }: Props
 
             <div className="flex items-center gap-1.5">
               <input
+                aria-label="Асуултын тоо"
                 type="number"
                 min={1}
                 max={50}

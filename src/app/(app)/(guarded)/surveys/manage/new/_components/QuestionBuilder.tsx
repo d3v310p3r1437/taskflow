@@ -94,12 +94,14 @@ export function QuestionBuilder({ value, onChange, errors = {}, generalError }: 
             <span className="text-xs font-semibold text-muted-foreground">Асуулт {qi + 1}</span>
             <div className="ml-auto flex items-center gap-1">
               <button
+                aria-label="Асуултыг дээш зөөх"
                 type="button" onClick={() => move(qi, -1)} disabled={qi === 0}
                 className="rounded p-1 text-muted-foreground hover:text-foreground disabled:opacity-30"
               >
                 <ChevronUp className="h-4 w-4" />
               </button>
               <button
+                aria-label="Асуултыг доош зөөх"
                 type="button" onClick={() => move(qi, 1)} disabled={qi === value.length - 1}
                 className="rounded p-1 text-muted-foreground hover:text-foreground disabled:opacity-30"
               >

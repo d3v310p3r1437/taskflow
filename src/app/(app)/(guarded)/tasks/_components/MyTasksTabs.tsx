@@ -184,7 +184,7 @@ export function MyTasksTabs({ tasks, defaultTab = "active" }: Props) {
                 <span className={cn(
                   "rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none",
                   isActive
-                    ? "bg-primary/10 text-primary"
+                    ? "bg-primary/10 text-foreground"
                     : tab.id === "active" && grouped.active.some((t) => {
                         const ms = t.dueDate ? new Date(t.dueDate).getTime() : null;
                         return ms !== null && ms < Date.now();
@@ -213,6 +213,7 @@ export function MyTasksTabs({ tasks, defaultTab = "active" }: Props) {
           />
         </div>
         <select
+          aria-label="Зэргээр шүүх"
           value={priority}
           onChange={(e) => setPriority(e.target.value as PriorityFilter)}
           className="h-8 rounded-md border border-border bg-background px-2.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"

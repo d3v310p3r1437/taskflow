@@ -37,7 +37,7 @@ export async function ManageAnnouncementsTab() {
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-16 text-center">
           <ClipboardList className="mb-3 h-10 w-10 text-muted-foreground/40" />
           <p className="text-sm font-medium text-muted-foreground">Зарлал байхгүй байна</p>
-          <p className="mt-1 text-xs text-muted-foreground/60">Эхний зарлалаа үүсгэнэ үү</p>
+          <p className="mt-1 text-xs text-muted-foreground">Эхний зарлалаа үүсгэнэ үү</p>
         </div>
       ) : (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">

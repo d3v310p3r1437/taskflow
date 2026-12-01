@@ -107,8 +107,8 @@ export function LeaveTimeline({ entries, year, month, orgHolidays }: Props) {
                   style={{ width: COL_DAY_W, minWidth: COL_DAY_W }}
                   title={isToday ? "Өнөөдөр" : undefined}
                 >
-                  <div className={`text-[10px] font-medium leading-none ${isToday ? "text-primary font-bold" : isWe || isH ? "text-muted-foreground/60" : "text-muted-foreground"}`}>{d}</div>
-                  <div className={`text-[9px] leading-none mt-0.5 ${isToday ? "text-primary/70" : isWe || isH ? "text-muted-foreground/40" : "text-muted-foreground/60"}`}>
+                  <div className={`text-[10px] font-medium leading-none ${isToday ? "text-primary font-bold" : isWe || isH ? "text-muted-foreground" : "text-muted-foreground"}`}>{d}</div>
+                  <div className={`text-[9px] leading-none mt-0.5 ${isToday ? "text-primary/70" : isWe || isH ? "text-muted-foreground/40" : "text-muted-foreground"}`}>
                     {MN_WEEKDAYS[(dow + 6) % 7]}
                   </div>
                   {over && (

@@ -209,10 +209,11 @@ export function BriefingFilters({ units, filters, scope }: Props) {
           ))}
         </div>
 
-        <span className="text-muted-foreground/50 text-xs">|</span>
+        <span className="text-muted-foreground text-xs">|</span>
 
         <div className="flex items-center gap-2">
           <input
+            aria-label="Эхлэх огноо"
             type="date"
             value={localStart}
             onChange={(e) => setLocalStart(e.target.value)}
@@ -221,6 +222,7 @@ export function BriefingFilters({ units, filters, scope }: Props) {
           />
           <span className="text-xs text-muted-foreground">—</span>
           <input
+            aria-label="Дуусах огноо"
             type="date"
             value={localEnd}
             onChange={(e) => setLocalEnd(e.target.value)}

@@ -80,7 +80,7 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
       {/* Хувийн мэдээлэл — always read-only */}
       <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">
+        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           Хувийн мэдээлэл
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
@@ -135,7 +135,7 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
             </FormField>
 
             <div className="border-t border-border pt-4 space-y-4">
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                 Яаралтай холбоо
               </p>
               <FormField name="emergencyContactName" label="Нэр">
@@ -166,7 +166,7 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
             </div>
 
             <div className="border-t border-border pt-4 space-y-4">
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                 Хаяг
               </p>
               <FormField name="permanentAddress" label="Байнгын оршин суух хаяг">
@@ -203,7 +203,7 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
         /* ── Read-only: Холбоо барих ── */
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               Холбоо барих
             </h2>
             {isOwnProfile && (
@@ -229,7 +229,7 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
             <Field label="Үндсэн утас"  value={employee.phone} />
             <Field label="Нэмэлт утас"  value={employee.phone2} />
           </div>
-          <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 pt-2">
+          <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground pt-2">
             Яаралтай холбоо
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
@@ -243,7 +243,7 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
       {/* Хаяг — read-only (edit is inline above when isEditing) */}
       {!isEditing && (
         <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4 md:col-span-2">
-          <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">
+          <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Хаяг
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">

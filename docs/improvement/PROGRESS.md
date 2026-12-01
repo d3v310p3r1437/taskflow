@@ -326,3 +326,6 @@
 
 ## 9-р үе шат — явц (branch `improve/phase-9-ux`, төлөвлөгөө `PHASE9_PLAN.md`)
 - ✅ `PHASE9_PLAN.md` + D-47 (а), D-48 (а), D-49 (б), D-50 (а) — хэрэглэгч зөвлөмжөөр баталсан (2026-11-27). PR-ийг 9a (CSP, a11y, локализаци) / 9b (modal, төлөв, form, responsive, санал) болгоно.
+- ✅ 9.0 8aaa43c: axe суурь (77 хуудас) + статик скан (`PHASE9_PLAN.md` §6).
+- ✅ 9.2 (энэ commit): хүртээмж — axe light 527 → 86 contrast зангилаа (dark 489 → 41), label 31 → 0*, select-name 25 → 0*, button-name 14 → 0, label-content-name-mismatch 76 → 0, editor/link/scroll → 0 (*CompositionBuilder-ийг засаад). Гол шалтгаан: `FormField` `<label htmlFor>` гаргадаг ч input-д `id` өгдөггүй байсан (бүх RHF форм); sidebar бүлгийн гарчиг `/50` (UI-001 нээлттэй байсан), мэдэгдлийн badge `bg-accent`, brand текст өөрийн tint дээр (`bg-primary/10 text-primary` 17 файл → `text-foreground`), тунгалаг muted текст `/50–/80` 32 файл, tab-ийн muted текст. UI-003 хонхны нэрэнд уншаагүйн тоо. Англи текст 3 → Монгол. Guard: `tests/e2e/guard/a11y.spec.ts` — 20 хуудас × 2 горим, нэр/шошгоны зөрчил 0, contrast зөвхөн буурна (`a11y-baseline.json`, нийт 33). `verify --e2e` 73/73.
+  - Үлдсэн (Бага): `--destructive` token текстэд (352 газар) light-д ~3.9:1 — текст ба цагаан тексттэй товчны дэвсгэрт хоёуланд нь хэрэглэгддэг тул тусдаа token шийдвэр; `chart-6/7` жижиг текст.

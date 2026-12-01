@@ -553,7 +553,7 @@ function OwnerBadge({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={avatarUrl} alt={name} className="h-5 w-5 rounded-full object-cover" />
       ) : (
-        <span className="h-5 w-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-semibold">
+        <span className="h-5 w-5 rounded-full bg-primary/10 text-foreground flex items-center justify-center text-[10px] font-semibold">
           {avatarInitial}
         </span>
       )}
