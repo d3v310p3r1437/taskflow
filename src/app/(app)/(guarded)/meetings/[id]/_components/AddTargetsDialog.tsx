@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { UserPlus, X, Search } from "lucide-react";
 import { addTargets } from "@/server/actions/meetings";
 import type { OrgPositionOption, OrgUserOption } from "@/server/actions/meetings";
+import { ModalFrame } from "@/components/shared/ModalFrame";
 
 interface Props {
   assignmentId: string;
@@ -117,176 +118,165 @@ export function AddTargetsDialog({ assignmentId, positions, users }: Props) {
         Хариуцагч нэмэх
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-overlay backdrop-blur-sm" onClick={handleClose} />
-
-          <div className="relative z-10 w-full max-w-md max-h-[85vh] overflow-y-auto rounded-xl border border-border bg-card shadow-xl">
-            <div className="flex items-center justify-between border-b border-border px-6 py-4">
-              <h2 className="text-base font-semibold text-foreground">Хариуцагч нэмэх</h2>
-              <button
-                onClick={handleClose}
-                disabled={isPending}
-                className="rounded-md p-1 text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              {/* Tab switcher */}
-              <div className="flex rounded-lg border border-input overflow-hidden text-sm">
-                <button
-                  type="button"
-                  onClick={() => setTab("position")}
-                  className={`flex-1 py-2 font-medium transition-colors ${
-                    tab === "position"
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-background text-muted-foreground hover:bg-muted"
-                  }`}
-                >
-                  Албан тушаалаар
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab("user")}
-                  className={`flex-1 py-2 font-medium transition-colors ${
-                    tab === "user"
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-background text-muted-foreground hover:bg-muted"
-                  }`}
-                >
-                  Хэрэглэгчээр
-                </button>
-              </div>
-
-              {tab === "position" ? (
-                <div className="space-y-2">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                    <input
-                      value={posSearch}
-                      onChange={(e) => setPosSearch(e.target.value)}
-                      placeholder="Албан тушаал хайх..."
-                      className="w-full rounded-md border border-input bg-background pl-8 pr-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                    />
-                  </div>
-                  <div className="max-h-44 overflow-y-auto rounded-md border border-input divide-y divide-border">
-                    {filteredPositions.length === 0 ? (
-                      <p className="px-3 py-2 text-sm text-muted-foreground">Олдсонгүй</p>
-                    ) : (
-                      filteredPositions.map((p) => (
-                        <label
-                          key={p.id}
-                          className="flex items-center gap-2.5 px-3 py-2 text-sm cursor-pointer hover:bg-muted/50 transition-colors"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selectedPositions.has(p.id)}
-                            onChange={(e) => {
-                              setSelectedPositions((prev) => {
-                                const next = new Set(prev);
-                                if (e.target.checked) next.add(p.id);
-                                else next.delete(p.id);
-                                return next;
-                              });
-                            }}
-                            className="h-4 w-4 rounded border-input accent-primary"
-                          />
-                          <span className="text-foreground">{p.name}</span>
-                        </label>
-                      ))
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                    <input
-                      value={userSearch}
-                      onChange={(e) => setUserSearch(e.target.value)}
-                      placeholder="Хэрэглэгч хайх..."
-                      className="w-full rounded-md border border-input bg-background pl-8 pr-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                    />
-                  </div>
-                  <div className="max-h-44 overflow-y-auto rounded-md border border-input divide-y divide-border">
-                    {filteredUsers.length === 0 ? (
-                      <p className="px-3 py-2 text-sm text-muted-foreground">Олдсонгүй</p>
-                    ) : (
-                      filteredUsers.map((u) => (
-                        <label
-                          key={u.id}
-                          className="flex items-center gap-2.5 px-3 py-2 text-sm cursor-pointer hover:bg-muted/50 transition-colors"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selectedUsers.has(u.id)}
-                            onChange={(e) => {
-                              setSelectedUsers((prev) => {
-                                const next = new Set(prev);
-                                if (e.target.checked) next.add(u.id);
-                                else next.delete(u.id);
-                                return next;
-                              });
-                            }}
-                            className="h-4 w-4 rounded border-input accent-primary"
-                          />
-                          <span className="text-foreground">
-                            {u.lastName} {u.firstName}
-                          </span>
-                        </label>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {selectedChips.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedChips.map((r) => (
-                    <span
-                      key={`${r.type}-${r.id}`}
-                      className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
-                    >
-                      {r.type === "position" ? "Тушаал: " : ""}
-                      {r.label}
-                      <button
-                        type="button"
-                        onClick={() => removeRecipient(r)}
-                        className="ml-0.5 rounded-full hover:bg-primary/20 p-0.5 transition-colors"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              {errors.recipients && (
-                <p className="text-xs text-destructive">{errors.recipients}</p>
-              )}
-
-              <div className="flex justify-end gap-3 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  disabled={isPending}
-                  className="rounded-lg border border-input px-4 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-                >
-                  Болих
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPending || selectedChips.length === 0}
-                  className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors disabled:opacity-50"
-                >
-                  {isPending ? "Нэмж байна..." : "Хариуцагч нэмэх"}
-                </button>
-              </div>
-            </form>
+      <ModalFrame
+        open={open}
+        onClose={handleClose}
+        title="Хариуцагч нэмэх"
+        size="md"
+        busy={isPending}
+      >
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {/* Tab switcher */}
+          <div className="flex rounded-lg border border-input overflow-hidden text-sm">
+            <button
+              type="button"
+              onClick={() => setTab("position")}
+              className={`flex-1 py-2 font-medium transition-colors ${
+                tab === "position"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-background text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              Албан тушаалаар
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("user")}
+              className={`flex-1 py-2 font-medium transition-colors ${
+                tab === "user"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-background text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              Хэрэглэгчээр
+            </button>
           </div>
-        </div>
-      )}
+
+          {tab === "position" ? (
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <input
+                  value={posSearch}
+                  onChange={(e) => setPosSearch(e.target.value)}
+                  placeholder="Албан тушаал хайх..."
+                  className="w-full rounded-md border border-input bg-background pl-8 pr-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+              </div>
+              <div className="max-h-44 overflow-y-auto rounded-md border border-input divide-y divide-border">
+                {filteredPositions.length === 0 ? (
+                  <p className="px-3 py-2 text-sm text-muted-foreground">Олдсонгүй</p>
+                ) : (
+                  filteredPositions.map((p) => (
+                    <label
+                      key={p.id}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm cursor-pointer hover:bg-muted/50 transition-colors"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedPositions.has(p.id)}
+                        onChange={(e) => {
+                          setSelectedPositions((prev) => {
+                            const next = new Set(prev);
+                            if (e.target.checked) next.add(p.id);
+                            else next.delete(p.id);
+                            return next;
+                          });
+                        }}
+                        className="h-4 w-4 rounded border-input accent-primary"
+                      />
+                      <span className="text-foreground">{p.name}</span>
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <input
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Хэрэглэгч хайх..."
+                  className="w-full rounded-md border border-input bg-background pl-8 pr-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+              </div>
+              <div className="max-h-44 overflow-y-auto rounded-md border border-input divide-y divide-border">
+                {filteredUsers.length === 0 ? (
+                  <p className="px-3 py-2 text-sm text-muted-foreground">Олдсонгүй</p>
+                ) : (
+                  filteredUsers.map((u) => (
+                    <label
+                      key={u.id}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm cursor-pointer hover:bg-muted/50 transition-colors"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedUsers.has(u.id)}
+                        onChange={(e) => {
+                          setSelectedUsers((prev) => {
+                            const next = new Set(prev);
+                            if (e.target.checked) next.add(u.id);
+                            else next.delete(u.id);
+                            return next;
+                          });
+                        }}
+                        className="h-4 w-4 rounded border-input accent-primary"
+                      />
+                      <span className="text-foreground">
+                        {u.lastName} {u.firstName}
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {selectedChips.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {selectedChips.map((r) => (
+                <span
+                  key={`${r.type}-${r.id}`}
+                  className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
+                >
+                  {r.type === "position" ? "Тушаал: " : ""}
+                  {r.label}
+                  <button
+                    type="button"
+                    onClick={() => removeRecipient(r)}
+                    className="ml-0.5 rounded-full hover:bg-primary/20 p-0.5 transition-colors"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {errors.recipients && (
+            <p className="text-xs text-destructive">{errors.recipients}</p>
+          )}
+
+          <div className="flex justify-end gap-3 pt-2 border-t border-border">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={isPending}
+              className="rounded-lg border border-input px-4 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+            >
+              Болих
+            </button>
+            <button
+              type="submit"
+              disabled={isPending || selectedChips.length === 0}
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors disabled:opacity-50"
+            >
+              {isPending ? "Нэмж байна..." : "Хариуцагч нэмэх"}
+            </button>
+          </div>
+        </form>
+      </ModalFrame>
     </>
   );
 }

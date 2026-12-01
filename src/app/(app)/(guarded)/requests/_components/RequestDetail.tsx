@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Paperclip, CheckCircle2, XCircle, ChevronLeft, Inbox, ArrowRightLeft } from "lucide-react";
 import { RichTextContent } from "@/components/shared/RichTextContent";
+import { ModalFrame } from "@/components/shared/ModalFrame";
 import { StatusBadge } from "@/components/shared";
 import {
   completeRequest, rejectRequest, acceptRequest, markRequestRead, reassignRequest,
@@ -319,13 +320,14 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
       )}
 
       {/* Reassign dialog (Q-28) */}
-      {showReassign && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="reassign-title" className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
-            <h2 id="reassign-title" className="text-base font-semibold">Хүлээн авагч солих</h2>
-            <p className="text-sm text-muted-foreground">
-              Хүсэлт шинэ хүлээн авагчид “Шинэ” төлөвтэйгээр очно. Илгээгч, хуучин болон шинэ хүлээн авагчид мэдэгдэл очиж, үйлдэл бүртгэгдэнэ.
-            </p>
+      <ModalFrame
+        open={showReassign}
+        onClose={() => setShowReassign(false)}
+        title="Хүлээн авагч солих"
+        description="Хүсэлт шинэ хүлээн авагчид “Шинэ” төлөвтэйгээр очно. Илгээгч, хуучин болон шинэ хүлээн авагчид мэдэгдэл очиж, үйлдэл бүртгэгдэнэ."
+        busy={pending}
+      >
+        <div className="space-y-4 p-6">
             <AssigneeSelector
               users={reassignUsers.filter((u) => u.id !== request.assigneeId && u.id !== request.requesterId)}
               value={reassignTo}
@@ -361,16 +363,18 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
                 {pending ? "Хадгалж байна..." : "Шилжүүлэх"}
               </button>
             </div>
-          </div>
         </div>
-      )}
+      </ModalFrame>
 
       {/* Complete dialog */}
-      {showComplete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
-            <h2 className="text-base font-semibold">Хүсэлт гүйцэтгэх</h2>
-            <p className="text-sm text-muted-foreground">Гүйцэтгэлийн тэмдэглэл бичнэ үү.</p>
+      <ModalFrame
+        open={showComplete}
+        onClose={() => setShowComplete(false)}
+        title="Хүсэлт гүйцэтгэх"
+        description="Гүйцэтгэлийн тэмдэглэл бичнэ үү."
+        busy={pending}
+      >
+        <div className="space-y-4 p-6">
             <textarea
               value={completionNote}
               onChange={(e) => setCompletionNote(e.target.value)}
@@ -399,16 +403,18 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
                 {pending ? "Хадгалж байна..." : "Гүйцэтгэлээ"}
               </button>
             </div>
-          </div>
         </div>
-      )}
+      </ModalFrame>
 
       {/* Reject dialog */}
-      {showReject && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4">
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
-            <h2 className="text-base font-semibold">Хүсэлт татгалзах</h2>
-            <p className="text-sm text-muted-foreground">Татгалзах шалтгааныг заавал бичнэ үү.</p>
+      <ModalFrame
+        open={showReject}
+        onClose={() => setShowReject(false)}
+        title="Хүсэлт татгалзах"
+        description="Татгалзах шалтгааныг заавал бичнэ үү."
+        busy={pending}
+      >
+        <div className="space-y-4 p-6">
             <textarea
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
@@ -437,9 +443,8 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
                 {pending ? "Хадгалж байна..." : "Татгалзах"}
               </button>
             </div>
-          </div>
         </div>
-      )}
+      </ModalFrame>
     </div>
   );
 }

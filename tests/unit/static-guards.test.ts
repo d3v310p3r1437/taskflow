@@ -341,3 +341,36 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
     expect(src).not.toMatch(/error\.message/);
   });
 });
+
+// Phase 9.3 / D-48: modals go through Radix Dialog (ModalFrame / ConfirmDialog / ui/dialog / Sheet) —
+// Escape, focus trap, focus return and an accessible name. A hand-made `fixed inset-0` overlay is only
+// allowed for full-screen views that are not dialogs.
+const NOT_A_MODAL = [
+  "src/app/(app)/(guarded)/quiz/live/[sessionId]/_components/QuestionView.tsx", // live quiz stage
+  "src/app/(app)/(guarded)/quiz/live/[sessionId]/_components/QuestionResultView.tsx",
+  "src/app/(app)/(guarded)/feed/_components/MediaViewer.tsx", // media viewer (own Escape/arrow keys)
+  "src/app/(app)/(guarded)/chat/_components/MessageArea.tsx", // image lightbox
+  "src/components/chat/MiniChatWindow.tsx", // image lightbox
+  "src/components/chat/ChatListPanel.tsx", // click-away layer for the side panel
+  "src/app/(app)/(guarded)/quiz/[id]/take/_components/QuizTakeClient.tsx", // non-dismissable "time is up" alertdialog while auto-submitting
+];
+
+describe("modals use Radix Dialog (D-48)", () => {
+  it("no hand-made fixed inset-0 overlay outside the allow-list", () => {
+    const offenders: string[] = [];
+    (function walk(d: string) {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (e.name.endsWith(".tsx")) {
+          const f = p.split(path.sep).join("/");
+          const src = fs.readFileSync(p, "utf8");
+          if (!src.includes("fixed inset-0")) continue;
+          if (/react-dialog|@\/components\/ui\/(dialog|sheet)/.test(src)) continue;
+          if (!NOT_A_MODAL.includes(f)) offenders.push(f);
+        }
+      }
+    })("src");
+    expect(offenders).toEqual([]);
+  });
+});

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Search, X, Users } from "lucide-react";
+import { Search, Users } from "lucide-react";
+import { ModalFrame } from "@/components/shared/ModalFrame";
 import { toast } from "sonner";
 import { createGroupConversation } from "@/server/actions/chat-group";
 import type { OrgUserForChat } from "@/server/actions/chat";
@@ -53,24 +54,14 @@ export function GroupChatModal({ open, onClose, users, onCreated }: Props) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay"
-      onClick={(e) => { if (e.target === e.currentTarget) handleClose(); }}
+    <ModalFrame
+      open={open}
+      onClose={handleClose}
+      title="Шинэ групп чат"
+      icon={<Users className="h-4 w-4 text-primary" />}
+      size="sm"
+      className="flex max-h-[80vh] flex-col overflow-hidden"
     >
-      <div className="bg-card rounded-xl border border-border shadow-xl w-full max-w-sm overflow-hidden flex flex-col max-h-[80vh]">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
-          <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-primary" />
-            <h3 className="text-sm font-semibold text-foreground">Шинэ групп чат</h3>
-          </div>
-          <button
-            onClick={handleClose}
-            className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
 
         {/* Group name */}
         <div className="px-4 py-3 border-b border-border shrink-0">
@@ -133,7 +124,6 @@ export function GroupChatModal({ open, onClose, users, onCreated }: Props) {
             {isPending ? "Үүсгэж байна..." : "Групп үүсгэх"}
           </button>
         </div>
-      </div>
-    </div>
+    </ModalFrame>
   );
 }

@@ -19,6 +19,7 @@ import {
 } from "@/server/actions/chat-group";
 import type { OrgUserForChat } from "@/server/actions/chat";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { ModalFrame } from "@/components/shared/ModalFrame";
 import { useChatContext } from "@/components/chat/ChatProvider";
 
 interface Props {
@@ -174,21 +175,15 @@ export function GroupInfoModal({
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div className="bg-card rounded-xl border border-border shadow-xl w-full max-w-sm overflow-hidden flex flex-col max-h-[80vh]">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
-          <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-primary" />
-            <h3 className="text-sm font-semibold text-foreground">Групп мэдээлэл</h3>
-          </div>
-          <button onClick={onClose} className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <>
+      <ModalFrame
+        open={open}
+        onClose={onClose}
+        title="Групп мэдээлэл"
+        icon={<Users className="h-4 w-4 text-primary" />}
+        size="sm"
+        className="flex max-h-[80vh] flex-col overflow-hidden"
+      >
 
         {/* Group name */}
         <div className="px-4 py-3 border-b border-border shrink-0">
@@ -360,20 +355,18 @@ export function GroupInfoModal({
             </button>
           )}
         </div>
-      </div>
+      </ModalFrame>
 
       {/* Successor picker (sole admin leaving) */}
-      {successorOpen && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-overlay"
-          onClick={(e) => { if (e.target === e.currentTarget) setSuccessorOpen(false); }}
-        >
-          <div className="bg-card rounded-2xl border border-border shadow-xl w-full max-w-sm p-5">
-            <h3 className="text-base font-semibold text-foreground">Шинэ админ сонгох</h3>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              Та цорын ганц админ байна. Гарахын өмнө өөр гишүүнийг админ болгоно уу.
-            </p>
-            <div className="mt-4 max-h-56 overflow-y-auto rounded-lg border border-border">
+      <ModalFrame
+        open={successorOpen}
+        onClose={() => setSuccessorOpen(false)}
+        title="Шинэ админ сонгох"
+        description="Та цорын ганц админ байна. Гарахын өмнө өөр гишүүнийг админ болгоно уу."
+        size="sm"
+      >
+          <div className="p-5">
+            <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
               {others.map((m) => {
                 const selected = successorId === m.userId;
                 return (
@@ -406,8 +399,7 @@ export function GroupInfoModal({
               </button>
             </div>
           </div>
-        </div>
-      )}
+      </ModalFrame>
 
       {/* Simple leave confirm */}
       <ConfirmDialog
@@ -441,6 +433,6 @@ export function GroupInfoModal({
         variant="destructive"
         onConfirm={doDelete}
       />
-    </div>
+    </>
   );
 }
