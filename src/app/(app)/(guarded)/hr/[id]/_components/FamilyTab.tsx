@@ -672,7 +672,13 @@ export function FamilyTab({
 
   // ── Children handlers ────────────────────────────────────────
 
-  const defaultLastName = employeeGender === "male" ? (employeeFirstName ?? "") : "";
+  // Father: his first name is the child's овог. Otherwise (U-03) reuse the previous child's овог —
+  // siblings usually share it — the youngest child's when birth dates are known.
+  const previousChildLastName = [...children]
+    .filter((c) => c.lastName?.trim())
+    .sort((a, b) => String(a.birthDate ?? "").localeCompare(String(b.birthDate ?? "")))
+    .at(-1)?.lastName ?? "";
+  const defaultLastName = employeeGender === "male" ? (employeeFirstName ?? "") : previousChildLastName;
 
   const openAddChild = () => {
     setEditingChild({

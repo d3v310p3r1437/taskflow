@@ -6,7 +6,7 @@ import { Trophy, Clock, CheckCircle2, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { formatDateTime, formatNumber } from "@/lib/utils/format";
-import { WORDSEARCH_FOUND_COLORS } from "@/lib/wordsearch/colors";
+import { WORDSEARCH_FOUND_COLORS, foundCellClass } from "@/lib/wordsearch/colors";
 import type { WordSearchAttemptResult, WordSearchAttemptLeaderboardEntry } from "@/server/actions/wordsearch-play";
 import type { WordSearchWordProgress } from "@/lib/wordsearch/word-progress";
 import { WordFoundToastStack, type WordFoundToastItem } from "../../../_components/WordFoundToast";
@@ -81,7 +81,7 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
   // Олдсон үг тус бүрд тогтмол өнгө оноож, тэдгээрийн зам дагуух нүдийг тэмдэглэнэ. Олдоогүй
   // үгсийн замыг ЗӨВХӨН тодруулах хүрээгээр (өнгөгүй) харуулна — тоглогч хаана байснаа хардаг.
   const { foundCellColor, missedCells } = useMemo(() => {
-    const foundCellColor = new Map<string, number>();
+    const foundCellColor = new Map<string, number[]>();
     const missedCells = new Set<string>();
     let colorIndex = 0;
     for (const w of result.words) {
@@ -91,7 +91,7 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
       if (w.found) {
         const idx = colorIndex % WORDSEARCH_FOUND_COLORS.length;
         colorIndex++;
-        for (const [r, c] of cells) foundCellColor.set(`${r},${c}`, idx);
+        for (const [r, c] of cells) foundCellColor.set(`${r},${c}`, [...(foundCellColor.get(`${r},${c}`) ?? []), idx]);
       } else {
         for (const [r, c] of cells) missedCells.add(`${r},${c}`);
       }
@@ -162,10 +162,10 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
             {result.gridLetters.flatMap((rowLetters, r) =>
               rowLetters.map((letter, c) => {
                 const key = `${r},${c}`;
-                const colorIdx = foundCellColor.get(key);
+                const colors = foundCellColor.get(key);
                 const isMissed = missedCells.has(key);
-                const cls = colorIdx !== undefined
-                  ? WORDSEARCH_FOUND_COLORS[colorIdx]
+                const cls = colors?.length
+                  ? foundCellClass(colors)
                   : isMissed
                     ? "bg-background border-destructive/40 border-dashed"
                     : "bg-background border-border";

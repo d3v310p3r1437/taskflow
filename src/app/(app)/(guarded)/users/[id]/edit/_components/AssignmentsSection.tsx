@@ -14,6 +14,7 @@ import {
 } from "@/server/actions/assignments";
 import { addAssignmentSchema } from "@/lib/validators/assignments";
 import type { OrgUnit } from "@/types";
+import { UnitCombobox } from "@/components/shared/UnitCombobox";
 
 // ── Types ────────────────────────────────────────────────────
 
@@ -309,31 +310,27 @@ export function AssignmentsSection({
             <div className="mt-5 space-y-4">
               {/* Unit select */}
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-foreground">
+                <label htmlFor="assign-unit" className="mb-1.5 block text-sm font-medium text-foreground">
                   Нэгж <span className="text-destructive">*</span>
                 </label>
-                <select
-                  value={selectedUnitId}
-                  onChange={(e) => handleUnitChange(e.target.value)}
-                  className={inputClass}
-                >
-                  <option value="">— Нэгж сонгоно уу —</option>
-                  {flatUnits.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {NBSP.repeat(u.depth)}
-                      {u.name}
-                    </option>
-                  ))}
-                </select>
+                {/* U-06: searchable; hierarchy kept as indentation */}
+                <UnitCombobox
+                  id="assign-unit"
+                  block
+                  units={flatUnits.map((u) => ({ id: u.id, name: NBSP.repeat(u.depth * 2) + u.name }))}
+                  value={selectedUnitId || undefined}
+                  onChange={(v) => handleUnitChange(v ?? "")}
+                  allLabel="— Нэгж сонгоно уу —"
+                />
               </div>
 
               {/* Position select */}
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-foreground">
+                <label htmlFor="assign-position" className="mb-1.5 block text-sm font-medium text-foreground">
                   Албан тушаал
                 </label>
                 {!selectedUnitId ? (
-                  <select disabled className={cn(inputClass, "opacity-50")}>
+                  <select id="assign-position" disabled className={cn(inputClass, "opacity-50")}>
                     <option>— Эхлээд нэгж сонгоно уу —</option>
                   </select>
                 ) : unitPositions.length === 0 ? (
@@ -341,18 +338,16 @@ export function AssignmentsSection({
                     Энэ нэгжид хавсаргасан албан тушаал байхгүй байна.
                   </p>
                 ) : (
-                  <select
-                    value={selectedPositionId}
-                    onChange={(e) => setSelectedPositionId(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">— Сонгох (заавал биш) —</option>
-                    {unitPositions.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  <UnitCombobox
+                    id="assign-position"
+                    block
+                    units={unitPositions.map((p) => ({ id: p.id, name: p.name }))}
+                    value={selectedPositionId || undefined}
+                    onChange={(v) => setSelectedPositionId(v ?? "")}
+                    allLabel="— Сонгох (заавал биш) —"
+                    searchPlaceholder="Албан тушаал хайх…"
+                    emptyText="Албан тушаал олдсонгүй"
+                  />
                 )}
               </div>
 

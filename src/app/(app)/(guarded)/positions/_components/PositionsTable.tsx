@@ -10,6 +10,7 @@ import { EmptyState, DataCardField } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { formatDate } from "@/lib/utils";
 import { deletePosition, movePosition } from "@/server/actions/positions";
+import { POSITION_TYPE_LABELS, type PositionType } from "@/db/schema/employee-employment";
 
 type PositionRow = Record<string, unknown> & {
   id: string;
@@ -18,8 +19,13 @@ type PositionRow = Record<string, unknown> & {
   orgUnitId: string | null;
   sortOrder: number;
   unitName: string | null;
+  positionType: string | null;
+  headcount: number;
   createdAt: Date;
 };
+
+// U-09
+const typeLabel = (t: string | null) => (t && t in POSITION_TYPE_LABELS ? POSITION_TYPE_LABELS[t as PositionType] : "—");
 
 export function PositionsTable({ data }: { data: PositionRow[] }) {
   const router = useRouter();
@@ -152,7 +158,9 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
               <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2.5">
                 <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
                 <span className="text-sm font-medium">{unitName}</span>
-                <span className="ml-auto text-xs text-muted-foreground">{rows.length} албан тушаал</span>
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {rows.length} албан тушаал · {rows.reduce((n, r) => n + r.headcount, 0)} хүн
+                </span>
               </div>
 
               {/* Mobile: карт (<md) */}
@@ -163,6 +171,8 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
                     <div key={row.id} className="p-4">
                       <p className="text-sm font-semibold text-foreground">{row.name}</p>
                       <div className="mt-2 border-t border-border pt-1">
+                        <DataCardField label="Төрөл">{typeLabel(row.positionType)}</DataCardField>
+                        <DataCardField label="Хүний тоо">{row.headcount}</DataCardField>
                         <DataCardField label="Тайлбар">{row.description ?? "—"}</DataCardField>
                         <DataCardField label="Үүсгэсэн огноо">{formatDate(row.createdAt)}</DataCardField>
                       </div>
@@ -181,6 +191,8 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
                 <thead>
                   <tr className="border-b bg-muted/20">
                     <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground">Нэр</th>
+                    <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground">Төрөл</th>
+                    <th className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground">Хүний тоо</th>
                     <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground">Тайлбар</th>
                     <th className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground">Үүсгэсэн огноо</th>
                     {(canUpdate || canDelete) && (
@@ -198,6 +210,8 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
                         className="border-b last:border-0 transition-colors hover:bg-muted/30"
                       >
                         <td className="px-4 py-3 font-medium text-foreground">{row.name}</td>
+                        <td className="px-4 py-3 text-muted-foreground">{typeLabel(row.positionType)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums text-foreground">{row.headcount}</td>
                         <td className="px-4 py-3 max-w-xs">
                           <span className="truncate block text-muted-foreground">
                             {row.description ?? "—"}

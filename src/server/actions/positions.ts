@@ -111,6 +111,13 @@ export async function getPositions() {
       createdAt: positions.createdAt,
       updatedAt: positions.updatedAt,
       unitName: orgUnits.name,
+      positionType: positions.positionType,
+      // U-09: active people holding this position (one user may hold it in two units — counted once)
+      headcount: sql<number>`(
+        select count(distinct uou.user_id)::int from user_org_units uou
+        join users u on u.id = uou.user_id
+        where uou.position_id = ${positions.id} and u.is_active = true
+      )`,
     })
     .from(positions)
     .leftJoin(orgUnits, eq(positions.orgUnitId, orgUnits.id))

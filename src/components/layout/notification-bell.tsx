@@ -11,6 +11,7 @@ import {
   markAsRead,
   type NotificationRow,
 } from "@/server/actions/notifications";
+import { UnreadDot } from "@/components/shared/UnreadDot";
 
 const TYPE_ICON: Record<string, string> = {
   task_assigned:        "📋",
@@ -71,6 +72,17 @@ export function NotificationBell() {
     if (link) router.push(link);
   }
 
+  // U-12: mark read from the unread dot without opening the notification
+  async function handleReadOnly(id: string) {
+    setItems((prev) => prev.map((n) => n.id === id ? { ...n, isRead: true } : n));
+    setCount((c) => Math.max(0, c - 1));
+    const result = await markAsRead(id);
+    if (!result.ok) {
+      setItems((prev) => prev.map((n) => n.id === id ? { ...n, isRead: false } : n));
+      setCount((c) => c + 1);
+    }
+  }
+
   async function handleMarkAll() {
     await markAllAsRead();
     setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
@@ -127,11 +139,11 @@ export function NotificationBell() {
               </div>
             ) : (
               items.map((item) => (
+                <div key={item.id} className="relative border-b border-border last:border-0">
                 <button
-                  key={item.id}
                   onClick={() => handleMarkOne(item.id, item.link)}
                   className={[
-                    "w-full text-left px-4 py-3 border-b border-border last:border-0 transition-colors hover:bg-muted",
+                    "w-full text-left px-4 py-3 pr-10 transition-colors hover:bg-muted",
                     !item.isRead ? "bg-accent/5" : "",
                   ].join(" ")}
                 >
@@ -148,11 +160,12 @@ export function NotificationBell() {
                         {timeAgo(new Date(item.createdAt))}
                       </p>
                     </div>
-                    {!item.isRead && (
-                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />
-                    )}
                   </div>
                 </button>
+                {!item.isRead && (
+                  <UnreadDot onRead={() => handleReadOnly(item.id)} className="absolute right-2 top-2.5" />
+                )}
+                </div>
               ))
             )}
           </div>

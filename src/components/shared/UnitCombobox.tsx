@@ -12,6 +12,12 @@ interface Props {
   onChange: (id: string | undefined) => void;
   allLabel?: string;
   searchPlaceholder?: string;
+  /** Shown when the search matches nothing */
+  emptyText?: string;
+  /** Full-width trigger (forms / dialogs) instead of the compact filter look */
+  block?: boolean;
+  id?: string;
+  "aria-label"?: string;
   className?: string;
 }
 
@@ -26,6 +32,10 @@ export function UnitCombobox({
   onChange,
   allLabel = "Бүгд нэгж",
   searchPlaceholder = "Нэгж хайх…",
+  emptyText = "Нэгж олдсонгүй",
+  block = false,
+  id,
+  "aria-label": ariaLabel,
   className,
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -55,29 +65,39 @@ export function UnitCombobox({
   }
 
   return (
-    <div ref={ref} className={cn("relative inline-block", className)}>
+    <div
+      ref={ref}
+      className={cn("relative", block ? "block w-full" : "inline-block", className)}
+      onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); setQuery(""); } }}
+    >
       <button
         type="button"
+        id={id}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "flex h-10 min-w-[180px] items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 text-sm transition-colors hover:border-primary/50 hover:bg-muted",
+          "flex h-10 items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 text-sm transition-colors hover:border-primary/50 hover:bg-muted",
+          block ? "w-full" : "min-w-[180px]",
           open && "border-primary/50 bg-muted"
         )}
       >
-        <span className={cn("truncate max-w-[200px]", !selected && "text-muted-foreground")}>
+        <span className={cn("truncate", !block && "max-w-[200px]", !selected && "text-muted-foreground")}>
           {selected?.name ?? allLabel}
         </span>
         <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg">
+        <div className={cn("absolute left-0 top-full z-50 mt-1 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg", block ? "w-full min-w-64" : "w-64")}>
           <div className="p-2 border-b border-border">
             <input
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder.replace(/…$/, "")}
               className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm outline-none focus:border-primary/50"
             />
           </div>
@@ -94,7 +114,7 @@ export function UnitCombobox({
               {allLabel}
             </button>
             {filteredUnits.length === 0 && (
-              <p className="px-3 py-2 text-xs text-muted-foreground">Нэгж олдсонгүй</p>
+              <p className="px-3 py-2 text-xs text-muted-foreground">{emptyText}</p>
             )}
             {filteredUnits.map((u) => (
               <button
