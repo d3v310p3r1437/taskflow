@@ -50,21 +50,34 @@ export function splitShiftOptions<T extends ShiftLike>(
 export const hhmm = (t: string) => t.slice(0, 5);
 
 /**
- * U-19: people working on the 1st of the month first — by that shift's start time (morning →
- * evening), then name; everyone else after them by name. Stable for equal keys.
+ * U-19 (refined after the production smoke 2026-12-02): rows ordered by each person's FIRST working
+ * day of the month — the 1st-day workers first, then the 2nd-day ones, … — same day by that shift's
+ * start time (morning → evening), then name. People with no shift at all (empty or only days off)
+ * go to the bottom, by name. Pure, so the client re-sorts the moment a cell changes.
  */
-export function sortByFirstDay<E extends { id: string; lastName: string; firstName: string }>(
+export function sortByFirstWorkDay<E extends { id: string; lastName: string; firstName: string }>(
   employees: readonly E[],
-  firstDayStart: ReadonlyMap<string, string>, // employeeId → start time of the 1st-day shift
+  entries: Readonly<Record<string, Readonly<Record<string, { shiftTypeId: string | null; isDayOff: boolean }>>>>,
+  shiftStart: ReadonlyMap<string, string>, // shiftTypeId → "HH:MM:SS"
 ): E[] {
+  const keyOf = new Map<string, string | null>();
+  for (const e of employees) {
+    let best: string | null = null;
+    for (const [date, cell] of Object.entries(entries[e.id] ?? {})) {
+      if (cell.isDayOff || !cell.shiftTypeId) continue;
+      const k = `${date} ${shiftStart.get(cell.shiftTypeId) ?? "99:99:99"}`;
+      if (best === null || k < best) best = k;
+    }
+    keyOf.set(e.id, best);
+  }
   const byName = (a: E, b: E) =>
     a.lastName.localeCompare(b.lastName, "mn") || a.firstName.localeCompare(b.firstName, "mn");
   return [...employees].sort((a, b) => {
-    const sa = firstDayStart.get(a.id);
-    const sb = firstDayStart.get(b.id);
-    if (sa && sb) return sa.localeCompare(sb) || byName(a, b);
-    if (sa) return -1;
-    if (sb) return 1;
+    const ka = keyOf.get(a.id) ?? null;
+    const kb = keyOf.get(b.id) ?? null;
+    if (ka && kb) return ka.localeCompare(kb) || byName(a, b);
+    if (ka) return -1;
+    if (kb) return 1;
     return byName(a, b);
   });
 }

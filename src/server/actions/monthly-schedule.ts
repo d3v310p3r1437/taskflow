@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
 import { requirePermission, requireAnyPermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
-import { allowedShiftIds, sortByFirstDay } from "@/lib/work-schedule/shift-options";
+import { allowedShiftIds } from "@/lib/work-schedule/shift-options";
 import { canEditScheduleCell, changeNeedsNotice, nextScheduleStatus, SCHEDULE_STATUS_LABELS, type ScheduleStatus } from "@/lib/work-schedule/rules";
 import { type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
@@ -524,11 +524,11 @@ export async function getOrCreateScheduleMatrix(
     const until = gone.get(e.id) ?? (e.lastDay && e.lastDay < lastDay ? e.lastDay : null);
     if (until) readOnlyAfter[e.id] = until;
   }
-  const unsorted: ScheduleEmployee[] = [
+  const employees: ScheduleEmployee[] = [
     ...current,
     ...extra.map((e) => ({ id: e.id, lastName: e.lastName, firstName: e.firstName, positionId: null, positionName: null, orgUnitName: null, allowedShiftTypeIds: [] })),
   ];
-  const employeeIds = unsorted.map((e) => e.id);
+  const employeeIds = employees.map((e) => e.id);
   const [header] = await db.select({ status: monthlySchedules.status }).from(monthlySchedules)
     .where(eq(monthlySchedules.id, scheduleId)).limit(1);
 
@@ -610,13 +610,7 @@ export async function getOrCreateScheduleMatrix(
     });
   }
 
-  // U-19: the 1st-of-month workers first (by shift start), then the rest — sorted once on load so
-  // rows do not jump while cells are being edited.
-  const firstDayStart = new Map<string, string>();
-  for (const e of rawEntries) {
-    if (e.workDate === firstDay && !e.isDayOff && e.shiftTypeId && e.startTime) firstDayStart.set(e.employeeId, e.startTime);
-  }
-  const employees = sortByFirstDay(unsorted, firstDayStart);
+  // U-19: row order is derived on the client (sortByFirstWorkDay) so it follows every cell change.
 
   // Build employeeId → dateStr → cell map
   const entries: Record<string, Record<string, ScheduleEntryCell>> = {};
