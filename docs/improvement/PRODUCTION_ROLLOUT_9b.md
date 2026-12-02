@@ -39,3 +39,13 @@ Build үеийн `BetterAuth … default secret` / `Base URL is not set` анх�
 | Smoke | ✅ U-18 OK; U-19 олдвор: эрэмбэ зөвхөн ачаалахад, зөвхөн 1-ний өдрөөр → `improve/schedule-sort-live` |
 
 **A1 (2026-12-03/04):** `docker image rm taskflow-app:pre-phase9a taskflow-app:pre-phase9b taskflow-app:pre-mobiletabs` + `docker builder prune -f`; `pre-u18` үлдэнэ.
+
+## Ops — C: диск дүүрсэн, Docker restart, A1 (2026-12-02/03)
+| Алхам | Үр дүн |
+|---|---|
+| Илрэл | `npx` → ENOSPC: **C: 0 GB сул**. Production Docker диск (`%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx`, 62 GB) C: дээр — DB бичилт эрсдэлд. Апп үйлчилсээр (`/api/health` ok), Docker CLI/API гацсан |
+| Зай гаргах (хэрэглэгч зөвшөөрсөн) | npm cache 8.7 GB, %TEMP% (>1 өдөр) 0.65 GB → C: 9.4 GB сул |
+| Docker Desktop restart (хэрэглэгч зөвшөөрсөн, 2026-12-03 07:01) | process + `wsl --shutdown` → engine ~40 с, апп healthy ~55 с; DB «not properly shut down» → WAL recovery амжилттай, `ready to accept connections` |
+| A1 | `docker image rm` pre-phase9a / pre-phase9b / pre-mobiletabs / pre-u18; `docker builder prune -f` 5.69 GB. Үлдсэн: `latest` 785476e2, `pre-u19` c178005b. VM доторх зай чөлөөлөгдсөн (vhdx өөрөө C: дээр жижгэрээгүй — compact хийхэд дахин зогсолт хэрэгтэй) |
+
+**Санал:** Docker-ийн өгөгдлийг D: руу (570 GB сул) шилжүүлэх (Docker Desktop → Settings → Resources → Disk image location; зогсолттой) — хэрэглэгчийн шийдвэр. Энэ машин дээр өөр төслийн Docker stack (supabase, infra) ажилладаг — тэдний image 22.9 GB «reclaimable» (бидний хүрээнд биш).
