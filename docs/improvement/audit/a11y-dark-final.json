@@ -1,0 +1,222 @@
+{
+  "/": [],
+  "/announcements": [],
+  "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".border-destructive\\/30"
+      ]
+    }
+  ],
+  "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit": [],
+  "/announcements/new": [],
+  "/audit-logs": [],
+  "/briefings/report": [],
+  "/change-password": [],
+  "/chat": [],
+  "/crossword/bank": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".mt-3"
+      ]
+    }
+  ],
+  "/crossword/manage": [],
+  "/crossword/manage/new": [],
+  "/dashboard": [],
+  "/evaluations": [],
+  "/evaluations/360": [],
+  "/evaluations/360/my": [],
+  "/evaluations/dashboard": [],
+  "/feed": [],
+  "/files": [],
+  "/forbidden": [],
+  "/hr": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        ".bg-primary-foreground\\/20",
+        ".hover\\:bg-muted\\/80.bg-muted:nth-child(2)",
+        ".hover\\:bg-muted\\/80.bg-muted:nth-child(3)",
+        ".hover\\:bg-muted\\/80.bg-muted:nth-child(4)",
+        ".hover\\:bg-muted\\/80.bg-muted:nth-child(5)"
+      ]
+    }
+  ],
+  "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "#radix-_R_dbsnpfivcpfdb_-trigger-legal"
+      ]
+    }
+  ],
+  "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": [],
+  "/hr/new": [],
+  "/kpi": [],
+  "/leave": [],
+  "/letters": [],
+  "/letters/new": [],
+  "/meetings": [],
+  "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 2,
+      "targets": [
+        ".pt-0\\.5 > .gap-2 > .border-destructive\\/30.text-destructive.hover\\:bg-destructive\\/10",
+        ".gap-2.shrink-0 > .border-destructive\\/30.text-destructive.hover\\:bg-destructive\\/10"
+      ]
+    }
+  ],
+  "/my-evaluations": [],
+  "/my-profile": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "#radix-_R_35fivcpfdb_-trigger-legal"
+      ]
+    }
+  ],
+  "/my-schedule": [],
+  "/notifications": [],
+  "/okr": [],
+  "/okr/manage": [],
+  "/okr/my": [],
+  "/okr/report": [],
+  "/organizations": [],
+  "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit": [],
+  "/organizations/new": [],
+  "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit": [],
+  "/positions/new": [],
+  "/quiz": [],
+  "/quiz/bank": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".mt-3"
+      ]
+    }
+  ],
+  "/quiz/manage": [],
+  "/quiz/manage/live/new": [],
+  "/quiz/manage/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 5,
+      "targets": [
+        ".bg-primary\\/5",
+        ".bg-primary\\/5 > .font-normal.opacity-70.text-xs",
+        ".bg-transparent.hover\\:border-border\\/80.border-2:nth-child(2) > .font-normal.opacity-70.text-xs",
+        ".bg-transparent.hover\\:border-border\\/80.border-2:nth-child(3) > .font-normal.opacity-70.text-xs",
+        ".bg-transparent.hover\\:border-border\\/80.border-2:nth-child(4) > .font-normal.opacity-70.text-xs"
+      ]
+    }
+  ],
+  "/quiz/report": [],
+  "/requests": [],
+  "/requests/new": [],
+  "/roles": [],
+  "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        "#perm-group-organizations > .bg-muted.py-0\\.5.rounded-full"
+      ]
+    }
+  ],
+  "/roles/new": [],
+  "/settings": [],
+  "/settings/badges": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 6,
+      "targets": [
+        ".p-4.rounded-xl.bg-card:nth-child(1) > .gap-3 > .min-w-0.flex-1 > .gap-2 > .rounded.bg-muted.px-1\\.5",
+        ".p-4.rounded-xl.bg-card:nth-child(2) > .gap-3 > .min-w-0.flex-1 > .gap-2 > .rounded.bg-muted.px-1\\.5",
+        ".p-4.rounded-xl.bg-card:nth-child(3) > .gap-3 > .min-w-0.flex-1 > .gap-2 > .rounded.bg-muted.px-1\\.5",
+        ".p-4.rounded-xl.bg-card:nth-child(4) > .gap-3 > .min-w-0.flex-1 > .gap-2 > .rounded.bg-muted.px-1\\.5",
+        ".p-4.rounded-xl.bg-card:nth-child(5) > .gap-3 > .min-w-0.flex-1 > .gap-2 > .rounded.bg-muted.px-1\\.5"
+      ]
+    }
+  ],
+  "/settings/competencies": [],
+  "/settings/safety": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".border-2"
+      ]
+    }
+  ],
+  "/settings/values": [],
+  "/settings/vision": [],
+  "/surveys": [],
+  "/surveys/manage/new": [],
+  "/tasks": [],
+  "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6": [],
+  "/tasks/new": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".hover\\:underline"
+      ]
+    }
+  ],
+  "/units": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 9,
+      "targets": [
+        ".p-2 > li:nth-child(1) > .hover\\:bg-muted\\/50.px-2.gap-2 > .font-mono.sm\\:inline.bg-muted",
+        ".p-2 > li:nth-child(1) > ul > li:nth-child(1) > .hover\\:bg-muted\\/50.px-2.gap-2 > .font-mono.sm\\:inline.bg-muted",
+        ".p-2 > li:nth-child(1) > ul > li:nth-child(2) > .hover\\:bg-muted\\/50.px-2.gap-2 > .font-mono.sm\\:inline.bg-muted",
+        ".p-2 > li:nth-child(2) > .hover\\:bg-muted\\/50.px-2.gap-2 > .font-mono.sm\\:inline.bg-muted",
+        ".p-2 > li:nth-child(2) > ul > li:nth-child(1) > .hover\\:bg-muted\\/50.px-2.gap-2 > .font-mono.sm\\:inline.bg-muted"
+      ]
+    }
+  ],
+  "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit": [],
+  "/units/new": [],
+  "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit": [],
+  "/units/types/new": [],
+  "/users": [],
+  "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit": [],
+  "/users/new": [],
+  "/wordsearch/bank": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "nodes": 1,
+      "targets": [
+        ".mt-3"
+      ]
+    }
+  ],
+  "/wordsearch/manage": [],
+  "/wordsearch/manage/new": [],
+  "/work-schedule": []
+}

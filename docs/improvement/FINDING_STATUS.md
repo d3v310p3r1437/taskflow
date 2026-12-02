@@ -178,7 +178,7 @@
 | QUIZ-007 | Дунд | А/Ж | Засагдсан | 337d358 | Compliance gate-ийн fail-open алдааг log-д бүртгэдэггүй (Q-26) |
 | QUIZ-008 | Дунд | А | Засагдсан | d302109 | Заавал тестийн аудитори snapshot: шинэ ажилтан gate-д автоматаар орохгүй, хугацаа ажилд орсон өдрөөс эхлэхгүй  |
 | QUIZ-009 | Дунд | Б | Засагдсан | c22487c | Compliance: publish-ийн дараа асуулт идэвхгүй болбол чимээгүй цөөн асуулт / "noqs" (тэнцэх боломжгүй) |
-| QUIZ-010 | Дунд | В/Д | Засагдсан | 77308f6 | `/quiz/bank` quiz:manage-гүй хэрэглэгчид /forbidden биш client error boundary харуулна (шалтгаан: loading.tsx  |
+| QUIZ-010 | Дунд | В/Д | Засагдсан | 45c1bdc | `/quiz/bank` quiz:manage-гүй хэрэглэгчид /forbidden биш client error boundary харуулна (шалтгаан: loading.tsx  |
 | QUIZ-011 | Дунд | Г | Засагдсан | 2baa3ff | Гэрчилгээний PDF: `orgName/userName/quizTitle`-ийг escape-гүй `innerHTML`-д хийдэг (XSS) |
 | QUIZ-013 | Дунд | А/Ж | Засагдсан | c22487c | `deleteQuestion` ашиглагдсан эсэхийг шалгахгүй; `finalizeAttempt` status guard-гүй, `Math.round` босго |
 | R360-002 | Дунд | Г | Засагдсан | 4d20196 | Нууцлалын амлалт ба бодит харагдац зөрүүтэй (Q-15) |

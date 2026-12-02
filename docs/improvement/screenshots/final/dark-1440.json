@@ -1,0 +1,575 @@
+{
+  "skipped": [
+    "/crossword/[id]/play",
+    "/crossword/attempts/[id]",
+    "/crossword/manage/[id]",
+    "/evaluations/360/[id]",
+    "/evaluations/360/result/[subjectId]",
+    "/evaluations/360/review/[assignmentId]",
+    "/evaluations/[id]",
+    "/files/[folderId]",
+    "/letters/[id]",
+    "/quiz/[id]/take",
+    "/quiz/attempts/[id]",
+    "/quiz/live/[sessionId]",
+    "/quiz/manage/[id]",
+    "/quiz/manage/[id]/edit",
+    "/quiz/practice/[id]/take",
+    "/requests/[id]",
+    "/surveys/[id]/respond",
+    "/surveys/manage/[id]",
+    "/surveys/manage/[id]/edit",
+    "/surveys/manage/[id]/report",
+    "/wordsearch/[id]/play",
+    "/wordsearch/attempts/[id]",
+    "/wordsearch/manage/[id]"
+  ],
+  "rows": [
+    {
+      "route": "/",
+      "status": 200,
+      "finalUrl": "/dashboard",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\root.png",
+      "ms": 1348
+    },
+    {
+      "route": "/announcements",
+      "status": 200,
+      "finalUrl": "/announcements",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\announcements.png",
+      "ms": 1152
+    },
+    {
+      "route": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae",
+      "status": 200,
+      "finalUrl": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\announcements_id.png",
+      "ms": 1139
+    },
+    {
+      "route": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit",
+      "status": 200,
+      "finalUrl": "/announcements/f1e3a1d8-9735-4ab7-b4b4-b689aa94e3ae/edit",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\announcements_id_edit.png",
+      "ms": 1093
+    },
+    {
+      "route": "/announcements/new",
+      "status": 200,
+      "finalUrl": "/announcements/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\announcements_new.png",
+      "ms": 1071
+    },
+    {
+      "route": "/audit-logs",
+      "status": 200,
+      "finalUrl": "/audit-logs",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\audit-logs.png",
+      "ms": 1118
+    },
+    {
+      "route": "/briefings/report",
+      "status": 200,
+      "finalUrl": "/briefings/report",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\briefings_report.png",
+      "ms": 1092
+    },
+    {
+      "route": "/change-password",
+      "status": 200,
+      "finalUrl": "/change-password",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\change-password.png",
+      "ms": 1014
+    },
+    {
+      "route": "/chat",
+      "status": 200,
+      "finalUrl": "/chat",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\chat.png",
+      "ms": 1097
+    },
+    {
+      "route": "/crossword/bank",
+      "status": 200,
+      "finalUrl": "/crossword/bank",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\crossword_bank.png",
+      "ms": 1169
+    },
+    {
+      "route": "/crossword/manage",
+      "status": 200,
+      "finalUrl": "/crossword/manage",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\crossword_manage.png",
+      "ms": 1237
+    },
+    {
+      "route": "/crossword/manage/new",
+      "status": 200,
+      "finalUrl": "/crossword/manage/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\crossword_manage_new.png",
+      "ms": 1081
+    },
+    {
+      "route": "/dashboard",
+      "status": 200,
+      "finalUrl": "/dashboard",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\dashboard.png",
+      "ms": 1063
+    },
+    {
+      "route": "/evaluations",
+      "status": 200,
+      "finalUrl": "/evaluations",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\evaluations.png",
+      "ms": 1051
+    },
+    {
+      "route": "/evaluations/360",
+      "status": 200,
+      "finalUrl": "/evaluations/360",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\evaluations_360.png",
+      "ms": 1040
+    },
+    {
+      "route": "/evaluations/360/my",
+      "status": 200,
+      "finalUrl": "/evaluations/360/my",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\evaluations_360_my.png",
+      "ms": 1075
+    },
+    {
+      "route": "/evaluations/dashboard",
+      "status": 200,
+      "finalUrl": "/evaluations/dashboard",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\evaluations_dashboard.png",
+      "ms": 1143
+    },
+    {
+      "route": "/feed",
+      "status": 200,
+      "finalUrl": "/feed",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\feed.png",
+      "ms": 1139
+    },
+    {
+      "route": "/files",
+      "status": 200,
+      "finalUrl": "/files",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\files.png",
+      "ms": 1094
+    },
+    {
+      "route": "/forbidden",
+      "status": 200,
+      "finalUrl": "/forbidden",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\forbidden.png",
+      "ms": 1057
+    },
+    {
+      "route": "/hr",
+      "status": 200,
+      "finalUrl": "/hr",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\hr.png",
+      "ms": 1120
+    },
+    {
+      "route": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b",
+      "status": 200,
+      "finalUrl": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\hr_id.png",
+      "ms": 1149
+    },
+    {
+      "route": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit",
+      "status": 200,
+      "finalUrl": "/hr/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\hr_id_edit.png",
+      "ms": 1112
+    },
+    {
+      "route": "/hr/new",
+      "status": 200,
+      "finalUrl": "/hr/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\hr_new.png",
+      "ms": 1067
+    },
+    {
+      "route": "/kpi",
+      "status": 200,
+      "finalUrl": "/kpi",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\kpi.png",
+      "ms": 1087
+    },
+    {
+      "route": "/leave",
+      "status": 200,
+      "finalUrl": "/leave",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\leave.png",
+      "ms": 1123
+    },
+    {
+      "route": "/letters",
+      "status": 200,
+      "finalUrl": "/letters",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\letters.png",
+      "ms": 1059
+    },
+    {
+      "route": "/letters/new",
+      "status": 200,
+      "finalUrl": "/letters/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\letters_new.png",
+      "ms": 1159
+    },
+    {
+      "route": "/meetings",
+      "status": 200,
+      "finalUrl": "/meetings",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\meetings.png",
+      "ms": 1065
+    },
+    {
+      "route": "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a",
+      "status": 200,
+      "finalUrl": "/meetings/10a305e9-7b2e-4ed5-bf6f-469583f22e8a",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\meetings_id.png",
+      "ms": 1084
+    },
+    {
+      "route": "/my-evaluations",
+      "status": 200,
+      "finalUrl": "/my-evaluations",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\my-evaluations.png",
+      "ms": 1040
+    },
+    {
+      "route": "/my-profile",
+      "status": 200,
+      "finalUrl": "/my-profile",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\my-profile.png",
+      "ms": 1124
+    },
+    {
+      "route": "/my-schedule",
+      "status": 200,
+      "finalUrl": "/my-schedule",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\my-schedule.png",
+      "ms": 1055
+    },
+    {
+      "route": "/notifications",
+      "status": 200,
+      "finalUrl": "/notifications",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\notifications.png",
+      "ms": 1098
+    },
+    {
+      "route": "/okr",
+      "status": 200,
+      "finalUrl": "/okr",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\okr.png",
+      "ms": 1074
+    },
+    {
+      "route": "/okr/manage",
+      "status": 200,
+      "finalUrl": "/okr/manage",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\okr_manage.png",
+      "ms": 1067
+    },
+    {
+      "route": "/okr/my",
+      "status": 200,
+      "finalUrl": "/okr/my",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\okr_my.png",
+      "ms": 1062
+    },
+    {
+      "route": "/okr/report",
+      "status": 200,
+      "finalUrl": "/okr/report",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\okr_report.png",
+      "ms": 1087
+    },
+    {
+      "route": "/organizations",
+      "status": 200,
+      "finalUrl": "/organizations",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\organizations.png",
+      "ms": 1077
+    },
+    {
+      "route": "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit",
+      "status": 200,
+      "finalUrl": "/organizations/a026a636-8b90-491e-ac1a-cc2aa8219244/edit",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\organizations_id_edit.png",
+      "ms": 1172
+    },
+    {
+      "route": "/organizations/new",
+      "status": 200,
+      "finalUrl": "/organizations",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\organizations_new.png",
+      "ms": 1258
+    },
+    {
+      "route": "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit",
+      "status": 200,
+      "finalUrl": "/positions/3be3252c-10f4-4e81-98c0-bdfc5d816afd/edit",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\positions_id_edit.png",
+      "ms": 1047
+    },
+    {
+      "route": "/positions/new",
+      "status": 200,
+      "finalUrl": "/positions/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\positions_new.png",
+      "ms": 1072
+    },
+    {
+      "route": "/quiz",
+      "status": 200,
+      "finalUrl": "/quiz",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\quiz.png",
+      "ms": 1094
+    },
+    {
+      "route": "/quiz/bank",
+      "status": 200,
+      "finalUrl": "/quiz/bank",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\quiz_bank.png",
+      "ms": 1115
+    },
+    {
+      "route": "/quiz/manage",
+      "status": 200,
+      "finalUrl": "/quiz/manage",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\quiz_manage.png",
+      "ms": 1093
+    },
+    {
+      "route": "/quiz/manage/live/new",
+      "status": 200,
+      "finalUrl": "/quiz/manage",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\quiz_manage_live_new.png",
+      "ms": 1259
+    },
+    {
+      "route": "/quiz/manage/new",
+      "status": 200,
+      "finalUrl": "/quiz/manage/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\quiz_manage_new.png",
+      "ms": 1072
+    },
+    {
+      "route": "/quiz/report",
+      "status": 200,
+      "finalUrl": "/quiz/report",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\quiz_report.png",
+      "ms": 1072
+    },
+    {
+      "route": "/requests",
+      "status": 200,
+      "finalUrl": "/requests",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\requests.png",
+      "ms": 1064
+    },
+    {
+      "route": "/requests/new",
+      "status": 200,
+      "finalUrl": "/requests/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\requests_new.png",
+      "ms": 1066
+    },
+    {
+      "route": "/roles",
+      "status": 200,
+      "finalUrl": "/roles",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\roles.png",
+      "ms": 1076
+    },
+    {
+      "route": "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit",
+      "status": 200,
+      "finalUrl": "/roles/ed692a83-1565-4b98-a1be-118d2fd21281/edit",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\roles_id_edit.png",
+      "ms": 1152
+    },
+    {
+      "route": "/roles/new",
+      "status": 200,
+      "finalUrl": "/roles/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\roles_new.png",
+      "ms": 1089
+    },
+    {
+      "route": "/settings",
+      "status": 200,
+      "finalUrl": "/settings",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\settings.png",
+      "ms": 1093
+    },
+    {
+      "route": "/settings/badges",
+      "status": 200,
+      "finalUrl": "/settings/badges",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\settings_badges.png",
+      "ms": 1213
+    },
+    {
+      "route": "/settings/competencies",
+      "status": 200,
+      "finalUrl": "/settings/competencies",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\settings_competencies.png",
+      "ms": 1181
+    },
+    {
+      "route": "/settings/safety",
+      "status": 200,
+      "finalUrl": "/settings/safety",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\settings_safety.png",
+      "ms": 1116
+    },
+    {
+      "route": "/settings/values",
+      "status": 200,
+      "finalUrl": "/settings/values",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\settings_values.png",
+      "ms": 1116
+    },
+    {
+      "route": "/settings/vision",
+      "status": 200,
+      "finalUrl": "/settings/vision",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\settings_vision.png",
+      "ms": 1137
+    },
+    {
+      "route": "/surveys",
+      "status": 200,
+      "finalUrl": "/surveys",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\surveys.png",
+      "ms": 1162
+    },
+    {
+      "route": "/surveys/manage/new",
+      "status": 200,
+      "finalUrl": "/surveys/manage/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\surveys_manage_new.png",
+      "ms": 1214
+    },
+    {
+      "route": "/tasks",
+      "status": 200,
+      "finalUrl": "/tasks",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\tasks.png",
+      "ms": 1167
+    },
+    {
+      "route": "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6",
+      "status": 200,
+      "finalUrl": "/tasks/100f3ab9-e927-4086-9b0e-e8df373636f6",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\tasks_id.png",
+      "ms": 1161
+    },
+    {
+      "route": "/tasks/new",
+      "status": 200,
+      "finalUrl": "/tasks/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\tasks_new.png",
+      "ms": 1326
+    },
+    {
+      "route": "/units",
+      "status": 200,
+      "finalUrl": "/units",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\units.png",
+      "ms": 1562
+    },
+    {
+      "route": "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit",
+      "status": 200,
+      "finalUrl": "/units/0b3b0bf3-b8cb-4d7c-aafa-4c645550650c/edit",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\units_id_edit.png",
+      "ms": 1258
+    },
+    {
+      "route": "/units/new",
+      "status": 200,
+      "finalUrl": "/units/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\units_new.png",
+      "ms": 1206
+    },
+    {
+      "route": "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit",
+      "status": 200,
+      "finalUrl": "/units/types/e6f09628-a0df-4f53-99d8-ed706a4595a9/edit",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\units_types_id_edit.png",
+      "ms": 1220
+    },
+    {
+      "route": "/units/types/new",
+      "status": 200,
+      "finalUrl": "/units/types/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\units_types_new.png",
+      "ms": 1648
+    },
+    {
+      "route": "/users",
+      "status": 200,
+      "finalUrl": "/users",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\users.png",
+      "ms": 1341
+    },
+    {
+      "route": "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit",
+      "status": 200,
+      "finalUrl": "/users/83289a12-8dd9-4afd-947f-88d91fb9bf7b/edit",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\users_id_edit.png",
+      "ms": 1303
+    },
+    {
+      "route": "/users/new",
+      "status": 200,
+      "finalUrl": "/users/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\users_new.png",
+      "ms": 1210
+    },
+    {
+      "route": "/wordsearch/bank",
+      "status": 200,
+      "finalUrl": "/wordsearch/bank",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\wordsearch_bank.png",
+      "ms": 1241
+    },
+    {
+      "route": "/wordsearch/manage",
+      "status": 200,
+      "finalUrl": "/wordsearch/manage",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\wordsearch_manage.png",
+      "ms": 1157
+    },
+    {
+      "route": "/wordsearch/manage/new",
+      "status": 200,
+      "finalUrl": "/wordsearch/manage/new",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\wordsearch_manage_new.png",
+      "ms": 1144
+    },
+    {
+      "route": "/work-schedule",
+      "status": 200,
+      "finalUrl": "/work-schedule",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\work-schedule.png",
+      "ms": 1140
+    },
+    {
+      "route": "/login",
+      "status": 200,
+      "finalUrl": "/login",
+      "file": "docs\\improvement\\screenshots\\final\\dark-1440\\public_login.png",
+      "ms": 994
+    }
+  ]
+}

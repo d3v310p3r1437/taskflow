@@ -118,7 +118,7 @@ describe("readFirstSheet (DEP-004)", () => {
     const bomb = await patch(base, { "xl/worksheets/sheet1.xml": (x) => x.replace("<sheetData>", pad + "<sheetData>") });
     expect(bomb.length).toBeLessThan(1024 * 1024);
     expect(await timed(bomb)).toEqual({ ok: false, reason: "too-large" });
-  });
+  }, 30_000); // building the 40 MB fixture (deflate) takes ~5 s on a busy machine; `timed` still bounds the reader to 2 s
 
   it("scans unclosed tags in linear time (no regex backtracking)", async () => {
     const base = await build((ws) => { ws.getCell("A1").value = "ok"; });
