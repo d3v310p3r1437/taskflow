@@ -38,4 +38,15 @@ Build үеийн `BetterAuth … default secret` / `Base URL is not set` анх�
 | Build + up | ✅ `latest` = `c178005b`; `healthy`, `/api/health` ok, лог цэвэр |
 | Smoke | ✅ U-18 OK; U-19 олдвор: эрэмбэ зөвхөн ачаалахад, зөвхөн 1-ний өдрөөр → `improve/schedule-sort-live` |
 
-**A1 (2026-12-03/04):** `docker image rm taskflow-app:pre-phase9a taskflow-app:pre-phase9b taskflow-app:pre-mobiletabs` + `docker builder prune -f`; `pre-u18` үлдэнэ.
+**A1:** доорх PR #16 хэсгийг үз.
+
+## Нэмэлт — PR #16 (U-19 шууд эрэмбэ), 2026-12-02
+| Алхам | Үр дүн |
+|---|---|
+| Код | ✅ `master` `3fb1025` |
+| Backup + буцаах image | ✅ `pre-u19` = `c178005b` (PR #15) |
+| Build + up | ✅ `latest` = `785476e2`; `healthy`; `/api/health` ok; лог цэвэр |
+| Smoke | ✅ хэрэглэгч шалгасан |
+
+**Image-ууд одоо:** `latest` 785476e2 · `pre-u19` c178005b · `pre-u18` c87887f1 · `pre-mobiletabs` e3d8e327 · `pre-phase9b` 6fdc47b6 · `pre-phase9a` 3f584044.
+**A1 (2026-12-03/04):** `docker image rm taskflow-app:pre-phase9a taskflow-app:pre-phase9b taskflow-app:pre-mobiletabs taskflow-app:pre-u18` + `docker builder prune -f`; `pre-u19` үлдэнэ.

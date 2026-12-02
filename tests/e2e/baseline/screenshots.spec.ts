@@ -10,7 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { login, pageRoutes, resolveDynamic, slug, stabilize } from "../helpers";
 
-const OUT = "docs/improvement/screenshots/baseline";
+// SHOTS_OUT lets later phases take a new set without overwriting the phase-0 baseline.
+const OUT = process.env.SHOTS_OUT ?? "docs/improvement/screenshots/baseline";
 const SIZES = [{ w: 1440, h: 900 }, { w: 390, h: 844 }];
 const THEMES = ["light", "dark"] as const;
 const PUBLIC = ["/login"];

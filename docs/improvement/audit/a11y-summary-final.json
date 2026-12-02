@@ -1,0 +1,16 @@
+{
+  "light": {
+    "color-contrast": {
+      "impact": "serious",
+      "pages": 19,
+      "nodes": 71
+    }
+  },
+  "dark": {
+    "color-contrast": {
+      "impact": "serious",
+      "pages": 14,
+      "nodes": 36
+    }
+  }
+}

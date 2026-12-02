@@ -36,6 +36,9 @@ for (const theme of THEMES) {
         await page.addStyleTag({
           content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}",
         }).catch(() => {});
+        // Client-loaded data (e.g. the schedule matrix via a server action) must settle first — a fixed
+        // wait alone was too short on a busy machine. SSE routes never go idle, hence the cap.
+        await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
         await page.waitForTimeout(800);
         await expect.soft(page).toHaveScreenshot(`${theme}-${size.w}-${name}.png`, {
           fullPage: true,
