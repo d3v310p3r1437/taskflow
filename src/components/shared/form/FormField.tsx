@@ -16,26 +16,32 @@ import { Children, cloneElement, isValidElement, type ReactElement } from "react
 import { useFormContext } from "react-hook-form";
 import { cn } from "@/lib/utils";
 
-interface FormFieldProps {
-  name: string;
-  label: string;
+interface FieldShellProps {
+  /** id given to the single child control (and the label's htmlFor) */
+  id: string;
+  label: React.ReactNode;
   required?: boolean;
   hint?: string;
+  /** Inline error under the control (client Zod or server `fieldErrors`) */
+  error?: string;
   className?: string;
   children: React.ReactNode;
 }
 
-export function FormField({ name, label, required, hint, className, children }: FormFieldProps) {
-  const { formState: { errors } } = useFormContext();
-  const error = errors[name]?.message as string | undefined;
-  const errorId = `${name}-error`;
-
-  // 9.2 (axe «label»): the <label htmlFor={name}> only names the control if the control has id={name}.
-  // A single element child gets the id (unless it set its own) plus aria-invalid / aria-describedby.
+/**
+ * Label + control + inline error without react-hook-form (9.5). Use it in plain useState forms:
+ *   <FieldShell id="title" label="Гарчиг" required error={errors.title}>
+ *     <input value={title} onChange={…} className={inputClass} />
+ *   </FieldShell>
+ * A single element child gets id / aria-invalid / aria-describedby (9.2 axe «label»).
+ */
+export function FieldShell({ id, label, required, hint, error, className, children }: FieldShellProps) {
+  const errorId = `${id}-error`;
   const only = Children.count(children) === 1 && isValidElement(children) ? (children as ReactElement<Record<string, unknown>>) : null;
+  const controlId = (only?.props.id as string | undefined) ?? id;
   const control = only
     ? cloneElement(only, {
-        id: (only.props.id as string | undefined) ?? name,
+        id: controlId,
         "aria-invalid": error ? true : (only.props["aria-invalid"] as boolean | undefined),
         "aria-describedby": error ? errorId : (only.props["aria-describedby"] as string | undefined),
       })
@@ -43,7 +49,7 @@ export function FormField({ name, label, required, hint, className, children }: 
 
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <label htmlFor={(only?.props.id as string | undefined) ?? name} className="text-sm font-medium text-foreground">
+      <label htmlFor={controlId} className="text-sm font-medium text-foreground">
         {label}
         {required && <span className="ml-1 text-destructive">*</span>}
       </label>
@@ -59,6 +65,22 @@ export function FormField({ name, label, required, hint, className, children }: 
       {error && <FormError message={error} id={errorId} />}
     </div>
   );
+}
+
+interface FormFieldProps {
+  name: string;
+  label: string;
+  required?: boolean;
+  hint?: string;
+  className?: string;
+  children: React.ReactNode;
+}
+
+/** react-hook-form flavour: reads `errors[name]` from the surrounding FormProvider. */
+export function FormField({ name, ...rest }: FormFieldProps) {
+  const { formState: { errors } } = useFormContext();
+  const error = errors[name]?.message as string | undefined;
+  return <FieldShell id={name} error={error} {...rest} />;
 }
 
 export function FormError({ message, id }: { message: string; id?: string }) {

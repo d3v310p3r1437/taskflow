@@ -284,10 +284,15 @@ export function QuizTakeClient({
 
       {/* Expired overlay */}
       {expired && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="quiz-expired-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
+        >
           <div className="rounded-2xl border border-border bg-card p-8 text-center shadow-xl max-w-sm mx-4">
             <Clock className="h-10 w-10 text-warning mx-auto mb-4" />
-            <h2 className="text-lg font-semibold text-foreground mb-2">Хугацаа дуусаа</h2>
+            <h2 id="quiz-expired-title" className="text-lg font-semibold text-foreground mb-2">Хугацаа дуусаа</h2>
             <p className="text-sm text-muted-foreground">
               Тест автоматаар илгээгдэж байна...
             </p>

@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Mail, Send, MailOpen, Search, Plus, X, Users } from "lucide-react";
+import { Mail, Send, MailOpen, Search, Plus, Users } from "lucide-react";
+import { ModalFrame } from "@/components/shared/ModalFrame";
 import { formatDateTime } from "@/lib/utils/format";
 import { getReceivedLetters, getSentLetters } from "@/server/actions/letters";
 import type { LetterListItem, LetterListResult } from "@/server/actions/letters";
@@ -71,28 +72,14 @@ function RecipientsModal({
   onClose: () => void;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay"
-      onClick={onClose}
+    <ModalFrame
+      open
+      onClose={onClose}
+      title={<span className="line-clamp-2">{subject}</span>}
+      description={`Хүлээн авагчид · ${names.length} хүн`}
+      size="sm"
     >
-      <div
-        className="w-80 max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-card p-5 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs text-muted-foreground mb-0.5">Хүлээн авагчид</p>
-            <h3 className="text-sm font-semibold text-foreground line-clamp-2">{subject}</h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <p className="mb-3 text-xs text-muted-foreground">{names.length} хүн</p>
+      <div className="px-6 py-4">
         <div className="space-y-2">
           {names.map((name, i) => (
             <div key={i} className="flex items-center gap-2.5 text-sm text-foreground">
@@ -104,7 +91,7 @@ function RecipientsModal({
           ))}
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }
 

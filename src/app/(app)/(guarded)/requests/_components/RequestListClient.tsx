@@ -237,7 +237,7 @@ export function RequestListClient({
         <div className="flex gap-1 rounded-lg border border-border bg-muted/40 p-1 w-fit">
           <button
             onClick={() => setTab("assigned")}
-            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+            className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${
               tab === "assigned"
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
@@ -253,7 +253,7 @@ export function RequestListClient({
           </button>
           <button
             onClick={() => setTab("sent")}
-            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+            className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${
               tab === "sent"
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
@@ -266,7 +266,7 @@ export function RequestListClient({
           {allItems && (
             <button
               onClick={() => setTab("all")}
-              className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+              className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${
                 tab === "all"
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"

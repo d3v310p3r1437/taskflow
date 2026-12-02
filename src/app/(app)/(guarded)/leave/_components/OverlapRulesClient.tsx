@@ -112,8 +112,9 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
     <div className="space-y-6">
       {/* Unit selector */}
       <div>
-        <label className="block text-sm font-medium text-foreground mb-1.5">Нэгж сонгох</label>
+        <label htmlFor="overlap-unit" className="block text-sm font-medium text-foreground mb-1.5">Нэгж сонгох</label>
         <select
+          id="overlap-unit"
           value={selectedUnitId ?? ""}
           onChange={(e) => handleUnitChange(e.target.value)}
           className={inputClass + " w-full"}
@@ -143,6 +144,9 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
             <form onSubmit={handleSaveMax} className="flex items-end gap-3">
               <div className="flex-1">
                 <input
+                  aria-label="Зэрэг амрах дээд тоо"
+                  aria-invalid={maxError ? true : undefined}
+                  aria-describedby={maxError ? "overlap-max-error" : undefined}
                   type="number"
                   min={1}
                   step={1}
@@ -162,7 +166,7 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
               </button>
             </form>
             {maxError && (
-              <p className="text-sm text-destructive">{maxError}</p>
+              <p id="overlap-max-error" role="alert" className="text-sm text-destructive">{maxError}</p>
             )}
             {rules.maxConcurrent !== null ? (
               <p className="text-xs text-muted-foreground">
@@ -241,8 +245,9 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs text-muted-foreground mb-1">Ажилтан 1</label>
+                      <label htmlFor="overlap-p1" className="block text-xs text-muted-foreground mb-1">Ажилтан 1</label>
                       <select
+                        id="overlap-p1"
                         value={profileId1}
                         onChange={(e) => setProfileId1(e.target.value)}
                         className={inputClass + " w-full"}
@@ -257,8 +262,9 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs text-muted-foreground mb-1">Ажилтан 2</label>
+                      <label htmlFor="overlap-p2" className="block text-xs text-muted-foreground mb-1">Ажилтан 2</label>
                       <select
+                        id="overlap-p2"
                         value={profileId2}
                         onChange={(e) => setProfileId2(e.target.value)}
                         className={inputClass + " w-full"}
@@ -274,8 +280,9 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs text-muted-foreground mb-1">Тэмдэглэл (заавал биш)</label>
+                    <label htmlFor="overlap-note" className="block text-xs text-muted-foreground mb-1">Тэмдэглэл (заавал биш)</label>
                     <input
+                      id="overlap-note"
                       type="text"
                       value={pairNote}
                       onChange={(e) => setPairNote(e.target.value)}
@@ -286,7 +293,7 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
                     />
                   </div>
                   {addError && (
-                    <p className="text-sm text-destructive">{addError}</p>
+                    <p role="alert" className="text-sm text-destructive">{addError}</p>
                   )}
                   <button
                     type="submit"

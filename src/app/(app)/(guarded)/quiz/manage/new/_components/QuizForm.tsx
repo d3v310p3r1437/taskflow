@@ -18,6 +18,7 @@ import {
 import type { CategoryListItem } from "@/server/actions/quiz-questions";
 import type { QuizTargetOption, LivePickerQuestion } from "@/server/actions/quiz";
 import type { QuizCompositionRowInput } from "@/lib/validators/quiz";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 interface SelectedQuestion {
   questionId:      string;
@@ -416,19 +417,16 @@ export function QuizForm({ categories, units, positions, users, questions, initi
       <section className="rounded-xl border border-border bg-card p-6 space-y-5">
         <h2 className="text-sm font-semibold text-foreground">Үндсэн мэдээлэл</h2>
 
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-foreground">Гарчиг <span className="text-destructive">*</span></label>
+        <FieldShell id="title" label="Гарчиг" required error={errors.title}>
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Тестийн нэр..."
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
-          {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
-        </div>
+        </FieldShell>
 
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-foreground">Тайлбар</label>
+        <FieldShell id="description" label="Тайлбар">
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -436,7 +434,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             rows={3}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
-        </div>
+        </FieldShell>
       </section>
 
       {/* Live: эхлэх төрөл */}
@@ -460,8 +458,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             ))}
           </div>
           {liveStartType === "scheduled" && (
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-foreground">Автомат эхлэх цаг</label>
+            <FieldShell id="liveScheduledAt" label="Автомат эхлэх цаг" error={errors.liveScheduledAt}>
               <input
                 type="datetime-local"
                 value={liveScheduledAt}
@@ -469,8 +466,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                 min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)}
                 className="rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-              {errors.liveScheduledAt && <p className="text-xs text-destructive">{errors.liveScheduledAt}</p>}
-            </div>
+            </FieldShell>
           )}
         </section>
       )}
@@ -495,28 +491,22 @@ export function QuizForm({ categories, units, positions, users, questions, initi
           </label>
           {practiceLimited && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="block text-sm font-medium text-foreground">Эхлэх огноо <span className="text-destructive">*</span></label>
+              <FieldShell id="availableFrom" label="Эхлэх огноо" required error={errors.availableFrom}>
                 <input
-                  aria-label="Эхлэх огноо"
                   type="datetime-local"
                   value={availableFrom}
                   onChange={(e) => setAvailableFrom(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
-                {errors.availableFrom && <p className="text-xs text-destructive">{errors.availableFrom}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-sm font-medium text-foreground">Дуусах огноо <span className="text-destructive">*</span></label>
+              </FieldShell>
+              <FieldShell id="availableTo" label="Дуусах огноо" required error={errors.availableTo}>
                 <input
-                  aria-label="Дуусах огноо"
                   type="datetime-local"
                   value={availableTo}
                   onChange={(e) => setAvailableTo(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
-                {errors.availableTo && <p className="text-xs text-destructive">{errors.availableTo}</p>}
-              </div>
+              </FieldShell>
             </div>
           )}
         </section>
@@ -531,17 +521,14 @@ export function QuizForm({ categories, units, positions, users, questions, initi
             зөвхөн энэ тестийг өгөх боломжтой болно. Тэнцтэл дахин өгөх боломж нээлттэй (хязгааргүй).
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-foreground">Тэнцэх эцсийн хугацаа <span className="text-destructive">*</span></label>
+            <FieldShell id="complianceDueAt" label="Тэнцэх эцсийн хугацаа" required error={errors.complianceDueAt}>
               <input
-                aria-label="Тэнцэх эцсийн хугацаа"
                 type="datetime-local"
                 value={complianceDueAt}
                 onChange={(e) => setComplianceDueAt(e.target.value)}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-              {errors.complianceDueAt && <p className="text-xs text-destructive">{errors.complianceDueAt}</p>}
-            </div>
+            </FieldShell>
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-foreground">Шинэ ажилтанд өгөх хугацаа (хоног) <span className="text-destructive">*</span></label>
               <input
@@ -556,10 +543,8 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               <p className="text-xs text-muted-foreground">Дараа нь ажилд орсон ажилтан автоматаар хамрагдах ба хугацаа нь ажилд орсон өдрөөс эхэлнэ.</p>
               {errors.complianceGraceDays && <p className="text-xs text-destructive">{errors.complianceGraceDays}</p>}
             </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-foreground">Үргэлжлэх хугацаа (минут) <span className="text-destructive">*</span></label>
+            <FieldShell id="durationMinutes" label="Үргэлжлэх хугацаа (минут)" required error={errors.durationMinutes}>
               <input
-                aria-label="Үргэлжлэх хугацаа (минут)"
                 type="number"
                 min={5}
                 max={480}
@@ -567,8 +552,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                 onChange={(e) => setDurationMinutes(parseInt(e.target.value) || 30)}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-              {errors.durationMinutes && <p className="text-xs text-destructive">{errors.durationMinutes}</p>}
-            </div>
+            </FieldShell>
           </div>
         </section>
       )}
@@ -579,28 +563,22 @@ export function QuizForm({ categories, units, positions, users, questions, initi
           <h2 className="text-sm font-semibold text-foreground">Хугацааны тохиргоо</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-foreground">Эхлэх огноо <span className="text-destructive">*</span></label>
+            <FieldShell id="availableFrom" label="Эхлэх огноо" required error={errors.availableFrom}>
               <input
-                aria-label="Эхлэх огноо"
                 type="datetime-local"
                 value={availableFrom}
                 onChange={(e) => setAvailableFrom(e.target.value)}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-              {errors.availableFrom && <p className="text-xs text-destructive">{errors.availableFrom}</p>}
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-foreground">Дуусах огноо <span className="text-destructive">*</span></label>
+            </FieldShell>
+            <FieldShell id="availableTo" label="Дуусах огноо" required error={errors.availableTo}>
               <input
-                aria-label="Дуусах огноо"
                 type="datetime-local"
                 value={availableTo}
                 onChange={(e) => setAvailableTo(e.target.value)}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-              {errors.availableTo && <p className="text-xs text-destructive">{errors.availableTo}</p>}
-            </div>
+            </FieldShell>
           </div>
 
           <div className="space-y-1.5">
@@ -626,10 +604,8 @@ export function QuizForm({ categories, units, positions, users, questions, initi
           <h2 className="text-sm font-semibold text-foreground">Тестийн тохиргоо</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-foreground">Тэнцэх босго (%)</label>
+            <FieldShell id="passThreshold" label="Тэнцэх босго (%)">
               <input
-                aria-label="Тэнцэх босго (%)"
                 type="number"
                 min={1}
                 max={100}
@@ -637,13 +613,11 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                 onChange={(e) => setPassThreshold(parseInt(e.target.value) || 80)}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-            </div>
+            </FieldShell>
             {/* Оролдлогын тоо — compliance үед хязгааргүй тул нуугдана */}
             {isStandard && (
-              <div className="space-y-1.5">
-                <label className="block text-sm font-medium text-foreground">Оролдлогын тоо</label>
+              <FieldShell id="maxAttempts" label="Оролдлогын тоо">
                 <input
-                  aria-label="Оролдлогын тоо"
                   type="number"
                   min={1}
                   max={5}
@@ -651,7 +625,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                   onChange={(e) => setMaxAttempts(parseInt(e.target.value) || 2)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
-              </div>
+              </FieldShell>
             )}
           </div>
 
@@ -773,13 +747,14 @@ export function QuizForm({ categories, units, positions, users, questions, initi
 
           {/* Оролцогчийн лимит (soft cap) */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-foreground">
+            <label htmlFor="participantLimit" className="text-sm font-medium text-foreground">
               Оролцогчийн лимит
               <span className="ml-2 text-xs text-muted-foreground font-normal">
                 (сонголтоор — хоосон бол хязгааргүй)
               </span>
             </label>
             <input
+              id="participantLimit"
               type="number"
               min={1}
               max={500}
@@ -870,13 +845,14 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               {/* Тоо + Хугацаа */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-foreground">
+                  <label htmlFor="randomCount" className="text-sm font-medium text-foreground">
                     Асуултын тоо
                     <span className="ml-2 text-xs text-muted-foreground font-normal">
                       (сангаас {randomPool.length} боломжтой)
                     </span>
                   </label>
                   <input
+                    id="randomCount"
                     type="number"
                     min={1}
                     max={randomPool.length || 1}
@@ -888,10 +864,8 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                     <p className="text-xs text-warning">Сангаас бага байна, {randomPool.length} болно.</p>
                   )}
                 </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-foreground">Асуулт бүрийн хугацаа</label>
+                <FieldShell id="randomDuration" label="Асуулт бүрийн хугацаа">
                   <select
-                    aria-label="Асуулт бүрийн хугацаа"
                     value={randomDuration}
                     onChange={(e) => setRandomDuration(Number(e.target.value))}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -900,7 +874,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                       <option key={sec} value={sec}>{sec} сек</option>
                     ))}
                   </select>
-                </div>
+                </FieldShell>
               </div>
 
               <div className="rounded-lg bg-chart-3/15 border border-chart-3/30 px-4 py-3 text-sm text-chart-3">
@@ -921,7 +895,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                 </h3>
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <input
+                  <input aria-label="Асуулт хайх"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Асуулт хайх..."

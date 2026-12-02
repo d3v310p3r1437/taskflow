@@ -31,7 +31,7 @@ test("meetings: admin.a хурал үүсгэж, үүргийг emp1.a-д хув
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 
   await page.getByRole("button", { name: "Үүрэг нэмэх" }).click();
-  const dlg = page.locator("div.fixed.inset-0");
+  const dlg = page.getByRole("dialog");
   await dlg.getByPlaceholder("Хурлаас өгсөн үүрэг даалгаврыг тайлбарлана уу...").fill(content);
   await dlg.getByRole("button", { name: "Хэрэглэгчээр" }).click();
   await dlg.getByPlaceholder("Хэрэглэгч хайх...").fill("Анар");
@@ -82,7 +82,7 @@ test("meetings: admin.a биелэлтийг үнэлнэ", async ({ browser }) 
   await page.goto(meetingUrl);
   await expect(page.getByText("E2E·Биелэлт бэлэн")).toBeVisible();
   await page.getByRole("button", { name: "Үнэлэх", exact: true }).click();
-  const dlg = page.locator("div.fixed.inset-0");
+  const dlg = page.getByRole("dialog");
   await dlg.getByPlaceholder("0–100").fill("85");
   await dlg.getByRole("button", { name: "Үнэлэх", exact: true }).click();
   await expect(page.getByText("85%").first()).toBeVisible();

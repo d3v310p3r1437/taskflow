@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { findWord, submitWordSearchAttempt } from "@/server/actions/wordsearch-play";
 import type { PlayGrid } from "@/server/actions/wordsearch-play";
-import { WORDSEARCH_FOUND_COLORS } from "@/lib/wordsearch/colors";
+import { WORDSEARCH_FOUND_COLORS, foundCellClass } from "@/lib/wordsearch/colors";
 import { WordSearchLeaderboardPanel } from "./WordSearchLeaderboardPanel";
 import { WordFoundToastStack, type WordFoundToastItem } from "../../../_components/WordFoundToast";
 import type { WordSearchLiveLeaderboardRow } from "@/lib/wordsearch/live-leaderboard";
@@ -65,12 +65,13 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
   const [foundColorByPlacement, setFoundColorByPlacement] = useState<Record<string, number>>(() =>
     Object.fromEntries(grid.foundWords.map((w, i) => [w.placementId, i % WORDSEARCH_FOUND_COLORS.length])),
   );
-  const [foundCellColor, setFoundCellColor] = useState<Record<string, number>>(() => {
-    const initial: Record<string, number> = {};
+  // U-15: every found word that covers a cell, in finding order (overlaps keep earlier colours)
+  const [foundCellColor, setFoundCellColor] = useState<Record<string, number[]>>(() => {
+    const initial: Record<string, number[]> = {};
     grid.foundWords.forEach((w, i) => {
       const colorIndex = i % WORDSEARCH_FOUND_COLORS.length;
       for (const [r, c] of cellsAlongPath(w.startRow, w.startCol, w.startRow + w.dr * (w.word.length - 1), w.startCol + w.dc * (w.word.length - 1))) {
-        initial[cellKey(r, c)] = colorIndex;
+        (initial[cellKey(r, c)] ??= []).push(colorIndex);
       }
     });
     return initial;
@@ -184,16 +185,18 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
         }
 
         const placementId = res.data.placementId;
-        setFoundColorByPlacement((prev) => {
-          if (placementId in prev) return prev; // аль хэдийн олдсон — дахин нэмэхгүй
-          const colorIndex = Object.keys(prev).length % WORDSEARCH_FOUND_COLORS.length;
-          const cells = cellsAlongPath(startRow, startCol, endRow, endCol);
-          setFoundCellColor((prevCells) => {
-            const next = { ...prevCells };
-            for (const [r, c] of cells) next[cellKey(r, c)] = colorIndex;
-            return next;
-          });
-          return { ...prev, [placementId]: colorIndex };
+        // Pure updaters (StrictMode may run them twice): decide from the current render state.
+        if (placementId in foundColorByPlacement) return; // аль хэдийн олдсон — дахин нэмэхгүй
+        const colorIndex = Object.keys(foundColorByPlacement).length % WORDSEARCH_FOUND_COLORS.length;
+        const cells = cellsAlongPath(startRow, startCol, endRow, endCol);
+        setFoundColorByPlacement((prev) => (placementId in prev ? prev : { ...prev, [placementId]: colorIndex }));
+        setFoundCellColor((prevCells) => {
+          const next = { ...prevCells };
+          for (const [r, c] of cells) {
+            const stack = next[cellKey(r, c)] ?? [];
+            if (stack[stack.length - 1] !== colorIndex) next[cellKey(r, c)] = [...stack, colorIndex];
+          }
+          return next;
         });
       })
       .catch((err) => {
@@ -247,9 +250,9 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
                   const key = cellKey(r, c);
                   const isSelecting = selectionCells.has(key);
                   const isMiss = missCells.has(key);
-                  const foundColorIdx = foundCellColor[key];
-                  const colorClass = foundColorIdx !== undefined
-                    ? WORDSEARCH_FOUND_COLORS[foundColorIdx]
+                  const foundColors = foundCellColor[key];
+                  const colorClass = foundColors?.length
+                    ? foundCellClass(foundColors)
                     : isMiss
                       ? "bg-destructive/20 border-destructive"
                       : isSelecting

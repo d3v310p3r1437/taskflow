@@ -41,6 +41,7 @@ import type { TerminationType, LeaveType } from "@/db/schema/employee-employment
 import { calcServiceDuration, type AppointmentRow } from "@/lib/utils/service-duration";
 import { COVER_SUBTYPES, SUBSTITUTE_KIND_LABELS, coverLabel } from "@/lib/hr/appointment-subtype";
 import type { EmploymentHistory, EmployeeLeave } from "@/db/schema";
+import { UnitCombobox } from "@/components/shared/UnitCombobox";
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -669,27 +670,29 @@ function AppointmentDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Нэгж</Label>
-              <Select value={fields.orgUnitId || "__none__"} onValueChange={handleUnitChange}>
-                <SelectTrigger><SelectValue placeholder="Нэгж сонгох" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
-                  {filteredUnits.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="assign-unit">Нэгж</Label>
+              {/* U-06: searchable */}
+              <UnitCombobox
+                id="assign-unit"
+                block
+                units={filteredUnits}
+                value={fields.orgUnitId || undefined}
+                onChange={(v) => handleUnitChange(v ?? "__none__")}
+                allLabel="— Тодорхойгүй —"
+              />
             </div>
             <div className="space-y-1.5">
-              <Label>Албан тушаал</Label>
-              <Select
-                value={fields.positionId || "__none__"}
-                onValueChange={handlePositionChange}
-              >
-                <SelectTrigger><SelectValue placeholder="Сонгох" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">— Тодорхойгүй —</SelectItem>
-                  {filteredPositions.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="assign-position">Албан тушаал</Label>
+              <UnitCombobox
+                id="assign-position"
+                block
+                units={filteredPositions}
+                value={fields.positionId || undefined}
+                onChange={(v) => handlePositionChange(v ?? "__none__")}
+                allLabel="— Тодорхойгүй —"
+                searchPlaceholder="Албан тушаал хайх…"
+                emptyText="Албан тушаал олдсонгүй"
+              />
             </div>
           </div>
 

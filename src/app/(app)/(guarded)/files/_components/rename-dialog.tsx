@@ -5,6 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { X, Loader2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { renameFolder, renameFile } from "@/server/actions/file-repository";
+import { FieldShell } from "@/components/shared/form/FormField";
 
 interface RenameDialogProps {
   open: boolean;
@@ -60,8 +61,7 @@ export function RenameDialog({ open, onOpenChange, type, id, currentName }: Rena
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Шинэ нэр</label>
+            <FieldShell id="name" label="Шинэ нэр" error={error ?? undefined}>
               <input
                 autoFocus
                 value={name}
@@ -69,8 +69,7 @@ export function RenameDialog({ open, onOpenChange, type, id, currentName }: Rena
                 disabled={isPending}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
               />
-              {error && <p className="text-xs text-destructive">{error}</p>}
-            </div>
+            </FieldShell>
 
             <div className="flex justify-end gap-2 pt-1">
               <Dialog.Close asChild>

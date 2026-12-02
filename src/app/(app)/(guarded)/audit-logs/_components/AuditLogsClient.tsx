@@ -2,7 +2,8 @@
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useTransition, useState } from "react";
-import { Download, Search, ScrollText, X, ChevronRight } from "lucide-react";
+import { Download, Search, ScrollText, ChevronRight } from "lucide-react";
+import { ModalFrame } from "@/components/shared/ModalFrame";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { DataCardField } from "@/components/shared";
 import { AuditLogRow } from "@/server/actions/audit";
@@ -67,28 +68,13 @@ function DetailModal({ row, onClose }: { row: AuditLogRow; onClose: () => void }
   const metaEntries = row.metadata ? Object.entries(row.metadata) : [];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      onClick={onClose}
+    <ModalFrame
+      open
+      onClose={onClose}
+      title={getAuditLabel(row.action)}
+      description={<span className="font-mono text-xs">{row.action}</span>}
+      size="lg"
     >
-      <div className="absolute inset-0 bg-overlay" />
-      <div
-        className="relative z-10 w-full max-w-lg rounded-xl border border-border bg-card shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between border-b border-border px-5 py-4">
-          <div>
-            <p className="font-semibold text-foreground">{getAuditLabel(row.action)}</p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">{row.action}</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
 
         {/* Body */}
         <div className="divide-y divide-border px-5 py-2 max-h-[70vh] overflow-y-auto">
@@ -135,8 +121,7 @@ function DetailModal({ row, onClose }: { row: AuditLogRow; onClose: () => void }
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </ModalFrame>
   );
 }
 

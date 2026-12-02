@@ -327,7 +327,12 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
     const missing: string[] = [];
     for (const { route, file, src } of pages) {
       const dir = path.dirname(file);
-      if (!fs.existsSync(path.join(dir, "loading.tsx")) || route in OPEN) continue;
+      // 9.4: a loading.tsx in ANY ancestor segment (up to the guarded root) wraps this page in Suspense too.
+      let hasLoading = false;
+      for (let d = dir; d.length >= ROOT.length; d = path.dirname(d)) {
+        if (fs.existsSync(path.join(d, "loading.tsx"))) { hasLoading = true; break; }
+      }
+      if (!hasLoading || route in OPEN) continue;
       if (!/redirect\("\/forbidden"\)|guard\(|getMyPermissions\(\)/.test(src)) continue;
       const layout = path.join(dir, "layout.tsx");
       if (!fs.existsSync(layout) || !/guard\(require(?:Any)?Permission/.test(fs.readFileSync(layout, "utf8"))) missing.push(dir);
@@ -335,9 +340,76 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
     expect(missing).toEqual([]);
   });
 
+  it("nothing under a loading.tsx calls notFound() — it would stream a 200 instead of 404 (9.4 / D-51)", () => {
+    // Every file in a segment that has (or inherits) a loading.tsx: the page, its _components, helpers.
+    const offenders: string[] = [];
+    const loadingDirs: string[] = [];
+    (function find(d: string) {
+      if (fs.existsSync(path.join(d, "loading.tsx"))) { loadingDirs.push(d); return; }
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) find(path.join(d, e.name));
+    })(ROOT);
+    for (const dir of loadingDirs) {
+      (function walk(d: string) {
+        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+          const p = path.join(d, e.name);
+          if (e.isDirectory()) walk(p);
+          else if (/\.tsx?$/.test(e.name) && /\bnotFound\(\)/.test(fs.readFileSync(p, "utf8"))) offenders.push(p);
+        }
+      })(dir);
+    }
+    expect(loadingDirs.length).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+  });
+
   it("the guarded area has a Mongolian error boundary", () => {
-    const src = fs.readFileSync(path.join(ROOT, "error.tsx"), "utf8");
+    // 9.4: every error.tsx renders the shared ErrorScreen (Mongolian copy, digest only).
+    for (const f of [path.join(ROOT, "error.tsx"), "src/app/(app)/error.tsx", "src/app/error.tsx", "src/app/global-error.tsx"]) {
+      expect(fs.readFileSync(f, "utf8"), f).toMatch(/<ErrorScreen\b/);
+    }
+    const src = fs.readFileSync("src/components/shared/ErrorScreen.tsx", "utf8");
     expect(src).toMatch(/алдаа гарлаа/);
     expect(src).not.toMatch(/error\.message/);
+  });
+});
+
+// Phase 9.3 / D-48: modals go through Radix Dialog (ModalFrame / ConfirmDialog / ui/dialog / Sheet) —
+// Escape, focus trap, focus return and an accessible name. A hand-made `fixed inset-0` overlay is only
+// allowed for full-screen views that are not dialogs.
+const NOT_A_MODAL = [
+  "src/app/(app)/(guarded)/quiz/live/[sessionId]/_components/QuestionView.tsx", // live quiz stage
+  "src/app/(app)/(guarded)/quiz/live/[sessionId]/_components/QuestionResultView.tsx",
+  "src/app/(app)/(guarded)/feed/_components/MediaViewer.tsx", // media viewer (own Escape/arrow keys)
+  "src/app/(app)/(guarded)/chat/_components/MessageArea.tsx", // image lightbox
+  "src/components/chat/MiniChatWindow.tsx", // image lightbox
+  "src/components/chat/ChatListPanel.tsx", // click-away layer for the side panel
+  "src/app/(app)/(guarded)/quiz/[id]/take/_components/QuizTakeClient.tsx", // non-dismissable "time is up" alertdialog while auto-submitting
+];
+
+describe("modals use Radix Dialog (D-48)", () => {
+  it("no hand-made full-screen overlay outside the allow-list", () => {
+    // Line level (a file that also uses a Radix dialog is NOT exempt); class order does not matter.
+    // Allowed: the Radix overlay itself (a line naming *Overlay) and the ui/ primitives.
+    const FULLSCREEN = /className=["'`{][^"'`]*(?:\bfixed\b[^"'`]*\binset-0\b|\binset-0\b[^"'`]*\bfixed\b)/;
+    const offenders: string[] = [];
+    let seen = 0;
+    (function walk(d: string) {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (e.name.endsWith(".tsx")) {
+          const f = p.split(path.sep).join("/");
+          if (f.startsWith("src/components/ui/")) continue;
+          const lines = fs.readFileSync(p, "utf8").split(/\r?\n/);
+          lines.forEach((line, i) => {
+            if (!FULLSCREEN.test(line)) return;
+            seen++;
+            if (/Overlay\b/.test(line) || NOT_A_MODAL.includes(f)) return;
+            offenders.push(`${f}:${i + 1}`);
+          });
+        }
+      }
+    })("src");
+    expect(seen).toBeGreaterThan(5); // the regex still finds the allowed overlays
+    expect(offenders).toEqual([]);
   });
 });

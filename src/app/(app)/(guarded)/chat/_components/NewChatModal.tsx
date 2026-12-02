@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Search, X } from "lucide-react";
+import { Search } from "lucide-react";
+import { ModalFrame } from "@/components/shared/ModalFrame";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import type { OrgUserForChat } from "@/server/actions/chat";
 
@@ -29,21 +30,7 @@ export function NewChatModal({ open, onClose, users, onlineUsers, onSelect }: Pr
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div className="bg-card rounded-xl border border-border shadow-xl w-full max-w-sm overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-          <h3 className="text-sm font-semibold text-foreground">Шинэ чат эхлүүлэх</h3>
-          <button
-            onClick={onClose}
-            className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <ModalFrame open={open} onClose={onClose} title="Шинэ чат эхлүүлэх" size="sm" className="overflow-hidden">
 
         {/* Search */}
         <div className="px-3 py-2 border-b border-border">
@@ -103,7 +90,6 @@ export function NewChatModal({ open, onClose, users, onlineUsers, onSelect }: Pr
             })
           )}
         </div>
-      </div>
-    </div>
+    </ModalFrame>
   );
 }
