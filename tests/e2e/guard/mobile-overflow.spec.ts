@@ -50,7 +50,11 @@ test("mobile 390px: no page overflows horizontally", async ({ browser }) => {
           if (culprits.length >= 3) break;
         }
       }
-      return { overflow, culprits };
+      // Tab bars must not scroll sideways either (9b smoke: /tasks tabs) — they wrap on phones.
+      for (const nav of Array.from(document.querySelectorAll<HTMLElement>("main nav, main nav > ul"))) {
+        if (nav.scrollWidth > nav.clientWidth + 1) culprits.push(`tab bar <${nav.tagName.toLowerCase()} aria-label="${nav.getAttribute("aria-label") ?? nav.parentElement?.getAttribute("aria-label") ?? ""}"> scrolls +${nav.scrollWidth - nav.clientWidth}px`);
+      }
+      return { overflow: culprits.length && overflow <= 1 ? 2 : overflow, culprits };
     });
     if (r.overflow > 1) offenders.push(`${tpl} (+${r.overflow}px): ${r.culprits.join("; ")}`);
   }

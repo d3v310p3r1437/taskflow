@@ -14,8 +14,8 @@ export function SettingsNav() {
   if (pathname === "/settings" || items.length < 2) return null;
 
   return (
-    <nav aria-label="Тохиргооны цэс" className="-mx-1 overflow-x-auto lg:mx-0 lg:overflow-visible">
-      <ul className="flex gap-1 px-1 lg:flex-col lg:px-0">
+    <nav aria-label="Тохиргооны цэс" className="-mx-1 lg:mx-0">
+      <ul className="flex flex-wrap gap-1 px-1 lg:flex-col lg:flex-nowrap lg:px-0">
         {items.map((item) => {
           const active = matchesPath(pathname, item.href);
           const Icon = item.icon;
