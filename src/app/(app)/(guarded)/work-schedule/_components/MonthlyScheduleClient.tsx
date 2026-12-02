@@ -38,6 +38,7 @@ function computeCycleDates(startDate: string, year: number, month: number): stri
   return dates;
 }
 import { ScheduleMatrix } from "./ScheduleMatrix";
+import { sortByFirstWorkDay } from "@/lib/work-schedule/shift-options";
 import { ConfirmDialog, StatusBadge } from "@/components/shared";
 import { SCHEDULE_STATUS_LABELS } from "@/lib/work-schedule/rules";
 
@@ -109,9 +110,13 @@ export function MonthlyScheduleClient({
   };
 
   // Filter employees client-side by selected position
+  // U-19: ordered by first working day of the month (then shift start, name); people without any
+  // shift at the bottom. Recomputed from `matrix.entries`, so a picked cell re-sorts immediately.
   const filteredData = useMemo(() => {
-    if (!matrix || !positionId) return matrix;
-    return { ...matrix, employees: matrix.employees.filter((e) => e.positionId === positionId) };
+    if (!matrix) return matrix;
+    const shiftStart = new Map(matrix.shiftTypes.map((s) => [s.id, s.startTime]));
+    const visible = positionId ? matrix.employees.filter((e) => e.positionId === positionId) : matrix.employees;
+    return { ...matrix, employees: sortByFirstWorkDay(visible, matrix.entries, shiftStart) };
   }, [matrix, positionId]);
 
   /** Q-53 / SCHED-002: why a cell can't be changed (the server enforces the same), or null. */

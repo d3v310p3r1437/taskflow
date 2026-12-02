@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedShiftIds, groupShiftsByHours, splitShiftOptions, sortByFirstDay, hhmm } from "@/lib/work-schedule/shift-options";
+import { allowedShiftIds, groupShiftsByHours, splitShiftOptions, sortByFirstWorkDay, hhmm } from "@/lib/work-schedule/shift-options";
 
 const st = (id: string, workHours: number, startTime: string, name = id) => ({ id, name, workHours, startTime });
 
@@ -35,16 +35,27 @@ describe("U-18 groupShiftsByHours", () => {
   });
 });
 
-describe("U-19 sortByFirstDay", () => {
+describe("U-19 sortByFirstWorkDay", () => {
   const e = (id: string, lastName: string, firstName = "А") => ({ id, lastName, firstName });
-  it("1st-day workers first by start time, then the rest by name", () => {
-    const list = [e("1", "Бат"), e("2", "Анар"), e("3", "Цэцэг"), e("4", "Дорж")];
-    const starts = new Map([["3", "20:00:00"], ["4", "08:00:00"]]);
-    expect(sortByFirstDay(list, starts).map((x) => x.id)).toEqual(["4", "3", "2", "1"]);
+  const starts = new Map([["day", "08:00:00"], ["night", "20:00:00"]]);
+  const w = (shiftTypeId: string) => ({ shiftTypeId, isDayOff: false });
+  const off = { shiftTypeId: null, isDayOff: true };
+
+  it("orders by first working day, then start time, then name; no shift at the bottom", () => {
+    const list = [e("none", "Аюуш"), e("d3", "Бат"), e("d1n", "Цэцэг"), e("d1d", "Дорж"), e("off", "Ганаа"), e("d2", "Анар")];
+    const entries = {
+      d1d: { "2026-12-01": w("day") },
+      d1n: { "2026-12-01": w("night"), "2026-12-02": w("day") },
+      d2: { "2026-12-01": off, "2026-12-02": w("night") },
+      d3: { "2026-12-03": w("day") },
+      off: { "2026-12-01": off, "2026-12-05": off },
+    };
+    expect(sortByFirstWorkDay(list, entries, starts).map((x) => x.id)).toEqual(["d1d", "d1n", "d2", "d3", "none", "off"]);
   });
-  it("same start time → by name", () => {
+
+  it("same day and start → by name", () => {
     const list = [e("1", "Бат"), e("2", "Анар")];
-    const starts = new Map([["1", "08:00:00"], ["2", "08:00:00"]]);
-    expect(sortByFirstDay(list, starts).map((x) => x.id)).toEqual(["2", "1"]);
+    const entries = { 1: { "2026-12-01": w("day") }, 2: { "2026-12-01": w("day") } };
+    expect(sortByFirstWorkDay(list, entries, starts).map((x) => x.id)).toEqual(["2", "1"]);
   });
 });

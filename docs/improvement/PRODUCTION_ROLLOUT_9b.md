@@ -27,3 +27,15 @@ Build үеийн `BetterAuth … default secret` / `Base URL is not set` анх�
 
 **Image-ууд одоо:** `latest` c87887f1 · `pre-mobiletabs` e3d8e327 (9b) · `pre-phase9b` 6fdc47b6 (9a) · `pre-phase9a` 3f584044 (8b).
 **A1 (2026-12-03/04):** `docker image rm taskflow-app:pre-phase9a taskflow-app:pre-phase9b` + `docker builder prune -f`; `pre-mobiletabs` үлдэнэ.
+
+## Нэмэлт — PR #15 (U-18 / U-19 сарын хуваарь), 2026-12-02
+| Алхам | Үр дүн |
+|---|---|
+| Код | ✅ `master` `34ec71d` |
+| Backup | ✅ `taskflow_20261202_1313.dump` (3937 KB) + uploads — «БҮГД АМЖИЛТТАЙ» |
+| Буцаах image | ✅ `pre-u18` = `c87887f1` |
+| SQL `schedule-allowed-shifts.sql` | ✅ `CREATE TABLE`, `CREATE INDEX`; `\dp` → `taskflow_app=arwd` |
+| Build + up | ✅ `latest` = `c178005b`; `healthy`, `/api/health` ok, лог цэвэр |
+| Smoke | ✅ U-18 OK; U-19 олдвор: эрэмбэ зөвхөн ачаалахад, зөвхөн 1-ний өдрөөр → `improve/schedule-sort-live` |
+
+**A1 (2026-12-03/04):** `docker image rm taskflow-app:pre-phase9a taskflow-app:pre-phase9b taskflow-app:pre-mobiletabs` + `docker builder prune -f`; `pre-u18` үлдэнэ.
