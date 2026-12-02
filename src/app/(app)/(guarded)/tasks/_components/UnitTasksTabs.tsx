@@ -209,7 +209,7 @@ export function UnitTasksTabs({ tasks, isWide }: Props) {
   return (
     <div className="space-y-4">
       {/* Tab bar */}
-      <div className="flex gap-1 overflow-x-auto border-b border-border">
+      <div className="flex flex-wrap gap-x-1 border-b border-border">
         {LIST_TABS.map((tab) => {
           const count = tabCounts[tab.id as keyof typeof tabCounts];
           const isActive = activeTab === tab.id;

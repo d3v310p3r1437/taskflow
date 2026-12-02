@@ -164,7 +164,7 @@ export function MyTasksTabs({ tasks, defaultTab = "active" }: Props) {
   return (
     <div className="space-y-4">
       {/* Tab bar */}
-      <div className="flex gap-1 overflow-x-auto border-b border-border">
+      <div className="flex flex-wrap gap-x-1 border-b border-border">
         {TABS.map((tab) => {
           const count = grouped[tab.id].length;
           const isActive = activeTab === tab.id;
