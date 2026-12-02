@@ -3,7 +3,7 @@ import { SCHEDULE_STATUSES } from "../../lib/work-schedule/rules";
 import { statusCheck } from "./_status-check";
 import {
   pgTable, uuid, varchar, timestamp, boolean, integer,
-  time, doublePrecision, unique, uniqueIndex, date, index,
+  time, doublePrecision, unique, uniqueIndex, date, index, foreignKey,
 } from "drizzle-orm/pg-core";
 import { organizations, orgUnits, positions } from "./organizations";
 import { employeeProfiles } from "./employee-profiles";
@@ -42,6 +42,27 @@ export const positionShiftTypes = pgTable(
       .references(() => shiftTypes.id, { onDelete: "cascade" }),
   },
   (t) => [unique("uq_position_shift_type").on(t.positionId)],
+);
+
+// U-18: shift types a position may work, besides its default above. The monthly schedule cell offers
+// default ∪ allowed ∪ the employee's override first; everything else stays under «Бусад цаг».
+export const positionAllowedShiftTypes = pgTable(
+  "position_allowed_shift_types",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // FKs named explicitly: the generated names exceed 63 chars, get truncated and db:push re-creates them
+    organizationId: uuid("organization_id").notNull(),
+    positionId: uuid("position_id").notNull(),
+    shiftTypeId: uuid("shift_type_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: "past_organization_id_fk", columns: [t.organizationId], foreignColumns: [organizations.id] }).onDelete("cascade"),
+    foreignKey({ name: "past_position_id_fk", columns: [t.positionId], foreignColumns: [positions.id] }).onDelete("cascade"),
+    foreignKey({ name: "past_shift_type_id_fk", columns: [t.shiftTypeId], foreignColumns: [shiftTypes.id] }).onDelete("cascade"),
+    unique("uq_position_allowed_shift_type").on(t.positionId, t.shiftTypeId),
+    index("position_allowed_shift_types_org_idx").on(t.organizationId),
+  ],
 );
 
 // Per-employee override: shift type AND/OR custom start/end times are independent.

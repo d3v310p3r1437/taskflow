@@ -1,6 +1,6 @@
 "use server";
 
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
@@ -11,6 +11,8 @@ import {
   createShiftTypeSchema,
   updateShiftTypeSchema,
   assignPositionShiftSchema,
+  setPositionAllowedShiftsSchema,
+  type SetPositionAllowedShiftsInput,
   setEmployeeShiftSettingSchema,
   type CreateShiftTypeInput,
   type UpdateShiftTypeInput,
@@ -20,6 +22,7 @@ import {
 import {
   shiftTypes,
   positionShiftTypes,
+  positionAllowedShiftTypes,
   employeeShiftSettings,
   type ShiftType,
 } from "@/db/schema";
@@ -48,6 +51,8 @@ export type PositionShiftAssignment = {
   shiftTypeId: string | null;
   shiftTypeName: string | null;
   shiftTypeColor: string | null;
+  /** U-18: extra shift types this position may work */
+  allowedShiftTypeIds: string[];
 };
 
 export type EffectiveShift = {
@@ -187,12 +192,20 @@ export async function listPositionShiftAssignments(): Promise<PositionShiftAssig
     .where(eq(positions.organizationId, orgId))
     .orderBy(positions.sortOrder, positions.name);
 
+  const allowed = await db
+    .select({ positionId: positionAllowedShiftTypes.positionId, shiftTypeId: positionAllowedShiftTypes.shiftTypeId })
+    .from(positionAllowedShiftTypes)
+    .where(eq(positionAllowedShiftTypes.organizationId, orgId));
+  const byPosition = new Map<string, string[]>();
+  for (const a of allowed) byPosition.set(a.positionId, [...(byPosition.get(a.positionId) ?? []), a.shiftTypeId]);
+
   return rows.map((r) => ({
     positionId:     r.positionId,
     positionName:   r.positionName,
     shiftTypeId:    r.shiftTypeId ?? null,
     shiftTypeName:  r.shiftTypeName ?? null,
     shiftTypeColor: r.shiftTypeColor ?? null,
+    allowedShiftTypeIds: byPosition.get(r.positionId) ?? [],
   }));
 }
 
@@ -240,6 +253,57 @@ export async function assignShiftToPosition(input: AssignPositionShiftInput): Pr
       ? `"${pos.name}" албан тушаалын ээлж цэвэрлэгдлээ`
       : `"${pos.name}" албан тушаалд ээлж оноогдлоо`,
     metadata: shiftTypeId ? { shiftTypeId } : undefined,
+  });
+  revalidatePath("/work-schedule");
+  return { ok: true, data: undefined };
+}
+
+// U-18: the extra shift types a position may work — offered first in the monthly schedule cell.
+export async function setPositionAllowedShifts(input: SetPositionAllowedShiftsInput): Promise<ActionResult> {
+  const parsed = setPositionAllowedShiftsSchema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  const session = await requirePermission("schedule:manage");
+  const orgId = await getSessionOrgId();
+  const { positionId } = parsed.data;
+  const shiftTypeIds = [...new Set(parsed.data.shiftTypeIds)];
+
+  const [pos] = await db
+    .select({ id: positions.id, name: positions.name })
+    .from(positions)
+    .where(and(eq(positions.id, positionId), eq(positions.organizationId, orgId)));
+  if (!pos) return { ok: false, error: "Албан тушаал олдсонгүй." };
+
+  if (shiftTypeIds.length > 0) {
+    const found = await db
+      .select({ id: shiftTypes.id })
+      .from(shiftTypes)
+      .where(and(eq(shiftTypes.organizationId, orgId), inArray(shiftTypes.id, shiftTypeIds)));
+    if (found.length !== shiftTypeIds.length) return { ok: false, error: "Цагийн төрөл олдсонгүй." };
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(positionAllowedShiftTypes)
+      .where(and(eq(positionAllowedShiftTypes.positionId, positionId), eq(positionAllowedShiftTypes.organizationId, orgId)));
+    if (shiftTypeIds.length > 0) {
+      await tx
+        .insert(positionAllowedShiftTypes)
+        .values(shiftTypeIds.map((shiftTypeId) => ({ organizationId: orgId, positionId, shiftTypeId })))
+        .onConflictDoNothing();
+    }
+  });
+
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "schedule.position_allowed_shifts_set",
+    targetType: "position",
+    targetId: positionId,
+    targetLabel: pos.name,
+    summary: `"${pos.name}" албан тушаалын нэмэлт цаг: ${shiftTypeIds.length}`,
+    metadata: { shiftTypeIds },
   });
   revalidatePath("/work-schedule");
   return { ok: true, data: undefined };

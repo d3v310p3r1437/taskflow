@@ -380,3 +380,16 @@ Schema / SQL / env өөрчлөлтгүй — зөвхөн код (албан т
 3. Smoke: буруу хаяг (`/no-such-page`) → «Хуудас олдсонгүй»; хурал/хүсэлтийн modal Escape-ээр хаагдана; /positions — «Төрөл», «Хүний тоо» багана; мэдэгдлийн цэг дээр хулгана барихад уншсан болно; гар утсаар /tasks, /units хажуу тийш гүйлгэгдэхгүй.
 4. Буцаах: `docker tag taskflow-app:pre-phase9b taskflow-app:latest && docker compose --env-file .env.production up -d`.
 
+
+## Сарын хуваарийн цагийн сонголт (U-18 / U-19) — production-д гаргах
+**Schema нэмэлт:** шинэ хүснэгт `position_allowed_shift_types` (байгаа өгөгдөл хөндөгдөхгүй). Image-ээс **өмнө** SQL-ээ ажиллуулна — эсрэг дарааллаар бол шинэ код хүснэгт олдохгүй гэж алдаа өгнө.
+1. Backup + `docker tag taskflow-app:latest taskflow-app:pre-u18`.
+2. SQL (давтан ажиллуулж болно — `IF NOT EXISTS`):
+   ```bash
+   docker cp docs/improvement/migrations/schedule-allowed-shifts.sql taskflow-db:/tmp/
+   MSYS_NO_PATHCONV=1 docker exec taskflow-db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/schedule-allowed-shifts.sql'
+   ```
+   Апп-ын role-д эрх: owner-ийн `ALTER DEFAULT PRIVILEGES` (rls-setup) шинэ хүснэгтэд автоматаар SELECT/INSERT/UPDATE/DELETE өгнө — шалгах: `\dp position_allowed_shift_types`-д `taskflow_app=arwd`.
+3. `git switch master && git pull --ff-only`; `docker compose --env-file .env.production build --pull app && docker compose --env-file .env.production up -d`.
+4. Smoke: Цагийн хуваарь → «Албан тушаалын тохиргоо» — «Нэмэлт цагууд» багана, сонгох цонх; «Сарын хуваарь» нүд — цагийн уртаар бүлэглэсэн, эхлэх–дуусах цагтай, «Бусад цаг…»; 1-ний өдөр ажиллах хүмүүс жагсаалтын дээр.
+5. Буцаах: `docker tag taskflow-app:pre-u18 taskflow-app:latest && docker compose --env-file .env.production up -d` (хүснэгт үлдэж болно — хуучин код уншдаггүй; бүр устгах бол `DROP TABLE position_allowed_shift_types;`).

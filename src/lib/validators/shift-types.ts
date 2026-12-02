@@ -37,6 +37,13 @@ export const assignPositionShiftSchema = z.object({
 });
 export type AssignPositionShiftInput = z.output<typeof assignPositionShiftSchema>;
 
+// U-18: extra shift types a position may work (replaces the whole set)
+export const setPositionAllowedShiftsSchema = z.object({
+  positionId:   z.string().uuid(m.uuid),
+  shiftTypeIds: z.array(z.string().uuid(m.uuid)).max(100, "Хэт олон цагийн төрөл сонгосон байна."),
+});
+export type SetPositionAllowedShiftsInput = z.output<typeof setPositionAllowedShiftsSchema>;
+
 export const setEmployeeShiftSettingSchema = z.object({
   employeeId:      z.string().uuid(m.uuid),
   // "" (empty select) → treated as null (no override) in server action

@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Search, Check } from "lucide-react";
+import { Search, Check, Pencil } from "lucide-react";
+import { AllowedShiftsDialog } from "./AllowedShiftsDialog";
 import { assignShiftToPosition } from "@/server/actions/work-schedule";
 import type { PositionShiftAssignment, ShiftTypeItem } from "@/server/actions/work-schedule";
 
@@ -18,6 +19,8 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState<string | null>(null);
   const [showUnconfiguredOnly, setShowUnconfiguredOnly] = useState(false);
+  const [editing, setEditing] = useState<PositionShiftAssignment | null>(null);
+  const shiftById = new Map(shiftTypes.map((st) => [st.id, st]));
 
   const unconfiguredCount = assignments.filter((a) => !a.shiftTypeId).length;
 
@@ -76,18 +79,19 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
 
       {/* Table */}
       <div className="rounded-xl border border-border overflow-x-auto">
-        <table className="w-full min-w-[500px] text-sm">
+        <table className="w-full min-w-[640px] text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/40">
               <th className="sticky left-0 z-10 bg-muted px-4 py-3 text-left font-medium text-muted-foreground">Албан тушаал</th>
               <th className="px-4 py-3 text-left font-medium text-muted-foreground">Цагийн төрөл (default)</th>
+              <th className="px-4 py-3 text-left font-medium text-muted-foreground">Нэмэлт цагууд</th>
               <th className="w-8 px-4 py-3" />
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={3} className="px-4 py-8 text-center text-muted-foreground">
+                <td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">
                   Албан тушаал олдсонгүй.
                 </td>
               </tr>
@@ -107,6 +111,7 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
                   </td>
                   <td className="px-4 py-3">
                     <select
+                      aria-label={`${row.positionName} — default цагийн төрөл`}
                       disabled={isPending}
                       value={row.shiftTypeId ?? ""}
                       onChange={(e) => handleChange(row.positionId, e.target.value)}
@@ -121,6 +126,31 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
                     </select>
                   </td>
                   <td className="px-4 py-3">
+                    {/* U-18: extra shift types offered first in the monthly schedule */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {row.allowedShiftTypeIds.map((id) => {
+                        const st = shiftById.get(id);
+                        if (!st) return null;
+                        return (
+                          <span key={id} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-foreground">
+                            <span aria-hidden="true" className="size-2 rounded-full bg-muted" style={st.color ? { background: st.color } : undefined} />
+                            {st.name}
+                          </span>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setEditing(row)}
+                        disabled={isPending}
+                        aria-label={`${row.positionName} — нэмэлт цагууд засах`}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        {row.allowedShiftTypeIds.length ? "Засах" : "Нэмэх"}
+                      </button>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
                     {isSavingThis && (
                       <Check className="h-4 w-4 animate-pulse text-primary" />
                     )}
@@ -133,8 +163,20 @@ export function PositionShiftClient({ assignments, shiftTypes }: Props) {
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Сонголт хийсний дараа автоматаар хадгалагдана.
+        Default цаг сонгосны дараа автоматаар хадгалагдана. «Нэмэлт цагууд» нь сарын хуваарийн нүдэнд default цагийн хамт эхэнд гарна; бусад цаг «Бусад цаг…» хэсэгт үлдэнэ.
       </p>
+
+      {editing && (
+        <AllowedShiftsDialog
+          open
+          onClose={() => setEditing(null)}
+          positionId={editing.positionId}
+          positionName={editing.positionName}
+          defaultShiftId={editing.shiftTypeId}
+          allowedIds={editing.allowedShiftTypeIds}
+          shiftTypes={shiftTypes}
+        />
+      )}
     </div>
   );
 }
