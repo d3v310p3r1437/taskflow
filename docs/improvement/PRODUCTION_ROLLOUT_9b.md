@@ -16,3 +16,14 @@ Build үеийн `BetterAuth … default secret` / `Base URL is not set` анх�
 **Буцаах:** `docker tag taskflow-app:pre-phase9b taskflow-app:latest && docker compose --env-file .env.production up -d` (build-гүй, DB өөрчлөгдөөгүй).
 
 **Үлдсэн:** A1 — 1–2 өдрийн дараа `docker image rm taskflow-app:pre-phase9a` + `docker builder prune -f`; 9a-ийн A2 (2026-12-08, `CSP_MODE=enforce`).
+
+## Нэмэлт — PR #14 (утсан дээр tab мөр гүйлгэгдэхгүй), 2026-12-02
+| Алхам | Үр дүн |
+|---|---|
+| Код | ✅ `master` `e042a15` |
+| Backup + буцаах image | ✅ `pre-mobiletabs` = `e3d8e327` (9b) |
+| Build + up | ✅ `latest` = `c87887f1`; `healthy`; `/api/health` ok; лог цэвэр |
+| Smoke | ✅ хэрэглэгч шалгасан (/tasks, /hr, /leave, /settings утсан дээр) |
+
+**Image-ууд одоо:** `latest` c87887f1 · `pre-mobiletabs` e3d8e327 (9b) · `pre-phase9b` 6fdc47b6 (9a) · `pre-phase9a` 3f584044 (8b).
+**A1 (2026-12-03/04):** `docker image rm taskflow-app:pre-phase9a taskflow-app:pre-phase9b` + `docker builder prune -f`; `pre-mobiletabs` үлдэнэ.

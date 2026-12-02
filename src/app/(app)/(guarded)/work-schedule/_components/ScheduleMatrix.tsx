@@ -233,6 +233,7 @@ export function ScheduleMatrix({
                 <CellPopover
                   entry={entry}
                   shiftTypes={data.shiftTypes}
+                  allowedShiftTypeIds={emp.allowedShiftTypeIds}
                   disabled={isPending}
                   onSelect={(stId, isDayOff) => onCellSelect(emp.id, dateStr, stId, isDayOff)}
                   onClear={() => onCellClear(emp.id, dateStr)}
@@ -444,6 +445,7 @@ export function ScheduleMatrix({
                     <CellPopover
                       entry={entry}
                       shiftTypes={data.shiftTypes}
+                      allowedShiftTypeIds={emp.allowedShiftTypeIds}
                       disabled={isPending}
                       onSelect={(stId, isDayOff) => onCellSelect(emp.id, dateStr, stId, isDayOff)}
                       onClear={() => onCellClear(emp.id, dateStr)}

@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
 import { requirePermission, requireAnyPermission, getSessionOrgId, isSuperAdmin, getUnitScopeIds } from "@/lib/rbac";
 import { notify } from "@/lib/notify";
+import { allowedShiftIds, sortByFirstDay } from "@/lib/work-schedule/shift-options";
 import { canEditScheduleCell, changeNeedsNotice, nextScheduleStatus, SCHEDULE_STATUS_LABELS, type ScheduleStatus } from "@/lib/work-schedule/rules";
 import { type ActionResult } from "./types";
 import { writeAuditLog } from "@/lib/audit";
@@ -15,6 +16,7 @@ import { allInOrg } from "@/server/queries/same-org";
 import {
   shiftTypes,
   positionShiftTypes,
+  positionAllowedShiftTypes,
   employeeShiftSettings,
   monthlySchedules,
   scheduleEntries,
@@ -34,6 +36,8 @@ export type ScheduleEmployee = {
   positionId: string | null;
   positionName: string | null;
   orgUnitName: string | null;
+  /** U-18: shift types offered first in the cell (position default ∪ allowed ∪ own override); [] = all */
+  allowedShiftTypeIds: string[];
 };
 
 export type ScheduleEntryCell = {
@@ -295,6 +299,8 @@ async function fetchRotatingEmployees(
       positionName: positions.name,
       orgUnitName:  orgUnits.name,
       orgUnitId:    userOrgUnits.orgUnitId,
+      posDefaultShiftId:  positionShiftTypes.shiftTypeId,
+      empOverrideShiftId: employeeShiftSettings.shiftTypeId,
     })
     .from(employeeProfiles)
     .innerJoin(
@@ -325,6 +331,20 @@ async function fetchRotatingEmployees(
     )
     .orderBy(users.lastName, users.firstName));
 
+  // U-18: extra shift types allowed per position
+  const positionIds = [...new Set(rows.map((r) => r.positionId).filter((id): id is string => !!id))];
+  const allowedRows = positionIds.length
+    ? await db
+        .select({ positionId: positionAllowedShiftTypes.positionId, shiftTypeId: positionAllowedShiftTypes.shiftTypeId })
+        .from(positionAllowedShiftTypes)
+        .where(and(
+          eq(positionAllowedShiftTypes.organizationId, orgId),
+          inArray(positionAllowedShiftTypes.positionId, positionIds),
+        ))
+    : [];
+  const allowedByPosition = new Map<string, string[]>();
+  for (const a of allowedRows) allowedByPosition.set(a.positionId, [...(allowedByPosition.get(a.positionId) ?? []), a.shiftTypeId]);
+
   return rows.map((r) => ({
     id:           r.id,
     lastName:     r.lastName,
@@ -332,6 +352,11 @@ async function fetchRotatingEmployees(
     positionId:   r.positionId ?? null,
     positionName: r.positionName ?? null,
     orgUnitName:  r.orgUnitName ?? null,
+    allowedShiftTypeIds: allowedShiftIds({
+      positionDefaultId:  r.posDefaultShiftId ?? null,
+      positionAllowedIds: r.positionId ? allowedByPosition.get(r.positionId) ?? [] : [],
+      employeeOverrideId: r.empOverrideShiftId ?? null,
+    }),
   }));
 }
 
@@ -499,11 +524,11 @@ export async function getOrCreateScheduleMatrix(
     const until = gone.get(e.id) ?? (e.lastDay && e.lastDay < lastDay ? e.lastDay : null);
     if (until) readOnlyAfter[e.id] = until;
   }
-  const employees: ScheduleEmployee[] = [
+  const unsorted: ScheduleEmployee[] = [
     ...current,
-    ...extra.map((e) => ({ id: e.id, lastName: e.lastName, firstName: e.firstName, positionId: null, positionName: null, orgUnitName: null })),
+    ...extra.map((e) => ({ id: e.id, lastName: e.lastName, firstName: e.firstName, positionId: null, positionName: null, orgUnitName: null, allowedShiftTypeIds: [] })),
   ];
-  const employeeIds = employees.map((e) => e.id);
+  const employeeIds = unsorted.map((e) => e.id);
   const [header] = await db.select({ status: monthlySchedules.status }).from(monthlySchedules)
     .where(eq(monthlySchedules.id, scheduleId)).limit(1);
 
@@ -584,6 +609,14 @@ export async function getOrCreateScheduleMatrix(
       label:     "Ээлжийн амралт",
     });
   }
+
+  // U-19: the 1st-of-month workers first (by shift start), then the rest — sorted once on load so
+  // rows do not jump while cells are being edited.
+  const firstDayStart = new Map<string, string>();
+  for (const e of rawEntries) {
+    if (e.workDate === firstDay && !e.isDayOff && e.shiftTypeId && e.startTime) firstDayStart.set(e.employeeId, e.startTime);
+  }
+  const employees = sortByFirstDay(unsorted, firstDayStart);
 
   // Build employeeId → dateStr → cell map
   const entries: Record<string, Record<string, ScheduleEntryCell>> = {};
