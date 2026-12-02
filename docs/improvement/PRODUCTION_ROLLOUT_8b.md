@@ -70,7 +70,7 @@ ALLOW_PROD_READONLY=1 DATABASE_URL="$PROD_URL" npx tsx scripts/backfill-uploads.
 | A2 | `PRODUCTION_CHECKLIST.md` шинэчлэх (Claude) |
 | A3 | Бүртгэлгүй файлыг зөвхөн админд харуулах (D-46) — W9/W10-ийн тайлангаар шийдэх |
 | A4 | OPS-006 (backup гадаад хуулбар + restore туршилт) — шийдвэр |
-| A5 | DB-д линк нь байгаа ч файл нь volume-д алга 3 бичлэг (P0.4) — read-only асуулгаар тодорхойлж, засах эсэхийг шийдэх; `uploads-listing.txt` устгах |
+| A5 | ~~DB-д линк нь байгаа ч файл нь volume-д алга 3 бичлэг (P0.4) — read-only асуулгаар тодорхойлж, засах эсэхийг шийдэх; `uploads-listing.txt` устгах ~~ ✅ **2026-12-03 хаагдсан:** `backfill-uploads.ts` dry-run (read-only) одоо бичлэг бүрийг нэрлэнэ — 3 нь бүгд `feed_post_media` (2 нийтлэл, 2026-07-25 / 07-28), **нийтлэлүүд soft delete хийгдсэн** — устгах үед файл цэвэрлэгдсэн, media мөр үлдсэн. Хэнд ч харагддаггүй тул өгөгдөл засахгүй. `uploads-listing.txt` repo-д хадгалагдаагүй (scratch). |
 
 ## Буцаах
 1. **W5-ийн дараа ноцтой алдаа:** эхлээд `phase8b-auth-grants.sql` ба `phase8b-rls.sql`-ийн төгсгөлийн «Rollback» блокийг psql-д ажиллуулна (хоёулаа хуучин код дээр ч аюулгүй), дараа нь

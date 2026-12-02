@@ -147,8 +147,13 @@ async function main() {
     const onDisk = new Set(all);
     for (const src of UPLOAD_REFERENCE_SOURCES) {
       if ("html" in src && src.html) continue;
-      const rows = await sql.unsafe(`select "${src.column}" as v from "${src.table}" where "${src.column}" like '/uploads/%'`);
-      for (const r of rows) if (!onDisk.has(String(r.v).slice("/uploads/".length))) missing++;
+      const rows = await sql.unsafe(`select id::text as id, "${src.column}" as v from "${src.table}" where "${src.column}" like '/uploads/%'`);
+      for (const r of rows) {
+        if (onDisk.has(String(r.v).slice("/uploads/".length))) continue;
+        missing++;
+        // A5: name the record so it can be repaired (path = org/module/file — no personal data)
+        console.log(`  missing on disk: ${src.table}.${src.column} id=${r.id} → ${r.v}`);
+      }
     }
     console.log(`\nsummary: referenced ${totalRef}, legacy ${totalLegacy}, DB URLs missing on disk ${missing}${apply ? "" : "  (dry run — nothing written)"}`);
   } finally {

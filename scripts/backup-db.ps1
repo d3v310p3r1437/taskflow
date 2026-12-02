@@ -67,6 +67,40 @@ try {
     Write-Log "Хуучин backup устгав: $($f.Name)"
   }
 
+  # --- 4. Гадаад хуулбар (OPS-006) -----------------------------------------
+  # Зам: $env:TASKFLOW_BACKUP_OFFSITE эсвэл backups\offsite-path.txt-ийн эхний мөр (\\nas\share\taskflow г.м.).
+  # Тохируулаагүй бол алгасна. Хуулж чадахгүй бол локал backup хэвээр — exit 2 (Task Scheduler-д харагдана).
+  $Offsite = $env:TASKFLOW_BACKUP_OFFSITE
+  $OffsiteCfg = Join-Path $BackupDir "offsite-path.txt"
+  if (-not $Offsite -and (Test-Path $OffsiteCfg)) { $Offsite = (Get-Content $OffsiteCfg -TotalCount 1).Trim() }
+  $offsiteFailed = $false
+  if ($Offsite) {
+    try {
+      if (-not (Test-Path $Offsite)) { throw "зам олдсонгүй: $Offsite" }
+      $today = @("taskflow_$Stamp.dump", "uploads_$Stamp.tar.gz", "public_uploads_$Stamp.tar.gz")
+      robocopy $BackupDir $Offsite $today /R:3 /W:10 /NP /NJH /NJS | Out-Null
+      if ($LASTEXITCODE -ge 8) { throw "robocopy амжилтгүй (exit $LASTEXITCODE)" }
+      foreach ($n in $today) {
+        if ((Get-Item (Join-Path $Offsite $n)).Length -ne (Get-Item (Join-Path $BackupDir $n)).Length) { throw "хэмжээ таарсангүй: $n" }
+      }
+      Write-Log "Гадаад хуулбар OK → $Offsite"
+      # Гадаад хуулбар локалаас 2 дахин урт хадгална
+      $offCut = (Get-Date).AddDays(-2 * $RetentionDays)
+      Get-ChildItem $Offsite -File | Where-Object {
+        $_.Name -match '^(taskflow_.*\.dump|uploads_.*\.tar\.gz|public_uploads_.*\.tar\.gz)$' -and $_.LastWriteTime -lt $offCut
+      } | ForEach-Object { Remove-Item $_.FullName -Force; Write-Log "Гадаад хуучин backup устгав: $($_.Name)" }
+    } catch {
+      $offsiteFailed = $true
+      Write-Log "АНХААРУУЛГА: гадаад хуулбар амжилтгүй — $($_.Exception.Message) (локал backup хэвийн)"
+    }
+  } else {
+    Write-Log "Гадаад хуулбар тохируулаагүй (OPS-006) — алгасав."
+  }
+
+  if ($offsiteFailed) {
+    Write-Log "ЛОКАЛ BACKUP АМЖИЛТТАЙ, ГАДААД ХУУЛБАР АМЖИЛТГҮЙ (retention $RetentionDays хоног)."
+    exit 2
+  }
   Write-Log "БҮГД АМЖИЛТТАЙ (retention $RetentionDays хоног)."
   exit 0
 }

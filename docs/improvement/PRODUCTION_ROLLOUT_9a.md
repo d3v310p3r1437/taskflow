@@ -44,5 +44,6 @@
 | W4 | 2026-12-01 | ✅ | healthy, health ok; `Content-Security-Policy` (frame-ancestors/base-uri/form-action) + `content-security-policy-report-only` — nonce, strict-dynamic, report-uri; unsafe-eval/ws алга (production); лог: error/csp.violation/BetterAuthError = 0 |
 | W5 | 2026-12-01 | ✅ | хэрэглэгч: нэвтрэлт, theme солих (анивчихгүй, хадгалагдана), sidebar/badge, формын inline алдаа, /hr /leave /feed /kpi /settings/vision, DevTools Console-д CSP мөр алга — бүгд OK |
 | W6 | 2026-12-01 | ⏳ | ажиглалт эхэлсэн; **2026-12-08**-нд `docker compose --env-file .env.production logs --since 168h app | grep csp.violation` → A2 |
+| W6+ | 2026-12-03 | ℹ | Одоогийн container 2026-12-02 14:16 (UB)-д үүссэн — **docker лог container дахин үүсэх (deploy) бүрт эхэлдэг** тул 12-01–12-02-ны 4 deploy-ийн өмнөх лог алга. Хадгалагдсан ~17 цагт `csp.violation` **0**. 12-08-нд дахин шалгаад 0 бол A2 |
 | A1 | 2026-12-01 | ✅ | pre-phase8/pre-phase5/pre-phase34/pre-quizfix/pre-phase8b устсан; `docker builder prune` 22.28 GB; үлдсэн: `latest` 6fdc47b6 (9a), `pre-phase9a` 3f584044 (8b) |
 | A2 | | | |

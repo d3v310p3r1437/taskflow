@@ -109,6 +109,14 @@ Register-ScheduledTask -TaskName "TaskFlow-Backup" -Action $action -Trigger $tri
 ```
 Шалгах: Task Scheduler → `TaskFlow-Backup` → **Run** дараад `backups/backup.log`-ийг хар.
 
+> **Бодит байдал (2026-12-03, OPS-006):** энэ task өмнө нь хэзээ ч бүртгэгдээгүй байсан — backup зөвхөн deploy бүрт гараар хийгдэж байв. Одоо `TaskFlow-Backup` бүртгэгдсэн: өдөр бүр 02:00, хэрэглэгчийн session-д (Docker Desktop тэнд ажилладаг тул `-LogonType Interactive -RunLevel Limited`), унтарсан байсан бол асахад нөхөж ажиллана (`-StartWhenAvailable`), 1 цагийн хязгаартай. Task-ийг `Get-ScheduledTask TaskFlow-Backup | Get-ScheduledTaskInfo`-ээр (LastTaskResult 0 = OK, 2 = гадаад хуулбар амжилтгүй) хянана.
+
+### Гадаад хуулбар (OPS-006)
+`backup-db.ps1` backup бүрийн дараа тухайн өдрийн 3 файлыг гадаад хавтас руу (`robocopy`, хэмжээг тулгана) хуулж, тэнд локалаас 2 дахин урт (28 хоног) хадгална. Зам: `backups\offsite-path.txt`-ийн эхний мөр (`\\nas\share\taskflow` г.м.; `backups/` git-д ордоггүй) эсвэл `TASKFLOW_BACKUP_OFFSITE` env. Тохируулаагүй бол алгасна; хуулж чадахгүй бол локал backup хэвээр, exit 2 + логт «АНХААРУУЛГА».
+
+### Сэргээх туршилт — сар бүр
+`powershell -ExecutionPolicy Bypass -File scripts\restore-test.ps1` — хамгийн сүүлийн dump-ийг ТҮР `postgres:16` container-т (порт нээхгүй) сэргээж, 7 гол хүснэгтийн мөрийн тоог production-тэй тулгана (production-д зөвхөн `count`), upload архивуудыг `tar -tzf`-ээр шалгаад container-ийг устгана. Үр дүн `backups/backup.log`-д `[restore-test]`. 2026-12-03-ны анхны туршилт: 26 с, бүх тоо таарсан.
+
 ### Автоматжуулалт — Linux (cron, ирээдүйн сервер)
 ```bash
 chmod +x /opt/taskflow/scripts/backup-db.sh
