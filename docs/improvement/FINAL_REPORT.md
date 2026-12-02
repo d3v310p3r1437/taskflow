@@ -26,7 +26,7 @@
 | axe color-contrast зангилаа (light / dark) | 495 (1-р үе шат) · 527 / 489 (9.0) | **71 / 36** |
 | axe шошго / нэр (label, select-name, button-name, mismatch) | 21 · 22 · 11 · 99 хуудас | **0** |
 | Шууд бичигдсэн өнгө (Tailwind palette / hex) | 2 203 | 61 (зураг дээрх текст, хэрэглэгчийн сонгосон өнгө, preset) |
-| `npm audit` | 55 (high 10) | 7 — moderate 6 (dev-only drizzle-kit/esbuild, exceljs→uuid ашиглагдаагүй параметр), **critical 1 шинэ** (`cross-spawn`, dev-only → RM-22) |
+| `npm audit` | 55 (high 10) | 7 — moderate 6 (dev-only drizzle-kit/esbuild, exceljs→uuid ашиглагдаагүй параметр), critical 1 шинэ (`cross-spawn`, dev-only) — **2026-12-03 засагдсан (PR #18)** → одоо 6 |
 | Bundle `.next/static/chunks` | 9.5 MB (JS 8.9 MB / 163 файл) | 7.2 MB (JS 7.0 MB / 151 файл, CSS 152 KB) |
 | Хуудасны маршрут (screenshot-д) | 102 | 78 (6-р үе шатны нэгтгэл; хуучин URL бүр redirect) |
 | 390px хэвтээ гүйлгэлттэй хуудас | хэмжээгүй | 0 (guard) |
@@ -83,12 +83,12 @@
 
 ## 6. Нээлттэй үлдсэн
 **Production ops (огноотой):**
-- A1 (2026-12-03/04): хуучин image `pre-phase9a`, `pre-phase9b`, `pre-mobiletabs`, `pre-u18` + build cache цэвэрлэх (`pre-u19` үлдэнэ).
+- ~~A1~~ ✅ 2026-12-03 (C: диск дүүрсэн үйл явдлын хамт — `PRODUCTION_ROLLOUT_9b.md` «Ops»). Шинэ: Docker-ийн өгөгдлийг D: руу шилжүүлэх эсэх (хэрэглэгчийн шийдвэр).
 - 9a A2 (2026-12-08): `csp.violation` лог → 0 бол `CSP_MODE=enforce`.
 - 8b A5: DB-д файлгүй 3 линк — read-only асуулгаар тодорхойлж засах эсэхийг шийдэх.
 
 **Шийдвэр хүлээж буй:** OPS-006 (backup хаана), D-51 (модулийн loading — зөвлөмж: хэвээр).
 
-**ROADMAP** (`ROADMAP.md`, эрэмбэлсэн): эхний ээлж — RM-22 `cross-spawn`, RM-16 backup, RM-07 RLS 3-р шат, RM-17 даалгаврын pagination, RM-01 нэгдсэн оноо, RM-04 орлогч; дараа нь RM-15 loading, RM-02 ирц, RM-18 client Zod, RM-19 destructive token, RM-05, RM-13, RM-14; боломж гарвал RM-10, RM-08, RM-12, RM-20, RM-21, RM-06, RM-11.
+**ROADMAP** (`ROADMAP.md`, эрэмбэлсэн): эхний ээлж — ~~RM-22~~ (хийгдсэн), RM-16 backup, RM-07 RLS 3-р шат, RM-17 даалгаврын pagination, RM-01 нэгдсэн оноо, RM-04 орлогч; дараа нь RM-15 loading, RM-02 ирц, RM-18 client Zod, RM-19 destructive token, RM-05, RM-13, RM-14; боломж гарвал RM-10, RM-08, RM-12, RM-20, RM-21, RM-06, RM-11.
 
 **Мэдэгдэж буй хязгаарлалт:** RLS (ENABLE + FORCE) нь 24 хүснэгтэд — 1-р шат 7 (`user_roles`, `roles`, `notifications`, `audit_logs`, `chat_messages`, `letters`, `annual_leave_requests`), ХН 16, `uploads`; auth хүснэгтэд баганын эрх. Бусад нь апп түвшний `organization_id` шүүлтээр (RM-07). Имэйл мэдэгдэл байхгүй (зөвхөн апп доторх). Job queue байхгүй (lazy «хүсэлтээр шалгах» функцууд).
