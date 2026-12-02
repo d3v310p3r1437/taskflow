@@ -18,7 +18,9 @@ const TYPE_ICON: Record<string, string> = {
 export function NotificationItem({ item }: { item: NotificationRow }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [isRead, setIsRead] = useState(item.isRead);
+  // optimistic read flag; "mark all read" + router.refresh() updates item.isRead from the server
+  const [readLocally, setReadLocally] = useState(false);
+  const isRead = item.isRead || readLocally;
 
   function handleClick() {
     startTransition(async () => {
@@ -30,9 +32,9 @@ export function NotificationItem({ item }: { item: NotificationRow }) {
 
   // U-12: mark read from the dot without opening the notification
   async function handleReadOnly() {
-    setIsRead(true);
-    const result = await markAsRead(item.id);
-    if (!result.ok) { setIsRead(false); toast.error(result.error); return; }
+    setReadLocally(true);
+    const result = await markAsRead(item.id).catch(() => null);
+    if (!result?.ok) { setReadLocally(false); toast.error(result?.error ?? "Сүлжээний алдаа. Дахин оролдоно уу."); return; }
     router.refresh(); // unread counters in the header / tabs
   }
 

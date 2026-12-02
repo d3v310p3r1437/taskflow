@@ -129,7 +129,7 @@ export function OrgUnitNode({ node, depth, isFirst, isLast, canDelete, orgId, un
         />
 
         {/* Actions: always visible on phones (no hover); desktop shows them on hover / keyboard focus. Reordering is desktop-only. */}
-        <div className="ml-2 flex shrink-0 items-center gap-1 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+        <div className="ml-2 flex shrink-0 items-center gap-1 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 pointer-coarse:opacity-100">
           {canMove && (
             <>
               <button

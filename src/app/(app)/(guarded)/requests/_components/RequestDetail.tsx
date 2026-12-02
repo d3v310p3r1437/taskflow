@@ -324,6 +324,7 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
         open={showReassign}
         onClose={() => setShowReassign(false)}
         title="Хүлээн авагч солих"
+        className="max-h-none overflow-visible"
         description="Хүсэлт шинэ хүлээн авагчид “Шинэ” төлөвтэйгээр очно. Илгээгч, хуучин болон шинэ хүлээн авагчид мэдэгдэл очиж, үйлдэл бүртгэгдэнэ."
         busy={pending}
       >

@@ -372,3 +372,11 @@ Schema / SQL өөрчлөлтгүй — зөвхөн код. `.env.production`-�
 3. Шалгах: `curl -sI http://localhost:3000/login | grep -i content-security-policy-report-only` — `nonce-…` ба `strict-dynamic` агуулна; хуудсууд нээгдэнэ, бараан/цайвар горим анивчихгүй (next-themes nonce).
 4. **Ажиглалт (1 долоо хоног):** `docker compose --env-file .env.production logs --since 168h app | grep csp.violation` — `directive`/`blocked`/`page`-ээр бүлэглэн хянах. Хэвийн бус зүйл гарвал (жишээ нь browser extension-ийн `blocked` origin) Claude-д үзүүл.
 5. **Мөрдөх:** зөрчил 0 (эсвэл зөвхөн extension) бол `.env.production`-д `CSP_MODE=enforce` нэмээд `docker compose --env-file .env.production up -d` (build хэрэггүй — env runtime-д уншигдана). Буцаах: мөрийг хасаад дахин `up -d`.
+
+### 9b (modal, хуудасны төлөв, form, responsive, хэрэглэгчийн санал)
+Schema / SQL / env өөрчлөлтгүй — зөвхөн код (албан тушаалын хүний тоо нь байгаа хүснэгтээс уншдаг query).
+1. Backup + `docker tag taskflow-app:latest taskflow-app:pre-phase9b`.
+2. `git switch master && git pull --ff-only`; `docker compose --env-file .env.production build --pull app && docker compose --env-file .env.production up -d`.
+3. Smoke: буруу хаяг (`/no-such-page`) → «Хуудас олдсонгүй»; хурал/хүсэлтийн modal Escape-ээр хаагдана; /positions — «Төрөл», «Хүний тоо» багана; мэдэгдлийн цэг дээр хулгана барихад уншсан болно; гар утсаар /tasks, /units хажуу тийш гүйлгэгдэхгүй.
+4. Буцаах: `docker tag taskflow-app:pre-phase9b taskflow-app:latest && docker compose --env-file .env.production up -d`.
+

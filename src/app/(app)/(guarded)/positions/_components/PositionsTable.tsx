@@ -158,9 +158,7 @@ export function PositionsTable({ data }: { data: PositionRow[] }) {
               <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2.5">
                 <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
                 <span className="text-sm font-medium">{unitName}</span>
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {rows.length} албан тушаал · {rows.reduce((n, r) => n + r.headcount, 0)} хүн
-                </span>
+                <span className="ml-auto text-xs text-muted-foreground">{rows.length} албан тушаал</span>
               </div>
 
               {/* Mobile: карт (<md) */}

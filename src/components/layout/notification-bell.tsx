@@ -65,9 +65,10 @@ export function NotificationBell() {
   }
 
   async function handleMarkOne(id: string, link: string | null) {
-    await markAsRead(id);
+    const wasUnread = items.some((n) => n.id === id && !n.isRead);
+    if (wasUnread) await markAsRead(id).catch(() => null);
     setItems((prev) => prev.map((n) => n.id === id ? { ...n, isRead: true } : n));
-    setCount((c) => Math.max(0, c - 1));
+    if (wasUnread) setCount((c) => Math.max(0, c - 1));
     setOpen(false);
     if (link) router.push(link);
   }
@@ -76,8 +77,8 @@ export function NotificationBell() {
   async function handleReadOnly(id: string) {
     setItems((prev) => prev.map((n) => n.id === id ? { ...n, isRead: true } : n));
     setCount((c) => Math.max(0, c - 1));
-    const result = await markAsRead(id);
-    if (!result.ok) {
+    const result = await markAsRead(id).catch(() => null);
+    if (!result?.ok) {
       setItems((prev) => prev.map((n) => n.id === id ? { ...n, isRead: false } : n));
       setCount((c) => c + 1);
     }

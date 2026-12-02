@@ -185,16 +185,18 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
         }
 
         const placementId = res.data.placementId;
-        setFoundColorByPlacement((prev) => {
-          if (placementId in prev) return prev; // аль хэдийн олдсон — дахин нэмэхгүй
-          const colorIndex = Object.keys(prev).length % WORDSEARCH_FOUND_COLORS.length;
-          const cells = cellsAlongPath(startRow, startCol, endRow, endCol);
-          setFoundCellColor((prevCells) => {
-            const next = { ...prevCells };
-            for (const [r, c] of cells) next[cellKey(r, c)] = [...(next[cellKey(r, c)] ?? []), colorIndex];
-            return next;
-          });
-          return { ...prev, [placementId]: colorIndex };
+        // Pure updaters (StrictMode may run them twice): decide from the current render state.
+        if (placementId in foundColorByPlacement) return; // аль хэдийн олдсон — дахин нэмэхгүй
+        const colorIndex = Object.keys(foundColorByPlacement).length % WORDSEARCH_FOUND_COLORS.length;
+        const cells = cellsAlongPath(startRow, startCol, endRow, endCol);
+        setFoundColorByPlacement((prev) => (placementId in prev ? prev : { ...prev, [placementId]: colorIndex }));
+        setFoundCellColor((prevCells) => {
+          const next = { ...prevCells };
+          for (const [r, c] of cells) {
+            const stack = next[cellKey(r, c)] ?? [];
+            if (stack[stack.length - 1] !== colorIndex) next[cellKey(r, c)] = [...stack, colorIndex];
+          }
+          return next;
         });
       })
       .catch((err) => {

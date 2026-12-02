@@ -116,7 +116,7 @@ export async function getPositions() {
       headcount: sql<number>`(
         select count(distinct uou.user_id)::int from user_org_units uou
         join users u on u.id = uou.user_id
-        where uou.position_id = ${positions.id} and u.is_active = true
+        where uou.position_id = ${positions.id} and u.organization_id = ${positions.organizationId} and u.is_active = true
       )`,
     })
     .from(positions)

@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { keepDialogOnPopupEscape } from "@/components/ui/dialog";
 
 const SIZE = {
   sm: "max-w-sm",
@@ -61,12 +62,16 @@ export function ModalFrame({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <Dialog.Content
           {...(description ? {} : { "aria-describedby": undefined })}
+          onEscapeKeyDown={keepDialogOnPopupEscape}
           onOpenAutoFocus={(e) => {
-            // Forms: start on the first field (the header close button is first in DOM).
-            const field = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>(
-              "input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])",
-            );
-            if (field) { e.preventDefault(); field.focus(); }
+            // Start on the first control of the body, not the header close button (first in DOM).
+            const root = e.currentTarget as HTMLElement | null;
+            const first = Array.from(
+              root?.querySelectorAll<HTMLElement>(
+                "input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href]",
+              ) ?? [],
+            ).find((el) => !el.hasAttribute("data-modal-close") && el.offsetParent !== null);
+            if (first) { e.preventDefault(); first.focus(); }
           }}
           className={cn(
             "fixed inset-x-4 top-1/2 z-50 mx-auto max-h-[90vh] -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-card text-card-foreground shadow-xl focus:outline-none",
@@ -90,6 +95,7 @@ export function ModalFrame({
             <Dialog.Close
               disabled={busy}
               aria-label="Цонхыг хаах"
+              data-modal-close
               className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
             >
               <X className="h-4 w-4" />

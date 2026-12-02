@@ -67,6 +67,7 @@ export function UnitCombobox({
   return (
     <div
       ref={ref}
+      data-combobox-open={open || undefined}
       className={cn("relative", block ? "block w-full" : "inline-block", className)}
       onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); setQuery(""); } }}
     >
@@ -74,7 +75,7 @@ export function UnitCombobox({
         type="button"
         id={id}
         aria-label={ariaLabel}
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={cn(
@@ -84,7 +85,7 @@ export function UnitCombobox({
         )}
       >
         <span className={cn("truncate", !block && "max-w-[200px]", !selected && "text-muted-foreground")}>
-          {selected?.name ?? allLabel}
+          {selected?.name.trimStart() ?? allLabel}
         </span>
         <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>

@@ -60,6 +60,7 @@ export function GroupChatModal({ open, onClose, users, onCreated }: Props) {
       title="Шинэ групп чат"
       icon={<Users className="h-4 w-4 text-primary" />}
       size="sm"
+      busy={isPending}
       className="flex max-h-[80vh] flex-col overflow-hidden"
     >
 

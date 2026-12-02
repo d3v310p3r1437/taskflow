@@ -340,14 +340,24 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
     expect(missing).toEqual([]);
   });
 
-  it("no page under a loading.tsx calls notFound() — it would stream a 200 instead of 404 (9.4 / D-51)", () => {
+  it("nothing under a loading.tsx calls notFound() — it would stream a 200 instead of 404 (9.4 / D-51)", () => {
+    // Every file in a segment that has (or inherits) a loading.tsx: the page, its _components, helpers.
     const offenders: string[] = [];
-    for (const { file, src } of pages) {
-      if (!/\bnotFound\(\)/.test(src)) continue;
-      for (let d = path.dirname(file); d.length >= ROOT.length; d = path.dirname(d)) {
-        if (fs.existsSync(path.join(d, "loading.tsx"))) { offenders.push(file); break; }
-      }
+    const loadingDirs: string[] = [];
+    (function find(d: string) {
+      if (fs.existsSync(path.join(d, "loading.tsx"))) { loadingDirs.push(d); return; }
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) find(path.join(d, e.name));
+    })(ROOT);
+    for (const dir of loadingDirs) {
+      (function walk(d: string) {
+        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+          const p = path.join(d, e.name);
+          if (e.isDirectory()) walk(p);
+          else if (/\.tsx?$/.test(e.name) && /\bnotFound\(\)/.test(fs.readFileSync(p, "utf8"))) offenders.push(p);
+        }
+      })(dir);
     }
+    expect(loadingDirs.length).toBeGreaterThan(0);
     expect(offenders).toEqual([]);
   });
 
@@ -376,21 +386,30 @@ const NOT_A_MODAL = [
 ];
 
 describe("modals use Radix Dialog (D-48)", () => {
-  it("no hand-made fixed inset-0 overlay outside the allow-list", () => {
+  it("no hand-made full-screen overlay outside the allow-list", () => {
+    // Line level (a file that also uses a Radix dialog is NOT exempt); class order does not matter.
+    // Allowed: the Radix overlay itself (a line naming *Overlay) and the ui/ primitives.
+    const FULLSCREEN = /className=["'`{][^"'`]*(?:\bfixed\b[^"'`]*\binset-0\b|\binset-0\b[^"'`]*\bfixed\b)/;
     const offenders: string[] = [];
+    let seen = 0;
     (function walk(d: string) {
       for (const e of fs.readdirSync(d, { withFileTypes: true })) {
         const p = path.join(d, e.name);
         if (e.isDirectory()) walk(p);
         else if (e.name.endsWith(".tsx")) {
           const f = p.split(path.sep).join("/");
-          const src = fs.readFileSync(p, "utf8");
-          if (!src.includes("fixed inset-0")) continue;
-          if (/react-dialog|@\/components\/ui\/(dialog|sheet)/.test(src)) continue;
-          if (!NOT_A_MODAL.includes(f)) offenders.push(f);
+          if (f.startsWith("src/components/ui/")) continue;
+          const lines = fs.readFileSync(p, "utf8").split(/\r?\n/);
+          lines.forEach((line, i) => {
+            if (!FULLSCREEN.test(line)) return;
+            seen++;
+            if (/Overlay\b/.test(line) || NOT_A_MODAL.includes(f)) return;
+            offenders.push(`${f}:${i + 1}`);
+          });
         }
       }
     })("src");
+    expect(seen).toBeGreaterThan(5); // the regex still finds the allowed overlays
     expect(offenders).toEqual([]);
   });
 });

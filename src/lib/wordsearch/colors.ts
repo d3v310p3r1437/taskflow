@@ -33,5 +33,9 @@ export function foundCellClass(colorStack: readonly number[]): string {
   const base = WORDSEARCH_FOUND_COLORS[latest % WORDSEARCH_FOUND_COLORS.length];
   if (colorStack.length < 2) return base;
   const prev = colorStack[colorStack.length - 2];
-  return `${base} relative z-10 ring-2 ${WORDSEARCH_RING_COLORS[prev % WORDSEARCH_RING_COLORS.length]}`;
+  // Same palette slot (8+ words) would hide the ring — fall back to a neutral one.
+  const ring = prev % WORDSEARCH_RING_COLORS.length === latest % WORDSEARCH_RING_COLORS.length
+    ? "ring-foreground"
+    : WORDSEARCH_RING_COLORS[prev % WORDSEARCH_RING_COLORS.length];
+  return `${base} relative z-10 ring-2 ${ring}`;
 }

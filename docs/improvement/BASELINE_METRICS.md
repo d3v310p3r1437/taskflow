@@ -110,3 +110,15 @@ npx playwright test tests/e2e/baseline
 
 - 1-р давталтын өсөлт нь хүйтэн эхлэлийн хэлбэлзэл: 8b-д хөндөгдөөгүй `/units` (198 / 1512 → 70 / 71), master талд `/users` 711 — 2-р давталтад хоёр тал тэнцүү.
 - Дүгнэлт: `withOrg`-ийн нэмэлт round-trip (BEGIN / set_config / COMMIT) хэмжигдэхүйц удаашрал өгөөгүй; `hr-dashboard`-ийн 25 query нэг транзакцад багцлагдсан.
+
+## 9-р үе шат (9b) — axe (2026-12-02)
+`A11Y_SUFFIX=-after9b` (`audit/a11y-*-after9b.json`), 77 хуудас. 9a-ийн дараах (`after92b`)-тай харьцуулбал:
+
+| Дүрэм | 9a-ийн дараа (light / dark) | 9b-ийн дараа (light / dark) |
+|---|---|---|
+| color-contrast — хуудас | 21 / 17 | 19 / 14 |
+| color-contrast — зангилаа | 86 / 41 | 70 / 36 |
+| Бусад дүрэм (label, select-name, button-name, aria-*, …) | 0 | 0 |
+
+- Буурсан шалтгаан: гар modal → `ModalFrame` (нэг загварын токен), `FieldShell`. Үлдсэн нь 9a-д тэмдэглэсэн `--destructive` текст ба `chart-6/7` жижиг текст.
+- Mobile: шинэ guard `mobile-overflow.spec.ts` — 390px-д хэвтээ гүйлгэлттэй хуудас 4 → 0.

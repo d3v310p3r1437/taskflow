@@ -13,10 +13,17 @@ test("mobile 390px: no page overflows horizontally", async ({ browser }) => {
   const page = await ctx.newPage();
   await page.setViewportSize({ width: 390, height: 844 });
   const offenders: string[] = [];
+  const notMeasured: string[] = [];
+  let measured = 0;
 
   for (const [tpl, url] of routes) {
     await page.goto(url, { waitUntil: "load", timeout: 30_000 }).catch(() => null);
     await page.waitForTimeout(200);
+    // A redirect (sign-in lost, /forbidden, alias route) means this page was not actually measured.
+    const final = new URL(page.url()).pathname;
+    expect(final, "session lost while measuring").not.toBe("/login");
+    if (final !== new URL(url, page.url()).pathname) { notMeasured.push(`${tpl} → ${final}`); continue; }
+    measured++;
     const r = await page.evaluate(() => {
       // The app shell is overflow-hidden; <main> is the page scroller (signed-out pages: the document).
       const scroller = (document.querySelector("main") as HTMLElement | null) ?? document.documentElement;
@@ -48,5 +55,7 @@ test("mobile 390px: no page overflows horizontally", async ({ browser }) => {
     if (r.overflow > 1) offenders.push(`${tpl} (+${r.overflow}px): ${r.culprits.join("; ")}`);
   }
   await ctx.close();
+  // admin.a sees almost everything; a big drop means the guard stopped measuring real pages.
+  expect(measured, `measured ${measured}/${routes.size}; redirected: ${notMeasured.join(", ")}`).toBeGreaterThan(routes.size * 0.7);
   expect(offenders).toEqual([]);
 });

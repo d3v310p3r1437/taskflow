@@ -121,7 +121,11 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
         if (res.fieldErrors) {
           const mapped: Record<string, string> = {};
           for (const [k, v] of Object.entries(res.fieldErrors)) {
-            mapped[k.replace(/^questions\.(\d+)\./, "q$1.").replace(/^targets\..*/, "targets")] = v;
+            const key = k
+              .replace(/^questions\.(\d+)\.options\..*/, "q$1.options")
+              .replace(/^questions\.(\d+)\./, "q$1.")
+              .replace(/^targets\..*/, "targets");
+            mapped[key] ??= v;
           }
           setErrors(mapped);
         }
