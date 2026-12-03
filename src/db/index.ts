@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
+import { createOrgRoutedClient } from "./org-routing";
 
 /**
  * Two connections (RLS stage 1, D-24 / docs/improvement/research/RLS_DESIGN.md):
@@ -53,7 +54,25 @@ const systemClient = postgres(ownerConnectionString, {
  * chat_messages, letters, annual_leave_requests) must be queried through `withOrg()`
  * (`src/db/with-org.ts`) — outside an org context they return 0 rows and refuse writes.
  */
-export const db = drizzle(queryClient, { schema });
+// RM-07 SPIKE: DB_ORG_ROUTING=1 routes `db` to per-org pools (app.org_id as a startup parameter).
+let orgResolver: (() => Promise<string | null>) | null = null;
+/** Registered by `@/lib/rbac` (cannot be imported here — cycle). */
+export function setOrgResolver(fn: () => Promise<string | null>) { orgResolver = fn; }
+const routedClient = process.env.DB_ORG_ROUTING === "1"
+  ? createOrgRoutedClient({
+      bare: queryClient,
+      makePool: (orgId) => postgres(appConnectionString, {
+        max: Number(process.env.DB_ORG_POOL_MAX ?? 5),
+        idle_timeout: 30,
+        connect_timeout: 10,
+        connection: { ...connection, "app.org_id": orgId },
+      }),
+      resolveOrgId: () => orgResolver,
+      logFallback: process.env.DB_ORG_ROUTING_LOG === "1",
+    })
+  : queryClient;
+
+export const db = drizzle(routedClient, { schema });
 
 /**
  * Owner client — bypasses RLS. Only for code with no organization context by nature
