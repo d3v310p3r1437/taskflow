@@ -36,7 +36,7 @@ async function main() {
   for (const file of ["phase3-rls.sql", "phase8b-rls.sql", "phase8b-auth-grants.sql", "phase8b-uploads.sql", "rm07-batch1-rls.sql"]) {
     await sql.unsafe(fs.readFileSync(`docs/improvement/migrations/${file}`, "utf8"));
   }
-  console.log("RLS ready (taskflow_app + stage 1/2 policies)");
+  console.log("RLS ready (taskflow_app + stage 1/2/3 policies)");
 }
 
 main().finally(() => sql.end());

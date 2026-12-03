@@ -26,6 +26,9 @@ async function main() {
   const { computeUsersKpi } = await import("../../src/lib/kpi/compute");
   const { computePeriodDates } = await import("../../src/lib/utils/period");
   const { isStandardKpiPeriod } = await import("../../src/lib/kpi/period");
+  // RM-07 (D-52): the KPI metrics read RLS stage-3 tables (tasks, meeting targets, schedule) through
+  // the routed `db`, which has no organization outside a request — run each org in its scope.
+  const { asOrg } = await import("../../src/db/org-routing");
 
   const ub = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ulaanbaatar" }).format(new Date());
   const year = Number(ub.slice(0, 4));
@@ -48,7 +51,8 @@ async function main() {
       where u.organization_id = ${org.id} and u.is_active order by name`;
     const names = new Map(users.map((u) => [u.id, u.name]));
     for (const p of periods) {
-      const summaries = await computeUsersKpi({ orgId: org.id, userIds: users.map((u) => u.id), periodStart: p.periodStart, periodEnd: p.periodEnd });
+      const summaries = await asOrg(org.id, () =>
+        computeUsersKpi({ orgId: org.id, userIds: users.map((u) => u.id), periodStart: p.periodStart, periodEnd: p.periodEnd }));
       for (const [uid, s] of summaries) {
         if (s.weightWarning) weightIssues.set(`${org.name} · ${names.get(uid)}`, String(s.weightSum));
         let ws = 0, wt = 0;

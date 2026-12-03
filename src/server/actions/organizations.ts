@@ -142,7 +142,7 @@ export async function createOrganization(
           .returning({ id: organizations.id });
         await tx.insert(unitTypes).values(getDefaultUnitTypeValues(row.id));
         await createDefaultRolesForOrg(row.id, tx);
-        await createDefaultHolidaysForOrg(row.id, undefined, tx);
+        await createDefaultHolidaysForOrg(row.id, tx);
         await seedBadgesForOrg(tx, row.id);
         return row;
       });
