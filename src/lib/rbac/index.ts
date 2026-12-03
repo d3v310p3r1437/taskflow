@@ -9,7 +9,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth/server";
-import { db } from "@/db";
+import { db, dbSystem, setOrgResolver } from "@/db";
 import { withOrg } from "@/db/with-org";
 import { users, organizations, userRoles, roles, rolePermissions, permissions, userOrgUnits, orgUnits } from "@/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
@@ -206,6 +206,26 @@ export const getSessionOrgId = cache(async (): Promise<string> => {
   if (!orgId) throw new AuthError("UNAUTHENTICATED", "Нэвтрэх шаардлагатай.");
   return orgId;
 });
+
+// RM-07 / D-52: the routed db client asks the request's session for its organization. It must not
+// go through the routed `db` itself (getSessionOrgId → getUserOrgId → db → resolver → the same
+// pending cache entry = deadlock), so it reads the Better-Auth session and users via the owner pool.
+const resolveRequestOrg = cache(async (): Promise<string | "system" | null> => {
+  const session = await getBetterAuthSession(await headers());
+  if (!session?.user) return null;
+  const userId = session.user.id;
+  // dbSystem: resolving the caller's own organization — there is no org context yet by definition.
+  const [row] = await dbSystem.select({ org: users.organizationId }).from(users).where(eq(users.id, userId)).limit(1);
+  // dbSystem: super-admin check before any org context (user_roles is under RLS).
+  const sys = await dbSystem
+    .select({ name: roles.name, isSystem: roles.isSystem })
+    .from(userRoles)
+    .innerJoin(roles, eq(userRoles.roleId, roles.id))
+    .where(eq(userRoles.userId, userId));
+  if (hasSuperAdminRole(sys)) return "system";
+  return row?.org ?? null;
+});
+setOrgResolver(resolveRequestOrg);
 
 /**
  * Returns the current user's effective permission keys.

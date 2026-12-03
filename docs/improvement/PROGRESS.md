@@ -355,3 +355,7 @@
 - ✅ 8b A5 хаагдсан: `backfill-uploads.ts` dry-run одоо файлгүй DB линк бүрийг нэрлэнэ — 3 нь soft delete хийгдсэн 2 feed нийтлэлийн зураг (файл устгалтаар цэвэрлэгдсэн, media мөр үлдсэн); харагддаггүй тул өгөгдөл засахгүй.
 - ℹ 9a A2: CSP — хадгалагдсан ~17 цагийн логт зөрчил 0; docker лог deploy бүрт эхэлдэг тул 12-08-нд дахин шалгана.
 - Шийдвэр (хэрэглэгч 2026-12-03): Docker-ийн өгөгдөл C: дээр үлдэнэ.
+
+## RM-07 — RLS 3-р шат (D-52 (а), хэрэглэгч баталсан 2026-12-03)
+- ✅ Spike: `research/RLS_STAGE3_SPIKE.md` (branch `spike/rm-07-org-routing`).
+- ✅ Step 0 (branch `improve/rm-07-step0-org-routing`): `db` анхдагчаар org-ийн pool руу (startup параметр `app.org_id`), super-admin → owner pool (өнөөгийн `withOrgOrSystem` → `dbSystem`-тэй ижил), session-гүй → org-гүй pool (өнөөгийнхтэй ижил). `asOrg(orgId, fn)` — хүсэлтийн гаднах код (timer) org-ийг тодорхой заана; query үүсэх үеийн scope-ийг барина. Resolver routed `db`-г ашиглахгүй (deadlock-оос сэргийлж owner pool-оор). `DB_ORG_ROUTING=0` — яаралтай унтраалга. Unit `org-routing.test.ts` (8). Шинэ RLS асаагаагүй. `verify --e2e` 80/80.
