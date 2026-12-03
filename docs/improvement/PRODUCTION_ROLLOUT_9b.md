@@ -60,3 +60,15 @@ Build үеийн `BetterAuth … default secret` / `Base URL is not set` анх�
 | A1 | `docker image rm` pre-phase9a / pre-phase9b / pre-mobiletabs / pre-u18; `docker builder prune -f` 5.69 GB. Үлдсэн: `latest` 785476e2, `pre-u19` c178005b. VM доторх зай чөлөөлөгдсөн (vhdx өөрөө C: дээр жижгэрээгүй — compact хийхэд дахин зогсолт хэрэгтэй) |
 
 **Санал:** Docker-ийн өгөгдлийг D: руу (570 GB сул) шилжүүлэх (Docker Desktop → Settings → Resources → Disk image location; зогсолттой) — хэрэглэгчийн шийдвэр. Энэ машин дээр өөр төслийн Docker stack (supabase, infra) ажилладаг — тэдний image 22.9 GB «reclaimable» (бидний хүрээнд биш).
+
+## RM-07 Step 0 — org-ийн холболтын pool (PR #21), 2026-12-03
+| Алхам | Үр дүн |
+|---|---|
+| Код | ✅ `master` `a869fd5` |
+| Backup | ✅ `taskflow_20261203_1428.dump` + uploads (гадаад хуулбар тохируулаагүй — OPS-006) |
+| Буцаах image | ✅ `pre-rm07-0` = `785476e2` |
+| Build + up | ✅ `latest` = `2e08c39c`; `healthy`; `/api/health` ok; login 200; лог цэвэр (алдаа/deadlock/timeout 0) |
+| Холболт | ✅ `taskflow_app` 1, `taskflow` (owner) 3 — хязгаар 100 |
+| Smoke | ⏳ хэрэглэгч (super-admin `?org=` орно) |
+
+Яаралтай унтраах: `.env.production`-д `DB_ORG_ROUTING=0` → `up -d`.
