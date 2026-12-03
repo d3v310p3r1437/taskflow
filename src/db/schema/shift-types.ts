@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { orgIsolation } from "./rls";
 import { SCHEDULE_STATUSES } from "../../lib/work-schedule/rules";
 import { statusCheck } from "./_status-check";
 import {
@@ -24,7 +25,7 @@ export const shiftTypes = pgTable("shift_types", {
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // One default shift type per position (UNIQUE on position_id)
 export const positionShiftTypes = pgTable(
@@ -41,7 +42,7 @@ export const positionShiftTypes = pgTable(
       .notNull()
       .references(() => shiftTypes.id, { onDelete: "cascade" }),
   },
-  (t) => [unique("uq_position_shift_type").on(t.positionId)],
+  (t) => [orgIsolation(), unique("uq_position_shift_type").on(t.positionId)],
 );
 
 // U-18: shift types a position may work, besides its default above. The monthly schedule cell offers
@@ -56,7 +57,7 @@ export const positionAllowedShiftTypes = pgTable(
     shiftTypeId: uuid("shift_type_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(), 
     foreignKey({ name: "past_organization_id_fk", columns: [t.organizationId], foreignColumns: [organizations.id] }).onDelete("cascade"),
     foreignKey({ name: "past_position_id_fk", columns: [t.positionId], foreignColumns: [positions.id] }).onDelete("cascade"),
     foreignKey({ name: "past_shift_type_id_fk", columns: [t.shiftTypeId], foreignColumns: [shiftTypes.id] }).onDelete("cascade"),
@@ -83,7 +84,7 @@ export const employeeShiftSettings = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("uq_employee_shift_setting").on(t.employeeId)],
+  (t) => [orgIsolation(), unique("uq_employee_shift_setting").on(t.employeeId)],
 );
 
 export type ShiftType            = typeof shiftTypes.$inferSelect;
@@ -111,7 +112,7 @@ export const monthlySchedules = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("uq_monthly_schedule").on(t.organizationId, t.year, t.month, t.orgUnitId),
+  (t) => [orgIsolation(), unique("uq_monthly_schedule").on(t.organizationId, t.year, t.month, t.orgUnitId),
     // SCHED-006: NULL org_unit_id (the org-wide schedule) is never equal in a UNIQUE, so two
     // concurrent first opens could create two headers. (NULLS NOT DISTINCT is not introspected by
     // drizzle-kit and would be recreated on every push — a partial unique index is.)
@@ -140,7 +141,7 @@ export const scheduleEntries = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("uq_schedule_entry").on(t.scheduleId, t.employeeId, t.workDate),
+  (t) => [orgIsolation(), unique("uq_schedule_entry").on(t.scheduleId, t.employeeId, t.workDate),
     index("schedule_entries_employee_idx").on(t.employeeId),
   ],
 );

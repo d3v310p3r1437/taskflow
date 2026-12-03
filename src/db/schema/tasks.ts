@@ -1,4 +1,5 @@
 import { statusCheck } from "./_status-check";
+import { orgIsolation } from "./rls";
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, index } from "drizzle-orm/pg-core";
 // title is text (not varchar) — stores the full task body typed in one textarea
 import { organizations, orgUnits } from "./organizations";
@@ -50,7 +51,7 @@ export const tasks = pgTable("tasks", {
   dueWarningSent:  boolean("due_warning_sent").notNull().default(false),
   createdAt:       timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [
+}, (t) => [orgIsolation(), 
   index("tasks_assignee_status_idx").on(t.assignedTo, t.status),
   index("tasks_assigned_by_idx").on(t.assignedBy),
   index("tasks_org_unit_idx").on(t.organizationId, t.orgUnitId),
@@ -73,7 +74,7 @@ export const taskExtensionRequests = pgTable("task_extension_requests", {
   reviewNote:     text("review_note"),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [
+}, (t) => [orgIsolation(), 
   statusCheck("task_extension_requests_status_check", t.status, EXTENSION_REQUEST_STATUS),
 ]);
 

@@ -410,3 +410,13 @@ Schema / SQL / env өөрчлөлтгүй — зөвхөн код (албан т
 3. Smoke: нэвтрэх, dashboard, ХН, хуваарь; super-admin-аар байгууллагууд / бүтэц (`?org=`).
 4. Холболт: `select usename, count(*) from pg_stat_activity group by 1` — `taskflow_app` org тутам ≤5 (`DB_ORG_POOL_MAX`).
 5. **Яаралтай унтраах:** `.env.production`-д `DB_ORG_ROUTING=0` → `docker compose --env-file .env.production up -d` (build-гүй). Буцаах image: `pre-rm07-0`.
+### Batch 1 — 16 гол хүснэгтэд RLS (SQL)
+Урьдчилсан нөхцөл: Step 0-ийн image production-д (routing асаалттай, `DB_ORG_ROUTING=0` **биш**). Image шинэчлэх шаардлагагүй — зөвхөн SQL (`docs/improvement/migrations/rm07-batch1-rls.sql`; бүтэц, даалгавар, хурал, хуваарь, зарлал, баярын өдөр).
+1. Backup.
+2. SQL:
+   ```bash
+   docker cp docs/improvement/migrations/rm07-batch1-rls.sql taskflow-db:/tmp/
+   MSYS_NO_PATHCONV=1 docker exec taskflow-db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/rm07-batch1-rls.sql'
+   ```
+3. Smoke (энгийн хэрэглэгч + super-admin): /units (бүтэц, албан тушаал), /tasks, /meetings, /work-schedule (сарын хуваарь, цагийн төрөл), /announcements, /leave (баярын өдөр). Хоосон жагсаалт гарвал → 4.
+4. **Буцаах (секундэд, build-гүй):** SQL файлын төгсгөлийн «Rollback» блокийг psql-д ажиллуулна.

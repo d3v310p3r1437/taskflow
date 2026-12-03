@@ -13,9 +13,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { RLS_TABLES as RLS_TABLE_DEFS } from "@/db/rls-tables";
+import { RLS_TABLES as ALL_RLS_TABLE_DEFS } from "@/db/rls-tables";
 
-const RLS_TABLES = RLS_TABLE_DEFS.map((t) => t.ts);
+// Stage 3 (RM-07 / D-52) tables are protected by the routed `db` (app.org_id per connection) — plain `db`
+// (and raw SQL through it) is correct there, so this withOrg heuristic covers stages 1–2 only.
+const RLS_TABLE_DEFS = ALL_RLS_TABLE_DEFS.filter((t) => !t.routed);
+
+// Stage 3 (RM-07 / D-52) tables are protected by the routed `db` (app.org_id per connection) — plain `db` is correct there.
+const RLS_TABLES = RLS_TABLE_DEFS.filter((t) => !t.routed).map((t) => t.ts);
 
 /**
  * 8b.1 (D-44 (б)): files that still query a stage-2 (HR) table outside withOrg. RLS for those

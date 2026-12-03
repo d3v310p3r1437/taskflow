@@ -1,4 +1,5 @@
 import { statusCheck } from "./_status-check";
+import { orgIsolation } from "./rls";
 import {
   pgTable, uuid, varchar, text, date, timestamp, integer, uniqueIndex, boolean, foreignKey,
 } from "drizzle-orm/pg-core";
@@ -43,7 +44,7 @@ export const meetings = pgTable("meetings", {
   deletedBy:      uuid("deleted_by").references(() => users.id, { onDelete: "set null" }),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── meeting_assignments ────────────────────────────────────────
 export const meetingAssignments = pgTable("meeting_assignments", {
@@ -61,7 +62,7 @@ export const meetingAssignments = pgTable("meeting_assignments", {
   deletedBy:      uuid("deleted_by").references(() => users.id, { onDelete: "set null" }),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── meeting_assignment_targets ─────────────────────────────────
 // UNIQUE(assignmentId, assigneeUserId) — one person, one target per assignment.
@@ -97,7 +98,7 @@ export const meetingAssignmentTargets = pgTable(
     createdAt:        timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:        timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(), 
     uniqueIndex("mat_assignment_assignee_unique").on(t.assignmentId, t.assigneeUserId),
     foreignKey({ name: "mat_assignment_id_fk", columns: [t.assignmentId], foreignColumns: [meetingAssignments.id] })
       .onDelete("cascade"),

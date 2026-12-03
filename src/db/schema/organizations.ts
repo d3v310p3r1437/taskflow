@@ -1,4 +1,5 @@
 import { pgTable, uuid, varchar, text, timestamp, boolean, integer } from "drizzle-orm/pg-core";
+import { orgIsolation } from "./rls";
 
 // ── Org category constants ────────────────────────────────────
 export const ORG_CATEGORIES = [
@@ -50,7 +51,7 @@ export const unitTypes = pgTable("unit_types", {
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 export const orgUnits = pgTable("org_units", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -66,7 +67,7 @@ export const orgUnits = pgTable("org_units", {
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 export const positions = pgTable("positions", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -80,4 +81,4 @@ export const positions = pgTable("positions", {
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);

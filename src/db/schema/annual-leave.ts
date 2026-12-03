@@ -15,9 +15,10 @@ export const publicHolidays = pgTable("public_holidays", {
   name:           varchar("name", { length: 200 }).notNull(),
   createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => ({
-  uniqueHoliday: unique("public_holidays_org_date_unique").on(t.organizationId, t.holidayDate),
-}));
+}, (t) => [
+  unique("public_holidays_org_date_unique").on(t.organizationId, t.holidayDate),
+  orgIsolation(),
+]);
 
 export type PublicHoliday    = typeof publicHolidays.$inferSelect;
 export type NewPublicHoliday = typeof publicHolidays.$inferInsert;
