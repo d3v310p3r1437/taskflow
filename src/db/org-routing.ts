@@ -1,30 +1,51 @@
 /**
- * RM-07 SPIKE (not for merge as is): route every `db` query to a per-organization connection pool
- * whose connections carry `app.org_id` as a startup parameter, so Postgres RLS applies to all
- * tables without wrapping each call site in `withOrg` (1 594 query sites on 93 tables).
+ * RLS stage 3 (RM-07 / D-52): route every `db` query to a per-organization connection pool whose
+ * connections carry `app.org_id` as a startup parameter, so the Postgres RLS policies
+ * (`organization_id = current_setting('app.org_id')`) apply without wrapping each call site in
+ * `withOrg` (research/RLS_STAGE3_SPIKE.md).
  *
- * - The org comes from a resolver (the request's session, React-cached); while it resolves — and
- *   for calls with no session — queries use the bare app pool (no org: RLS tables see nothing,
- *   others behave as today). Those fallbacks are counted/logged so the remaining sites can be found.
- * - `withOrg` keeps working: its `set_config(..., true)` overrides the session value inside the tx.
- * - Pools are created lazily per org and drop idle connections (`idle_timeout`).
+ * Which organization:
+ *  1. an explicit `asOrg(orgId, fn)` scope (background timers, super-admin acting in one org);
+ *  2. otherwise the request's session (resolver registered by `@/lib/rbac`, React-cached);
+ *     a super-admin (platform role, sees every organization) gets the owner pool — the same as
+ *     today's `withOrgOrSystem` → `dbSystem`; app-level filters still apply;
+ *  3. no session / no request (sign-in page, Better-Auth hooks, timers without `asOrg`) → the bare
+ *     app pool: RLS tables return nothing and refuse writes, other tables behave as before.
+ * `withOrg` keeps working: its transaction-local `set_config` overrides the connection's value.
+ * Pools are created lazily per organization and close idle connections (`idle_timeout`).
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type postgres from "postgres";
 
 type Sql = postgres.Sql<Record<string, unknown>>;
-type Resolver = () => Promise<string | null>;
+/** An organization id, "system" for a super-admin (owner pool), or null (no session). */
+export type RequestOrg = string | "system" | null;
+type Resolver = () => Promise<RequestOrg>;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const resolving = new AsyncLocalStorage<true>();
 
-export const orgRoutingStats = { routed: 0, fallback: 0, pools: 0, fallbackSites: new Map<string, number>() };
+type Scope = { org: string | null; resolving?: boolean };
+const scope = new AsyncLocalStorage<Scope>();
+
+/** Counters for tests and diagnostics. */
+export const orgRoutingStats = { routed: 0, system: 0, fallback: 0, pools: 0 };
+
+/**
+ * Runs `fn` with every `db` query in the given organization's context — for code that runs outside
+ * a request (setInterval/setTimeout callbacks, SSE fan-out) or deliberately acts in one org.
+ */
+export function asOrg<T>(orgId: string, fn: () => T): T {
+  if (!UUID_RE.test(orgId)) throw new Error("asOrg: organization id must be a UUID");
+  return scope.run({ org: orgId }, fn);
+}
 
 export function createOrgRoutedClient(opts: {
   bare: Sql;
+  /** Owner (BYPASSRLS) pool used for super-admin requests. */
+  system: Sql;
   makePool: (orgId: string) => Sql;
   resolveOrgId: () => Resolver | null;
-  logFallback?: boolean;
+  onFallback?: () => void;
 }): Sql {
   const pools = new Map<string, Sql>();
 
@@ -32,7 +53,7 @@ export function createOrgRoutedClient(opts: {
     let p = pools.get(orgId);
     if (!p) {
       p = opts.makePool(orgId);
-      // drizzle registers its transparent parsers/serializers on the client it was given (the bare one)
+      // drizzle registers its transparent parsers/serializers on the client it wraps (bare)
       Object.assign(p.options.parsers, opts.bare.options.parsers);
       Object.assign(p.options.serializers, opts.bare.options.serializers);
       pools.set(orgId, p);
@@ -41,27 +62,31 @@ export function createOrgRoutedClient(opts: {
     return p;
   };
 
-  const pick = async (): Promise<Sql> => {
-    if (resolving.getStore()) return opts.bare; // queries made while resolving the org
-    const resolver = opts.resolveOrgId();
-    let orgId: string | null = null;
-    if (resolver) {
-      try {
-        orgId = await resolving.run(true, resolver);
-      } catch {
-        orgId = null; // no session (sign-in page, public route) — same as today's db
+  // `s` is the scope captured when the query was built — a builder awaited later (outside an
+  // `asOrg` callback) still runs in the scope it was created in.
+  const pick = async (s: Scope | undefined): Promise<Sql> => {
+    if (s?.resolving) return opts.bare; // the resolver's own queries (must not recurse)
+    let orgId: RequestOrg = s?.org ?? null;
+    if (!orgId) {
+      const resolver = opts.resolveOrgId();
+      if (resolver) {
+        try {
+          orgId = await scope.run({ org: null, resolving: true }, resolver);
+        } catch {
+          orgId = null; // outside a request (headers() unavailable) or no session
+        }
       }
+    }
+    if (orgId === "system") {
+      orgRoutingStats.system++;
+      return opts.system;
     }
     if (orgId && UUID_RE.test(orgId)) {
       orgRoutingStats.routed++;
       return poolFor(orgId);
     }
     orgRoutingStats.fallback++;
-    if (opts.logFallback) {
-      const site = (new Error().stack ?? "").split("\n").slice(2, 9).map((l) => l.trim()).join(" | ");
-      orgRoutingStats.fallbackSites.set(site.trim(), (orgRoutingStats.fallbackSites.get(site.trim()) ?? 0) + 1);
-      console.warn("[org-routing] no org context →", site.trim());
-    }
+    opts.onFallback?.();
     return opts.bare;
   };
 
@@ -69,18 +94,20 @@ export function createOrgRoutedClient(opts: {
   const routed = {
     options: opts.bare.options,
     unsafe(query: string, params?: unknown[], queryOpts?: unknown) {
-      const run = () => pick().then((c) => c.unsafe(query, params as never, queryOpts as never));
+      const s = scope.getStore();
+      const run = () => pick(s).then((c) => c.unsafe(query, params as never, queryOpts as never));
       return {
-        values: () => pick().then((c) => c.unsafe(query, params as never, queryOpts as never).values()),
+        values: () => pick(s).then((c) => c.unsafe(query, params as never, queryOpts as never).values()),
         then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => run().then(res, rej),
         catch: (rej: (e: unknown) => unknown) => run().catch(rej),
       };
     },
     begin(...args: unknown[]) {
-      return pick().then((c) => (c.begin as (...a: unknown[]) => unknown)(...args));
+      return pick(scope.getStore()).then((c) => (c.begin as (...a: unknown[]) => unknown)(...args));
     },
     end: async () => {
       await Promise.all([...pools.values()].map((p) => p.end()));
+      await opts.bare.end();
     },
   };
   return routed as unknown as Sql;

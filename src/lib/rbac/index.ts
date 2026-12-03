@@ -207,14 +207,22 @@ export const getSessionOrgId = cache(async (): Promise<string> => {
   return orgId;
 });
 
-// RM-07 spike: the routed db client asks the request's session for its organization. It must not
+// RM-07 / D-52: the routed db client asks the request's session for its organization. It must not
 // go through the routed `db` itself (getSessionOrgId → getUserOrgId → db → resolver → the same
 // pending cache entry = deadlock), so it reads the Better-Auth session and users via the owner pool.
-const resolveRequestOrg = cache(async (): Promise<string | null> => {
+const resolveRequestOrg = cache(async (): Promise<string | "system" | null> => {
   const session = await getBetterAuthSession(await headers());
   if (!session?.user) return null;
+  const userId = session.user.id;
   // dbSystem: resolving the caller's own organization — there is no org context yet by definition.
-  const [row] = await dbSystem.select({ org: users.organizationId }).from(users).where(eq(users.id, session.user.id)).limit(1);
+  const [row] = await dbSystem.select({ org: users.organizationId }).from(users).where(eq(users.id, userId)).limit(1);
+  // dbSystem: super-admin check before any org context (user_roles is under RLS).
+  const sys = await dbSystem
+    .select({ name: roles.name, isSystem: roles.isSystem })
+    .from(userRoles)
+    .innerJoin(roles, eq(userRoles.roleId, roles.id))
+    .where(eq(userRoles.userId, userId));
+  if (hasSuperAdminRole(sys)) return "system";
   return row?.org ?? null;
 });
 setOrgResolver(resolveRequestOrg);

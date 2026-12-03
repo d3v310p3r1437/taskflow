@@ -401,3 +401,12 @@ Schema / SQL / env өөрчлөлтгүй — зөвхөн код (албан т
 3. `git switch master && git pull --ff-only`; `docker compose --env-file .env.production build --pull app && docker compose --env-file .env.production up -d`.
 4. Smoke: Цагийн хуваарь → «Албан тушаалын тохиргоо» — «Нэмэлт цагууд» багана, сонгох цонх; «Сарын хуваарь» нүд — цагийн уртаар бүлэглэсэн, эхлэх–дуусах цагтай, «Бусад цаг…»; 1-ний өдөр ажиллах хүмүүс жагсаалтын дээр.
 5. Буцаах: `docker tag taskflow-app:pre-u18 taskflow-app:latest && docker compose --env-file .env.production up -d` (хүснэгт үлдэж болно — хуучин код уншдаггүй; бүр устгах бол `DROP TABLE position_allowed_shift_types;`).
+
+## RLS 3-р шат (RM-07 / D-52)
+### Step 0 — org-ийн холболтын pool (кодын өөрчлөлт, SQL-гүй)
+`db` нь хүсэлтийн байгууллагын pool руу чиглэнэ (`app.org_id` холболтын startup параметр, `src/db/org-routing.ts`); super-admin — owner pool. Шинэ RLS асаагаагүй тул зан төлөв өөрчлөгдөхгүй.
+1. Backup + `docker tag taskflow-app:latest taskflow-app:pre-rm07-0`.
+2. `git switch master && git pull --ff-only`; build + `up -d`.
+3. Smoke: нэвтрэх, dashboard, ХН, хуваарь; super-admin-аар байгууллагууд / бүтэц (`?org=`).
+4. Холболт: `select usename, count(*) from pg_stat_activity group by 1` — `taskflow_app` org тутам ≤5 (`DB_ORG_POOL_MAX`).
+5. **Яаралтай унтраах:** `.env.production`-д `DB_ORG_ROUTING=0` → `docker compose --env-file .env.production up -d` (build-гүй). Буцаах image: `pre-rm07-0`.
