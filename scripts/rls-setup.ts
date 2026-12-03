@@ -33,10 +33,10 @@ async function main() {
   await sql.unsafe(`ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO taskflow_app`);
   await sql.unsafe(`ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO taskflow_app`);
   // stage 1 (3.7) + stage 2 HR tables (8b, D-44 (б)) + auth column grants (8b.3, D-45)
-  for (const file of ["phase3-rls.sql", "phase8b-rls.sql", "phase8b-auth-grants.sql", "phase8b-uploads.sql"]) {
+  for (const file of ["phase3-rls.sql", "phase8b-rls.sql", "phase8b-auth-grants.sql", "phase8b-uploads.sql", "rm07-batch1-rls.sql"]) {
     await sql.unsafe(fs.readFileSync(`docs/improvement/migrations/${file}`, "utf8"));
   }
-  console.log("RLS ready (taskflow_app + stage 1/2 policies)");
+  console.log("RLS ready (taskflow_app + stage 1/2/3 policies)");
 }
 
 main().finally(() => sql.end());

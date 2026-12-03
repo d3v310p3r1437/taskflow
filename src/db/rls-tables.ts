@@ -9,7 +9,9 @@
 export type RlsTable = {
   ts: string;
   sql: string;
-  stage: 1 | 2;
+  stage: 1 | 2 | 3;
+  /** Stage 3 (RM-07 / D-52): protected through the routed `db` (app.org_id per connection), not `withOrg`. */
+  routed?: boolean;
   /** "org" = organization_id column; "via-users" = isolated through users (user_roles). */
   kind: "org" | "roles" | "via-users";
   enforced: boolean;
@@ -50,7 +52,20 @@ const stage2: RlsTable[] = (
 /** 8b.4 (D-46): the uploads registry is born under RLS (phase8b-uploads.sql). */
 const uploadsTable: RlsTable = { ts: "uploads", sql: "uploads", stage: 2, kind: "org", enforced: true };
 
-export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2, uploadsTable];
+/** Stage 3 batch 1 (RM-07 / D-52): migrations/rm07-batch1-rls.sql — queried via the routed `db`. */
+const stage3: RlsTable[] = (
+  [
+    ["unitTypes", "unit_types"], ["orgUnits", "org_units"], ["positions", "positions"],
+    ["tasks", "tasks"], ["taskExtensionRequests", "task_extension_requests"],
+    ["meetings", "meetings"], ["meetingAssignments", "meeting_assignments"], ["meetingAssignmentTargets", "meeting_assignment_targets"],
+    ["shiftTypes", "shift_types"], ["positionShiftTypes", "position_shift_types"],
+    ["positionAllowedShiftTypes", "position_allowed_shift_types"], ["employeeShiftSettings", "employee_shift_settings"],
+    ["monthlySchedules", "monthly_schedules"], ["scheduleEntries", "schedule_entries"],
+    ["announcements", "announcements"], ["publicHolidays", "public_holidays"],
+  ] as const
+).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
+
+export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2, uploadsTable, ...stage3];
 
 /**
  * 8b.3 (D-45): column grants of the app role on the Better-Auth tables

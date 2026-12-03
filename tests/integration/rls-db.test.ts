@@ -108,6 +108,21 @@ describe("RLS: rows", () => {
   });
 });
 
+describe("RLS stage 3: routed connections (app.org_id as a startup parameter)", () => {
+  const routed = enforced.filter((t) => t.routed);
+  it.each(routed.map((t) => t.sql))("%s: a per-org connection sees exactly its org's rows", async (table) => {
+    for (const orgId of orgIds) {
+      const pool = postgres(assertNotProduction(appUrl), { max: 1, onnotice: () => {}, connection: { "app.org_id": orgId } });
+      try {
+        const [row] = await pool.unsafe(`select count(*)::int as n from "${table}"`);
+        expect(Number(row.n), `${table} @ ${orgId}`).toBe(await ownerCount(table, "org", orgId));
+      } finally {
+        await pool.end();
+      }
+    }
+  });
+});
+
 describe("RLS: writes", () => {
   it("WITH CHECK refuses a row of another org (notifications)", async () => {
     const [u] = await owner`select id, organization_id from users order by created_at limit 1`;

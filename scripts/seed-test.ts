@@ -72,7 +72,8 @@ async function getOrCreateOrg(slug: string, name: string, brandColor: string): P
   }
   // Same defaults as createOrganization(); all idempotent.
   await createDefaultRolesForOrg(org.id);
-  await createDefaultHolidaysForOrg(org.id);
+  // owner client: public_holidays is RLS stage 3 — the routed app `db` has no org outside a request
+  await createDefaultHolidaysForOrg(org.id, db);
   await seedBadgesForOrg(db as never, org.id);
   return org;
 }

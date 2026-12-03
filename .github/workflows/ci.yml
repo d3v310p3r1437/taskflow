@@ -57,8 +57,10 @@ jobs:
         run: |
           npx drizzle-kit push --force 2>&1 | tee push2.log
           grep -q "No changes detected" push2.log
-      # The app role must exist before seeding: seeds reuse app helpers (createDefaultRolesForOrg → db).
-      - name: RLS stage 1+2 (app role + policies)
+      # The app role + all RLS policies (stage 1/2 + RM-07 batch 1) must exist before seeding: seeds
+      # reuse app helpers (createDefaultRolesForOrg → withOrg); stage-3 tables are written through
+      # the script's owner client (tests/unit/rls-outside-request.test.ts).
+      - name: RLS stage 1+2+3 (app role + policies)
         run: npx tsx scripts/rls-setup.ts
       - run: npm run db:seed:test
       # 8b.0: RLS enforced in the DB (app role sees only its org; nothing without app.org_id).

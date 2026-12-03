@@ -2,6 +2,7 @@ import {
   pgTable, uuid, varchar, text, boolean, timestamp,
   unique, index,
 } from "drizzle-orm/pg-core";
+import { orgIsolation } from "./rls";
 import { organizations } from "./organizations";
 import { orgUnits } from "./organizations";
 import { users } from "./users";
@@ -55,7 +56,7 @@ export const announcements = pgTable("announcements", {
   attachmentUrl:  text("attachment_url"),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 export const announcementTargets = pgTable("announcement_targets", {
   id:             uuid("id").primaryKey().defaultRandom(),

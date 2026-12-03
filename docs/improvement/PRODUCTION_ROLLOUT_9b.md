@@ -69,6 +69,6 @@ Build үеийн `BetterAuth … default secret` / `Base URL is not set` анх�
 | Буцаах image | ✅ `pre-rm07-0` = `785476e2` |
 | Build + up | ✅ `latest` = `2e08c39c`; `healthy`; `/api/health` ok; login 200; лог цэвэр (алдаа/deadlock/timeout 0) |
 | Холболт | ✅ `taskflow_app` 1, `taskflow` (owner) 3 — хязгаар 100 |
-| Smoke | ⏳ хэрэглэгч (super-admin `?org=` орно) |
+| Smoke | ✅ хэрэглэгч шалгасан (super-admin нууц үгийг `scripts/reset-password.ts`-ээр шинэчилж; `?org=` орно); 2 цагийн логт алдаа 0 |
 
 Яаралтай унтраах: `.env.production`-д `DB_ORG_ROUTING=0` → `up -d`.
