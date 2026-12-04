@@ -37,6 +37,10 @@ test("meetings: admin.a хурал үүсгэж, үүргийг emp1.a-д хув
   await dlg.getByPlaceholder("Хэрэглэгч хайх...").fill("Анар");
   await dlg.getByLabel(/Болд Анар/).check();
   await dlg.getByRole("button", { name: "Үүрэг нэмэх" }).click();
+  // Wait for the server action itself (toast + dialog closed), not just the text: the next test
+  // updates the target row directly, and a slow commit made that UPDATE hit 0 rows (flaky).
+  await expect(page.getByText("Үүрэг амжилттай нэмэгдлээ.")).toBeVisible();
+  await expect(dlg).toHaveCount(0);
   await expect(page.getByText(content)).toBeVisible();
   await expect(page.getByText(/Болд Анар/).first()).toBeVisible();
   await ctx.close();
@@ -49,9 +53,11 @@ test("meetings: даатгагдсан мэргэжилтэн (manager.a) хур
   try {
     await page.goto(meetingUrl);
     await page.waitForURL("**/forbidden"); // before delegation: no access
-    await sql`
+    const delegated = await sql`
       update meeting_assignment_targets t set delegated_to_user_id = (select id from users where email = 'manager.a@test.local')
-      from meeting_assignments a where a.id = t.assignment_id and a.content = ${content}`;
+      from meeting_assignments a where a.id = t.assignment_id and a.content = ${content}
+      returning t.id`;
+    expect(delegated.length, "the target row must exist before delegating").toBe(1);
     await page.goto(meetingUrl);
     await expect(page.getByText(content)).toBeVisible();
     await page.goto("/meetings");
