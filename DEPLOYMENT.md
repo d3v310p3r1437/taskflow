@@ -411,12 +411,14 @@ Schema / SQL / env өөрчлөлтгүй — зөвхөн код (албан т
 4. Холболт: `select usename, count(*) from pg_stat_activity group by 1` — `taskflow_app` org тутам ≤5 (`DB_ORG_POOL_MAX`).
 5. **Яаралтай унтраах:** `.env.production`-д `DB_ORG_ROUTING=0` → `docker compose --env-file .env.production up -d` (build-гүй). Буцаах image: `pre-rm07-0`.
 ### Batch 1 — 16 гол хүснэгтэд RLS (SQL)
+Алхам алхмаар журам, шалгуур, гүйцэтгэлийн тэмдэглэл: **`docs/improvement/PRODUCTION_ROLLOUT_rm07-batch1.md`**.
 Урьдчилсан нөхцөл: Step 0-ийн image production-д (routing асаалттай, `DB_ORG_ROUTING=0` **биш**). Image шинэчлэх шаардлагагүй — зөвхөн SQL (`docs/improvement/migrations/rm07-batch1-rls.sql`; бүтэц, даалгавар, хурал, хуваарь, зарлал, баярын өдөр).
-1. Backup.
-2. SQL:
+1. Урьдчилсан шалгалт (зөвхөн уншина): `docker exec -i taskflow-db psql -U taskflow -d taskflow -X -v ON_ERROR_STOP=1 < scripts/prod-status-check-rm07.sql` — `null_org` бүгд 0, app role-ийн эрх бүгд `t`.
+2. Backup.
+3. SQL:
    ```bash
-   docker cp docs/improvement/migrations/rm07-batch1-rls.sql taskflow-db:/tmp/
-   MSYS_NO_PATHCONV=1 docker exec taskflow-db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/rm07-batch1-rls.sql'
+   MSYS_NO_PATHCONV=1 docker exec -i -e PGOPTIONS="-c lock_timeout=5s" taskflow-db psql -U taskflow -d taskflow -X -v ON_ERROR_STOP=1 < docs/improvement/migrations/rm07-batch1-rls.sql
    ```
-3. Smoke (энгийн хэрэглэгч + super-admin): /units (бүтэц, албан тушаал), /tasks, /meetings, /work-schedule (сарын хуваарь, цагийн төрөл), /announcements, /leave (баярын өдөр). Хоосон жагсаалт гарвал → 4.
-4. **Буцаах (секундэд, build-гүй):** SQL файлын төгсгөлийн «Rollback» блокийг psql-д ажиллуулна.
+4. 1-ийн командыг дахин: бүгд `t / t / org_isolation`, `mismatches` 0, org-гүй үед 0 мөр. Лог: `row-level security` / `42501` алга.
+5. Smoke (энгийн хэрэглэгч + super-admin): /units, /positions, /tasks, /meetings, /work-schedule, /announcements, /leave (баярын өдөр). Хоосон жагсаалт гарвал → 6.
+6. **Буцаах (секундэд, build-гүй):** `docs/improvement/migrations/rm07-batch1-rls-rollback.sql`-ийг 3-ын командаар ажиллуулна. ⚠ Batch 1-ийн дараа `DB_ORG_ROUTING=0` нь буцаалт **биш** — routing унтарвал эдгээр хүснэгт хоосон харагдана; эхлээд rollback SQL.
