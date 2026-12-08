@@ -412,6 +412,7 @@ Schema / SQL / env өөрчлөлтгүй — зөвхөн код (албан т
 5. **Яаралтай унтраах:** `.env.production`-д `DB_ORG_ROUTING=0` → `docker compose --env-file .env.production up -d` (build-гүй). Буцаах image: `pre-rm07-0`.
 ### Batch 1 — 16 гол хүснэгтэд RLS (SQL)
 Алхам алхмаар журам, шалгуур, гүйцэтгэлийн тэмдэглэл: **`docs/improvement/PRODUCTION_ROLLOUT_rm07-batch1.md`**.
+**Production-д хэрэгжсэн: 2026-12-09** (гүйцэтгэлийн тэмдэглэл — дээрх файлд).
 Урьдчилсан нөхцөл: Step 0-ийн image production-д (routing асаалттай, `DB_ORG_ROUTING=0` **биш**). Image шинэчлэх шаардлагагүй — зөвхөн SQL (`docs/improvement/migrations/rm07-batch1-rls.sql`; бүтэц, даалгавар, хурал, хуваарь, зарлал, баярын өдөр).
 1. Урьдчилсан шалгалт (зөвхөн уншина): `docker exec -i taskflow-db psql -U taskflow -d taskflow -X -v ON_ERROR_STOP=1 < scripts/prod-status-check-rm07.sql` — `null_org` бүгд 0, app role-ийн эрх бүгд `t`.
 2. Backup.
