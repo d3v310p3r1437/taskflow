@@ -380,3 +380,10 @@
     - `verify --e2e`: unit 820, e2e 80/80, логт RLS алдаа 0.
     - code-reviewer: Ноцтой 0, Дунд 4 (guard хэт өргөн чөлөөлдөг, хоосон сөрөг тест, `org_values`, stream timer) → засагдсан эсвэл тайлбарласан.
   - Production: **эхлээд image, дараа нь SQL** (`PRODUCTION_ROLLOUT_rm07-batch2.md`). Batch 1-ийн W6-ийн дараа хэрэгжүүлнэ.
+- ✅ **Batch 2 production-д хэрэгжсэн 2026-12-09** (PR #27 `edd20ce`): `PRODUCTION_ROLLOUT_rm07-batch2.md`.
+  - Дараалал: эхлээд image (`pre-rm07-2` = `2e08c39c`, build-ийн өмнө Docker cache 3.6 GB цэвэрлэсэн), дараа нь SQL.
+  - Backup: `taskflow_20261209_1155.dump`.
+  - Status-check: 77 хүснэгт `t/t/org_isolation`, зөрүү 0 (batch 1: 726, batch 2: 60 063), org-гүй үед 0 мөр.
+  - Smoke хэвийн: live тэмцээн, wordsearch, тест, feed, цол, super-admin. Логт алдаа алга.
+  - Batch 1 W6: хэрэглээнд ороогүй тул 24 цаг хүлээгээгүй (хэрэглэгчийн шийдвэр).
+  - Дараагийнх: Batch 3.

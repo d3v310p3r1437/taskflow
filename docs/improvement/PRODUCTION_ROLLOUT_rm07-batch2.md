@@ -84,12 +84,13 @@ Org-admin болон энгийн ажилтан. Хуудас бүр **хоос
 ## Гүйцэтгэлийн тэмдэглэл
 | Алхам | Огноо / цаг | Үр дүн |
 |---|---|---|
-| P0.1–P0.6 | | |
-| I1–I4 image | | |
-| W1 Backup | | |
-| W2 SQL | | |
-| W3 DB төлөв | | |
-| W4–W5 | | |
+| P0.1–P0.6 | 2026-12-09 | `master` `edd20ce`. Batch 1 W6: хэрэглээнд ороогүй тул 24 цаг хүлээхгүй (хэрэглэгчийн шийдвэр); 07:40-өөс хойш логт алдаа 0. `routing=on`, `app_url=set`. Batch 1: 16 × `t/t/org_isolation`, mismatches 0 (726). Batch 2: 61 × `f/f/-`, `null_org` бүгд 0, эрх бүгд `t`; өгөгдөл бараг бүгд «Автотээврийн үндэсний төв»-д (60 063 мөр; TaskFlow Demo-д зөвхөн цолын тодорхойлолт). `live_sessions` lobby 2: Автотээвр, 2026-08-ын хуучин, `scheduled_start_at` NULL, хор хөнөөлгүй. C: 4.6 GB сул байсан; `builder prune` (3.0 GB) + `image prune` (0.6 GB) хийсэн. Docker vhdx өөрөө багасдаггүй тул host дээр 4.7 GB хэвээр, гэхдээ чөлөөлөгдсөн зайг build vhdx дотор дахин ашиглана |
+| I1–I3 image | 2026-12-09 11:47–11:55 | ✅ backup `taskflow_20261209_1147.dump` (3958 KB) + uploads, БҮГД АМЖИЛТТАЙ. `pre-rm07-2` = `2e08c39c`. Build 212 с (Better-Auth-ийн secret/baseURL WARN болон `/quiz` dynamic-server мөрүүд build үед хэвийн), `taskflow-app` healthy. `{"status":"ok"}`; логт зөвхөн `[live-quiz-tick] starting` (instrumentation-ийн `dbSystem` зам 2 хуучин лоббиг олсон) |
+| I4 smoke | — | W5-д нэгтгэсэн (RLS-гүй үеийн smoke-ыг тусад нь хийгээгүй) |
+| W1 Backup | 2026-12-09 11:55 | ✅ `taskflow_20261209_1155.dump` (3958 KB) + uploads, БҮГД АМЖИЛТТАЙ |
+| W2 SQL | 2026-12-09 ~11:56 | ✅ `BEGIN` / 61 NOTICE / `DO` / `COMMIT` |
+| W3 DB төлөв | 2026-12-09 | ✅ 77 × `t/t/org_isolation`; mismatches: batch 1 → 0 (726), batch 2 → 0 (60 063 = 60 063); org-гүй үед 77 бүгд 0; W4-ийн лог (10 мин) хоосон. **Batch 2 production-д асаалттай** |
+| W4–W5 | 2026-12-09 | ✅ W4 лог хоосон. W5: хэрэглэгч smoke хийсэн (live тэмцээн, wordsearch, тест, feed, цол / OKR / 360°, super-admin), бүгд хэвийн. Лог (`--since 30m`, `--since 24h` = шинэ контейнер асснаас хойш): error / RLS / `badges-auto` бүгд хоосон |
 | W6 2 ц / 24 ц | | |
 
 ---

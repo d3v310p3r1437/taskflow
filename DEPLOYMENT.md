@@ -424,6 +424,7 @@ Schema / SQL / env өөрчлөлтгүй — зөвхөн код (албан т
 5. Smoke (энгийн хэрэглэгч + super-admin): /units, /positions, /tasks, /meetings, /work-schedule, /announcements, /leave (баярын өдөр). Хоосон жагсаалт гарвал → 6.
 6. **Буцаах (секундэд, build-гүй):** `docs/improvement/migrations/rm07-batch1-rls-rollback.sql`-ийг 3-ын командаар ажиллуулна. ⚠ Batch 1-ийн дараа `DB_ORG_ROUTING=0` нь буцаалт **биш** — routing унтарвал эдгээр хүснэгт хоосон харагдана; эхлээд rollback SQL.
 ### Batch 2 — 61 engagement хүснэгтэд RLS (image + SQL)
+**Production-д хэрэгжсэн: 2026-12-09** (гүйцэтгэлийн тэмдэглэл — runbook-д).
 Алхам алхмаар журам, шалгуур, гүйцэтгэлийн тэмдэглэл: **`docs/improvement/PRODUCTION_ROLLOUT_rm07-batch2.md`**.
 Тест / live тэмцээн, crossword, wordsearch, судалгаа, OKR, KPI, гүйцэтгэлийн үнэлгээ, 360°, цол, feed, файлын сан.
 **Дараалал: эхлээд image, дараа нь SQL.** Хүсэлтийн гаднах код (live quiz tick, wordsearch broadcast, `after()`-ийн цолын ажил, instrumentation) эдгээр хүснэгтэд хүрдэг — шинэ image тэдгээрийг `asOrg` / `dbSystem`-ээр хамгаална. Хуучин image + RLS = live тэмцээн гацна.
