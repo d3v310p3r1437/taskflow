@@ -1,6 +1,6 @@
 # Production: RM-07 Batch 3b — identity хүснэгтүүдэд RLS (image + SQL)
 
-**Эх сурвалж:** PR (branch `improve/rm-07-batch3b`). `DEPLOYMENT.md`-ийн «RLS 3-р шат» хэсэг, D-52, `PRODUCTION_ROLLOUT_rm07-batch2.md`.
+**Эх сурвалж:** PR #31, merge commit `8bef8c7`. `DEPLOYMENT.md`-ийн «RLS 3-р шат» хэсэг, D-52, `PRODUCTION_ROLLOUT_rm07-batch2.md`.
 **Гүйцэтгэгч:** хэрэглэгч. Claude production-д хүрэхгүй: команд бэлдэж, гаралтыг хянаж, дараагийн алхмыг зөвшөөрөөд «Гүйцэтгэлийн тэмдэглэл»-ийг бөглөнө.
 
 **Хүрээ:** эхлээд **image**, дараа нь **SQL** (`docs/improvement/migrations/rm07-batch3b-rls.sql`). Env болон баганын schema өөрчлөгдөхгүй.
@@ -86,13 +86,13 @@
 ## Гүйцэтгэлийн тэмдэглэл
 | Алхам | Огноо / цаг | Үр дүн |
 |---|---|---|
-| P0.1–P0.6 | | |
-| I1–I3 image | | |
-| I4 smoke | | |
-| W1 Backup | | |
-| W2 SQL | | |
-| W3 DB төлөв | | |
-| W4–W5 | | |
+| P0.1–P0.6 | 2026-12-09 | `8bef8c7`; лог 0 (3a-гийн W6 хаагдсан); routing=on, app_url=set; batch 1/2/3a `t/t/org_isolation`, зөрүү 0; 3b 5 × `f/f/-`, `null_org` 0 (`role_permissions` 79 = системийн role); 1b, 1c = 0; идэвхтэй live тэмцээн алга. Build cache 3.2 GB цэвэрлэсэн |
+| I1–I3 image | 2026-12-09 23:19–23:26 | ✅ backup `taskflow_20261209_2319.dump` (4028 KB) + uploads; `pre-rm07-3b` = `059e0228`; build 196 с (Better-Auth secret/baseURL WARN, `/quiz` dynamic мөр build үед хэвийн); `{"status":"ok"}`, лог хоосон |
+| I4 smoke | 2026-12-09 | ✅ нэвтрэх / гарах хэвийн |
+| W1 Backup | 2026-12-09 23:27 | ✅ `taskflow_20261209_2327.dump` (4028 KB) + uploads, БҮГД АМЖИЛТТАЙ |
+| W2 SQL | 2026-12-09 ~23:28 | ✅ `BEGIN` … `COMMIT`, NOTICE-ууд хэвийн |
+| W3 DB төлөв | 2026-12-09 | ✅ 102 хүснэгт `t/t`; зөрүү 0 (batch 1: 726, 2: 60 145, 3a: 174, 3b: 614); org-гүй үед бүгд 0, `role_permissions` 79 = expected. **RM-07 бүх batch production-д асаалттай** |
+| W4–W5 | 2026-12-09 | ✅ health ok, лог хоосон. RLS-ийн дараах нэвтрэлт (23:30) `last_login_at` шинэчлэгдэж, `failed_login_count` 0. Smoke (ажилтан, хэрэглэгч үүсгэх, role, тохиргоо, чат, зарлал, super-admin) бүгд OK (хэрэглэгч) |
 | W6 2 ц | | |
 
 ---
