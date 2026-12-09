@@ -94,7 +94,7 @@ export const leaveOverlapRules = pgTable("leave_overlap_rules", {
   maxConcurrent:  integer("max_concurrent"),          // null = unlimited
   createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 export type LeaveOverlapRule = typeof leaveOverlapRules.$inferSelect;
 
@@ -108,8 +108,8 @@ export const leaveConflictPairs = pgTable("leave_conflict_pairs", {
   note:           text("note"),
   createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => ({
-  uniquePair: unique("leave_conflict_pairs_unique").on(t.orgUnitId, t.profileId1, t.profileId2),
-}));
+}, (t) => [orgIsolation(), 
+  unique("leave_conflict_pairs_unique").on(t.orgUnitId, t.profileId1, t.profileId2),
+]);
 
 export type LeaveConflictPair = typeof leaveConflictPairs.$inferSelect;

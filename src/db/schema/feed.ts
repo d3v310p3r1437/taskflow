@@ -19,7 +19,7 @@ export const orgValues = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(), 
     index("org_values_org_sort_idx").on(t.organizationId, t.sortOrder),
   ],
 );

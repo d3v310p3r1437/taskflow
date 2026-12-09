@@ -3,6 +3,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
+import { orgIsolation } from "./rls";
 
 export const orgVision = pgTable("org_vision", {
   id:             uuid("id").primaryKey().defaultRandom(),
@@ -15,7 +16,7 @@ export const orgVision = pgTable("org_vision", {
   updatedBy:      uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   version:        integer("version").notNull().default(1),
-});
+}, () => [orgIsolation()]);
 
 export const safetyBriefings = pgTable("safety_briefings", {
   id:             uuid("id").primaryKey().defaultRandom(),
@@ -30,7 +31,7 @@ export const safetyBriefings = pgTable("safety_briefings", {
   updatedBy:      uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   version:        integer("version").notNull().default(1),
-});
+}, () => [orgIsolation()]);
 
 export const briefingAcknowledgments = pgTable(
   "briefing_acknowledgments",
@@ -49,5 +50,5 @@ export const briefingAcknowledgments = pgTable(
     briefingVersion: integer("briefing_version"),
     createdAt:       timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("briefing_ack_user_date").on(t.userId, t.ackDate)],
+  (t) => [orgIsolation(), unique("briefing_ack_user_date").on(t.userId, t.ackDate)],
 );

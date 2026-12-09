@@ -39,9 +39,14 @@ async function appCount(table: string, orgId: string | null): Promise<number> {
 }
 
 /** The owner's view of the same rows (bypasses RLS). */
-async function ownerCount(table: string, kind: string, orgId: string): Promise<number> {
+async function ownerCount(table: string, orgId: string): Promise<number> {
+  const meta = RLS_TABLES.find((x) => x.sql === table);
+  if (!meta) throw new Error(`${table} is not in RLS_TABLES`);
+  const { kind, parent } = meta;
   const where =
-    kind === "via-users"
+    kind === "via-parent" && parent
+      ? `exists (select 1 from "${parent.table}" p where p.id = t."${parent.fk}" and p.organization_id = $1)`
+      : kind === "via-users"
       ? `exists (select 1 from users u where u.id = t.user_id and u.organization_id = $1)`
       : kind === "roles"
         ? `(t.organization_id is null or t.organization_id = $1)`
@@ -76,11 +81,23 @@ describe("RLS: catalog", () => {
     const policies = await owner`
       select policyname, cmd, qual, with_check from pg_policies where schemaname = 'public' and tablename = ${table}`;
     expect(policies.length).toBeGreaterThan(0);
+    const meta = RLS_TABLES.find((t) => t.sql === table);
+    // via-parent: the policy delegates to the parent row, which must itself be under enforced RLS
+    const expected = meta?.kind === "via-parent" && meta.parent
+      ? new RegExp(`FROM ${meta.parent.table} p\\s+WHERE \\(p\\.id = ${table}\\.${meta.parent.fk}\\)`)
+      : /app\.org_id/;
     for (const p of policies) {
-      expect(p.qual, `${table}.${p.policyname} USING`).toMatch(/app\.org_id/);
-      if (p.cmd !== "SELECT") expect(p.with_check, `${table}.${p.policyname} WITH CHECK`).toMatch(/app\.org_id/);
+      expect(p.qual, `${table}.${p.policyname} USING`).toMatch(expected);
+      if (p.cmd !== "SELECT") expect(p.with_check, `${table}.${p.policyname} WITH CHECK`).toMatch(expected);
     }
   });
+
+  it.each(enforced.filter((t) => t.kind === "via-parent").map((t) => [t.sql, t.parent?.table] as const))(
+    "%s: parent %s is an enforced org table",
+    (_table, parentTable) => {
+      expect(enforced.some((t) => t.sql === parentTable && t.kind === "org")).toBe(true);
+    },
+  );
 
   it("the app role cannot bypass RLS", async () => {
     const [r] = await owner`select rolbypassrls, rolsuper from pg_roles where rolname = 'taskflow_app'`;
@@ -101,9 +118,9 @@ describe("RLS: rows", () => {
     }
   });
 
-  it.each(enforced.map((t) => [t.sql, t.kind] as const))("%s: an org sees exactly its own rows", async (table, kind) => {
+  it.each(enforced.map((t) => t.sql))("%s: an org sees exactly its own rows", async (table) => {
     for (const orgId of orgIds) {
-      expect(await appCount(table, orgId), `${table} @ ${orgId}`).toBe(await ownerCount(table, kind, orgId));
+      expect(await appCount(table, orgId), `${table} @ ${orgId}`).toBe(await ownerCount(table, orgId));
     }
   });
 });
@@ -115,7 +132,7 @@ describe("RLS stage 3: routed connections (app.org_id as a startup parameter)", 
       const pool = postgres(assertNotProduction(appUrl), { max: 1, onnotice: () => {}, connection: { "app.org_id": orgId } });
       try {
         const [row] = await pool.unsafe(`select count(*)::int as n from "${table}"`);
-        expect(Number(row.n), `${table} @ ${orgId}`).toBe(await ownerCount(table, "org", orgId));
+        expect(Number(row.n), `${table} @ ${orgId}`).toBe(await ownerCount(table, orgId));
       } finally {
         await pool.end();
       }
@@ -132,6 +149,82 @@ describe("RLS: writes", () => {
         await tx`select set_config('app.org_id', ${other}, true)`;
         await tx`insert into notifications (organization_id, user_id, type, title)
                  values (${u.organization_id}, ${u.id}, 'rls_probe', 'rls probe')`;
+      }),
+    ).rejects.toThrow(/row-level security/);
+  });
+});
+
+/**
+ * RM-07 batch 3a: child tables without organization_id follow their parent row. The seed fills few of
+ * them, so each probe writes parent + child as the app role in org A inside one transaction, then
+ * switches app.org_id to org B (same transaction) — the child must disappear — and rolls back.
+ */
+describe("RLS: via-parent child tables (batch 3a)", () => {
+  const ROLLBACK = new Error("probe rollback");
+  type Tx = postgres.TransactionSql;
+  let A: { org: string; user: string; unit: string };
+  let B: { org: string; user: string; unit: string };
+
+  async function pick(org: string) {
+    const [u] = await owner`select id from users where organization_id = ${org} order by created_at limit 1`;
+    const [o] = await owner`select id from org_units where organization_id = ${org} order by created_at limit 1`;
+    return { org, user: u?.id as string, unit: o?.id as string };
+  }
+
+  async function asApp(org: string, fn: (tx: Tx) => Promise<void>): Promise<void> {
+    await app.begin(async (tx) => {
+      await tx`select set_config('app.org_id', ${org}, true)`;
+      await fn(tx);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  }
+
+  async function visible(tx: Tx, org: string, table: string, id: string): Promise<number> {
+    await tx`select set_config('app.org_id', ${org}, true)`;
+    const [r] = await tx.unsafe(`select count(*)::int as n from "${table}" where id = $1`, [id]);
+    return Number(r.n);
+  }
+
+  beforeAll(async () => {
+    expect(orgIds.length, "needs two organizations").toBeGreaterThanOrEqual(2);
+    [A, B] = [await pick(orgIds[0]), await pick(orgIds[1])];
+    for (const x of [A, B]) expect(x.user && x.unit, `users + org_units in ${x.org}`).toBeTruthy();
+  });
+
+  it("conversation_members / announcement_reads / task_actions / user_org_units: visible only with the parent's org", async () => {
+    await asApp(A.org, async (tx) => {
+      const [c] = await tx`insert into conversations (organization_id, created_by) values (${A.org}, ${A.user}) returning id`;
+      const [cm] = await tx`insert into conversation_members (conversation_id, user_id) values (${c.id}, ${A.user}) returning id`;
+      const [an] = await tx`insert into announcements (organization_id, author_id, title, content)
+                            values (${A.org}, ${A.user}, 'rls probe', 'rls probe') returning id`;
+      const [ar] = await tx`insert into announcement_reads (announcement_id, user_id) values (${an.id}, ${A.user}) returning id`;
+      const [t] = await tx`insert into tasks (organization_id, batch_id, title, assigned_by, assigned_to)
+                           values (${A.org}, gen_random_uuid(), 'rls probe', ${A.user}, ${A.user}) returning id`;
+      const [ta] = await tx`insert into task_actions (task_id, actor_id, action_type) values (${t.id}, ${A.user}, 'probe') returning id`;
+      const [uou] = await tx`insert into user_org_units (user_id, org_unit_id) values (${A.user}, ${A.unit}) returning id`;
+      const rows = [["conversation_members", cm.id], ["announcement_reads", ar.id], ["task_actions", ta.id], ["user_org_units", uou.id]];
+      for (const [table, id] of rows) {
+        expect(await visible(tx, A.org, table, id), `${table} @ A`).toBe(1);
+        expect(await visible(tx, B.org, table, id), `${table} @ B`).toBe(0);
+      }
+    });
+  });
+
+  it("user_org_units: WITH CHECK refuses a user of another org (USER_IN_ORG)", async () => {
+    await expect(
+      asApp(A.org, async (tx) => {
+        await tx`insert into user_org_units (user_id, org_unit_id) values (${B.user}, ${A.unit})`;
+      }),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it("task_actions: WITH CHECK refuses a row for another org's task", async () => {
+    await expect(
+      asApp(B.org, async (tx) => {
+        const [t] = await tx`insert into tasks (organization_id, batch_id, title, assigned_by, assigned_to)
+                             values (${B.org}, gen_random_uuid(), 'rls probe', ${B.user}, ${B.user}) returning id`;
+        await tx`select set_config('app.org_id', ${A.org}, true)`;
+        await tx`insert into task_actions (task_id, actor_id, action_type) values (${t.id}, ${A.user}, 'probe')`;
       }),
     ).rejects.toThrow(/row-level security/);
   });

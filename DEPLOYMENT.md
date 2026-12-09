@@ -432,3 +432,10 @@ Schema / SQL / env өөрчлөлтгүй — зөвхөн код (албан т
 2. Backup + `docker tag taskflow-app:latest taskflow-app:pre-rm07-2`; build + `up -d`; smoke.
 3. Backup; SQL `docs/improvement/migrations/rm07-batch2-rls.sql` (Batch 1-ийн 3-р алхмын командаар); шалгалт — mismatches 0, org-гүй үед 0.
 4. Smoke (ялангуяа live тэмцээний асуулт цагаараа шилжих, wordsearch leaderboard). Буцаах — runbook-ийн төгсгөлд (SQL: `rm07-batch2-rls-rollback.sql`).
+### Batch 3a — 20 хүснэгтэд RLS (зөвхөн SQL)
+Алхам алхмаар журам, шалгуур, гүйцэтгэлийн тэмдэглэл: **`docs/improvement/PRODUCTION_ROLLOUT_rm07-batch3a.md`**.
+Чат, албан бичгийн хавсралт/хариу, хүсэлт, өдрийн мэдээлэл, үнэт зүйлс, амралтын дүрэм + хүүхэд хүснэгт (`conversation_members`, зарлалын хүрээ/уншсан/reaction, `task_actions`, `user_org_units`) — эцэг мөрөөр.
+Image шинэчлэхгүй (runtime код өөрчлөгдөөгүй).
+1. `prod-status-check-rm07.sql` — batch 3a-ийн `null_org` 0, 1b (`user_org_units`-ийн org зөрүү) 0.
+2. Backup; SQL `docs/improvement/migrations/rm07-batch3a-rls.sql` (Batch 1-ийн 3-р алхмын командаар); шалгалт — mismatches 0, org-гүй үед 0.
+3. Smoke — ялангуяа ажилтны нэгж/албан тушаал (`user_org_units`), чат, бичиг, хүсэлт. Буцаах — runbook-д (`rm07-batch3a-rls-rollback.sql`).

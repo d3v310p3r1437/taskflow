@@ -72,9 +72,10 @@ const routedClient = orgRouting
 
 
 /**
- * App client (RLS applies). Tables under RLS (user_roles, roles, notifications, audit_logs,
- * chat_messages, letters, annual_leave_requests) must be queried through `withOrg()`
- * (`src/db/with-org.ts`) — outside an org context they return 0 rows and refuse writes.
+ * App client (RLS applies). The full list of RLS tables is `src/db/rls-tables.ts`: stage 1/2 tables
+ * are queried through `withOrg()` (`src/db/with-org.ts`); stage-3 tables rely on the routed
+ * connection's `app.org_id` (or `asOrg()` outside a request). Without an org context they return
+ * 0 rows and refuse writes.
  */
 export const db = drizzle(routedClient, { schema });
 

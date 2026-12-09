@@ -1,5 +1,5 @@
 import { statusCheck } from "./_status-check";
-import { orgIsolation } from "./rls";
+import { orgIsolation, viaParent } from "./rls";
 import { pgTable, uuid, varchar, text, timestamp, integer, boolean, index } from "drizzle-orm/pg-core";
 // title is text (not varchar) — stores the full task body typed in one textarea
 import { organizations, orgUnits } from "./organizations";
@@ -86,4 +86,4 @@ export const taskActions = pgTable("task_actions", {
   note:          text("note"),
   attachmentUrl: text("attachment_url"),
   createdAt:     timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [viaParent("task_actions", "tasks", "task_id")]);

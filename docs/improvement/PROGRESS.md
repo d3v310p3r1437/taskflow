@@ -387,3 +387,11 @@
   - Smoke хэвийн: live тэмцээн, wordsearch, тест, feed, цол, super-admin. Логт алдаа алга.
   - Batch 1 W6: хэрэглээнд ороогүй тул 24 цаг хүлээгээгүй (хэрэглэгчийн шийдвэр).
   - Дараагийнх: Batch 3.
+- ✅ Batch 3a (branch `improve/rm-07-batch3a`): 20 хүснэгт RLS-д. Batch 3-ыг хоёр хуваасан: 3a эрсдэл багатай, 3b нь identity хэсэг (users, organizations, sessions, accounts, role_permissions).
+  - `organization_id`-тай 14 хүснэгт (`orgIsolation()`): чат (conversations, message_attachments, message_reactions), албан бичгийн хүүхэд ×3, хүсэлт ×2, org_vision, safety_briefings, briefing_acknowledgments, org_values, leave_overlap_rules, leave_conflict_pairs.
+  - `organization_id`-гүй 6 хүүхэд хүснэгт (`viaParent()` — эцэг мөр RLS-ээр харагдвал харагдана): conversation_members→conversations, announcement_targets/reads/reactions→announcements, task_actions→tasks, user_org_units→org_units (бичихэд хэрэглэгчийн org-ийг `USER_IN_ORG`-оор шалгана).
+  - `rls-tables.ts`-д `kind: "via-parent"` + `parent`; `rls-db` тест эцгээр нь тооцож, policy-ийн холбоосыг шалгана; шинэ probe-ууд (A org-д эцэг+хүүхэд бичээд B руу шилжихэд алга болох, өөр org-ийн хэрэглэгч/даалгаврыг татгалзах) — mutation-оор баталсан.
+  - `prod-status-check-rm07.sql`: `batch` текст (1, 2, 3a), хүүхэд хүснэгтийн org-ийг эцгээс тооцох `org_expr`, 1b — хэрэглэгч ба нэгжийн org зөрсөн `user_org_units` мөр.
+  - Runtime код өөрчлөгдөөгүй → production-д зөвхөн SQL (`PRODUCTION_ROLLOUT_rm07-batch3a.md`).
+  - Шалгалт: RLS асаалттай шинэ DB-д `db:seed:test` OK, `test:db` 487/487, parity 0 (3 batch); code-reviewer: Ноцтой 0, 🟡 4 → засагдсан.
+  - 3b-ийн өмнө анхаарах: `users`-ийн policy зөвхөн `organization_id`-аар (user_org_units-ийг заавал policy рекурс болно).

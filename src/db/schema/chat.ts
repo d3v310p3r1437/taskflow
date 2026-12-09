@@ -3,7 +3,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
-import { orgIsolation } from "./rls";
+import { orgIsolation, viaParent } from "./rls";
 
 export const conversations = pgTable(
   "conversations",
@@ -21,7 +21,7 @@ export const conversations = pgTable(
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     deletedAt:      timestamp("deleted_at", { withTimezone: true }),
   },
-  (t) => [
+  (t) => [orgIsolation(), 
     uniqueIndex("conversations_direct_key_unique").on(t.directKey),
   ]
 );
@@ -38,7 +38,7 @@ export const conversationMembers = pgTable(
     joinedAt:       timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
     lastReadAt:     timestamp("last_read_at", { withTimezone: true }),
   },
-  (t) => [
+  (t) => [viaParent("conversation_members", "conversations", "conversation_id"), 
     uniqueIndex("cm_conv_user_unique").on(t.conversationId, t.userId),
     index("cm_user_idx").on(t.userId),
   ]
@@ -83,7 +83,7 @@ export const messageAttachments = pgTable(
     fileSize:       integer("file_size").notNull(),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(), 
     index("ma_message_idx").on(t.messageId),
   ]
 );
@@ -101,7 +101,7 @@ export const messageReactions = pgTable(
     emoji:          varchar("emoji", { length: 16 }).notNull(),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(), 
     uniqueIndex("mr_msg_user_emoji_unique").on(t.messageId, t.userId, t.emoji),
     index("mr_message_idx").on(t.messageId),
     index("message_reactions_user_idx").on(t.userId),
