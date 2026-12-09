@@ -1,4 +1,4 @@
--- RM-07 / D-52 batches 1, 2, 3a — production status check (READ-ONLY: runs inside BEGIN … ROLLBACK).
+-- RM-07 / D-52 batches 1, 2, 3a, 3b — production status check (READ-ONLY: runs inside BEGIN … ROLLBACK).
 -- Run as the owner (superuser) — it switches to taskflow_app with SET LOCAL ROLE to see what the app sees:
 --   docker exec -i taskflow-db psql -U taskflow -d taskflow -X -v ON_ERROR_STOP=1 < scripts/prod-status-check-rm07.sql
 -- Before the SQL (P0): rls/force = f, policy = -, null_org = 0, privileges all t. Sections 3/4 are not
@@ -7,12 +7,17 @@
 --   batch 1 rows already show the W values.
 -- Batch 3a adds 20 tables (batch = 3a); 6 of them have no organization_id — their org is taken from the
 --   parent row (column org_expr), and null_org counts rows whose parent is missing (must be 0).
--- After the SQL (W):   rls/force = t, policy = org_isolation, mismatches = 0, section 4 all 0.
+-- Batch 3b adds the identity tables (batch = 3b): users, organizations (org = its id), sessions/accounts
+--   (org from users), role_permissions (shared = t: system-role permissions have no org — null_org counts
+--   them and is NOT a stop criterion; the app role sees them in every org, section 4 expects that number).
+--   Section 2: sessions/accounts carry column grants (8b) — sessions ins/upd = f and accounts del = f are normal.
+-- After the SQL (W):   rls/force = t, policy = org_isolation (role_permissions: org_isolation_read,
+--   org_isolation_write), mismatches = 0, section 4 app_n = expected.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
 
 CREATE TEMP TABLE rm07_tables(t text PRIMARY KEY, batch text NOT NULL DEFAULT '1',
-  org_expr text NOT NULL DEFAULT 'organization_id') ON COMMIT DROP;
+  org_expr text NOT NULL DEFAULT 'organization_id', shared bool NOT NULL DEFAULT false) ON COMMIT DROP;
 INSERT INTO rm07_tables VALUES
   ('unit_types'),('org_units'),('positions'),('tasks'),('task_extension_requests'),
   ('meetings'),('meeting_assignments'),('meeting_assignment_targets'),
@@ -46,6 +51,14 @@ INSERT INTO rm07_tables(t, batch, org_expr) VALUES
   ('announcement_reactions','3a','(SELECT p.organization_id FROM announcements p WHERE p.id = announcement_id)'),
   ('task_actions','3a','(SELECT p.organization_id FROM tasks p WHERE p.id = task_id)'),
   ('user_org_units','3a','(SELECT p.organization_id FROM org_units p WHERE p.id = org_unit_id)');
+-- batch 3b (rm07-batch3b-rls.sql)
+INSERT INTO rm07_tables(t, batch, org_expr) VALUES
+  ('users','3b','organization_id'),
+  ('organizations','3b','id'),
+  ('sessions','3b','(SELECT p.organization_id FROM users p WHERE p.id = user_id)'),
+  ('accounts','3b','(SELECT p.organization_id FROM users p WHERE p.id = user_id)');
+INSERT INTO rm07_tables(t, batch, org_expr, shared) VALUES
+  ('role_permissions','3b','(SELECT r.organization_id FROM roles r WHERE r.id = role_id)', true);
 
 \echo '== 1. RLS state (relrowsecurity / relforcerowsecurity / policy) + rows without an organization'
 CREATE TEMP TABLE rm07_state(t text, batch text, rls bool, force bool, policy text, null_org bigint, owner_total bigint) ON COMMIT DROP;
@@ -68,29 +81,47 @@ SELECT count(*) AS user_unit_org_mismatch
 FROM user_org_units x JOIN users u ON u.id = x.user_id JOIN org_units o ON o.id = x.org_unit_id
 WHERE u.organization_id <> o.organization_id;
 
-\echo '== 2. App role (taskflow_app) table privileges — all four must be true'
+\echo '== 1c. Batch-3a children: referenced user in another org than the parent (must be 0 before batch 3b)'
+SELECT 'conversation_members' AS t, count(*) AS user_org_mismatch
+  FROM conversation_members x JOIN users u ON u.id = x.user_id JOIN conversations p ON p.id = x.conversation_id
+  WHERE u.organization_id <> p.organization_id
+UNION ALL SELECT 'announcement_targets', count(*)
+  FROM announcement_targets x JOIN users u ON u.id = x.user_id JOIN announcements p ON p.id = x.announcement_id
+  WHERE u.organization_id <> p.organization_id
+UNION ALL SELECT 'announcement_reads', count(*)
+  FROM announcement_reads x JOIN users u ON u.id = x.user_id JOIN announcements p ON p.id = x.announcement_id
+  WHERE u.organization_id <> p.organization_id
+UNION ALL SELECT 'announcement_reactions', count(*)
+  FROM announcement_reactions x JOIN users u ON u.id = x.user_id JOIN announcements p ON p.id = x.announcement_id
+  WHERE u.organization_id <> p.organization_id;
+
+\echo '== 2. App role (taskflow_app) privileges — all four must be true (3b sessions ins+upd / accounts del: f by design)'
 SELECT batch, t,
-       has_table_privilege('taskflow_app', format('public.%I', t), 'SELECT') AS sel,
+       has_any_column_privilege('taskflow_app', format('public.%I', t), 'SELECT') AS sel,
        has_table_privilege('taskflow_app', format('public.%I', t), 'INSERT') AS ins,
-       has_table_privilege('taskflow_app', format('public.%I', t), 'UPDATE') AS upd,
+       has_any_column_privilege('taskflow_app', format('public.%I', t), 'UPDATE') AS upd,
        has_table_privilege('taskflow_app', format('public.%I', t), 'DELETE') AS del
 FROM rm07_tables ORDER BY batch, t;
 
 \echo '== 3. Parity: rows the app role sees per organization (app.org_id) vs the owner — mismatches must be 0'
 CREATE TEMP TABLE rm07_parity(org uuid, t text, owner_n bigint, app_n bigint) ON COMMIT DROP;
-CREATE TEMP TABLE rm07_noorg(t text, app_n bigint) ON COMMIT DROP;
+CREATE TEMP TABLE rm07_noorg(t text, app_n bigint, expected bigint) ON COMMIT DROP;
 DO $$
-DECLARE o record; r record; own bigint; app bigint;
+DECLARE o record; r record; own bigint; app bigint; shared_n bigint;
 BEGIN
-  FOR r IN SELECT t, org_expr FROM rm07_tables LOOP
+  FOR r IN SELECT t, org_expr, shared FROM rm07_tables LOOP
+    -- shared rows (no organization, e.g. system-role permissions) are visible in every context
+    shared_n := 0;
+    IF r.shared THEN EXECUTE format('SELECT count(*) FROM %I WHERE %s IS NULL', r.t, r.org_expr) INTO shared_n; END IF;
     -- no organization context: the app role must see nothing once RLS is on
     PERFORM set_config('app.org_id', '', true);
     EXECUTE 'SET LOCAL ROLE taskflow_app';
     EXECUTE format('SELECT count(*) FROM %I', r.t) INTO app;
     EXECUTE 'RESET ROLE';
-    INSERT INTO rm07_noorg VALUES (r.t, app);
+    INSERT INTO rm07_noorg VALUES (r.t, app, shared_n);
     FOR o IN SELECT id FROM organizations LOOP
       EXECUTE format('SELECT count(*) FROM %I WHERE %s = $1', r.t, r.org_expr) INTO own USING o.id;
+      own := own + shared_n;
       PERFORM set_config('app.org_id', o.id::text, true);
       EXECUTE 'SET LOCAL ROLE taskflow_app';
       EXECUTE format('SELECT count(*) FROM %I', r.t) INTO app;
@@ -106,8 +137,8 @@ FROM rm07_parity p JOIN rm07_tables b USING (t) GROUP BY b.batch ORDER BY b.batc
 SELECT b.batch, p.t, o.name, p.owner_n, p.app_n FROM rm07_parity p JOIN rm07_tables b USING (t) JOIN organizations o ON o.id = p.org
 WHERE p.owner_n <> p.app_n ORDER BY 1, 2, 3;
 
-\echo '== 4. App role WITHOUT app.org_id (after the SQL: every row 0)'
-SELECT b.batch, n.t, n.app_n FROM rm07_noorg n JOIN rm07_tables b USING (t) ORDER BY 1, 2;
+\echo '== 4. App role WITHOUT app.org_id (after the SQL: app_n = expected — 0 except shared rows)'
+SELECT b.batch, n.t, n.app_n, n.expected FROM rm07_noorg n JOIN rm07_tables b USING (t) ORDER BY 1, 2;
 
 \echo '== 5. Connections'
 SELECT usename, state, count(*) FROM pg_stat_activity WHERE datname = current_database() GROUP BY 1, 2 ORDER BY 1, 2;

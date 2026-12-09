@@ -50,7 +50,11 @@ async function ownerCount(table: string, orgId: string): Promise<number> {
       ? `exists (select 1 from users u where u.id = t.user_id and u.organization_id = $1)`
       : kind === "roles"
         ? `(t.organization_id is null or t.organization_id = $1)`
-        : `t.organization_id = $1`;
+        : kind === "own-org"
+          ? `t.id = $1`
+          : kind === "via-role"
+            ? `exists (select 1 from roles r where r.id = t.role_id and (r.organization_id is null or r.organization_id = $1))`
+            : `t.organization_id = $1`;
   const [row] = await owner.unsafe(`select count(*)::int as n from "${table}" t where ${where}`, [orgId]);
   return Number(row?.n);
 }
@@ -87,8 +91,12 @@ describe("RLS: catalog", () => {
       ? new RegExp(`FROM ${meta.parent.table} p\\s+WHERE \\(p\\.id = ${table}\\.${meta.parent.fk}\\)`)
       : /app\.org_id/;
     for (const p of policies) {
-      expect(p.qual, `${table}.${p.policyname} USING`).toMatch(expected);
-      if (p.cmd !== "SELECT") expect(p.with_check, `${table}.${p.policyname} WITH CHECK`).toMatch(expected);
+      // via-role: the read policy follows the role's own RLS (FROM roles); writes pin app.org_id
+      const exp = meta?.kind === "via-role" && p.cmd === "SELECT"
+        ? /FROM roles r\s+WHERE \(r\.id = role_permissions\.role_id\)/
+        : expected;
+      expect(p.qual, `${table}.${p.policyname} USING`).toMatch(exp);
+      if (p.cmd !== "SELECT") expect(p.with_check, `${table}.${p.policyname} WITH CHECK`).toMatch(exp);
     }
   });
 
@@ -112,6 +120,10 @@ describe("RLS: rows", () => {
     if (kind === "roles") {
       // system roles (organization_id NULL) stay readable by design
       const [row] = await owner`select count(*)::int as n from roles where organization_id is null`;
+      expect(n).toBe(row.n);
+    } else if (kind === "via-role") {
+      // …and so do their permissions
+      const [row] = await owner`select count(*)::int as n from role_permissions rp join roles r on r.id = rp.role_id where r.organization_id is null`;
       expect(n).toBe(row.n);
     } else {
       expect(n).toBe(0);
@@ -227,6 +239,134 @@ describe("RLS: via-parent child tables (batch 3a)", () => {
         await tx`insert into task_actions (task_id, actor_id, action_type) values (${t.id}, ${A.user}, 'probe')`;
       }),
     ).rejects.toThrow(/row-level security/);
+  });
+});
+
+describe("RLS: identity tables (batch 3b)", () => {
+  const ROLLBACK = new Error("probe rollback");
+  type Tx = postgres.TransactionSql;
+  let A: { org: string; user: string; unit: string };
+  let B: { org: string; user: string; unit: string };
+
+  async function pick(org: string) {
+    const [u] = await owner`select id from users where organization_id = ${org} order by created_at limit 1`;
+    const [o] = await owner`select id from org_units where organization_id = ${org} order by created_at limit 1`;
+    return { org, user: u?.id as string, unit: o?.id as string };
+  }
+
+  async function asApp(org: string, fn: (tx: Tx) => Promise<void>): Promise<void> {
+    await app.begin(async (tx) => {
+      await tx`select set_config('app.org_id', ${org}, true)`;
+      await fn(tx);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  }
+
+  beforeAll(async () => {
+    expect(orgIds.length, "needs two organizations").toBeGreaterThanOrEqual(2);
+    [A, B] = [await pick(orgIds[0]), await pick(orgIds[1])];
+    for (const x of [A, B]) expect(x.user && x.unit, `users + org_units in ${x.org}`).toBeTruthy();
+  });
+
+  it("users / organizations / accounts: another org's rows are invisible and cannot be updated", async () => {
+    const [{ n: bAccounts }] = await owner`select count(*)::int as n from accounts where user_id = ${B.user}`;
+    expect(bAccounts, "seed gives org B's user a credential account").toBeGreaterThan(0);
+    await asApp(A.org, async (tx) => {
+      const count = async (q: string, id: string) => Number((await tx.unsafe(q, [id]))[0].n);
+      expect(await count("select count(*)::int as n from users where id = $1", A.user)).toBe(1);
+      expect(await count("select count(*)::int as n from users where id = $1", B.user)).toBe(0);
+      expect(await count("select count(*)::int as n from organizations where id = $1", A.org)).toBe(1);
+      expect(await count("select count(*)::int as n from organizations where id = $1", B.org)).toBe(0);
+      expect(await count("select count(*)::int as n from accounts where user_id = $1", B.user)).toBe(0);
+      expect((await tx`update users set updated_at = now() where id = ${B.user}`).count).toBe(0);
+      expect((await tx`update organizations set updated_at = now() where id = ${B.org}`).count).toBe(0);
+      expect((await tx`update users set updated_at = now() where id = ${A.user}`).count).toBe(1);
+    });
+  });
+
+  it("sessions / accounts: another org's rows cannot be deleted or updated (revokeUserSessions DiD)", async () => {
+    // a real session row of org B's user (owner insert; the token column is unreadable for the app)
+    const sid = `rls-probe-${Date.now()}`;
+    await owner`insert into sessions (id, user_id, token, expires_at) values (${sid}, ${B.user}, ${sid}, now() + interval '1 hour')`;
+    try {
+      await asApp(A.org, async (tx) => {
+        expect((await tx`delete from sessions where user_id = ${B.user}`).count).toBe(0);
+        expect((await tx`update accounts set updated_at = now() where user_id = ${B.user}`).count).toBe(0);
+      });
+      await asApp(B.org, async (tx) => {
+        // positive control: the user's own org can revoke it
+        expect((await tx`delete from sessions where id = ${sid}`).count).toBe(1);
+        expect((await tx`update accounts set updated_at = now() where user_id = ${B.user}`).count).toBeGreaterThan(0);
+      });
+    } finally {
+      await owner`delete from sessions where id = ${sid}`;
+    }
+  });
+
+  it("users: WITH CHECK refuses moving a user into another org", async () => {
+    await expect(
+      asApp(A.org, async (tx) => {
+        await tx`update users set organization_id = ${B.org} where id = ${A.user}`;
+      }),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it("role_permissions: system-role permissions are readable but not writable; own roles are", async () => {
+    const [sys] = await owner`select rp.role_id, rp.permission_id from role_permissions rp
+                              join roles r on r.id = rp.role_id where r.organization_id is null limit 1`;
+    expect(sys, "seed has a system role with permissions").toBeDefined();
+    // an own role that lacks at least one permission (org-admin may hold them all)
+    const [own] = await owner`select r.id from roles r where r.organization_id = ${A.org}
+      and exists (select 1 from permissions p where not exists
+                  (select 1 from role_permissions x where x.role_id = r.id and x.permission_id = p.id))
+      order by r.created_at limit 1`;
+    expect(own, "org A has a role without every permission").toBeDefined();
+    const [free] = await owner`select p.id from permissions p
+                               where not exists (select 1 from role_permissions x where x.role_id = ${own.id} and x.permission_id = p.id)
+                               order by p.key limit 1`;
+    expect(free).toBeDefined();
+    await asApp(A.org, async (tx) => {
+      const [{ n }] = await tx`select count(*)::int as n from role_permissions where role_id = ${sys.role_id}`;
+      expect(n).toBeGreaterThan(0);
+      expect((await tx`delete from role_permissions where role_id = ${sys.role_id}`).count).toBe(0);
+      await tx`insert into role_permissions (role_id, permission_id) values (${own.id}, ${free.id})`;
+    });
+    // A system role (super-admin) may hold every permission, so no new key can be inserted for it;
+    // instead re-point one of the org's own grants at the system role. Postgres applies the RLS
+    // WITH CHECK to the new row before the unique index is checked, so this fails on RLS even when
+    // the system role already has that permission.
+    await expect(
+      asApp(A.org, async (tx) => {
+        const [rp] = await tx`select id from role_permissions where role_id = ${own.id} and permission_id = ${free.id}`;
+        const target = rp ?? (await tx`insert into role_permissions (role_id, permission_id) values (${own.id}, ${free.id}) returning id`)[0];
+        await tx`update role_permissions set role_id = ${sys.role_id} where id = ${target.id}`;
+      }),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it("batch-3a children: WITH CHECK refuses a user of another org (conversation_members, announcement_*)", async () => {
+    const probes: Array<(tx: Tx, conv: string, ann: string) => Promise<unknown>> = [
+      (tx, conv) => tx`insert into conversation_members (conversation_id, user_id) values (${conv}, ${B.user})`,
+      (tx, _c, ann) => tx`insert into announcement_reads (announcement_id, user_id) values (${ann}, ${B.user})`,
+      (tx, _c, ann) => tx`insert into announcement_reactions (announcement_id, user_id, reaction_type) values (${ann}, ${B.user}, 'like')`,
+      (tx, _c, ann) => tx`insert into announcement_targets (announcement_id, user_id) values (${ann}, ${B.user})`,
+    ];
+    const setup = async (tx: Tx) => {
+      const [c] = await tx`insert into conversations (organization_id, created_by) values (${A.org}, ${A.user}) returning id`;
+      const [an] = await tx`insert into announcements (organization_id, author_id, title, content)
+                            values (${A.org}, ${A.user}, 'rls probe', 'rls probe') returning id`;
+      return [c.id as string, an.id as string] as const;
+    };
+    for (const probe of probes) {
+      await expect(asApp(A.org, async (tx) => { const [c, an] = await setup(tx); await probe(tx, c, an); }))
+        .rejects.toThrow(/row-level security/);
+    }
+    // positive control: own user, and a unit target without a user (nullable user_id)
+    await asApp(A.org, async (tx) => {
+      const [c, an] = await setup(tx);
+      await tx`insert into conversation_members (conversation_id, user_id) values (${c}, ${A.user})`;
+      await tx`insert into announcement_targets (announcement_id, org_unit_id) values (${an}, ${A.unit})`;
+    });
   });
 });
 

@@ -2,7 +2,7 @@ import {
   pgTable, uuid, varchar, text, boolean, timestamp,
   unique, index,
 } from "drizzle-orm/pg-core";
-import { orgIsolation, viaParent } from "./rls";
+import { orgIsolation, viaParent, USER_IN_ORG } from "./rls";
 import { organizations } from "./organizations";
 import { orgUnits } from "./organizations";
 import { users } from "./users";
@@ -65,7 +65,7 @@ export const announcementTargets = pgTable("announcement_targets", {
   userId:         uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
   // ANN-005 / Q-30: нэгжийн зорилтод дэд нэгжүүдийг оруулах (анхдагч — зөвхөн сонгосон нэгж)
   includeSubunits: boolean("include_subunits").notNull().default(false),
-}, (t) => [viaParent("announcement_targets", "announcements", "announcement_id"), 
+}, (t) => [viaParent("announcement_targets", "announcements", "announcement_id", USER_IN_ORG("announcement_targets", { nullable: true })),
   index("announcement_targets_user_idx").on(t.userId),
 ]);
 
@@ -77,7 +77,7 @@ export const announcementReads = pgTable(
     userId:         uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     readAt:         timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [viaParent("announcement_reads", "announcements", "announcement_id"), unique().on(t.announcementId, t.userId),
+  (t) => [viaParent("announcement_reads", "announcements", "announcement_id", USER_IN_ORG("announcement_reads")), unique().on(t.announcementId, t.userId),
     index("announcement_reads_user_idx").on(t.userId),
   ],
 );
@@ -91,7 +91,7 @@ export const announcementReactions = pgTable(
     reactionType:   varchar("reaction_type", { length: 20 }).notNull(),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [viaParent("announcement_reactions", "announcements", "announcement_id"), unique().on(t.announcementId, t.userId),
+  (t) => [viaParent("announcement_reactions", "announcements", "announcement_id", USER_IN_ORG("announcement_reactions")), unique().on(t.announcementId, t.userId),
     index("announcement_reactions_user_idx").on(t.userId),
   ],
 );

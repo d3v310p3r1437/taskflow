@@ -13,8 +13,10 @@ export type RlsTable = {
   /** Stage 3 (RM-07 / D-52): protected through the routed `db` (app.org_id per connection), not `withOrg`. */
   routed?: boolean;
   /** "org" = organization_id column; "via-users" = isolated through users (user_roles);
-   *  "via-parent" = no organization_id — visible when the `parent` row (itself under RLS) is. */
-  kind: "org" | "roles" | "via-users" | "via-parent";
+   *  "via-parent" = no organization_id — visible when the `parent` row (itself under RLS) is;
+   *  "own-org" = organizations (the caller's own row); "via-role" = role_permissions (readable with
+   *  the role — system roles included — writable only for the org's own roles). */
+  kind: "org" | "roles" | "via-users" | "via-parent" | "own-org" | "via-role";
   /** For kind "via-parent": the parent table (with organization_id) and the child's FK column. */
   parent?: { table: string; fk: string };
   enforced: boolean;
@@ -127,8 +129,18 @@ const stage3batch3a: RlsTable[] = [
   })),
 ];
 
+/** Stage 3 batch 3b (RM-07 / D-52): migrations/rm07-batch3b-rls.sql — identity tables. Better-Auth and
+ *  the sign-in hooks run on the owner pool (dbSystem); permissions / verifications stay without RLS. */
+const stage3batch3b: RlsTable[] = [
+  { ts: "users", sql: "users", stage: 3, kind: "org", enforced: true, routed: true },
+  { ts: "organizations", sql: "organizations", stage: 3, kind: "own-org", enforced: true, routed: true },
+  { ts: "sessions", sql: "sessions", stage: 3, kind: "via-parent", parent: { table: "users", fk: "user_id" }, enforced: true, routed: true },
+  { ts: "accounts", sql: "accounts", stage: 3, kind: "via-parent", parent: { table: "users", fk: "user_id" }, enforced: true, routed: true },
+  { ts: "rolePermissions", sql: "role_permissions", stage: 3, kind: "via-role", enforced: true, routed: true },
+];
+
 export const RLS_TABLES: readonly RlsTable[] = [
-  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a,
+  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b,
 ];
 
 /**

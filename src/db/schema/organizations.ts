@@ -1,5 +1,5 @@
 import { pgTable, uuid, varchar, text, timestamp, boolean, integer } from "drizzle-orm/pg-core";
-import { orgIsolation } from "./rls";
+import { orgIsolation, ownOrganization } from "./rls";
 
 // ── Org category constants ────────────────────────────────────
 export const ORG_CATEGORIES = [
@@ -33,7 +33,7 @@ export const organizations = pgTable("organizations", {
   leaveMinGapMonths: integer("leave_min_gap_months").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [ownOrganization()]);
 
 /**
  * Per-organization unit type definitions.

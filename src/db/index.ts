@@ -51,7 +51,8 @@ const systemClient = postgres(ownerConnectionString, {
 
 // RLS stage 3 (RM-07 / D-52): `db` routes each query to the request organization's pool
 // (`app.org_id` as a connection startup parameter) — src/db/org-routing.ts. DB_ORG_ROUTING=0 turns it
-// off (emergency switch: back to one pool, RLS-stage-3 tables then return nothing).
+// off — NOT a rollback: stage-3 tables (since batch 3b also users) then return nothing, so every
+// session reads as inactive and nobody can work. Roll back with the batch's rollback SQL instead.
 let orgResolver: (() => Promise<RequestOrg>) | null = null;
 /** Registered by `@/lib/rbac` (cannot be imported here — import cycle). */
 export function setOrgResolver(fn: () => Promise<RequestOrg>) { orgResolver = fn; }

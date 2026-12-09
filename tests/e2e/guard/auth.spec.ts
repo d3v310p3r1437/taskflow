@@ -76,6 +76,24 @@ test("Q-23: a revoked session lands on /login (no redirect loop with the stale c
   }
 });
 
+test("a successful sign-in records last_login_at and clears the failure counter (RM-07 3b: hooks on dbSystem)", async ({ request }) => {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const email = "emp4.a@test.local";
+  try {
+    await sql`update users set failed_login_count = 2, last_login_at = null where email = ${email}`;
+    await pause();
+    const res = await signIn(request, email);
+    expect(res.status()).toBe(200);
+    const [row] = await sql<{ last_login_at: Date | null; failed_login_count: number }[]>`
+      select last_login_at, failed_login_count from users where email = ${email}`;
+    expect(row.last_login_at).not.toBeNull();
+    expect(row.failed_login_count).toBe(0);
+  } finally {
+    await sql`update users set failed_login_count = 0 where email = ${email}`;
+    await sql.end();
+  }
+});
+
 test("D-26: after 5 attempts the next one locks the account for 15 minutes, even the right password is refused", async ({ request }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const email = "emp3.a@test.local";
