@@ -198,12 +198,12 @@
   },
   "src/app/(app)/(guarded)/tasks/_components/MyTasksTabs.tsx": {
     "react-hooks/purity": {
-      "count": 2
+      "count": 1
     }
   },
   "src/app/(app)/(guarded)/tasks/_components/UnitTasksTabs.tsx": {
     "react-hooks/purity": {
-      "count": 2
+      "count": 1
     }
   },
   "src/app/(app)/(guarded)/wordsearch/_components/WordFoundToast.tsx": {

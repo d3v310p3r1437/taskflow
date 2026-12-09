@@ -1,16 +1,16 @@
-"use client";
-
-import { useMemo, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, User, Search } from "lucide-react";
-import { StatusBadge, EmptyState } from "@/components/shared";
+import { CalendarClock, User } from "lucide-react";
+import { StatusBadge, EmptyState, Pager } from "@/components/shared";
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
   type TaskPriority,
   type TaskStatus,
 } from "@/db/schema/tasks";
-import type { MyTask } from "@/server/actions/tasks";
+import type { MyTask, MyTaskCounts, TaskListPage } from "@/server/actions/tasks";
+import { ACTIVE_TASK_STATUSES, MY_TASK_VIEWS, tasksHref, type MyTaskView } from "@/lib/tasks/list-params";
+import { TaskViewTabs } from "./TaskViewTabs";
+import { TaskListFilters } from "./TaskListFilters";
 import type { StatusVariant } from "@/components/shared";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/utils/format";
@@ -53,28 +53,9 @@ function StarRow({ rating }: { rating: number }) {
   );
 }
 
-function sortActive(tasks: MyTask[]): MyTask[] {
-  const now = Date.now();
-  return [...tasks].sort((a, b) => {
-    const aMs = a.dueDate ? new Date(a.dueDate).getTime() : null;
-    const bMs = b.dueDate ? new Date(b.dueDate).getTime() : null;
-    const aOver = aMs !== null && aMs < now;
-    const bOver = bMs !== null && bMs < now;
-    if (aOver && bOver) return aMs! - bMs!;
-    if (aOver) return -1;
-    if (bOver) return 1;
-    if (aMs !== null && bMs !== null) return aMs - bMs;
-    if (aMs !== null) return -1;
-    if (bMs !== null) return 1;
-    return 0;
-  });
-}
+const ACTIVE_STATUSES: readonly TaskStatus[] = ACTIVE_TASK_STATUSES;
 
-const ACTIVE_STATUSES: TaskStatus[] = ["new", "in_progress", "returned"];
-type TabId = "active" | "submitted" | "closed" | "cancelled";
-type PriorityFilter = "all" | TaskPriority;
-
-const TABS: { id: TabId; label: string }[] = [
+const TABS: { id: MyTaskView; label: string }[] = [
   { id: "active",    label: "Идэвхтэй"   },
   { id: "submitted", label: "Илгээсэн"   },
   { id: "closed",    label: "Хаагдсан"   },
@@ -130,128 +111,50 @@ function TaskCard({ task }: { task: MyTask }) {
 }
 
 interface Props {
-  tasks: MyTask[];
-  defaultTab?: TabId;
+  data: TaskListPage<MyTask, MyTaskCounts, MyTaskView>;
 }
 
-export function MyTasksTabs({ tasks, defaultTab = "active" }: Props) {
-  const grouped = useMemo(() => ({
-    active:    sortActive(tasks.filter((t) => ACTIVE_STATUSES.includes(t.status))),
-    submitted: tasks.filter((t) => t.status === "submitted"),
-    closed:    tasks.filter((t) => t.status === "closed"),
-    cancelled: tasks.filter((t) => t.status === "cancelled"),
-  }), [tasks]);
-
-  const [activeTab, setActiveTab]     = useState<TabId>(defaultTab);
-  const [search, setSearch]           = useState("");
-  const [priority, setPriority]       = useState<PriorityFilter>("all");
-  const [overdueOnly, setOverdueOnly] = useState(false);
-
-  const currentTasks = useMemo(() => {
-    const now = Date.now();
-    const q = search.trim().toLowerCase();
-    return grouped[activeTab].filter((t) => {
-      if (q && !t.title.toLowerCase().includes(q)) return false;
-      if (priority !== "all" && t.priority !== priority) return false;
-      if (overdueOnly && activeTab === "active") {
-        const ms = t.dueDate ? new Date(t.dueDate).getTime() : null;
-        if (ms === null || ms >= now) return false;
-      }
-      return true;
-    });
-  }, [grouped, activeTab, search, priority, overdueOnly]);
+/** «Миний даалгавар» — server-paged (RM-17); tabs, filters and pages are URL state. */
+export function MyTasksTabs({ data }: Props) {
+  const { rows, counts, filter, page, totalPages, total } = data;
+  const state = { tab: "my", view: filter.view, defaultView: MY_TASK_VIEWS[0], q: filter.q, priority: filter.priority, overdue: filter.overdue };
+  const filtered = Boolean(filter.q || filter.priority || filter.overdue);
 
   return (
     <div className="space-y-4">
-      {/* Tab bar */}
-      <div className="flex flex-wrap gap-x-1 border-b border-border">
-        {TABS.map((tab) => {
-          const count = grouped[tab.id].length;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                "flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px sm:px-4",
-                isActive
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {tab.label}
-              {count > 0 && (
-                <span className={cn(
-                  "rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none",
-                  isActive
-                    ? "bg-primary/10 text-foreground"
-                    : tab.id === "active" && grouped.active.some((t) => {
-                        const ms = t.dueDate ? new Date(t.dueDate).getTime() : null;
-                        return ms !== null && ms < Date.now();
-                      })
-                    ? "bg-destructive/10 text-destructive"
-                    : "bg-muted text-muted-foreground",
-                )}>
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      <TaskViewTabs
+        label="Даалгаврын төлөв"
+        active={filter.view}
+        tabs={TABS.map((t) => ({
+          key: t.id,
+          label: t.label,
+          count: counts[t.id],
+          tone: t.id === "active" && counts.overdue > 0 ? "danger" : "muted",
+          href: tasksHref({ ...state, view: t.id, overdue: false, page: 1 }),
+        }))}
+      />
 
-      {/* Filter bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[180px]">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Хайх..."
-            className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-          />
-        </div>
-        <select
-          aria-label="Зэргээр шүүх"
-          value={priority}
-          onChange={(e) => setPriority(e.target.value as PriorityFilter)}
-          className="h-8 rounded-md border border-border bg-background px-2.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-        >
-          <option value="all">Бүх зэрэг</option>
-          {(["normal", "urgent", "very_urgent"] as TaskPriority[]).map((p) => (
-            <option key={p} value={p}>{TASK_PRIORITY_LABELS[p]}</option>
-          ))}
-        </select>
-        {activeTab === "active" && (
-          <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={overdueOnly}
-              onChange={(e) => setOverdueOnly(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-border accent-primary"
-            />
-            Зөвхөн хэтэрсэн
-          </label>
-        )}
-      </div>
+      <TaskListFilters q={filter.q} priority={filter.priority} overdue={filter.overdue} showOverdue={filter.view === "active"} />
 
-      {/* Content */}
-      {currentTasks.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState
           title="Даалгавар байхгүй"
           description={
-            search || priority !== "all" || overdueOnly
+            filtered
               ? "Шүүлтэнд тохирох даалгавар байхгүй байна."
-              : `${TABS.find((t) => t.id === activeTab)?.label} даалгавар байхгүй байна.`
+              : `${TABS.find((t) => t.id === filter.view)?.label} даалгавар байхгүй байна.`
           }
         />
       ) : (
-        <div className="grid gap-3">
-          {currentTasks.map((task) => (
-            <TaskCard key={task.id} task={task} />
-          ))}
-        </div>
+        <>
+          {filtered && <p className="text-xs text-muted-foreground">{total} даалгавар олдлоо</p>}
+          <div className="grid gap-3">
+            {rows.map((task) => (
+              <TaskCard key={task.id} task={task} />
+            ))}
+          </div>
+          <Pager page={page} totalPages={totalPages} hrefFor={(p) => tasksHref({ ...state, page: p })} />
+        </>
       )}
     </div>
   );

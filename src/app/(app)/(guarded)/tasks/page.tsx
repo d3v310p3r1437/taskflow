@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
-import { PageHeader, EmptyState } from "@/components/shared";
+import { PageHeader } from "@/components/shared";
 import { TabNav } from "@/components/shared/tabs/TabNav";
 import { guard, requireSession, getMyPermissions } from "@/lib/rbac";
 import { canAny, resolveTab, type TabDef } from "@/lib/navigation/tabs";
-import { getMyTasks, getAssignedByMe, getUnitTasks, type UnitTask } from "@/server/actions/tasks";
+import { getMyTasks, getAssignedByMe, getUnitTasks, type GetUnitTasksResult } from "@/server/actions/tasks";
 import { MyTasksTabs } from "./_components/MyTasksTabs";
 import { AssignedTasksTabs } from "./_components/AssignedTasksTabs";
 import { UnitTasksTabs } from "./_components/UnitTasksTabs";
@@ -18,10 +18,16 @@ const DESCRIPTIONS: Record<Tab, string> = {
   unit: "Өөрийн нэгж болон доод нэгжүүдэд оноогдсон бүх даалгавар",
 };
 
-/** PC-11: «Миний / Өгсөн / Нэгжийн» даалгавар — one page (old /tasks/my|assigned|unit → ?tab=). */
-export default async function TasksPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+type SearchParams = Record<string, string | string[] | undefined>;
+
+/**
+ * PC-11: «Миний / Өгсөн / Нэгжийн» даалгавар — one page (old /tasks/my|assigned|unit → ?tab=).
+ * RM-17: each list is server-paged; its view/filters/page are the remaining query params.
+ */
+export default async function TasksPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireSession();
-  const [perms, { tab: requested }] = await Promise.all([getMyPermissions(), searchParams]);
+  const [perms, sp] = await Promise.all([getMyPermissions(), searchParams]);
+  const requested = typeof sp.tab === "string" ? sp.tab : undefined;
   const canAssign = canAny(perms, ["tasks:assign"]);
   const tabs: TabDef<Tab>[] = [
     { key: "my", label: "Миний даалгавар" },
@@ -48,33 +54,27 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         }
       />
       <TabNav tabs={tabs} active={tab} pathname="/tasks" label="Даалгаврын хэсгүүд" />
-      {tab === "my" && <MyTasks />}
-      {tab === "assigned" && <AssignedTasks />}
-      {tab === "unit" && <UnitTasks />}
+      {tab === "my" && <MyTasks sp={sp} />}
+      {tab === "assigned" && <AssignedTasks sp={sp} />}
+      {tab === "unit" && <UnitTasks sp={sp} />}
     </div>
   );
 }
 
-async function MyTasks() {
-  return <MyTasksTabs tasks={await getMyTasks()} />;
+async function MyTasks({ sp }: { sp: SearchParams }) {
+  return <MyTasksTabs data={await getMyTasks(sp)} />;
 }
 
-async function AssignedTasks() {
-  const batches = await guard(getAssignedByMe());
-  return batches.length === 0 ? (
-    <EmptyState title="Даалгавар байхгүй" description="Та одоогоор ямар ч даалгавар өгөөгүй байна." />
-  ) : (
-    <AssignedTasksTabs batches={batches} />
-  );
+async function AssignedTasks({ sp }: { sp: SearchParams }) {
+  return <AssignedTasksTabs data={await guard(getAssignedByMe(sp))} />;
 }
 
-async function UnitTasks() {
-  let tasks: UnitTask[];
-  let isWide: boolean;
+async function UnitTasks({ sp }: { sp: SearchParams }) {
+  let data: GetUnitTasksResult;
   try {
-    ({ tasks, isWide } = await getUnitTasks());
+    data = await getUnitTasks(sp);
   } catch {
     redirect("/forbidden");
   }
-  return <UnitTasksTabs tasks={tasks} isWide={isWide} />;
+  return <UnitTasksTabs data={data} />;
 }

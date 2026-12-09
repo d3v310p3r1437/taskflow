@@ -1,91 +1,14 @@
-"use client";
-
-import { useMemo, useState } from "react";
+import Link from "next/link";
 import { EmptyState } from "@/components/shared";
-import type { UnitTask } from "@/server/actions/tasks";
+import type { UnitTaskStat } from "@/server/actions/tasks";
+import { TASK_STATS_PERIODS, UNIT_TASK_VIEWS, tasksHref, type TaskStatsPeriod } from "@/lib/tasks/list-params";
+import { cn } from "@/lib/utils";
 
-type TimeFilter = "all" | "last30" | "thisMonth";
-
-const TIME_FILTER_LABELS: Record<TimeFilter, string> = {
+const TIME_FILTER_LABELS: Record<TaskStatsPeriod, string> = {
   all:       "Бүх цаг",
   last30:    "Сүүлийн 30 хоног",
   thisMonth: "Энэ сар",
 };
-
-type StatRow = {
-  assigneeId: string;
-  name: string;
-  unitName: string | null;
-  closedCount: number;
-  avgStar: number | null;
-  overdueCount: number;
-  activeCount: number;
-};
-
-function computeStats(tasks: UnitTask[], timeFilter: TimeFilter): StatRow[] {
-  const now = new Date();
-
-  let closedSince: Date | null = null;
-  if (timeFilter === "last30") {
-    closedSince = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-  } else if (timeFilter === "thisMonth") {
-    closedSince = new Date(now.getFullYear(), now.getMonth(), 1);
-  }
-
-  const map = new Map<string, {
-    name: string;
-    unitName: string | null;
-    stars: number[];
-    closedCount: number;
-    activeCount: number;
-    overdueCount: number;
-  }>();
-
-  for (const t of tasks) {
-    if (!map.has(t.assigneeId)) {
-      map.set(t.assigneeId, {
-        name:         `${t.assigneeLastName} ${t.assigneeFirstName}`,
-        unitName:     t.unitName,
-        stars:        [],
-        closedCount:  0,
-        activeCount:  0,
-        overdueCount: 0,
-      });
-    }
-    const e = map.get(t.assigneeId)!;
-    if (e.unitName === null && t.unitName !== null) e.unitName = t.unitName;
-
-    if (t.status === "closed") {
-      const inRange = !closedSince || (t.closedAt && new Date(t.closedAt) >= closedSince);
-      if (inRange) {
-        e.closedCount++;
-        if (t.starRating !== null) e.stars.push(t.starRating);
-      }
-    } else if (["new", "in_progress", "returned"].includes(t.status)) {
-      e.activeCount++;
-      if (t.dueDate && new Date(t.dueDate) < now) e.overdueCount++;
-    }
-  }
-
-  return [...map.entries()]
-    .map(([assigneeId, e]) => ({
-      assigneeId,
-      name:         e.name,
-      unitName:     e.unitName,
-      closedCount:  e.closedCount,
-      avgStar:      e.stars.length > 0
-        ? e.stars.reduce((a, b) => a + b, 0) / e.stars.length
-        : null,
-      overdueCount: e.overdueCount,
-      activeCount:  e.activeCount,
-    }))
-    .sort((a, b) => {
-      if (a.avgStar === null && b.avgStar === null) return 0;
-      if (a.avgStar === null) return 1;
-      if (b.avgStar === null) return -1;
-      return b.avgStar - a.avgStar;
-    });
-}
 
 function StarDisplay({ value }: { value: number | null }) {
   if (value === null) return <span className="text-muted-foreground">—</span>;
@@ -103,13 +26,13 @@ function StarDisplay({ value }: { value: number | null }) {
 }
 
 interface Props {
-  tasks: UnitTask[];
+  /** Per-assignee aggregates from getUnitTasks (view=stats), ordered by average ★. */
+  rows: UnitTaskStat[];
+  period: TaskStatsPeriod;
 }
 
-export function UnitTaskStats({ tasks }: Props) {
-  const [timeFilter, setTimeFilter] = useState<TimeFilter>("all");
-
-  const rows = useMemo(() => computeStats(tasks, timeFilter), [tasks, timeFilter]);
+/** RM-17: computed in SQL (GROUP BY assignee) — the rows are no longer sent to the browser. */
+export function UnitTaskStats({ rows, period }: Props) {
 
   return (
     <div className="space-y-4">
@@ -117,18 +40,22 @@ export function UnitTaskStats({ tasks }: Props) {
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-muted-foreground">Хугацаа:</span>
         <div className="flex gap-1">
-          {(["all", "last30", "thisMonth"] as TimeFilter[]).map((f) => (
-            <button
+          {TASK_STATS_PERIODS.map((f) => (
+            <Link
               key={f}
-              onClick={() => setTimeFilter(f)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                timeFilter === f
+              href={tasksHref({ tab: "unit", view: "stats", defaultView: UNIT_TASK_VIEWS[0], period: f })}
+              scroll={false}
+              prefetch={false}
+              aria-current={period === f ? "page" : undefined}
+              className={cn(
+                "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                period === f
                   ? "bg-primary/10 text-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              }`}
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
             >
               {TIME_FILTER_LABELS[f]}
-            </button>
+            </Link>
           ))}
         </div>
         <span className="text-xs text-muted-foreground ml-1">
