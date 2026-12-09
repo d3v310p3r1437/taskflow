@@ -409,3 +409,7 @@
   - code-reviewer: 🔴 0, 🟡 2 (role_permissions тестийн flaky сонголт, sessions/accounts-ийн cross-org бичих probe) → засагдсан; 🔵 comment-ууд (`getUserOrgId` null = unknown, `DB_ORG_ROUTING=0`) засагдсан. Үлдсэн 🔵: super-admin-ий SSE watch-д `isSuperAdmin` routed `db`-ээр (fail-closed edge), super-admin өөр org-д контент үүсгэвэл `innerJoin(users)` мөрийг нууна (одоо хүрэхгүй).
   - Production: **эхлээд image, дараа нь SQL** (`PRODUCTION_ROLLOUT_rm07-batch3b.md`).
   - Тэмдэглэл: dev DB (`taskflow_dev`) дээр `drizzle-kit push` `pg_stat_statements` extension-ий view-г устгах гэж унадаг (өмнөх хэмжилтийн үлдэгдэл) — шинэ DB дээр push хэвийн.
+- ✅ **Batch 3b production-д хэрэгжсэн 2026-12-09** (PR #31 `8bef8c7`, image + SQL): `PRODUCTION_ROLLOUT_rm07-batch3b.md`.
+  - Image: `pre-rm07-3b` = `059e0228`, backup `taskflow_20261209_2319.dump`; SQL-ийн өмнө `taskflow_20261209_2327.dump`.
+  - Status-check: 102 хүснэгт RLS-тэй, зөрүү 0 (3b: 614), org-гүй үед 0 (`role_permissions` — системийн role-ийн 79 эрх). RLS-ийн дараах нэвтрэлт `last_login_at`-ийг шинэчилсэн. Smoke хэвийн. W6 (2 цаг) үлдсэн.
+  - **RM-07 дууссан:** `organization_id`-тай бүх хүснэгт + хүүхэд хүснэгтүүд DB түвшинд тусгаарлагдсан. RLS-гүй: `permissions` (каталог), `verifications` (Better-Auth).

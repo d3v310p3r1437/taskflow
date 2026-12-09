@@ -441,6 +441,7 @@ Image шинэчлэхгүй (runtime код өөрчлөгдөөгүй).
 2. Backup; SQL `docs/improvement/migrations/rm07-batch3a-rls.sql` (Batch 1-ийн 3-р алхмын командаар); шалгалт — mismatches 0, org-гүй үед 0.
 3. Smoke — ялангуяа ажилтны нэгж/албан тушаал (`user_org_units`), чат, бичиг, хүсэлт. Буцаах — runbook-д (`rm07-batch3a-rls-rollback.sql`).
 ### Batch 3b — identity хүснэгтүүдэд RLS (image + SQL)
+**Production-д хэрэгжсэн: 2026-12-09** (гүйцэтгэлийн тэмдэглэл — runbook-д). RM-07-ийн бүх batch идэвхтэй.
 Алхам алхмаар журам, шалгуур, гүйцэтгэлийн тэмдэглэл: **`docs/improvement/PRODUCTION_ROLLOUT_rm07-batch3b.md`**.
 `users`, `organizations`, `sessions`, `accounts`, `role_permissions` (+ 3a-гийн 4 хүүхэд хүснэгтэд хэрэглэгчийн org-ийн бичих шалгалт).
 **Дараалал: эхлээд image, дараа нь SQL.** Нэвтрэх хүсэлтэд session байхгүй — шинэ image sign-in hook-уудыг `dbSystem`-ээр ажиллуулна. Хуучин image + RLS = идэвхгүй хэрэглэгчийн шалгалт ба lockout алгасагдана.
