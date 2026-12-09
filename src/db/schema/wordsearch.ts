@@ -4,6 +4,7 @@ import { organizations } from "./organizations";
 import { QUIZ_AUDIENCE_TYPE, type QuizAudienceType } from "./quiz";
 import { users } from "./users";
 
+import { orgIsolation } from "./rls";
 // audienceType утга/лэйбл quiz-ээс давхардуулахгүй, шууд дахин ашиглана (crossword.ts-ийн
 // ижил зарчим — AudienceSelector UI компонент QUIZ_AUDIENCE_LABELS-ийг шууд импортолж ашиглана).
 export { QUIZ_AUDIENCE_TYPE as WORDSEARCH_AUDIENCE_TYPE };
@@ -58,7 +59,7 @@ export const wordsearchWords = pgTable(
     createdAt:        timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:        timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     // (organizationId, category) query-г UNIQUE constraint-ийн угтвар индекс аль хэдийн
     // хамардаг тул тусад нь index нэмэхгүй (доор).
     index("wordsearch_words_org_lang_idx").on(t.organizationId, t.language),
@@ -118,7 +119,7 @@ export const wordsearchPuzzles = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("wordsearch_puzzles_org_idx").on(t.organizationId),
     index("wordsearch_puzzles_org_status_idx").on(t.organizationId, t.status),
     statusCheck("wordsearch_puzzles_status_check", t.status, WORDSEARCH_STATUS),
@@ -150,7 +151,7 @@ export const wordsearchPlacements = pgTable(
     skipReason: text("skip_reason"),
     createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("wordsearch_placements_puzzle_word_uniq").on(t.puzzleId, t.wordId),
     index("wordsearch_placements_puzzle_idx").on(t.puzzleId),
   ],
@@ -175,7 +176,7 @@ export const wordsearchTargets = pgTable(
     userId:         uuid("user_id").notNull()
       .references(() => users.id, { onDelete: "cascade" }),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     // Тусдаа index шаардлагагүй — доорх UNIQUE (puzzleId, userId) аль хэдийн энэ
     // хосолмолын индексийг агуулна.
     unique("wordsearch_targets_puzzle_user_uniq").on(t.puzzleId, t.userId),
@@ -202,7 +203,7 @@ export const wordsearchParticipants = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("wordsearch_participants_puzzle_idx").on(t.puzzleId),
     unique("wordsearch_participants_puzzle_user_uniq").on(t.puzzleId, t.userId),
     index("wordsearch_participants_user_idx").on(t.userId),
@@ -242,7 +243,7 @@ export const wordsearchAttempts = pgTable(
     // мэдэгдэл илгээхэд ашиглана (crossword-ийн auto_finished-тэй ижил зорилготой).
     autoFinished:    boolean("auto_finished").notNull().default(false),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("wordsearch_attempts_puzzle_user_uniq").on(t.puzzleId, t.userId),
     index("wordsearch_attempts_org_user_idx").on(t.organizationId, t.userId),
     index("wordsearch_attempts_user_idx").on(t.userId),
@@ -270,7 +271,7 @@ export const wordsearchFoundWords = pgTable(
       .references(() => wordsearchPlacements.id, { onDelete: "restrict" }),
     foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("wordsearch_found_words_attempt_placement_uniq").on(t.attemptId, t.placementId),
     index("wordsearch_found_words_placement_idx").on(t.placementId),
   ],

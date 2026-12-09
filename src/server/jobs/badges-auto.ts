@@ -3,6 +3,7 @@
 
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { asOrg } from "@/db/org-routing";
 import {
   users, feedPosts,
   badgeHistory, badgeDefinitions, badgeTiers, userBadgeSettings,
@@ -25,6 +26,8 @@ const RETRY_AFTER_MS = 15 * 60 * 1000;               // a failing run is retried
  * Called from the layout through after() (BADGE-003): runs once per org per day after the response,
  * never blocking a page. The day is marked done only after a successful run, so a failure is retried
  * by the next request (and logged) instead of being skipped until the process restarts.
+ * RLS stage 3 (RM-07 batch 2): after() callbacks may run without the request's session, so the run
+ * is scoped with asOrg(orgId) — badges/feed tables are org-isolated.
  */
 export async function checkBadgesDaily(_userId: string, orgId: string): Promise<void> {
   if (!orgId) return;
@@ -32,7 +35,7 @@ export async function checkBadgesDaily(_userId: string, orgId: string): Promise<
   if (running) return running;
   const failedAt = lastFailure.get(orgId);
   if (failedAt && Date.now() - failedAt < RETRY_AFTER_MS) return;
-  const run = (async () => {
+  const run = asOrg(orgId, async () => {
     try {
       const pgResult = await db.execute(sql`SELECT CURRENT_DATE::text AS today`);
       const today: string = (pgResult[0] as { today: string }).today;
@@ -55,7 +58,7 @@ export async function checkBadgesDaily(_userId: string, orgId: string): Promise<
     } finally {
       inFlight.delete(orgId);
     }
-  })();
+  });
   inFlight.set(orgId, run);
   return run;
 }

@@ -5,13 +5,14 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NEXT_PHASE === "phase-production-build") return;
   try {
-    const [{ db }, { inArray }, { liveSessions }, { ensureLiveQuizTickRunning }] = await Promise.all([
+    // dbSystem: start-up scan across every organization (no request, no org context) — RM-07 batch 2.
+    const [{ dbSystem }, { inArray }, { liveSessions }, { ensureLiveQuizTickRunning }] = await Promise.all([
       import("@/db"),
       import("drizzle-orm"),
       import("@/db/schema/quiz"),
       import("@/lib/live-quiz-tick"),
     ]);
-    const [row] = await db
+    const [row] = await dbSystem
       .select({ id: liveSessions.id })
       .from(liveSessions)
       .where(inArray(liveSessions.status, ["lobby", "active", "question_result"]))

@@ -3,6 +3,7 @@
 // хэрэглэгч рүү broadcast хийгдэнэ (тоглогч + admin ялгалгүй, зорилгоороо ялгана —
 // live-quiz-emitter.ts-ийн userId давхарга ЭНД ХЭРЭГГҮЙ, учир нь emitToUser
 // (жишээ: "you_were_removed") зориулалттай эвент байхгүй).
+import { asOrg } from "@/db/org-routing";
 
 type PuzzleEntry = Set<ReadableStreamDefaultController<Uint8Array>>;
 
@@ -44,12 +45,14 @@ export const wordsearchEmitter = {
   // 200 concurrent user хэмжээнд хэт олон query/мессеж үүсэхээс сэргийлнэ). `fn` дотроо
   // алдаа шидвэл энд catch хийж зуучилна (findWord нь эндээс алдаа гарсныг мэдэхгүй ч,
   // unhandled rejection-оор процесс унахаас сэргийлэх нь чухал).
-  scheduleBroadcast(puzzleId: string, fn: () => Promise<void>, delayMs = 1500) {
+  // RLS stage 3 (RM-07 batch 2): the callback fires after the request — `fn` runs inside
+  // asOrg(orgId) so its routed `db` queries (leaderboard) see the puzzle's organization.
+  scheduleBroadcast(puzzleId: string, orgId: string, fn: () => Promise<void>, delayMs = 1500) {
     const existing = debounceTimers.get(puzzleId);
     if (existing) clearTimeout(existing);
     const timer = setTimeout(() => {
       debounceTimers.delete(puzzleId);
-      void fn().catch((err) => console.error("wordsearch broadcast алдаа:", err));
+      void asOrg(orgId, fn).catch((err) => console.error("wordsearch broadcast алдаа:", err));
     }, delayMs);
     debounceTimers.set(puzzleId, timer);
   },

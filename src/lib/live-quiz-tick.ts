@@ -1,8 +1,14 @@
 // Global singleton tick for live quiz session progression (1 sec interval).
 // Lazy: starts when first active session is created, stops when none remain.
 // Safe: each session processed in try/catch so one failure won't affect others.
+// RLS stage 3 (RM-07 batch 2): the tick runs outside any request and serves every organization.
+// Cross-org scans (which sessions to process) use the owner pool `dbSystem`; each session is then
+// processed inside `asOrg(session.organizationId, …)` so the routed `db` (and live-quiz-queries)
+// sees that organization's rows. Never rely on the context inherited from the request that started
+// the interval — it belongs to one org only.
 
-import { db } from "@/db";
+import { db, dbSystem } from "@/db";
+import { asOrg } from "@/db/org-routing";
 import { eq, and, lte, inArray, asc, desc } from "drizzle-orm";
 import {
   liveSessions, liveSessionQuestions, liveParticipants, liveAnswers,
@@ -59,7 +65,7 @@ async function runTick() {
   await checkScheduledStarts(now);
 
   // Process active/question_result sessions
-  const sessions = await db
+  const sessions = await dbSystem
     .select({
       id:                   liveSessions.id,
       organizationId:       liveSessions.organizationId,
@@ -72,18 +78,16 @@ async function runTick() {
 
   for (const session of sessions) {
     try {
-      if (session.status === "active") {
-        await processActive(session, now);
-      } else {
-        await processQuestionResult(session, now);
-      }
+      await asOrg(session.organizationId, () =>
+        session.status === "active" ? processActive(session, now) : processQuestionResult(session, now),
+      );
     } catch (err) {
       console.error(`[live-quiz-tick] session ${session.id}:`, err);
     }
   }
 
   // Auto-stop when nothing left to watch
-  const watchable = await db
+  const watchable = await dbSystem
     .select({ id: liveSessions.id })
     .from(liveSessions)
     .where(inArray(liveSessions.status, ["lobby", "active", "question_result"]))
@@ -100,8 +104,8 @@ async function checkScheduledStarts(now: Date) {
   // санаа бүхэлдээ session дээр төвлөрнө. Ингэснээр тухайн session-д host "гараар" сонгосныг
   // (scheduledStartAt=NULL) quiz-level хуучин утга дарж, санамсаргүй автомат эхлэлт хийхээс сэргийлнэ.
   // Цаг хүрвэл СЕРВЕР талаас эхлүүлнэ — клиент countdown зөвхөн харуулах зорилготой.
-  const scheduled = await db
-    .select({ id: liveSessions.id })
+  const scheduled = await dbSystem
+    .select({ id: liveSessions.id, organizationId: liveSessions.organizationId })
     .from(liveSessions)
     .where(and(
       eq(liveSessions.status, "lobby"),
@@ -110,7 +114,7 @@ async function checkScheduledStarts(now: Date) {
 
   for (const s of scheduled) {
     try {
-      await doStartSession(s.id, now);
+      await asOrg(s.organizationId, () => doStartSession(s.id, now));
     } catch (err) {
       console.error(`[live-quiz-tick] auto-start ${s.id}:`, err);
     }

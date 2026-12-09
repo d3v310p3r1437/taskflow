@@ -626,7 +626,7 @@ export async function findWord(
       // query/broadcast-ыг нэгтгэнэ (scheduleBroadcast дотроо алдаа барьдаг тул unhandled
       // rejection-оор процесс унахгүй). "хэдэн оролцогчоос хэд нь тааcан" badge-д зориулсан
       // word_progress snapshot-ыг ЯГ ИЖИЛ debounce цонхонд хамт явуулна (нэмэлт timer хэрэггүй).
-      wordsearchEmitter.scheduleBroadcast(attempt.puzzleId, async () => {
+      wordsearchEmitter.scheduleBroadcast(attempt.puzzleId, orgId, async () => {
         const [rows, progress] = await Promise.all([
           getWordSearchLiveLeaderboardRows(orgId, attempt.puzzleId),
           getWordSearchWordProgress(orgId, attempt.puzzleId),

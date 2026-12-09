@@ -4,6 +4,7 @@ import { organizations } from "./organizations";
 import { quizCategories, QUIZ_AUDIENCE_TYPE, type QuizAudienceType } from "./quiz";
 import { users } from "./users";
 
+import { orgIsolation } from "./rls";
 // audienceType утга/лэйбл quiz-ээс давхардуулахгүй, шууд дахин ашиглана
 // (QUIZ_AUDIENCE_LABELS-ийг UI компонент — AudienceSelector — импортолж ашиглана).
 export { QUIZ_AUDIENCE_TYPE as CROSSWORD_AUDIENCE_TYPE };
@@ -36,7 +37,7 @@ export const crosswordQuestions = pgTable(
     createdAt:          timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:          timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("crossword_questions_org_cat_idx").on(t.organizationId, t.categoryId),
     index("crossword_questions_org_active_idx").on(t.organizationId, t.isActive),
   ],
@@ -83,7 +84,7 @@ export const crosswords = pgTable(
     createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:  timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("crosswords_org_idx").on(t.organizationId),
     index("crosswords_org_status_idx").on(t.organizationId, t.status),
     statusCheck("crosswords_status_check", t.status, CROSSWORD_STATUS),
@@ -109,7 +110,7 @@ export const crosswordTargets = pgTable(
     userId:         uuid("user_id").notNull()
       .references(() => users.id, { onDelete: "cascade" }),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("crossword_targets_crossword_user_idx").on(t.crosswordId, t.userId),
     unique("crossword_targets_crossword_user_uniq").on(t.crosswordId, t.userId),
     index("crossword_targets_user_idx").on(t.userId),
@@ -136,7 +137,7 @@ export const crosswordParticipants = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("crossword_participants_crossword_idx").on(t.crosswordId),
     unique("crossword_participants_crossword_user_uniq").on(t.crosswordId, t.userId),
     index("crossword_participants_user_idx").on(t.userId),
@@ -170,7 +171,7 @@ export const crosswordPlacements = pgTable(
     skipReason: text("skip_reason"),
     createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("crossword_placements_crossword_question_uniq").on(t.crosswordId, t.questionId),
     index("crossword_placements_crossword_idx").on(t.crosswordId),
   ],
@@ -212,7 +213,7 @@ export const crosswordAttempts = pgTable(
     // мэдэгдэл илгээхэд ашиглана.
     autoFinished:         boolean("auto_finished").notNull().default(false),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("crossword_attempts_crossword_user_uniq").on(t.crosswordId, t.userId),
     index("crossword_attempts_org_user_idx").on(t.organizationId, t.userId),
     index("crossword_attempts_user_idx").on(t.userId),
@@ -240,7 +241,7 @@ export const crosswordAnswers = pgTable(
     submittedWord:  varchar("submitted_word", { length: 255 }).notNull(),
     isCorrect:      boolean("is_correct").notNull(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     // Давхар submit (race) нэг placement-д хоёр мөр бичихээс DB талаас хамгаална —
     // submitCrosswordAnswers дотор "нөхцөлт UPDATE claim" логиктой хосолж ажиллана.
     unique("crossword_answers_attempt_placement_uniq").on(t.attemptId, t.placementId),

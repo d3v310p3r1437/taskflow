@@ -5,6 +5,7 @@ import {
 import { organizations } from "./organizations";
 import { users } from "./users";
 
+import { orgIsolation } from "./rls";
 // ── 360° санал (Review 360) ────────────────────────────────────
 // Одоогийн гүйцэтгэлийн үнэлгээ (performance_evaluations: self + manager оноо)-НД
 // НӨЛӨӨЛӨХГҮЙ бие даасан ДАВХАРГА. Энд олон үнэлэгч (peer/upward/self) ур чадвараар
@@ -59,7 +60,7 @@ export const reviewCompetencies = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("review_competencies_org_sort_idx").on(t.organizationId, t.sortOrder),
   ],
 );
@@ -83,7 +84,7 @@ export const reviewCycles = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("review_cycles_org_status_idx").on(t.organizationId, t.status),
     statusCheck("review_cycles_status_check", t.status, REVIEW_CYCLE_STATUS),
   ],
@@ -103,7 +104,7 @@ export const reviewSubjects = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("review_subjects_cycle_user_uq").on(t.cycleId, t.subjectUserId),
     index("review_subjects_cycle_idx").on(t.cycleId),
   ],
@@ -128,7 +129,7 @@ export const reviewAssignments = pgTable(
     status:         varchar("status", { length: 20 }).notNull().default("pending"),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("review_assignments_subject_reviewer_uq").on(t.subjectId, t.reviewerUserId),
     index("review_assignments_subject_idx").on(t.subjectId),
   ],
@@ -155,7 +156,7 @@ export const reviewAnswers = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("review_answers_assignment_competency_uq").on(t.assignmentId, t.competencyId),
     index("review_answers_assignment_idx").on(t.assignmentId),
   ],
@@ -177,7 +178,7 @@ export const reviewComments = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("review_comments_assignment_uq").on(t.assignmentId),
   ],
 );

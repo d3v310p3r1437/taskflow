@@ -5,6 +5,7 @@ import {
 import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
 
+import { orgIsolation } from "./rls";
 // ── OKR (зорилгын шатлал) ───────────────────────────────────────
 // Байгууллага → нэгж → ажилтан зорилгын шатлал, гол үр дүн (KR), ахиц.
 // Ил тод: бүх ажилтан бүх OKR харна. Ажилтан ЗӨВХӨН өөрийн (level=user) O засна;
@@ -78,7 +79,7 @@ export const okrCycles = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("okr_cycles_org_status_idx").on(t.organizationId, t.status),
     statusCheck("okr_cycles_status_check", t.status, OKR_CYCLE_STATUS),
   ],
@@ -109,7 +110,7 @@ export const okrObjectives = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("okr_objectives_org_cycle_idx").on(t.organizationId, t.cycleId),
     index("okr_objectives_parent_idx").on(t.parentObjectiveId),
     statusCheck("okr_objectives_status_check", t.status, OKR_OBJECTIVE_STATUS),
@@ -138,7 +139,7 @@ export const okrKeyResults = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("okr_key_results_objective_idx").on(t.objectiveId),
   ],
 );
@@ -158,7 +159,7 @@ export const okrCheckins = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("okr_checkins_kr_idx").on(t.keyResultId),
   ],
 );

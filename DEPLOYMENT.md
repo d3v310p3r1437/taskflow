@@ -423,3 +423,11 @@ Schema / SQL / env өөрчлөлтгүй — зөвхөн код (албан т
 4. 1-ийн командыг дахин: бүгд `t / t / org_isolation`, `mismatches` 0, org-гүй үед 0 мөр. Лог: `row-level security` / `42501` алга.
 5. Smoke (энгийн хэрэглэгч + super-admin): /units, /positions, /tasks, /meetings, /work-schedule, /announcements, /leave (баярын өдөр). Хоосон жагсаалт гарвал → 6.
 6. **Буцаах (секундэд, build-гүй):** `docs/improvement/migrations/rm07-batch1-rls-rollback.sql`-ийг 3-ын командаар ажиллуулна. ⚠ Batch 1-ийн дараа `DB_ORG_ROUTING=0` нь буцаалт **биш** — routing унтарвал эдгээр хүснэгт хоосон харагдана; эхлээд rollback SQL.
+### Batch 2 — 61 engagement хүснэгтэд RLS (image + SQL)
+Алхам алхмаар журам, шалгуур, гүйцэтгэлийн тэмдэглэл: **`docs/improvement/PRODUCTION_ROLLOUT_rm07-batch2.md`**.
+Тест / live тэмцээн, crossword, wordsearch, судалгаа, OKR, KPI, гүйцэтгэлийн үнэлгээ, 360°, цол, feed, файлын сан.
+**Дараалал: эхлээд image, дараа нь SQL.** Хүсэлтийн гаднах код (live quiz tick, wordsearch broadcast, `after()`-ийн цолын ажил, instrumentation) эдгээр хүснэгтэд хүрдэг — шинэ image тэдгээрийг `asOrg` / `dbSystem`-ээр хамгаална. Хуучин image + RLS = live тэмцээн гацна.
+1. Batch 1-ийн 24 цагийн лог цэвэр; идэвхтэй live тэмцээн байхгүй; `prod-status-check-rm07.sql` — batch 2-ын `null_org` бүгд 0.
+2. Backup + `docker tag taskflow-app:latest taskflow-app:pre-rm07-2`; build + `up -d`; smoke.
+3. Backup; SQL `docs/improvement/migrations/rm07-batch2-rls.sql` (Batch 1-ийн 3-р алхмын командаар); шалгалт — mismatches 0, org-гүй үед 0.
+4. Smoke (ялангуяа live тэмцээний асуулт цагаараа шилжих, wordsearch leaderboard). Буцаах — runbook-ийн төгсгөлд (SQL: `rm07-batch2-rls-rollback.sql`).
