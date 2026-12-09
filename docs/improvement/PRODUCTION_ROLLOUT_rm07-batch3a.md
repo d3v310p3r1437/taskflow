@@ -1,6 +1,6 @@
 # Production: RM-07 Batch 3a — 20 хүснэгтэд RLS (зөвхөн SQL)
 
-**Эх сурвалж:** branch `improve/rm-07-batch3a` (PR — merge хийсний дараа энд commit-ийг бичнэ). `DEPLOYMENT.md` «RLS 3-р шат», D-52.
+**Эх сурвалж:** PR #29, merge commit `78f27fc`. `DEPLOYMENT.md` «RLS 3-р шат», D-52.
 **Гүйцэтгэгч:** хэрэглэгч. Claude production-д хүрэхгүй: команд бэлдэж, гаралтыг хянаж, дараагийн алхмыг зөвшөөрнө, доорх «Гүйцэтгэлийн тэмдэглэл»-ийг бөглөнө.
 
 **Хүрээ:** зөвхөн SQL — `docs/improvement/migrations/rm07-batch3a-rls.sql`. Image, env өөрчлөгдөхгүй. Downtime байхгүй; 20 хүснэгтэд түр ACCESS EXCLUSIVE түгжээ (миллисекунд).
@@ -69,12 +69,12 @@ Super-admin: `?org=`-оор ажилтны жагсаалт, бүтэц (owner p
 ## Гүйцэтгэлийн тэмдэглэл
 | Алхам | Огноо / цаг | Үр дүн |
 |---|---|---|
-| P0.1–P0.5 | | |
-| W1 Backup | | |
-| W2 SQL | | |
-| W3 DB төлөв | | |
-| W4 Техник | | |
-| W5 Smoke | | |
+| P0.1–P0.5 | 2026-12-09 | `78f27fc`, routing=on, app_url=set, лог 0; batch 1/2 `t/t/org_isolation`, 3a 20 мөр `f/f/-`, `null_org` бүгд 0, 1b = 0, эрх бүгд `t` |
+| W1 Backup | 2026-12-09 22:06 | `taskflow_20261209_2206.dump` (4013 KB) + uploads — БҮГД АМЖИЛТТАЙ |
+| W2 SQL | 2026-12-09 | `BEGIN` … `COMMIT`, «does not exist, skipping» NOTICE-ууд хэвийн |
+| W3 DB төлөв | 2026-12-09 | 97 хүснэгт `t/t/org_isolation`; зөрүү 0 (batch 1: 726, 2: 60 145, 3a: 174); org-гүй үед бүгд 0; 1b = 0 |
+| W4 Техник | 2026-12-09 | хэвийн |
+| W5 Smoke | 2026-12-09 | бүгд OK (хэрэглэгч) |
 | W6 2 ц | | |
 
 Дараа нь: `PROGRESS.md`, `DEPLOYMENT.md`-д «Batch 3a production-д хэрэгжсэн (огноо)»; Batch 3b (users, organizations, sessions, accounts, role_permissions).

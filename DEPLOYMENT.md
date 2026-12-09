@@ -433,6 +433,7 @@ Schema / SQL / env өөрчлөлтгүй — зөвхөн код (албан т
 3. Backup; SQL `docs/improvement/migrations/rm07-batch2-rls.sql` (Batch 1-ийн 3-р алхмын командаар); шалгалт — mismatches 0, org-гүй үед 0.
 4. Smoke (ялангуяа live тэмцээний асуулт цагаараа шилжих, wordsearch leaderboard). Буцаах — runbook-ийн төгсгөлд (SQL: `rm07-batch2-rls-rollback.sql`).
 ### Batch 3a — 20 хүснэгтэд RLS (зөвхөн SQL)
+**Production-д хэрэгжсэн: 2026-12-09** (гүйцэтгэлийн тэмдэглэл — runbook-д).
 Алхам алхмаар журам, шалгуур, гүйцэтгэлийн тэмдэглэл: **`docs/improvement/PRODUCTION_ROLLOUT_rm07-batch3a.md`**.
 Чат, албан бичгийн хавсралт/хариу, хүсэлт, өдрийн мэдээлэл, үнэт зүйлс, амралтын дүрэм + хүүхэд хүснэгт (`conversation_members`, зарлалын хүрээ/уншсан/reaction, `task_actions`, `user_org_units`) — эцэг мөрөөр.
 Image шинэчлэхгүй (runtime код өөрчлөгдөөгүй).
