@@ -4,6 +4,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
+import { orgIsolation } from "./rls";
 
 // ── Status / priority constants ────────────────────────────────
 
@@ -52,7 +53,7 @@ export const serviceRequests = pgTable(
     createdAt:       timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(), 
     index("sr_org_assignee_idx").on(t.organizationId, t.assigneeId),
     index("sr_org_requester_idx").on(t.organizationId, t.requesterId),
     index("sr_status_idx").on(t.status),
@@ -72,7 +73,7 @@ export const serviceRequestAttachments = pgTable("service_request_attachments", 
   fileType:       varchar("file_type", { length: 100 }).notNull().default(""),
   fileSize:       varchar("file_size", { length: 20 }).notNull().default("0"),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── Inferred types ─────────────────────────────────────────────
 export type ServiceRequest            = typeof serviceRequests.$inferSelect;

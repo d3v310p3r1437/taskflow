@@ -12,8 +12,11 @@ export type RlsTable = {
   stage: 1 | 2 | 3;
   /** Stage 3 (RM-07 / D-52): protected through the routed `db` (app.org_id per connection), not `withOrg`. */
   routed?: boolean;
-  /** "org" = organization_id column; "via-users" = isolated through users (user_roles). */
-  kind: "org" | "roles" | "via-users";
+  /** "org" = organization_id column; "via-users" = isolated through users (user_roles);
+   *  "via-parent" = no organization_id — visible when the `parent` row (itself under RLS) is. */
+  kind: "org" | "roles" | "via-users" | "via-parent";
+  /** For kind "via-parent": the parent table (with organization_id) and the child's FK column. */
+  parent?: { table: string; fk: string };
   enforced: boolean;
 };
 
@@ -98,7 +101,35 @@ const stage3batch2: RlsTable[] = (
   ] as const
 ).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
 
-export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2];
+/** Stage 3 batch 3a (RM-07 / D-52): migrations/rm07-batch3a-rls.sql — chat, letter children, service requests,
+ *  daily briefing, org values, leave rules (organization_id) + child tables isolated through their parent. */
+const stage3batch3a: RlsTable[] = [
+  ...(
+    [
+      ["conversations", "conversations"], ["messageAttachments", "message_attachments"], ["messageReactions", "message_reactions"],
+      ["letterRecipients", "letter_recipients"], ["letterAttachments", "letter_attachments"], ["letterReplies", "letter_replies"],
+      ["serviceRequests", "service_requests"], ["serviceRequestAttachments", "service_request_attachments"],
+      ["orgVision", "org_vision"], ["safetyBriefings", "safety_briefings"], ["briefingAcknowledgments", "briefing_acknowledgments"],
+      ["orgValues", "org_values"], ["leaveOverlapRules", "leave_overlap_rules"], ["leaveConflictPairs", "leave_conflict_pairs"],
+    ] as const
+  ).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true })),
+  ...(
+    [
+      ["conversationMembers", "conversation_members", "conversations", "conversation_id"],
+      ["announcementTargets", "announcement_targets", "announcements", "announcement_id"],
+      ["announcementReads", "announcement_reads", "announcements", "announcement_id"],
+      ["announcementReactions", "announcement_reactions", "announcements", "announcement_id"],
+      ["taskActions", "task_actions", "tasks", "task_id"],
+      ["userOrgUnits", "user_org_units", "org_units", "org_unit_id"],
+    ] as const
+  ).map(([ts, sql, table, fk]) => ({
+    ts, sql, stage: 3 as const, kind: "via-parent" as const, parent: { table, fk }, enforced: true, routed: true,
+  })),
+];
+
+export const RLS_TABLES: readonly RlsTable[] = [
+  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a,
+];
 
 /**
  * 8b.3 (D-45): column grants of the app role on the Better-Auth tables

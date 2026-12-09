@@ -33,7 +33,7 @@ export const letterRecipients = pgTable(
     targetType:     varchar("target_type", { length: 20 }).notNull().default("user"),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.letterId, t.userId),
+  (t) => [orgIsolation(), unique().on(t.letterId, t.userId),
     index("letter_recipients_user_idx").on(t.userId, t.organizationId),
   ],
 );
@@ -47,7 +47,7 @@ export const letterAttachments = pgTable("letter_attachments", {
   fileType:       varchar("file_type", { length: 100 }).notNull().default(""),
   fileSize:       varchar("file_size", { length: 20 }).notNull().default("0"),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 export const letterReplies = pgTable("letter_replies", {
   id:                uuid("id").primaryKey().defaultRandom(),
@@ -57,4 +57,4 @@ export const letterReplies = pgTable("letter_replies", {
   senderId:          uuid("sender_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   body:              text("body").notNull(),
   createdAt:         timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
