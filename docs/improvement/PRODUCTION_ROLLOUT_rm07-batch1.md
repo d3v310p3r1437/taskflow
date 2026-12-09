@@ -68,12 +68,14 @@ MSYS_NO_PATHCONV=1 docker exec -i -e PGOPTIONS="-c lock_timeout=5s" taskflow-db 
 ## Гүйцэтгэлийн тэмдэглэл
 | Алхам | Огноо / цаг | Үр дүн |
 |---|---|---|
-| P0.1–P0.7 | | |
-| W1 Backup | | |
-| W2 SQL | | |
-| W3 DB төлөв | | |
-| W4 Техник | | |
-| W5 Smoke | | |
+| P0.1–P0.7 | 2026-12-09 | ✅ `master` `64e844d`; `latest` = `2e08c39c` (`pre-rm07-0` = `785476e2` хэвээр); `routing=on`, `app_url=set`; логт 0; 16 хүснэгт `f/f/-`, `null_org` бүгд 0, эрх бүгд `t`; 2 байгууллага, owner нийт 726 мөр (tasks / meetings / сунгалт **0** — smoke-д хоосон байх нь хэвийн; хуваарь, зарлал зөвхөн «TaskFlow Demo»-д); C: 6.9 GB сул (98%) |
+| W1 Backup | 2026-12-09 07:42 | ✅ `taskflow_20261209_0742.dump` (3946 KB) + uploads, public_uploads — БҮГД АМЖИЛТТАЙ |
+| W2 SQL | 2026-12-09 ~07:43 | ✅ `BEGIN` / 16 NOTICE / `DO` / `COMMIT` |
+| W3 DB төлөв | 2026-12-09 | ✅ 16 × `t/t/org_isolation`; mismatches 0 (726 = 726); org-гүй үед 0 |
+| W4 Техник | 2026-12-09 | ✅ `{"status":"ok"}`; логт алдаа алга |
+| ↩ Санамсаргүй rollback | 2026-12-09 | ⚠ буцаах командыг санамсаргүй ажиллуулсан (`COMMIT`) → RLS унтарсан; өгөгдөл хөндөгдөөгүй. W2/W3-ыг дахин хийнэ |
+| W2/W3 дахин | 2026-12-09 | ✅ `COMMIT`; 16 × `t/t/org_isolation`; mismatches 0 (726 = 726); org-гүй үед 0 — **Batch 1 production-д асаалттай** |
+| W5 Smoke | 2026-12-09 | ✅ хэрэглэгч шалгасан — бүгд хэвийн (Автотээвр: уншилт; TaskFlow Demo: уншилт + бичилт; super-admin `?org=`); логт (`--since 30m`) алдаа алга |
 | W6 2 ц / 24 ц | | |
 
 Дараа нь: `PROGRESS.md`-ийн RM-07 хэсэгт «Batch 1 production-д хэрэгжсэн (огноо)», `DEPLOYMENT.md`-ийн Batch 1 хэсэгт тэмдэглэнэ; Batch 2-ийн хүснэгтийн жагсаалтыг гаргана.
