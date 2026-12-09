@@ -4,6 +4,7 @@ import {
 import { organizations } from "./organizations";
 import { users } from "./users";
 
+import { orgIsolation } from "./rls";
 // ── Constants ─────────────────────────────────────────────────
 export const KPI_SOURCE = ["auto", "manual"] as const;
 export type KpiSource = (typeof KPI_SOURCE)[number];
@@ -44,7 +45,7 @@ export const kpiDefinitions = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
+  }, () => [orgIsolation()],
 );
 
 // ── KPI гараар оруулсан утга (manual, эсвэл snapshot) ──────────
@@ -66,7 +67,7 @@ export const kpiValues = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt:        timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("uq_kpi_value").on(t.kpiDefinitionId, t.userId, t.periodStart, t.periodEnd),
     index("kpi_values_user_idx").on(t.userId),
   ],

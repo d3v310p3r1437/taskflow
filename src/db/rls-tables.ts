@@ -65,7 +65,40 @@ const stage3: RlsTable[] = (
   ] as const
 ).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
 
-export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2, uploadsTable, ...stage3];
+/** Stage 3 batch 2 (RM-07 / D-52): migrations/rm07-batch2-rls.sql — engagement modules (quiz, live quiz,
+ *  crossword, wordsearch, survey, OKR, KPI, performance/360 reviews, badges, feed, file repository). */
+const stage3batch2: RlsTable[] = (
+  [
+    ["quizCategories", "quiz_categories"], ["quizQuestions", "quiz_questions"], ["quizAnswers", "quiz_answers"],
+    ["quizzes", "quizzes"], ["quizComposition", "quiz_composition"], ["quizTargets", "quiz_targets"],
+    ["quizAttempts", "quiz_attempts"], ["quizAttemptQuestions", "quiz_attempt_questions"],
+    ["liveSessions", "live_sessions"], ["liveSessionQuestions", "live_session_questions"],
+    ["liveParticipants", "live_participants"], ["liveAnswers", "live_answers"],
+    ["crosswordQuestions", "crossword_questions"], ["crosswords", "crosswords"], ["crosswordTargets", "crossword_targets"],
+    ["crosswordParticipants", "crossword_participants"], ["crosswordPlacements", "crossword_placements"],
+    ["crosswordAttempts", "crossword_attempts"], ["crosswordAnswers", "crossword_answers"],
+    ["wordsearchWords", "wordsearch_words"], ["wordsearchPuzzles", "wordsearch_puzzles"],
+    ["wordsearchPlacements", "wordsearch_placements"], ["wordsearchTargets", "wordsearch_targets"],
+    ["wordsearchParticipants", "wordsearch_participants"], ["wordsearchAttempts", "wordsearch_attempts"],
+    ["wordsearchFoundWords", "wordsearch_found_words"],
+    ["surveys", "surveys"], ["surveyQuestions", "survey_questions"], ["surveyQuestionOptions", "survey_question_options"],
+    ["surveyTargets", "survey_targets"], ["surveyResponses", "survey_responses"], ["surveyAnswers", "survey_answers"],
+    ["okrCycles", "okr_cycles"], ["okrObjectives", "okr_objectives"], ["okrKeyResults", "okr_key_results"],
+    ["okrCheckins", "okr_checkins"],
+    ["kpiDefinitions", "kpi_definitions"], ["kpiValues", "kpi_values"],
+    ["performanceEvaluations", "performance_evaluations"],
+    ["reviewCompetencies", "review_competencies"], ["reviewCycles", "review_cycles"], ["reviewSubjects", "review_subjects"],
+    ["reviewAssignments", "review_assignments"], ["reviewAnswers", "review_answers"], ["reviewComments", "review_comments"],
+    ["badgeDefinitions", "badge_definitions"], ["badgeTiers", "badge_tiers"], ["employeeBadges", "employee_badges"],
+    ["badgeHistory", "badge_history"], ["userBadgeSettings", "user_badge_settings"],
+    ["feedPosts", "feed_posts"], ["feedPostMedia", "feed_post_media"], ["feedReactions", "feed_reactions"],
+    ["feedComments", "feed_comments"], ["kudosRecipients", "kudos_recipients"], ["feedPolls", "feed_polls"],
+    ["feedPollOptions", "feed_poll_options"], ["feedPollVotes", "feed_poll_votes"],
+    ["folders", "folders"], ["folderShares", "folder_shares"], ["repositoryFiles", "repository_files"],
+  ] as const
+).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
+
+export const RLS_TABLES: readonly RlsTable[] = [...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2];
 
 /**
  * 8b.3 (D-45): column grants of the app role on the Better-Auth tables

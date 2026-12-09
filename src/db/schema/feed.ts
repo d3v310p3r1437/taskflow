@@ -4,6 +4,7 @@ import {
 import { organizations } from "./organizations";
 import { users } from "./users";
 
+import { orgIsolation } from "./rls";
 export const orgValues = pgTable(
   "org_values",
   {
@@ -48,7 +49,7 @@ export const feedPosts = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("feed_posts_org_created_idx").on(t.organizationId, t.createdAt),
     // Speeds up pinned-post lookup (не хязгаарладаг — "дээд тал 3" нь server action-д)
     index("feed_posts_pinned_idx").on(t.organizationId, t.pinnedAt),
@@ -66,7 +67,7 @@ export const feedPostMedia = pgTable("feed_post_media", {
   fileName:       text("file_name").notNull(),
   fileSize:       integer("file_size").notNull(),
   sortOrder:      integer("sort_order").notNull().default(0),
-});
+}, () => [orgIsolation()]);
 
 export const feedReactions = pgTable(
   "feed_reactions",
@@ -78,7 +79,7 @@ export const feedReactions = pgTable(
     emoji:          text("emoji").notNull(),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     uniqueIndex("feed_reactions_unique_idx").on(t.postId, t.userId, t.emoji),
     index("feed_reactions_user_idx").on(t.userId),
   ],
@@ -96,7 +97,7 @@ export const feedComments = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("feed_comments_post_idx").on(t.postId, t.createdAt),
   ],
 );
@@ -110,7 +111,7 @@ export const kudosRecipients = pgTable(
     userId:         uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     uniqueIndex("kudos_recipients_unique_idx").on(t.postId, t.userId),
     index("kudos_recipients_user_idx").on(t.userId),
   ],
@@ -127,7 +128,7 @@ export const feedPolls = pgTable("feed_polls", {
   multipleChoice: boolean("multiple_choice").notNull().default(false),
   closesAt:       timestamp("closes_at", { withTimezone: true }),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 export const feedPollOptions = pgTable("feed_poll_options", {
   id:             uuid("id").primaryKey().defaultRandom(),
@@ -135,7 +136,7 @@ export const feedPollOptions = pgTable("feed_poll_options", {
   organizationId: uuid("organization_id").notNull(),
   text:           text("text").notNull(),
   sortOrder:      integer("sort_order").notNull().default(0),
-});
+}, () => [orgIsolation()]);
 
 export const feedPollVotes = pgTable(
   "feed_poll_votes",
@@ -147,7 +148,7 @@ export const feedPollVotes = pgTable(
     userId:         uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     uniqueIndex("feed_poll_votes_unique_idx").on(t.pollId, t.userId, t.optionId),
     index("feed_poll_votes_user_idx").on(t.userId),
   ],

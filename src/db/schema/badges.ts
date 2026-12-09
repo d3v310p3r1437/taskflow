@@ -3,6 +3,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
+import { orgIsolation } from "./rls";
 
 // ── Цол (Badges) ───────────────────────────────────────────────
 // Ажилтны амжилтыг цолоор хүлээн зөвшөөрөх. Leaderboard БАЙХГҮЙ, эерэг,
@@ -45,7 +46,7 @@ export const badgeDefinitions = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     // key нь org дотор давхардахгүй — idempotent seed-д зайлшгүй
     unique("badge_definitions_org_key_uq").on(t.organizationId, t.key),
     index("badge_definitions_org_sort_idx").on(t.organizationId, t.sortOrder),
@@ -70,7 +71,7 @@ export const badgeTiers = pgTable(
     createdAt:          timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:          timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("badge_tiers_def_level_uq").on(t.badgeDefinitionId, t.tierLevel),
     index("badge_tiers_def_idx").on(t.badgeDefinitionId),
   ],
@@ -93,7 +94,7 @@ export const employeeBadges = pgTable(
     isHidden:          boolean("is_hidden").notNull().default(false),
     updatedAt:         timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("employee_badges_user_badge_uq").on(t.userId, t.badgeDefinitionId),
     index("employee_badges_org_user_idx").on(t.organizationId, t.userId),
   ],
@@ -117,7 +118,7 @@ export const badgeHistory = pgTable(
     // scripts/backfill-badge-announced.ts НЭГ УДАА тэмдэглэнэ (feed үерлэхээс сэргийлэх).
     announcedAt:       timestamp("announced_at", { withTimezone: true }),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("badge_history_user_badge_tier_uq").on(t.userId, t.badgeDefinitionId, t.tierLevel),
     index("badge_history_org_user_idx").on(t.organizationId, t.userId),
   ],
@@ -136,7 +137,7 @@ export const userBadgeSettings = pgTable("user_badge_settings", {
   // хүрээ/feed/бусдын профайлд нуугдана. Өөрийн my-profile-д ҮРГЭЛЖ харагдана.)
   badgesVisible:   boolean("badges_visible").notNull().default(false),
   updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── Inferred types ────────────────────────────────────────────
 export type BadgeDefinition    = typeof badgeDefinitions.$inferSelect;

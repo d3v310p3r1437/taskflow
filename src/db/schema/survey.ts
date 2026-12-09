@@ -5,6 +5,7 @@ import {
 import { organizations } from "./organizations";
 import { users } from "./users";
 
+import { orgIsolation } from "./rls";
 // ── Survey constants ───────────────────────────────────────────
 // Судалгаа нь тестээс ТУСДАА: зөв хариултгүй, оноо/тэнцэх/дүнгүй — санал цуглуулах.
 
@@ -60,7 +61,7 @@ export const surveys = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("surveys_org_status_idx").on(t.organizationId, t.status),
     statusCheck("surveys_status_check", t.status, SURVEY_STATUS),
   ],
@@ -86,7 +87,7 @@ export const surveyQuestions = pgTable(
     likertMaxLabel: varchar("likert_max_label", { length: 200 }),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("survey_questions_survey_sort_idx").on(t.surveyId, t.sortOrder),
   ],
 );
@@ -105,7 +106,7 @@ export const surveyQuestionOptions = pgTable(
     text:           text("text").notNull(),
     sortOrder:      integer("sort_order").notNull().default(0),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("survey_question_options_question_sort_idx").on(t.questionId, t.sortOrder),
   ],
 );
@@ -124,7 +125,7 @@ export const surveyTargets = pgTable(
     targetType:     varchar("target_type", { length: 20 }).notNull(),
     targetId:       uuid("target_id").notNull(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("survey_targets_survey_idx").on(t.surveyId),
   ],
 );
@@ -146,7 +147,7 @@ export const surveyResponses = pgTable(
     submittedAt:    timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("survey_responses_survey_user_uq").on(t.surveyId, t.userId),
     index("survey_responses_survey_idx").on(t.surveyId),
     index("survey_responses_user_idx").on(t.userId),
@@ -175,7 +176,7 @@ export const surveyAnswers = pgTable(
     answerLikert:   integer("answer_likert"),
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("survey_answers_response_idx").on(t.responseId),
     index("survey_answers_question_idx").on(t.questionId),
   ],

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { db } from "@/db";
+import { asOrg } from "@/db/org-routing";
 import { eq, and } from "drizzle-orm";
 import { wordsearchPuzzles, wordsearchParticipants } from "@/db/schema/wordsearch";
 import { users } from "@/db/schema/users";
@@ -49,7 +50,9 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!isAdmin && puzzle.status === "draft") return new Response("Үг олдог олдсонгүй.", { status: 404 });
 
   // WS-005: a player removed from the puzzle loses the stream on the next watch tick.
-  const participantStillIn = async () => {
+  // RM-07 batch 2: the watch timer runs after the handler returned — scope it explicitly instead of
+  // relying on the request context surviving into the timer (wordsearch_participants is under RLS).
+  const participantStillIn = () => asOrg(orgId, async () => {
     const [p] = await db
       .select({ id: wordsearchParticipants.id })
       .from(wordsearchParticipants)
@@ -60,7 +63,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       ))
       .limit(1);
     return !!p;
-  };
+  });
 
   if (!isAdmin) {
     const [participant] = await db

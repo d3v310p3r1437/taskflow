@@ -5,6 +5,7 @@ import {
 import { organizations } from "./organizations";
 import { users } from "./users";
 
+import { orgIsolation } from "./rls";
 // ── Difficulty constants ───────────────────────────────────────
 
 export const QUIZ_DIFFICULTY = ["easy", "medium", "hard"] as const;
@@ -35,7 +36,7 @@ export const quizCategories = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("quiz_categories_org_sort_idx").on(t.organizationId, t.sortOrder),
   ],
 );
@@ -61,7 +62,7 @@ export const quizQuestions = pgTable(
     createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:      timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("quiz_questions_org_cat_diff_idx").on(t.organizationId, t.categoryId, t.difficulty),
   ],
 );
@@ -80,7 +81,7 @@ export const quizAnswers = pgTable("quiz_answers", {
   isCorrect:      boolean("is_correct").notNull().default(false),
   sortOrder:      integer("sort_order").notNull().default(0),
   createdAt:      timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // ── Quiz (test) constants ──────────────────────────────────────
 
@@ -157,7 +158,7 @@ export const quizzes = pgTable(
     createdAt:          timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:          timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("quizzes_org_status_idx").on(t.organizationId, t.status),
     statusCheck("quizzes_status_check", t.status, QUIZ_STATUS),
   ],
@@ -178,7 +179,7 @@ export const quizComposition = pgTable(
     difficulty:     varchar("difficulty", { length: 10 }).notNull(),
     questionCount:  integer("question_count").notNull(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("quiz_composition_quiz_idx").on(t.quizId),
   ],
 );
@@ -197,7 +198,7 @@ export const quizTargets = pgTable(
     userId:         uuid("user_id").notNull()
       .references(() => users.id, { onDelete: "cascade" }),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("quiz_targets_quiz_user_idx").on(t.quizId, t.userId),
     unique("quiz_targets_quiz_user_uniq").on(t.quizId, t.userId),
     index("quiz_targets_user_idx").on(t.userId),
@@ -225,7 +226,7 @@ export const quizAttempts = pgTable(
     passed:        boolean("passed").notNull().default(false),
     status:        varchar("status", { length: 20 }).notNull().default("in_progress"),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("quiz_attempts_quiz_user_idx").on(t.quizId, t.userId),
     index("quiz_attempts_user_idx").on(t.userId),
     statusCheck("quiz_attempts_status_check", t.status, QUIZ_ATTEMPT_STATUS),
@@ -254,7 +255,7 @@ export const quizAttemptQuestions = pgTable(
     correctAnswerId:  uuid("correct_answer_id"),
     sortOrder:        integer("sort_order").notNull().default(0),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("quiz_attempt_questions_attempt_idx").on(t.attemptId),
   ],
 );
@@ -309,7 +310,7 @@ export const liveSessions = pgTable(
     createdAt:            timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:            timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("live_sessions_org_status_idx").on(t.organizationId, t.status),
     index("live_sessions_quiz_idx").on(t.quizId),
     statusCheck("live_sessions_status_check", t.status, LIVE_SESSION_STATUS),
@@ -332,7 +333,7 @@ export const liveSessionQuestions = pgTable(
     sortOrder:       integer("sort_order").notNull().default(0),
     durationSeconds: integer("duration_seconds").notNull().default(30),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     index("live_session_questions_session_sort_idx").on(t.sessionId, t.sortOrder),
   ],
 );
@@ -353,7 +354,7 @@ export const liveParticipants = pgTable(
     totalScore:            integer("total_score").notNull().default(0),
     joinedAtQuestionIndex: integer("joined_at_question_index").notNull().default(0),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("live_participants_session_user_uniq").on(t.sessionId, t.userId),
     index("live_participants_session_score_idx").on(t.sessionId, t.totalScore),
     index("live_participants_user_idx").on(t.userId),
@@ -380,7 +381,7 @@ export const liveAnswers = pgTable(
     score:            integer("score").notNull().default(0),
     answeredAt:       timestamp("answered_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     unique("live_answers_session_participant_question_uniq").on(t.sessionId, t.participantId, t.questionId),
     index("live_answers_session_question_idx").on(t.sessionId, t.questionId),
   ],

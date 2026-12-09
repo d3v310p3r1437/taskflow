@@ -362,3 +362,21 @@
 - ✅ Batch 1 (branch `improve/rm-07-batch1`): 16 хүснэгт RLS-д (unit_types, org_units, positions, tasks, task_extension_requests, meetings ×3, shift_types, position_shift_types, position_allowed_shift_types, employee_shift_settings, monthly_schedules, schedule_entries, announcements, public_holidays) — schema `orgIsolation()` (public_holidays-ийн хуучин объект хэлбэрийн тохиргоог массив болгосон), `migrations/rm07-batch1-rls.sql` (ENABLE + FORCE + буцаах блок), `rls-tables.ts` stage 3 `routed: true` (rls-access-ийн `withOrg` дүрэм тэдэнд хамаарахгүй), rls-setup, DB тест — routed холболт (startup параметр) org бүрийн мөрийг owner-тэй тулгана. NULL-org мөр dev/prod-д 0 (шалгасан). `db:push` «No changes», `test:db` 154/154, `verify --e2e` 80/80, логт RLS алдаа 0. Production: зөвхөн SQL (Step 0-ийн image дээр).
 - ✅ Batch 1 CI засвар (PR #23): `db:seed:test` `public_holidays`-д RLS алдаа — seed-test `createDefaultHolidaysForOrg`-ийг client-гүй дуудаж, routed `db` хүсэлтийн гадна org-гүй pool руу очсон. `client` заавал болсон (seed → owner client, байгууллага үүсгэх → `withOrg` tx). Нэмж олдсон: `scripts/dry-run/kpi-4.6.ts` KPI метрикийг (tasks/хурал/хуваарь) routed `db`-ээр уншдаг — org бүрийг `asOrg`-оор. Guard `tests/unit/rls-outside-request.test.ts`: scripts/ + хүсэлтийн гаднах entry point-оос import-ыг дагаж, routed `db` + stage-3 хүснэгт + `asOrg`-гүй модулийг унагана; server талын timer бүр бүртгэлтэй байх ёстой.
 - ✅ **Batch 1 production-д хэрэгжсэн 2026-12-09** (зөвхөн SQL, Step 0 image `2e08c39c` дээр): `PRODUCTION_ROLLOUT_rm07-batch1.md` — backup `taskflow_20261209_0742.dump`, parity зөрүү 0 (726 мөр, 2 байгууллага), org-гүй үед 0, smoke хэвийн, логт алдаа алга. Буцаах командыг нэг удаа санамсаргүй ажиллуулж, дахин хэрэгжүүлсэн (өгөгдөл хөндөгдөөгүй). Үлдсэн: 24 цагийн лог шалгалт (W6); дараагийнх — Batch 2.
+- ✅ Batch 2 (branch `improve/rm-07-batch2`): 61 engagement хүснэгт RLS-д. Модулиуд: quiz ×8, live ×4, crossword ×7, wordsearch ×7, survey ×6, okr ×4, kpi ×2, performance_evaluations, review ×6, badges ×5, feed ×8 (`kudos_recipients` орно), файлын сан ×3. `org_values` нь Batch 3-т орно.
+  - Хэрэгжүүлэлт: schema-д `orgIsolation()`; `migrations/rm07-batch2-rls.sql` болон тусдаа `rm07-batch2-rls-rollback.sql`; `rls-tables.ts`-д `stage3batch2`; rls-setup; `prod-status-check-rm07.sql`-д `batch` багана нэмж хоёр batch-ийг хамруулсан.
+  - Хүсэлтийн гаднах код:
+    - `live-quiz-tick`: бүх org-ийг хамарсан хайлт `dbSystem`-ээр, session бүрийг `asOrg(organizationId)` дотор боловсруулна.
+    - `wordsearchEmitter.scheduleBroadcast(puzzleId, orgId, fn)` нь `fn`-г `asOrg`-оор ажиллуулна.
+    - `checkBadgesDaily` (`after()`) бүхэлдээ `asOrg` дотор.
+    - `instrumentation` нь `dbSystem` ашиглана.
+    - Wordsearch stream-ийн `participantStillIn` (watch timer) `asOrg` дотор.
+  - Guard `rls-outside-request`:
+    - dynamic `import("@/db/schema…")`-г илрүүлнэ.
+    - `after()` дууддаг файлууд (`AFTER_CALLERS`) болон тэдгээрийн job-ууд entry point болж бүртгэгдсэн.
+    - Файлд `asOrg` байхад бүхэлд нь чөлөөлдөггүй болсон: `SCOPED_MODULES` дотор routed `db`-г ашиглаж болох функцуудыг нэрээр нь заана (mutation тестээр шалгасан).
+    - `live-quiz-queries` ALLOWLIST-д орсон.
+  - Шалгалт:
+    - RLS асаалттай шинэ DB дээр `db:seed:test` амжилттай, `test:db` 398/398, status-check-ийн зөрүү 0, org-гүй үед 0 мөр.
+    - `verify --e2e`: unit 820, e2e 80/80, логт RLS алдаа 0.
+    - code-reviewer: Ноцтой 0, Дунд 4 (guard хэт өргөн чөлөөлдөг, хоосон сөрөг тест, `org_values`, stream timer) → засагдсан эсвэл тайлбарласан.
+  - Production: **эхлээд image, дараа нь SQL** (`PRODUCTION_ROLLOUT_rm07-batch2.md`). Batch 1-ийн W6-ийн дараа хэрэгжүүлнэ.

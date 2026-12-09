@@ -6,6 +6,7 @@ import { organizations } from "./organizations";
 import { users } from "./users";
 import { employeeProfiles } from "./employee-profiles";
 
+import { orgIsolation } from "./rls";
 export const PERF_EVAL_PERIOD_TYPE = ["month", "quarter", "half_year", "year", "custom"] as const;
 export type PerfEvalPeriodType = (typeof PERF_EVAL_PERIOD_TYPE)[number];
 export const PERF_EVAL_PERIOD_TYPE_LABELS: Record<PerfEvalPeriodType, string> = {
@@ -55,7 +56,7 @@ export const performanceEvaluations = pgTable(
     createdAt:       timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
+  (t) => [orgIsolation(),
     // Нэг ажилтан нэг хугацаанд нэг л үнэлгээтэй байна
     unique("uq_perf_eval").on(t.organizationId, t.employeeId, t.periodStart, t.periodEnd),
     index("performance_evaluations_employee_idx").on(t.employeeId),

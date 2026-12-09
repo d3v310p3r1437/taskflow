@@ -1,6 +1,7 @@
 import { pgTable, uuid, varchar, text, timestamp, integer, unique } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
+import { orgIsolation } from "./rls";
 
 export const folders = pgTable("folders", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -12,7 +13,7 @@ export const folders = pgTable("folders", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
 
 // target_type: "user" | "position" | "unit"
 // 0 rows = no explicit targeting → inherit from parent folder (fail-closed at root)
@@ -30,7 +31,7 @@ export const folderShares = pgTable(
     targetId: uuid("target_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.folderId, t.targetType, t.targetId)]
+  (t) => [orgIsolation(), unique().on(t.folderId, t.targetType, t.targetId)]
 );
 
 export const repositoryFiles = pgTable("repository_files", {
@@ -48,4 +49,4 @@ export const repositoryFiles = pgTable("repository_files", {
   uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [orgIsolation()]);
