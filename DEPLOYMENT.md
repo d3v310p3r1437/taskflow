@@ -440,3 +440,11 @@ Image шинэчлэхгүй (runtime код өөрчлөгдөөгүй).
 1. `prod-status-check-rm07.sql` — batch 3a-ийн `null_org` 0, 1b (`user_org_units`-ийн org зөрүү) 0.
 2. Backup; SQL `docs/improvement/migrations/rm07-batch3a-rls.sql` (Batch 1-ийн 3-р алхмын командаар); шалгалт — mismatches 0, org-гүй үед 0.
 3. Smoke — ялангуяа ажилтны нэгж/албан тушаал (`user_org_units`), чат, бичиг, хүсэлт. Буцаах — runbook-д (`rm07-batch3a-rls-rollback.sql`).
+### Batch 3b — identity хүснэгтүүдэд RLS (image + SQL)
+Алхам алхмаар журам, шалгуур, гүйцэтгэлийн тэмдэглэл: **`docs/improvement/PRODUCTION_ROLLOUT_rm07-batch3b.md`**.
+`users`, `organizations`, `sessions`, `accounts`, `role_permissions` (+ 3a-гийн 4 хүүхэд хүснэгтэд хэрэглэгчийн org-ийн бичих шалгалт).
+**Дараалал: эхлээд image, дараа нь SQL.** Нэвтрэх хүсэлтэд session байхгүй — шинэ image sign-in hook-уудыг `dbSystem`-ээр ажиллуулна. Хуучин image + RLS = идэвхгүй хэрэглэгчийн шалгалт ба lockout алгасагдана.
+1. `prod-status-check-rm07.sql` — batch 3b-ийн `null_org` 0 (`role_permissions`-аас бусад), 1b ба 1c 0.
+2. Backup + `docker tag taskflow-app:latest taskflow-app:pre-rm07-3b`; build + `up -d`; нэвтрэх smoke.
+3. Backup; SQL `docs/improvement/migrations/rm07-batch3b-rls.sql`; шалгалт — mismatches 0, org-гүй үед `app_n = expected`.
+4. Smoke — нэвтрэлт (идэвхгүй хэрэглэгч, буруу нууц үг, `last_login_at`), хэрэглэгч үүсгэх / нууц үг reset, role-ийн эрх, байгууллагын тохиргоо. Буцаах — runbook-д (`rm07-batch3b-rls-rollback.sql`).

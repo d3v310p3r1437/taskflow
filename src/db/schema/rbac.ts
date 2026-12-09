@@ -1,6 +1,6 @@
 import { pgTable, uuid, varchar, text, timestamp, boolean, unique, pgPolicy } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { APP_ORG } from "./rls";
+import { APP_ORG, viaRole } from "./rls";
 import { organizations } from "./organizations";
 import { users } from "./users";
 
@@ -40,7 +40,7 @@ export const rolePermissions = pgTable("role_permissions", {
     .notNull()
     .references(() => permissions.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [unique("role_permissions_role_perm_uq").on(t.roleId, t.permissionId)]);
+}, (t) => [...viaRole("role_permissions"), unique("role_permissions_role_perm_uq").on(t.roleId, t.permissionId)]);
 
 export const userRoles = pgTable("user_roles", {
   id: uuid("id").primaryKey().defaultRandom(),

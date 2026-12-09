@@ -3,7 +3,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations";
 import { users } from "./users";
-import { orgIsolation, viaParent } from "./rls";
+import { orgIsolation, viaParent, USER_IN_ORG } from "./rls";
 
 export const conversations = pgTable(
   "conversations",
@@ -38,7 +38,7 @@ export const conversationMembers = pgTable(
     joinedAt:       timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
     lastReadAt:     timestamp("last_read_at", { withTimezone: true }),
   },
-  (t) => [viaParent("conversation_members", "conversations", "conversation_id"), 
+  (t) => [viaParent("conversation_members", "conversations", "conversation_id", USER_IN_ORG("conversation_members")),
     uniqueIndex("cm_conv_user_unique").on(t.conversationId, t.userId),
     index("cm_user_idx").on(t.userId),
   ]

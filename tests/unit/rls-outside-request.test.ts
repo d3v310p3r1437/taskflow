@@ -266,7 +266,7 @@ describe("RLS stage 3: no routed db on stage-3 tables outside a request", () => 
       "uses asOrg but is not in SCOPED_MODULES (publicHolidays)",
     ]);
     expect(offends("src/lib/x.ts", before.replace('import { db } from "@/db";', 'import type { db } from "@/db";'))).toEqual([]);
-    expect(offends("src/lib/x.ts", 'import { db } from "@/db";\nimport { users } from "@/db/schema";')).toEqual([]);
+    expect(offends("src/lib/x.ts", 'import { db } from "@/db";\nimport { permissions } from "@/db/schema";')).toEqual([]); // not under RLS
   });
 
   it("detector catches dynamic schema imports (instrumentation pattern)", () => {
@@ -301,5 +301,17 @@ describe("RLS stage 3: no routed db on stage-3 tables outside a request", () => 
     // a new unscoped query in the tick itself is caught
     const bad = tick.replace("await dbSystem.select()", "await db\n    .select()");
     expect(offends("src/lib/t.ts", bad, reg)).toEqual(["runTick(): routed db outside the registered asOrg-scoped functions"]);
+  });
+});
+
+describe("RLS stage 3: Better-Auth hooks run without an organization context", () => {
+  // The sign-in request carries no session yet, so the routed db would fall back to the bare pool and
+  // users / organizations (batch 3b) would read as empty: the inactive-account check and the lockout
+  // would silently pass (fail-open). Auth hooks use dbSystem or withOrg(<user's org>) only.
+  // Only the file itself is checked: the helpers it calls (writeAuditLog, notifySystem,
+  // usersWithPermission) take an explicit org through withOrg — keep it that way when changing them.
+  it("src/lib/auth/server.ts does not import the routed db", () => {
+    const f = "src/lib/auth/server.ts";
+    expect(importsRoutedDb(f, fs.readFileSync(f, "utf8"))).toBe(false);
   });
 });

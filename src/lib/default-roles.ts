@@ -1,5 +1,4 @@
 import { and, eq } from "drizzle-orm";
-import { db } from "@/db";
 import { withOrg, type OrgTx } from "@/db/with-org";
 import { permissions, roles, rolePermissions } from "@/db/schema";
 import { QUIZ_TAKER_ROLE_NAME } from "@/lib/quiz-taker-guard";

@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { and, eq, sql } from "drizzle-orm";
-import { db, dbSystem } from "@/db";
+import { dbSystem } from "@/db";
 import * as schema from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
 import { notifySystem } from "@/lib/notify";
@@ -17,7 +17,9 @@ type LockUser = { id: string; organizationId: string; name: string | null };
  * requests serialize (4.2 review). Returns the decision, or null for an unknown e-mail.
  */
 async function registerSignInAttempt(email: string): Promise<{ user: LockUser; decision: AttemptDecision } | null> {
-  return db.transaction(async (tx) => {
+  // dbSystem (RM-07 3b): runs before sign-in — no session, so the routed db would see no users row
+  // (users is under RLS) and the lockout would silently stop counting.
+  return dbSystem.transaction(async (tx) => {
     const [u] = await tx
       .select({
         id: schema.users.id,
@@ -90,7 +92,8 @@ async function onAccountLocked(user: LockUser): Promise<void> {
 /** Audit a wrong password for an existing account (counting happened in the before-hook). */
 async function auditFailedSignIn(email: string): Promise<void> {
   try {
-    const [u] = await db
+    // dbSystem (RM-07 3b): a failed sign-in has no session / org context.
+    const [u] = await dbSystem
       .select({ id: schema.users.id, organizationId: schema.users.organizationId, name: schema.users.name, failedLoginCount: schema.users.failedLoginCount })
       .from(schema.users)
       .where(sql`lower(${schema.users.email}) = ${email}`)
@@ -183,7 +186,9 @@ export const auth = betterAuth({
         const email = ctx.body?.email as string | undefined;
         if (email) {
           // Case-insensitive like Better-Auth's own lookup (SEC-004: "FORMER.a@…" bypassed this check).
-          const [user] = await db
+          // dbSystem (RM-07 3b): before sign-in there is no org context — through the routed db
+          // users/organizations (RLS) would return nothing and this inactive-account check would pass.
+          const [user] = await dbSystem
             .select({
               id: schema.users.id,
               isActive: schema.users.isActive,
@@ -217,7 +222,8 @@ export const auth = betterAuth({
           // auth.api.getSession is safe here — hooks run at request time, not definition time
           const sessionData = await auth.api.getSession({ headers: ctx.headers });
           if (sessionData?.user?.id) {
-            const [user] = await db
+            // dbSystem: Better-Auth hook — keep auth hooks independent of the request org routing.
+            const [user] = await dbSystem
               .select({
                 organizationId: schema.users.organizationId,
                 name:           schema.users.name,
@@ -258,13 +264,14 @@ export const auth = betterAuth({
       create: {
         after: async (session) => {
           // Update lastLoginAt first so it always runs even if the user fetch below fails;
-          // a successful sign-in also clears the D-26 failure counter and any expired lock
-          await db
+          // a successful sign-in also clears the D-26 failure counter and any expired lock.
+          // dbSystem (RM-07 3b): the sign-in request carries no session cookie yet → no org context.
+          await dbSystem
             .update(schema.users)
             .set({ lastLoginAt: new Date(), failedLoginCount: 0, lockedUntil: null })
             .where(eq(schema.users.id, session.userId));
 
-          const [user] = await db
+          const [user] = await dbSystem
             .select({
               organizationId: schema.users.organizationId,
               name:           schema.users.name,
