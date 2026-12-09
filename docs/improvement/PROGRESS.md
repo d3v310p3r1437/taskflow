@@ -393,5 +393,10 @@
   - `rls-tables.ts`-д `kind: "via-parent"` + `parent`; `rls-db` тест эцгээр нь тооцож, policy-ийн холбоосыг шалгана; шинэ probe-ууд (A org-д эцэг+хүүхэд бичээд B руу шилжихэд алга болох, өөр org-ийн хэрэглэгч/даалгаврыг татгалзах) — mutation-оор баталсан.
   - `prod-status-check-rm07.sql`: `batch` текст (1, 2, 3a), хүүхэд хүснэгтийн org-ийг эцгээс тооцох `org_expr`, 1b — хэрэглэгч ба нэгжийн org зөрсөн `user_org_units` мөр.
   - Runtime код өөрчлөгдөөгүй → production-д зөвхөн SQL (`PRODUCTION_ROLLOUT_rm07-batch3a.md`).
+- ✅ **Batch 3a production-д хэрэгжсэн 2026-12-09** (PR #29 `78f27fc`, зөвхөн SQL): `PRODUCTION_ROLLOUT_rm07-batch3a.md`.
+  - Backup: `taskflow_20261209_2206.dump`.
+  - Status-check: 97 хүснэгт `t/t/org_isolation`, зөрүү 0 (batch 3a: 174 мөр, 2 байгууллага), org-гүй үед 0, 1b = 0.
+  - Smoke хэвийн (ажилтны нэгж, чат, dashboard, feed, амралтын дүрэм, зарлал). W6 (2 цагийн лог) үлдсэн.
+  - Дараагийнх: Batch 3b (users, organizations, sessions, accounts, role_permissions).
   - Шалгалт: RLS асаалттай шинэ DB-д `db:seed:test` OK, `test:db` 487/487, parity 0 (3 batch); code-reviewer: Ноцтой 0, 🟡 4 → засагдсан.
   - 3b-ийн өмнө анхаарах: `users`-ийн policy зөвхөн `organization_id`-аар (user_org_units-ийг заавал policy рекурс болно).
