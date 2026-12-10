@@ -451,6 +451,7 @@ Image шинэчлэхгүй (runtime код өөрчлөгдөөгүй).
 4. Smoke — нэвтрэлт (идэвхгүй хэрэглэгч, буруу нууц үг, `last_login_at`), хэрэглэгч үүсгэх / нууц үг reset, role-ийн эрх, байгууллагын тохиргоо. Буцаах — runbook-д (`rm07-batch3b-rls-rollback.sql`).
 
 ## RM-17 — даалгаврын жагсаалтын сервер pagination (image + индекс SQL)
+**Production-д хэрэгжсэн: 2026-12-10** — backup `taskflow_20261210_0820.dump`, `pre-rm17` = `7c73e6c2`; индекс 2 үүсч `tasks_assigned_by_idx` устсан; health ok, лог 0, `/tasks` smoke OK.
 Кодын өөрчлөлт + 2 индекс. Индексийн SQL нь image-ээс өмнө ч хойно ч болно (хуучин image аль ч индекс дээр ажиллана), транзакцгүй (`CONCURRENTLY`).
 1. Backup + `docker tag taskflow-app:latest taskflow-app:pre-rm17`.
 2. Индекс:
