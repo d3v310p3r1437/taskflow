@@ -1,5 +1,6 @@
 "use server";
 
+import { headcountWhere } from "@/server/queries/headcount";
 import { revalidatePath } from "next/cache";
 import { activeLeaveColumns } from "@/lib/hr/active-leave-sql";
 import { eq, and, max, sql, inArray, desc } from "drizzle-orm";
@@ -806,7 +807,9 @@ export async function getOrgChildrenData(orgUnitId?: string): Promise<OrgChildRo
   // the same canonical source used across the system (getUsers, getEmployees, HR dashboard).
   // This is deterministic and reflects the current/primary post — NOT a nondeterministic
   // secondary (хавсран/түр орлон) appointment.
-  const whereConditions = [eq(employeeChildren.organizationId, orgId)];
+  // Q-13: only current employees' children — terminated (archive) / deactivated parents drop out;
+  // on_leave (e.g. child-care leave) stays.
+  const whereConditions = [eq(employeeChildren.organizationId, orgId), headcountWhere("total")!];
   if (effectiveUnitIds) {
     if (effectiveUnitIds.length === 0) return [];
     whereConditions.push(

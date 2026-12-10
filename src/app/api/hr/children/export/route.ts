@@ -42,7 +42,8 @@ export async function GET(req: NextRequest) {
     { header: "Нэгж",          key: "unitName",     width: 26 },
     { header: "Албан тушаал",  key: "positionName", width: 28 },
     { header: "Ажилтан",       key: "employeeName", width: 28 },
-    { header: "Хүүхдийн нэр",  key: "childName",    width: 28 },
+    { header: "Хүүхдийн нэр",  key: "childName",    width: 22 },
+    { header: "Регистрийн дугаар", key: "registrationNo", width: 18 },
     { header: "Төрсөн огноо",  key: "birthDate",    width: 16 },
     { header: "Нас",           key: "age",          width: 22 },
     { header: "Хүйс",          key: "gender",       width: 12 },
@@ -58,8 +59,9 @@ export async function GET(req: NextRequest) {
 
   for (const row of filtered) {
     ws.addRow({
-      childName:    guardCell(`${row.lastName ?? ""} ${row.firstName ?? ""}`.trim()),
+      childName:    guardCell(row.firstName ?? ""), // нэр л — овог харуулахгүй
       birthDate:    guardCell(row.birthDate),
+      registrationNo: guardCell(row.registrationNo),
       age:          guardCell(fmtAgeYMD(row.birthDate)),
       gender:       genderLabel(row.gender),
       employeeName: guardCell(row.employeeName),
@@ -68,7 +70,7 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  ws.autoFilter = { from: "A1", to: "G1" };
+  ws.autoFilter = { from: "A1", to: "H1" };
 
   const buffer = await workbook.xlsx.writeBuffer();
 
