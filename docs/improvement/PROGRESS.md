@@ -455,4 +455,4 @@
   - Тохиргоо: `/my-profile` болон `/hr/[id]` (hr:write) «Орлогч» хэсэг (`DelegationsSection`); амралтын маягтад орлогч; ХН цуцлах/богиносгох, баярын дахин тооцоо орлолтыг дагуулна.
   - Тест: `delegation/rules.test.ts`, `requests/rules.test.ts`, `rls-db.test.ts` (user_delegations), e2e `flows/delegation.spec.ts` (орлогч буцаах + «орлон», өөрийн даалгавар харагдахгүй, хүсэлт хүлээн авах, өөрөө томилох/хүчингүй болгох).
   - code-reviewer: 🔴 1 (орлогч сунгалтын хүсэлтийг харахгүй байсан) → засагдсан; 🟡 4 (хавсралт 403, шилжүүлэхэд төлөв/нэгж/сунгалт, амралтын орлолтын lifecycle + log, сунгалтын мэдэгдэл) → засагдсан; 🔵 давхцлын lock, 180 хоног, `requesterId` заавал, UI текст/aria → засагдсан. Нээлттэй: batch-д давхар авагч болох, орлогч өөрөө амралттай эсэхийг шалгахгүй (бодлого).
-  - Production: SQL эхлээд, дараа нь image.
+  - Production: SQL эхлээд, дараа нь image. ✅ **2026-12-10 хэрэгжсэн** (PR #40 `163a92b`) — backup `taskflow_20261210_1351.dump`, rollback tag `pre-rm04` = `2fe9a9c5`; `rm04-delegations.sql` → COMMIT, RLS `t|t`, шинэ багана 2/2; health ok, log error/RLS/CSP 0, smoke OK.
