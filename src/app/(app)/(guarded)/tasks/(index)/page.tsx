@@ -7,10 +7,10 @@ import { guard, requireSession, getMyPermissions } from "@/lib/rbac";
 import { canAny, resolveTab, type TabDef } from "@/lib/navigation/tabs";
 import { getMyTasks, getAssignedByMe, getUnitTasks, getSubstituteTasks, type GetUnitTasksResult } from "@/server/actions/tasks";
 import { getActingFor } from "@/lib/delegation";
-import { SubstituteTasksList } from "./_components/SubstituteTasksList";
-import { MyTasksTabs } from "./_components/MyTasksTabs";
-import { AssignedTasksTabs } from "./_components/AssignedTasksTabs";
-import { UnitTasksTabs } from "./_components/UnitTasksTabs";
+import { SubstituteTasksList } from "../_components/SubstituteTasksList";
+import { MyTasksTabs } from "../_components/MyTasksTabs";
+import { AssignedTasksTabs } from "../_components/AssignedTasksTabs";
+import { UnitTasksTabs } from "../_components/UnitTasksTabs";
 
 type Tab = "my" | "assigned" | "unit" | "substitute";
 

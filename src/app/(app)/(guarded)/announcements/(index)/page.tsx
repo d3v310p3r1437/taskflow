@@ -4,8 +4,8 @@ import { PageHeader } from "@/components/shared";
 import { TabNav } from "@/components/shared/tabs/TabNav";
 import { requireSession, getMyPermissions, guard, requireAnyPermission } from "@/lib/rbac";
 import { canAny, resolveTab, type TabDef } from "@/lib/navigation/tabs";
-import { AnnouncementsFeedTab } from "./_components/AnnouncementsFeedTab";
-import { ManageAnnouncementsTab } from "./_components/ManageAnnouncementsTab";
+import { AnnouncementsFeedTab } from "../_components/AnnouncementsFeedTab";
+import { ManageAnnouncementsTab } from "../_components/ManageAnnouncementsTab";
 
 type Tab = "feed" | "manage";
 

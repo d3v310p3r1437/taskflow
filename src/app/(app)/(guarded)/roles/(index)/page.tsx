@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { getRoles } from "@/server/actions/roles";
 import { guard } from "@/lib/rbac";
-import { RolesTable } from "./_components/RolesTable";
+import { RolesTable } from "../_components/RolesTable";
 
 export default async function RolesPage() {
   const roles = await guard(getRoles());

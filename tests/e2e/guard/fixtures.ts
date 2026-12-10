@@ -48,7 +48,9 @@ export async function classify(page: Page, url: string): Promise<AccessClass> {
  * streaming is applied client-side after "load", so these get a short wait for the URL to change.
  */
 const STREAMING_ROUTES = new Set(
-  pageRoutes().filter((r) => fs.existsSync(path.join("src/app/(app)/(guarded)", r, "loading.tsx"))),
+  pageRoutes().filter((r) =>
+    ["loading.tsx", "(index)/loading.tsx"].some((f) => fs.existsSync(path.join("src/app/(app)/(guarded)", r, f))),
+  ),
 );
 
 async function classifyOnce(page: Page, url: string): Promise<AccessClass> {

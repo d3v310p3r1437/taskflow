@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { getOrganizations } from "@/server/actions/organizations";
 import { requireSession, isSuperAdmin, guard } from "@/lib/rbac";
-import { OrganizationsTable } from "./_components/OrganizationsTable";
+import { OrganizationsTable } from "../_components/OrganizationsTable";
 
 export const dynamic = "force-dynamic";
 

@@ -9,14 +9,14 @@ import { getMeetings, getMeetingDashboard } from "@/server/actions/meetings";
 import { formatDate } from "@/lib/utils/format";
 import { scoreTextClass } from "@/lib/utils/grade";
 import { ubParts } from "@/lib/utils/tz";
-import { NewMeetingDialog } from "./_components/NewMeetingDialog";
-import { MeetingDashFilters } from "./_components/dashboard/MeetingDashFilters";
-import { MeetingMetricCards } from "./_components/dashboard/MeetingMetricCards";
-import { StatusPieChart } from "./_components/dashboard/StatusPieChart";
-import { ScoreDistChart } from "./_components/dashboard/ScoreDistChart";
-import { MonthlyTrendChart } from "./_components/dashboard/MonthlyTrendChart";
-import { TopPerformersTable } from "./_components/dashboard/TopPerformersTable";
-import { MeetingDashboardSkeleton } from "./_components/dashboard/MeetingDashboardSkeleton";
+import { NewMeetingDialog } from "../_components/NewMeetingDialog";
+import { MeetingDashFilters } from "../_components/dashboard/MeetingDashFilters";
+import { MeetingMetricCards } from "../_components/dashboard/MeetingMetricCards";
+import { StatusPieChart } from "../_components/dashboard/StatusPieChart";
+import { ScoreDistChart } from "../_components/dashboard/ScoreDistChart";
+import { MonthlyTrendChart } from "../_components/dashboard/MonthlyTrendChart";
+import { TopPerformersTable } from "../_components/dashboard/TopPerformersTable";
+import { MeetingDashboardSkeleton } from "../_components/dashboard/MeetingDashboardSkeleton";
 
 function AvgScoreBadge({ score }: { score: number }) {
   const cls = scoreTextClass(score); // Q-03

@@ -1,4 +1,5 @@
 "use client";
+import { formatDate } from "@/lib/utils/format";
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -17,10 +18,9 @@ const STATUS_VARIANT: Record<string, StatusVariant> = {
   cancelled: "neutral",
 };
 
+// Not Intl "mn-MN": Node and the browser format it differently → hydration mismatch (RM-15).
 function fmtDate(d: string) {
-  return new Date(d + "T00:00:00").toLocaleDateString("mn-MN", {
-    year: "numeric", month: "2-digit", day: "2-digit",
-  });
+  return formatDate(d);
 }
 
 function renderStatusCell(row: LeaveRequestRow) {

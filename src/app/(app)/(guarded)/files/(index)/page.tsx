@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getFolderContents } from "@/server/actions/file-repository";
 import { guard, getMyPermissions, requireSession } from "@/lib/rbac";
-import { FilesExplorer } from "./_components/files-explorer";
+import { FilesExplorer } from "../_components/files-explorer";
 
 export default async function FilesPage() {
   const [contents, perms, session] = await guard(Promise.all([

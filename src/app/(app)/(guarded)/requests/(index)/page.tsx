@@ -4,10 +4,10 @@ import { PageHeader } from "@/components/shared";
 import { TabNav } from "@/components/shared/tabs/TabNav";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import { resolveTab, type TabDef } from "@/lib/navigation/tabs";
-import { RequestReportTab } from "./_components/RequestReportTab";
+import { RequestReportTab } from "../_components/RequestReportTab";
 import { getMyRequests, getAssignedRequests, getAllRequests } from "@/server/actions/service-requests";
 import { canManageRequests } from "@/lib/requests/rules";
-import { RequestListClient } from "./_components/RequestListClient";
+import { RequestListClient } from "../_components/RequestListClient";
 
 type Tab = "list" | "report";
 

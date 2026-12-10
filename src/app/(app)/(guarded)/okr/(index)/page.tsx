@@ -2,8 +2,8 @@ import { PageHeader, EmptyState } from "@/components/shared";
 import { CalendarRange } from "lucide-react";
 import { getMyPermissions } from "@/lib/rbac";
 import { getOkrCycles, getOkrTree, getOkrUnitOptions } from "@/server/actions/okr";
-import { CycleSelect } from "./_components/CycleSelect";
-import { OkrTreeView } from "./_components/OkrTreeView";
+import { CycleSelect } from "../_components/CycleSelect";
+import { OkrTreeView } from "../_components/OkrTreeView";
 
 export const metadata = { title: "OKR" };
 

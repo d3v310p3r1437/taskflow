@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { getUsers } from "@/server/actions/users";
 import { guard } from "@/lib/rbac";
-import { UsersTable } from "./_components/UsersTable";
+import { UsersTable } from "../_components/UsersTable";
 
 export default async function UsersPage() {
   const userList = await guard(getUsers());

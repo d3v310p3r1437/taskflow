@@ -261,7 +261,8 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walkPages(p);
       else if (e.name === "page.tsx") {
-        const route = "/" + path.relative(ROOT, dir).split(path.sep).join("/");
+        // URL path: route groups such as RM-15's "(index)" are not part of it.
+        const route = "/" + path.relative(ROOT, dir).split(path.sep).filter((seg) => !/^\(.*\)$/.test(seg)).join("/");
         pages.push({ route: route === "/" ? "/" : route, file: p, src: fs.readFileSync(p, "utf8").replace(/\r\n/g, "\n") });
       }
     }
@@ -323,7 +324,21 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
   it("segments with loading.tsx check permission in a layout, outside the Suspense boundary (QUIZ-010)", () => {
     // Open to every signed-in user (self scope); only a ?unitId outside the caller's scope is denied,
     // which a layout cannot see (no searchParams) — that one case still redirects mid-stream.
-    const OPEN: Record<string, string> = { "/briefings/report": "self-scope report" };
+    // RM-15: module pages whose default tab is open to every signed-in user — restricted tabs are only
+    // reachable when visible (resolveTab), so their in-page guard()/redirect never fires for a normal visit.
+    const OPEN: Record<string, string> = {
+      "/briefings/report": "self-scope report",
+      "/announcements": "read tab open; manage tab only when visible",
+      "/evaluations": "non-managers get an empty list (ok:false), never a redirect",
+      "/files": "repository open (requireSession); admin actions gated in UI + actions",
+      "/kpi": "«Миний KPI» open; report/manage tabs only when visible",
+      "/leave": "own leave open; HR/read/rules tabs only when visible; out-of-scope ?unitId (rules) still mid-stream",
+      "/meetings": "own assignments open; manage/report tabs only when visible",
+      "/okr": "own OKR open; manage gated in page",
+      "/requests": "service requests open to every employee",
+      "/surveys": "take tab open; manage tab only when visible",
+      "/tasks": "own tasks open; assigned/unit tabs only when visible",
+    };
     const missing: string[] = [];
     for (const { route, file, src } of pages) {
       const dir = path.dirname(file);
@@ -348,7 +363,11 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
       if (fs.existsSync(path.join(d, "loading.tsx"))) { loadingDirs.push(d); return; }
       for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) find(path.join(d, e.name));
     })(ROOT);
-    for (const dir of loadingDirs) {
+    // RM-15: an "(index)" list page imports the module's ../_components — scan those too.
+    const roots = loadingDirs.flatMap((dir) =>
+      path.basename(dir) === "(index)" ? [dir, path.join(path.dirname(dir), "_components")] : [dir],
+    ).filter((d) => fs.existsSync(d));
+    for (const dir of roots) {
       (function walk(d: string) {
         for (const e of fs.readdirSync(d, { withFileTypes: true })) {
           const p = path.join(d, e.name);
@@ -410,6 +429,28 @@ describe("modals use Radix Dialog (D-48)", () => {
       }
     })("src");
     expect(seen).toBeGreaterThan(5); // the regex still finds the allowed overlays
+    expect(offenders).toEqual([]);
+  });
+});
+
+// RM-15: a client component is rendered on the server (Node, full ICU) and hydrated in the browser
+// (Chromium without Mongolian ICU data: "2026 M12 10", "-5 min"). Intl date / relative-time formatting
+// there gives different text → hydration error → React re-renders the boundary and drops client state
+// (an open dialog). Use src/lib/utils/format.ts (formatDate / formatDateTime) or src/lib/format-time.ts.
+describe("client components format dates without Intl (RM-15)", () => {
+  it("no Intl.DateTimeFormat / RelativeTimeFormat / toLocaleDateString / toLocaleTimeString in 'use client' files", () => {
+    const offenders: string[] = [];
+    (function walk(d: string) {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) {
+          const src = fs.readFileSync(p, "utf8");
+          if (!/^\s*["']use client["']/.test(src)) continue;
+          if (/Intl\.(DateTimeFormat|RelativeTimeFormat)\(|\.toLocale(DateString|TimeString)\(/.test(src)) offenders.push(p);
+        }
+      }
+    })("src");
     expect(offenders).toEqual([]);
   });
 });
