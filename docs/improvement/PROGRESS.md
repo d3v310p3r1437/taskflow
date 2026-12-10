@@ -469,4 +469,7 @@
 - Тест: `static-guards` route group-ийг URL-аас хасдаг болсон; e2e `flows/loading-redirect.spec.ts` (hr layout-ийг авахад улаан болдгийг probe-оор баталсан); access matrix-ийн STREAMING_ROUTES `(index)/loading.tsx`-ийг таньдаг.
 - Илэрсэн (өмнөх) алдаа: client компонентод `Intl` `mn-MN` огноо/`RelativeTimeFormat` — Node «2026 оны 12-р сарын 10», «5 минутын өмнө» vs Mongolian ICU-гүй Chromium «2026 M12 10», «-5 min» → hydration #418 (notifications, leave, announcements). Loading boundary-тэй үед React тэр хэсгийг дахин зурж нээлттэй dialog-ийг хаадаг болсон (3 e2e унасан). Засвар: `formatDate` (AnnouncementCard, LeaveRequestsTable, MyLeaveRequestsTable), `timeAgo` гараар бичсэн Монгол текст, цагийн зөрүүнд `suppressHydrationWarning`; static тест — `"use client"` файлд Intl огноо/`toLocaleDateString` хориотой (lib модуль хамрагдахгүй).
 - verify --e2e: unit 855 (+1 expected fail), e2e 96/96.
-- Production: зөвхөн image.
+- Production: зөвхөн image. ✅ **2026-12-10 хэрэгжсэн** (PR #45 + #46, master `4c39516`) — rollback tag `pre-rm15`; health ok, log error/RLS/CSP 0, smoke OK (skeleton, эрхгүй → /forbidden, огноо `yyyy-MM-dd`, /leave dialog, /hr/[id]).
+
+## AGENTS.md (2026-12-10)
+- ✅ PR #46: Next 16.4-ийн `next dev` төслийн үндсэнд ерөнхий `AGENTS.md` үүсгэдэг байсан (RM-15-ийн debug dev серверээр илэрсэн) → `next.config.ts` `agentRules: false`; заавар зөвхөн `CLAUDE.md`. Production-д нөлөөгүй.
