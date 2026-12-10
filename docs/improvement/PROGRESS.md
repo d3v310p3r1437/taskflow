@@ -443,4 +443,4 @@
   - RM-20: `UnitCombobox` → ARIA combobox (`role="combobox"` + `aria-activedescendant`, listbox/option), ↑↓/Home/End/Enter/Esc/Tab, бичихэд шүүнэ (typeahead), сонгосны дараа focus trigger руу буцна. e2e `flows/unit-combobox.spec.ts`.
   - RM-21: `user_org_units_position_idx` (schema + `migrations/rm21-position-index.sql`, CONCURRENTLY).
   - code-reviewer: 🔴 1 (shell-ээр бичихэд guard тестийн regex-ийн backslash алга болж юу ч шалгахгүй байсан) → засагдсан, probe-оор улаан болохыг баталсан; 🟡 3 (олдоогүй хайлт дээр Enter утгыг арилгадаг, hover-тай scroll давхцал, давхар тодрол) → засагдсан; 🔵 a11y (listbox доторх <p>, aria-controls), илүүдэл class, SQL INVALID тайлбар → засагдсан.
-  - Production: image + индексийн SQL (дараалал хамаагүй).
+  - Production: image + индексийн SQL (дараалал хамаагүй). ✅ **2026-12-10 хэрэгжсэн** — backup `taskflow_20261210_1042.dump`, rollback tag `pre-rm19` = `3228c714`, `CREATE INDEX` (INVALID 0), health ok, log error/RLS/CSP 0, smoke OK.
