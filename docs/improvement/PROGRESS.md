@@ -435,4 +435,4 @@
   - RM-12: шийдвэр — үгийн жагсаалт харагдсан хэвээр. `findWord` хэрэглэгч тутам 30 оролдлого / 10 с (`src/lib/security/rate-limit.ts`, csp-report-оос гаргасан); хэтэрвэл мессеж.
   - Тест: `rate-limit.test.ts`, `tests/unit/wordsearch-rate-limit.test.ts` (limiter `findWord` дотор, DB-ээс өмнө), wordsearch-ийн анхны e2e `flows/wordsearch-live.spec.ts` (SQL-ээр тоглоом; админы явц, шошго, олсон үгс, үгийн тоо, тоглогчид хориотой).
   - code-reviewer: 🔴 1 (rate limit хөрш `getWordSearchPlayGrid`-д орсон) → засагдсан + байршлын тест; 🟡 3 (SSE payload шалгалт, хасагдсан тоглогчийн нээлттэй мөр, дахин оролдох товч) → засагдсан.
-  - Production: зөвхөн image (схемгүй).
+  - Production: зөвхөн image (схемгүй). ✅ **2026-12-10 хэрэгжсэн** — backup `taskflow_20261210_0934.dump`, rollback tag `pre-ws-rm13` = `3ec1ddca`, health ok, log error/RLS/CSP 0, smoke OK.
