@@ -1111,12 +1111,19 @@ export async function getHrDashboardData(
   };
 }
 
-export async function getHrOrgUnitsForFilter() {
-  const { session, grantedKeys } = await requireAnyPermission(["hr:read", "hr:read:unit"]);
+/**
+ * Unit filter options. `for`: which permission pair grants it — the HR dashboard (hr:read / :unit) or
+ * the children register (children:read / :unit; a role with only children:read:unit has no hr:read).
+ */
+export async function getHrOrgUnitsForFilter(forTab: "hr" | "children" = "hr") {
+  const [orgKey, unitKey] = forTab === "children"
+    ? (["children:read", "children:read:unit"] as const)
+    : (["hr:read", "hr:read:unit"] as const);
+  const { session, grantedKeys } = await requireAnyPermission([orgKey, unitKey]);
   const superAdmin = await isSuperAdmin(session.user.id);
   if (superAdmin) return [];
   const orgId = await getSessionOrgId();
-  const isScoped = !grantedKeys.includes("hr:read") && grantedKeys.includes("hr:read:unit");
+  const isScoped = !grantedKeys.includes(orgKey) && grantedKeys.includes(unitKey);
 
   let unitsData: { id: string; name: string }[];
   if (isScoped) {

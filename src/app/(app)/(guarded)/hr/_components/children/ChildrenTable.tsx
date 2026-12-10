@@ -22,9 +22,11 @@ function GenderBadge({ gender }: { gender: string | null }) {
 
 interface Props {
   rows: OrgChildRow[];
+  /** Link the parent's name to /hr/[id] (needs hr:read / hr:read:unit). */
+  linkEmployees?: boolean;
 }
 
-export function ChildrenTable({ rows }: Props) {
+export function ChildrenTable({ rows, linkEmployees = true }: Props) {
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       {/* Mobile: карт (<md) */}
@@ -40,7 +42,7 @@ export function ChildrenTable({ rows }: Props) {
                 <LeaveNote row={row} />
               </DataCardField>
               <DataCardField label="Ажилтан">
-                {row.employeeUserId ? (
+                {linkEmployees && row.employeeUserId ? (
                   <Link href={`/hr/${row.employeeUserId}`} className="text-primary hover:underline">{row.employeeName}</Link>
                 ) : row.employeeName}
               </DataCardField>
@@ -73,7 +75,7 @@ export function ChildrenTable({ rows }: Props) {
                   <LeaveNote row={row} />
                 </td>
                 <td className="px-4 py-3">
-                  {row.employeeUserId ? (
+                  {linkEmployees && row.employeeUserId ? (
                     <Link
                       href={`/hr/${row.employeeUserId}`}
                       className="text-primary hover:underline"

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Baby, Users, User, UserRound, UsersRound, Cake, CalendarHeart, FileDown } from "lucide-react";
-import { guard } from "@/lib/rbac";
+import { guard, getMyPermissions } from "@/lib/rbac";
 import { getOrgChildrenData, type OrgChildRow } from "@/server/actions/employee-extra";
 import { getHrOrgUnitsForFilter } from "@/server/actions/hr-dashboard";
 import { ChildrenFilter } from "./children/ChildrenFilter";
@@ -16,10 +16,13 @@ export async function HrChildrenTab({ searchParams }: PageProps) {
   const params    = await searchParams;
   const orgUnitId = params.orgUnitId;
 
-  const [rows, units] = await Promise.all([
+  const [rows, units, perms] = await Promise.all([
     guard(getOrgChildrenData(orgUnitId)),
-    guard(getHrOrgUnitsForFilter()),
+    guard(getHrOrgUnitsForFilter("children")),
+    getMyPermissions(),
   ]);
+  // The employee page needs hr:read(:unit) — without it the parent's name is plain text, not a dead link
+  const canOpenEmployee = perms.some((p) => p === "*" || p === "hr:read" || p === "hr:read:unit");
 
   const total   = rows.length;
   const under16 = rows.filter(r => r.isUnder16).length;
@@ -276,7 +279,7 @@ export async function HrChildrenTab({ searchParams }: PageProps) {
             Бүртгэл байхгүй
           </div>
         ) : (
-          <ChildrenTable rows={under16Rows} />
+          <ChildrenTable rows={under16Rows} linkEmployees={canOpenEmployee} />
         )}
       </div>
 
@@ -303,7 +306,7 @@ export async function HrChildrenTab({ searchParams }: PageProps) {
             Бүртгэл байхгүй
           </div>
         ) : (
-          <ChildrenTable rows={adultRows} />
+          <ChildrenTable rows={adultRows} linkEmployees={canOpenEmployee} />
         )}
       </div>
     </div>
