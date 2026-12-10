@@ -299,7 +299,7 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
             type="button"
             onClick={() => { setFieldError(null); setShowReject(true); }}
             disabled={pending}
-            className="inline-flex items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-2.5 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/20 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-2.5 text-sm font-semibold text-danger-emphasis transition-colors hover:bg-destructive/20 disabled:opacity-50"
           >
             <XCircle className="h-4 w-4" />
             Татгалзах
@@ -345,7 +345,7 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
               className={textareaClass}
               disabled={pending}
             />
-            {fieldError && <p className="text-xs text-destructive">{fieldError}</p>}
+            {fieldError && <p className="text-xs text-danger-emphasis">{fieldError}</p>}
             <div className="flex justify-end gap-3">
               <button
                 type="button"
@@ -385,7 +385,7 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
               disabled={pending}
               autoFocus
             />
-            {fieldError && <p className="text-xs text-destructive">{fieldError}</p>}
+            {fieldError && <p className="text-xs text-danger-emphasis">{fieldError}</p>}
             <div className="flex justify-end gap-3">
               <button
                 type="button"
@@ -425,7 +425,7 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
               disabled={pending}
               autoFocus
             />
-            {fieldError && <p className="text-xs text-destructive">{fieldError}</p>}
+            {fieldError && <p className="text-xs text-danger-emphasis">{fieldError}</p>}
             <div className="flex justify-end gap-3">
               <button
                 type="button"

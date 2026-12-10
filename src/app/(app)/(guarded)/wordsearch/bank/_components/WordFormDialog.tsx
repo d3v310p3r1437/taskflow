@@ -103,7 +103,7 @@ export function WordFormDialog({ open, onOpenChange, onSaved, categories, initia
               <datalist id="wordsearch-category-options">
                 {categories.map((c) => <option key={c} value={c} />)}
               </datalist>
-              {errors.category && <p className="mt-1 text-xs text-destructive">{errors.category}</p>}
+              {errors.category && <p className="mt-1 text-xs text-danger-emphasis">{errors.category}</p>}
             </div>
 
             <div>
@@ -127,7 +127,7 @@ export function WordFormDialog({ open, onOpenChange, onSaved, categories, initia
                 placeholder={language === "mn" ? "ж: Улаанбаатар" : "e.g. London"}
                 className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-              {errors.word && <p className="mt-1 text-xs text-destructive">{errors.word}</p>}
+              {errors.word && <p className="mt-1 text-xs text-danger-emphasis">{errors.word}</p>}
             </div>
           </div>
 

@@ -100,7 +100,7 @@
   --accent:             213 80% 52%;
   --accent-foreground:  0 0% 100%;
 
-  --destructive:        0 78% 55%;
+  --destructive:        0 72% 44%;
   --destructive-foreground: 0 0% 100%;
 
   /* Border: soft — not sharp */
@@ -180,7 +180,7 @@
   --accent:             213 70% 58%;
   --accent-foreground:  0 0% 100%;
 
-  --destructive:        0 60% 45%;
+  --destructive:        0 65% 48%;
   --destructive-foreground: 0 0% 100%;
 
   --border:             224 15% 22%;
@@ -333,7 +333,7 @@
     --muted-foreground:   220 10% 46%;
     --accent:             213 80% 52%;
     --accent-foreground:  0 0% 100%;
-    --destructive:        0 78% 55%;
+    --destructive:        0 72% 44%;
     --destructive-foreground: 0 0% 100%;
     --border:             220 13% 88%;
     --input:              220 13% 88%;

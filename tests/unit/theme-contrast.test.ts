@@ -38,6 +38,11 @@ describe.each(Object.entries(MODES))("theme tokens — %s", (_mode, vars) => {
     expect(ratio(vars, s, `${s}-subtle`), "fill as text on subtle").toBeGreaterThanOrEqual(4.5);
   });
 
+  it("destructive: white label ≥4.5:1 on the button fill, fill ≥3:1 on background (RM-19)", () => {
+    expect(ratio(vars, "destructive-foreground", "destructive")).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(vars, "destructive", "background")).toBeGreaterThanOrEqual(3);
+  });
+
   it("chart colors stay distinguishable from the status fills (no categorical/status collision)", () => {
     const hsl = (k: string) => vars[k].split(/\s+/).map((x) => parseFloat(x));
     for (let i = 1; i <= 8; i++) {

@@ -62,3 +62,27 @@ describe("theme guard — hardcoded colors only decrease", () => {
     expect(grew).toEqual([]);
   });
 });
+
+// RM-19: `destructive` is the button fill; red TEXT uses `danger-emphasis` (≥4.5:1 in both modes).
+const TEXT_DESTRUCTIVE = /\btext-destructive(?![-\w])/;
+
+describe("destructive is not used as a text color", () => {
+  it("the pattern matches red text but not the fill's -foreground", () => {
+    expect(TEXT_DESTRUCTIVE.test('className="text-destructive"')).toBe(true);
+    expect(TEXT_DESTRUCTIVE.test('className="hover:text-destructive/80"')).toBe(true);
+    expect(TEXT_DESTRUCTIVE.test('className="text-destructive-foreground"')).toBe(false);
+  });
+
+  it("no `text-destructive` in src (except -foreground on the fill)", () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = `${dir}/${e.name}`;
+        if (e.isDirectory()) walk(p);
+        else if (/\.(tsx?|css)$/.test(e.name) && TEXT_DESTRUCTIVE.test(fs.readFileSync(p, "utf8"))) hits.push(p);
+      }
+    };
+    walk("src");
+    expect(hits, "use text-danger-emphasis").toEqual([]);
+  });
+});

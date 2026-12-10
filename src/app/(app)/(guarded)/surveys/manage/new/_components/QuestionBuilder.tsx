@@ -78,7 +78,7 @@ export function QuestionBuilder({ value, onChange, errors = {}, generalError }: 
 
   return (
     <div className="space-y-4">
-      {generalError && <p className="text-xs text-destructive">{generalError}</p>}
+      {generalError && <p className="text-xs text-danger-emphasis">{generalError}</p>}
 
       {value.length === 0 && (
         <div className="rounded-xl border-2 border-dashed border-border p-8 text-center">
@@ -109,7 +109,7 @@ export function QuestionBuilder({ value, onChange, errors = {}, generalError }: 
               </button>
               <button
                 type="button" onClick={() => removeQuestion(qi)}
-                className="rounded p-1 text-muted-foreground hover:text-destructive"
+                className="rounded p-1 text-muted-foreground hover:text-danger-emphasis"
                 title="Асуулт устгах"
               >
                 <X className="h-4 w-4" />
@@ -144,7 +144,7 @@ export function QuestionBuilder({ value, onChange, errors = {}, generalError }: 
               placeholder="Асуултын текст..."
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {errors[`q${qi}.text`] && <p className="text-xs text-destructive">{errors[`q${qi}.text`]}</p>}
+            {errors[`q${qi}.text`] && <p className="text-xs text-danger-emphasis">{errors[`q${qi}.text`]}</p>}
           </div>
 
           {/* Type-specific config */}
@@ -164,7 +164,7 @@ export function QuestionBuilder({ value, onChange, errors = {}, generalError }: 
                     type="button"
                     onClick={() => removeOption(qi, oi)}
                     disabled={q.options.length <= 2}
-                    className="rounded p-1 text-muted-foreground hover:text-destructive disabled:opacity-30"
+                    className="rounded p-1 text-muted-foreground hover:text-danger-emphasis disabled:opacity-30"
                     title="Сонголт хасах"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -179,7 +179,7 @@ export function QuestionBuilder({ value, onChange, errors = {}, generalError }: 
                 <Plus className="h-3.5 w-3.5" />
                 Сонголт нэмэх
               </button>
-              {errors[`q${qi}.options`] && <p className="text-xs text-destructive">{errors[`q${qi}.options`]}</p>}
+              {errors[`q${qi}.options`] && <p className="text-xs text-danger-emphasis">{errors[`q${qi}.options`]}</p>}
             </div>
           )}
 
@@ -206,7 +206,7 @@ export function QuestionBuilder({ value, onChange, errors = {}, generalError }: 
                     placeholder="Огт үгүй"
                     className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                   />
-                  {errors[`q${qi}.likertMinLabel`] && <p className="text-xs text-destructive">{errors[`q${qi}.likertMinLabel`]}</p>}
+                  {errors[`q${qi}.likertMinLabel`] && <p className="text-xs text-danger-emphasis">{errors[`q${qi}.likertMinLabel`]}</p>}
                 </div>
                 <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-muted-foreground">Хамгийн их шошго</label>
@@ -216,7 +216,7 @@ export function QuestionBuilder({ value, onChange, errors = {}, generalError }: 
                     placeholder="Маш их санал нийлнэ"
                     className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                   />
-                  {errors[`q${qi}.likertMaxLabel`] && <p className="text-xs text-destructive">{errors[`q${qi}.likertMaxLabel`]}</p>}
+                  {errors[`q${qi}.likertMaxLabel`] && <p className="text-xs text-danger-emphasis">{errors[`q${qi}.likertMaxLabel`]}</p>}
                 </div>
               </div>
               {/* preview */}

@@ -30,7 +30,7 @@ function Field({ label, error, children }: { label: string; error?: string; chil
     <div className="space-y-1.5">
       <Label className="text-xs">{label}</Label>
       {children}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p className="text-xs text-danger-emphasis">{error}</p>}
     </div>
   );
 }
@@ -38,7 +38,7 @@ function Field({ label, error, children }: { label: string; error?: string; chil
 function ErrorBox({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <p className="text-sm text-destructive rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
+    <p className="text-sm text-danger-emphasis rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
       {error}
     </p>
   );
@@ -399,7 +399,7 @@ export function CheckinHistoryDialog({
           {rows == null ? (
             <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
           ) : !rows.ok ? (
-            <p className="text-sm text-destructive">{rows.error}</p>
+            <p className="text-sm text-danger-emphasis">{rows.error}</p>
           ) : rows.data.length === 0 ? (
             <p className="text-sm text-muted-foreground py-4 text-center">Түүх алга.</p>
           ) : (

@@ -832,7 +832,7 @@ export function MessageArea({
                             </button>
                             <button
                               onClick={() => handleDelete(msg.id)}
-                              className="flex h-6 w-6 items-center justify-center rounded-md bg-card border border-border text-muted-foreground hover:text-destructive hover:bg-destructive/10 shadow-sm transition-colors"
+                              className="flex h-6 w-6 items-center justify-center rounded-md bg-card border border-border text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 shadow-sm transition-colors"
                               title="Устгах"
                             >
                               <Trash2 className="h-3 w-3" />

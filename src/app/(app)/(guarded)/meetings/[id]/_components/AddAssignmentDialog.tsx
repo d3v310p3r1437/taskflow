@@ -176,7 +176,7 @@ export function AddAssignmentDialog({ meetingId, positions, users }: Props) {
           {/* Recipients */}
           <div className="space-y-2">
             <label className="text-sm font-medium text-foreground">
-              Хариуцагч <span className="text-destructive">*</span>
+              Хариуцагч <span className="text-danger-emphasis">*</span>
             </label>
 
             {/* Tab switcher */}
@@ -314,7 +314,7 @@ export function AddAssignmentDialog({ meetingId, positions, users }: Props) {
               </div>
             )}
             {errors.recipients && (
-              <p className="text-xs text-destructive">{errors.recipients}</p>
+              <p className="text-xs text-danger-emphasis">{errors.recipients}</p>
             )}
           </div>
 

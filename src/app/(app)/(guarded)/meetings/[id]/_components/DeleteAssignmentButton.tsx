@@ -49,7 +49,7 @@ export function DeleteAssignmentButton({ assignmentId, hasEvaluated = false }: P
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-md border border-destructive/30 px-2.5 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors"
+        className="inline-flex items-center gap-1.5 rounded-md border border-destructive/30 px-2.5 py-1.5 text-xs font-medium text-danger-emphasis hover:bg-destructive/10 transition-colors"
       >
         <Trash2 className="h-3 w-3" />
         Устгах
@@ -60,7 +60,7 @@ export function DeleteAssignmentButton({ assignmentId, hasEvaluated = false }: P
         onClose={() => setOpen(false)}
         title="Үүрэг устгах"
         icon={<AlertTriangle className="h-5 w-5" />}
-        titleClassName="text-destructive"
+        titleClassName="text-danger-emphasis"
         size="sm"
         busy={isPending}
       >

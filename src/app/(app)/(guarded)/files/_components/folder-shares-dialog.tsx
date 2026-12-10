@@ -245,7 +245,7 @@ export function FolderSharesDialog({
                   type="button"
                   disabled={isPending || totalCount === 0}
                   onClick={handleClear}
-                  className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground hover:text-destructive hover:border-destructive/50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground hover:text-danger-emphasis hover:border-destructive/50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Цэвэрлэх

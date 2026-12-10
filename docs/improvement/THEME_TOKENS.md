@@ -43,7 +43,7 @@ Branch: `improve/phase-5-theme` (master `2f4955b`-аас). Нотолгоо: `no
 | `--{s}-subtle` | зөөлөн дэвсгэр (badge, callout, metric icon хайрцаг) | |
 | `--{s}-emphasis` | өнгөт текст (badge текст, «+5%», анхааруулгын бичиг) | `background`, `card`, `{s}-subtle` гурвуулантай ≥4.5:1 |
 
-`{s}` = `success`, `warning`, `info` (шинэ), `danger` (шинэ — `destructive`-ийн зөөлөн/текст хувилбар; `destructive` товчинд хэвээр). `overdue` → `danger`-ийн alias болгож хадгална. `star` хэвээр.
+`{s}` = `success`, `warning`, `info` (шинэ), `danger` (шинэ — `destructive`-ийн зөөлөн/текст хувилбар; `destructive` товчинд хэвээр). **RM-19:** улаан ТЕКСТ үргэлж `text-danger-emphasis` — `text-destructive` хориотой (`theme-guard` тест); `destructive` нь зөвхөн товчны дэвсгэр (`destructive-foreground` ≥4.5:1, дэвсгэр дээр ≥3:1 — `theme-contrast`). `overdue` → `danger`-ийн alias болгож хадгална. `star` хэвээр.
 
 Нэмэлт:
 - `--chart-1 … --chart-8` — график ба ангиллын өнгө (violet/pink/indigo/teal…), dark-д 10–15% цайвар. Ангиллын хайрцаг: `bg-chart-N/12 text-chart-N` (icon/том тоо; жижиг текстэд биш).

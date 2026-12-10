@@ -119,7 +119,7 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
                 rows={3}
                 className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-              {errors.question && <p className="mt-1 text-xs text-destructive">{errors.question}</p>}
+              {errors.question && <p className="mt-1 text-xs text-danger-emphasis">{errors.question}</p>}
             </div>
 
             <div>
@@ -130,7 +130,7 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
                 placeholder="ж: Улаанбаатар хот"
                 className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
-              {errors.answer && <p className="mt-1 text-xs text-destructive">{errors.answer}</p>}
+              {errors.answer && <p className="mt-1 text-xs text-danger-emphasis">{errors.answer}</p>}
             </div>
           </div>
 

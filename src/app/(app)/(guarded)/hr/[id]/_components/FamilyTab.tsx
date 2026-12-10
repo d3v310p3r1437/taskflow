@@ -156,7 +156,7 @@ function FamilySection({
                   </button>
                   <button
                     onClick={() => setDeleteId(item.id)}
-                    className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                    className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -229,7 +229,7 @@ function FamilyDialog({
 
         <div className="space-y-4 py-1">
           <div className="space-y-1.5">
-            <Label>Хамаарал <span className="text-destructive">*</span></Label>
+            <Label>Хамаарал <span className="text-danger-emphasis">*</span></Label>
             <Select value={form.relationType} onValueChange={v => set("relationType", v)}>
               <SelectTrigger>
                 <SelectValue placeholder="Сонгох..." />
@@ -245,7 +245,7 @@ function FamilyDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Овог нэр <span className="text-destructive">*</span></Label>
+            <Label>Овог нэр <span className="text-danger-emphasis">*</span></Label>
             <Input
               value={form.name}
               onChange={e => set("name", e.target.value)}
@@ -373,7 +373,7 @@ function ChildrenSection({
                   </button>
                   <button
                     onClick={() => setDeleteId(item.id)}
-                    className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                    className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -467,7 +467,7 @@ function ChildDialog({
         <div className="space-y-4 py-1">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Овог <span className="text-destructive">*</span></Label>
+              <Label>Овог <span className="text-danger-emphasis">*</span></Label>
               <Input
                 value={form.lastName}
                 onChange={e => setField("lastName", e.target.value)}
@@ -475,7 +475,7 @@ function ChildDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Нэр <span className="text-destructive">*</span></Label>
+              <Label>Нэр <span className="text-danger-emphasis">*</span></Label>
               <Input
                 value={form.firstName}
                 onChange={e => setField("firstName", e.target.value)}
@@ -501,7 +501,7 @@ function ChildDialog({
           {!form.isForeign ? (
             <>
               <div className="space-y-1.5">
-                <Label>Регистрийн дугаар <span className="text-destructive">*</span></Label>
+                <Label>Регистрийн дугаар <span className="text-danger-emphasis">*</span></Label>
                 <Input
                   value={form.registrationNo}
                   onChange={e => handleRegChange(e.target.value)}
@@ -525,7 +525,7 @@ function ChildDialog({
                 </div>
               )}
               {form.registrationNo.length === 10 && !form.parsedBirthDate && (
-                <p className="text-xs text-destructive">Регистрийн дугаар буруу формат байна.</p>
+                <p className="text-xs text-danger-emphasis">Регистрийн дугаар буруу формат байна.</p>
               )}
             </>
           ) : (
@@ -540,7 +540,7 @@ function ChildDialog({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label>Төрсөн огноо <span className="text-destructive">*</span></Label>
+                  <Label>Төрсөн огноо <span className="text-danger-emphasis">*</span></Label>
                   <Input
                     type="date"
                     value={form.birthDate}
@@ -548,7 +548,7 @@ function ChildDialog({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Хүйс <span className="text-destructive">*</span></Label>
+                  <Label>Хүйс <span className="text-danger-emphasis">*</span></Label>
                   <Select value={form.gender} onValueChange={v => setField("gender", v)}>
                     <SelectTrigger>
                       <SelectValue placeholder="Сонгох..." />

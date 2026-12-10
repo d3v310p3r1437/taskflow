@@ -102,7 +102,7 @@ export function ReviewFormClient({ form }: Props) {
           <p className="text-sm font-medium text-foreground">
             <span className="text-muted-foreground mr-1.5">{i + 1}.</span>
             {c.name}
-            <span className="text-destructive ml-1">*</span>
+            <span className="text-danger-emphasis ml-1">*</span>
           </p>
           {c.description && <p className="text-xs text-muted-foreground mt-1">{c.description}</p>}
 
@@ -128,7 +128,7 @@ export function ReviewFormClient({ form }: Props) {
           </div>
 
           {errors[c.id] && (
-            <p className="text-xs text-destructive mt-2 flex items-center gap-1">
+            <p className="text-xs text-danger-emphasis mt-2 flex items-center gap-1">
               <AlertCircle className="h-3 w-3" /> Энэ ур чадварт оноо өгнө үү.
             </p>
           )}

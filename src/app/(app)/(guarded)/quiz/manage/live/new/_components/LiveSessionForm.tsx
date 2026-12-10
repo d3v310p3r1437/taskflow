@@ -184,7 +184,7 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
   return (
     <div className="space-y-6">
       {serverError && (
-        <div className="rounded-lg bg-destructive/10 border border-destructive/20 px-4 py-3 text-sm text-destructive">
+        <div className="rounded-lg bg-destructive/10 border border-destructive/20 px-4 py-3 text-sm text-danger-emphasis">
           {serverError}
         </div>
       )}
@@ -407,7 +407,7 @@ export function LiveSessionForm({ quizId, quizTitle, questions }: Props) {
                           </select>
                         </div>
                       </div>
-                      <button onClick={() => removeQuestion(s.questionId)} className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:text-destructive hover:bg-muted transition-colors mt-0.5">
+                      <button onClick={() => removeQuestion(s.questionId)} className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-muted transition-colors mt-0.5">
                         <X className="h-4 w-4" />
                       </button>
                     </div>

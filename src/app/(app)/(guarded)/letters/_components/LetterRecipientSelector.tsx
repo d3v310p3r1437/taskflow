@@ -135,7 +135,7 @@ export function LetterRecipientSelector({
           </button>
         ))}
       </div>
-      {typeError && <p className="text-xs text-destructive">{typeError}</p>}
+      {typeError && <p className="text-xs text-danger-emphasis">{typeError}</p>}
 
       {targetType === "users" && (
         <div>
@@ -145,7 +145,7 @@ export function LetterRecipientSelector({
             onChange={onTargetIdsChange}
             placeholder="Ажилтан сонгох..."
           />
-          {targetError && <p className="mt-1 text-xs text-destructive">{targetError}</p>}
+          {targetError && <p className="mt-1 text-xs text-danger-emphasis">{targetError}</p>}
         </div>
       )}
 
@@ -157,7 +157,7 @@ export function LetterRecipientSelector({
             onChange={onTargetIdsChange}
             placeholder="Албан тушаал сонгох..."
           />
-          {targetError && <p className="mt-1 text-xs text-destructive">{targetError}</p>}
+          {targetError && <p className="mt-1 text-xs text-danger-emphasis">{targetError}</p>}
         </div>
       )}
 
@@ -169,7 +169,7 @@ export function LetterRecipientSelector({
             onChange={onTargetIdsChange}
             placeholder="Нэгж сонгох..."
           />
-          {targetError && <p className="mt-1 text-xs text-destructive">{targetError}</p>}
+          {targetError && <p className="mt-1 text-xs text-danger-emphasis">{targetError}</p>}
         </div>
       )}
     </div>

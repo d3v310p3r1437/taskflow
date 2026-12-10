@@ -142,7 +142,7 @@ export function LeaveBalancesClient({ rows, units, orgHolidays }: Props) {
                   )}
                 </DataCardField>
                 <DataCardField label="Үлдэгдэл">
-                  <span className={`font-semibold ${isLow ? "text-destructive" : isHighRem ? "text-warning" : "text-success"}`}>
+                  <span className={`font-semibold ${isLow ? "text-danger-emphasis" : isHighRem ? "text-warning" : "text-success"}`}>
                     {row.remainingDays}
                   </span>
                 </DataCardField>
@@ -211,7 +211,7 @@ export function LeaveBalancesClient({ rows, units, orgHolidays }: Props) {
                     )}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <span className={`font-semibold ${isLow ? "text-destructive" : isHighRem ? "text-warning" : "text-success"}`}>
+                    <span className={`font-semibold ${isLow ? "text-danger-emphasis" : isHighRem ? "text-warning" : "text-success"}`}>
                       {row.remainingDays}
                     </span>
                   </td>

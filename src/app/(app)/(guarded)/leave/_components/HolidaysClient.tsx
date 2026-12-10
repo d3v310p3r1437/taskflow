@@ -217,7 +217,7 @@ export function HolidaysClient({ holidays, year }: Props) {
               </p>
 
               {serverError && (
-                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">{serverError}</p>
               )}
 
               <FormActions
@@ -330,7 +330,7 @@ export function HolidaysClient({ holidays, year }: Props) {
                               <button
                                 onClick={() => setDeletingKey(g.startDate)}
                                 disabled={isPending}
-                                className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+                                className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-danger-emphasis transition-colors"
                                 title="Устгах"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />

@@ -149,7 +149,7 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
             {/* Category + Difficulty row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Ангилал <span className="text-destructive">*</span></label>
+                <label className="text-sm font-medium text-foreground">Ангилал <span className="text-danger-emphasis">*</span></label>
                 <select
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
@@ -160,11 +160,11 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
-                {errors.categoryId && <p className="text-xs text-destructive">{errors.categoryId}</p>}
+                {errors.categoryId && <p className="text-xs text-danger-emphasis">{errors.categoryId}</p>}
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Хүндрэл <span className="text-destructive">*</span></label>
+                <label className="text-sm font-medium text-foreground">Хүндрэл <span className="text-danger-emphasis">*</span></label>
                 <select
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value as "easy" | "medium" | "hard")}
@@ -179,7 +179,7 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
 
             {/* Question text */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Асуулт <span className="text-destructive">*</span></label>
+              <label className="text-sm font-medium text-foreground">Асуулт <span className="text-danger-emphasis">*</span></label>
               <textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -187,7 +187,7 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
                 placeholder="Асуултын текст"
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
               />
-              {errors.text && <p className="text-xs text-destructive">{errors.text}</p>}
+              {errors.text && <p className="text-xs text-danger-emphasis">{errors.text}</p>}
             </div>
 
             {/* Question image */}
@@ -197,7 +197,7 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-sm font-medium text-foreground">
-                  Хариулт <span className="text-destructive">*</span>
+                  Хариулт <span className="text-danger-emphasis">*</span>
                   <span className="ml-1.5 text-xs font-normal text-muted-foreground">(2–6, ЗӨВ-ийг radio-гоор сонгох)</span>
                 </label>
                 {answers.length < 6 && (
@@ -212,7 +212,7 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
                 )}
               </div>
 
-              {errors.answers && <p className="text-xs text-destructive">{errors.answers}</p>}
+              {errors.answers && <p className="text-xs text-danger-emphasis">{errors.answers}</p>}
 
               <div className="space-y-2">
                 {answers.map((a, idx) => (
@@ -236,13 +236,13 @@ export function QuestionFormDialog({ open, onOpenChange, categories, initial }: 
                         <button
                           type="button"
                           onClick={() => removeAnswer(idx)}
-                          className="text-muted-foreground hover:text-destructive transition-colors"
+                          className="text-muted-foreground hover:text-danger-emphasis transition-colors"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>
-                    {errors[`answer_${idx}`] && <p className="text-xs text-destructive ml-6">{errors[`answer_${idx}`]}</p>}
+                    {errors[`answer_${idx}`] && <p className="text-xs text-danger-emphasis ml-6">{errors[`answer_${idx}`]}</p>}
                     <div className="ml-6">
                       <QuizImageUpload
                         value={a.imageUrl}

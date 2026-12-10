@@ -150,7 +150,7 @@ export function CrosswordResultClient({ result, leaderboard }: Props) {
                   cell.status === "correct"
                     ? "border-success/40 bg-success/15 text-success"
                     : cell.status === "wrong"
-                      ? "border-destructive/40 bg-destructive/15 text-destructive"
+                      ? "border-destructive/40 bg-destructive/15 text-danger-emphasis"
                       : "border-border bg-background text-muted-foreground";
                 return (
                   <div key={key} className="relative" style={{ gridColumn: c + 1, gridRow: r + 1 }}>

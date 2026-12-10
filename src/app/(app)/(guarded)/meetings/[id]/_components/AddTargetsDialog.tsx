@@ -255,7 +255,7 @@ export function AddTargetsDialog({ assignmentId, positions, users }: Props) {
             </div>
           )}
           {errors.recipients && (
-            <p className="text-xs text-destructive">{errors.recipients}</p>
+            <p className="text-xs text-danger-emphasis">{errors.recipients}</p>
           )}
 
           <div className="flex justify-end gap-3 pt-2 border-t border-border">

@@ -115,7 +115,7 @@ export function DailyBriefingModal({ data, orgName, orgLogoUrl }: Props) {
 
         {/* Footer */}
         <DialogFooter className="flex-shrink-0 border-t border-border px-6 py-4">
-          {error && <p role="alert" className="mr-auto self-center text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="mr-auto self-center text-sm text-danger-emphasis">{error}</p>}
           <Button onClick={handleAck} disabled={isPending} className="gap-2">
             <CheckCircle className="h-4 w-4" />
             {isPending ? "Бүртгэж байна..." : "Танилцсан"}

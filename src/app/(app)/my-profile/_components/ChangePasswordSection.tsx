@@ -88,7 +88,7 @@ export function ChangePasswordSection() {
       {open && (
         <form onSubmit={handleSubmit} className="mt-4 max-w-sm space-y-4">
           {serverError && !Object.keys(fieldErrors).length && (
-            <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
+            <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">{serverError}</p>
           )}
 
           {fields.map((f) => (
@@ -117,7 +117,7 @@ export function ChangePasswordSection() {
                   {show[f.name] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-              {fieldErrors[f.name] && <p className="text-xs text-destructive">{fieldErrors[f.name]}</p>}
+              {fieldErrors[f.name] && <p className="text-xs text-danger-emphasis">{fieldErrors[f.name]}</p>}
             </div>
           ))}
 

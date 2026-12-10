@@ -220,7 +220,7 @@ export function PuzzleDetailClient({ puzzle }: Props) {
               <button
                 onClick={() => setConfirmClose(true)}
                 disabled={isPending}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-danger-emphasis hover:bg-destructive/10 transition-colors disabled:opacity-50"
               >
                 <Ban className="h-3.5 w-3.5" />
                 Хаах
@@ -240,7 +240,7 @@ export function PuzzleDetailClient({ puzzle }: Props) {
               <button
                 onClick={() => setConfirmDelete(true)}
                 disabled={isPending}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-danger-emphasis hover:bg-destructive/10 transition-colors disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Устгах
@@ -296,7 +296,7 @@ export function PuzzleDetailClient({ puzzle }: Props) {
                   <button
                     type="button"
                     onClick={() => setRemoveTarget(p)}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors shrink-0"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-danger-emphasis hover:bg-destructive/10 transition-colors shrink-0"
                   >
                     <UserMinus className="h-3 w-3" />
                     Хасах

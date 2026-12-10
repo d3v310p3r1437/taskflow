@@ -82,7 +82,7 @@ export function MyLeaveRequestsTable({ rows }: Props) {
       <button
         onClick={() => handleCancel(row.id)}
         disabled={cancelling === row.id}
-        className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-destructive hover:text-destructive transition-colors disabled:opacity-50"
+        className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-destructive hover:text-danger-emphasis transition-colors disabled:opacity-50"
         title="Цуцлах"
       >
         <X className="h-3.5 w-3.5" />

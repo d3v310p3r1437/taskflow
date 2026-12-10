@@ -56,6 +56,7 @@ export const userOrgUnits = pgTable("user_org_units", {
 }, (t) => [viaParent("user_org_units", "org_units", "org_unit_id", USER_IN_ORG("user_org_units")),
   index("user_org_units_user_idx").on(t.userId),
   index("user_org_units_unit_idx").on(t.orgUnitId),
+  index("user_org_units_position_idx").on(t.positionId), // RM-21: headcount per position
 ]);
 
 // ── Better-Auth tables ──────────────────────────────────────

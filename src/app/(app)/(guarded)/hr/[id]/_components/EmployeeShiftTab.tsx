@@ -240,7 +240,7 @@ export function EmployeeShiftTab({
                   <Button
                     type="button"
                     variant="ghost"
-                    className="ml-auto text-destructive hover:text-destructive hover:bg-destructive/10"
+                    className="ml-auto text-danger-emphasis hover:bg-destructive/10"
                     onClick={handleClear}
                     disabled={isPending}
                   >

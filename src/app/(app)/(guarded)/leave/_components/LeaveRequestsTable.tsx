@@ -86,7 +86,7 @@ function RejectDialog({ requestId, onDone }: { requestId: string; onDone: () => 
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Trigger asChild>
         <button
-          className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-destructive hover:text-destructive transition-colors"
+          className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-destructive hover:text-danger-emphasis transition-colors"
           title="Татгалзах"
         >
           <X className="h-3.5 w-3.5" />
@@ -115,7 +115,7 @@ function RejectDialog({ requestId, onDone }: { requestId: string; onDone: () => 
                 />
               </FormField>
               {serverError && (
-                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">{serverError}</p>
               )}
               <FormActions
                 onCancel={() => handleOpenChange(false)}
@@ -316,7 +316,7 @@ function HrCancelDialog({ row, onDone, orgHolidaysByYear }: { row: LeaveRequestR
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Trigger asChild>
         <button
-          className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-destructive hover:text-destructive transition-colors"
+          className="flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-destructive hover:text-danger-emphasis transition-colors"
           title="HR цуцлах"
         >
           <Ban className="h-3.5 w-3.5" />
@@ -331,7 +331,7 @@ function HrCancelDialog({ row, onDone, orgHolidaysByYear }: { row: LeaveRequestR
           </Dialog.Close>
 
           <div className="flex items-start gap-3">
-            <Ban className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+            <Ban className="h-5 w-5 text-danger-emphasis shrink-0 mt-0.5" />
             <div>
               <Dialog.Title className="text-base font-semibold text-foreground">
                 {isFutureOrPending ? "Амралт цуцлах" : "Амралт хэсэгчилэн цуцлах"}
@@ -349,7 +349,7 @@ function HrCancelDialog({ row, onDone, orgHolidaysByYear }: { row: LeaveRequestR
             <div className="space-y-3">
               <div>
                 <label className="block text-sm font-medium text-foreground mb-1.5">
-                  Цуцлах огноо <span className="text-destructive">*</span>
+                  Цуцлах огноо <span className="text-danger-emphasis">*</span>
                 </label>
                 <input
                   type="date"
@@ -366,7 +366,7 @@ function HrCancelDialog({ row, onDone, orgHolidaysByYear }: { row: LeaveRequestR
               </div>
 
               {preview && (
-                <div className={`rounded-lg px-4 py-3 text-sm space-y-1 ${preview.isFull ? "bg-destructive/10 text-destructive" : "bg-muted/60 text-foreground"}`}>
+                <div className={`rounded-lg px-4 py-3 text-sm space-y-1 ${preview.isFull ? "bg-destructive/10 text-danger-emphasis" : "bg-muted/60 text-foreground"}`}>
                   {preview.isFull ? (
                     <p>Сонгосон огноо эхлэх огноотой тэнцэж байгаа тул <strong>бүрэн цуцлагдах</strong> болно.</p>
                   ) : (
@@ -386,7 +386,7 @@ function HrCancelDialog({ row, onDone, orgHolidaysByYear }: { row: LeaveRequestR
           )}
 
           {serverError && (
-            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
+            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">{serverError}</p>
           )}
 
           <div className="flex justify-end gap-2 pt-1">

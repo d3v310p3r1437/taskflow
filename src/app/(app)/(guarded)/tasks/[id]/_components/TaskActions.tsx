@@ -373,7 +373,7 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
               <label className="text-sm font-medium">
-                Биелэлтийн тайлбар <span className="text-destructive">*</span>
+                Биелэлтийн тайлбар <span className="text-danger-emphasis">*</span>
               </label>
               <Textarea
                 value={submitNote}
@@ -436,7 +436,7 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
           </DialogHeader>
           <div className="space-y-1.5 py-2">
             <label className="text-sm font-medium">
-              Буцаалтын шалтгаан <span className="text-destructive">*</span>
+              Буцаалтын шалтгаан <span className="text-danger-emphasis">*</span>
             </label>
             <Textarea
               value={returnNote}
@@ -466,7 +466,7 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
           <div className="space-y-4 py-2">
             <div className="space-y-2">
               <label className="text-sm font-medium">
-                Үнэлгээ (1–5 од) <span className="text-destructive">*</span>
+                Үнэлгээ (1–5 од) <span className="text-danger-emphasis">*</span>
               </label>
               <StarPicker value={starRating} onChange={setStarRating} />
               {starRating > 0 && (
@@ -530,7 +530,7 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
               Өгсөн одны үнэлгээ цуцлагдаж, даалгавар “Хийгдэж байна” төлөвт шилжинэ. Авагчид мэдэгдэл очно.
             </p>
             <label htmlFor="reopen-reason" className="text-sm font-medium">
-              Шалтгаан <span className="text-destructive">*</span>
+              Шалтгаан <span className="text-danger-emphasis">*</span>
             </label>
             <Textarea
               id="reopen-reason"
@@ -562,7 +562,7 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
               <label className="text-sm font-medium">
-                Шинэ хугацаа <span className="text-destructive">*</span>
+                Шинэ хугацаа <span className="text-danger-emphasis">*</span>
               </label>
               <input
                 type="date"
@@ -579,7 +579,7 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
             </div>
             <div className="space-y-1.5">
               <label className="text-sm font-medium">
-                Шалтгаан <span className="text-destructive">*</span>
+                Шалтгаан <span className="text-danger-emphasis">*</span>
               </label>
               <Textarea
                 value={extReason}
@@ -618,7 +618,7 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
           )}
           <div className="space-y-1.5 py-1">
             <label className="text-sm font-medium">
-              Татгалзсан шалтгаан <span className="text-destructive">*</span>
+              Татгалзсан шалтгаан <span className="text-danger-emphasis">*</span>
             </label>
             <Textarea
               value={rejectNote}

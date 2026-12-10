@@ -99,7 +99,7 @@ function RecipientView({
             placeholder="Хариу бичнэ үү..."
             uploadImageFn={uploadLetterImage}
           />
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {error && <p className="text-xs text-danger-emphasis">{error}</p>}
           <div className="flex justify-end">
             <button
               type="submit"
@@ -219,7 +219,7 @@ function SenderView({
               uploadImageFn={uploadLetterImage}
             />
             {errors[thread.recipientId] && (
-              <p className="text-xs text-destructive">{errors[thread.recipientId]}</p>
+              <p className="text-xs text-danger-emphasis">{errors[thread.recipientId]}</p>
             )}
             <div className="flex justify-end">
               <button

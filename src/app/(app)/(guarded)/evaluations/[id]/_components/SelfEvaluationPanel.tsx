@@ -83,7 +83,7 @@ export function SelfEvaluationPanel({ evaluation }: Props) {
                 className="w-32"
               />
               {fieldErrors.score && (
-                <p className="text-xs text-destructive">{fieldErrors.score}</p>
+                <p className="text-xs text-danger-emphasis">{fieldErrors.score}</p>
               )}
             </div>
 
@@ -100,12 +100,12 @@ export function SelfEvaluationPanel({ evaluation }: Props) {
                 maxLength={1000}
               />
               {fieldErrors.comment && (
-                <p className="text-xs text-destructive">{fieldErrors.comment}</p>
+                <p className="text-xs text-danger-emphasis">{fieldErrors.comment}</p>
               )}
             </div>
 
             {error && (
-              <p className="text-sm text-destructive rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
+              <p className="text-sm text-danger-emphasis rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
                 {error}
               </p>
             )}

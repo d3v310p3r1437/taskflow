@@ -106,7 +106,7 @@ export default function LoginPage() {
 
           {error && (
             <div className="rounded-lg border border-destructive/30 bg-destructive/8 px-3 py-2.5">
-              <p className="text-sm text-destructive">{error}</p>
+              <p className="text-sm text-danger-emphasis">{error}</p>
             </div>
           )}
 

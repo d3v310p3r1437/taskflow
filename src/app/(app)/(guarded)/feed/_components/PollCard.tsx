@@ -199,7 +199,7 @@ export function PollCard({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+              className="h-7 w-7 text-muted-foreground hover:text-danger-emphasis"
               onClick={() => setDeleteOpen(true)}
               title="Устгах"
             >
@@ -224,7 +224,7 @@ export function PollCard({
             </span>
           )}
           {closesLabel && (
-            <span className={cn("flex items-center gap-1", isClosed && "text-destructive")}>
+            <span className={cn("flex items-center gap-1", isClosed && "text-danger-emphasis")}>
               <Clock className="h-3 w-3" />
               {closesLabel}
             </span>

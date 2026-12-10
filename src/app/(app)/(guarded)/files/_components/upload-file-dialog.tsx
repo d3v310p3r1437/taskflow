@@ -116,7 +116,7 @@ export function UploadFileDialog({ open, onOpenChange, folderId }: UploadFileDia
               />
             </div>
 
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && <p className="text-xs text-danger-emphasis">{error}</p>}
 
             <div className="flex justify-end gap-2 pt-1">
               <Dialog.Close asChild>

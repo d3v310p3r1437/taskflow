@@ -109,7 +109,7 @@ export default async function MyOkrPage({ searchParams }: PageProps) {
           )}
         </div>
       ) : (
-        <p className="text-sm text-destructive">{myRes.error}</p>
+        <p className="text-sm text-danger-emphasis">{myRes.error}</p>
       )}
     </div>
   );

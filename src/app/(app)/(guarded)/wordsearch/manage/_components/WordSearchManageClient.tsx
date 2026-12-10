@@ -114,7 +114,7 @@ export function WordSearchManageClient({ puzzles }: Props) {
           <button
             onClick={() => setConfirmClose(p.id)}
             disabled={isPending}
-            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-danger-emphasis transition-colors"
             title="Хаах"
           >
             <Ban className="h-4 w-4" />
@@ -124,7 +124,7 @@ export function WordSearchManageClient({ puzzles }: Props) {
           <button
             onClick={() => setConfirmDelete(p.id)}
             disabled={isPending}
-            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-danger-emphasis transition-colors"
             title="Устгах"
           >
             <Trash2 className="h-4 w-4" />

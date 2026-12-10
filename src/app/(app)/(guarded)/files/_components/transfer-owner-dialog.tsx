@@ -83,7 +83,7 @@ export function TransferOwnerDialog({
                 ))}
               </select>
             )}
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && <p className="text-xs text-danger-emphasis">{error}</p>}
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" onClick={() => handleClose(false)} disabled={isPending}
                 className="rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50">

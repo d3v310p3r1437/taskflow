@@ -191,7 +191,7 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
             <span className="mx-1">·</span>
             Ашигласан: <span className="font-semibold text-foreground ml-1">{employee.usedDays} өдөр</span>
             <span className="mx-1">·</span>
-            Үлдэгдэл: <span className={`font-semibold ml-1 ${employee.remainingDays <= 0 ? "text-destructive" : "text-success"}`}>{employee.remainingDays} өдөр</span>
+            Үлдэгдэл: <span className={`font-semibold ml-1 ${employee.remainingDays <= 0 ? "text-danger-emphasis" : "text-success"}`}>{employee.remainingDays} өдөр</span>
           </div>
 
           {/* Warning override confirmation */}
@@ -268,7 +268,7 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
                 </div>
 
                 {workDaysInput !== "" && (workDaysInput as number) > 0 && endDate && (
-                  <div className={`rounded-lg px-3 py-2 text-sm space-y-0.5 ${exceedsBalance ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-foreground"}`}>
+                  <div className={`rounded-lg px-3 py-2 text-sm space-y-0.5 ${exceedsBalance ? "bg-destructive/10 text-danger-emphasis" : "bg-primary/10 text-foreground"}`}>
                     {exceedsBalance ? (
                       <p>⚠ Ажлын өдөр: {workDaysInput} — үлдэгдлээс ({employee.remainingDays} өдөр) хэтрэх тул хадгалах боломжгүй.</p>
                     ) : (
@@ -293,7 +293,7 @@ export function GrantLeaveDialog({ employee, onSuccess, orgHolidays }: Props) {
                 </FormField>
 
                 {serverError && (
-                  <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
+                  <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">{serverError}</p>
                 )}
                 <FormActions
                   onCancel={() => handleOpenChange(false)}

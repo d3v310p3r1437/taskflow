@@ -707,7 +707,7 @@ function ItemMenu({
           title="Устгах"
           className={cn(
             "flex h-7 w-7 items-center justify-center rounded-md transition-colors",
-            "text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+            "text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10"
           )}
         >
           <Trash2 className="h-3.5 w-3.5" />

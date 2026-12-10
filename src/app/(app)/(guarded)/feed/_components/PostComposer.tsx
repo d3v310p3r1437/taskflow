@@ -438,7 +438,7 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 flex-shrink-0 text-muted-foreground hover:text-destructive"
+                      className="h-8 w-8 flex-shrink-0 text-muted-foreground hover:text-danger-emphasis"
                       onClick={() => removeOption(i)}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -548,7 +548,7 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
                   <span className="text-xs">Медиа</span>
                 </Button>
                 {content.length > 4500 && (
-                  <span className={cn("text-xs tabular-nums", content.length > 5000 ? "text-destructive" : "text-muted-foreground")}>
+                  <span className={cn("text-xs tabular-nums", content.length > 5000 ? "text-danger-emphasis" : "text-muted-foreground")}>
                     {content.length}/5000
                   </span>
                 )}

@@ -288,7 +288,7 @@ function HistoryDialog({
           <div className="space-y-1.5">
             <Label>
               Байгуулагын нэр
-              {!fields.isInternal && <span className="ml-1 text-destructive">*</span>}
+              {!fields.isInternal && <span className="ml-1 text-danger-emphasis">*</span>}
             </Label>
             {fields.isInternal ? (
               <Input value={orgName} disabled className="bg-muted/30 opacity-70" />
@@ -299,7 +299,7 @@ function HistoryDialog({
                   onChange={e => set("organizationName", e.target.value)}
                   placeholder="Байгуулагын нэр"
                 />
-                {errors.organizationName && <p className="text-xs text-destructive">{errors.organizationName}</p>}
+                {errors.organizationName && <p className="text-xs text-danger-emphasis">{errors.organizationName}</p>}
               </>
             )}
           </div>
@@ -325,7 +325,7 @@ function HistoryDialog({
 
           {/* Албан тушаалын нэр */}
           <div className="space-y-1.5">
-            <Label>Албан тушаалын нэр <span className="text-destructive">*</span></Label>
+            <Label>Албан тушаалын нэр <span className="text-danger-emphasis">*</span></Label>
             {fields.isInternal ? (
               <InlineCombobox
                 value={fields.positionName}
@@ -348,7 +348,7 @@ function HistoryDialog({
                 placeholder="Албан тушаалын нэр"
               />
             )}
-            {errors.positionName && <p className="text-xs text-destructive">{errors.positionName}</p>}
+            {errors.positionName && <p className="text-xs text-danger-emphasis">{errors.positionName}</p>}
           </div>
 
           {/* Ангилал / Төрөл */}
@@ -418,9 +418,9 @@ function HistoryDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Эхлэх огноо <span className="text-destructive">*</span></Label>
+              <Label>Эхлэх огноо <span className="text-danger-emphasis">*</span></Label>
               <Input type="date" value={fields.startDate} onChange={e => set("startDate", e.target.value)} />
-              {errors.startDate && <p className="text-xs text-destructive">{errors.startDate}</p>}
+              {errors.startDate && <p className="text-xs text-danger-emphasis">{errors.startDate}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Эхлэх тушаал №</Label>
@@ -738,9 +738,9 @@ function AppointmentDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Тушаалын огноо <span className="text-destructive">*</span></Label>
+              <Label>Тушаалын огноо <span className="text-danger-emphasis">*</span></Label>
               <Input type="date" value={fields.appointedDate} onChange={e => set("appointedDate", e.target.value)} />
-              {errors.appointedDate && <p className="text-xs text-destructive">{errors.appointedDate}</p>}
+              {errors.appointedDate && <p className="text-xs text-danger-emphasis">{errors.appointedDate}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Тушаалын дугаар</Label>
@@ -885,7 +885,7 @@ function HistoryItem({
           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onEdit}>
             <Pencil className="h-3.5 w-3.5" />
           </Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" onClick={onDelete}>
+          <Button size="icon" variant="ghost" className="h-7 w-7 text-danger-emphasis hover:text-danger-emphasis" onClick={onDelete}>
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -967,7 +967,7 @@ function AppointmentItem({
           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onEdit}>
             <Pencil className="h-3.5 w-3.5" />
           </Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" onClick={onDelete}>
+          <Button size="icon" variant="ghost" className="h-7 w-7 text-danger-emphasis hover:text-danger-emphasis" onClick={onDelete}>
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -1023,7 +1023,7 @@ function TerminateDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <LogOut className="h-4 w-4 text-destructive" />
+            <LogOut className="h-4 w-4 text-danger-emphasis" />
             {TERMINATION_TYPE_LABELS[terminationType]}
           </DialogTitle>
         </DialogHeader>
@@ -1040,9 +1040,9 @@ function TerminateDialog({
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Огноо <span className="text-destructive">*</span></Label>
+              <Label>Огноо <span className="text-danger-emphasis">*</span></Label>
               <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
-              {errors.endDate && <p className="text-xs text-destructive">{errors.endDate}</p>}
+              {errors.endDate && <p className="text-xs text-danger-emphasis">{errors.endDate}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Тушаалын дугаар</Label>
@@ -1131,9 +1131,9 @@ function StartLeaveDialog({
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Чөлөө эхлэх огноо <span className="text-destructive">*</span></Label>
+              <Label>Чөлөө эхлэх огноо <span className="text-danger-emphasis">*</span></Label>
               <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
-              {errors.startDate && <p className="text-xs text-destructive">{errors.startDate}</p>}
+              {errors.startDate && <p className="text-xs text-danger-emphasis">{errors.startDate}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Дуусах огноо (төлөвлөсөн)</Label>
@@ -1262,9 +1262,9 @@ function ReturnFromLeaveDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Буцах огноо <span className="text-destructive">*</span></Label>
+              <Label>Буцах огноо <span className="text-danger-emphasis">*</span></Label>
               <Input type="date" value={actualEndDate} onChange={e => setActualEndDate(e.target.value)} />
-              {errors.actualEndDate && <p className="text-xs text-destructive">{errors.actualEndDate}</p>}
+              {errors.actualEndDate && <p className="text-xs text-danger-emphasis">{errors.actualEndDate}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Тушаалын дугаар</Label>
@@ -1353,9 +1353,9 @@ function TransferDialog({
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Хуучин томилгоо хаах</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Хаах огноо <span className="text-destructive">*</span></Label>
+                <Label>Хаах огноо <span className="text-danger-emphasis">*</span></Label>
                 <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
-                {errors.endDate && <p className="text-xs text-destructive">{errors.endDate}</p>}
+                {errors.endDate && <p className="text-xs text-danger-emphasis">{errors.endDate}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label>Тушаалын дугаар</Label>
@@ -1394,9 +1394,9 @@ function TransferDialog({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label>Томилгооны огноо <span className="text-destructive">*</span></Label>
+                  <Label>Томилгооны огноо <span className="text-danger-emphasis">*</span></Label>
                   <Input type="date" value={newAppointedDate} onChange={e => setNewAppointedDate(e.target.value)} />
-                  {errors.newAppointedDate && <p className="text-xs text-destructive">{errors.newAppointedDate}</p>}
+                  {errors.newAppointedDate && <p className="text-xs text-danger-emphasis">{errors.newAppointedDate}</p>}
                 </div>
                 <div className="space-y-1.5">
                   <Label>Тушаалын дугаар</Label>
@@ -1490,9 +1490,9 @@ function ChangePositionDialog({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Хүчин төгөлдөр огноо <span className="text-destructive">*</span></Label>
+              <Label>Хүчин төгөлдөр огноо <span className="text-danger-emphasis">*</span></Label>
               <Input type="date" value={appointedDate} onChange={e => setAppointedDate(e.target.value)} />
-              {errors.appointedDate && <p className="text-xs text-destructive">{errors.appointedDate}</p>}
+              {errors.appointedDate && <p className="text-xs text-danger-emphasis">{errors.appointedDate}</p>}
             </div>
             <div className="space-y-1.5">
               <Label>Хаах тушаал №</Label>
@@ -1568,7 +1568,7 @@ function ActionChooserDialog({
           {/* ГАРАХ */}
           {!isOnLeave && (
             <div className="space-y-1">
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-destructive">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-danger-emphasis">
                 <LogOut className="h-3 w-3" />
                 Гарах
               </p>

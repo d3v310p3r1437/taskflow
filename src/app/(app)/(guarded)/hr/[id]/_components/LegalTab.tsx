@@ -90,7 +90,7 @@ export function LegalTab({ profileId, canWrite, legalRecords }: Props) {
       <div className="rounded-xl border border-border bg-card">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <div className="flex items-center gap-2 font-medium text-foreground">
-            <AlertTriangle className="h-4 w-4 text-destructive" />
+            <AlertTriangle className="h-4 w-4 text-danger-emphasis" />
             Хууль зүйн бүртгэл
             <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs text-foreground">
               {legalRecords.length}
@@ -138,7 +138,7 @@ export function LegalTab({ profileId, canWrite, legalRecords }: Props) {
                     </button>
                     <button
                       onClick={() => setDeleteId(r.id)}
-                      className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                      className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -159,7 +159,7 @@ export function LegalTab({ profileId, canWrite, legalRecords }: Props) {
           </DialogHeader>
           <div className="space-y-4 py-1">
             <div className="space-y-1.5">
-              <Label>Төрөл <span className="text-destructive">*</span></Label>
+              <Label>Төрөл <span className="text-danger-emphasis">*</span></Label>
               <Select value={form.recordType} onValueChange={v => setForm(f => ({ ...f, recordType: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -174,7 +174,7 @@ export function LegalTab({ profileId, canWrite, legalRecords }: Props) {
               <Input type="date" value={form.recordDate} onChange={e => setForm(f => ({ ...f, recordDate: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
-              <Label>Тайлбар <span className="text-destructive">*</span></Label>
+              <Label>Тайлбар <span className="text-danger-emphasis">*</span></Label>
               <Textarea
                 value={form.description}
                 onChange={e => setForm(f => ({ ...f, description: e.target.value }))}

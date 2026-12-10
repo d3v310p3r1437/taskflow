@@ -154,7 +154,7 @@ export function InitiateEvaluationDialog({ employees }: Props) {
                 disabled={isPending}
               />
               {fieldErrors.employeeId && (
-                <p className="text-xs text-destructive">{fieldErrors.employeeId}</p>
+                <p className="text-xs text-danger-emphasis">{fieldErrors.employeeId}</p>
               )}
             </div>
 
@@ -280,7 +280,7 @@ export function InitiateEvaluationDialog({ employees }: Props) {
                     onChange={(e) => setCustomStart(e.target.value)}
                   />
                   {fieldErrors.periodStart && (
-                    <p className="text-xs text-destructive">{fieldErrors.periodStart}</p>
+                    <p className="text-xs text-danger-emphasis">{fieldErrors.periodStart}</p>
                   )}
                 </div>
                 <div className="space-y-1.5">
@@ -304,7 +304,7 @@ export function InitiateEvaluationDialog({ employees }: Props) {
             )}
 
             {error && (
-              <p className="text-sm text-destructive rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
+              <p className="text-sm text-danger-emphasis rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
                 {error}
               </p>
             )}

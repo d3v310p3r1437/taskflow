@@ -99,7 +99,7 @@ export default async function SurveyDetailPage({ params }: { params: Promise<{ i
                       {SURVEY_QUESTION_TYPE_LABELS[q.type]}
                     </span>
                     {q.isRequired && (
-                      <span className="text-xs text-destructive">Заавал</span>
+                      <span className="text-xs text-danger-emphasis">Заавал</span>
                     )}
                   </div>
 

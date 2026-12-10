@@ -48,7 +48,7 @@ export function DeleteMeetingButton({ meetingId, hasEvaluated }: Props) {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-lg border border-destructive/30 px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors"
+        className="inline-flex items-center gap-2 rounded-lg border border-destructive/30 px-3 py-2 text-sm font-medium text-danger-emphasis hover:bg-destructive/10 transition-colors"
       >
         <Trash2 className="h-4 w-4" />
         Устгах
@@ -59,7 +59,7 @@ export function DeleteMeetingButton({ meetingId, hasEvaluated }: Props) {
         onClose={() => setOpen(false)}
         title="Хурал устгах"
         icon={<AlertTriangle className="h-5 w-5" />}
-        titleClassName="text-destructive"
+        titleClassName="text-danger-emphasis"
         size="sm"
         busy={isPending}
       >

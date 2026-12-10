@@ -99,7 +99,7 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
       <button
         onClick={() => handleRemovePair(pair.id)}
         disabled={removing === pair.id}
-        className="rounded p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-50 transition-colors"
+        className="rounded p-1 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 disabled:opacity-50 transition-colors"
         title="Устгах"
       >
         <Trash2 className="h-3.5 w-3.5" />
@@ -166,7 +166,7 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
               </button>
             </form>
             {maxError && (
-              <p id="overlap-max-error" role="alert" className="text-sm text-destructive">{maxError}</p>
+              <p id="overlap-max-error" role="alert" className="text-sm text-danger-emphasis">{maxError}</p>
             )}
             {rules.maxConcurrent !== null ? (
               <p className="text-xs text-muted-foreground">
@@ -293,7 +293,7 @@ export function OverlapRulesClient({ units, selectedUnitId, rules, employees }: 
                     />
                   </div>
                   {addError && (
-                    <p role="alert" className="text-sm text-destructive">{addError}</p>
+                    <p role="alert" className="text-sm text-danger-emphasis">{addError}</p>
                   )}
                   <button
                     type="submit"

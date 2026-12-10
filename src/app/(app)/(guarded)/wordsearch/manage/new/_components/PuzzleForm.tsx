@@ -59,7 +59,7 @@ function NumberField({ label, value, onChange, onBlurClamp, error }: NumberField
         onBlur={onBlurClamp}
         className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
       />
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p className="text-xs text-danger-emphasis">{error}</p>}
     </div>
   );
 }
@@ -129,7 +129,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
             placeholder="Жишээ: 7-р сарын үг олдог"
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
-          {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
+          {errors.title && <p className="text-xs text-danger-emphasis">{errors.title}</p>}
         </div>
 
         <div className="space-y-1.5">
@@ -214,7 +214,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
               onChange={(e) => setRegistrationOpensAt(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {errors.registrationOpensAt && <p className="text-xs text-destructive">{errors.registrationOpensAt}</p>}
+            {errors.registrationOpensAt && <p className="text-xs text-danger-emphasis">{errors.registrationOpensAt}</p>}
           </div>
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Бүртгэл дуусах хугацаа</label>
@@ -225,7 +225,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
               onChange={(e) => setRegistrationClosesAt(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {errors.registrationClosesAt && <p className="text-xs text-destructive">{errors.registrationClosesAt}</p>}
+            {errors.registrationClosesAt && <p className="text-xs text-danger-emphasis">{errors.registrationClosesAt}</p>}
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
@@ -266,7 +266,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
       </div>
 
       {serverError && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-danger-emphasis">
           {serverError}
         </div>
       )}

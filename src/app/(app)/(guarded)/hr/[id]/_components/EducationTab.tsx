@@ -136,7 +136,7 @@ function EducationDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Сургуулийн нэр <span className="text-destructive">*</span></Label>
+              <Label>Сургуулийн нэр <span className="text-danger-emphasis">*</span></Label>
               <Input value={fields.schoolName} onChange={e => set("schoolName", e.target.value)} placeholder="Сургуулийн нэр" />
             </div>
             <div className="space-y-1.5">
@@ -295,7 +295,7 @@ function TrainingDialog({
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label>Сургалтын нэр <span className="text-destructive">*</span></Label>
+            <Label>Сургалтын нэр <span className="text-danger-emphasis">*</span></Label>
             <Input value={fields.trainingName} onChange={e => set("trainingName", e.target.value)} placeholder="Сургалтын нэр" />
           </div>
 
@@ -466,7 +466,7 @@ export function EducationTab({ profileId, canWrite, educations, trainings }: Pro
                     </button>
                     <button
                       onClick={() => setDeleteEduTarget(edu.id)}
-                      className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                      className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -527,7 +527,7 @@ export function EducationTab({ profileId, canWrite, educations, trainings }: Pro
                     </button>
                     <button
                       onClick={() => setDeleteTrainTarget(tr.id)}
-                      className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                      className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

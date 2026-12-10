@@ -169,7 +169,7 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
               maxLength={1000}
               placeholder="Яагаад дахин нээж байгааг бичнэ үү..."
             />
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p className="text-sm text-danger-emphasis">{error}</p>}
             <div className="flex gap-2">
               <Button size="sm" onClick={handleReopen} disabled={isPending}>
                 {isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Нээж байна...</> : "Дахин нээх"}
@@ -193,7 +193,7 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
               maxLength={1000}
               placeholder="Яагаад цуцалж байгааг бичнэ үү..."
             />
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p className="text-sm text-danger-emphasis">{error}</p>}
             <div className="flex gap-2">
               <Button size="sm" variant="destructive" onClick={handleCancel} disabled={isPending}>
                 {isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Цуцалж байна...</> : "Үнэлгээг цуцлах"}
@@ -260,7 +260,7 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
                 className="w-32"
               />
               {fieldErrors.score && (
-                <p className="text-xs text-destructive">{fieldErrors.score}</p>
+                <p className="text-xs text-danger-emphasis">{fieldErrors.score}</p>
               )}
             </div>
 
@@ -277,12 +277,12 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
                 maxLength={1000}
               />
               {fieldErrors.comment && (
-                <p className="text-xs text-destructive">{fieldErrors.comment}</p>
+                <p className="text-xs text-danger-emphasis">{fieldErrors.comment}</p>
               )}
             </div>
 
             {error && (
-              <p className="text-sm text-destructive rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
+              <p className="text-sm text-danger-emphasis rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
                 {error}
               </p>
             )}

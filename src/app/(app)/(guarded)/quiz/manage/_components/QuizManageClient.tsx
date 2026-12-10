@@ -177,7 +177,7 @@ export function QuizManageClient({ quizzes }: Props) {
               onClick={() => setConfirmDelete(q.id)}
               disabled={isPending}
               title="Устгах"
-              className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-muted transition-colors disabled:opacity-50"
+              className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-muted transition-colors disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>

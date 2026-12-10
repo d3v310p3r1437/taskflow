@@ -141,7 +141,7 @@ export function AudienceSelector({
           </button>
         ))}
       </div>
-      {audienceError && <p className="text-xs text-destructive">{audienceError}</p>}
+      {audienceError && <p className="text-xs text-danger-emphasis">{audienceError}</p>}
 
       {/* Target picker */}
       {audienceType === "units" && (
@@ -152,7 +152,7 @@ export function AudienceSelector({
             onChange={onTargetIdsChange}
             placeholder="Нэгж сонгох..."
           />
-          {targetError && <p className="mt-1 text-xs text-destructive">{targetError}</p>}
+          {targetError && <p className="mt-1 text-xs text-danger-emphasis">{targetError}</p>}
           <label className="mt-2 flex items-center gap-2 text-sm text-foreground">
             <input
               type="checkbox"
@@ -173,7 +173,7 @@ export function AudienceSelector({
             onChange={onTargetIdsChange}
             placeholder="Ажилтан сонгох..."
           />
-          {targetError && <p className="mt-1 text-xs text-destructive">{targetError}</p>}
+          {targetError && <p className="mt-1 text-xs text-danger-emphasis">{targetError}</p>}
         </div>
       )}
     </div>
