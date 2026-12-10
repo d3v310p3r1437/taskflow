@@ -38,6 +38,9 @@ test("announcements: emp1.a харж, нээгээд уншсан болгоно
   const [before] = await sql`select count(*)::int as n from announcement_reads r join announcements a on a.id=r.announcement_id where a.title=${title}`;
   expect(before.n).toBe(0);
   await card.click();
+  // Wait for the detail page: the list shows the same preview text more than once, so reading it before
+  // the navigation lands hit a strict-mode violation on CI.
+  await page.waitForURL(/\/announcements\/[0-9a-f-]{36}$/);
   await expect(page.getByText("E2E·Зарлалын агуулга")).toBeVisible();
   await expect.poll(async () => {
     const [r] = await sql`select count(*)::int as n from announcement_reads r join announcements a on a.id=r.announcement_id where a.title=${title}`;
