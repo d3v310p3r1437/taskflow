@@ -174,7 +174,7 @@ export function AssignmentsSection({
         type="button"
         onClick={() => setRemoveTarget(a.id)}
         disabled={isPending}
-        className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+        className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-danger-emphasis disabled:opacity-50"
         title="Устгах"
       >
         <Trash2 className="h-3.5 w-3.5" />
@@ -311,7 +311,7 @@ export function AssignmentsSection({
               {/* Unit select */}
               <div>
                 <label htmlFor="assign-unit" className="mb-1.5 block text-sm font-medium text-foreground">
-                  Нэгж <span className="text-destructive">*</span>
+                  Нэгж <span className="text-danger-emphasis">*</span>
                 </label>
                 {/* U-06: searchable; hierarchy kept as indentation */}
                 <UnitCombobox
@@ -374,7 +374,7 @@ export function AssignmentsSection({
               </div>
 
               {formError && (
-                <p className="text-sm text-destructive">{formError}</p>
+                <p className="text-sm text-danger-emphasis">{formError}</p>
               )}
             </div>
 

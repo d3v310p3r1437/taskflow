@@ -20,7 +20,7 @@ export function DeleteQuestionButton({ id, text }: Props) {
       <button
         onClick={() => setShowConfirm(true)}
         disabled={isPending}
-        className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
+        className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors disabled:opacity-50"
         title="Устгах"
       >
         <Trash2 className="h-3.5 w-3.5" />

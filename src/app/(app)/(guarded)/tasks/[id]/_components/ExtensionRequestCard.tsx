@@ -17,7 +17,7 @@ export function ExtensionRequestCard({ extensionRequest }: { extensionRequest: E
         <Clock className={`h-4 w-4 shrink-0 ${
           extensionRequest.status === "pending"   ? "text-warning" :
           extensionRequest.status === "approved"  ? "text-success"  :
-          "text-destructive"
+          "text-danger-emphasis"
         }`} />
         <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           Хугацаа сунгалтын хүсэлт

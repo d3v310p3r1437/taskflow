@@ -206,7 +206,7 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
         </div>
 
         {serverError && (
-          <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">
             {serverError}
           </p>
         )}

@@ -146,7 +146,7 @@ export function ImportQuestionsDialog({ open, onOpenChange, onImported }: Props)
                     <CheckCircle2 className="h-3.5 w-3.5" /> Зөв: <b>{preview.validCount}</b>
                   </span>
                   {preview.errorCount > 0 && (
-                    <span className="inline-flex items-center gap-1 text-destructive">
+                    <span className="inline-flex items-center gap-1 text-danger-emphasis">
                       <AlertTriangle className="h-3.5 w-3.5" /> Алдаатай: <b>{preview.errorCount}</b>
                     </span>
                   )}
@@ -192,7 +192,7 @@ export function ImportQuestionsDialog({ open, onOpenChange, onImported }: Props)
                 )}
 
                 {preview.validCount === 0 && (
-                  <p className="text-xs text-destructive">Импортлох боломжтой зөв мөр алга.</p>
+                  <p className="text-xs text-danger-emphasis">Импортлох боломжтой зөв мөр алга.</p>
                 )}
               </div>
             )}

@@ -73,7 +73,7 @@ export function RoleForm({ role, isSuperAdmin, orgs = [] }: Props) {
         {isSuperAdmin && !role && orgs.length > 0 && (
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">
-              Байгууллага <span className="text-destructive">*</span>
+              Байгууллага <span className="text-danger-emphasis">*</span>
             </label>
             <select
               value={selectedOrgId}
@@ -107,7 +107,7 @@ export function RoleForm({ role, isSuperAdmin, orgs = [] }: Props) {
         </FormField>
 
         {serverError && (
-          <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">
             {serverError}
           </p>
         )}

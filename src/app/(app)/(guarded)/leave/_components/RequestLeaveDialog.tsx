@@ -212,7 +212,7 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
                   <span className="text-muted-foreground">Сүүлийн өдөр:</span>
                   <span className="font-semibold text-foreground">{endDateInput}</span>
                   {exceedsBalance && (
-                    <span className="ml-auto text-xs text-destructive">(эрх хүрэлцэхгүй)</span>
+                    <span className="ml-auto text-xs text-danger-emphasis">(эрх хүрэлцэхгүй)</span>
                   )}
                 </div>
               )}
@@ -230,7 +230,7 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
               </FormField>
 
               {serverError && (
-                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">
                   {serverError}
                 </p>
               )}

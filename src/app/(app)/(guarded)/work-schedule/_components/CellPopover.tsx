@@ -163,7 +163,7 @@ export function CellPopover({
               <button
                 type="button"
                 onClick={handleClear}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-destructive transition-colors hover:bg-destructive/10"
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-danger-emphasis transition-colors hover:bg-destructive/10"
               >
                 <X className="size-3" />
                 <span>Цэвэрлэх</span>

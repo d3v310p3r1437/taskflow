@@ -291,7 +291,7 @@ function LanguageDialog({
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label>Хэлний нэр <span className="text-destructive">*</span></Label>
+            <Label>Хэлний нэр <span className="text-danger-emphasis">*</span></Label>
             <Input value={fields.language} onChange={e => set("language", e.target.value)} placeholder="Англи хэл, Орос хэл..." />
           </div>
 
@@ -493,7 +493,7 @@ export function CompetencyTab({ profileId, canWrite, competencies, languages, is
                     </button>
                     <button
                       onClick={() => setDeleteLangTarget(lang.id)}
-                      className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                      className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

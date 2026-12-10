@@ -55,7 +55,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
             placeholder="Жишээ: 7-р сарын үгийн сүлжээ"
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
-          {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
+          {errors.title && <p className="text-xs text-danger-emphasis">{errors.title}</p>}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -70,7 +70,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
               onChange={(e) => setGridRows(Math.max(5, Math.min(30, parseInt(e.target.value) || 5)))}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {errors.gridRows && <p className="text-xs text-destructive">{errors.gridRows}</p>}
+            {errors.gridRows && <p className="text-xs text-danger-emphasis">{errors.gridRows}</p>}
           </div>
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Баганын тоо</label>
@@ -83,7 +83,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
               onChange={(e) => setGridCols(Math.max(5, Math.min(30, parseInt(e.target.value) || 5)))}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {errors.gridCols && <p className="text-xs text-destructive">{errors.gridCols}</p>}
+            {errors.gridCols && <p className="text-xs text-danger-emphasis">{errors.gridCols}</p>}
           </div>
         </div>
 
@@ -104,7 +104,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
               onChange={(e) => setRegistrationOpensAt(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {errors.registrationOpensAt && <p className="text-xs text-destructive">{errors.registrationOpensAt}</p>}
+            {errors.registrationOpensAt && <p className="text-xs text-danger-emphasis">{errors.registrationOpensAt}</p>}
           </div>
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground">Бүртгэл дуусах хугацаа</label>
@@ -115,7 +115,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
               onChange={(e) => setRegistrationClosesAt(e.target.value)}
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            {errors.registrationClosesAt && <p className="text-xs text-destructive">{errors.registrationClosesAt}</p>}
+            {errors.registrationClosesAt && <p className="text-xs text-danger-emphasis">{errors.registrationClosesAt}</p>}
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
@@ -144,7 +144,7 @@ export function CrosswordForm({ units, positions, users }: Props) {
       </div>
 
       {serverError && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-danger-emphasis">
           {serverError}
         </div>
       )}

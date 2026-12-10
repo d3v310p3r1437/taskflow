@@ -53,7 +53,7 @@ export default async function OkrPage({ searchParams }: PageProps) {
           showAddRoot={hasManage}
         />
       ) : (
-        <p className="text-sm text-destructive">{treeRes.error}</p>
+        <p className="text-sm text-danger-emphasis">{treeRes.error}</p>
       )}
     </div>
   );

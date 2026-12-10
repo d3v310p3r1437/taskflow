@@ -129,7 +129,7 @@ export function SurveyAudienceSelector({
       {audienceType === "users" && (
         <MultiSelect options={users} value={targetIds} onChange={onTargetIdsChange} placeholder="Ажилтан сонгох..." />
       )}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p className="text-xs text-danger-emphasis">{error}</p>}
     </div>
   );
 }

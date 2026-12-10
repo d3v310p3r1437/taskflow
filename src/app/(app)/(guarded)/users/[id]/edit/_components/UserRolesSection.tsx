@@ -105,7 +105,7 @@ export function UserRolesSection({ userId, initialUserRoles, availableRoles }: P
         type="button"
         onClick={() => setRemoveTarget(ur.id)}
         disabled={isPending}
-        className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50 transition-colors"
+        className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-danger-emphasis disabled:opacity-50 transition-colors"
         title="Дүр цуцлах"
       >
         <Trash2 className="h-3.5 w-3.5" />
@@ -135,7 +135,7 @@ export function UserRolesSection({ userId, initialUserRoles, availableRoles }: P
       </div>
 
       {formError && (
-        <p className="mb-3 rounded-md bg-destructive/10 px-4 py-2 text-sm text-destructive">
+        <p className="mb-3 rounded-md bg-destructive/10 px-4 py-2 text-sm text-danger-emphasis">
           {formError}
         </p>
       )}
@@ -222,7 +222,7 @@ export function UserRolesSection({ userId, initialUserRoles, availableRoles }: P
             <div className="mt-5 space-y-4">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-foreground">
-                  Дүр <span className="text-destructive">*</span>
+                  Дүр <span className="text-danger-emphasis">*</span>
                 </label>
                 <select
                   value={selectedRoleId}
@@ -239,7 +239,7 @@ export function UserRolesSection({ userId, initialUserRoles, availableRoles }: P
               </div>
 
               {formError && (
-                <p className="text-sm text-destructive">{formError}</p>
+                <p className="text-sm text-danger-emphasis">{formError}</p>
               )}
             </div>
 

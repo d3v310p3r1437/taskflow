@@ -61,7 +61,7 @@ export function NewLetterForm({ orgUsers, orgPositions, orgUnitsData }: Props) {
       {/* Recipients */}
       <div className="space-y-1.5">
         <label className="text-sm font-medium text-foreground">
-          Хүлээн авагч <span className="text-destructive">*</span>
+          Хүлээн авагч <span className="text-danger-emphasis">*</span>
         </label>
         <LetterRecipientSelector
           targetType={targetType}
@@ -78,7 +78,7 @@ export function NewLetterForm({ orgUsers, orgPositions, orgUnitsData }: Props) {
       {/* Body */}
       <div className="space-y-1.5">
         <label className="text-sm font-medium text-foreground">
-          Агуулга <span className="text-destructive">*</span>
+          Агуулга <span className="text-danger-emphasis">*</span>
         </label>
         <RichTextEditor
           value={body}
@@ -89,12 +89,12 @@ export function NewLetterForm({ orgUsers, orgPositions, orgUnitsData }: Props) {
           uploadImageFn={uploadLetterImage}
         />
         {fieldErrors.body && (
-          <p className="text-xs text-destructive">{fieldErrors.body}</p>
+          <p className="text-xs text-danger-emphasis">{fieldErrors.body}</p>
         )}
       </div>
 
       {error && (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">
           {error}
         </p>
       )}

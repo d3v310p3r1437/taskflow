@@ -324,7 +324,7 @@ function AwardsSection({
                   <button onClick={() => openEdit(a)} className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
-                  <button onClick={() => setDeleteId(a.id)} className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+                  <button onClick={() => setDeleteId(a.id)} className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -349,7 +349,7 @@ function AwardsSection({
 
           <div className="space-y-4 py-1">
             <div className="space-y-1.5">
-              <Label>Шагналын төрөл <span className="text-destructive">*</span></Label>
+              <Label>Шагналын төрөл <span className="text-danger-emphasis">*</span></Label>
               <Select value={form.awardType} onValueChange={v => setForm(f => ({ ...f, awardType: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -360,7 +360,7 @@ function AwardsSection({
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Шагналын нэр <span className="text-destructive">*</span></Label>
+              <Label>Шагналын нэр <span className="text-danger-emphasis">*</span></Label>
               <Input value={form.awardName} onChange={e => setForm(f => ({ ...f, awardName: e.target.value }))} placeholder="Шагналын нэр" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -522,7 +522,7 @@ function WorksSection({
                   <button onClick={() => openEdit(w)} className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
-                  <button onClick={() => setDeleteId(w.id)} className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+                  <button onClick={() => setDeleteId(w.id)} className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -547,12 +547,12 @@ function WorksSection({
 
           <div className="space-y-4 py-1">
             <div className="space-y-1.5">
-              <Label>Гарчиг <span className="text-destructive">*</span></Label>
+              <Label>Гарчиг <span className="text-danger-emphasis">*</span></Label>
               <Input value={form.workTitle} onChange={e => setForm(f => ({ ...f, workTitle: e.target.value }))} placeholder="Бүтээлийн гарчиг" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Төрөл <span className="text-destructive">*</span></Label>
+                <Label>Төрөл <span className="text-danger-emphasis">*</span></Label>
                 <Select value={form.workType} onValueChange={v => setForm(f => ({ ...f, workType: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -715,7 +715,7 @@ function DisabilitySection({
                   <button onClick={() => openEdit(r)} className="rounded p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
-                  <button onClick={() => setDeleteId(r.id)} className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+                  <button onClick={() => setDeleteId(r.id)} className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -735,7 +735,7 @@ function DisabilitySection({
           <div className="space-y-4 py-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Эхлэх огноо <span className="text-destructive">*</span></Label>
+                <Label>Эхлэх огноо <span className="text-danger-emphasis">*</span></Label>
                 <Input type="date" value={form.startDate} onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))} />
               </div>
               <div className="space-y-1.5">

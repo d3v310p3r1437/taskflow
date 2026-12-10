@@ -145,7 +145,7 @@ export function AudienceSelector({
           placeholder="Ажилтан сонгох..."
         />
       )}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p className="text-xs text-danger-emphasis">{error}</p>}
     </div>
   );
 }

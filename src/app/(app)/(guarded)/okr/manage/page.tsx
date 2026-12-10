@@ -55,7 +55,7 @@ export default async function OkrManagePage({ searchParams }: PageProps) {
                 showAddRoot
               />
             ) : (
-              <p className="text-sm text-destructive">{treeRes?.error ?? "Ачаалахад алдаа гарлаа."}</p>
+              <p className="text-sm text-danger-emphasis">{treeRes?.error ?? "Ачаалахад алдаа гарлаа."}</p>
             )}
           </div>
         </>

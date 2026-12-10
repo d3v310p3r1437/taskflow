@@ -436,3 +436,11 @@
   - Тест: `rate-limit.test.ts`, `tests/unit/wordsearch-rate-limit.test.ts` (limiter `findWord` дотор, DB-ээс өмнө), wordsearch-ийн анхны e2e `flows/wordsearch-live.spec.ts` (SQL-ээр тоглоом; админы явц, шошго, олсон үгс, үгийн тоо, тоглогчид хориотой).
   - code-reviewer: 🔴 1 (rate limit хөрш `getWordSearchPlayGrid`-д орсон) → засагдсан + байршлын тест; 🟡 3 (SSE payload шалгалт, хасагдсан тоглогчийн нээлттэй мөр, дахин оролдох товч) → засагдсан.
   - Production: зөвхөн image (схемгүй). ✅ **2026-12-10 хэрэгжсэн** — backup `taskflow_20261210_0934.dump`, rollback tag `pre-ws-rm13` = `3ec1ddca`, health ok, log error/RLS/CSP 0, smoke OK.
+
+## Жижиг багц — RM-19, RM-20, RM-21
+- ✅ Branch `improve/rm19-20-21`:
+  - RM-19: `text-destructive` → `text-danger-emphasis` (~120 файл, 300 орчим газар; dark горимд ч уншигдахгүй байсныг засав). `--destructive` light 55%→44%, dark 45%→48% (цагаан шошго ≥4.5:1, дэвсгэр дээр ≥3:1). Тест: `theme-contrast` destructive хос, `theme-guard` `text-destructive` хориг. Шинэ token нэмээгүй — `danger-emphasis` яг энэ зорилготой аль хэдийн байсан.
+  - RM-20: `UnitCombobox` → ARIA combobox (`role="combobox"` + `aria-activedescendant`, listbox/option), ↑↓/Home/End/Enter/Esc/Tab, бичихэд шүүнэ (typeahead), сонгосны дараа focus trigger руу буцна. e2e `flows/unit-combobox.spec.ts`.
+  - RM-21: `user_org_units_position_idx` (schema + `migrations/rm21-position-index.sql`, CONCURRENTLY).
+  - code-reviewer: 🔴 1 (shell-ээр бичихэд guard тестийн regex-ийн backslash алга болж юу ч шалгахгүй байсан) → засагдсан, probe-оор улаан болохыг баталсан; 🟡 3 (олдоогүй хайлт дээр Enter утгыг арилгадаг, hover-тай scroll давхцал, давхар тодрол) → засагдсан; 🔵 a11y (listbox доторх <p>, aria-controls), илүүдэл class, SQL INVALID тайлбар → засагдсан.
+  - Production: image + индексийн SQL (дараалал хамаагүй).

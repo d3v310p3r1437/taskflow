@@ -141,7 +141,7 @@ export function SurveyForm({ units, positions, users, initial }: Props) {
   return (
     <form onSubmit={handleSubmit} className="space-y-8 max-w-3xl">
       {serverError && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-danger-emphasis">
           {serverError}
         </div>
       )}

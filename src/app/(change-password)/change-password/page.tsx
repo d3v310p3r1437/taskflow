@@ -48,7 +48,7 @@ export default function ChangePasswordPage() {
       </div>
 
       {serverError && !Object.keys(fieldErrors).length && (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">
           {serverError}
         </p>
       )}
@@ -81,7 +81,7 @@ export default function ChangePasswordPage() {
             </button>
           </div>
           {fieldErrors.newPassword && (
-            <p className="text-xs text-destructive">{fieldErrors.newPassword}</p>
+            <p className="text-xs text-danger-emphasis">{fieldErrors.newPassword}</p>
           )}
         </div>
 
@@ -112,7 +112,7 @@ export default function ChangePasswordPage() {
             </button>
           </div>
           {fieldErrors.confirmPassword && (
-            <p className="text-xs text-destructive">{fieldErrors.confirmPassword}</p>
+            <p className="text-xs text-danger-emphasis">{fieldErrors.confirmPassword}</p>
           )}
         </div>
 

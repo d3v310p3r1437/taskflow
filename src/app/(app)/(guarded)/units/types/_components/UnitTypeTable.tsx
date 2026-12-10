@@ -133,7 +133,7 @@ export function UnitTypeTable({ data, orgId }: UnitTypeTableProps) {
           <button
             onClick={() => setDeleteTarget(row)}
             disabled={isPending}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-danger-emphasis disabled:opacity-50"
             title="Устгах"
           >
             <Trash2 className="h-3.5 w-3.5" />

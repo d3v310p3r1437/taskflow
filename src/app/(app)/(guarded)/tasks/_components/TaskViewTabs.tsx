@@ -15,7 +15,7 @@ export type TaskViewTab = {
 const TONE: Record<NonNullable<TaskViewTab["tone"]>, string> = {
   muted:   "bg-muted text-muted-foreground",
   warning: "bg-warning-subtle text-warning-emphasis",
-  danger:  "bg-destructive/10 text-destructive",
+  danger:  "bg-destructive/10 text-danger-emphasis",
 };
 
 /** RM-17: the inner status tabs of a /tasks list — links (URL state), counts from SQL. */

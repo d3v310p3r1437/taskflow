@@ -222,7 +222,7 @@ export function ShiftTypeDialog({ open, onOpenChange, editing, onSuccess }: Prop
                       <button
                         type="button"
                         onClick={() => form.setValue("color", "", { shouldValidate: true })}
-                        className="text-muted-foreground hover:text-destructive transition-colors"
+                        className="text-muted-foreground hover:text-danger-emphasis transition-colors"
                         title="Өнгө арилгах"
                       >
                         <X className="h-4 w-4" />

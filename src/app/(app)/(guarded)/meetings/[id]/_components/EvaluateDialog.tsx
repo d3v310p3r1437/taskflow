@@ -79,7 +79,7 @@ export function EvaluateDialog({ targetId, currentScore, currentNote, assigneeNa
           {/* Score input */}
           <div className="space-y-1.5">
             <label htmlFor="score" className="text-sm font-medium text-foreground">
-              Оноо (0–100) <span className="text-destructive">*</span>
+              Оноо (0–100) <span className="text-danger-emphasis">*</span>
             </label>
             <div className="flex items-center gap-3">
               <input
@@ -101,7 +101,7 @@ export function EvaluateDialog({ targetId, currentScore, currentNote, assigneeNa
                 </span>
               )}
             </div>
-            {errors.score && <p id="score-error" role="alert" className="text-xs text-destructive">{errors.score}</p>}
+            {errors.score && <p id="score-error" role="alert" className="text-xs text-danger-emphasis">{errors.score}</p>}
           </div>
 
           {/* Note */}

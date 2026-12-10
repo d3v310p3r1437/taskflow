@@ -31,7 +31,7 @@ export interface ModalFrameProps {
   title: ReactNode;
   /** Icon shown before the title */
   icon?: ReactNode;
-  /** Extra classes for the title row (e.g. `text-destructive`) */
+  /** Extra classes for the title row (e.g. `text-danger-emphasis`) */
   titleClassName?: string;
   /** Visible description under the title; announced by screen readers */
   description?: ReactNode;

@@ -34,14 +34,14 @@ function CategoryForm({
   return (
     <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3">
       <div className="space-y-1">
-        <label className="text-xs font-medium text-foreground">Нэр <span className="text-destructive">*</span></label>
+        <label className="text-xs font-medium text-foreground">Нэр <span className="text-danger-emphasis">*</span></label>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Ангилалын нэр"
           className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
         />
-        {err && <p className="text-xs text-destructive">{err}</p>}
+        {err && <p className="text-xs text-danger-emphasis">{err}</p>}
       </div>
       <div className="space-y-1">
         <label className="text-xs font-medium text-foreground">Тайлбар</label>
@@ -214,7 +214,7 @@ export function CategoryManager({ categories, onMutated }: Props) {
                   <button
                     onClick={() => setDeleteTarget(cat)}
                     disabled={cat.questionCount > 0 || isPending}
-                    className="rounded p-1 text-muted-foreground transition-colors hover:text-destructive disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-muted-foreground"
+                    className="rounded p-1 text-muted-foreground transition-colors hover:text-danger-emphasis disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-muted-foreground"
                     title={cat.questionCount > 0 ? `${cat.questionCount} асуулттай тул устгах боломжгүй` : "Устгах"}
                   >
                     <Trash2 className="h-3.5 w-3.5" />

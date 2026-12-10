@@ -113,7 +113,7 @@ export function PuzzleLiveProgress({ puzzleId, rows, progress, words }: Props) {
                         <tr>
                           <td colSpan={5} className="bg-muted/20 px-4 py-3">
                             {error ? (
-                              <p className="flex items-center gap-3 text-sm text-destructive">
+                              <p className="flex items-center gap-3 text-sm text-danger-emphasis">
                                 {error}
                                 <button
                                   type="button"

@@ -95,7 +95,7 @@ export function FileAttachment({
             type="button"
             onClick={handleDelete}
             disabled={isPending}
-            className="ml-1 shrink-0 text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
+            className="ml-1 shrink-0 text-muted-foreground hover:text-danger-emphasis transition-colors disabled:opacity-50"
             title="Файл устгах"
           >
             {isPending

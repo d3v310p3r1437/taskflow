@@ -188,7 +188,7 @@ function CycleDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
           <div className="space-y-1.5">
             <Label className="text-xs">Нэр</Label>
             <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Жишээ: 2026 I улирал" />
-            {fe.title && <p className="text-xs text-destructive">{fe.title}</p>}
+            {fe.title && <p className="text-xs text-danger-emphasis">{fe.title}</p>}
           </div>
 
           <div className="space-y-1.5">
@@ -207,16 +207,16 @@ function CycleDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
             <div className="space-y-1.5">
               <Label className="text-xs">Эхлэх огноо</Label>
               <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
-              {fe.periodStart && <p className="text-xs text-destructive">{fe.periodStart}</p>}
+              {fe.periodStart && <p className="text-xs text-danger-emphasis">{fe.periodStart}</p>}
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Дуусах огноо</Label>
               <Input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
-              {fe.periodEnd && <p className="text-xs text-destructive">{fe.periodEnd}</p>}
+              {fe.periodEnd && <p className="text-xs text-danger-emphasis">{fe.periodEnd}</p>}
             </div>
           </div>
 
-          {error && <p className="text-sm text-destructive rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">{error}</p>}
+          {error && <p className="text-sm text-danger-emphasis rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">{error}</p>}
         </div>
 
         <DialogFooter>

@@ -139,7 +139,7 @@ export function QuizDetailClient({ quiz, sessions }: Props) {
                 <button
                   onClick={() => setConfirmDelete(true)}
                   disabled={isPending}
-                  className={`${btnBase} border border-border text-destructive hover:bg-destructive/10`}
+                  className={`${btnBase} border border-border text-danger-emphasis hover:bg-destructive/10`}
                 >
                   <Trash2 className="h-4 w-4" /> Устгах
                 </button>

@@ -126,11 +126,11 @@ function EntityDiff({
     // Show what will be deleted
     return (
       <div className="space-y-2">
-        <p className="text-xs font-medium text-destructive mb-2">Устгагдах бичлэг:</p>
+        <p className="text-xs font-medium text-danger-emphasis mb-2">Устгагдах бичлэг:</p>
         {keys.filter(k => fmtVal(k, oldPayload[k]) !== "—").map(key => (
           <div key={key} className="text-sm">
             <p className="text-xs text-muted-foreground mb-0.5">{labels[key]}</p>
-            <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive line-through">
+            <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-danger-emphasis line-through">
               {fmtVal(key, oldPayload[key])}
             </span>
           </div>
@@ -177,7 +177,7 @@ function EntityDiff({
         <div key={key} className="text-sm">
           <p className="text-xs text-muted-foreground mb-0.5">{labels[key]}</p>
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive line-through">
+            <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-danger-emphasis line-through">
               {fmtVal(key, oldPayload[key])}
             </span>
             <span className="text-muted-foreground text-xs">→</span>
@@ -197,7 +197,7 @@ function EntityDiff({
 function StaleNotice({ req }: { req: ChangeRequestRow }) {
   if (req.targetMissing) {
     return (
-      <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+      <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-danger-emphasis">
         <AlertTriangle className="h-4 w-4 shrink-0" />
         <span>Хүсэлтэд хамаарах бичлэг устгагдсан байна. Батлах боломжгүй — татгалзана уу.</span>
       </div>
@@ -412,7 +412,7 @@ export function ChangeRequestsTable({ requests: initial }: Props) {
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   onClick={() => openDialog("reject", req)}
-                  className="flex items-center gap-1.5 rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors"
+                  className="flex items-center gap-1.5 rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-danger-emphasis hover:bg-destructive/10 transition-colors"
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   Татгалзах

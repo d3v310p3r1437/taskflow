@@ -19,7 +19,7 @@ export function DeleteWordButton({ id, word, onDeleted }: Props) {
     <>
       <button
         onClick={() => setShowConfirm(true)}
-        className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+        className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-destructive/10 transition-colors"
         title="Устгах"
       >
         <Trash2 className="h-3.5 w-3.5" />

@@ -66,7 +66,7 @@ export function AnnouncementActions({ id, isPinned }: Props) {
           type="button"
           onClick={() => setShowConfirm(true)}
           disabled={isPending}
-          className="inline-flex items-center gap-1.5 rounded-md border border-destructive/30 bg-card px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50 transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-md border border-destructive/30 bg-card px-3 py-1.5 text-xs font-medium text-danger-emphasis hover:bg-destructive/10 disabled:opacity-50 transition-colors"
         >
           <Trash2 className="h-3.5 w-3.5" />
           Устгах

@@ -319,7 +319,7 @@ export function GroupInfoModal({
                           <button
                             onClick={() => handleRemoveMember(m.userId, name)}
                             disabled={isPending}
-                            className="text-muted-foreground hover:text-destructive p-1 rounded-md hover:bg-muted transition-colors disabled:opacity-40"
+                            className="text-muted-foreground hover:text-danger-emphasis p-1 rounded-md hover:bg-muted transition-colors disabled:opacity-40"
                             title="Хасах"
                           >
                             <UserMinus className="h-3.5 w-3.5" />
@@ -348,7 +348,7 @@ export function GroupInfoModal({
             <button
               onClick={() => setConfirmDeleteGroup(true)}
               disabled={isPending}
-              className="flex items-center justify-center gap-2 w-full rounded-lg border border-destructive/40 py-2 text-sm text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
+              className="flex items-center justify-center gap-2 w-full rounded-lg border border-destructive/40 py-2 text-sm text-danger-emphasis hover:bg-destructive/10 transition-colors disabled:opacity-40"
             >
               <Trash2 className="h-4 w-4" />
               Групп устгах

@@ -243,7 +243,7 @@ function SubjectCard({
         <p className="text-sm font-semibold">{subject.lastName} {subject.firstName}</p>
         {cycleStatus === "draft" ? (
           canMutate ? (
-            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => onRemove(subject.subjectId)} title="Хасах">
+            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-danger-emphasis" onClick={() => onRemove(subject.subjectId)} title="Хасах">
               <Trash2 className="h-3.5 w-3.5" />
             </Button>
           ) : null

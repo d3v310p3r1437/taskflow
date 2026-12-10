@@ -357,7 +357,7 @@ function DefinitionDialog({
           </label>
 
           {error && (
-            <p className="text-sm text-destructive rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
+            <p className="text-sm text-danger-emphasis rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
               {error}
             </p>
           )}
@@ -456,7 +456,7 @@ function ManualValueDialog({
           </Field>
 
           {error && (
-            <p className="text-sm text-destructive rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
+            <p className="text-sm text-danger-emphasis rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2">
               {error}
             </p>
           )}
@@ -478,7 +478,7 @@ function Field({ label, error, children }: { label: string; error?: string; chil
     <div className="space-y-1.5">
       <Label className="text-xs">{label}</Label>
       {children}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p className="text-xs text-danger-emphasis">{error}</p>}
     </div>
   );
 }

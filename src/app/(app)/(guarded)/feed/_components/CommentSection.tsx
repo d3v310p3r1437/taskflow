@@ -161,7 +161,7 @@ export function CommentSection({ postId, currentUserId, onCountChanged, readOnly
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(c.id)}
-                  className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity h-7 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-muted"
+                  className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity h-7 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-danger-emphasis hover:bg-muted"
                   title="Устгах"
                 >
                   <Trash2 className="h-3.5 w-3.5" />

@@ -151,7 +151,7 @@ function QuestionCard({
         <p className="text-sm font-medium text-foreground">
           <span className="text-muted-foreground mr-1.5">{index}.</span>
           {q.text}
-          {q.isRequired && <span className="text-destructive ml-1">*</span>}
+          {q.isRequired && <span className="text-danger-emphasis ml-1">*</span>}
         </p>
       </div>
 
@@ -236,7 +236,7 @@ function QuestionCard({
       )}
 
       {error && (
-        <p className="text-xs text-destructive mt-2 flex items-center gap-1">
+        <p className="text-xs text-danger-emphasis mt-2 flex items-center gap-1">
           <AlertCircle className="h-3 w-3" />
           Энэ асуултад заавал хариулна уу.
         </p>

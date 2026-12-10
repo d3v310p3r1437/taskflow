@@ -61,7 +61,7 @@ export function LiveSessionDetailDialog({ sessionId, onClose }: Props) {
           <div className="py-10 text-center text-sm text-muted-foreground animate-pulse">Уншиж байна...</div>
         )}
         {error && !loading && (
-          <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-6 text-center text-sm text-destructive">
+          <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-6 text-center text-sm text-danger-emphasis">
             {error}
           </div>
         )}

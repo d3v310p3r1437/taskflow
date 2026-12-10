@@ -51,7 +51,7 @@ export function FieldShell({ id, label, required, hint, error, className, childr
     <div className={cn("flex flex-col gap-1.5", className)}>
       <label htmlFor={controlId} className="text-sm font-medium text-foreground">
         {label}
-        {required && <span className="ml-1 text-destructive">*</span>}
+        {required && <span className="ml-1 text-danger-emphasis">*</span>}
       </label>
       <div
         className={cn(
@@ -84,7 +84,7 @@ export function FormField({ name, ...rest }: FormFieldProps) {
 }
 
 export function FormError({ message, id }: { message: string; id?: string }) {
-  return <p id={id} role="alert" className="text-xs text-destructive">{message}</p>;
+  return <p id={id} role="alert" className="text-xs text-danger-emphasis">{message}</p>;
 }
 
 export function FormLabel({
@@ -99,7 +99,7 @@ export function FormLabel({
   return (
     <label htmlFor={htmlFor} className="text-sm font-medium text-foreground">
       {children}
-      {required && <span className="ml-1 text-destructive">*</span>}
+      {required && <span className="ml-1 text-danger-emphasis">*</span>}
     </label>
   );
 }

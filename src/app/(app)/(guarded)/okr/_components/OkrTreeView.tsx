@@ -380,7 +380,7 @@ function IconBtn({
       onClick={onClick}
       disabled={disabled}
       className={`rounded-md p-1.5 transition-colors disabled:opacity-40 ${
-        danger ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+        danger ? "text-muted-foreground hover:bg-destructive/10 hover:text-danger-emphasis"
                : "text-muted-foreground hover:bg-muted hover:text-foreground"
       }`}
     >

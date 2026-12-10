@@ -109,7 +109,7 @@ export function NewRequestForm({ orgUsers }: Props) {
       {/* Assignee */}
       <div className="space-y-1.5">
         <label className="text-sm font-medium text-foreground">
-          Хүлээн авагч <span className="text-destructive">*</span>
+          Хүлээн авагч <span className="text-danger-emphasis">*</span>
         </label>
         <AssigneeSelector
           users={orgUsers}
@@ -117,13 +117,13 @@ export function NewRequestForm({ orgUsers }: Props) {
           onChange={setAssigneeId}
           disabled={pending}
         />
-        {fieldErrors.assigneeId && <p className="text-xs text-destructive">{fieldErrors.assigneeId}</p>}
+        {fieldErrors.assigneeId && <p className="text-xs text-danger-emphasis">{fieldErrors.assigneeId}</p>}
       </div>
 
       {/* Priority */}
       <div className="space-y-1.5">
         <label className="text-sm font-medium text-foreground">
-          Ач холбогдол <span className="text-destructive">*</span>
+          Ач холбогдол <span className="text-danger-emphasis">*</span>
         </label>
         <div className="flex gap-2">
           {(["urgent", "normal", "low"] as const).map((p) => {
@@ -151,7 +151,7 @@ export function NewRequestForm({ orgUsers }: Props) {
       {/* Body */}
       <div className="space-y-1.5">
         <label className="text-sm font-medium text-foreground">
-          Агуулга <span className="text-destructive">*</span>
+          Агуулга <span className="text-danger-emphasis">*</span>
         </label>
         <RichTextEditor
           value={body}
@@ -161,7 +161,7 @@ export function NewRequestForm({ orgUsers }: Props) {
           placeholder="Хүсэлтийн дэлгэрэнгүй агуулгыг бичнэ үү..."
           uploadImageFn={uploadServiceRequestImage}
         />
-        {fieldErrors.body && <p className="text-xs text-destructive">{fieldErrors.body}</p>}
+        {fieldErrors.body && <p className="text-xs text-danger-emphasis">{fieldErrors.body}</p>}
       </div>
 
       {/* Attachments */}
@@ -179,7 +179,7 @@ export function NewRequestForm({ orgUsers }: Props) {
                   type="button"
                   onClick={() => removeAttachment(i)}
                   disabled={pending}
-                  className="shrink-0 text-muted-foreground hover:text-destructive transition-colors"
+                  className="shrink-0 text-muted-foreground hover:text-danger-emphasis transition-colors"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -210,7 +210,7 @@ export function NewRequestForm({ orgUsers }: Props) {
       </div>
 
       {serverError && (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{serverError}</p>
+        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">{serverError}</p>
       )}
 
       <div className="flex justify-end gap-3">

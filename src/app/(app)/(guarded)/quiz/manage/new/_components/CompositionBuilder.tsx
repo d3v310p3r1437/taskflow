@@ -115,7 +115,7 @@ export function CompositionBuilder({ categories, value, onChange, error }: Props
               <button
                 type="button"
                 onClick={() => removeRow(row.key)}
-                className="rounded p-1.5 text-muted-foreground hover:text-destructive hover:bg-muted transition-colors"
+                className="rounded p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-muted transition-colors"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -165,7 +165,7 @@ export function CompositionBuilder({ categories, value, onChange, error }: Props
         </div>
       )}
 
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p className="text-xs text-danger-emphasis">{error}</p>}
     </div>
   );
 }

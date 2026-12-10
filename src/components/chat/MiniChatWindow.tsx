@@ -747,7 +747,7 @@ export function MiniChatWindow({ conversationId, index, total }: Props) {
                       {isMine && (
                         <button
                           onClick={() => void handleDelete(msg.id)}
-                          className="h-5 w-5 flex items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+                          className="h-5 w-5 flex items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-danger-emphasis transition-colors"
                           title="Устгах"
                         >
                           <Trash2 className="h-3 w-3" />

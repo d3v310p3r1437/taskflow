@@ -109,7 +109,7 @@ export function EmployeeDetailTabs({
           Бусад
         </TabsTrigger>
         {canReadSensitive && (
-          <TabsTrigger value="legal" className="rounded-md px-4 py-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm text-destructive data-[state=active]:text-destructive">
+          <TabsTrigger value="legal" className="rounded-md px-4 py-2 text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm text-danger-emphasis">
             Хууль зүй
           </TabsTrigger>
         )}

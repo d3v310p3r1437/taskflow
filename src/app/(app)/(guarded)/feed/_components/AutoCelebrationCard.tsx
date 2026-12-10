@@ -71,7 +71,7 @@ export function AutoCelebrationCard({
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 flex-shrink-0 text-muted-foreground hover:text-destructive"
+            className="h-7 w-7 flex-shrink-0 text-muted-foreground hover:text-danger-emphasis"
             onClick={() => setDeleteOpen(true)}
             title="Устгах"
           >

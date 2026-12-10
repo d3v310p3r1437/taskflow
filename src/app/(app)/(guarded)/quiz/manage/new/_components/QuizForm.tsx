@@ -346,7 +346,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
   return (
     <form onSubmit={handleSubmit} className="space-y-8 max-w-3xl">
       {serverError && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-danger-emphasis">
           {serverError}
         </div>
       )}
@@ -530,7 +530,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               />
             </FieldShell>
             <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-foreground">Шинэ ажилтанд өгөх хугацаа (хоног) <span className="text-destructive">*</span></label>
+              <label className="block text-sm font-medium text-foreground">Шинэ ажилтанд өгөх хугацаа (хоног) <span className="text-danger-emphasis">*</span></label>
               <input
                 aria-label="Шинэ ажилтанд өгөх хугацаа (хоног)"
                 type="number"
@@ -541,7 +541,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
               <p className="text-xs text-muted-foreground">Дараа нь ажилд орсон ажилтан автоматаар хамрагдах ба хугацаа нь ажилд орсон өдрөөс эхэлнэ.</p>
-              {errors.complianceGraceDays && <p className="text-xs text-destructive">{errors.complianceGraceDays}</p>}
+              {errors.complianceGraceDays && <p className="text-xs text-danger-emphasis">{errors.complianceGraceDays}</p>}
             </div>
             <FieldShell id="durationMinutes" label="Үргэлжлэх хугацаа (минут)" required error={errors.durationMinutes}>
               <input
@@ -582,7 +582,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-foreground">Үргэлжлэх хугацаа (минут) <span className="text-destructive">*</span></label>
+            <label className="block text-sm font-medium text-foreground">Үргэлжлэх хугацаа (минут) <span className="text-danger-emphasis">*</span></label>
             <input
               aria-label="Үргэлжлэх хугацаа (минут)"
               type="number"
@@ -593,7 +593,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               className="w-32 rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
             <p className="text-xs text-muted-foreground">Тест эхэлснээс хойш тоолно.</p>
-            {errors.durationMinutes && <p className="text-xs text-destructive">{errors.durationMinutes}</p>}
+            {errors.durationMinutes && <p className="text-xs text-danger-emphasis">{errors.durationMinutes}</p>}
           </div>
         </section>
       )}
@@ -708,7 +708,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
               Уралдаанд ашиглах асуултуудыг сонгоно уу.
             </p>
             {errors.questions && (
-              <p className="text-xs text-destructive mt-1">{errors.questions}</p>
+              <p className="text-xs text-danger-emphasis mt-1">{errors.questions}</p>
             )}
           </div>
 
@@ -987,7 +987,7 @@ export function QuizForm({ categories, units, positions, users, questions, initi
                           <button
                             type="button"
                             onClick={() => removeQuestion(s.questionId)}
-                            className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:text-destructive hover:bg-muted transition-colors mt-0.5"
+                            className="shrink-0 rounded-lg p-1.5 text-muted-foreground hover:text-danger-emphasis hover:bg-muted transition-colors mt-0.5"
                           >
                             <X className="h-4 w-4" />
                           </button>
