@@ -1,5 +1,5 @@
 import { getReceivedLetters, getSentLetters, getUnreadLetterCount } from "@/server/actions/letters";
-import { LettersListClient } from "./_components/LettersListClient";
+import { LettersListClient } from "../_components/LettersListClient";
 
 interface Props {
   searchParams: Promise<{ tab?: string }>;

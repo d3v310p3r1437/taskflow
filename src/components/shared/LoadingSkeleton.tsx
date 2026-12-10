@@ -3,6 +3,7 @@
  *   <PageSkeleton />                 — list page: header + filters + table rows
  *   <PageSkeleton variant="cards" /> — dashboard: KPI cards + two panels
  *   <PageSkeleton variant="detail" /> — detail page: header + content blocks
+ *   <PageSkeleton tabs />            — adds the TabNav row under the header (tabbed module pages)
  */
 import { cn } from "@/lib/utils";
 
@@ -19,11 +20,18 @@ function Header() {
   );
 }
 
-export function PageSkeleton({ variant = "list" }: { variant?: "list" | "cards" | "detail" }) {
+export function PageSkeleton({ variant = "list", tabs = false }: { variant?: "list" | "cards" | "detail"; tabs?: boolean }) {
   return (
     <div role="status" aria-live="polite" className="space-y-6">
       <span className="sr-only">Ачаалж байна…</span>
       <Header />
+      {tabs && (
+        <div className="flex gap-2 border-b border-border pb-2">
+          <Skeleton className="h-8 w-28" />
+          <Skeleton className="h-8 w-24" />
+          <Skeleton className="h-8 w-32" />
+        </div>
+      )}
 
       {variant === "list" && (
         <>

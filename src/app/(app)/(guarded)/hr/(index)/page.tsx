@@ -6,11 +6,11 @@ import { TabNav } from "@/components/shared/tabs/TabNav";
 import { getEmployees } from "@/server/actions/employees";
 import { guard, getMyPermissions } from "@/lib/rbac";
 import { canAny, resolveTab, type TabDef } from "@/lib/navigation/tabs";
-import { EmployeesTable } from "./_components/EmployeesTable";
-import { HrDashboardTab } from "./_components/HrDashboardTab";
-import { HrChildrenTab } from "./_components/HrChildrenTab";
-import { ChangeRequestsTab } from "./_components/ChangeRequestsTab";
-import { HrDashboardSkeleton } from "./_components/dashboard/HrDashboardSkeleton";
+import { EmployeesTable } from "../_components/EmployeesTable";
+import { HrDashboardTab } from "../_components/HrDashboardTab";
+import { HrChildrenTab } from "../_components/HrChildrenTab";
+import { ChangeRequestsTab } from "../_components/ChangeRequestsTab";
+import { HrDashboardSkeleton } from "../_components/dashboard/HrDashboardSkeleton";
 
 type Tab = "employees" | "dashboard" | "children" | "requests";
 

@@ -55,7 +55,8 @@ export function NotificationItem({ item }: { item: NotificationRow }) {
               {item.title}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
-            <p className="mt-1.5 text-xs text-muted-foreground">
+            {/* Server and client clocks differ by the render delay (e.g. 59s → 1 min) — expected. */}
+            <p className="mt-1.5 text-xs text-muted-foreground" suppressHydrationWarning>
               {timeAgo(new Date(item.createdAt))}
             </p>
           </div>

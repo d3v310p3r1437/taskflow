@@ -5,7 +5,7 @@ import type { StatusVariant } from "@/components/shared";
 import { requireSession, getMyPermissions } from "@/lib/rbac";
 import { getEvaluations } from "@/server/actions/performance-evaluations";
 import { PERF_EVAL_STATUS_LABELS } from "@/db/schema/performance-evaluations";
-import { InitiateEvaluationDialog } from "./_components/InitiateEvaluationDialog";
+import { InitiateEvaluationDialog } from "../_components/InitiateEvaluationDialog";
 import { getActiveEmployeesForEval } from "@/server/actions/performance-evaluations";
 import { formatDate } from "@/lib/utils/format";
 

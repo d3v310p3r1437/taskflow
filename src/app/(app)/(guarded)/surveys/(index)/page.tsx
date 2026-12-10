@@ -5,8 +5,8 @@ import { TabNav } from "@/components/shared/tabs/TabNav";
 import { getMyPermissions } from "@/lib/rbac";
 import { canAny, resolveTab, type TabDef } from "@/lib/navigation/tabs";
 import { getMySurveys } from "@/server/actions/survey-take";
-import { MySurveyList } from "./_components/MySurveyList";
-import { SurveyManageTab } from "./_components/SurveyManageTab";
+import { MySurveyList } from "../_components/MySurveyList";
+import { SurveyManageTab } from "../_components/SurveyManageTab";
 
 export const metadata = { title: "Судалгаа" };
 

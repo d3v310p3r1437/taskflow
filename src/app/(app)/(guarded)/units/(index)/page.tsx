@@ -9,10 +9,10 @@ import { getOrgUnitsWithCounts } from "@/server/actions/org-units";
 import { getUnitTypes } from "@/server/actions/unit-types";
 import { getOrganizationsLight } from "@/server/actions/organizations";
 import { getPositions } from "@/server/actions/positions";
-import { OrgUnitTree } from "./_components/OrgUnitTree";
-import { OrgPickerSelect } from "./_components/OrgPickerSelect";
-import { UnitTypeTable } from "./types/_components/UnitTypeTable";
-import { PositionsTable } from "../positions/_components/PositionsTable";
+import { OrgUnitTree } from "../_components/OrgUnitTree";
+import { OrgPickerSelect } from "../_components/OrgPickerSelect";
+import { UnitTypeTable } from "../types/_components/UnitTypeTable";
+import { PositionsTable } from "../../positions/_components/PositionsTable";
 
 export const dynamic = "force-dynamic";
 

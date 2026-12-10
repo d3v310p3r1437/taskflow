@@ -1,4 +1,5 @@
 "use client";
+import { formatDate } from "@/lib/utils/format";
 
 import Link from "next/link";
 import { Pin, Paperclip } from "lucide-react";
@@ -72,9 +73,7 @@ export function AnnouncementCard({ announcement }: Props) {
         <span>{authorName}</span>
         <span>·</span>
         <span>
-          {new Intl.DateTimeFormat("mn-MN", {
-            year: "numeric", month: "short", day: "numeric",
-          }).format(new Date(createdAt))}
+          {formatDate(createdAt)}
         </span>
       </div>
     </Link>

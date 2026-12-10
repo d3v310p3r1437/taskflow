@@ -6,7 +6,7 @@ import { getMyLiveSessions } from "@/server/actions/quiz-live";
 import { getMyPracticeQuizzes } from "@/server/actions/quiz-practice";
 import { getMyCrosswords } from "@/server/actions/crossword-play";
 import { getMyWordSearches } from "@/server/actions/wordsearch-play";
-import { MyQuizBoard } from "./_components/MyQuizBoard";
+import { MyQuizBoard } from "../_components/MyQuizBoard";
 
 export const metadata = { title: "Миний тест" };
 

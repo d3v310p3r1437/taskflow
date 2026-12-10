@@ -1,4 +1,5 @@
 "use client";
+import { formatDate } from "@/lib/utils/format";
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -27,10 +28,9 @@ const STATUS_VARIANT: Record<string, StatusVariant> = {
   cancelled: "neutral",
 };
 
+// Not Intl "mn-MN": Node and the browser format it differently → hydration mismatch (RM-15).
 function fmtDate(d: string) {
-  return new Date(d + "T00:00:00").toLocaleDateString("mn-MN", {
-    year: "numeric", month: "2-digit", day: "2-digit",
-  });
+  return formatDate(d);
 }
 
 function todayISO() {
@@ -502,7 +502,7 @@ export function LeaveRequestsTable({ rows, orgHolidaysByYear }: Props) {
                 <DataCardField label="Шалтгаан">{row.reason ?? "—"}</DataCardField>
                 <DataCardField label="Төлөв">{renderStatusCell(row)}</DataCardField>
                 <DataCardField label="Илгээсэн">
-                  {new Date(row.createdAt).toLocaleDateString("mn-MN")}
+                  {formatDate(row.createdAt)}
                 </DataCardField>
               </div>
               {(row.status === "pending" || row.status === "approved") && (
@@ -552,7 +552,7 @@ export function LeaveRequestsTable({ rows, orgHolidaysByYear }: Props) {
                   <td className="px-4 py-3 text-muted-foreground max-w-[160px] truncate">{row.reason ?? "—"}</td>
                   <td className="px-4 py-3">{renderStatusCell(row)}</td>
                   <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
-                    {new Date(row.createdAt).toLocaleDateString("mn-MN")}
+                    {formatDate(row.createdAt)}
                   </td>
                   <td className="px-4 py-3">{renderActions(row)}</td>
                 </tr>
