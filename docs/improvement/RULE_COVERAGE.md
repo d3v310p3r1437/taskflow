@@ -46,7 +46,7 @@ Q-01…Q-61-ээс coverage мөргүй: байхгүй.
 | Q-33 | U2: хэрэгжээгүй; U3: гаргаагүй; U4: хэрэгжээгүй |
 | Q-34 | U3: known-bug (LET-002 (захидал), known-bug Q-34 (хариу). Tasks/чат текст = хэрэгжээгүй (тоо тогтоогдоогүй)); U4: known-bug (ANN-009); U4: pass; U4: гаргаагүй; U4: гаргаагүй |
 | Q-35 | U1: хэрэгжээгүй; U2: гаргаагүй; U3: хэрэгжээгүй |
-| Q-36 | U1: хэрэгжээгүй; U2: хэрэгжээгүй; U3: хэрэгжээгүй |
+| Q-36 | U1/U2/U3: хэрэгжсэн (RM-04) — `src/lib/delegation/rules.test.ts`, `src/lib/requests/rules.test.ts`, e2e `flows/delegation.spec.ts`, DB `rls-db.test.ts` |
 | Q-37 | U2: pass; U2: known-bug (HR-009); U2: гаргаагүй |
 | Q-38 | U2: хэрэгжээгүй |
 | Q-39 | U2: pass |
@@ -94,7 +94,7 @@ Q-01…Q-61-ээс coverage мөргүй: байхгүй.
 | U1 | Q-31 | KPI scope = primary | kpi/assemble.test.ts (isKpiApplicable) | pass (position/user scope); EVAL-008/KPI-006/OKR scope SQL: гаргаагүй (DB join) |
 | U1 | Q-32 | үүрэг snapshot | — | гаргаагүй: addAssignment дотор DB-тэй холилдсон (dedup Map нь query-тэй) |
 | U1 | Q-35 | гарсан ажилтны үүрэг/OKR шилжүүлэх | — | хэрэгжээгүй (4-р үе; OKR-004) |
-| U1 | Q-36, Q-40 | орлогч, амралттай давхцал анхааруулга | — | хэрэгжээгүй (4-р үе) |
+| U1 | Q-36, Q-40 | орлогч, амралттай давхцал анхааруулга | `flows/delegation.spec.ts` | орлогч хэрэгжсэн (RM-04); Q-40 хэвээр |
 | U1 | Q-45 | soft delete, approved төлөв хасах | — | MEET-004 гаргаагүй: hard delete DB үйлдэл; хэрэгжээгүй (4-р үе) |
 | U1 | Q-49 | төлөвийн шилжилтийн хүснэгт | meetings/status.test.ts, evaluations/transitions.test.ts, review/gates.test.ts | pass (одоо байгаа); OKR-001/002 гаргаагүй: шалгалт огт байхгүй (UPDATE WHERE id,org) → 4-р үе |
 | U1 | Q-50 | UB цагийн бүс | meetings/status.test.ts (isTargetOverdue today параметр) | MEET-005 гаргаагүй: `today` UTC-ээр action дотор; KPI-003 DB TZ |
@@ -114,7 +114,7 @@ Q-01…Q-61-ээс coverage мөргүй: байхгүй.
 | U2 | Q-39 | чөлөөтэй тусдаа тоологдоно (active/on_leave) | src/lib/hr/hr.test.ts | pass |
 | U2 | Q-21, Q-30, Q-33 (briefings хэсэг) | тусдаа эрх, resolveUnitAudience, validateUpload | - | хэрэгжээгүй (4-р үе шат) |
 | U2 | Q-35 / HR-003 | ажлаас гарахад is_active=false+session | - | гаргаагүй: DB/session урсгал (e2e) |
-| U2 | Q-36 | орлох/шилжүүлэх | - | хэрэгжээгүй (4-р үе шат) |
+| U2 | Q-36 | орлох/шилжүүлэх | `delegation/rules.test.ts`, `flows/delegation.spec.ts` | хэрэгжсэн (RM-04) |
 | U2 | Q-37 | undsen/geree/turshilt үндсэн; havsran/tur_orlon хоёрдогч | src/lib/hr/hr.test.ts | pass |
 | U2 | Q-37 / HR-009 | hunii_oron_tur үндсэн | src/lib/hr/hr.test.ts | known-bug HR-009 |
 | U2 | Q-37 / HR-007 | "...-ийн оронд" шошго зөвхөн tur_orlon/hunii_oron_tur | - | гаргаагүй: UI компонент доторх (e2e) |
@@ -171,7 +171,7 @@ Q-01…Q-61-ээс coverage мөргүй: байхгүй.
 | U3 | Q-33 | Нэг validateUpload helper, allowlist+magic bytes, хэмжээ | files/rules.test.ts (хориотой өргөтгөл, нэр цэвэрлэгээ) | хэсэгчлэн pass (одоогийн repo-ийн blocklist); нэг helper/magic bytes = хэрэгжээгүй (4-р үе шат); FILE-001/004/005/006, PLAT-002, REQ-005: e2e/гар (multipart, хост тохиргоо) |
 | U3 | Q-34 | Текстийн дээд урт 20 000 (захидал/хариу) | letters/rules.test.ts | known-bug LET-002 (захидал), known-bug Q-34 (хариу). Tasks/чат текст = хэрэгжээгүй (тоо тогтоогдоогүй) |
 | U3 | Q-35 | Ажлаас гарахад нээлттэй даалгаврыг менежерт шилжүүлэх | - | хэрэгжээгүй (4-р үе шат) |
-| U3 | Q-36 | Даалгавар/хүсэлтийн 'шилжүүлэх', орлогч | - | хэрэгжээгүй (4-р үе шат) |
+| U3 | Q-36 | Даалгавар/хүсэлтийн 'шилжүүлэх', орлогч | `delegation/rules.test.ts`, `requests/rules.test.ts`, `flows/delegation.spec.ts` | хэрэгжсэн (RM-04) |
 | U3 | Q-43 | Даалгаврын загвар: код үнэн (CLAUDE.md засвар) | - | гар (баримтын засвар, тестгүй) |
 | U3 | Q-44 / TASK-008 | Хаасныг reopen; returned цуцлах; in_progress авто; шилжилт серверт хатуу | tasks/rules.test.ts | pass (шилжилтийн хүснэгт, эрх) / known-bug TASK-008 (returned цуцлах). Reopen, startTask хасах, in_progress авто = хэрэгжээгүй (4-р үе шат) |
 | U3 | TASK-001 / TASK-006 / REQ-001 | UPDATE-д `WHERE status` guard (race) | - | гаргаагүй: SQL WHERE-ийн шинж, DB шаардлагатай - e2e/concurrency (4-р үе шат) |

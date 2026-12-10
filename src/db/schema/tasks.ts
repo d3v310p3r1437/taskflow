@@ -28,6 +28,7 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
 
 export const TASK_ACTION_TYPE = [
   "created", "started", "submitted", "returned", "closed", "cancelled", "comment", "reopened",
+  "reassigned", // RM-04: assignee changed (note = reason)
 ] as const;
 export type TaskActionType = (typeof TASK_ACTION_TYPE)[number];
 
@@ -87,5 +88,7 @@ export const taskActions = pgTable("task_actions", {
   actionType:    varchar("action_type", { length: 20 }).notNull(),
   note:          text("note"),
   attachmentUrl: text("attachment_url"),
+  // RM-04: set when a substitute acted for this user (the task giver); actorId is the substitute
+  onBehalfOf:    uuid("on_behalf_of").references(() => users.id, { onDelete: "restrict" }),
   createdAt:     timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, () => [viaParent("task_actions", "tasks", "task_id")]);

@@ -1,12 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
+  canActAsAssignee,
   checkCompleteRequest, checkRejectRequest, shouldMarkRead, requestAttachmentPrefix,
   checkAcceptRequest, canManageRequests, checkReassignRequest,
 } from "./rules";
 import { createRequestSchema, completeRequestSchema, rejectRequestSchema } from "@/lib/validators/service-requests";
 
 const ASSIGNEE = "asg";
-const row = (status: string) => ({ assigneeId: ASSIGNEE, status });
+const row = (status: string) => ({ assigneeId: ASSIGNEE, requesterId: "requester-x", status });
 const FINAL_MSG = "Дууссан буюу татгалзсан хүсэлтэд үйлдэл хийх боломжгүй.";
 
 describe("Q-47: хүсэлтийн төлөвийн шилжилт", () => {
@@ -27,8 +28,8 @@ describe("Q-47: хүсэлтийн төлөвийн шилжилт", () => {
     }
   });
   it("зөвхөн хүлээн авагч гүйцэтгэнэ/татгалзана (эрх шалгалт төлвөөс түрүүлнэ)", () => {
-    expect(checkCompleteRequest("other", row("completed"))).toBe("Зөвхөн хүлээн авагч гүйцэтгэж болно.");
-    expect(checkRejectRequest("other", row("new"))).toBe("Зөвхөн хүлээн авагч татгалзаж болно.");
+    expect(checkCompleteRequest("other", row("completed"))).toBe("Зөвхөн хүлээн авагч (эсвэл түүний орлогч) гүйцэтгэж болно.");
+    expect(checkRejectRequest("other", row("new"))).toBe("Зөвхөн хүлээн авагч (эсвэл түүний орлогч) татгалзаж болно.");
   });
   it("REQ-003 · Q-47: нээх нь зөвхөн read_at (хүлээн авагч, анх удаа); төлөв 'Хүлээн авлаа' товчоор", () => {
     expect(shouldMarkRead(true, null)).toBe(true);
@@ -37,7 +38,7 @@ describe("Q-47: хүсэлтийн төлөвийн шилжилт", () => {
   });
   it("Q-47: 'Хүлээн авлаа' — зөвхөн хүлээн авагч, зөвхөн new", () => {
     expect(checkAcceptRequest(ASSIGNEE, row("new"))).toBeNull();
-    expect(checkAcceptRequest("other", row("new"))).toBe("Зөвхөн хүлээн авагч хүлээн авч болно.");
+    expect(checkAcceptRequest("other", row("new"))).toBe("Зөвхөн хүлээн авагч (эсвэл түүний орлогч) хүлээн авч болно.");
     for (const s of ["in_progress", "completed", "rejected"]) {
       expect(checkAcceptRequest(ASSIGNEE, row(s))).toBe("Зөвхөн шинэ хүсэлтийг хүлээн авна.");
     }
@@ -88,5 +89,28 @@ describe("validators/service-requests", () => {
     expect(completeRequestSchema.safeParse({ completionNote: "x".repeat(2001) }).success).toBe(false);
     expect(rejectRequestSchema.safeParse({ rejectionReason: "x".repeat(2000) }).success).toBe(true);
     expect(rejectRequestSchema.safeParse({ rejectionReason: "" }).success).toBe(false);
+  });
+});
+
+describe("RM-04: хүсэлт — орлогч", () => {
+  const ASSIGNEE = "a0000000-0000-0000-0000-000000000001";
+  const SUB = "a0000000-0000-0000-0000-000000000002";
+  const REQUESTER = "a0000000-0000-0000-0000-000000000003";
+  const row = { assigneeId: ASSIGNEE, requesterId: REQUESTER, status: "new" };
+
+  it("идэвхтэй орлогч хүлээн авагчийн оронд хүлээн авч/гүйцэтгэж/татгалзана", () => {
+    expect(checkAcceptRequest(SUB, row, [ASSIGNEE])).toBeNull();
+    expect(checkCompleteRequest(SUB, { ...row, status: "in_progress" }, [ASSIGNEE])).toBeNull();
+    expect(checkRejectRequest(SUB, row, [ASSIGNEE])).toBeNull();
+  });
+
+  it("орлогч биш бол хориотой", () => {
+    expect(checkAcceptRequest(SUB, row, [])).not.toBeNull();
+    expect(checkAcceptRequest(SUB, row, ["a0000000-0000-0000-0000-000000000099"])).not.toBeNull();
+  });
+
+  it("ашиг сонирхлын зөрчил: орлогч өөрийн илгээсэн хүсэлтийг шийдэхгүй", () => {
+    expect(canActAsAssignee(REQUESTER, row, [ASSIGNEE])).toBe(false);
+    expect(checkCompleteRequest(REQUESTER, { ...row, status: "in_progress" }, [ASSIGNEE])).not.toBeNull();
   });
 });

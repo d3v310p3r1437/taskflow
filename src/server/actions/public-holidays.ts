@@ -16,6 +16,8 @@ import { hrWriteUserIds } from "@/server/queries/hr-recipients";
 import { missingLunarHolidays } from "@/lib/mn-holiday-data";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { log } from "@/lib/log";
+import { endDelegationsForLeave } from "@/lib/delegation/insert";
 
 // ── Баяр өөрчлөгдөхөд амралтыг дахин тооцоолох (LEAVE-003, Q-57) ──
 // work_days ТОГТМОЛ; end_date хойшилно/урагшилна (хэсэгчлэн цуцалсанд work_days).
@@ -369,6 +371,12 @@ export async function confirmLeaveRecalc(id: string): Promise<ActionResult> {
   });
   if (applied === "own") return { ok: false, error: "Өөрийн амралтыг өөрөө баталгаажуулах боломжгүй. Өөр ХН-ийн ажилтан эсвэл админ баталгаажуулна." };
   if (!applied) return { ok: false, error: "Энэ амралтыг дахин тооцох шаардлагагүй болсон байна." };
+
+  // RM-04: the leave's substitute follows the new last day
+  if ("endDate" in applied.patch && applied.patch.endDate) {
+    await endDelegationsForLeave(orgId, id, session.user.id, applied.patch.endDate)
+      .catch((err) => log.error("delegation_sync_failed", { leaveRequestId: id, organizationId: orgId }, err));
+  }
 
   const [owner] = await withOrgOrSystem(orgId, (tx) => tx.select({ userId: employeeProfiles.userId }).from(employeeProfiles)
     .where(eq(employeeProfiles.id, applied.r.employeeId)).limit(1));

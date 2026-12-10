@@ -29,3 +29,4 @@ export * from "./okr";
 export * from "./badges";
 export * from "./wordsearch";
 export * from "./uploads";
+export * from "./delegations";

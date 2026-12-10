@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { requestLeaveSchema, type RequestLeaveInput } from "@/lib/validators/annual-leave";
 import { requestLeave } from "@/server/actions/annual-leave";
 import { checkLeaveConflictsAsEmployee } from "@/server/actions/leave-rules";
+import { getDelegationCandidates, type DelegationCandidate } from "@/server/actions/delegations";
 import { countWorkDays, addWorkDays, toLocalDateStr } from "@/lib/utils/leave-entitlement";
 import { FormField, FormActions, inputClass } from "@/components/shared";
 import { ConflictWarning } from "./ConflictWarning";
@@ -30,6 +31,12 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
   const [endDateInput, setEndDateInput] = useState("");
   // Хэрэглэгч workDays-г гараар өөрчилсөн эсэх — startDate солигдоход default reset хийхгүйн тулд
   const workDaysUserTouched = useRef(false);
+  // RM-04: substitute picker — loaded the first time the dialog opens
+  const [candidates, setCandidates] = useState<DelegationCandidate[] | null>(null);
+  useEffect(() => {
+    if (!open || candidates !== null) return;
+    getDelegationCandidates().then(setCandidates).catch(() => setCandidates([]));
+  }, [open, candidates]);
 
   const holidaySet = useMemo(
     () => (orgHolidays?.length ? new Set(orgHolidays) : undefined),
@@ -218,6 +225,18 @@ export function RequestLeaveDialog({ remainingDays, orgHolidays, onSuccess }: Pr
               )}
 
               {conflictResult && <ConflictWarning result={conflictResult} />}
+
+              <FormField name="substituteUserId" label="Орлогч (заавал биш)">
+                <select
+                  {...form.register("substituteUserId")}
+                  className={inputClass}
+                  disabled={isPending || candidates === null}
+                >
+                  <option value="">{candidates === null ? "Ачаалж байна…" : "— Сонгохгүй —"}</option>
+                  {(candidates ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                <p className="mt-1 text-xs text-muted-foreground">Амралт батлагдвал энэ хүн таны өгсөн даалгавар, ирсэн хүсэлтийг таны оронд шийдэх эрхтэй болно.</p>
+              </FormField>
 
               <FormField name="reason" label="Шалтгаан (заавал биш)">
                 <textarea

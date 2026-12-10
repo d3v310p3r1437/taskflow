@@ -4,6 +4,8 @@
  * Дараалал, мессеж нь src/server/actions/tasks.ts-ийн өмнөх inline шалгалттай ижил.
  */
 
+import { resolveActor } from "@/lib/delegation/rules";
+
 export type TaskActorView = {
   assignedTo: string;
   assignedBy: string;
@@ -41,14 +43,22 @@ export function checkSubmitTask(sessionUserId: string, task: TaskActorView): str
   return null;
 }
 
-export function checkReturnTask(sessionUserId: string, task: TaskActorView): string | null {
-  if (task.assignedBy !== sessionUserId) return "Зөвхөн өгөгч буцааж болно.";
+/**
+ * RM-04: the task giver, or their active substitute — never when the substitute is the assignee
+ * (would decide on their own work). `actingFor` = delegator ids the session user substitutes today.
+ */
+export function canActAsGiver(sessionUserId: string, task: Pick<TaskActorView, "assignedBy" | "assignedTo">, actingFor: readonly string[] = []): boolean {
+  return resolveActor(sessionUserId, task.assignedBy, actingFor, task.assignedTo) !== null;
+}
+
+export function checkReturnTask(sessionUserId: string, task: TaskActorView, actingFor: readonly string[] = []): string | null {
+  if (!canActAsGiver(sessionUserId, task, actingFor)) return "Зөвхөн өгөгч (эсвэл түүний орлогч) буцааж болно.";
   if (!canTransitionTask(task.status, "returned")) return "Зөвхөн илгээсэн даалгаврыг буцааж болно.";
   return null;
 }
 
-export function checkCloseTask(sessionUserId: string, task: TaskActorView): string | null {
-  if (task.assignedBy !== sessionUserId) return "Зөвхөн өгөгч хааж болно.";
+export function checkCloseTask(sessionUserId: string, task: TaskActorView, actingFor: readonly string[] = []): string | null {
+  if (!canActAsGiver(sessionUserId, task, actingFor)) return "Зөвхөн өгөгч (эсвэл түүний орлогч) хааж болно.";
   if (!canTransitionTask(task.status, "closed")) return "Зөвхөн илгээсэн даалгаврыг хааж болно.";
   return null;
 }
@@ -81,9 +91,31 @@ export function checkExtensionPending(requestStatus: string): string | null {
   return requestStatus !== "pending" ? "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." : null;
 }
 
-/** Сунгалтын хүсэлтийг зөвхөн даалгаврыг өгөгч шийдвэрлэнэ. */
-export function checkExtensionReviewer(sessionUserId: string, assignedBy: string): string | null {
-  return assignedBy !== sessionUserId ? "Зөвхөн өгөгч хүсэлтийг шийдвэрлэж болно." : null;
+/** Сунгалтын хүсэлтийг даалгаврыг өгөгч эсвэл түүний орлогч (RM-04, авагч биш) шийдвэрлэнэ. */
+export function checkExtensionReviewer(
+  sessionUserId: string,
+  task: Pick<TaskActorView, "assignedBy" | "assignedTo">,
+  actingFor: readonly string[] = [],
+): string | null {
+  return canActAsGiver(sessionUserId, task, actingFor) ? null : "Зөвхөн өгөгч (эсвэл түүний орлогч) хүсэлтийг шийдвэрлэж болно.";
+}
+
+/**
+ * RM-04 / Q-36: change the assignee — the giver, their substitute, or `tasks:assign:org`.
+ * Not on closed / cancelled tasks; the new assignee must differ.
+ */
+export function checkReassignTask(
+  sessionUserId: string,
+  task: TaskActorView,
+  newAssigneeId: string,
+  opts: { actingFor?: readonly string[]; orgWide?: boolean } = {},
+): string | null {
+  if (!opts.orgWide && !canActAsGiver(sessionUserId, task, opts.actingFor)) {
+    return "Зөвхөн өгөгч (эсвэл түүний орлогч) авагчийг сольж болно.";
+  }
+  if (task.status === "closed" || task.status === "cancelled") return "Хаагдсан эсвэл цуцлагдсан даалгаврын авагчийг солих боломжгүй.";
+  if (newAssigneeId === task.assignedTo) return "Шинэ авагч одоогийн авагчаас өөр байх ёстой.";
+  return null;
 }
 
 /** Зөвшөөрөх үед хүсэлтэд дурдсан шинэ хугацаа өнгөрсөн эсэх (яг цагаар). */

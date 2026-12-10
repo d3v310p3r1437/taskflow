@@ -394,3 +394,43 @@ describe.runIf(AUTH_GRANTS.enforced)("Auth tables: app role column grants (D-45)
     await expect(app`select password from accounts limit 1`).rejects.toThrow(/permission denied/);
   });
 });
+
+/** RM-04: dated substitutes — a delegation row is visible / writable only inside its own org. */
+describe("RLS: user_delegations (RM-04)", () => {
+  const ROLLBACK = new Error("probe rollback");
+
+  it("an org sees its own delegation, another org neither sees nor writes it", async () => {
+    const orgs = await owner`select organization_id as org, array_agg(id order by created_at) as ids
+                             from users group by organization_id having count(*) >= 2 order by min(created_at) limit 2`;
+    expect(orgs.length).toBe(2);
+    const [A, B] = orgs.map((r) => ({ org: r.org as string, u1: r.ids[0] as string, u2: r.ids[1] as string }));
+    await app.begin(async (tx) => {
+      await tx`select set_config('app.org_id', ${A.org}, true)`;
+      const [d] = await tx`insert into user_delegations (organization_id, delegator_id, delegate_id, starts_on, ends_on, created_by)
+                           values (${A.org}, ${A.u1}, ${A.u2}, current_date, current_date, ${A.u1}) returning id`;
+      const [mine] = await tx`select count(*)::int as n from user_delegations where id = ${d.id}`;
+      expect(mine.n).toBe(1);
+      await tx`select set_config('app.org_id', ${B.org}, true)`;
+      const [theirs] = await tx`select count(*)::int as n from user_delegations where id = ${d.id}`;
+      expect(theirs.n).toBe(0);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+
+    await expect(
+      app.begin(async (tx) => {
+        await tx`select set_config('app.org_id', ${B.org}, true)`;
+        await tx`insert into user_delegations (organization_id, delegator_id, delegate_id, starts_on, ends_on, created_by)
+                 values (${A.org}, ${A.u1}, ${A.u2}, current_date, current_date, ${A.u1})`;
+      }),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it("CHECKs: no self-delegation, end ≥ start", async () => {
+    const [u] = await owner`select id, organization_id as org from users order by created_at limit 1`;
+    await expect(owner`insert into user_delegations (organization_id, delegator_id, delegate_id, starts_on, ends_on, created_by)
+                       values (${u.org}, ${u.id}, ${u.id}, current_date, current_date, ${u.id})`).rejects.toThrow(/user_delegations_not_self/);
+    const [v] = await owner`select id from users where organization_id = ${u.org} and id <> ${u.id} limit 1`;
+    await expect(owner`insert into user_delegations (organization_id, delegator_id, delegate_id, starts_on, ends_on, created_by)
+                       values (${u.org}, ${u.id}, ${v.id}, current_date, current_date - 1, ${u.id})`).rejects.toThrow(/user_delegations_dates/);
+  });
+});

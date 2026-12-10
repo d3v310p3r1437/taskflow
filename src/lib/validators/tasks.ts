@@ -52,6 +52,14 @@ export const returnTaskSchema = z.object({
   note:   z.string().min(1, m.required),
 });
 
+/** RM-04 / Q-36: change the assignee (reason required — shown in the history and to both assignees). */
+export const reassignTaskSchema = z.object({
+  taskId:     z.string().uuid(m.uuid),
+  assigneeId: z.string().uuid(m.uuid),
+  reason:     z.string().trim().min(1, m.required).max(1000),
+});
+export type ReassignTaskInput = z.output<typeof reassignTaskSchema>;
+
 export const closeTaskSchema = z.object({
   taskId:     z.string().uuid(m.uuid),
   starRating: z.coerce.number().int().min(1, m.required).max(5),

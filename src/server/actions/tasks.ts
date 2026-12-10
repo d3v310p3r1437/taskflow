@@ -38,6 +38,7 @@ import {
   reopenTaskSchema,
   requestExtensionSchema,
   reviewExtensionSchema,
+  reassignTaskSchema,
 } from "@/lib/validators/tasks";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -45,6 +46,7 @@ import type { TaskPriority, TaskStatus, ExtensionRequestStatus } from "@/db/sche
 import { writeAuditLog } from "@/lib/audit";
 import { ubEndOfDay } from "@/lib/utils/tz";
 import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
+import { getActingFor, notifyWithDelegates } from "@/lib/delegation";
 import {
   checkReopenTask,
   autoStartStatus,
@@ -52,6 +54,8 @@ import {
   checkReturnTask,
   checkCloseTask,
   checkCancelTask,
+  checkReassignTask,
+  canActAsGiver,
   checkRequestExtension,
   checkExtensionPending,
   checkExtensionReviewer,
@@ -598,10 +602,16 @@ export type TaskDetail = {
   assigneeLastName: string;
   assigneeFirstName: string;
   unitName: string | null;
+  /** RM-04: what the viewer may do as the giver — themselves, as the giver's active substitute, or not. */
+  viewerGiverRole: "self" | "substitute" | null;
+  /** RM-04 / Q-36: the viewer may change the assignee. */
+  viewerCanReassign: boolean;
   actions: {
     id: string;
     actorLastName: string;
     actorFirstName: string;
+    /** RM-04: the substitute acted for this person ("… (…-г орлон)"). */
+    onBehalfOfName: string | null;
     actionType: string;
     note: string | null;
     attachmentUrl: string | null;
@@ -642,7 +652,9 @@ export async function getTaskById(
 
   // Access check: a party, or an assigner whose scope covers this task (TASK-005 / Q-31)
   const uid = session.user.id;
-  const isParty = isTaskParty(uid, row);
+  const actingFor = await getActingFor(uid);
+  // RM-04: the giver's active substitute sees the task too
+  const isParty = isTaskParty(uid, row) || (actingFor.includes(row.assignedBy) && row.assignedTo !== uid);
   if (!isParty) {
     if (!hasTaskOverviewPermission(await getMyPermissions())) return null;
     const scope = await resolveAssignerScope(uid, orgId);
@@ -661,11 +673,13 @@ export async function getTaskById(
 
   // Fetch timeline
   const actor = alias(users, "actor");
+  const behalf = alias(users, "behalf");
   const actionRows = await db
     .select({
       id:             taskActions.id,
       actorLastName:  actor.lastName,
       actorFirstName: actor.firstName,
+      onBehalfOfName: sql<string | null>`case when ${behalf.id} is null then null else trim(concat(${behalf.lastName}, ' ', ${behalf.firstName})) end`,
       actionType:     taskActions.actionType,
       note:           taskActions.note,
       attachmentUrl:  taskActions.attachmentUrl,
@@ -673,6 +687,7 @@ export async function getTaskById(
     })
     .from(taskActions)
     .innerJoin(actor, eq(actor.id, taskActions.actorId))
+    .leftJoin(behalf, eq(behalf.id, taskActions.onBehalfOf))
     .where(eq(taskActions.taskId, taskId))
     .orderBy(taskActions.createdAt);
 
@@ -684,6 +699,11 @@ export async function getTaskById(
     assignerFirstName: assignerRow[0]?.firstName ?? "",
     assigneeLastName:  assigneeRow[0]?.lastName ?? "",
     assigneeFirstName: assigneeRow[0]?.firstName ?? "",
+    viewerGiverRole:   row.assignedBy === uid ? "self" : canActAsGiver(uid, row, actingFor) ? "substitute" : null,
+    viewerCanReassign: checkReassignTask(uid, { ...row, status: row.status }, "00000000-0000-0000-0000-000000000000", {
+      actingFor,
+      orgWide: (await isSuperAdmin(uid)) || hasOrgWideAssignPermission(await getMyPermissions()),
+    }) === null,
     actions:          actionRows,
   };
 }
@@ -971,7 +991,7 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
     targetLabel: task.title,
     summary: `"${task.title}" даалгаварт биелэлт илгээгдлээ`,
   });
-  void notify({
+  void notifyWithDelegates({ // RM-04: the giver's substitute decides too
     organizationId: orgId,
     userId:   task.assignedBy,
     actorId:  session.user.id,
@@ -1002,12 +1022,15 @@ export async function returnTask(input: unknown): Promise<ActionResult<void>> {
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  const returnError = checkReturnTask(session.user.id, task);
+  const actingFor = await getActingFor(session.user.id);
+  const returnError = checkReturnTask(session.user.id, task, actingFor);
   if (returnError) return { ok: false, error: returnError };
+  // RM-04: a substitute acts for the giver
+  const onBehalfOf = task.assignedBy !== session.user.id ? task.assignedBy : null;
 
   const txResult = await staleAsResult(() => db.transaction(async (tx) => {
     expectTransitioned(await tx.update(tasks).set({ status: "returned", updatedAt: new Date() }).where(and(eq(tasks.id, taskId), eq(tasks.status, task.status))).returning({ id: tasks.id }));
-    await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "returned", note });
+    await tx.insert(taskActions).values({ taskId, actorId: session.user.id, actionType: "returned", note, onBehalfOf });
   }));
   if (!txResult.ok) return txResult;
 
@@ -1020,7 +1043,9 @@ export async function returnTask(input: unknown): Promise<ActionResult<void>> {
     targetId: taskId,
     targetLabel: task.title,
     summary: `"${task.title}" даалгавар буцаагдлаа`,
+    metadata: onBehalfOf ? { onBehalfOf } : undefined,
   });
+  if (onBehalfOf) notifyGiverOfSubstitute(orgId, onBehalfOf, session.user.id, taskId, task.title, "буцаалаа");
   void notify({
     organizationId: orgId,
     userId:   task.assignedTo,
@@ -1034,6 +1059,19 @@ export async function returnTask(input: unknown): Promise<ActionResult<void>> {
   revalidatePath(`/tasks/${taskId}`);
   revalidatePath("/tasks");
   return { ok: true, data: undefined };
+}
+
+/** RM-04: tell the task giver that their substitute decided on the task in their place. */
+function notifyGiverOfSubstitute(orgId: string, giverId: string, actorId: string, taskId: string, title: string, verb: string) {
+  void notify({
+    organizationId: orgId,
+    userId:  giverId,
+    actorId,
+    type:    "task_substitute_action",
+    title:   "Орлогч таны оронд шийдвэрлэлээ",
+    body:    (actor) => `[${actor}] таныг орлон "${title}" даалгаврыг ${verb}.`,
+    link:    `/tasks/${taskId}`,
+  });
 }
 
 export async function closeTask(input: unknown): Promise<ActionResult<void>> {
@@ -1052,8 +1090,10 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  const closeError = checkCloseTask(session.user.id, task);
+  const actingFor = await getActingFor(session.user.id);
+  const closeError = checkCloseTask(session.user.id, task, actingFor);
   if (closeError) return { ok: false, error: closeError };
+  const onBehalfOf = task.assignedBy !== session.user.id ? task.assignedBy : null;
 
   const cleanNote = note || null;
   const now = new Date();
@@ -1070,6 +1110,7 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
       actorId:    session.user.id,
       actionType: "closed",
       note:       cleanNote,
+      onBehalfOf,
     });
   }));
   if (!txResult.ok) return txResult;
@@ -1083,8 +1124,9 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
     targetId: taskId,
     targetLabel: task.title,
     summary: `"${task.title}" даалгавар ${starRating}★ оноогоор хаагдлаа`,
-    metadata: { starRating },
+    metadata: onBehalfOf ? { starRating, onBehalfOf } : { starRating },
   });
+  if (onBehalfOf) notifyGiverOfSubstitute(orgId, onBehalfOf, session.user.id, taskId, task.title, "хаалаа");
   void notify({
     organizationId: orgId,
     userId:   task.assignedTo,
@@ -1177,7 +1219,10 @@ export async function getLatestExtensionRequest(
     .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
     .limit(1);
   if (!task) return null;
-  if (!isTaskParty(session.user.id, task) && !hasTaskOverviewPermission(await getMyPermissions())) return null;
+  // RM-04: the giver's active substitute decides extensions, so they must see the request
+  const canSee = isTaskParty(session.user.id, task)
+    || canActAsGiver(session.user.id, task, await getActingFor(session.user.id));
+  if (!canSee && !hasTaskOverviewPermission(await getMyPermissions())) return null;
 
   const [row] = await db
     .select()
@@ -1261,7 +1306,7 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
     targetLabel: task.title,
     summary: `"${task.title}" даалгаварт хугацаа сунгах хүсэлт илгээгдлээ`,
   });
-  void notify({
+  void notifyWithDelegates({ // RM-04
     organizationId: orgId,
     userId:   task.assignedBy,
     actorId:  session.user.id,
@@ -1314,8 +1359,9 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
     .limit(1);
 
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
-  const reviewerError = checkExtensionReviewer(session.user.id, task.assignedBy);
+  const reviewerError = checkExtensionReviewer(session.user.id, task, await getActingFor(session.user.id));
   if (reviewerError) return { ok: false, error: reviewerError };
+  const onBehalfOf = task.assignedBy !== session.user.id ? task.assignedBy : null;
 
   const now = new Date();
 
@@ -1345,10 +1391,11 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
       targetId: req.taskId,
       targetLabel: task.title,
       summary: `"${task.title}" даалгаварын хугацаа сунгалт зөвшөөрөгдлөө`,
+      metadata: onBehalfOf ? { onBehalfOf } : undefined,
     });
     void notify({
       organizationId: orgId,
-      userId:   task.assignedTo,
+      userId:   req.requestedBy,
       actorId:  session.user.id,
       type:     "task_extension_approved",
       title:    "Хугацаа сунгалт зөвшөөрөгдлөө",
@@ -1370,10 +1417,11 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
       targetId: req.taskId,
       targetLabel: task.title,
       summary: `"${task.title}" даалгаварын хугацаа сунгалт татгалзагдлаа`,
+      metadata: onBehalfOf ? { onBehalfOf } : undefined,
     });
     void notify({
       organizationId: orgId,
-      userId:   task.assignedTo,
+      userId:   req.requestedBy,
       actorId:  session.user.id,
       type:     "task_extension_rejected",
       title:    "Хугацаа сунгалт татгалзагдлаа",
@@ -1382,6 +1430,215 @@ export async function reviewExtensionRequest(input: unknown): Promise<ActionResu
     });
   }
 
+  if (onBehalfOf) {
+    notifyGiverOfSubstitute(orgId, onBehalfOf, session.user.id, req.taskId, task.title,
+      action === "approved" ? "хугацаа сунгалтыг зөвшөөрлөө" : "хугацаа сунгалтыг татгалзлаа");
+  }
+
   revalidatePath(`/tasks/${req.taskId}`);
   return { ok: true, data: undefined };
+}
+
+// ── RM-04 / Q-36: reassign (change the assignee) ──────────────
+
+/** Whose scope limits the new assignee: org-wide → anyone; the giver → their own scope;
+ *  a substitute → the giver's unit scope (the substitute decides in the giver's place). */
+async function reassignScope(sessionUserId: string, giverId: string, orgId: string, orgWide: boolean): Promise<AssignerScope> {
+  if (orgWide) return { type: "wide" };
+  if (giverId === sessionUserId) return resolveAssignerScope(sessionUserId, orgId);
+  const unitIds = await getUnitScopeIds(giverId, orgId);
+  return unitIds.length === 0 ? { type: "none" } : { type: "unit", unitIds };
+}
+
+async function loadReassignContext(taskId: string) {
+  const session = await requireSession();
+  const orgId = await getSessionOrgId();
+  const [task] = await db
+    .select({ assignedTo: tasks.assignedTo, assignedBy: tasks.assignedBy, status: tasks.status, title: tasks.title })
+    .from(tasks)
+    .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, orgId)))
+    .limit(1);
+  const orgWide = (await isSuperAdmin(session.user.id)) || hasOrgWideAssignPermission(await getMyPermissions());
+  const actingFor = await getActingFor(session.user.id);
+  return { session, orgId, task, orgWide, actingFor };
+}
+
+/** People the task may be reassigned to (active, not on leave, in scope; not the giver / current assignee). */
+export async function getReassignCandidates(taskId: string): Promise<ActionResult<AssignableUser[]>> {
+  if (!reassignTaskSchema.shape.taskId.safeParse(taskId).success) return { ok: false, error: "Даалгавар олдсонгүй." };
+  const { session, orgId, task, orgWide, actingFor } = await loadReassignContext(taskId);
+  if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
+  // any other id passes the "must differ" rule — only the permission / status part matters here
+  const err = checkReassignTask(session.user.id, task, "00000000-0000-0000-0000-000000000000", { actingFor, orgWide });
+  if (err) return { ok: false, error: err };
+
+  const scope = await reassignScope(session.user.id, task.assignedBy, orgId, orgWide);
+  if (scope.type === "none") return { ok: true, data: [] };
+  const scopeIds = scope.type === "unit" ? await usersInUnits(orgId, scope.unitIds) : null;
+  if (scopeIds && scopeIds.length === 0) return { ok: true, data: [] };
+
+  const rows = await withOrg(orgId, (tx) => tx
+    .selectDistinctOn([users.id], {
+      id: users.id, lastName: users.lastName, firstName: users.firstName,
+      unitId: orgUnits.id, unitName: orgUnits.name, positionName: positions.name,
+    })
+    .from(users)
+    .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+    .leftJoin(orgUnits, eq(userOrgUnits.orgUnitId, orgUnits.id))
+    .leftJoin(positions, eq(userOrgUnits.positionId, positions.id))
+    .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+    .where(and(
+      eq(users.organizationId, orgId),
+      eq(users.isActive, true),
+      ne(users.id, task.assignedBy),
+      ne(users.id, task.assignedTo),
+      activeProfileFilter,
+      ...(scopeIds ? [inArray(users.id, scopeIds)] : []),
+    ))
+    .orderBy(users.id));
+  rows.sort((a, b) => a.lastName.localeCompare(b.lastName, "mn") || a.firstName.localeCompare(b.firstName, "mn"));
+  return { ok: true, data: rows };
+}
+
+export async function reassignTask(input: unknown): Promise<ActionResult<void>> {
+  const parsed = reassignTaskSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: "Оролтын утга буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+  }
+  const { taskId, assigneeId, reason } = parsed.data;
+  const { session, orgId, task, orgWide, actingFor } = await loadReassignContext(taskId);
+  if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
+
+  const ruleError = checkReassignTask(session.user.id, task, assigneeId, { actingFor, orgWide });
+  if (ruleError) return { ok: false, error: ruleError };
+  if (assigneeId === task.assignedBy) {
+    const error = "Өгөгчийг өөрийнх нь даалгаврын авагч болгох боломжгүй.";
+    return { ok: false, error, fieldErrors: { assigneeId: error } };
+  }
+
+  // Same checks as creating a task: active, not on leave, in scope
+  const [candidate] = await withOrg(orgId, (tx) => tx
+    .select({
+      id: users.id,
+      name: sql<string>`trim(concat(${users.lastName}, ' ', ${users.firstName}))`,
+      unitId: userOrgUnits.orgUnitId,
+    })
+    .from(users)
+    .leftJoin(userOrgUnits, and(eq(userOrgUnits.userId, users.id), eq(userOrgUnits.isPrimary, true)))
+    .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
+    .where(and(eq(users.id, assigneeId), eq(users.organizationId, orgId), eq(users.isActive, true), activeProfileFilter))
+    .limit(1));
+  if (!candidate) {
+    const error = "Сонгосон хүн идэвхгүй, чөлөөтэй эсвэл энэ байгууллагад харьяалагддаггүй.";
+    return { ok: false, error, fieldErrors: { assigneeId: error } };
+  }
+  const scope = await reassignScope(session.user.id, task.assignedBy, orgId, orgWide);
+  if (scope.type === "none" || (scope.type === "unit" && !(await usersInUnits(orgId, scope.unitIds)).includes(assigneeId))) {
+    const error = "Сонгосон хүн хамрах хүрээнд ороогүй байна.";
+    return { ok: false, error, fieldErrors: { assigneeId: error } };
+  }
+
+  // Acting as the giver's substitute (orgWide holders act as themselves)
+  const onBehalfOf = task.assignedBy !== session.user.id && actingFor.includes(task.assignedBy) && !orgWide ? task.assignedBy : null;
+  const previousAssignee = task.assignedTo;
+
+  const txResult = await staleAsResult(() => db.transaction(async (tx) => {
+    // The new assignee starts fresh: status back to "new", unit follows them (unit lists / KPI),
+    // and the previous assignee's pending extension request is closed (it was theirs, not the new one's).
+    expectTransitioned(await tx.update(tasks)
+      .set({
+        assignedTo: assigneeId, orgUnitId: candidate.unitId ?? null,
+        status: "new", updatedAt: new Date(),
+      })
+      .where(and(eq(tasks.id, taskId), eq(tasks.assignedTo, previousAssignee), notInArray(tasks.status, ["closed", "cancelled"])))
+      .returning({ id: tasks.id }));
+    await tx.update(taskExtensionRequests)
+      .set({ status: "rejected", reviewedBy: session.user.id, reviewedAt: new Date(), reviewNote: "Даалгавар өөр хүнд шилжсэн.", updatedAt: new Date() })
+      .where(and(eq(taskExtensionRequests.taskId, taskId), eq(taskExtensionRequests.status, "pending")));
+    await tx.insert(taskActions).values({
+      taskId, actorId: session.user.id, actionType: "reassigned",
+      note: `${candidate.name} руу шилжүүлэв. Шалтгаан: ${reason}`, onBehalfOf,
+    });
+  }));
+  if (!txResult.ok) return txResult;
+
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: session.user.id,
+    actorName: session.user.name ?? null,
+    action: "task.reassigned",
+    targetType: "task",
+    targetId: taskId,
+    targetLabel: task.title,
+    summary: `"${task.title}" даалгаврын авагч солигдлоо → ${candidate.name}`,
+    metadata: { from: previousAssignee, to: assigneeId, reason, ...(onBehalfOf ? { onBehalfOf } : {}) },
+  });
+  void notify({
+    organizationId: orgId,
+    userId:  assigneeId,
+    actorId: session.user.id,
+    type:    "task_assigned",
+    title:   "Танд даалгавар шилжүүлэгдлээ",
+    body:    (actor) => `[${actor}] "${task.title}" даалгаврыг танд шилжүүллээ.`,
+    link:    `/tasks/${taskId}`,
+  });
+  void notify({
+    organizationId: orgId,
+    userId:  previousAssignee,
+    actorId: session.user.id,
+    type:    "task_reassigned",
+    title:   "Даалгавар өөр хүнд шилжлээ",
+    body:    (actor) => `[${actor}] "${task.title}" даалгаврыг ${candidate.name}-д шилжүүллээ. Шалтгаан: ${reason}`,
+    link:    "/tasks",
+  });
+  if (onBehalfOf) notifyGiverOfSubstitute(orgId, onBehalfOf, session.user.id, taskId, task.title, `${candidate.name}-д шилжүүллээ`);
+
+  revalidatePath(`/tasks/${taskId}`);
+  revalidatePath("/tasks");
+  return { ok: true, data: undefined };
+}
+
+// ── RM-04: «Орлож буй» — open tasks given by the people the viewer substitutes today ──
+
+export type SubstituteTaskRow = {
+  id: string;
+  title: string;
+  status: TaskStatus;
+  dueDate: Date | null;
+  giverName: string;
+  assigneeName: string;
+  hasPendingExtension: boolean;
+};
+
+export async function getSubstituteTasks(): Promise<SubstituteTaskRow[]> {
+  const session = await requireSession();
+  const orgId = await getSessionOrgId();
+  const actingFor = await getActingFor(session.user.id);
+  if (actingFor.length === 0) return [];
+  const giver = alias(users, "giver");
+  const assignee = alias(users, "assignee");
+  const rows = await db
+    .select({
+      id: tasks.id,
+      title: tasks.title,
+      status: tasks.status,
+      dueDate: tasks.dueDate,
+      giverName: sql<string>`trim(concat(${giver.lastName}, ' ', ${giver.firstName}))`,
+      assigneeName: sql<string>`trim(concat(${assignee.lastName}, ' ', ${assignee.firstName}))`,
+      hasPendingExtension: sql<boolean>`exists (select 1 from ${taskExtensionRequests} er where er.task_id = ${tasks.id} and er.status = 'pending')`,
+    })
+    .from(tasks)
+    .innerJoin(giver, eq(giver.id, tasks.assignedBy))
+    .innerJoin(assignee, eq(assignee.id, tasks.assignedTo))
+    .where(and(
+      eq(tasks.organizationId, orgId),
+      inArray(tasks.assignedBy, actingFor),
+      // conflict of interest: never the substitute's own work
+      ne(tasks.assignedTo, session.user.id),
+      notInArray(tasks.status, ["closed", "cancelled"]),
+    ))
+    // waiting for a decision first
+    .orderBy(sql`case when ${tasks.status} = 'submitted' then 0 else 1 end`, tasks.dueDate)
+    .limit(200);
+  return rows.map((r) => ({ ...r, status: r.status as TaskStatus }));
 }
