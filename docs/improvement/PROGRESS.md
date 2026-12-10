@@ -423,3 +423,4 @@
   - Индекс: `tasks_assigned_by_created_idx`, `tasks_org_status_due_idx`; `tasks_assigned_by_idx` хасагдсан — production SQL `migrations/rm17-task-indexes.sql` (CONCURRENTLY, image-ээс өмнө ч хойно ч болно).
   - Тест: `tests/unit/task-list-params.test.ts`, e2e `flows/tasks-pagination.spec.ts` (55 даалгавар: хуудас, хайлт, хэтэрсэн, зэрэг, `%`/`_` escape, page=999, батч, нэгж, статистикийн тоо DB-тэй тулгах).
   - code-reviewer: 🔴 0; 🟡 3 (debounce хуучин URL сэргээх, бичиж байх үед input дарагдах, батчийн хугацаанд хаагдсан даалгавар) → засагдсан; 🔵 unit tab-ийн query зэрэгцүүлсэн.
+- ✅ **Production-д хэрэгжсэн 2026-12-10** (PR #33 `c9dd842`): backup `taskflow_20261210_0820.dump`, image tag `pre-rm17` = `7c73e6c2`; `rm17-task-indexes.sql` → 2 индекс + хуучныг устгасан; build + health ok, лог 0; smoke (3 таб, хайлт, хэтэрсэн, багц, статистик) OK.
