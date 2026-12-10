@@ -10,6 +10,9 @@ import { addAssignment } from "@/server/actions/meetings";
 import type { OrgPositionOption, OrgUserOption } from "@/server/actions/meetings";
 import { ModalFrame } from "@/components/shared/ModalFrame";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { addAssignmentSchema } from "@/lib/validators/meetings";
 
 interface Props {
   meetingId: string;
@@ -108,8 +111,13 @@ export function AddAssignmentDialog({ meetingId, positions, users }: Props) {
       ...Array.from(selectedUsers).map((id) => ({ type: "user" as const, id })),
     ];
 
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const values = { meetingId, content, dueDate, recipients };
+    const clientErrors = checkFields(addAssignmentSchema, values);
+    if (clientErrors) { setErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
+
     startTransition(async () => {
-      const result = await addAssignment({ meetingId, content, dueDate, recipients });
+      const result = await addAssignment(values);
       if (!result.ok) {
         if (result.fieldErrors) setErrors(result.fieldErrors);
         toast.error(result.error);

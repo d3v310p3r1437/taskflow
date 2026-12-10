@@ -11,6 +11,9 @@ import { uploadViaRoute } from "@/lib/storage/upload-client";
 import type { OrgUserOption } from "@/server/actions/service-requests";
 import { AssigneeSelector } from "./AssigneeSelector";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { createRequestSchema } from "@/lib/validators/service-requests";
 
 interface Attachment {
   fileUrl:  string;
@@ -78,8 +81,13 @@ export function NewRequestForm({ orgUsers }: Props) {
     setServerError(null);
     setFieldErrors({});
 
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const values = { title, body, assigneeId, priority, attachments };
+    const clientErrors = checkFields(createRequestSchema, values);
+    if (clientErrors) { setFieldErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
+
     startTransition(async () => {
-      const result = await createRequest({ title, body, assigneeId, priority, attachments });
+      const result = await createRequest(values);
       if (!result.ok) {
         setServerError(result.error);
         if (result.fieldErrors) setFieldErrors(result.fieldErrors);

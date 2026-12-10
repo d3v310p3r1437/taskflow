@@ -13,6 +13,9 @@ import { AudienceSelector } from "./AudienceSelector";
 import { AnnouncementFileUpload } from "./AnnouncementFileUpload";
 import type { OrgUnitOption, UserOption } from "@/server/actions/announcements";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { announcementSchema } from "@/lib/validators/announcements";
 
 interface Props {
   units: OrgUnitOption[];
@@ -38,6 +41,14 @@ export function NewAnnouncementForm({ units, users, allowAll = true }: Props) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrors({});
+
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const clientErrors = checkFields(announcementSchema, {
+      title, content, audienceType, targetIds,
+      includeSubunits: audienceType === "units" && includeSubunits,
+      priority, isPinned, expiresAt: expiresAt || null,
+    });
+    if (clientErrors) { setErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
 
     const fd = new FormData();
     fd.append("title", title);

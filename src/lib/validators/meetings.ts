@@ -47,7 +47,9 @@ export const delegateFulfillmentSchema = z.object({
 export type DelegateFulfillmentInput = z.output<typeof delegateFulfillmentSchema>;
 
 export const evaluateTargetSchema = z.object({
-  score: z.coerce.number().int().min(0, "0-с багагүй байна.").max(100, "100-с ихгүй байна."),
+  // "" must not coerce to 0 (an empty field silently saved a 0% evaluation) — RM-18 review.
+  score: z.preprocess((v) => (v === "" || v == null ? undefined : v),
+    z.coerce.number({ error: m.required }).int().min(0, "0-с багагүй байна.").max(100, "100-с ихгүй байна.")),
   note:  z.string().optional().or(z.literal("")),
 });
 export type EvaluateTargetInput = z.output<typeof evaluateTargetSchema>;

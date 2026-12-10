@@ -7,6 +7,9 @@ import { UserRoundCheck, Plus, Loader2 } from "lucide-react";
 import { StatusBadge } from "./StatusBadge";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ubToday } from "@/lib/utils/tz";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { createDelegationSchema } from "@/lib/validators/delegations";
 import {
   createDelegation, revokeDelegation, getDelegationCandidates,
   type DelegationRow, type DelegationCandidate,
@@ -58,8 +61,12 @@ export function DelegationsSection({
     e.preventDefault();
     setErrors({});
     setServerError(null);
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const values = { ...form, delegatorId, note: form.note || undefined };
+    const clientErrors = checkFields(createDelegationSchema, values);
+    if (clientErrors) { setErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
     startTransition(async () => {
-      const res = await createDelegation({ ...form, delegatorId, note: form.note || undefined });
+      const res = await createDelegation(values);
       if (!res.ok) {
         if (res.fieldErrors) setErrors(res.fieldErrors);
         setServerError(res.error);

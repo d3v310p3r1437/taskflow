@@ -7,7 +7,7 @@ import { users, accounts, sessions } from "@/db/schema";
 import { revalidatePath } from "next/cache";
 import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
-import { m } from "@/lib/validators/messages";
+import { selfPasswordSchema } from "@/lib/validators/change-password";
 import { z } from "zod";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
@@ -99,20 +99,8 @@ export async function forceChangePassword(formData: FormData): Promise<ActionRes
 
 // ── Self-service: хэрэглэгч профайлаасаа нууц үгээ солих ──────────
 // forceChangePassword-оос ялгаатай нь ОДООГИЙН нууц үгийг заавал шалгана.
-const selfSchema = z
-  .object({
-    currentPassword: z.string().min(1, "Одоогийн нууц үгээ оруулна уу."),
-    newPassword: z.string().min(8, m.min(8)),
-    confirmPassword: z.string().min(1, "Нууц үгийг давтан оруулна уу."),
-  })
-  .refine((d) => d.newPassword === d.confirmPassword, {
-    message: "Нууц үг таарахгүй байна.",
-    path: ["confirmPassword"],
-  })
-  .refine((d) => d.newPassword !== d.currentPassword, {
-    message: "Шинэ нууц үг хуучнаасаа өөр байх ёстой.",
-    path: ["newPassword"],
-  });
+// RM-18: schema lives in lib/validators so the profile form validates with it before submitting.
+const selfSchema = selfPasswordSchema;
 
 export async function changeMyPassword(formData: FormData): Promise<ActionResult<void>> {
   allowWhileGated("self"); // AUTH-009: usable while gated

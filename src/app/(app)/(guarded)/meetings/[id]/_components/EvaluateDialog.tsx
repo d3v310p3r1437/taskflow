@@ -8,6 +8,9 @@ import { evaluateTarget } from "@/server/actions/meetings";
 import { scoreTextClass } from "@/lib/utils/grade";
 import { ModalFrame } from "@/components/shared/ModalFrame";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { evaluateTargetSchema } from "@/lib/validators/meetings";
 
 interface Props {
   targetId: string;
@@ -38,8 +41,13 @@ export function EvaluateDialog({ targetId, currentScore, currentNote, assigneeNa
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrors({});
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const values = { score, note };
+    const clientErrors = checkFields(evaluateTargetSchema, values);
+    if (clientErrors) { setErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
+
     startTransition(async () => {
-      const result = await evaluateTarget(targetId, { score, note });
+      const result = await evaluateTarget(targetId, values);
       if (!result.ok) {
         if (result.fieldErrors) setErrors(result.fieldErrors);
         toast.error(result.error);

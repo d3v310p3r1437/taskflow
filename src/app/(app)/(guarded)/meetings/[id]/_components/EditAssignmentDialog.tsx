@@ -8,6 +8,9 @@ import { updateAssignment } from "@/server/actions/meetings";
 import type { AssignmentDetail } from "@/server/actions/meetings";
 import { ModalFrame } from "@/components/shared/ModalFrame";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { updateAssignmentSchema } from "@/lib/validators/meetings";
 
 interface Props {
   assignment: Pick<AssignmentDetail, "id" | "content" | "dueDate">;
@@ -30,8 +33,13 @@ export function EditAssignmentDialog({ assignment }: Props) {
     e.preventDefault();
     setErrors({});
 
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const values = { content, dueDate };
+    const clientErrors = checkFields(updateAssignmentSchema, values);
+    if (clientErrors) { setErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
+
     startTransition(async () => {
-      const result = await updateAssignment(assignment.id, { content, dueDate });
+      const result = await updateAssignment(assignment.id, values);
       if (!result.ok) {
         if (result.fieldErrors) setErrors(result.fieldErrors);
         toast.error(result.error);
