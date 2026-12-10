@@ -449,3 +449,14 @@ Image шинэчлэхгүй (runtime код өөрчлөгдөөгүй).
 2. Backup + `docker tag taskflow-app:latest taskflow-app:pre-rm07-3b`; build + `up -d`; нэвтрэх smoke.
 3. Backup; SQL `docs/improvement/migrations/rm07-batch3b-rls.sql`; шалгалт — mismatches 0, org-гүй үед `app_n = expected`.
 4. Smoke — нэвтрэлт (идэвхгүй хэрэглэгч, буруу нууц үг, `last_login_at`), хэрэглэгч үүсгэх / нууц үг reset, role-ийн эрх, байгууллагын тохиргоо. Буцаах — runbook-д (`rm07-batch3b-rls-rollback.sql`).
+
+## RM-17 — даалгаврын жагсаалтын сервер pagination (image + индекс SQL)
+Кодын өөрчлөлт + 2 индекс. Индексийн SQL нь image-ээс өмнө ч хойно ч болно (хуучин image аль ч индекс дээр ажиллана), транзакцгүй (`CONCURRENTLY`).
+1. Backup + `docker tag taskflow-app:latest taskflow-app:pre-rm17`.
+2. Индекс:
+   ```bash
+   docker cp docs/improvement/migrations/rm17-task-indexes.sql taskflow-db:/tmp/
+   MSYS_NO_PATHCONV=1 docker exec taskflow-db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/rm17-task-indexes.sql'
+   ```
+3. Build + `up -d`; smoke — `/tasks` 3 таб (дотоод таб, хайлт, зэрэг, «Зөвхөн хэтэрсэн», хуудас солих), «Нэгжийн» → «Статистик» (хугацааны шүүлт).
+4. Буцаах: `pre-rm17` image; индексийг буцаах шаардлагагүй (rollback мөрүүд SQL файлын толгойд).

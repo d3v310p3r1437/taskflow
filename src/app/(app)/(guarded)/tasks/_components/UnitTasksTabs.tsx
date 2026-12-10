@@ -1,16 +1,16 @@
-"use client";
-
-import { useMemo, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, User, Building2, Search, BarChart2 } from "lucide-react";
-import { StatusBadge, EmptyState } from "@/components/shared";
+import { CalendarClock, User, Building2, BarChart2 } from "lucide-react";
+import { StatusBadge, EmptyState, Pager } from "@/components/shared";
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
   type TaskPriority,
   type TaskStatus,
 } from "@/db/schema/tasks";
-import type { UnitTask } from "@/server/actions/tasks";
+import type { UnitTask, GetUnitTasksResult } from "@/server/actions/tasks";
+import { ACTIVE_TASK_STATUSES, UNIT_TASK_VIEWS, tasksHref, type UnitTaskView } from "@/lib/tasks/list-params";
+import { TaskViewTabs } from "./TaskViewTabs";
+import { TaskListFilters } from "./TaskListFilters";
 import type { StatusVariant } from "@/components/shared";
 import { cn } from "@/lib/utils";
 import { UnitTaskStats } from "./UnitTaskStats";
@@ -31,12 +31,9 @@ const STATUS_VARIANT: Record<TaskStatus, StatusVariant> = {
   cancelled:   "neutral",
 };
 
-const ACTIVE_STATUSES: TaskStatus[] = ["new", "in_progress", "returned"];
+const ACTIVE_STATUSES: readonly TaskStatus[] = ACTIVE_TASK_STATUSES;
 
-type TabId = "active" | "review" | "closed" | "stats";
-type PriorityFilter = "all" | TaskPriority;
-
-const LIST_TABS: { id: TabId; label: string }[] = [
+const LIST_TABS: { id: Exclude<UnitTaskView, "stats">; label: string }[] = [
   { id: "active", label: "Идэвхтэй"      },
   { id: "review", label: "Хянагдаж буй"  },
   { id: "closed", label: "Хаагдсан"      },
@@ -106,36 +103,21 @@ function UnitTaskRow({ task }: { task: UnitTask }) {
   );
 }
 
-function sortByDue(tasks: UnitTask[]): UnitTask[] {
-  const now = Date.now();
-  return [...tasks].sort((a, b) => {
-    const aMs = a.dueDate ? new Date(a.dueDate).getTime() : null;
-    const bMs = b.dueDate ? new Date(b.dueDate).getTime() : null;
-    const aOver = aMs !== null && aMs < now;
-    const bOver = bMs !== null && bMs < now;
-    if (aOver && bOver) return aMs! - bMs!;
-    if (aOver) return -1;
-    if (bOver) return 1;
-    if (aMs !== null && bMs !== null) return aMs - bMs;
-    if (aMs !== null) return -1;
-    if (bMs !== null) return 1;
-    return 0;
-  });
-}
+type UnitGroup = { key: string; unitName: string; tasks: UnitTask[] };
 
-function groupByUnit(tasks: UnitTask[]): Map<string, UnitTask[]> {
-  const map = new Map<string, UnitTask[]>();
+/** Consecutive rows of one unit (the server orders the wide view by unit). */
+function groupByUnit(tasks: UnitTask[]): UnitGroup[] {
+  const groups: UnitGroup[] = [];
   for (const t of tasks) {
-    const key = t.unitName ?? "Нэгж тодорхойгүй";
-    if (!map.has(key)) map.set(key, []);
-    map.get(key)!.push(t);
+    const key = t.orgUnitId ?? "";
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.tasks.push(t);
+    else groups.push({ key, unitName: t.unitName ?? "Нэгж тодорхойгүй", tasks: [t] });
   }
-  return map;
+  return groups;
 }
 
-function TaskList({ tasks, isWide }: { tasks: UnitTask[]; isWide: boolean }) {
-  if (tasks.length === 0) return null;
-
+function TaskList({ tasks, isWide, unitTotals }: { tasks: UnitTask[]; isWide: boolean; unitTotals: Record<string, number> }) {
   if (!isWide) {
     return (
       <div className="grid gap-3">
@@ -144,23 +126,22 @@ function TaskList({ tasks, isWide }: { tasks: UnitTask[]; isWide: boolean }) {
     );
   }
 
-  const groups = groupByUnit(tasks);
   return (
     <div className="space-y-6">
-      {[...groups.entries()].map(([unitName, unitTasks]) => (
-        <div key={unitName}>
+      {groupByUnit(tasks).map((g) => (
+        <div key={g.key}>
           <div className="flex items-center gap-3 mb-3">
             <span className="flex items-center gap-1.5 text-sm font-semibold text-muted-foreground shrink-0">
               <Building2 className="h-3.5 w-3.5" />
-              {unitName}
+              {g.unitName}
             </span>
             <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground shrink-0">
-              {unitTasks.length}
+              {unitTotals[g.key] ?? g.tasks.length}
             </span>
             <div className="flex-1 h-px bg-border" />
           </div>
           <div className="grid gap-2">
-            {unitTasks.map((t) => <UnitTaskRow key={t.id} task={t} />)}
+            {g.tasks.map((t) => <UnitTaskRow key={t.id} task={t} />)}
           </div>
         </div>
       ))}
@@ -169,149 +150,59 @@ function TaskList({ tasks, isWide }: { tasks: UnitTask[]; isWide: boolean }) {
 }
 
 interface Props {
-  tasks: UnitTask[];
-  isWide: boolean;
+  data: GetUnitTasksResult;
 }
 
-export function UnitTasksTabs({ tasks, isWide }: Props) {
-  const [activeTab, setActiveTab]     = useState<TabId>("active");
-  const [search, setSearch]           = useState("");
-  const [priority, setPriority]       = useState<PriorityFilter>("all");
-  const [overdueOnly, setOverdueOnly] = useState(false);
-
-  const grouped = useMemo(() => ({
-    active: sortByDue(tasks.filter((t) => ACTIVE_STATUSES.includes(t.status))),
-    review: tasks.filter((t) => t.status === "submitted"),
-    closed: tasks.filter((t) => t.status === "closed" || t.status === "cancelled"),
-  }), [tasks]);
-
-  const tabCounts = {
-    active: grouped.active.length,
-    review: grouped.review.length,
-    closed: grouped.closed.length,
-  };
-
-  const filtered = useMemo(() => {
-    if (activeTab === "stats") return [];
-    const now = Date.now();
-    const q = search.trim().toLowerCase();
-    return grouped[activeTab as Exclude<TabId, "stats">].filter((t) => {
-      if (q && !t.title.toLowerCase().includes(q)) return false;
-      if (priority !== "all" && t.priority !== priority) return false;
-      if (overdueOnly && activeTab === "active") {
-        const ms = t.dueDate ? new Date(t.dueDate).getTime() : null;
-        if (ms === null || ms >= now) return false;
-      }
-      return true;
-    });
-  }, [grouped, activeTab, search, priority, overdueOnly]);
+/** «Нэгжийн даалгавар» — server-paged (RM-17); the stats tab is a SQL aggregate. */
+export function UnitTasksTabs({ data }: Props) {
+  const { rows, counts, filter, page, totalPages, total, isWide, unitTotals, stats } = data;
+  const state = { tab: "unit", view: filter.view, defaultView: UNIT_TASK_VIEWS[0], q: filter.q, priority: filter.priority, overdue: filter.overdue };
+  const filtered = Boolean(filter.q || filter.priority || filter.overdue);
 
   return (
     <div className="space-y-4">
-      {/* Tab bar */}
-      <div className="flex flex-wrap gap-x-1 border-b border-border">
-        {LIST_TABS.map((tab) => {
-          const count = tabCounts[tab.id as keyof typeof tabCounts];
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                "flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px sm:px-4",
-                isActive
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {tab.label}
-              {count > 0 && (
-                <span className={cn(
-                  "rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none",
-                  isActive
-                    ? "bg-primary/10 text-foreground"
-                    : tab.id === "review"
-                    ? "bg-warning-subtle text-warning-emphasis"
-                    : tab.id === "active" && grouped.active.some((t) => {
-                        const ms = t.dueDate ? new Date(t.dueDate).getTime() : null;
-                        return ms !== null && ms < Date.now();
-                      })
-                    ? "bg-destructive/10 text-destructive"
-                    : "bg-muted text-muted-foreground",
-                )}>
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-        {/* Stats tab */}
-        <button
-          onClick={() => setActiveTab("stats")}
-          className={cn(
-            "flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px sm:px-4",
-            activeTab === "stats"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          <BarChart2 className="h-3.5 w-3.5" />
-          Статистик
-        </button>
-      </div>
+      <TaskViewTabs
+        label="Даалгаврын төлөв"
+        active={filter.view}
+        tabs={[
+          ...LIST_TABS.map((t) => ({
+            key: t.id,
+            label: t.label,
+            count: counts[t.id],
+            tone: (t.id === "review" ? "warning" : t.id === "active" && counts.overdue > 0 ? "danger" : "muted") as "warning" | "danger" | "muted",
+            href: tasksHref({ ...state, view: t.id, overdue: false, page: 1 }),
+          })),
+          {
+            key: "stats",
+            label: "Статистик",
+            icon: <BarChart2 className="h-3.5 w-3.5" />,
+            href: tasksHref({ tab: "unit", view: "stats", defaultView: UNIT_TASK_VIEWS[0] }),
+          },
+        ]}
+      />
 
-      {/* Filter bar (list tabs only) */}
-      {activeTab !== "stats" && (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[180px]">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Хайх..."
-              className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-            />
-          </div>
-          <select
-            aria-label="Зэргээр шүүх"
-            value={priority}
-            onChange={(e) => setPriority(e.target.value as PriorityFilter)}
-            className="h-8 rounded-md border border-border bg-background px-2.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-          >
-            <option value="all">Бүх зэрэг</option>
-            {(["normal", "urgent", "very_urgent"] as TaskPriority[]).map((p) => (
-              <option key={p} value={p}>{TASK_PRIORITY_LABELS[p]}</option>
-            ))}
-          </select>
-          {activeTab === "active" && (
-            <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={overdueOnly}
-                onChange={(e) => setOverdueOnly(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-border accent-primary"
-              />
-              Зөвхөн хэтэрсэн
-            </label>
-          )}
-        </div>
-      )}
-
-      {/* Content */}
-      {activeTab === "stats" ? (
-        <UnitTaskStats tasks={tasks} />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          title="Даалгавар байхгүй"
-          description={
-            search || priority !== "all" || overdueOnly
-              ? "Шүүлтэнд тохирох даалгавар байхгүй байна."
-              : `${LIST_TABS.find((t) => t.id === activeTab)?.label} даалгавар байхгүй байна.`
-          }
-        />
+      {filter.view === "stats" ? (
+        <UnitTaskStats rows={stats ?? []} period={filter.period} />
       ) : (
-        <TaskList tasks={filtered} isWide={isWide} />
+        <>
+          <TaskListFilters q={filter.q} priority={filter.priority} overdue={filter.overdue} showOverdue={filter.view === "active"} />
+          {rows.length === 0 ? (
+            <EmptyState
+              title="Даалгавар байхгүй"
+              description={
+                filtered
+                  ? "Шүүлтэнд тохирох даалгавар байхгүй байна."
+                  : `${LIST_TABS.find((t) => t.id === filter.view)?.label} даалгавар байхгүй байна.`
+              }
+            />
+          ) : (
+            <>
+              {filtered && <p className="text-xs text-muted-foreground">{total} даалгавар олдлоо</p>}
+              <TaskList tasks={rows} isWide={isWide} unitTotals={unitTotals} />
+              <Pager page={page} totalPages={totalPages} hrefFor={(p) => tasksHref({ ...state, page: p })} />
+            </>
+          )}
+        </>
       )}
     </div>
   );

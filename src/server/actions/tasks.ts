@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
-import { eq, and, or, inArray, notInArray, ne, desc } from "drizzle-orm";
+import { eq, and, or, inArray, notInArray, ne, desc, ilike, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
@@ -61,6 +61,23 @@ import {
   hasTaskOverviewPermission,
   findOutOfScopeAssignees,
 } from "@/lib/tasks/rules";
+import {
+  TASK_PAGE_SIZE,
+  ACTIVE_TASK_STATUSES,
+  CLOSED_TASK_STATUSES,
+  MY_TASK_VIEWS,
+  ASSIGNED_TASK_VIEWS,
+  UNIT_TASK_VIEWS,
+  parseTaskListParams,
+  likeContains,
+  clampPage,
+  type TaskListFilter,
+  type TaskStatsPeriod,
+  type MyTaskView,
+  type AssignedTaskView,
+  type UnitTaskView,
+} from "@/lib/tasks/list-params";
+import { UB_TZ } from "@/lib/utils/tz";
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -159,6 +176,38 @@ export async function getAssignableUsers(): Promise<AssignableUsersResult> {
   return { scope: scope.type, users: sorted };
 }
 
+// ── Lists (RM-17 / D-40: server-paged, 50 per page) ──────────
+// The list state comes from the URL (src/lib/tasks/list-params.ts); every list action takes
+// the raw searchParams and parses them itself (client-callable → never trust the shape).
+
+type RawListParams = Record<string, string | string[] | undefined>;
+const asRaw = (p: unknown): RawListParams => (p && typeof p === "object" ? (p as RawListParams) : {});
+
+const ACTIVE = [...ACTIVE_TASK_STATUSES];
+const CLOSED = [...CLOSED_TASK_STATUSES];
+const overdueActive = () => and(inArray(tasks.status, ACTIVE), sql`${tasks.dueDate} < now()`)!;
+const countWhere = (cond: SQL) => sql<number>`count(*) filter (where ${cond})`.mapWith(Number);
+const countAll = () => sql<number>`count(*)`.mapWith(Number);
+const pageOffset = (page: number) => (page - 1) * TASK_PAGE_SIZE;
+
+function titlePriorityConds(f: TaskListFilter): SQL[] {
+  const c: SQL[] = [];
+  if (f.q) c.push(ilike(tasks.title, likeContains(f.q)));
+  if (f.priority) c.push(eq(tasks.priority, f.priority));
+  return c;
+}
+
+export type TaskListPage<T, C, V extends string> = {
+  rows: T[];
+  /** Rows matching the view + filters (all pages). */
+  total: number;
+  page: number;
+  totalPages: number;
+  /** Per-view counts without the search/priority/overdue filters (tab badges). */
+  counts: C;
+  filter: TaskListFilter & { view: V; period: TaskStatsPeriod };
+};
+
 export type MyTask = {
   id: string;
   title: string;
@@ -172,12 +221,34 @@ export type MyTask = {
   createdAt: Date;
 };
 
-export async function getMyTasks(): Promise<MyTask[]> {
+export type MyTaskCounts = Record<MyTaskView, number> & { overdue: number };
+
+function myViewCond(view: MyTaskView): SQL {
+  if (view === "active") return inArray(tasks.status, ACTIVE);
+  return eq(tasks.status, view);
+}
+
+export async function getMyTasks(params?: unknown): Promise<TaskListPage<MyTask, MyTaskCounts, MyTaskView>> {
   const session = await requireSession();
   const orgId = await getSessionOrgId();
+  const filter = parseTaskListParams(asRaw(params), MY_TASK_VIEWS);
+
+  const base = and(eq(tasks.assignedTo, session.user.id), eq(tasks.organizationId, orgId))!;
+  const where = and(base, myViewCond(filter.view), ...titlePriorityConds(filter), ...(filter.overdue ? [overdueActive()] : []))!;
+
+  const [[counts], [{ total }]] = await Promise.all([
+    db.select({
+      active:    countWhere(inArray(tasks.status, ACTIVE)),
+      submitted: countWhere(eq(tasks.status, "submitted")),
+      closed:    countWhere(eq(tasks.status, "closed")),
+      cancelled: countWhere(eq(tasks.status, "cancelled")),
+      overdue:   countWhere(overdueActive()),
+    }).from(tasks).where(base),
+    db.select({ total: countAll() }).from(tasks).where(where),
+  ]);
+  const { page, totalPages } = clampPage(filter.page, total);
 
   const assigner = alias(users, "assigner");
-
   const rows = await db
     .select({
       id:                tasks.id,
@@ -193,10 +264,13 @@ export async function getMyTasks(): Promise<MyTask[]> {
     })
     .from(tasks)
     .innerJoin(assigner, eq(assigner.id, tasks.assignedBy))
-    .where(and(eq(tasks.assignedTo, session.user.id), eq(tasks.organizationId, orgId)))
-    .orderBy(desc(tasks.createdAt));
+    .where(where)
+    // Active: overdue first, then nearest deadline, no deadline last (= the old client sort)
+    .orderBy(...(filter.view === "active" ? [sql`${tasks.dueDate} asc nulls last`] : []), desc(tasks.createdAt), desc(tasks.id))
+    .limit(TASK_PAGE_SIZE)
+    .offset(pageOffset(page));
 
-  return rows as MyTask[];
+  return { rows: rows as MyTask[], total, page, totalPages, counts, filter: { ...filter, page } };
 }
 
 export type BatchTask = {
@@ -219,20 +293,77 @@ export type AssignedBatch = {
   tasks: BatchTask[];
 };
 
-export async function getAssignedByMe(): Promise<AssignedBatch[]> {
+/** Batches per view; `review` counts the submitted tasks waiting for the assigner. */
+export type AssignedCounts = Record<AssignedTaskView, number>;
+
+// A batch is "review" if any task is submitted, else "closed" if every task is closed/cancelled,
+// else "active". Title/priority are identical within a batch (one createTasks call); the due date
+// can differ after an extension, so the batch shows the earliest one.
+const hasSubmitted = () => sql`bool_or(${tasks.status} = 'submitted')`;
+const allClosed = () => sql`bool_and(${inArray(tasks.status, CLOSED)})`;
+
+function assignedViewHaving(view: AssignedTaskView): SQL {
+  if (view === "review") return hasSubmitted();
+  if (view === "closed") return sql`(not ${hasSubmitted()} and ${allClosed()})`;
+  return sql`(not ${hasSubmitted()} and not ${allClosed()})`;
+}
+
+export async function getAssignedByMe(params?: unknown): Promise<TaskListPage<AssignedBatch, AssignedCounts, AssignedTaskView>> {
   const session = await requireSession();
   const orgId = await getSessionOrgId();
+  const filter = parseTaskListParams(asRaw(params), ASSIGNED_TASK_VIEWS);
 
+  const base = and(eq(tasks.assignedBy, session.user.id), eq(tasks.organizationId, orgId))!;
+  const where = and(base, ...titlePriorityConds(filter))!;
+  const having = and(
+    assignedViewHaving(filter.view),
+    ...(filter.overdue ? [sql`bool_or(${overdueActive()})`] : []),
+  )!;
+
+  const perBatch = db
+    .select({
+      sub:    sql<boolean>`${hasSubmitted()}`.as("has_sub"),
+      closed: sql<boolean>`${allClosed()}`.as("all_closed"),
+      subN:   sql<number>`count(*) filter (where ${tasks.status} = 'submitted')`.as("sub_n"),
+    })
+    .from(tasks).where(base).groupBy(tasks.batchId).as("b");
+  const matching = db.select({ batchId: tasks.batchId }).from(tasks).where(where).groupBy(tasks.batchId).having(having).as("m");
+
+  const [[counts], [{ total }]] = await Promise.all([
+    db.select({
+      active: sql<number>`count(*) filter (where not ${perBatch.sub} and not ${perBatch.closed})`.mapWith(Number),
+      review: sql<number>`coalesce(sum(${perBatch.subN}), 0)`.mapWith(Number),
+      closed: sql<number>`count(*) filter (where not ${perBatch.sub} and ${perBatch.closed})`.mapWith(Number),
+    }).from(perBatch),
+    db.select({ total: countAll() }).from(matching),
+  ]);
+  const { page, totalPages } = clampPage(filter.page, total);
+
+  // Deadline shown/sorted for a batch: the earliest open task's, else the earliest overall
+  const minDue = sql`coalesce(min(${tasks.dueDate}) filter (where ${inArray(tasks.status, ACTIVE)}), min(${tasks.dueDate}))`;
+  const maxCreated = sql`max(${tasks.createdAt})`;
+  const batchRows = await db
+    .select({
+      batchId:   tasks.batchId,
+      title:     sql<string>`min(${tasks.title})`,
+      priority:  sql<string>`min(${tasks.priority})`,
+      dueDate:   minDue.mapWith(tasks.dueDate),
+      createdAt: maxCreated.mapWith(tasks.createdAt),
+    })
+    .from(tasks)
+    .where(where)
+    .groupBy(tasks.batchId)
+    .having(having)
+    .orderBy(...(filter.view === "active" ? [sql`${minDue} asc nulls last`] : []), sql`${maxCreated} desc`, desc(tasks.batchId))
+    .limit(TASK_PAGE_SIZE)
+    .offset(pageOffset(page));
+
+  const batchIds = batchRows.map((b) => b.batchId);
   const assignee = alias(users, "assignee");
-
-  const rows = await db
+  const taskRows = batchIds.length === 0 ? [] : await db
     .select({
       taskId:            tasks.id,
       batchId:           tasks.batchId,
-      title:             tasks.title,
-      priority:          tasks.priority,
-      dueDate:           tasks.dueDate,
-      createdAt:         tasks.createdAt,
       status:            tasks.status,
       starRating:        tasks.starRating,
       closedAt:          tasks.closedAt,
@@ -244,35 +375,32 @@ export async function getAssignedByMe(): Promise<AssignedBatch[]> {
     .from(tasks)
     .innerJoin(assignee, eq(assignee.id, tasks.assignedTo))
     .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
-    .where(and(eq(tasks.assignedBy, session.user.id), eq(tasks.organizationId, orgId)))
-    .orderBy(desc(tasks.createdAt));
+    .where(and(base, inArray(tasks.batchId, batchIds)))
+    .orderBy(desc(tasks.createdAt), desc(tasks.id));
 
-  // Group by batchId (preserve insertion order = newest first)
-  const batchMap = new Map<string, AssignedBatch>();
-  for (const row of rows) {
-    if (!batchMap.has(row.batchId)) {
-      batchMap.set(row.batchId, {
-        batchId:  row.batchId,
-        title:    row.title,
-        priority: row.priority as TaskPriority,
-        dueDate:  row.dueDate,
-        createdAt: row.createdAt,
-        tasks:    [],
-      });
-    }
-    batchMap.get(row.batchId)!.tasks.push({
-      taskId:            row.taskId,
-      assigneeId:        row.assigneeId,
-      assigneeLastName:  row.assigneeLastName,
-      assigneeFirstName: row.assigneeFirstName,
-      unitName:          row.unitName ?? null,
-      status:            row.status as TaskStatus,
-      starRating:        row.starRating ?? null,
-      closedAt:          row.closedAt ?? null,
+  const byBatch = new Map<string, BatchTask[]>(batchIds.map((id) => [id, []]));
+  for (const r of taskRows) {
+    byBatch.get(r.batchId)?.push({
+      taskId:            r.taskId,
+      assigneeId:        r.assigneeId,
+      assigneeLastName:  r.assigneeLastName,
+      assigneeFirstName: r.assigneeFirstName,
+      unitName:          r.unitName ?? null,
+      status:            r.status as TaskStatus,
+      starRating:        r.starRating ?? null,
+      closedAt:          r.closedAt ?? null,
     });
   }
+  const rows: AssignedBatch[] = batchRows.map((b) => ({
+    batchId:   b.batchId,
+    title:     b.title,
+    priority:  b.priority as TaskPriority,
+    dueDate:   b.dueDate ?? null,
+    createdAt: b.createdAt,
+    tasks:     byBatch.get(b.batchId) ?? [],
+  }));
 
-  return [...batchMap.values()];
+  return { rows, total, page, totalPages, counts, filter: { ...filter, page } };
 }
 
 export type UnitTask = {
@@ -293,21 +421,57 @@ export type UnitTask = {
   createdAt: Date;
 };
 
-export type GetUnitTasksResult = { tasks: UnitTask[]; isWide: boolean };
+export type UnitTaskCounts = Record<Exclude<UnitTaskView, "stats">, number> & { overdue: number };
 
-export async function getUnitTasks(): Promise<GetUnitTasksResult> {
+export type UnitTaskStat = {
+  assigneeId: string;
+  name: string;
+  unitName: string | null;
+  closedCount: number;
+  avgStar: number | null;
+  activeCount: number;
+  overdueCount: number;
+};
+
+export type GetUnitTasksResult = TaskListPage<UnitTask, UnitTaskCounts, UnitTaskView> & {
+  isWide: boolean;
+  /** Wide view: tasks per org unit ("" = no unit) for the group headers, across all pages. */
+  unitTotals: Record<string, number>;
+  /** Only for view=stats: per-assignee aggregates (SQL GROUP BY, not the rows). */
+  stats: UnitTaskStat[] | null;
+};
+
+function unitViewCond(view: UnitTaskView): SQL {
+  if (view === "review") return eq(tasks.status, "submitted");
+  if (view === "closed") return inArray(tasks.status, CLOSED);
+  return inArray(tasks.status, ACTIVE);
+}
+
+function statsClosedSince(period: TaskStatsPeriod): SQL | null {
+  if (period === "last30") return sql`now() - interval '30 days'`;
+  // Calendar month in UB time, independent of the server/session zone (Q-50)
+  if (period === "thisMonth") return sql`(date_trunc('month', now() at time zone ${UB_TZ}) at time zone ${UB_TZ})`;
+  return null;
+}
+
+export async function getUnitTasks(params?: unknown): Promise<GetUnitTasksResult> {
   const session = await requirePermission("tasks:assign");
   const orgId = await getSessionOrgId();
+  const filter = parseTaskListParams(asRaw(params), UNIT_TASK_VIEWS);
 
   const scope = await resolveAssignerScope(session.user.id, orgId);
-  if (scope.type === "none") return { tasks: [], isWide: false };
-
-  const assigner = alias(users, "assigner");
-  const assignee = alias(users, "assignee");
+  if (scope.type === "none") {
+    return {
+      rows: [], total: 0, page: 1, totalPages: 1, filter: { ...filter, page: 1 },
+      counts: { active: 0, review: 0, closed: 0, overdue: 0 },
+      isWide: false, unitTotals: {}, stats: filter.view === "stats" ? [] : null,
+    };
+  }
+  const isWide = scope.type === "wide";
 
   // Same rule as getTaskById (TASK-005): the task's unit is in scope, or its assignee is (Q-31)
   const scopeUserIds = scope.type === "unit" ? await usersInUnits(orgId, scope.unitIds) : [];
-  const condition =
+  const base =
     scope.type === "wide"
       ? eq(tasks.organizationId, orgId)
       : and(
@@ -315,8 +479,66 @@ export async function getUnitTasks(): Promise<GetUnitTasksResult> {
           scopeUserIds.length > 0
             ? or(inArray(tasks.orgUnitId, scope.unitIds), inArray(tasks.assignedTo, scopeUserIds))
             : inArray(tasks.orgUnitId, scope.unitIds),
-        );
+        )!;
 
+  const countsQuery = db.select({
+    active:  countWhere(inArray(tasks.status, ACTIVE)),
+    review:  countWhere(eq(tasks.status, "submitted")),
+    closed:  countWhere(inArray(tasks.status, CLOSED)),
+    overdue: countWhere(overdueActive()),
+  }).from(tasks).where(base);
+
+  const assignee = alias(users, "assignee");
+
+  if (filter.view === "stats") {
+    const [counts] = await countsQuery;
+    const since = statsClosedSince(filter.period);
+    const closedInRange = since
+      ? and(eq(tasks.status, "closed"), sql`${tasks.closedAt} >= ${since}`)!
+      : eq(tasks.status, "closed");
+    const avgStar = sql<number | null>`(avg(${tasks.starRating}) filter (where ${closedInRange}))::float8`;
+    const stats = await db
+      .select({
+        assigneeId:   tasks.assignedTo,
+        lastName:     assignee.lastName,
+        firstName:    assignee.firstName,
+        unitName:     sql<string | null>`(array_agg(${orgUnits.name} order by ${tasks.createdAt} desc) filter (where ${orgUnits.name} is not null))[1]`,
+        closedCount:  countWhere(closedInRange),
+        avgStar,
+        activeCount:  countWhere(inArray(tasks.status, ACTIVE)),
+        overdueCount: countWhere(overdueActive()),
+      })
+      .from(tasks)
+      .innerJoin(assignee, eq(assignee.id, tasks.assignedTo))
+      .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
+      .where(base)
+      .groupBy(tasks.assignedTo, assignee.lastName, assignee.firstName)
+      .orderBy(sql`${avgStar} desc nulls last`, assignee.lastName, assignee.firstName);
+    return {
+      rows: [], total: 0, page: 1, totalPages: 1, filter: { ...filter, page: 1 }, counts, isWide, unitTotals: {},
+      stats: stats.map((s) => ({
+        assigneeId:   s.assigneeId,
+        name:         `${s.lastName} ${s.firstName}`,
+        unitName:     s.unitName ?? null,
+        closedCount:  s.closedCount,
+        avgStar:      s.avgStar === null ? null : Number(s.avgStar),
+        activeCount:  s.activeCount,
+        overdueCount: s.overdueCount,
+      })),
+    };
+  }
+
+  const where = and(base, unitViewCond(filter.view), ...titlePriorityConds(filter), ...(filter.overdue ? [overdueActive()] : []))!;
+  const [[counts], [{ total }], unitCounts] = await Promise.all([
+    countsQuery,
+    db.select({ total: countAll() }).from(tasks).where(where),
+    isWide
+      ? db.select({ unitId: tasks.orgUnitId, n: countAll() }).from(tasks).where(where).groupBy(tasks.orgUnitId)
+      : Promise.resolve([] as { unitId: string | null; n: number }[]),
+  ]);
+  const { page, totalPages } = clampPage(filter.page, total);
+
+  const assigner = alias(users, "assigner");
   const rows = await db
     .select({
       id:                tasks.id,
@@ -339,11 +561,23 @@ export async function getUnitTasks(): Promise<GetUnitTasksResult> {
     .innerJoin(assigner, eq(assigner.id, tasks.assignedBy))
     .innerJoin(assignee, eq(assignee.id, tasks.assignedTo))
     .leftJoin(orgUnits, eq(tasks.orgUnitId, orgUnits.id))
-    .where(condition as ReturnType<typeof and>)
-    .orderBy(desc(tasks.createdAt));
+    .where(where)
+    // Wide: grouped by unit, so a unit's tasks stay together across pages
+    .orderBy(
+      ...(isWide ? [sql`${orgUnits.name} asc nulls last`, sql`${tasks.orgUnitId} asc nulls last`] : []),
+      ...(filter.view === "active" ? [sql`${tasks.dueDate} asc nulls last`] : []),
+      desc(tasks.createdAt),
+      desc(tasks.id),
+    )
+    .limit(TASK_PAGE_SIZE)
+    .offset(pageOffset(page));
 
-  return { tasks: rows as UnitTask[], isWide: scope.type === "wide" };
+  const unitTotals: Record<string, number> = {};
+  for (const u of unitCounts) unitTotals[u.unitId ?? ""] = u.n;
+
+  return { rows: rows as UnitTask[], total, page, totalPages, counts, filter: { ...filter, page }, isWide, unitTotals, stats: null };
 }
+
 
 export type TaskDetail = {
   id: string;

@@ -7,14 +7,16 @@ interface PagerProps {
   page: number;
   totalPages: number;
   /** Path the links point to; `?page=N` is appended (page 1 links to the bare path). */
-  basePath: string;
+  basePath?: string;
+  /** Instead of basePath: builds the link for a page (lists that keep other query params). */
+  hrefFor?: (page: number) => string;
   className?: string;
 }
 
 /** Server-rendered previous/next pager for `?page=` lists (PERF-002). No client JS. */
-export function Pager({ page, totalPages, basePath, className }: PagerProps) {
+export function Pager({ page, totalPages, basePath = "", hrefFor, className }: PagerProps) {
   if (totalPages <= 1) return null;
-  const href = (p: number) => (p <= 1 ? basePath : `${basePath}?page=${p}`);
+  const href = hrefFor ?? ((p: number) => (p <= 1 ? basePath : `${basePath}?page=${p}`));
   const linkClass =
     "inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-sm font-medium transition-colors hover:bg-muted";
   const disabledClass =

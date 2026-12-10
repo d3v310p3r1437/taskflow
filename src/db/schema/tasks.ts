@@ -53,7 +53,9 @@ export const tasks = pgTable("tasks", {
   updatedAt:       timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [orgIsolation(), 
   index("tasks_assignee_status_idx").on(t.assignedTo, t.status),
-  index("tasks_assigned_by_idx").on(t.assignedBy),
+  // RM-17: paged lists — «Өгсөн» (by assigner, newest first) and «Нэгжийн» (org + status + deadline)
+  index("tasks_assigned_by_created_idx").on(t.assignedBy, t.createdAt),
+  index("tasks_org_status_due_idx").on(t.organizationId, t.status, t.dueDate),
   index("tasks_org_unit_idx").on(t.organizationId, t.orgUnitId),
   statusCheck("tasks_status_check", t.status, TASK_STATUS),
 ]);

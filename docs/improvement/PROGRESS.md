@@ -413,3 +413,13 @@
   - Image: `pre-rm07-3b` = `059e0228`, backup `taskflow_20261209_2319.dump`; SQL-ийн өмнө `taskflow_20261209_2327.dump`.
   - Status-check: 102 хүснэгт RLS-тэй, зөрүү 0 (3b: 614), org-гүй үед 0 (`role_permissions` — системийн role-ийн 79 эрх). RLS-ийн дараах нэвтрэлт `last_login_at`-ийг шинэчилсэн. Smoke хэвийн. W6 (2 цаг) үлдсэн.
   - **RM-07 дууссан:** `organization_id`-тай бүх хүснэгт + хүүхэд хүснэгтүүд DB түвшинд тусгаарлагдсан. RLS-гүй: `permissions` (каталог), `verifications` (Better-Auth).
+
+## RM-17 — Даалгаврын жагсаалтын сервер pagination (D-40)
+- ✅ Branch `improve/rm-17-task-pagination`: `/tasks`-ийн 3 таб бүх мөрийг татахаа больж, сервер дээр 50 мөрөөр хуудаслана.
+  - URL төлөв: `?tab=&view=&q=&priority=&overdue=1&page=&period=` (`src/lib/tasks/list-params.ts` — буруу утга default руу буцна, LIKE escape, page clamp).
+  - Табын тоо `count(*) FILTER`-ээр SQL-д. «Өгсөн» таб батчаар хуудаслана (`GROUP BY batch_id` + `bool_or/bool_and` HAVING; review > closed > active хуучин дүрэм). Батчийн хугацаа = нээлттэй даалгаврын хамгийн эртийн хугацаа.
+  - «Нэгжийн» таб: хамрах хүрээ хэвээр (TASK-005); wide харагдац нэгжээр эрэмбэлэгдэж, бүлгийн толгойд нэгжийн нийт тоо. Статистик таб SQL `GROUP BY` ажилтан (thisMonth = УБ цагаар).
+  - UI: дотоод табууд Link (`TaskViewTabs`), шүүлтүүр `TaskListFilters` (300 ms debounce, `router.replace`), shared `Pager`-т `hrefFor`. Жагсаалтын компонентууд server component болсон (client JS багассан).
+  - Индекс: `tasks_assigned_by_created_idx`, `tasks_org_status_due_idx`; `tasks_assigned_by_idx` хасагдсан — production SQL `migrations/rm17-task-indexes.sql` (CONCURRENTLY, image-ээс өмнө ч хойно ч болно).
+  - Тест: `tests/unit/task-list-params.test.ts`, e2e `flows/tasks-pagination.spec.ts` (55 даалгавар: хуудас, хайлт, хэтэрсэн, зэрэг, `%`/`_` escape, page=999, батч, нэгж, статистикийн тоо DB-тэй тулгах).
+  - code-reviewer: 🔴 0; 🟡 3 (debounce хуучин URL сэргээх, бичиж байх үед input дарагдах, батчийн хугацаанд хаагдсан даалгавар) → засагдсан; 🔵 unit tab-ийн query зэрэгцүүлсэн.
