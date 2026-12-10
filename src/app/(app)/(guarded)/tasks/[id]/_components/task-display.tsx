@@ -29,6 +29,7 @@ export const ACTION_LABELS: Record<TaskActionType, string> = {
   closed:    "Хаагдлаа",
   cancelled: "Цуцлагдлаа",
   comment:   "Тайлбар",
+  reassigned: "Авагч солигдлоо",
 };
 
 export function dueDateColor(date: Date): string {

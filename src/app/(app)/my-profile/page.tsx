@@ -14,6 +14,8 @@ import { BirthdayPrivacyToggle } from "./_components/BirthdayPrivacyToggle";
 import { MyBadgesSection } from "./_components/MyBadgesSection";
 import { MyPendingRequests } from "./_components/MyPendingRequests";
 import { ChangePasswordSection } from "./_components/ChangePasswordSection";
+import { DelegationsSection } from "@/components/shared/DelegationsSection";
+import { getMyDelegations } from "@/server/actions/delegations";
 
 /** Аватар хүрээнд харуулах featured tier (opt-out/нуусныг хүндэтгэнэ). Нэмэлт query биш. */
 function resolveHeroTier(bd: MyBadgesData | null): { color: string; icon: string | null } | null {
@@ -27,10 +29,11 @@ function resolveHeroTier(bd: MyBadgesData | null): { color: string; icon: string
 }
 
 export default async function MyProfilePage() {
-  const [data, pendingRequests, myBadgesResult] = await Promise.all([
+  const [data, pendingRequests, myBadgesResult, delegations] = await Promise.all([
     getMyFullEmployeeData(),
     getMyPendingChangeRequests(),
     getMyBadges(),
+    getMyDelegations(), // RM-04
   ]);
   const myBadges = myBadgesResult.ok ? myBadgesResult.data : null;
   const heroTier = resolveHeroTier(myBadges);
@@ -89,6 +92,7 @@ export default async function MyProfilePage() {
         </div>
 
         <ChangePasswordSection />
+        <DelegationsSection rows={delegations.mine} actingFor={delegations.actingFor} />
       </div>
     );
   }
@@ -189,6 +193,9 @@ export default async function MyProfilePage() {
 
       {/* Нууц үг солих */}
       <ChangePasswordSection />
+
+      {/* RM-04: орлогч */}
+      <DelegationsSection rows={delegations.mine} actingFor={delegations.actingFor} />
 
       {/* Q-46(1): хүлээгдэж буй хүсэлт — цуцлах */}
       <MyPendingRequests requests={pendingRequests} />

@@ -42,6 +42,8 @@ export const annualLeaveRequests = pgTable("annual_leave_requests", {
   endDate:   date("end_date").notNull(),
   workDays:  integer("work_days").notNull(),
   reason:    text("reason"),
+  // RM-04: substitute chosen with the request — a delegation is created for the leave when approved
+  substituteUserId: uuid("substitute_user_id").references(() => users.id, { onDelete: "set null" }),
 
   status:      varchar("status", { length: 20 }).notNull().default("pending"),
   reviewedBy:  uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),

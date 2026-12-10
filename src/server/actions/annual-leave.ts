@@ -32,6 +32,8 @@ import {
   violatesSplitRule, isMinorOn, MIN_SPLIT_PART_DAYS, TENURE_MONTHS,
 } from "@/lib/leave/eligibility";
 import { ubToday } from "@/lib/utils/tz";
+import { insertDelegation, endDelegationsForLeave } from "@/lib/delegation/insert";
+import { log } from "@/lib/log";
 import { checkConflictsCore, isBlockingConflict, primaryUnitOf } from "@/server/queries/leave-conflicts";
 import { hrWriteUserIds } from "@/server/queries/hr-recipients";
 import { computeHolidayRecalc } from "@/lib/leave/holiday-recalc";
@@ -490,7 +492,16 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
     return { ok: false, error: "Оруулсан мэдээлэл буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
   }
 
-  const { startDate, workDays, reason } = parsed.data;
+  const { startDate, workDays, reason, substituteUserId } = parsed.data;
+  if (substituteUserId) {
+    if (substituteUserId === session.user.id) {
+      return { ok: false, error: "Өөрийгөө орлогчоор сонгох боломжгүй.", fieldErrors: { substituteUserId: "Өөрийгөө орлогчоор сонгох боломжгүй." } };
+    }
+    const [sub] = await db.select({ id: users.id }).from(users)
+      .where(and(eq(users.id, substituteUserId), eq(users.organizationId, profile.organizationId), eq(users.isActive, true)))
+      .limit(1);
+    if (!sub) return { ok: false, error: "Орлогч идэвхтэй ажилтан байх ёстой.", fieldErrors: { substituteUserId: "Орлогч идэвхтэй ажилтан байх ёстой." } };
+  }
 
   // ── 1–2. ХТХ 99.2 эрх (6 сар) + Q-41 зай — эхлэх өдрөөр (ХАТУУ) ───────
   const ruleErrors = await tenureAndGapViolations(profile.id, profile.organizationId, startDate);
@@ -573,6 +584,7 @@ export async function requestLeave(input: unknown): Promise<ActionResult> {
         endDate,
         workDays,
         reason: reason ?? null,
+        substituteUserId: substituteUserId ?? null,
         status: "pending",
       }).returning({ id: annualLeaveRequests.id });
       newLeaveId = newLeave.id;
@@ -627,6 +639,7 @@ export async function approveLeaveRequest(
       employeeId:     annualLeaveRequests.employeeId,
       startDate:      annualLeaveRequests.startDate,
       endDate:        annualLeaveRequests.endDate,
+      substituteUserId: annualLeaveRequests.substituteUserId,
       workDays:       annualLeaveRequests.workDays,
       status:         annualLeaveRequests.status,
     })
@@ -740,10 +753,10 @@ export async function approveLeaveRequest(
       .update(annualLeaveRequests)
       .set({ status: "approved", ...holidayPatch, reviewedBy: session.user.id, reviewedAt: new Date(), updatedAt: new Date() })
       .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "pending")))
-      .returning({ id: annualLeaveRequests.id });
+      .returning({ id: annualLeaveRequests.id, endDate: annualLeaveRequests.endDate });
     if (!approved) return { ok: false as const, error: "Хүсэлт аль хэдийн шийдвэрлэгдсэн байна." };
 
-    return { ok: true as const };
+    return { ok: true as const, endDate: approved.endDate };
   });
 
   if (!txResult.ok) return txResult;
@@ -774,6 +787,34 @@ export async function approveLeaveRequest(
       body:           (actor) => `${actor} таны ээлжийн амралтын хүсэлтийг зөвшөөрлөө.`,
       link:           "/leave?tab=my",
     });
+  }
+
+  // RM-04: the substitute chosen with the request covers the leave dates (from today if already begun).
+  // A clash with an existing substitute never blocks the approval — the approver is told instead.
+  if (req.substituteUserId && profile?.userId) {
+    const today = ubToday();
+    const res = await insertDelegation({
+      orgId: req.organizationId,
+      actorId: session.user.id,
+      delegatorId: profile.userId,
+      delegateId: req.substituteUserId,
+      startsOn: req.startDate > today ? req.startDate : today,
+      endsOn: txResult.endDate,
+      note: "Ээлжийн амралт",
+      source: "leave",
+      leaveRequestId: id,
+    }).catch(() => ({ ok: false as const, error: "Орлогч томилоход алдаа гарлаа." }));
+    if (!res.ok) {
+      void notify({
+        organizationId: req.organizationId,
+        userId:         session.user.id,
+        actorId:        profile.userId,
+        type:           "delegation",
+        title:          "Орлогч автоматаар томилогдсонгүй",
+        body:           `Амралт батлагдсан ч сонгосон орлогчийг томилж чадсангүй: ${res.error}`,
+        link:           `/hr/${profile.userId}`,
+      });
+    }
   }
 
   revalidatePath("/leave", "layout");
@@ -1440,6 +1481,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
 
   // isActualPartial: хэсэгчилсэн цуцлалт болсон эсэх (false = бүрэн цуцлалт)
   let isActualPartial = false;
+  let newEndForDelegation: string | null = null;
 
   if (shouldPartial && effectiveCancel) {
     // Server-side: the cancel date can't be in the future (only the part already taken counts)
@@ -1475,6 +1517,7 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
           .where(and(eq(annualLeaveRequests.id, id), eq(annualLeaveRequests.status, "approved")))
           .returning({ id: annualLeaveRequests.id }));
         if (!updated) isActualPartial = false;
+        else newEndForDelegation = newEndDate;
       }
       // newWorkDays = 0: no working day was taken (weekend / holiday only) → full cancel is safe
     }
@@ -1499,6 +1542,10 @@ export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
     .from(employeeProfiles)
     .where(eq(employeeProfiles.id, req.employeeId))
     .limit(1));
+
+  // RM-04: the leave's substitute follows the leave (revoked, or ended with the shortened leave)
+  await endDelegationsForLeave(req.organizationId, id, session.user.id, isActualPartial ? newEndForDelegation : null)
+    .catch((err) => log.error("delegation_end_failed", { leaveRequestId: id, organizationId: req.organizationId }, err));
 
   void writeAuditLog({
     organizationId: req.organizationId,

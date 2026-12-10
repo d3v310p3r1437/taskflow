@@ -59,7 +59,12 @@ function PersonCell({ item, mode }: { item: RequestListItem; mode: PersonMode })
     );
   }
   return mode === "requester" ? (
-    <PersonInfo lastName={item.requesterLastName} firstName={item.requesterFirstName} avatar={item.requesterAvatar} />
+    <div className="min-w-0">
+      <PersonInfo lastName={item.requesterLastName} firstName={item.requesterFirstName} avatar={item.requesterAvatar} />
+      {item.substituteFor && (
+        <span className="mt-0.5 block text-xs text-info-emphasis">{item.substituteFor}-г орлон</span>
+      )}
+    </div>
   ) : (
     <PersonInfo lastName={item.assigneeLastName} firstName={item.assigneeFirstName} avatar={item.assigneeAvatar} />
   );

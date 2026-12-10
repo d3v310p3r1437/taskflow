@@ -21,6 +21,8 @@ import {
   getEmployeeEffectiveShift, getEmployeeShiftSetting, listActiveShiftTypes,
 } from "@/server/actions/work-schedule";
 import { guard, getMyPermissions } from "@/lib/rbac";
+import { DelegationsSection } from "@/components/shared/DelegationsSection";
+import { getUserDelegations } from "@/server/actions/delegations";
 import { StatusBadge } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { getUserColor } from "@/lib/utils/unit-colors";
@@ -79,6 +81,9 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
     canScheduleManage ? listActiveShiftTypes() : Promise.resolve({ ok: true as const, data: [] }),
     fullOrgId ? getOrgNameForHr(fullOrgId) : Promise.resolve(""),
   ]));
+
+  // RM-04: substitutes — HR (hr:write) manages anyone's
+  const delegationsRes = canWrite ? await getUserDelegations(employee.id) : null;
 
   const initials = `${employee.lastName.charAt(0)}${employee.firstName.charAt(0)}`.toUpperCase();
   const color    = getUserColor(employee.id);
@@ -180,6 +185,11 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
           </div>
         </div>
       </div>
+
+      {/* RM-04: орлогч */}
+      {delegationsRes?.ok && (
+        <DelegationsSection rows={delegationsRes.data} delegatorId={employee.id} title="Орлогч (ХН)" />
+      )}
 
       {/* Tabs */}
       <EmployeeDetailTabs

@@ -28,7 +28,8 @@ import {
   rejectRequestSchema,
   reassignRequestSchema,
 } from "@/lib/validators/service-requests";
-import { eq, and, desc, count, sql, inArray, isNull } from "drizzle-orm";
+import { eq, and, or, ne, desc, count, sql, inArray, isNull } from "drizzle-orm";
+import { getActingFor, notifyWithDelegates } from "@/lib/delegation";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import {
@@ -37,6 +38,7 @@ import {
   checkAcceptRequest,
   canManageRequests,
   checkReassignRequest,
+  canActAsAssignee,
 } from "@/lib/requests/rules";
 import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
 import { parseUbDay } from "@/lib/utils/tz";
@@ -64,6 +66,8 @@ export type RequestListItem = {
   createdAt:          Date;
   completedAt:        Date | null;
   rejectedAt:         Date | null;
+  /** RM-04 («Надад ирсэн»): set when the row is there because the viewer substitutes its assignee. */
+  substituteFor?: string | null;
 };
 
 export type RequestAttachment = {
@@ -99,6 +103,8 @@ export type RequestDetail = {
   attachments:     RequestAttachment[];
   /** Q-28: the viewer holds request:manage (sees it as an overseer, may reassign). */
   viewerCanManage: boolean;
+  /** RM-04: the viewer is the assignee's active substitute (may accept / complete / reject for them). */
+  viewerIsSubstitute: boolean;
 };
 
 export type OrgUserOption = {
@@ -227,7 +233,7 @@ export async function createRequest(
       ? formatShortName(requesterRow.lastName, requesterRow.firstName)
       : "Хэрэглэгч";
 
-    void notify({
+    void notifyWithDelegates({ // RM-04: the assignee's substitute sees it too
       organizationId: orgId,
       userId:         assigneeId,
       actorId:        session.user.id,
@@ -304,6 +310,7 @@ export async function getAssignedRequests(): Promise<ActionResult<RequestListIte
   try {
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
+    const actingFor = await getActingFor(session.user.id);
 
     const requester = alias(users, "requester");
     const assignee  = alias(users, "assignee");
@@ -331,7 +338,13 @@ export async function getAssignedRequests(): Promise<ActionResult<RequestListIte
       .innerJoin(assignee,  eq(assignee.id,  serviceRequests.assigneeId))
       .where(and(
         eq(serviceRequests.organizationId, orgId),
-        eq(serviceRequests.assigneeId,     session.user.id),
+        // RM-04: plus requests of the people the viewer substitutes today (not the viewer's own requests)
+        actingFor.length > 0
+          ? or(
+              eq(serviceRequests.assigneeId, session.user.id),
+              and(inArray(serviceRequests.assigneeId, actingFor), ne(serviceRequests.requesterId, session.user.id)),
+            )
+          : eq(serviceRequests.assigneeId, session.user.id),
       ))
       .orderBy(
         // New (unread) first, then by createdAt desc
@@ -339,7 +352,13 @@ export async function getAssignedRequests(): Promise<ActionResult<RequestListIte
         desc(serviceRequests.createdAt),
       );
 
-    return { ok: true, data: rows };
+    return {
+      ok: true,
+      data: rows.map((r) => ({
+        ...r,
+        substituteFor: r.assigneeId !== session.user.id ? formatShortName(r.assigneeLastName, r.assigneeFirstName) : null,
+      })),
+    };
   } catch {
     return { ok: false, error: "Хүсэлтүүдийг уншихад алдаа гарлаа." };
   }
@@ -415,8 +434,10 @@ export async function getRequestById(
 
     const isRequester = row.requesterId === session.user.id;
     const isAssignee  = row.assigneeId  === session.user.id;
+    // RM-04: the assignee's active substitute (never on their own request)
+    const viewerIsSubstitute = !isAssignee && canActAsAssignee(session.user.id, row, await getActingFor(session.user.id));
     const viewerCanManage = canManageRequests(await getMyPermissions()); // Q-28
-    if (!isRequester && !isAssignee && !viewerCanManage) {
+    if (!isRequester && !isAssignee && !viewerIsSubstitute && !viewerCanManage) {
       return { ok: false, error: "Хандах эрхгүй." };
     }
 
@@ -436,7 +457,7 @@ export async function getRequestById(
 
     return {
       ok:   true,
-      data: { ...row, attachments, viewerCanManage },
+      data: { ...row, attachments, viewerCanManage, viewerIsSubstitute },
     };
   } catch {
     return { ok: false, error: "Хүсэлт уншихад алдаа гарлаа." };
@@ -486,14 +507,16 @@ export async function acceptRequest(id: string): Promise<ActionResult> {
       .where(and(eq(serviceRequests.id, id), eq(serviceRequests.organizationId, orgId)))
       .limit(1);
     if (!row) return { ok: false, error: "Хүсэлт олдсонгүй." };
-    const acceptError = checkAcceptRequest(session.user.id, row);
+    const actingFor = await getActingFor(session.user.id);
+    const acceptError = checkAcceptRequest(session.user.id, row, actingFor);
     if (acceptError) return { ok: false, error: acceptError };
+    const onBehalfOf = row.assigneeId !== session.user.id ? row.assigneeId : null; // RM-04
 
     const now = new Date();
     const accepted = await staleAsResult(async () => expectTransitioned(await db
       .update(serviceRequests)
       .set({ status: "in_progress", readAt: row.readAt ?? now, updatedAt: now })
-      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, "new"), eq(serviceRequests.assigneeId, session.user.id)))
+      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, "new"), eq(serviceRequests.assigneeId, row.assigneeId)))
       .returning({ id: serviceRequests.id })));
     if (!accepted.ok) return accepted;
 
@@ -515,7 +538,9 @@ export async function acceptRequest(id: string): Promise<ActionResult> {
       targetId:       id,
       targetLabel:    row.title,
       summary:        `"${row.title}" хүсэлтийг хүлээн авлаа.`,
+      metadata:       onBehalfOf ? { onBehalfOf } : undefined,
     });
+    if (onBehalfOf) notifyAssigneeOfSubstitute(orgId, onBehalfOf, session.user.id, id, row.title, "хүлээн авлаа");
 
     revalidatePath("/requests");
     revalidatePath(`/requests/${id}`);
@@ -578,7 +603,7 @@ export async function reassignRequest(id: string, raw: unknown): Promise<ActionR
       summary:        `"${row.title}" хүсэлтийн хүлээн авагчийг ${assigneeCheck.name} болгож солилоо.`,
       metadata:       { fromAssigneeId: row.assigneeId, toAssigneeId: assigneeId, previousStatus: row.status, reason },
     });
-    void notify({
+    void notifyWithDelegates({ // RM-04
       organizationId: orgId,
       userId:         assigneeId,
       actorId:        session.user.id,
@@ -685,15 +710,17 @@ export async function completeRequest(
       .limit(1);
 
     if (!row) return { ok: false, error: "Хүсэлт олдсонгүй." };
-    const completeError = checkCompleteRequest(session.user.id, row);
+    const actingFor = await getActingFor(session.user.id);
+    const completeError = checkCompleteRequest(session.user.id, row, actingFor);
     if (completeError) return { ok: false, error: completeError };
+    const onBehalfOf = row.assigneeId !== session.user.id ? row.assigneeId : null; // RM-04
 
     const now = new Date();
     // REQ-001: change only the state that was checked
     const done = await staleAsResult(async () => expectTransitioned(await db
       .update(serviceRequests)
       .set({ status: "completed", completionNote, completedAt: now, updatedAt: now })
-      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, row.status)))
+      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, row.status), eq(serviceRequests.assigneeId, row.assigneeId)))
       .returning({ id: serviceRequests.id })));
     if (!done.ok) return done;
 
@@ -723,7 +750,9 @@ export async function completeRequest(
       targetId:       id,
       targetLabel:    row.title,
       summary:        `"${row.title}" хүсэлтийг гүйцэтгэлээ.`,
+      metadata:       onBehalfOf ? { onBehalfOf } : undefined,
     });
+    if (onBehalfOf) notifyAssigneeOfSubstitute(orgId, onBehalfOf, session.user.id, id, row.title, "гүйцэтгэлээ");
 
     revalidatePath("/requests");
     revalidatePath(`/requests/${id}`);
@@ -762,14 +791,16 @@ export async function rejectRequest(
       .limit(1);
 
     if (!row) return { ok: false, error: "Хүсэлт олдсонгүй." };
-    const rejectError = checkRejectRequest(session.user.id, row);
+    const actingFor = await getActingFor(session.user.id);
+    const rejectError = checkRejectRequest(session.user.id, row, actingFor);
     if (rejectError) return { ok: false, error: rejectError };
+    const onBehalfOf = row.assigneeId !== session.user.id ? row.assigneeId : null; // RM-04
 
     const now = new Date();
     const rejected = await staleAsResult(async () => expectTransitioned(await db
       .update(serviceRequests)
       .set({ status: "rejected", rejectionReason, rejectedAt: now, updatedAt: now })
-      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, row.status)))
+      .where(and(eq(serviceRequests.id, id), eq(serviceRequests.status, row.status), eq(serviceRequests.assigneeId, row.assigneeId)))
       .returning({ id: serviceRequests.id })));
     if (!rejected.ok) return rejected;
 
@@ -799,7 +830,9 @@ export async function rejectRequest(
       targetId:       id,
       targetLabel:    row.title,
       summary:        `"${row.title}" хүсэлтийг татгалзлаа.`,
+      metadata:       onBehalfOf ? { onBehalfOf } : undefined,
     });
+    if (onBehalfOf) notifyAssigneeOfSubstitute(orgId, onBehalfOf, session.user.id, id, row.title, "татгалзлаа");
 
     revalidatePath("/requests");
     revalidatePath(`/requests/${id}`);
@@ -807,6 +840,19 @@ export async function rejectRequest(
   } catch {
     return { ok: false, error: "Хүсэлт татгалзахад алдаа гарлаа." };
   }
+}
+
+/** RM-04: the assignee learns what their substitute did for them. */
+function notifyAssigneeOfSubstitute(orgId: string, assigneeId: string, actorId: string, requestId: string, title: string, verb: string) {
+  void notify({
+    organizationId: orgId,
+    userId:         assigneeId,
+    actorId,
+    type:           "service_request",
+    title:          "Орлогч таны хүсэлтэд үйлдэл хийлээ",
+    body:           (actor) => `${actor} (таныг орлон) "${title}" хүсэлтийг ${verb}.`,
+    link:           `/requests/${requestId}`,
+  });
 }
 
 // ── getRequestReport ──────────────────────────────────────────

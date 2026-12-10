@@ -1,4 +1,5 @@
 import { Paperclip } from "lucide-react";
+import { onBehalfLabel } from "@/lib/delegation/rules";
 import type { TaskActionType } from "@/db/schema/tasks";
 import { formatDateTime } from "@/lib/utils/format";
 import type { TaskDetail } from "@/server/actions/tasks";
@@ -25,7 +26,7 @@ export function TaskTimeline({ task }: { task: TaskDetail }) {
                     {ACTION_LABELS[type] ?? action.actionType}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {action.actorLastName} {action.actorFirstName}
+                    {onBehalfLabel(`${action.actorLastName} ${action.actorFirstName}`, action.onBehalfOfName)}
                   </p>
 
                   {type === "submitted" && (

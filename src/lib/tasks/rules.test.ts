@@ -47,8 +47,8 @@ describe("Q-44/Q-49: даалгаврын төлөв шилжилт", () => {
       expect(checkReturnTask(ASSIGNER, t(s))).toBe("Зөвхөн илгээсэн даалгаврыг буцааж болно.");
       expect(checkCloseTask(ASSIGNER, t(s))).toBe("Зөвхөн илгээсэн даалгаврыг хааж болно.");
     }
-    expect(checkReturnTask(ASSIGNEE, t("submitted"))).toBe("Зөвхөн өгөгч буцааж болно.");
-    expect(checkCloseTask(ASSIGNEE, t("submitted"))).toBe("Зөвхөн өгөгч хааж болно.");
+    expect(checkReturnTask(ASSIGNEE, t("submitted"))).toBe("Зөвхөн өгөгч (эсвэл түүний орлогч) буцааж болно.");
+    expect(checkCloseTask(ASSIGNEE, t("submitted"))).toBe("Зөвхөн өгөгч (эсвэл түүний орлогч) хааж болно.");
   });
 
   it("Q-49: цуцлах нь new/in_progress/returned үед, зөвхөн өгөгч; терминал төлөв буцахгүй", () => {
@@ -78,8 +78,9 @@ describe("сунгалтын хүсэлт шийдвэрлэх", () => {
     expect(checkExtensionPending("rejected")).toBe("Хүсэлт аль хэдийн шийдвэрлэгдсэн байна.");
   });
   it("зөвхөн даалгаврыг өгөгч шийдвэрлэнэ", () => {
-    expect(checkExtensionReviewer(ASSIGNER, ASSIGNER)).toBeNull();
-    expect(checkExtensionReviewer(ASSIGNEE, ASSIGNER)).toBe("Зөвхөн өгөгч хүсэлтийг шийдвэрлэж болно.");
+    const task = { assignedBy: ASSIGNER, assignedTo: ASSIGNEE };
+    expect(checkExtensionReviewer(ASSIGNER, task)).toBeNull();
+    expect(checkExtensionReviewer(ASSIGNEE, task)).toBe("Зөвхөн өгөгч (эсвэл түүний орлогч) хүсэлтийг шийдвэрлэж болно.");
   });
   it("зөвшөөрөхөд шинэ хугацаа өнгөрсөн бол алдаа (яг цагаар)", () => {
     const now = new Date("2026-11-11T02:00:00Z");

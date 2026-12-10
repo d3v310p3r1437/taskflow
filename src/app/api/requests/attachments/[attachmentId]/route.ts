@@ -3,7 +3,8 @@ import fs from "fs/promises";
 import { db } from "@/db";
 import { users, serviceRequestAttachments, serviceRequests } from "@/db/schema";
 import { getActiveSession, getMyPermissions } from "@/lib/rbac";
-import { canManageRequests } from "@/lib/requests/rules";
+import { canManageRequests, canActAsAssignee } from "@/lib/requests/rules";
+import { getActingFor } from "@/lib/delegation";
 import {
   mimeForStoredExtension, normalizeUploadSegments, resolveInside, PRIVATE_UPLOADS_DIR,
 } from "@/lib/storage";
@@ -48,8 +49,9 @@ export async function GET(req: NextRequest, { params }: Params) {
 
   if (!row) return new NextResponse("Файл олдсонгүй.", { status: 404 });
 
-  // Requester, assignee, or request:manage (Q-28: sees every request of the organization)
-  const isParty = row.requesterId === session.user.id || row.assigneeId === session.user.id;
+  // Requester, assignee (or their active substitute — RM-04), or request:manage (Q-28)
+  const isParty = row.requesterId === session.user.id || row.assigneeId === session.user.id
+    || canActAsAssignee(session.user.id, row, await getActingFor(session.user.id));
   if (!isParty && !canManageRequests(await getMyPermissions())) {
     return new NextResponse("Хандах эрхгүй.", { status: 403 });
   }

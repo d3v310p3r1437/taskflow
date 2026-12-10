@@ -84,9 +84,11 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
   const [reassignReason, setReassignReason] = useState("");
 
   const isAssignee   = request.assigneeId  === currentUserId;
+  // RM-04: the assignee's active substitute acts for them (read receipt stays the assignee's own)
+  const actsAsAssignee = isAssignee || request.viewerIsSubstitute;
   const isOpen       = request.status === "in_progress" || request.status === "new";
-  const canAct       = isAssignee && isOpen;
-  const canAccept    = isAssignee && request.status === "new"; // Q-47
+  const canAct       = actsAsAssignee && isOpen;
+  const canAccept    = actsAsAssignee && request.status === "new"; // Q-47
   const canReassign  = request.viewerCanManage && isOpen && reassignUsers.length > 0; // Q-28
 
   // Q-47 / REQ-003: record "opened" from the client once, never during the server render
@@ -160,6 +162,12 @@ export function RequestDetail({ request, currentUserId, reassignUsers = [] }: Pr
         <ChevronLeft className="h-4 w-4" />
         Буцах
       </button>
+
+      {request.viewerIsSubstitute && (
+        <p className="rounded-lg bg-info-subtle px-3 py-2 text-sm text-info-emphasis">
+          Та хүлээн авагч {request.assigneeLastName} {request.assigneeFirstName}-г орлож байна — үйлдэл аудитад «орлон» гэж бичигдэнэ.
+        </p>
+      )}
 
       {/* Header card */}
       <div className="rounded-xl border border-border bg-card p-6 space-y-4 shadow-sm">

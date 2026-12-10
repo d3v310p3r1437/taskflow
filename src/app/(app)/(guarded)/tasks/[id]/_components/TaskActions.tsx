@@ -28,6 +28,7 @@ import {
 } from "@/server/actions/tasks";
 import type { TaskDetail, ExtensionRequest } from "@/server/actions/tasks";
 import { formatDateTime } from "@/lib/utils/format";
+import { ReassignTaskDialog } from "./ReassignTaskDialog";
 
 interface Props {
   task: TaskDetail;
@@ -76,6 +77,9 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
 
   const isAssignee = task.assignedTo === currentUserId;
   const isAssigner = task.assignedBy === currentUserId;
+  // RM-04: the giver's active substitute may close / return / decide extensions (not cancel / reopen)
+  const actsAsGiver = task.viewerGiverRole !== null;
+  const isSubstitute = task.viewerGiverRole === "substitute";
 
   // Submit dialog state
   const [submitOpen, setSubmitOpen]     = useState(false);
@@ -291,8 +295,8 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
 
   // Q-44: the same transition table the server enforces
   const showSubmit  = isAssignee && canTransitionTask(task.status, "submitted");
-  const showReturn  = isAssigner && canTransitionTask(task.status, "returned");
-  const showClose   = isAssigner && canTransitionTask(task.status, "closed");
+  const showReturn  = actsAsGiver && canTransitionTask(task.status, "returned");
+  const showClose   = actsAsGiver && canTransitionTask(task.status, "closed");
   const showCancel  = isAssigner && canTransitionTask(task.status, "cancelled");
   const showReopen  = isAssigner && task.status === "closed";
 
@@ -300,14 +304,23 @@ export function TaskActions({ task, currentUserId, extensionRequest }: Props) {
   const showExtRequest = isAssignee &&
     ["new", "in_progress", "returned"].includes(task.status) &&
     !hasPendingExtension;
-  const showExtReview = isAssigner && hasPendingExtension;
+  const showExtReview = actsAsGiver && hasPendingExtension;
+  const showReassign = task.viewerCanReassign;
 
-  const hasActions = showSubmit || showReturn || showClose || showCancel || showReopen || showExtRequest || showExtReview;
+  const hasActions = showSubmit || showReturn || showClose || showCancel || showReopen || showExtRequest || showExtReview || showReassign;
   if (!hasActions) return null;
 
   return (
     <>
+      {isSubstitute && (
+        <p className="rounded-lg bg-info-subtle px-3 py-2 text-sm text-info-emphasis">
+          Та өгөгч {task.assignerLastName} {task.assignerFirstName}-г орлож байна — шийдвэр түүхэнд «орлон» гэж бичигдэнэ.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
+        {showReassign && (
+          <ReassignTaskDialog taskId={task.id} currentAssignee={`${task.assigneeLastName} ${task.assigneeFirstName}`} />
+        )}
         {showSubmit && (
           <Button size="sm" onClick={() => setSubmitOpen(true)}>
             <Send className="h-4 w-4 mr-1.5" />
