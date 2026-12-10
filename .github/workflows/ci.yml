@@ -30,12 +30,42 @@ jobs:
       BETTER_AUTH_URL: http://localhost:3001
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # Docs-only change (every changed file is *.md) → the job still runs and reports success (so a
+      # required `checks` status is satisfied), but skips install/build/tests. Anything else — including
+      # docs/improvement/migrations/*.sql, which rls-setup.ts reads — runs the full suite. When the
+      # diff can't be computed (new branch, force-push) it falls back to the full suite.
+      - name: Detect docs-only change
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then BASE="$PR_BASE"; HEAD="$PR_HEAD"; else BASE="$PUSH_BEFORE"; HEAD="$PUSH_AFTER"; fi
+          DOCS_ONLY=false
+          if [ -n "$BASE" ] && ! echo "$BASE" | grep -qE '^0+$' && git diff --name-only "$BASE...$HEAD" > changed.txt 2>/dev/null && [ -s changed.txt ]; then
+            echo "Changed files:"; cat changed.txt
+            if ! grep -vqE '\.md$' changed.txt; then DOCS_ONLY=true; fi
+          else
+            echo "Diff unavailable — running the full suite."
+          fi
+          echo "docs_only=$DOCS_ONLY" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$DOCS_ONLY"
+      - if: steps.scope.outputs.docs_only == 'true'
+        run: echo "Docs-only change (*.md) — install/build/tests skipped."
       - uses: actions/setup-node@v5
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm ci
       - name: Generate throwaway secrets
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
           echo "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
@@ -44,16 +74,22 @@ jobs:
           echo "APP_DB_PASSWORD=$APP_PW" >> "$GITHUB_ENV"
           echo "DATABASE_URL_APP=postgresql://taskflow_app:$APP_PW@localhost:5434/taskflow_ci" >> "$GITHUB_ENV"
       - name: Write .env (read by drizzle, seeds, with-dev-env)
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           printf 'DATABASE_URL=%s\nDATABASE_URL_APP=%s\nNEXT_PUBLIC_APP_URL=%s\nBETTER_AUTH_URL=%s\nBETTER_AUTH_SECRET=%s\nNEXT_SERVER_ACTIONS_ENCRYPTION_KEY=%s\n' \
             "$DATABASE_URL" "$DATABASE_URL_APP" "$NEXT_PUBLIC_APP_URL" "$BETTER_AUTH_URL" "$BETTER_AUTH_SECRET" "$NEXT_SERVER_ACTIONS_ENCRYPTION_KEY" > .env
-      - run: npx tsc --noEmit
-      - run: npm run lint
-      - run: npm test
-      - run: npx drizzle-kit push --force
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npx tsc --noEmit
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run lint
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm test
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npx drizzle-kit push --force
       # D-42 (8.7d): the schema must be idempotent — a second push on the same DB changes nothing
       # (catches constraints drizzle-kit can't introspect and would recreate on every deploy).
       - name: Schema push is idempotent
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           npx drizzle-kit push --force 2>&1 | tee push2.log
           grep -q "No changes detected" push2.log
@@ -61,13 +97,19 @@ jobs:
       # reuse app helpers (createDefaultRolesForOrg → withOrg); stage-3 tables are written through
       # the script's owner client (tests/unit/rls-outside-request.test.ts).
       - name: RLS stage 1+2+3 (app role + policies)
+        if: steps.scope.outputs.docs_only != 'true'
         run: npx tsx scripts/rls-setup.ts
-      - run: npm run db:seed:test
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run db:seed:test
       # 8b.0: RLS enforced in the DB (app role sees only its org; nothing without app.org_id).
-      - run: npm run test:db
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --project=guard
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run test:db
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npm run build
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.scope.outputs.docs_only != 'true'
+        run: npx playwright test --project=guard
       - uses: actions/upload-artifact@v5
         if: failure()
         with:
