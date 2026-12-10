@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq, and, inArray, sql, asc, desc } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  wordsearchPuzzles, wordsearchPlacements, wordsearchWords, wordsearchAttempts, wordsearchParticipants,
+  wordsearchPuzzles, wordsearchPlacements, wordsearchWords, wordsearchAttempts, wordsearchParticipants, wordsearchFoundWords,
   wordsearchTargets, normalizeWordSearchStatus, normalizeWordSearchLanguage, normalizeWordSearchAudienceType,
   type WordSearchLanguage, type WordSearchStatus, type WordSearchAudienceType,
 } from "@/db/schema/wordsearch";
@@ -118,6 +118,8 @@ export type PuzzleListItem = {
 };
 
 export type PuzzlePlacementItem = {
+  /** wordsearch_placements.id — key of the live word_progress counts (RM-13). */
+  placementId: string;
   wordId: string;
   word: string;
   category: string | null;
@@ -529,6 +531,7 @@ export async function getPuzzleDetail(id: string): Promise<ActionResult<PuzzleDe
 
     const placements = await db
       .select({
+        placementId: wordsearchPlacements.id,
         wordId: wordsearchPlacements.wordId,
         placed: wordsearchPlacements.placed,
         startRow: wordsearchPlacements.startRow,
@@ -557,6 +560,7 @@ export async function getPuzzleDetail(id: string): Promise<ActionResult<PuzzleDe
         participantCount: participants.length,
         participants,
         placements: placements.map((p) => ({
+          placementId: p.placementId,
           wordId: p.wordId,
           word: p.word,
           category: p.currentCategory ?? null,
@@ -1115,5 +1119,44 @@ export async function getWordSearchTargetOptions(): Promise<ActionResult<{
   } catch (err) {
     if (err instanceof AuthError) throw err;
     return { ok: false, error: "Өгөгдөл татахад алдаа гарлаа." };
+  }
+}
+
+// ── getParticipantFoundWords (RM-13) ─────────────────────────────
+// Admin live view: the words one player has found so far, in the order found. Positions are
+// not returned (the word list is public to players anyway — RM-12; coordinates are not).
+
+export type ParticipantFoundWord = { placementId: string; word: string; foundAt: Date };
+
+export async function getParticipantFoundWords(
+  puzzleId: string,
+  userId: string,
+): Promise<ActionResult<ParticipantFoundWord[]>> {
+  try {
+    await requirePermission("wordsearch:manage");
+    const orgId = await getSessionOrgId();
+    if (!isValidUuid(puzzleId) || !isValidUuid(userId)) return { ok: false, error: "Буруу сонголт." };
+
+    const rows = await db
+      .select({
+        placementId: wordsearchFoundWords.placementId,
+        word:        wordsearchPlacements.word,
+        foundAt:     wordsearchFoundWords.foundAt,
+      })
+      .from(wordsearchFoundWords)
+      .innerJoin(wordsearchAttempts, eq(wordsearchAttempts.id, wordsearchFoundWords.attemptId))
+      .innerJoin(wordsearchPlacements, eq(wordsearchPlacements.id, wordsearchFoundWords.placementId))
+      .where(and(
+        eq(wordsearchAttempts.puzzleId, puzzleId),
+        eq(wordsearchAttempts.userId, userId),
+        eq(wordsearchAttempts.organizationId, orgId),
+        eq(wordsearchFoundWords.organizationId, orgId),
+      ))
+      .orderBy(asc(wordsearchFoundWords.foundAt));
+    return { ok: true, data: rows };
+  } catch (err) {
+    if (err instanceof AuthError) throw err;
+    console.error("getParticipantFoundWords error:", err);
+    return { ok: false, error: "Мэдээлэл ачаалахад алдаа гарлаа." };
   }
 }

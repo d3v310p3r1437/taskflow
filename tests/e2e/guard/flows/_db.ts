@@ -43,6 +43,9 @@ export async function purgeE2E(sql: Sql) {
   await sql`delete from tasks where title like ${like}`;
   await sql`delete from crosswords where title like ${like}`;
   await sql`delete from crossword_questions where question like ${like}`;
+  await sql`delete from wordsearch_found_words where attempt_id in (select a.id from wordsearch_attempts a join wordsearch_puzzles p on p.id = a.puzzle_id where p.title like ${like})`;
+  await sql`delete from wordsearch_puzzles where title like ${like}`;
+  await sql`delete from wordsearch_words where category like ${like}`;
   const users = await sql`select id from users where email like 'e2e.%@test.local'`;
   if (users.length > 0) {
     const ids = users.map((u) => u.id as string);

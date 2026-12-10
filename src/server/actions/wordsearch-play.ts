@@ -1,5 +1,6 @@
 "use server";
 
+import { createRateLimiter } from "@/lib/security/rate-limit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { eq, and, or, inArray, sql } from "drizzle-orm";
@@ -520,6 +521,10 @@ export async function getWordSearchPlayGrid(attemptId: string): Promise<ActionRe
 // found_words INSERT (onConflictDoNothing) + зөвхөн ШИНЭЭР ОЛДСОН үед found_words_count+1 —
 // аль хэдийн олдсон үгийг дахин зурахад давхар нэмэгдэхгүй (идэмпотент).
 
+// RM-12 (WS-006): the word list stays visible by design, so guard against brute-forcing the grid
+// with rapid random selections — per user, generous for real play (a miss also counts).
+const findWordAllowed = createRateLimiter(30, 10_000);
+
 export async function findWord(
   attemptId: string,
   startRow: number,
@@ -542,6 +547,7 @@ export async function findWord(
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
+    if (!findWordAllowed(userId)) return { ok: false, error: "Хэт олон оролдлого. Түр хүлээгээд дахин оролдоно уу." };
 
     const [attempt] = await db
       .select({ id: wordsearchAttempts.id, puzzleId: wordsearchAttempts.puzzleId, userId: wordsearchAttempts.userId, status: wordsearchAttempts.status })

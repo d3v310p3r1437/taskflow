@@ -21,6 +21,9 @@ import { WORDSEARCH_STATUS_VARIANT } from "@/lib/wordsearch/status";
 import { computeWordSearchPhase } from "@/lib/wordsearch/phase";
 import { formatDateTime } from "@/lib/utils/format";
 import { WordSearchPreview } from "./WordSearchPreview";
+import { PuzzleLiveProgress } from "./PuzzleLiveProgress";
+import type { WordSearchLiveLeaderboardRow } from "@/lib/wordsearch/live-leaderboard";
+import type { WordSearchWordProgress } from "@/lib/wordsearch/word-progress";
 
 interface Props {
   puzzle: PuzzleDetail;
@@ -42,6 +45,9 @@ export function PuzzleDetailClient({ puzzle }: Props) {
   // Server-ээс ирсэн эхний утгаас эхэлж, SSE-ээр (нэгдэх/хасах) real-time шинэчлэгдэнэ.
   const [participants, setParticipants] = useState(puzzle.participants);
   const [removeTarget, setRemoveTarget] = useState<{ userId: string; name: string } | null>(null);
+  // RM-13: the same stream carries the live leaderboard + per-word progress (sent on connect too)
+  const [liveRows, setLiveRows] = useState<WordSearchLiveLeaderboardRow[]>([]);
+  const [wordProgress, setWordProgress] = useState<WordSearchWordProgress | null>(null);
 
   // "draft" фазад оролцогч байх боломжгүй (нийтлэгдээгүй) тул холболт нээх шаардлагагүй.
   useEffect(() => {
@@ -56,12 +62,18 @@ export function PuzzleDetailClient({ puzzle }: Props) {
           ));
         } else if (payload.type === "participant_removed") {
           setParticipants((prev) => prev.filter((p) => p.userId !== payload.userId));
+        } else if (payload.type === "leaderboard" && Array.isArray(payload.rows)) {
+          setLiveRows(payload.rows);
+        } else if (payload.type === "word_progress" && payload.counts && typeof payload.counts === "object") {
+          setWordProgress({
+            participantCount: typeof payload.participantCount === "number" ? payload.participantCount : 0,
+            counts: payload.counts,
+          });
         }
-      } catch { /* keepalive comment эсвэл leaderboard payload — үл хамаарна */ }
+      } catch { /* keepalive comment */ }
     };
     es.onerror = () => console.debug("wordsearch puzzle detail stream алдаа/тасарлаа");
     return () => es.close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [puzzle.id, phase]);
 
   async function handleRemoveParticipant() {
@@ -75,6 +87,8 @@ export function PuzzleDetailClient({ puzzle }: Props) {
   const placed = puzzle.placements.filter((p) => p.placed).sort((a, b) => a.word.localeCompare(b.word));
   const skipped = puzzle.placements.filter((p) => !p.placed);
   const staleCount = placed.filter((p) => p.isStale).length;
+  // Live progress once play can have started (playing / closed), or as soon as anyone has a row
+  const showLive = phase === "playing" || puzzle.status === "closed" || liveRows.length > 0;
 
   // ConfirmDialog "await onConfirm()"-оор бодит хүсэлт дуустал хүлээж, дараа нь ӨӨРӨӨ
   // хаагддаг (loading spinner-тэй) — start()-ийн Promise буцаадаггүй тул handler-ууд
@@ -293,6 +307,15 @@ export function PuzzleDetailClient({ puzzle }: Props) {
           </ul>
         )}
       </div>
+
+      {showLive && (
+        <PuzzleLiveProgress
+          puzzleId={puzzle.id}
+          rows={liveRows}
+          progress={wordProgress}
+          words={placed.map((p) => ({ placementId: p.placementId, word: p.word }))}
+        />
+      )}
 
       {staleCount > 0 && (
         <div className="rounded-lg bg-warning/10 border border-warning/30 px-4 py-3 text-sm text-warning">
