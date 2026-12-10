@@ -424,3 +424,15 @@
   - Тест: `tests/unit/task-list-params.test.ts`, e2e `flows/tasks-pagination.spec.ts` (55 даалгавар: хуудас, хайлт, хэтэрсэн, зэрэг, `%`/`_` escape, page=999, батч, нэгж, статистикийн тоо DB-тэй тулгах).
   - code-reviewer: 🔴 0; 🟡 3 (debounce хуучин URL сэргээх, бичиж байх үед input дарагдах, батчийн хугацаанд хаагдсан даалгавар) → засагдсан; 🔵 unit tab-ийн query зэрэгцүүлсэн.
 - ✅ **Production-д хэрэгжсэн 2026-12-10** (PR #33 `c9dd842`): backup `taskflow_20261210_0820.dump`, image tag `pre-rm17` = `7c73e6c2`; `rm17-task-indexes.sql` → 2 индекс + хуучныг устгасан; build + health ok, лог 0; smoke (3 таб, хайлт, хэтэрсэн, багц, статистик) OK.
+
+## Ops — 9a A2 CSP enforce
+- ✅ 2026-12-10: `csp.violation` 0 → production `CSP_MODE=enforce` (build-гүй, `up -d`); header мөрдөх горимд, smoke OK (`PRODUCTION_ROLLOUT_9a.md` A2).
+
+## Wordsearch — RM-14, RM-13, RM-12
+- ✅ Branch `improve/wordsearch-rm13-14-12`:
+  - RM-14: live тэргүүлэгчдийн мөрөнд `finished` (submitted); «✓ Бүгд» / «Дуусгасан» шошго (`wordsearch/_components/LeaderboardStatus.tsx`) — тоглогч ба админ хоёуланд.
+  - RM-13: `/wordsearch/manage/[id]` «Тоглолтын явц» — тоглогчдын одоо байгаа SSE-ийн `leaderboard`/`word_progress` эвентээр live хүснэгт (олсон/нийт, хугацаа, оноо, төлөв); мөр дэлгэхэд тоглогчийн олсон үгс (`getParticipantFoundWords`, `wordsearch:manage`, координатгүй); үг бүрийг хэдэн оролцогч олсон. Live тор хийгдээгүй (хүсвэл дараа).
+  - RM-12: шийдвэр — үгийн жагсаалт харагдсан хэвээр. `findWord` хэрэглэгч тутам 30 оролдлого / 10 с (`src/lib/security/rate-limit.ts`, csp-report-оос гаргасан); хэтэрвэл мессеж.
+  - Тест: `rate-limit.test.ts`, `tests/unit/wordsearch-rate-limit.test.ts` (limiter `findWord` дотор, DB-ээс өмнө), wordsearch-ийн анхны e2e `flows/wordsearch-live.spec.ts` (SQL-ээр тоглоом; админы явц, шошго, олсон үгс, үгийн тоо, тоглогчид хориотой).
+  - code-reviewer: 🔴 1 (rate limit хөрш `getWordSearchPlayGrid`-д орсон) → засагдсан + байршлын тест; 🟡 3 (SSE payload шалгалт, хасагдсан тоглогчийн нээлттэй мөр, дахин оролдох товч) → засагдсан.
+  - Production: зөвхөн image (схемгүй).

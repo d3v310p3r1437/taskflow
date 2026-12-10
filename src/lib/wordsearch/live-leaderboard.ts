@@ -19,6 +19,8 @@ export type WordSearchLiveLeaderboardRow = {
   totalWordsCount: number;
   /** in_progress мөрд "одоог хүртэл" (live-ээр өсдөг), submitted мөрд эцсийн зарцуулсан хугацаа. */
   elapsedSeconds:  number;
+  /** RM-14: the player pressed «Дуусгах» (or the puzzle was closed) — the score is final. */
+  finished:        boolean;
 };
 
 export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: string): Promise<WordSearchLiveLeaderboardRow[]> {
@@ -67,6 +69,7 @@ export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: 
         foundWordsCount: r.foundWordsCount,
         totalWordsCount: r.totalWordsCount,
         elapsedSeconds,
+        finished: r.status === "submitted",
       };
     })
     .sort((a, b) =>

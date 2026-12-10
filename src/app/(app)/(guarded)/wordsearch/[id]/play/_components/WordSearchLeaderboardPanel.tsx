@@ -6,6 +6,7 @@ import { formatNumber } from "@/lib/utils/format";
 // `import type` — compile-time-д бүрэн арилдаг тул live-leaderboard.ts-ийн db-хамааралтай
 // runtime код client bundle-д ОРОХГҮЙ (зөвхөн төрлийг дахин ашиглана, тип давхардуулахгүй).
 import type { WordSearchLiveLeaderboardRow } from "@/lib/wordsearch/live-leaderboard";
+import { LeaderboardStatus } from "../../../_components/LeaderboardStatus";
 
 interface Props {
   rows: WordSearchLiveLeaderboardRow[];
@@ -48,6 +49,7 @@ export function WordSearchLeaderboardPanel({ rows, meUserId }: Props) {
               <span className={`flex-1 min-w-0 truncate text-sm ${isMe ? "font-semibold text-foreground" : "text-foreground"}`}>
                 {entry.name}{isMe && <span className="ml-1 text-xs text-primary">(Та)</span>}
               </span>
+              <LeaderboardStatus entry={entry} />
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {formatNumber(entry.foundWordsCount)}/{formatNumber(entry.totalWordsCount)}
               </span>

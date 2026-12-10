@@ -72,17 +72,5 @@ export function parseCspReports(body: unknown, selfOrigin?: string): CspViolatio
   return out;
 }
 
-/** Fixed-window limiter per key (in-process; one instance — DEPLOYMENT). */
-export function createRateLimiter(limit: number, windowMs: number) {
-  const hits = new Map<string, { n: number; start: number }>();
-  return (key: string, now = Date.now()): boolean => {
-    const h = hits.get(key);
-    if (!h || now - h.start >= windowMs) {
-      if (hits.size > 5000) hits.clear(); // bounded memory
-      hits.set(key, { n: 1, start: now });
-      return true;
-    }
-    h.n++;
-    return h.n <= limit;
-  };
-}
+/** Fixed-window limiter per key — moved to ./rate-limit (RM-12 reuses it). */
+export { createRateLimiter } from "./rate-limit";
