@@ -473,3 +473,11 @@
 
 ## AGENTS.md (2026-12-10)
 - ✅ PR #46: Next 16.4-ийн `next dev` төслийн үндсэнд ерөнхий `AGENTS.md` үүсгэдэг байсан (RM-15-ийн debug dev серверээр илэрсэн) → `next.config.ts` `agentRules: false`; заавар зөвхөн `CLAUDE.md`. Production-д нөлөөгүй.
+
+## RM-18 — client талын Zod шалгалт (2026-12-10, branch `improve/rm18-client-validation`)
+- ✅ react-hook-form-гүй формууд илгээхээсээ өмнө серверийн action-ийн **ижил** Zod schema-аар шалгана (`checkFields`, `src/lib/validators/field-errors.ts`); алдаа талбарын доор (FieldShell `aria-invalid`), focus илгээсэн форм доторх эхний алдаатай талбар руу, input-гүй алдаа (хүлээн авагч, жагсаалт) toast-оор (`showClientErrors`, `components/shared/form/client-errors.ts`). Сервер шалгалтаа хэвээр хийнэ. `zodFieldErrors` client-safe файл руу шилжиж `server/actions/types.ts`-ээс re-export.
+- 16 форм: хурал 8 (шинэ, засах, үүрэг нэмэх/засах, хүн нэмэх, даатгах, биелэлт, үнэлгээ), зарлал шинэ/засах, файлын сан хавтас үүсгэх/нэр солих, захидал, үйлчилгээний хүсэлт, нууц үг солих (schema `validators/change-password.ts` руу, `noValidate` + aria), орлогч томилох. Хөндөөгүй: тест/судалгаа (өөрийн `validate()`), захидлын хариу/файл хуулах/эзэмшигч шилжүүлэх (schema-гүй эсвэл аль хэдийн шалгадаг), login/change-password хуудас (9.5).
+- Засвар: хурлын үнэлгээнд хоосон оноо 0% болж хадгалагддаг байсан (`z.coerce` "" → 0) → «Энэ талбарыг бөглөнө үү.»; хүсэлтийн хүлээн авагч хоосон бол «Хүлээн авагч сонгоно уу.» («Зөв ID оруулна уу.»-ийн оронд).
+- Тест: `field-errors.test.ts`, `meetings.test.ts` (unit); e2e `client-validation.spec.ts` — хоосон илгээхэд алдаа inline + focus, тухайн формын Server Action хүсэлт 0 (зөв илгээхэд яг 1 — тоологчийн эерэг хяналт).
+- Code review: 🔴 0; 🟡 3 засагдсан (focus бүх хуудсаас хайдаг байсан → илгээсэн форм дотор; биелэлтийн inline алдаа; хоосон оноо); 🔵 хэсэгчлэн. `verify --e2e`: unit 861 (+1 хүлээгдэж буй), e2e 98/98.
+- Production: зөвхөн image.

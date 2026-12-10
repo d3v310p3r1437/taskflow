@@ -10,6 +10,9 @@ import { uploadLetterImage } from "@/server/actions/letter-image-upload";
 import type { OrgUserOption, OrgUnitOption, PositionOption } from "@/server/actions/letters";
 import type { LetterSelectorType } from "@/lib/validators/letters";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { sendLetterSchema } from "@/lib/validators/letters";
 
 interface Props {
   orgUsers:     OrgUserOption[];
@@ -33,8 +36,13 @@ export function NewLetterForm({ orgUsers, orgPositions, orgUnitsData }: Props) {
     setError(null);
     setFieldErrors({});
 
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const values = { subject, body, targetType, targetIds };
+    const clientErrors = checkFields(sendLetterSchema, values);
+    if (clientErrors) { setFieldErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
+
     startTransition(async () => {
-      const result = await sendLetter({ subject, body, targetType, targetIds });
+      const result = await sendLetter(values);
       if (!result.ok) {
         setError(result.error);
         if (result.fieldErrors) setFieldErrors(result.fieldErrors);

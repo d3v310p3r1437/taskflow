@@ -6,6 +6,9 @@ import { X, Loader2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { renameFolder, renameFile } from "@/server/actions/file-repository";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { renameFolderSchema, renameFileSchema } from "@/lib/validators/files";
 
 interface RenameDialogProps {
   open: boolean;
@@ -30,11 +33,14 @@ export function RenameDialog({ open, onOpenChange, type, id, currentName }: Rena
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) { setError("Нэр оруулна уу."); return; }
+    // RM-18: same schema as the server action (renameFolder / renameFile).
+    const values = { id, name: name.trim() };
+    const clientErrors = checkFields(type === "folder" ? renameFolderSchema : renameFileSchema, values);
+    if (clientErrors) { setError(Object.values(clientErrors)[0]); showClientErrors(clientErrors, e.currentTarget); return; }
     setError(null);
     startTransition(async () => {
       const action = type === "folder" ? renameFolder : renameFile;
-      const result = await action({ id, name: name.trim() });
+      const result = await action(values);
       if (result.ok) {
         toast.success(type === "folder" ? "Хавтасын нэр солигдлоо." : "Файлын нэр солигдлоо.");
         handleClose(false);

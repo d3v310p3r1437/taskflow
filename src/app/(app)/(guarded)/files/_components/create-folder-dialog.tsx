@@ -6,6 +6,9 @@ import { X, Loader2, FolderPlus } from "lucide-react";
 import { toast } from "sonner";
 import { createFolder } from "@/server/actions/file-repository";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { createFolderSchema } from "@/lib/validators/files";
 
 interface CreateFolderDialogProps {
   open: boolean;
@@ -28,13 +31,13 @@ export function CreateFolderDialog({ open, onOpenChange, parentId }: CreateFolde
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) {
-      setError("Хавтасын нэр оруулна уу.");
-      return;
-    }
+    // RM-18: same schema as the server action (createFolder).
+    const values = { name: name.trim(), parentId: parentId ?? null };
+    const clientErrors = checkFields(createFolderSchema, values);
+    if (clientErrors) { setError(Object.values(clientErrors)[0]); showClientErrors(clientErrors, e.currentTarget); return; }
     setError(null);
     startTransition(async () => {
-      const result = await createFolder({ name: name.trim(), parentId: parentId ?? null });
+      const result = await createFolder(values);
       if (result.ok) {
         toast.success("Хавтас амжилттай үүслээ.");
         handleClose(false);

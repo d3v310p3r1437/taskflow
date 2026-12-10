@@ -7,6 +7,9 @@ import { UserPlus, Search } from "lucide-react";
 import { delegateFulfillment, getOrgUsersForDelegation } from "@/server/actions/meetings";
 import type { OrgUserOption } from "@/server/actions/meetings";
 import { ModalFrame } from "@/components/shared/ModalFrame";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { delegateFulfillmentSchema } from "@/lib/validators/meetings";
 
 interface Props {
   targetId: string;
@@ -49,8 +52,13 @@ export function DelegateDialog({ targetId, currentDelegateName }: Props) {
     e.preventDefault();
     if (!selectedId) return;
     setError(null);
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const values = { specialistUserId: selectedId };
+    const clientErrors = checkFields(delegateFulfillmentSchema, values);
+    if (clientErrors) { showClientErrors(clientErrors, e.currentTarget); return; }
+
     startTransition(async () => {
-      const result = await delegateFulfillment(targetId, { specialistUserId: selectedId });
+      const result = await delegateFulfillment(targetId, values);
       if (!result.ok) {
         setError(result.error);
         return;

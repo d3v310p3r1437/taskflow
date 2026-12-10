@@ -3,6 +3,9 @@
 import { useState, useTransition } from "react";
 import { KeyRound, Eye, EyeOff, Check } from "lucide-react";
 import { changeMyPassword } from "@/server/actions/change-password";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { selfPasswordSchema } from "@/lib/validators/change-password";
 
 const inputClass =
   "w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50";
@@ -32,6 +35,14 @@ export function ChangePasswordSection() {
     setSuccess(false);
     const form = e.currentTarget;
     const fd = new FormData(form);
+
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const clientErrors = checkFields(selfPasswordSchema, {
+      currentPassword: fd.get("currentPassword") ?? "",
+      newPassword: fd.get("newPassword") ?? "",
+      confirmPassword: fd.get("confirmPassword") ?? "",
+    });
+    if (clientErrors) { setFieldErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
 
     startTransition(async () => {
       const result = await changeMyPassword(fd);
@@ -86,7 +97,7 @@ export function ChangePasswordSection() {
       )}
 
       {open && (
-        <form onSubmit={handleSubmit} className="mt-4 max-w-sm space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="mt-4 max-w-sm space-y-4">
           {serverError && !Object.keys(fieldErrors).length && (
             <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">{serverError}</p>
           )}
@@ -105,6 +116,8 @@ export function ChangePasswordSection() {
                   required
                   disabled={isPending}
                   placeholder={f.placeholder}
+                  aria-invalid={fieldErrors[f.name] ? true : undefined}
+                  aria-describedby={fieldErrors[f.name] ? `${f.name}-error` : undefined}
                   className={inputClass}
                 />
                 <button
@@ -117,7 +130,7 @@ export function ChangePasswordSection() {
                   {show[f.name] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-              {fieldErrors[f.name] && <p className="text-xs text-danger-emphasis">{fieldErrors[f.name]}</p>}
+              {fieldErrors[f.name] && <p id={`${f.name}-error`} role="alert" className="text-xs text-danger-emphasis">{fieldErrors[f.name]}</p>}
             </div>
           ))}
 

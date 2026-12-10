@@ -14,6 +14,9 @@ import { AnnouncementFileUpload } from "./AnnouncementFileUpload";
 import { ubDateOf } from "@/lib/utils/tz";
 import type { OrgUnitOption, UserOption, AnnouncementDetail } from "@/server/actions/announcements";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { updateAnnouncementSchema } from "@/lib/validators/announcements";
 
 interface Props {
   announcement: AnnouncementDetail;
@@ -46,6 +49,14 @@ export function EditAnnouncementForm({ announcement, units, users, allowAll = tr
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrors({});
+
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const clientErrors = checkFields(updateAnnouncementSchema, {
+      title, content, audienceType, targetIds,
+      includeSubunits: audienceType === "units" && includeSubunits,
+      priority, isPinned, expiresAt: expiresAt || null,
+    });
+    if (clientErrors) { setErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
 
     const fd = new FormData();
     fd.append("title", title);

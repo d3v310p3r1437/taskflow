@@ -91,8 +91,8 @@ test("D-26: админ түгжээг тайлж, audit-д бүртгэгдэн�
 
   const [row] = await sql`select locked_until from users where id = ${emp.id}`;
   expect(row.locked_until).toBeNull();
-  const audit = await sql`select 1 from audit_logs where action = 'auth.unlocked' and target_id = ${emp.id} and created_at >= ${since}`;
-  expect(audit.length).toBe(1);
+  // Audit is written fire-and-forget (`void writeAuditLog`) — poll instead of a single read.
+  await expect.poll(async () => (await sql`select 1 from audit_logs where action = 'auth.unlocked' and target_id = ${emp.id} and created_at >= ${since}`).length).toBe(1);
   await ctx.close();
 });
 

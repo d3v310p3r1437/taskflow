@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createMeeting } from "@/server/actions/meetings";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { createMeetingSchema } from "@/lib/validators/meetings";
 
 /** PC-14: rendered inside NewMeetingDialog on /meetings (old /meetings/new → /meetings?new=1). */
 export function NewMeetingForm({ onCancel }: { onCancel: () => void }) {
@@ -21,8 +24,13 @@ export function NewMeetingForm({ onCancel }: { onCancel: () => void }) {
     e.preventDefault();
     setErrors({});
 
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const values = { title, meetingDate, meetingNo, note };
+    const clientErrors = checkFields(createMeetingSchema, values);
+    if (clientErrors) { setErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
+
     startTransition(async () => {
-      const result = await createMeeting({ title, meetingDate, meetingNo, note });
+      const result = await createMeeting(values);
       if (!result.ok) {
         if (result.fieldErrors) setErrors(result.fieldErrors);
         toast.error(result.error);

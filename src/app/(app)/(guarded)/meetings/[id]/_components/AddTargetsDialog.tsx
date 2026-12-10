@@ -7,6 +7,9 @@ import { UserPlus, X, Search } from "lucide-react";
 import { addTargets } from "@/server/actions/meetings";
 import type { OrgPositionOption, OrgUserOption } from "@/server/actions/meetings";
 import { ModalFrame } from "@/components/shared/ModalFrame";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { addTargetsSchema } from "@/lib/validators/meetings";
 
 interface Props {
   assignmentId: string;
@@ -87,8 +90,13 @@ export function AddTargetsDialog({ assignmentId, positions, users }: Props) {
       ...Array.from(selectedUsers).map((id) => ({ type: "user" as const, id })),
     ];
 
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const values = { recipients };
+    const clientErrors = checkFields(addTargetsSchema, values);
+    if (clientErrors) { setErrors(clientErrors); showClientErrors(clientErrors, e.currentTarget); return; }
+
     startTransition(async () => {
-      const result = await addTargets(assignmentId, { recipients });
+      const result = await addTargets(assignmentId, values);
       if (!result.ok) {
         if (result.fieldErrors) setErrors(result.fieldErrors);
         toast.error(result.error);

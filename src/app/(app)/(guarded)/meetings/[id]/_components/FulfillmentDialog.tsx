@@ -7,6 +7,9 @@ import { PenLine } from "lucide-react";
 import { writeFulfillment } from "@/server/actions/meetings";
 import { ModalFrame } from "@/components/shared/ModalFrame";
 import { FieldShell } from "@/components/shared/form/FormField";
+import { checkFields } from "@/lib/validators/field-errors";
+import { showClientErrors } from "@/components/shared/form/client-errors";
+import { writeFulfillmentSchema } from "@/lib/validators/meetings";
 
 interface Props {
   targetId: string;
@@ -34,8 +37,13 @@ export function FulfillmentDialog({ targetId, currentText, isReEdit = false }: P
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    // RM-18: same schema as the server action — inline errors without a round trip.
+    const values = { text };
+    const clientErrors = checkFields(writeFulfillmentSchema, values);
+    if (clientErrors) { setError(clientErrors.text ?? Object.values(clientErrors)[0]); showClientErrors(clientErrors, e.currentTarget); return; }
+
     startTransition(async () => {
-      const result = await writeFulfillment(targetId, { text });
+      const result = await writeFulfillment(targetId, values);
       if (!result.ok) {
         setError(result.error);
         return;
