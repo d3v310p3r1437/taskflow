@@ -37,4 +37,4 @@
 | RM-11 | platform | Хойшилсон major: `postgres` 4, `eslint` 10, `typescript` 7, Node 24 | Бага (одоо) | Дунд | 1 тус бүр | D-36 — upstream дэмжлэгийг хүлээнэ; тус бүр тусдаа branch, verify --e2e |
 
 **Нэгтгэсэн / хаагдсан:** RM-03 → RM-10, RM-09 → RM-04.
-**Production-ий үлдэгдэл (ROADMAP биш, ops):** A1 image/cache цэвэрлэх, 9a A2 `CSP_MODE=enforce` (2026-12-08), 8b A5 (DB-ийн 3 эвдэрсэн файлын линк) — `PRODUCTION_ROLLOUT_*.md`.
+**Production-ий үлдэгдэл (ROADMAP биш, ops):** A1 image/cache цэвэрлэх, 8b A5 (DB-ийн 3 эвдэрсэн файлын линк) — `PRODUCTION_ROLLOUT_*.md`.

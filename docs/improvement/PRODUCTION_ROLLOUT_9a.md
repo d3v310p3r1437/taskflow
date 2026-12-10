@@ -46,4 +46,4 @@
 | W6 | 2026-12-01 | ⏳ | ажиглалт эхэлсэн; **2026-12-08**-нд `docker compose --env-file .env.production logs --since 168h app | grep csp.violation` → A2 |
 | W6+ | 2026-12-03 | ℹ | Одоогийн container 2026-12-02 14:16 (UB)-д үүссэн — **docker лог container дахин үүсэх (deploy) бүрт эхэлдэг** тул 12-01–12-02-ны 4 deploy-ийн өмнөх лог алга. Хадгалагдсан ~17 цагт `csp.violation` **0**. 12-08-нд дахин шалгаад 0 бол A2 |
 | A1 | 2026-12-01 | ✅ | pre-phase8/pre-phase5/pre-phase34/pre-quizfix/pre-phase8b устсан; `docker builder prune` 22.28 GB; үлдсэн: `latest` 6fdc47b6 (9a), `pre-phase9a` 3f584044 (8b) |
-| A2 | | | |
+| A2 | 2026-12-10 | ✅ | Контейнер 12-10 08:3x-д дахин үүссэн тул лог тэр цагаас хойш; `csp.violation` **0** → `.env.production`-д `CSP_MODE=enforce`, `up -d`; header `content-security-policy:` (nonce, `strict-dynamic`); smoke (`/tasks`, `/leave`, `/chat`, `/quiz`) OK, дараах лог 0. **9a хаагдсан.** |
