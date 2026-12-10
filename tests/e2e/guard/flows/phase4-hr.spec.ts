@@ -91,8 +91,9 @@ test("Q-46(1): ажилтан хүлээгдэж буй хүсэлтээ /my-pro
   await page.getByRole("dialog").getByRole("button", { name: "Цуцлах" }).click();
   await expect.poll(async () => (await sql`select status from employee_change_requests where id = ${id}`)[0].status).toBe("cancelled");
   await ctx.close();
-  const audit = await sql`select 1 from audit_logs where action = 'change_request.cancelled' and target_id = ${id}`;
-  expect(audit.length).toBe(1);
+  // The action writes the audit fire-and-forget (`void writeAuditLog`) after the status update — poll it too
+  // (a direct read raced the insert on CI).
+  await expect.poll(async () => (await sql`select 1 from audit_logs where action = 'change_request.cancelled' and target_id = ${id}`).length).toBe(1);
 });
 
 test("ORG-006: ХН-ийн томилгооны түүхэнд ашиглагдсан албан тушаалыг устгахгүй", async ({ browser }) => {
