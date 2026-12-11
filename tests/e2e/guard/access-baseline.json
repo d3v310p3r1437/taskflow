@@ -41,6 +41,7 @@
     "/organizations": "ok",
     "/organizations/[id]/edit": "ok",
     "/organizations/new": "redirect",
+    "/plans": "ok",
     "/positions/[id]/edit": "ok",
     "/positions/new": "ok",
     "/quiz": "ok",
@@ -57,7 +58,9 @@
     "/settings": "ok",
     "/settings/badges": "ok",
     "/settings/competencies": "ok",
+    "/settings/safety": "ok",
     "/settings/values": "ok",
+    "/settings/vision": "ok",
     "/surveys": "ok",
     "/surveys/manage/new": "ok",
     "/tasks": "ok",
@@ -74,9 +77,7 @@
     "/wordsearch/bank": "ok",
     "/wordsearch/manage": "ok",
     "/wordsearch/manage/new": "ok",
-    "/work-schedule": "ok",
-    "/settings/vision": "ok",
-    "/settings/safety": "ok"
+    "/work-schedule": "ok"
   },
   "hr.a": {
     "/": "redirect",
@@ -120,6 +121,7 @@
     "/organizations": "forbidden",
     "/organizations/[id]/edit": "forbidden",
     "/organizations/new": "forbidden",
+    "/plans": "ok",
     "/positions/[id]/edit": "forbidden",
     "/positions/new": "forbidden",
     "/quiz": "ok",
@@ -136,7 +138,9 @@
     "/settings": "ok",
     "/settings/badges": "forbidden",
     "/settings/competencies": "forbidden",
+    "/settings/safety": "forbidden",
     "/settings/values": "forbidden",
+    "/settings/vision": "forbidden",
     "/surveys": "ok",
     "/surveys/manage/new": "forbidden",
     "/tasks": "ok",
@@ -153,9 +157,7 @@
     "/wordsearch/bank": "forbidden",
     "/wordsearch/manage": "forbidden",
     "/wordsearch/manage/new": "forbidden",
-    "/work-schedule": "forbidden",
-    "/settings/vision": "forbidden",
-    "/settings/safety": "forbidden"
+    "/work-schedule": "forbidden"
   },
   "manager.a": {
     "/": "redirect",
@@ -199,6 +201,7 @@
     "/organizations": "forbidden",
     "/organizations/[id]/edit": "forbidden",
     "/organizations/new": "forbidden",
+    "/plans": "ok",
     "/positions/[id]/edit": "forbidden",
     "/positions/new": "forbidden",
     "/quiz": "ok",
@@ -215,7 +218,9 @@
     "/settings": "ok",
     "/settings/badges": "forbidden",
     "/settings/competencies": "forbidden",
+    "/settings/safety": "ok",
     "/settings/values": "forbidden",
+    "/settings/vision": "forbidden",
     "/surveys": "ok",
     "/surveys/manage/new": "forbidden",
     "/tasks": "ok",
@@ -232,9 +237,7 @@
     "/wordsearch/bank": "forbidden",
     "/wordsearch/manage": "forbidden",
     "/wordsearch/manage/new": "forbidden",
-    "/work-schedule": "forbidden",
-    "/settings/vision": "forbidden",
-    "/settings/safety": "ok"
+    "/work-schedule": "forbidden"
   },
   "emp1.a": {
     "/": "redirect",
@@ -278,6 +281,7 @@
     "/organizations": "forbidden",
     "/organizations/[id]/edit": "forbidden",
     "/organizations/new": "forbidden",
+    "/plans": "ok",
     "/positions/[id]/edit": "forbidden",
     "/positions/new": "forbidden",
     "/quiz": "ok",
@@ -294,7 +298,9 @@
     "/settings": "ok",
     "/settings/badges": "forbidden",
     "/settings/competencies": "forbidden",
+    "/settings/safety": "forbidden",
     "/settings/values": "forbidden",
+    "/settings/vision": "forbidden",
     "/surveys": "ok",
     "/surveys/manage/new": "forbidden",
     "/tasks": "ok",
@@ -311,9 +317,7 @@
     "/wordsearch/bank": "forbidden",
     "/wordsearch/manage": "forbidden",
     "/wordsearch/manage/new": "forbidden",
-    "/work-schedule": "forbidden",
-    "/settings/vision": "forbidden",
-    "/settings/safety": "forbidden"
+    "/work-schedule": "forbidden"
   },
   "quiz.a": {
     "/": "redirect",
@@ -357,6 +361,7 @@
     "/organizations": "redirect",
     "/organizations/[id]/edit": "redirect",
     "/organizations/new": "redirect",
+    "/plans": "redirect",
     "/positions/[id]/edit": "redirect",
     "/positions/new": "redirect",
     "/quiz": "ok",
@@ -373,7 +378,9 @@
     "/settings": "redirect",
     "/settings/badges": "redirect",
     "/settings/competencies": "redirect",
+    "/settings/safety": "redirect",
     "/settings/values": "redirect",
+    "/settings/vision": "redirect",
     "/surveys": "redirect",
     "/surveys/manage/new": "redirect",
     "/tasks": "redirect",
@@ -390,8 +397,6 @@
     "/wordsearch/bank": "redirect",
     "/wordsearch/manage": "redirect",
     "/wordsearch/manage/new": "redirect",
-    "/work-schedule": "redirect",
-    "/settings/vision": "redirect",
-    "/settings/safety": "redirect"
+    "/work-schedule": "redirect"
   }
 }

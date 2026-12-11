@@ -463,3 +463,57 @@ describe("RLS: wordsearch_submissions (RM-10)", () => {
     }).catch((e) => { if (e !== ROLLBACK) throw e; });
   });
 });
+
+/** RM-01a: plans → items → collaborators / fulfillments, each row only inside its own org. */
+describe("RLS: plans / plan_items / fulfillments (RM-01a)", () => {
+  const ROLLBACK = new Error("probe rollback");
+
+  it("an org sees its own plan rows, another org neither sees nor writes them", async () => {
+    const orgs = await owner`select organization_id as org, min(id::text)::uuid as uid
+                             from users group by organization_id order by min(created_at) limit 2`;
+    expect(orgs.length).toBe(2);
+    const [A, B] = orgs.map((r) => ({ org: r.org as string, uid: r.uid as string }));
+    await app.begin(async (tx) => {
+      await tx`select set_config('app.org_id', ${A.org}, true)`;
+      const [p] = await tx`insert into plans (organization_id, title, period_type, period_year, start_date, end_date, created_by)
+                           values (${A.org}, 'rls probe', 'yearly', 2026, '2026-01-01', '2026-12-31', ${A.uid}) returning id`;
+      const [i] = await tx`insert into plan_items (organization_id, plan_id, title, owner_id)
+                           values (${A.org}, ${p.id}, 'probe item', ${A.uid}) returning id`;
+      await tx`insert into plan_item_collaborators (organization_id, plan_item_id, user_id) values (${A.org}, ${i.id}, ${A.uid})`;
+      const [f] = await tx`insert into fulfillments (organization_id, plan_item_id, percentage, reported_by)
+                           values (${A.org}, ${i.id}, 50, ${A.uid}) returning id`;
+      const [mine] = await tx`select (select count(*) from plans where id = ${p.id})::int + (select count(*) from plan_items where id = ${i.id})::int
+                                 + (select count(*) from plan_item_collaborators where plan_item_id = ${i.id})::int
+                                 + (select count(*) from fulfillments where id = ${f.id})::int as n`;
+      expect(mine.n).toBe(4);
+      await tx`select set_config('app.org_id', ${B.org}, true)`;
+      const [theirs] = await tx`select (select count(*) from plans where id = ${p.id})::int + (select count(*) from plan_items where id = ${i.id})::int
+                                   + (select count(*) from plan_item_collaborators where plan_item_id = ${i.id})::int
+                                   + (select count(*) from fulfillments where id = ${f.id})::int as n`;
+      expect(theirs.n).toBe(0);
+      await expect(
+        tx.savepoint((sp) => sp`insert into fulfillments (organization_id, plan_item_id, percentage, reported_by)
+                                values (${A.org}, ${i.id}, 10, ${A.uid})`),
+      ).rejects.toThrow(/row-level security/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+
+  it("CHECKs and one open report per item", async () => {
+    const [u] = await owner`select id, organization_id as org from users order by created_at limit 1`;
+    await owner.begin(async (tx) => {
+      await expect(tx.savepoint((sp) => sp`insert into plans (organization_id, title, period_type, period_year, start_date, end_date, created_by)
+        values (${u.org}, 'x', 'yearly', 2026, '2026-12-31', '2026-01-01', ${u.id})`)).rejects.toThrow(/plans_dates/);
+      const [p] = await tx`insert into plans (organization_id, title, period_type, period_year, start_date, end_date, created_by)
+                           values (${u.org}, 'x', 'yearly', 2026, '2026-01-01', '2026-12-31', ${u.id}) returning id`;
+      await expect(tx.savepoint((sp) => sp`insert into plan_items (organization_id, plan_id, title, weight)
+        values (${u.org}, ${p.id}, 'w', 101)`)).rejects.toThrow(/plan_items_weight_range/);
+      const [i] = await tx`insert into plan_items (organization_id, plan_id, title) values (${u.org}, ${p.id}, 'i') returning id`;
+      await tx`insert into fulfillments (organization_id, plan_item_id, percentage, reported_by, status) values (${u.org}, ${i.id}, 10, ${u.id}, 'submitted')`;
+      await expect(tx.savepoint((sp) => sp`insert into fulfillments (organization_id, plan_item_id, percentage, reported_by)
+        values (${u.org}, ${i.id}, 20, ${u.id})`)).rejects.toThrow(/fulfillments_one_open_per_item/);
+      await tx`insert into fulfillments (organization_id, plan_item_id, percentage, reported_by, status) values (${u.org}, ${i.id}, 30, ${u.id}, 'approved')`;
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+});
