@@ -78,7 +78,15 @@ export type NewWordSearchWord = typeof wordsearchWords.$inferInsert;
 // Grid generation (Үе 2). Ангилал+хэлээр сонгосон үгсийг 8 чиглэлтэй торон дээр
 // байрлуулна — src/lib/wordsearch/generate.ts.
 
-export const WORDSEARCH_STATUS = ["draft", "published", "closed"] as const;
+// RM-10 (Q-59): "collecting" — participants submit words before the grid exists (word_source
+// "collect"); closing the collection generates the grid and moves the puzzle to "draft".
+export const WORDSEARCH_STATUS = ["collecting", "draft", "published", "closed"] as const;
+
+export const WORDSEARCH_WORD_SOURCE = ["bank", "collect"] as const;
+export type WordSearchWordSource = (typeof WORDSEARCH_WORD_SOURCE)[number];
+
+export const WORDSEARCH_SUBMISSION_STATUS = ["pending", "approved", "rejected"] as const;
+export type WordSearchSubmissionStatus = (typeof WORDSEARCH_SUBMISSION_STATUS)[number];
 
 // RM-08 (U-16): "race" — a word belongs to whoever finds it first (one claim per placement,
 // enforced by wordsearch_found_words_race_claim_uniq); score = claimed words. Chosen at create.
@@ -87,6 +95,7 @@ export type WordSearchMode = (typeof WORDSEARCH_MODE)[number];
 export type WordSearchStatus = (typeof WORDSEARCH_STATUS)[number];
 
 export const WORDSEARCH_STATUS_LABELS: Record<WordSearchStatus, string> = {
+  collecting: "Үг цуглуулж байна",
   draft:     "Ноорог",
   published: "Нийтлэгдсэн",
   closed:    "Хаагдсан",
@@ -119,6 +128,10 @@ export const wordsearchPuzzles = pgTable(
     language: varchar("language", { length: 2 }).notNull(),
     status:   varchar("status", { length: 20 }).notNull().default("draft"),
     mode:     varchar("mode", { length: 10 }).notNull().default("classic"),
+    // RM-10: where the words come from; "collect" puzzles start in status "collecting" with an
+    // empty grid ([]) until the admin closes the collection.
+    wordSource:         varchar("word_source", { length: 10 }).notNull().default("bank"),
+    collectionClosesAt: timestamp("collection_closes_at", { withTimezone: true }),
     // Оролцогчийн зорилт (targeting) — crossword_targets-ийн загвартай ижил. Одоо байгаа
     // мөрүүд DEFAULT 'all'-аар автоматаар "Бүх ажилтан" болно (өмнөх зан төлөвтэй тэнцүү).
     audienceType: varchar("audience_type", { length: 20 }).notNull().default("all"),
@@ -140,6 +153,7 @@ export const wordsearchPuzzles = pgTable(
     index("wordsearch_puzzles_org_status_idx").on(t.organizationId, t.status),
     statusCheck("wordsearch_puzzles_status_check", t.status, WORDSEARCH_STATUS),
     statusCheck("wordsearch_puzzles_mode_check", t.mode, WORDSEARCH_MODE),
+    statusCheck("wordsearch_puzzles_word_source_check", t.wordSource, WORDSEARCH_WORD_SOURCE),
   ],
 );
 
@@ -300,3 +314,34 @@ export const wordsearchFoundWords = pgTable(
 
 export type WordSearchFoundWord    = typeof wordsearchFoundWords.$inferSelect;
 export type NewWordSearchFoundWord = typeof wordsearchFoundWords.$inferInsert;
+
+// ── wordsearch_submissions (RM-10 / Q-59) ─────────────────────────
+// Words a participant proposes while the puzzle is "collecting" (3–5 per person). The admin
+// approves or rejects each; approved words go into the word bank when the grid is generated.
+// The author is visible to the admin only — never in reports or to players.
+export const wordsearchSubmissions = pgTable(
+  "wordsearch_submissions",
+  {
+    id:             uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    puzzleId: uuid("puzzle_id").notNull()
+      .references(() => wordsearchPuzzles.id, { onDelete: "cascade" }),
+    userId:   uuid("user_id").notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    word:           varchar("word", { length: 255 }).notNull(),
+    wordNormalized: varchar("word_normalized", { length: 255 }).notNull(),
+    status:     varchar("status", { length: 10 }).notNull().default("pending"),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt:  timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [orgIsolation(),
+    index("wordsearch_submissions_puzzle_idx").on(t.puzzleId, t.wordNormalized),
+    unique("wordsearch_submissions_puzzle_user_word_uniq").on(t.puzzleId, t.userId, t.wordNormalized),
+    statusCheck("wordsearch_submissions_status_check", t.status, WORDSEARCH_SUBMISSION_STATUS),
+  ],
+);
+
+export type WordSearchSubmission    = typeof wordsearchSubmissions.$inferSelect;
+export type NewWordSearchSubmission = typeof wordsearchSubmissions.$inferInsert;

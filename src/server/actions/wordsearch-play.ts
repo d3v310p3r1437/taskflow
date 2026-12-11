@@ -7,7 +7,7 @@ import { eq, and, or, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   wordsearchPuzzles, wordsearchPlacements, wordsearchAttempts, wordsearchParticipants, wordsearchFoundWords,
-  wordsearchTargets, normalizeWordSearchMode, normalizeWordSearchLanguage, normalizeWordSearchAudienceType, type WordSearchLanguage,
+  wordsearchTargets, wordsearchSubmissions, normalizeWordSearchMode, normalizeWordSearchLanguage, normalizeWordSearchAudienceType, type WordSearchLanguage,
 } from "@/db/schema/wordsearch";
 import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
@@ -49,10 +49,13 @@ export type MyWordSearchItem = {
   language: WordSearchLanguage;
   mode: WordSearchModeValue;
   wordCount: number;
-  status: "draft" | "published" | "closed";
+  status: "collecting" | "draft" | "published" | "closed";
   phase: WordSearchPhase;
   registrationOpensAt: Date | null;
   registrationClosesAt: Date | null;
+  /** RM-10: words this user proposed while the puzzle is collecting. */
+  collectionClosesAt: Date | null;
+  mySubmittedCount: number;
   isJoined: boolean;
   participantCount: number;
   participantNames: string[];
@@ -164,12 +167,14 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
         language: wordsearchPuzzles.language, status: wordsearchPuzzles.status, mode: wordsearchPuzzles.mode,
         audienceType: wordsearchPuzzles.audienceType,
         registrationOpensAt: wordsearchPuzzles.registrationOpensAt, registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
+        collectionClosesAt: wordsearchPuzzles.collectionClosesAt,
       })
       .from(wordsearchPuzzles)
       .where(and(
         eq(wordsearchPuzzles.organizationId, orgId),
         or(
           eq(wordsearchPuzzles.status, "published"),
+          eq(wordsearchPuzzles.status, "collecting"), // RM-10: audience submits words
           myAttemptPuzzleIds.length > 0 ? inArray(wordsearchPuzzles.id, myAttemptPuzzleIds) : sql`false`,
         ),
       ));
@@ -207,6 +212,22 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
       .groupBy(wordsearchPlacements.puzzleId);
     const countMap = new Map(counts.map((c) => [c.puzzleId, c.wordCount]));
 
+    const collectingIds = rows.filter((r) => r.status === "collecting").map((r) => r.id);
+    const mySubmissionCounts = collectingIds.length === 0
+      ? new Map<string, number>()
+      : new Map(
+          (await db
+            .select({ puzzleId: wordsearchSubmissions.puzzleId, n: sql<number>`count(*)::int` })
+            .from(wordsearchSubmissions)
+            .where(and(
+              inArray(wordsearchSubmissions.puzzleId, collectingIds),
+              eq(wordsearchSubmissions.organizationId, orgId),
+              eq(wordsearchSubmissions.userId, userId),
+            ))
+            .groupBy(wordsearchSubmissions.puzzleId)
+          ).map((c) => [c.puzzleId, c.n]),
+        );
+
     const participantRows = await db
       .select({
         puzzleId: wordsearchParticipants.puzzleId,
@@ -237,10 +258,12 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
           language: normalizeWordSearchLanguage(r.language),
           mode: normalizeWordSearchMode(r.mode),
           wordCount: countMap.get(r.id) ?? 0,
-          status: r.status as "draft" | "published" | "closed",
+          status: r.status as MyWordSearchItem["status"],
           phase: computeWordSearchPhase(r.status, r.registrationOpensAt, r.registrationClosesAt),
           registrationOpensAt: r.registrationOpensAt,
           registrationClosesAt: r.registrationClosesAt,
+          collectionClosesAt: r.collectionClosesAt,
+          mySubmittedCount: mySubmissionCounts.get(r.id) ?? 0,
           isJoined: participants.some((p) => p.userId === userId),
           participantCount: participants.length,
           participantNames: participants.map((p) => p.name),

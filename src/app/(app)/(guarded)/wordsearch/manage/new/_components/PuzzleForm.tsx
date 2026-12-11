@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { createPuzzle } from "@/server/actions/wordsearch";
 import {
   WORDSEARCH_LANGUAGE, WORDSEARCH_LANGUAGE_LABELS, WORDSEARCH_MODE, WORDSEARCH_MODE_LABELS,
-  type WordSearchLanguage, type WordSearchMode,
+  WORDSEARCH_WORD_SOURCE, type WordSearchLanguage, type WordSearchMode, type WordSearchWordSource,
 } from "@/db/schema/wordsearch";
+import { COLLECT_MIN_PER_USER, COLLECT_MAX_PER_USER } from "@/lib/wordsearch/collect";
 import { estimateMaxWordCount } from "@/lib/wordsearch/generate";
 import { AudienceSelector, type AudienceOption } from "@/components/shared/AudienceSelector";
 import type { QuizAudienceType } from "@/db/schema/quiz";
@@ -72,6 +73,15 @@ const MODE_HINTS: Record<WordSearchMode, string> = {
   race: "Үгийг анх олсон хүн л авна, бусдад «авагдсан» гэж харагдана. Оноо = авсан үгийн тоо; бүх үг авагдмагц тоглолт дуусна.",
 };
 
+const WORD_SOURCE_LABELS: Record<WordSearchWordSource, string> = {
+  bank: "Үгийн сангаас",
+  collect: "Оролцогчдоос цуглуулах",
+};
+const WORD_SOURCE_HINTS: Record<WordSearchWordSource, string> = {
+  bank: "Сонгосон ангиллаас санамсаргүй үг сонгож тор шууд үүснэ.",
+  collect: `Оролцогч бүр ${COLLECT_MIN_PER_USER}–${COLLECT_MAX_PER_USER} үг илгээнэ. Та үг бүрийг хянаж зөвшөөрөөд тор үүсгэнэ.`,
+};
+
 export function PuzzleForm({ categories, units, positions, users }: Props) {
   const router = useRouter();
   const [isPending, start] = useTransition();
@@ -81,6 +91,8 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
   const [gridColsStr, setGridColsStr] = useState("15");
   const [language, setLanguage] = useState<WordSearchLanguage>("mn");
   const [mode, setMode] = useState<WordSearchMode>("classic");
+  const [wordSource, setWordSource] = useState<WordSearchWordSource>("bank");
+  const [collectionClosesAt, setCollectionClosesAt] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [wordCountStr, setWordCountStr] = useState("15");
   const [registrationOpensAt, setRegistrationOpensAt] = useState("");
@@ -113,7 +125,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
 
     start(async () => {
       const res = await createPuzzle({
-        title, gridRows, gridCols, language, mode, categories: selectedCategories, wordCount,
+        title, gridRows, gridCols, language, mode, wordSource, collectionClosesAt, categories: selectedCategories, wordCount,
         registrationOpensAt, registrationClosesAt, joinAsParticipant, audienceType, targetIds,
       });
       if (!res.ok) {
@@ -122,7 +134,9 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
         toast.error(res.error);
         return;
       }
-      toast.success(`${res.data.placedCount}/${res.data.totalWords} үг багтлаа.`);
+      toast.success(wordSource === "collect"
+        ? "Үүслээ. Хамрагдах ажилтнуудад үг илгээх урилга очлоо."
+        : `${res.data.placedCount}/${res.data.totalWords} үг багтлаа.`);
       router.push(`/wordsearch/manage/${res.data.id}`);
     });
   }
@@ -169,6 +183,33 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
           <p className="text-xs text-muted-foreground">Үүсгэсний дараа горимыг өөрчлөх боломжгүй.</p>
         </fieldset>
 
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium text-foreground">Үгийн эх сурвалж</legend>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {WORDSEARCH_WORD_SOURCE.map((src) => (
+              <label
+                key={src}
+                className={`flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm transition-colors ${
+                  wordSource === src ? "border-primary bg-primary/5" : "border-input bg-background hover:bg-muted"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="wordsearch-word-source"
+                  value={src}
+                  checked={wordSource === src}
+                  onChange={() => setWordSource(src)}
+                  className="mt-0.5 h-4 w-4 accent-primary"
+                />
+                <span>
+                  <span className="block font-medium text-foreground">{WORD_SOURCE_LABELS[src]}</span>
+                  <span className="block text-xs text-muted-foreground">{WORD_SOURCE_HINTS[src]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">Хэл</label>
           <select
@@ -183,6 +224,24 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
           </select>
         </div>
 
+        {wordSource === "collect" ? (
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-foreground" htmlFor="collection-closes-at">
+              Үг илгээх дуусах хугацаа (заавал биш)
+            </label>
+            <input
+              id="collection-closes-at"
+              type="datetime-local"
+              value={collectionClosesAt}
+              onChange={(e) => setCollectionClosesAt(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            {errors.collectionClosesAt && <p className="text-xs text-danger-emphasis">{errors.collectionClosesAt}</p>}
+            <p className="text-xs text-muted-foreground">
+              Хугацаа дуусахад илгээх боломж хаагдана. Торын хэмжээг үг цуглуулсны дараа, зөвшөөрсөн үгийн тоо, уртаар санал болгоно.
+            </p>
+          </div>
+        ) : (<>
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">Ангилал</label>
           {categories.length === 0 ? (
@@ -237,8 +296,10 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
           Энэ хэмжээнд ойролцоогоор <strong>{recommendedMax}</strong> үг хүртэл сайн байрлана (дундаж
           7 үсэгтэй үгээр тооцов). Илүү сонговол зарим үг байрлуулах зай олдохгүй алгасагдаж болно.
         </p>
+        </>)}
       </div>
 
+      {wordSource === "bank" && (
       <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
         <h2 className="text-sm font-semibold text-foreground">Бүртгэлийн хугацаа (заавал биш)</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -270,6 +331,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
           Дуусах хугацаа сонгоогүй бол дэлгэрэнгүй хуудаснаас "Тоглолт эхлүүлэх" товчоор гараар эхлүүлнэ.
         </p>
       </div>
+      )}
 
       <div className="rounded-xl border border-border bg-card p-5 shadow-sm space-y-4">
         <h2 className="text-sm font-semibold text-foreground">Хамрагдах хүрээ</h2>

@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { startWordSearchAttempt, joinWordSearch } from "@/server/actions/wordsearch-play";
 import type { MyWordSearchItem } from "@/server/actions/wordsearch-play";
 import { formatDateTime } from "@/lib/utils/format";
+import { WordSubmitDialog } from "./WordSubmitDialog";
 
 interface Props {
   puzzles: MyWordSearchItem[];
@@ -19,6 +20,7 @@ function statusBadge(p: MyWordSearchItem) {
   if (p.myStatus === "submitted") return <StatusBadge variant="success" label={`Дууссан · ${p.myScore} оноо`} dot />;
   if (p.myStatus === "in_progress") return <StatusBadge variant="info" label="Үргэлжилж байна" dot />;
   if (p.status === "closed") return <StatusBadge variant="neutral" label="Хаагдсан" />;
+  if (p.status === "collecting") return <StatusBadge variant="warning" label="Үг цуглуулж байна" dot />;
   if (p.phase === "registration_not_started") return <StatusBadge variant="neutral" label="Бүртгэл эхлээгүй" />;
   if (p.phase === "registration") return <StatusBadge variant="info" label="Бүртгэл явагдаж байна" dot />;
   return <StatusBadge variant="neutral" label="Тоглоогүй" />;
@@ -240,8 +242,35 @@ function PlayableCard({ puzzle }: { puzzle: MyWordSearchItem }) {
   );
 }
 
+// RM-10: the grid does not exist yet — the participant proposes words.
+function CollectingCard({ puzzle }: { puzzle: MyWordSearchItem }) {
+  return (
+    <CardShell puzzle={puzzle}>
+      <p className="text-sm text-muted-foreground">
+        Тоглоомын үгсийг оролцогчдоос цуглуулж байна. Өөрийн санал болгох үгсээ илгээнэ үү.
+      </p>
+      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <Type className="h-3.5 w-3.5" aria-hidden />
+          Таны илгээсэн: {puzzle.mySubmittedCount} үг
+        </span>
+        {puzzle.collectionClosesAt && (
+          <span className="flex items-center gap-1.5">
+            <CalendarClock className="h-3.5 w-3.5" aria-hidden />
+            {formatDateTime(puzzle.collectionClosesAt)} хүртэл
+          </span>
+        )}
+      </div>
+      <div className="mt-auto">
+        <WordSubmitDialog puzzleId={puzzle.id} submittedCount={puzzle.mySubmittedCount} />
+      </div>
+    </CardShell>
+  );
+}
+
 export function WordSearchCard({ puzzle }: { puzzle: MyWordSearchItem }) {
   if (puzzle.myStatus !== "not_started") return <ActiveAttemptCard puzzle={puzzle} />;
+  if (puzzle.status === "collecting") return <CollectingCard puzzle={puzzle} />;
   if (puzzle.status !== "published") return <UnavailableCard puzzle={puzzle} />;
   if (puzzle.phase === "registration_not_started") return <RegistrationNotStartedCard puzzle={puzzle} />;
   if (puzzle.phase === "registration") return <RegistrationCard puzzle={puzzle} />;

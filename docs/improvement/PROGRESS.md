@@ -515,3 +515,17 @@
   өөрчлөлт бүрт `employee.pension_basis_changed` audit. Дашбоардын SQL урьдчилсан шүүлт 50/45 руу бууж, 5.1.7-ийг бүгдийг авна; карт заалтын badge.
 - Тест: unit (`pension-basis.test.ts`), e2e `pension-basis.spec.ts`. Бүтэн `verify --e2e`: e2e 101/101; review засварын дараа unit 870 + HR e2e дахин давсан.
   code-reviewer: 🔴 0, 🟡 3 (огноогүй 5.1.7 мөр хаягдах, буруу огноо PG алдаа, hint-д хатуу он) + 🔵 3 (badge үндэслэл, update дээр default general, badge a11y) → засагдсан.
+
+## RM-10 — оролцогчдоос үг цуглуулах (Q-59 / U-10 / WS-003) (2026-12-11, branch `improve/rm10-wordsearch-collect`)
+- Шийдвэр (хэрэглэгч, 2026-12-11): зөвшөөрсөн үг үгийн санд «Оролцогчдын үг» ангиллаар орно; торын хэмжээг зөвшөөрсөн үгийн тоо/уртаар
+  санал болгож админ засна; үгийн сангаас нэмэлт үг сонголтоор (анхдагч 0). Q-59-ийн өмнөх дүрэм: тусдаа үе, хүн бүр 3–5 үг, админ модераци, зохиогч нууц.
+- Урсгал: үүсгэхдээ «Оролцогчдоос цуглуулах» → `collecting` (тор хоосон, бүртгэлийн хугацаа авахгүй) → оролцогч /quiz-ээс 3–5 үг
+  (үсэг, 3–15) илгээнэ/засна (шийдвэрлэгдсэнийг хасахгүй) → админ ижил үгийг нэг мөрөөр (×N, зохиогч зөвхөн админд) зөвшөөрөх/татгалзах →
+  «Цуглуулга хааж тор үүсгэх» → `draft` → одоогийн нийтлэх/бүртгэл/тоглох урсгал.
+- DB: `wordsearch_puzzles.word_source`, `collection_closes_at`, status CHECK-д `collecting`; шинэ `wordsearch_submissions` (RLS org).
+  Production: `docs/improvement/migrations/rm10-wordsearch-collect.sql` → дараа нь image.
+- Код: `src/lib/wordsearch/collect.ts` (дүрэм, торын санал, бүлэглэлт), `src/server/actions/wordsearch-collect.ts` (submit/review/close — puzzle мөрийг
+  FOR UPDATE), `WordSubmitDialog`, `CollectionReviewClient`; SSE stream тоглогчоос `collecting`-ийг нууна.
+- Тест: unit `collect.test.ts`, DB RLS (`rls-db.test.ts`), e2e `wordsearch-collect.spec.ts`.
+  code-reviewer: 🔴 0; 🟡 3 (бусдын шийдвэрийг өвлөх нь зөвшөөрсөн үгийг задлах oracle, бүртгэлийн хугацаа цуглуулгын хооронд дуусах,
+  SSE collecting) + 🔵 хэсэг (notify .catch, хаах мессеж, жагсаалтын харагдац/устгах) → засагдсан.
