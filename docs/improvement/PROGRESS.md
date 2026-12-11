@@ -541,6 +541,8 @@
   `reviewCollectedWords` (олон үг) + мөрийн checkbox, төлөвийн шүүлтүүр, «Бүгдийг зөвшөөрөх (N)» (ConfirmDialog).
 - DB + production дараалал: `docs/improvement/migrations/rm10b-wordsearch-collect-limits.sql` (2 багана + CHECK + одоо үг илгээсэн
   хүмүүсийг нэгдсэнд бүртгэх backfill, idempotent) → дараа нь image.
+- Production: PR #55 (`c1df08c`) 2026-12-11 хэрэгжсэн — SQL (2 багана + CHECK + backfill) → image; rollback tag `pre-rm10b`;
+  health ok, log error/RLS/CSP 0, smoke OK (хэрэглэгч баталсан).
 - Тест: unit `collect.test.ts` (хязгаар), `validators/wordsearch.test.ts`; e2e `wordsearch-collect.spec.ts` (заавал/нэмэлт, автомат
   нэгдэх, хоёр context-ийн хооронд live шинэчлэлт, үүсгэгчийн үг, бүгдийг зөвшөөрөх, тор → нийтлэх).
 - code-reviewer: 🔴 0; 🟡 4 → засагдсан: (1) backfill зөвхөн `collecting`/`draft` collect тоглоомд; (2) карт бүр тусдаа EventSource
@@ -565,3 +567,5 @@
 - Тест: unit `live.test.ts`; e2e `quiz-board-live.spec.ts` (админ нийтлэхэд ажилтны нээлттэй /quiz-д гарч ирнэ + хонхны тоо +1).
 - code-reviewer: 🔴 0; 🟡 3 → засагдсан (нуугдсан таб/jitter, хонхны debounce, e2e хонхны тогтворгүй шалгалт); 🔵 хонхны нээлттэй
   жагсаалт шинэчлэх → хийсэн. Production: зөвхөн image.
+- Production: PR #56 (`cfa8298`) 2026-12-11 хэрэгжсэн — зөвхөн image; rollback tag `pre-quiz-live`; health ok, log error/RLS/CSP 0,
+  smoke OK (шууд гарч ирэх, таб руу буцах, чат хэвийн).
