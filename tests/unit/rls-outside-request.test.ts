@@ -44,6 +44,7 @@ const REQUEST_TIMERS: Record<string, string> = {
   "src/app/api/chat/stream/route.ts": "SSE keepalive started by the handler",
   "src/app/api/quiz/live/[sessionId]/stream/route.ts": "SSE keepalive started by the handler",
   "src/app/api/wordsearch/[id]/stream/route.ts": "SSE keepalive started by the handler",
+  "src/app/api/wordsearch/signals/route.ts": "SSE keepalive started by the handler (session/join re-check runs in asOrg)",
 };
 
 /**
