@@ -9,6 +9,7 @@ import { PracticeCard } from "./MyPracticeList";
 import { ComplianceCard } from "./MyComplianceList";
 import { CrosswordCard } from "./MyCrosswordList";
 import { WordSearchCard, WordSearchSignals } from "./MyWordSearchList";
+import { useLiveRefresh, QUIZ_BOARD_KINDS } from "@/lib/notifications/live";
 import type { MyLiveSessionItem } from "@/server/actions/quiz-live";
 import type { MyQuizItem, MyComplianceItem } from "@/server/actions/quiz-take";
 import type { MyPracticeItem } from "@/server/actions/quiz-practice";
@@ -76,6 +77,9 @@ interface Props {
 }
 
 export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, complianceQuizzes, crosswords, wordsearches }: Props) {
+  // New tests/crosswords/word searches appear without a reload (notification signal), and the
+  // board re-reads when the user comes back to the tab.
+  useLiveRefresh(QUIZ_BOARD_KINDS);
   const [typeFilter,   setTypeFilter]   = useState<TypeKey | "all">("all");
   // Opens on what still needs doing; «Дууссан» / «Бүгд» show the history.
   const [statusFilter, setStatusFilter] = useState<StatusKey | "all">("active");

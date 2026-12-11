@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { useChatSSE, type ChatSSEPayload } from "@/hooks/use-chat-sse";
+import { dispatchNotificationSignal } from "@/lib/notifications/live";
 import { getMyConversations } from "@/server/actions/chat";
 import type { ConversationListItem } from "@/server/actions/chat";
 
@@ -247,6 +248,12 @@ export function ChatProvider({
             return next;
           });
           break;
+      }
+
+      // Not chat: hand notification signals to the page (bell, /quiz board) as a DOM event.
+      if (payload.type === "notification") {
+        dispatchNotificationSignal(payload.kind);
+        return;
       }
 
       for (const handler of sseHandlers.current) {

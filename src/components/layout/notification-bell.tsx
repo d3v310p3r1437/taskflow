@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell } from "lucide-react";
 import { timeAgo } from "@/lib/format-time";
+import { useVisibleSignal } from "@/lib/notifications/live";
 import {
   getMyNotifications,
   getUnreadCount,
@@ -40,6 +41,13 @@ export function NotificationBell() {
     const id = setInterval(refreshCount, 60_000);
     return () => clearInterval(id);
   }, [refreshCount]);
+
+  // A notification was just written for this user — update the badge (and an open list) now,
+  // not at the next poll. Debounced; a hidden tab catches up when shown.
+  useVisibleSignal(() => true, () => {
+    void refreshCount();
+    if (open) void getMyNotifications(20).then(setItems).catch(() => {});
+  }, { delayMs: 300, jitterMs: 0 });
 
   // Close on outside click
   useEffect(() => {
