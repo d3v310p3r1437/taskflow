@@ -6,6 +6,7 @@
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
+import { withOrg } from "@/db/with-org";
 import { users, userOrgUnits } from "@/db/schema/users";
 import { orgUnits } from "@/db/schema/organizations";
 import { userRoles, rolePermissions, permissions } from "@/db/schema/rbac";
@@ -55,13 +56,14 @@ export async function filterAssignableUsers(ids: string[], s: PlanScope, orgId: 
  * plan:manage:unit who belong to the unit or one of its ancestors (unit scope covers descendants).
  */
 export async function planManagerIds(orgId: string, orgUnitId: string | null): Promise<string[]> {
-  const holders = await db
+  // user_roles / role_permissions are RLS stage-1 tables → read inside withOrg.
+  const holders = await withOrg(orgId, (tx) => tx
     .selectDistinct({ userId: userRoles.userId, key: permissions.key })
     .from(userRoles)
     .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
     .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
     .innerJoin(users, eq(users.id, userRoles.userId))
-    .where(and(eq(users.organizationId, orgId), eq(users.isActive, true), inArray(permissions.key, ["plan:manage", "plan:manage:unit"])));
+    .where(and(eq(users.organizationId, orgId), eq(users.isActive, true), inArray(permissions.key, ["plan:manage", "plan:manage:unit"]))));
   const out = new Set(holders.filter((h) => h.key === "plan:manage").map((h) => h.userId));
   const unitHolders = [...new Set(holders.filter((h) => h.key === "plan:manage:unit").map((h) => h.userId))];
   if (orgUnitId && unitHolders.length > 0) {
