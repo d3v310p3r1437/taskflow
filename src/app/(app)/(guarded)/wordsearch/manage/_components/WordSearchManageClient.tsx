@@ -124,7 +124,7 @@ export function WordSearchManageClient({ puzzles }: Props) {
             <Ban className="h-4 w-4" />
           </button>
         )}
-        {p.status === "draft" && (
+        {(p.status === "draft" || p.status === "collecting") && (
           <button
             onClick={() => setConfirmDelete(p.id)}
             disabled={isPending}
@@ -167,8 +167,8 @@ export function WordSearchManageClient({ puzzles }: Props) {
             <div className="mt-3 border-t border-border pt-1">
               <DataCardField label="Горим">{renderModeBadge(p)}</DataCardField>
               <DataCardField label="Хэл">{WORDSEARCH_LANGUAGE_LABELS[p.language]}</DataCardField>
-              <DataCardField label="Хэмжээ">{p.gridRows} × {p.gridCols}</DataCardField>
-              <DataCardField label="Байрласан үг">{p.placedCount} / {p.totalCount}</DataCardField>
+              <DataCardField label="Хэмжээ">{p.status === "collecting" ? "—" : `${p.gridRows} × ${p.gridCols}`}</DataCardField>
+              <DataCardField label="Байрласан үг">{p.status === "collecting" ? "—" : `${p.placedCount} / ${p.totalCount}`}</DataCardField>
               <DataCardField label="Төлөв">{renderStatusBadge(p)}</DataCardField>
             </div>
             <div className="mt-2 flex flex-wrap justify-end gap-1.5 border-t border-border pt-2">
@@ -203,8 +203,8 @@ export function WordSearchManageClient({ puzzles }: Props) {
                 </td>
                 <td className="px-4 py-3 text-center">{renderModeBadge(p)}</td>
                 <td className="px-4 py-3 text-center text-muted-foreground">{WORDSEARCH_LANGUAGE_LABELS[p.language]}</td>
-                <td className="px-4 py-3 text-center text-muted-foreground">{p.gridRows} × {p.gridCols}</td>
-                <td className="px-4 py-3 text-center text-muted-foreground">{p.placedCount} / {p.totalCount}</td>
+                <td className="px-4 py-3 text-center text-muted-foreground">{p.status === "collecting" ? "—" : `${p.gridRows} × ${p.gridCols}`}</td>
+                <td className="px-4 py-3 text-center text-muted-foreground">{p.status === "collecting" ? "—" : `${p.placedCount} / ${p.totalCount}`}</td>
                 <td className="px-4 py-3 text-center">{renderStatusBadge(p)}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1.5">

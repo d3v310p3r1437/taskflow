@@ -6,7 +6,7 @@
 // ХАРАГДАЦ (декоратив UX) тооцоход энэ функцийг дуудна — эцсийн шийдвэрийг сервер action
 // дахин баталгаажуулна.
 
-export type WordSearchPhase = "draft" | "registration_not_started" | "registration" | "playing" | "closed";
+export type WordSearchPhase = "collecting" | "draft" | "registration_not_started" | "registration" | "playing" | "closed";
 
 export function computeWordSearchPhase(
   status: string,
@@ -15,6 +15,7 @@ export function computeWordSearchPhase(
   now: Date = new Date(),
 ): WordSearchPhase {
   if (status === "closed") return "closed";
+  if (status === "collecting") return "collecting"; // RM-10: words are still being collected
   if (status === "draft") return "draft";
   if (registrationOpensAt && now < registrationOpensAt) return "registration_not_started";
   if (registrationClosesAt && now >= registrationClosesAt) return "playing";

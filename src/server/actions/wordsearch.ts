@@ -7,13 +7,14 @@ import {
   wordsearchPuzzles, wordsearchPlacements, wordsearchWords, wordsearchAttempts, wordsearchParticipants, wordsearchFoundWords,
   wordsearchTargets, normalizeWordSearchStatus, normalizeWordSearchMode, normalizeWordSearchLanguage, normalizeWordSearchAudienceType,
   type WordSearchLanguage, type WordSearchStatus, type WordSearchAudienceType, type WordSearchMode,
+  type WordSearchWordSource,
 } from "@/db/schema/wordsearch";
 import { orgUnits, positions } from "@/db/schema/organizations";
 import { users, userOrgUnits } from "@/db/schema/users";
 import { getWordSearchAudienceUserIds } from "@/lib/wordsearch/audience";
 import { requirePermission, getSessionOrgId, AuthError } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
-import { notify } from "@/lib/notify";
+import { notify, notifyMany } from "@/lib/notify";
 import { canonicalizeCategory } from "@/lib/wordsearch/normalize";
 import { generateWordSearch, type GenerateWord } from "@/lib/wordsearch/generate";
 import { computeWordSearchPhase } from "@/lib/wordsearch/phase";
@@ -22,6 +23,7 @@ import { closeWordSearchPuzzle } from "@/lib/wordsearch/close";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { puzzleFormSchema, type PuzzleFormInput } from "@/lib/validators/wordsearch";
 import { isValidUuid } from "@/lib/wordsearch/util";
+import { COLLECT_MIN_PER_USER, COLLECT_MAX_PER_USER } from "@/lib/wordsearch/collect";
 
 // Тоглосон хүнтэй эсэхийг шалгах — Үе 3 (wordsearch_attempts). Тоглосон puzzle-ийн
 // placement-ийг (regenerate/delete) устгавал wordsearch_found_words.placement_id (RESTRICT)
@@ -135,6 +137,9 @@ export type PuzzleDetail = {
   language: WordSearchLanguage;
   status: WordSearchStatus;
   mode: WordSearchMode;
+  /** RM-10: "collect" puzzles start in status "collecting" with an empty grid. */
+  wordSource: WordSearchWordSource;
+  collectionClosesAt: Date | null;
   createdAt: Date;
   gridLetters: string[][];
   placements: PuzzlePlacementItem[];
@@ -151,6 +156,84 @@ export type WordSearchTargetOption = { id: string; label: string };
 
 // ── createPuzzle ──────────────────────────────────────────────
 
+// RM-10: a puzzle whose words come from participants. Starts in "collecting" with an empty grid
+// (the grid size is a placeholder until closeCollection); the audience is notified to submit words.
+async function createCollectingPuzzle(
+  data: PuzzleFormInput,
+  orgId: string,
+  actor: { id: string; name: string | null },
+): Promise<ActionResult<{ id: string; placedCount: number; totalWords: number }>> {
+  // Registration dates are not taken here: they would run out while words are still being
+  // collected. Registration opens when the admin publishes the generated grid (manual start).
+  const { title, gridRows, gridCols, language, mode, collectionClosesAt, joinAsParticipant, audienceType, targetIds } = data;
+  if (collectionClosesAt && new Date(collectionClosesAt) <= new Date()) {
+    return {
+      ok: false,
+      error: "Үг илгээх хугацаа ирээдүйд байх ёстой.",
+      fieldErrors: { collectionClosesAt: "Ирээдүйн огноо сонгоно уу." },
+    };
+  }
+  const targetUserIds = await resolveWordSearchTargetUserIds(orgId, audienceType, targetIds);
+  if (audienceType !== "all" && targetUserIds.length === 0) {
+    return {
+      ok: false,
+      error: "Сонгосон хүрээнд идэвхтэй ажилтан олдсонгүй.",
+      fieldErrors: { targetIds: "Идэвхтэй ажилтан агуулаагүй байна." },
+    };
+  }
+
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(wordsearchPuzzles)
+      .values({
+        organizationId: orgId, title, gridRows, gridCols, language, mode, status: "collecting",
+        wordSource: "collect", gridLetters: [], createdBy: actor.id, audienceType,
+        collectionClosesAt: collectionClosesAt ? new Date(collectionClosesAt) : null,
+      })
+      .returning({ id: wordsearchPuzzles.id });
+    if (targetUserIds.length > 0) {
+      await tx.insert(wordsearchTargets).values(
+        targetUserIds.map((uid) => ({ puzzleId: row.id, organizationId: orgId, userId: uid })),
+      ).onConflictDoNothing();
+    }
+    const creatorInAudience = audienceType === "all" || targetUserIds.includes(actor.id);
+    if (joinAsParticipant && creatorInAudience) {
+      await tx.insert(wordsearchParticipants)
+        .values({ puzzleId: row.id, organizationId: orgId, userId: actor.id })
+        .onConflictDoNothing({ target: [wordsearchParticipants.puzzleId, wordsearchParticipants.userId] });
+    }
+    return row.id;
+  });
+
+  void writeAuditLog({
+    organizationId: orgId,
+    actorUserId: actor.id,
+    actorName: actor.name,
+    action: "wordsearch_puzzle.created",
+    targetType: "wordsearch_puzzle",
+    targetId: id,
+    targetLabel: title,
+    summary: `"${title}" үг олдог үүслээ — оролцогчдоос үг цуглуулж байна.`,
+  });
+
+  void (async () => {
+    const audience = await getWordSearchAudienceUserIds(orgId, id, audienceType);
+    await notifyMany({
+      organizationId: orgId,
+      userIds: audience,
+      actorId: actor.id,
+      type: "wordsearch",
+      title: "Үг олдогт үг илгээх",
+      body: (who) => `${who} "${title}" үг олдогт ${COLLECT_MIN_PER_USER}–${COLLECT_MAX_PER_USER} үг илгээхийг урьж байна.`,
+      link: "/quiz",
+    });
+  })().catch((err) => console.error("wordsearch collect notify error:", err));
+
+  revalidatePath("/wordsearch/manage");
+  revalidatePath("/quiz");
+  return { ok: true, data: { id, placedCount: 0, totalWords: 0 } };
+}
+
 export async function createPuzzle(
   input: PuzzleFormInput,
 ): Promise<ActionResult<{ id: string; placedCount: number; totalWords: number }>> {
@@ -164,6 +247,11 @@ export async function createPuzzle(
       title, gridRows, gridCols, language, mode, wordCount, registrationOpensAt, registrationClosesAt,
       joinAsParticipant, audienceType, targetIds,
     } = parsed.data;
+    // RM-10: word collection — no grid yet; participants submit words, the admin generates later.
+    if (parsed.data.wordSource === "collect") {
+      return await createCollectingPuzzle(parsed.data, orgId, { id: session.user.id, name: session.user.name ?? null });
+    }
+
     const categories = [...new Set(parsed.data.categories.map(canonicalizeCategory).filter(Boolean))];
 
     const conditions = [
@@ -485,6 +573,8 @@ export async function getPuzzleDetail(id: string): Promise<ActionResult<PuzzleDe
         language: wordsearchPuzzles.language,
         status: wordsearchPuzzles.status,
         mode: wordsearchPuzzles.mode,
+        wordSource: wordsearchPuzzles.wordSource,
+        collectionClosesAt: wordsearchPuzzles.collectionClosesAt,
         createdAt: wordsearchPuzzles.createdAt,
         gridLetters: wordsearchPuzzles.gridLetters,
         registrationOpensAt: wordsearchPuzzles.registrationOpensAt,
@@ -553,6 +643,7 @@ export async function getPuzzleDetail(id: string): Promise<ActionResult<PuzzleDe
         language: normalizeWordSearchLanguage(puzzle.language),
         status: normalizeWordSearchStatus(puzzle.status),
         mode: normalizeWordSearchMode(puzzle.mode),
+        wordSource: puzzle.wordSource === "collect" ? "collect" : "bank",
         gridLetters: puzzle.gridLetters,
         audienceType,
         targetCount,
@@ -706,7 +797,7 @@ export async function deletePuzzle(id: string): Promise<ActionResult> {
       .where(and(eq(wordsearchPuzzles.id, id), eq(wordsearchPuzzles.organizationId, orgId)))
       .limit(1);
     if (!puzzle) return { ok: false, error: "Үг олдог олдсонгүй." };
-    if (puzzle.status !== "draft") {
+    if (puzzle.status !== "draft" && puzzle.status !== "collecting") {
       return { ok: false, error: "Зөвхөн ноорог төлөвт байгаа үг олдогийг устгах боломжтой. Эхлээд ноорог руу буцаана уу." };
     }
     if (await wordsearchHasAttempts(id, orgId)) {
@@ -841,6 +932,7 @@ export async function closeWordSearch(id: string): Promise<ActionResult<{ autoFi
     if (!puzzle) return { ok: false, error: "Үг олдог олдсонгүй." };
     if (puzzle.status === "closed") return { ok: false, error: "Үг олдог аль хэдийн хаагдсан байна." };
     if (puzzle.status === "draft") return { ok: false, error: "Ноорог төлөвт байгаа үг олдогийг хаах шаардлагагүй." };
+    if (puzzle.status === "collecting") return { ok: false, error: "Үг цуглуулж байгаа үг олдогийг хаах боломжгүй — эхлээд тор үүсгэнэ үү." };
 
     // Shared with the race-mode auto close (RM-08): one conditional claim + batch finalize.
     const res = await closeWordSearchPuzzle({

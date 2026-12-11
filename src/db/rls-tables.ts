@@ -144,8 +144,13 @@ const rm04: RlsTable[] = [
   { ts: "userDelegations", sql: "user_delegations", stage: 3, kind: "org", enforced: true, routed: true },
 ];
 
+/** RM-10: word search word collection — migrations/rm10-wordsearch-collect.sql. */
+const rm10: RlsTable[] = [
+  { ts: "wordsearchSubmissions", sql: "wordsearch_submissions", stage: 3, kind: "org", enforced: true, routed: true },
+];
+
 export const RLS_TABLES: readonly RlsTable[] = [
-  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04,
+  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10,
 ];
 
 /**

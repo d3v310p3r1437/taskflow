@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { m } from "./messages";
 import { validateWord } from "@/lib/wordsearch/normalize";
-import { WORDSEARCH_LANGUAGE, WORDSEARCH_AUDIENCE_TYPE, WORDSEARCH_MODE } from "@/db/schema/wordsearch";
+import { WORDSEARCH_LANGUAGE, WORDSEARCH_AUDIENCE_TYPE, WORDSEARCH_MODE, WORDSEARCH_WORD_SOURCE } from "@/db/schema/wordsearch";
 
 export const wordFormSchema = z.object({
   category: z.string().trim().min(1, m.required).max(100, m.max(100)),
@@ -35,6 +35,10 @@ export const puzzleFormSchema = z.object({
   language:  z.enum(WORDSEARCH_LANGUAGE, { message: m.enum }),
   // RM-08: set once at create; not editable afterwards.
   mode:      z.enum(WORDSEARCH_MODE, { message: m.enum }).default("classic"),
+  // RM-10: "collect" — participants submit the words first; the grid is generated when the admin
+  // closes the collection (categories/wordCount are then ignored).
+  wordSource: z.enum(WORDSEARCH_WORD_SOURCE, { message: m.enum }).default("bank"),
+  collectionClosesAt: z.string().optional().refine((v) => !v || !isNaN(new Date(v).getTime()), m.dateInvalid),
   // Хоосон массив = "Бүх ангилал" (идэвхтэй бүх үгээс хэлээр нь шүүж санамсаргүй сонгоно).
   // Checkbox жагсаалт тул олон ангилал зэрэг сонгож болно.
   categories: z.array(z.string().max(100, m.max(100))).max(200, m.max(200)).default([]),

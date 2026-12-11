@@ -434,3 +434,32 @@ describe("RLS: user_delegations (RM-04)", () => {
                        values (${u.org}, ${u.id}, ${v.id}, current_date, current_date - 1, ${u.id})`).rejects.toThrow(/user_delegations_dates/);
   });
 });
+
+describe("RLS: wordsearch_submissions (RM-10)", () => {
+  const ROLLBACK = new Error("probe rollback");
+
+  it("an org sees its own submission, another org neither sees nor writes it", async () => {
+    const orgs = await owner`select organization_id as org, min(id::text)::uuid as uid
+                             from users group by organization_id order by min(created_at) limit 2`;
+    expect(orgs.length).toBe(2);
+    const [A, B] = orgs.map((r) => ({ org: r.org as string, uid: r.uid as string }));
+    await app.begin(async (tx) => {
+      await tx`select set_config('app.org_id', ${A.org}, true)`;
+      const [p] = await tx`insert into wordsearch_puzzles (organization_id, title, grid_rows, grid_cols, language, status,
+                             word_source, grid_letters, created_by)
+                           values (${A.org}, 'rls probe', 5, 5, 'en', 'collecting', 'collect', '[]'::jsonb, ${A.uid}) returning id`;
+      const [s] = await tx`insert into wordsearch_submissions (organization_id, puzzle_id, user_id, word, word_normalized)
+                           values (${A.org}, ${p.id}, ${A.uid}, 'probe', 'PROBE') returning id`;
+      const [mine] = await tx`select count(*)::int as n from wordsearch_submissions where id = ${s.id}`;
+      expect(mine.n).toBe(1);
+      await tx`select set_config('app.org_id', ${B.org}, true)`;
+      const [theirs] = await tx`select count(*)::int as n from wordsearch_submissions where id = ${s.id}`;
+      expect(theirs.n).toBe(0);
+      await expect(
+        tx.savepoint((sp) => sp`insert into wordsearch_submissions (organization_id, puzzle_id, user_id, word, word_normalized)
+                                values (${A.org}, ${p.id}, ${A.uid}, 'other', 'OTHER')`),
+      ).rejects.toThrow(/row-level security/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+});

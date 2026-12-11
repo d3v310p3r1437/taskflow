@@ -47,8 +47,8 @@ export async function GET(req: NextRequest, { params }: Params) {
   const permissions = await getMyPermissions();
   const isAdmin = permissions.includes("*") || permissions.includes("wordsearch:manage");
 
-  // WS-005: players never see a draft puzzle's stream.
-  if (!isAdmin && puzzle.status === "draft") return new Response("Үг олдог олдсонгүй.", { status: 404 });
+  // WS-005: players never see a draft puzzle's stream (RM-10: nor one still collecting words).
+  if (!isAdmin && (puzzle.status === "draft" || puzzle.status === "collecting")) return new Response("Үг олдог олдсонгүй.", { status: 404 });
 
   // WS-005: a player removed from the puzzle loses the stream on the next watch tick.
   // RM-07 batch 2: the watch timer runs after the handler returned — scope it explicitly instead of
