@@ -29,6 +29,8 @@ type EmployeeData = {
   ethnicity?: string | null;
   maritalStatus?: string | null;
   socialInsuranceNo?: string | null;
+  pensionBasis?: string | null;
+  pensionEligibleDate?: string | null;
   email: string;
   phone?: string | null;
   phone2?: string | null;

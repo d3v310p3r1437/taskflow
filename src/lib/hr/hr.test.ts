@@ -75,7 +75,7 @@ describe("тэтгэвэр (Q-56, НДТХ 5)", () => {
     expect(retirementDate("male", "1966-11-30")).toBe("2029-02-28");     // 62y3m → Feb end
   });
   it("Q-56: дөхсөн (2 жилийн дотор) ба хүрсэн/хэтэрсэн ангилал", () => {
-    expect(retirementStatus("female", "1970-03-10", "2026-11-17")).toEqual({ status: "approaching", date: "2027-03-10" });
+    expect(retirementStatus("female", "1970-03-10", "2026-11-17")).toEqual({ status: "approaching", date: "2027-03-10", basis: "general" });
     expect(retirementStatus("female", "1968-01-01", "2026-11-17")?.status).toBe("reached");   // 56y3m → 2024-04-01
     expect(retirementStatus("male", "1980-01-01", "2026-11-17")).toBeNull();
     expect(retirementStatus("male", "1961-11-17", "2026-11-17")?.status).toBe("reached");     // 61y → exactly today

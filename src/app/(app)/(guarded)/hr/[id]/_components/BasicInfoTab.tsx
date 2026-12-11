@@ -7,6 +7,7 @@ import { Pencil, Loader2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { GENDER_LABEL, MARITAL_LABEL } from "../../_components/EmployeesTable";
+import { PENSION_BASIS_LABELS, normalizePensionBasis } from "@/lib/hr/pension-basis";
 import { FormField, inputClass } from "@/components/shared";
 import { contactAddressSchema, type ContactAddressPayload } from "@/lib/validators/employee-change-requests";
 import { requestProfileChange } from "@/server/actions/employee-change-requests";
@@ -30,6 +31,8 @@ type EmployeeData = {
   ethnicity?: string | null;
   maritalStatus?: string | null;
   socialInsuranceNo?: string | null;
+  pensionBasis?: string | null;
+  pensionEligibleDate?: string | null;
   email: string;
   phone?: string | null;
   phone2?: string | null;
@@ -94,6 +97,11 @@ export function BasicInfoTab({ employee, isOwnProfile, pendingCount = 0 }: Props
           <Field label="Үндэс угсаа"        value={employee.ethnicity} />
           <Field label="Гэрлэлтийн байдал"  value={employee.maritalStatus ? MARITAL_LABEL[employee.maritalStatus] : null} />
           <Field label="НДД дугаар"         value={employee.socialInsuranceNo} />
+          <Field
+            label="Тэтгэврийн үндэслэл"
+            value={PENSION_BASIS_LABELS[normalizePensionBasis(employee.pensionBasis)]
+              + (employee.pensionBasis === "5.1.7" && employee.pensionEligibleDate ? ` · ${formatDate(employee.pensionEligibleDate)}` : "")}
+          />
         </div>
       </div>
 

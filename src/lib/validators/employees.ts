@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { m } from "./messages";
+import { PENSION_BASIS } from "@/lib/hr/pension-basis";
 
 const REGISTER_NO_REGEX = /^[А-ЯӨҮ]{2}[0-9]{8}$/;
 
@@ -58,6 +59,11 @@ export const employeeProfileSchema = z.object({
   emergencyContactPhone:    optStr(20),
   maritalStatus:            optEnum(["single", "married", "other"] as const),
   socialInsuranceNo:        optStr(20),
+  // RM-05: тэтгэврийн үндэслэл (ХН нийгмийн даатгалын баримтаар сонгоно)
+  // No default: a caller that omits the field must not reset an existing concession.
+  pensionBasis:             z.enum(PENSION_BASIS, { message: m.enum }).optional(),
+  pensionEligibleDate:      z.string().regex(/^\d{4}-\d{2}-\d{2}$/, m.dateInvalid)
+    .refine(isRealDate, m.dateInvalid).optional().or(z.literal("")),
 });
 
 // ── Монгол / Гадаад нөхцөлт шалгалт ──────────────────────────
@@ -66,6 +72,7 @@ function refineCitizenship(
   d: { isForeign: boolean; registerNo?: string; birthDate?: string; gender?: string },
   ctx: z.RefinementCtx,
 ) {
+  refinePension(d as { pensionBasis?: string; pensionEligibleDate?: string }, ctx);
   if (d.isForeign) {
     if (!d.birthDate) ctx.addIssue({ code: "custom", path: ["birthDate"], message: m.required });
     if (!d.gender)    ctx.addIssue({ code: "custom", path: ["gender"],    message: m.required });
@@ -75,6 +82,20 @@ function refineCitizenship(
     } else if (!REGISTER_NO_REGEX.test(d.registerNo)) {
       ctx.addIssue({ code: "custom", path: ["registerNo"], message: m.registerNo });
     }
+  }
+}
+
+// "2031-02-30" → false (the regex alone lets it through to a PG error).
+function isRealDate(s: string): boolean {
+  const d = new Date(`${s}T00:00:00Z`);
+  const y = Number(s.slice(0, 4));
+  return !isNaN(d.getTime()) && d.toISOString().startsWith(s) && y >= 1950 && y <= 2100;
+}
+
+// RM-05: 5.1.7 нь насгүй тул эрх үүсэх огноо заавал.
+function refinePension(d: { pensionBasis?: string; pensionEligibleDate?: string }, ctx: z.RefinementCtx) {
+  if (d.pensionBasis === "5.1.7" && !d.pensionEligibleDate) {
+    ctx.addIssue({ code: "custom", path: ["pensionEligibleDate"], message: m.required });
   }
 }
 

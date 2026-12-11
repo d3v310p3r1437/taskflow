@@ -2,6 +2,8 @@ import { pgTable, uuid, varchar, text, timestamp, date, doublePrecision, integer
 import { orgIsolation } from "./rls";
 import { organizations } from "./organizations";
 import { users } from "./users";
+import { statusCheck } from "./_status-check";
+import { PENSION_BASIS } from "../../lib/hr/pension-basis";
 
 export const employeeProfiles = pgTable("employee_profiles", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -38,6 +40,10 @@ export const employeeProfiles = pgTable("employee_profiles", {
   leaveExtraDays:     integer("leave_extra_days").notNull().default(0),
   isDisabledOrMinor:  boolean("is_disabled_or_minor").notNull().default(false),
 
+  // RM-05 тэтгэврийн үндэслэл; 5.1.7 насгүй тул огноог ХН оруулна
+  pensionBasis:        varchar("pension_basis", { length: 10 }).notNull().default("general"),
+  pensionEligibleDate: date("pension_eligible_date"),
+
   // Нийгмийн фийдийн тохиргоо
   hideBirthday: boolean("hide_birthday").notNull().default(false),
 
@@ -45,6 +51,7 @@ export const employeeProfiles = pgTable("employee_profiles", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [orgIsolation(),
   index("employee_profiles_org_idx").on(t.organizationId),
+  statusCheck("employee_profiles_pension_basis_check", t.pensionBasis, PENSION_BASIS),
 ]);
 
 export type EmployeeProfile    = typeof employeeProfiles.$inferSelect;

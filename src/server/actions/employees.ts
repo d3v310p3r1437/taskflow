@@ -26,6 +26,7 @@ import { m } from "@/lib/validators/messages";
 import { isUserInUnitScope } from "@/server/queries/unit-scope";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { PENSION_BASIS_LABELS, normalizePensionBasis } from "@/lib/hr/pension-basis";
 
 // ── Read ─────────────────────────────────────────────────────
 
@@ -182,6 +183,8 @@ export async function getEmployeeById(id: string) {
       emergencyContactPhone:   employeeProfiles.emergencyContactPhone,
       maritalStatus:           employeeProfiles.maritalStatus,
       socialInsuranceNo:       employeeProfiles.socialInsuranceNo,
+      pensionBasis:            employeeProfiles.pensionBasis,
+      pensionEligibleDate:     employeeProfiles.pensionEligibleDate,
       profileStatus:           employeeProfiles.profileStatus,
       profilePhotoUrl:         employeeProfiles.photoUrl,
     })
@@ -238,6 +241,8 @@ export async function createEmployee(
       emergencyContactPhone:    formData.get("emergencyContactPhone") || undefined,
       maritalStatus:            formData.get("maritalStatus") || undefined,
       socialInsuranceNo:        formData.get("socialInsuranceNo") || undefined,
+      pensionBasis:             formData.get("pensionBasis") || undefined,
+      pensionEligibleDate:      formData.get("pensionEligibleDate") || undefined,
     };
 
     const parsed = employeeCreateSchema.safeParse(raw);
@@ -331,6 +336,8 @@ export async function createEmployee(
           emergencyContactPhone:   d.emergencyContactPhone || null,
           maritalStatus:           d.maritalStatus || null,
           socialInsuranceNo:       d.socialInsuranceNo || null,
+          pensionBasis:            d.pensionBasis ?? "general",
+          pensionEligibleDate:     d.pensionBasis === "5.1.7" ? d.pensionEligibleDate || null : null,
           profileStatus:           "active",
         });
 
@@ -414,6 +421,8 @@ export async function updateEmployee(
       emergencyContactPhone:    formData.get("emergencyContactPhone") || undefined,
       maritalStatus:            formData.get("maritalStatus") || undefined,
       socialInsuranceNo:        formData.get("socialInsuranceNo") || undefined,
+      pensionBasis:             formData.get("pensionBasis") || undefined,
+      pensionEligibleDate:      formData.get("pensionEligibleDate") || undefined,
     };
 
     const parsed = employeeUpdateSchema.safeParse(raw);
@@ -472,6 +481,7 @@ export async function updateEmployee(
     }
 
     // CODE-003 (8.3): users row + employee_profiles upsert commit together.
+    let prevPension: { basis: string; date: string | null } | null = null;
     await withOrg(current.organizationId, async (tx) => {
       // Update users table
       await tx
@@ -512,16 +522,22 @@ export async function updateEmployee(
         emergencyContactPhone:   d.emergencyContactPhone || null,
         maritalStatus:           d.maritalStatus || null,
         socialInsuranceNo:       d.socialInsuranceNo || null,
+        // omitted pensionBasis → leave both columns as they are
+        ...(d.pensionBasis !== undefined && {
+          pensionBasis:          d.pensionBasis,
+          pensionEligibleDate:   d.pensionBasis === "5.1.7" ? d.pensionEligibleDate || null : null,
+        }),
         // HR-011: profile_status is never edited here — only the lifecycle actions change it
         // (terminate → archive, leave → on_leave/active, a new current primary appointment → active)
         updatedAt:               new Date(),
       };
 
       const [existing] = await tx
-        .select({ id: employeeProfiles.id })
+        .select({ id: employeeProfiles.id, pensionBasis: employeeProfiles.pensionBasis, pensionEligibleDate: employeeProfiles.pensionEligibleDate })
         .from(employeeProfiles)
         .where(eq(employeeProfiles.userId, id))
         .limit(1);
+      prevPension = existing ? { basis: existing.pensionBasis, date: existing.pensionEligibleDate } : null;
 
       if (existing) {
         await tx
@@ -543,6 +559,29 @@ export async function updateEmployee(
       targetLabel:    `${d.lastName} ${d.firstName}`,
       summary:        `${d.lastName} ${d.firstName}-н мэдээлэл шинэчлэгдлээ`,
     });
+
+    // RM-05: тэтгэврийн үндэслэлийн өөрчлөлтийг тусад нь мөшгинө (хуучин → шинэ)
+    // assigned inside the withOrg callback — TS cannot see that
+    const prev = prevPension as { basis: string; date: string | null } | null;
+    const oldBasis = prev?.basis ?? "general";
+    const oldDate  = prev?.date ?? null;
+    const newBasis = d.pensionBasis ?? oldBasis;
+    const newPensionDate = d.pensionBasis === undefined
+      ? oldDate
+      : d.pensionBasis === "5.1.7" ? d.pensionEligibleDate || null : null;
+    if (oldBasis !== newBasis || oldDate !== newPensionDate) {
+      void writeAuditLog({
+        organizationId: current.organizationId,
+        actorUserId:    session.user.id,
+        actorName:      session.user.name ?? null,
+        action:         "employee.pension_basis_changed",
+        targetType:     "user",
+        targetId:       id,
+        targetLabel:    `${d.lastName} ${d.firstName}`,
+        summary:        `Тэтгэврийн үндэслэл: ${PENSION_BASIS_LABELS[normalizePensionBasis(oldBasis)]} → ${PENSION_BASIS_LABELS[normalizePensionBasis(newBasis)]}`,
+        metadata:       { from: oldBasis, to: newBasis, fromDate: oldDate, toDate: newPensionDate },
+      });
+    }
 
     revalidatePath("/hr");
     revalidatePath(`/hr/${id}`);
