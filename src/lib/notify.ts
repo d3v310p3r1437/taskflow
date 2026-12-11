@@ -4,6 +4,17 @@ import { withOrg } from "@/db/with-org";
 import { notifications, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { formatActorLabel, shouldSkipSelfNotify } from "@/lib/notifications/actor-label";
+import { chatEmitter } from "@/lib/chat-emitter";
+
+/**
+ * Live signal after a notification row is written: every open tab of the recipients gets
+ * `{ type: "notification", kind }` over the app-wide user stream (/api/chat/stream). It carries no
+ * content — clients re-read what they may see (bell count, the /quiz board). In-memory, single
+ * instance (same as the chat emitter); a missed signal only delays the update until the next load.
+ */
+function signalRecipients(userIds: Iterable<string>, kind: string) {
+  try { chatEmitter.emitToUsers(userIds, { type: "notification", kind }); } catch { /* best effort */ }
+}
 
 export interface NotifyParams {
   organizationId: string;
@@ -45,6 +56,7 @@ export async function notify(params: NotifyParams): Promise<void> {
         link:           params.link ?? null,
       }),
     );
+    signalRecipients([params.userId], params.type);
   } catch (err) {
     // Notification failures must not surface to the user, but must not vanish either.
     log.error("notify_failed", { type: params.type, organizationId: params.organizationId }, err);
@@ -84,6 +96,7 @@ export async function notifyMany(params: NotifyManyParams): Promise<void> {
         link:  params.link ?? null,
       }))),
     );
+    signalRecipients(userIds, params.type);
   } catch (err) {
     log.error("notify_failed", { type: params.type, organizationId: params.organizationId, recipients: userIds.length }, err);
   }
@@ -116,6 +129,7 @@ export async function notifySystem(params: NotifySystemParams): Promise<void> {
         link:  params.link ?? null,
       }))),
     );
+    signalRecipients(userIds, params.type);
   } catch (err) {
     console.error("[notify] failed:", err);
   }

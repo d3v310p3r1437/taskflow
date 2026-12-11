@@ -49,6 +49,17 @@ export const chatEmitter = {
     send(entry.ctrls, data);
   },
 
+  // Same payload to several users (e.g. everyone a notification was just written for)
+  emitToUsers(userIds: Iterable<string>, payload: object) {
+    let data: Uint8Array | null = null;
+    for (const uid of userIds) {
+      const entry = store.get(uid);
+      if (!entry) continue;
+      data ??= enc.encode(`data: ${JSON.stringify(payload)}\n\n`);
+      send(entry.ctrls, data);
+    }
+  },
+
   // Broadcast to all connected users in an org, optionally excluding one user
   emitToOrg(orgId: string, payload: object, excludeUserId?: string) {
     const data = enc.encode(`data: ${JSON.stringify(payload)}\n\n`);

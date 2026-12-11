@@ -89,6 +89,11 @@ export type ChatSSEPayload =
       // (mini window, full chat page) converges its unread badge to 0.
       type: "conversation_read";
       conversationId: string;
+    }
+  | {
+      // A notification was written for this user (src/lib/notify.ts) — no content, re-read.
+      type: "notification";
+      kind: string;
     };
 
 export function useChatSSE(onEvent: (payload: ChatSSEPayload) => void) {
