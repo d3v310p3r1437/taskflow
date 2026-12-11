@@ -484,6 +484,7 @@
 - PR #48-ийн CI-д илэрсэн тогтворгүй e2e: (1) `void writeAuditLog`-ийг шууд уншдаг 2 тест → `expect.poll`; (2) RM-15-ийн loading boundary-тэй хуудсанд React 19 бэлэн хуудсыг `<div hidden id="S:…">`-д ~150–450ms (load-оос хойш) барьдаг → текст DOM-д 2 удаа, strict-mode зөрчил. Засвар: `tests/e2e/helpers.ts` `settleContext` — `asUser`/`login`-оор нээгдсэн бүх хуудасны `goto`/`reload` хуулбар арилтал хүлээнэ (≤5s, тест унагаахгүй). Guard e2e 98/98, 16.2 → 17.7 мин.
 
 ## RM-08 — wordsearch «Уралдаант» горим (2026-12-11, branch `improve/rm08-wordsearch-race`)
+- Production: ✅ 2026-12-11 хэрэгжсэн (PR #50, master `4ec0ada`) — rollback tag `pre-rm08`; SQL эхэлж (багана 2/2, index 1, хуучин тоглоом бүгд `classic`), дараа image; health ok, log error/RLS/CSP 0, smoke OK.
 - Шийдвэр (хэрэглэгч, 2026-12-11): оноо = авсан үгийн тоо (хурдны бонусгүй); тэнцвэл сүүлийн үгээ эрт авсан нь түрүүлнэ;
   авагдсан үг бусдын тор дээр саарал + авсан хүний нэр; бүх үг авагдмагц автоматаар дуусна; горимыг үүсгэхэд сонгоно (дараа солихгүй).
 - DB: `wordsearch_puzzles.mode` (classic|race, CHECK) + `wordsearch_found_words.race_claim` ба partial unique
