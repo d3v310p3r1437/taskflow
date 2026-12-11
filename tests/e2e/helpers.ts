@@ -7,6 +7,35 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 export const TEST_PASSWORD = "Test1234!"; // mirrors scripts/seed-test.ts
 export const FIXED_NOW = new Date("2026-11-05T10:00:00+08:00");
 
+/**
+ * Pages under a loading.tsx boundary (RM-15) stream: React parks the finished page in a hidden
+ * `<div hidden id="S:…">` outside <main> and reveals it up to ~300ms after "load" (React 19 throttles
+ * reveals; measured ~150–450ms on /hr). Meanwhile every text is in the DOM twice, so a locator right
+ * after `goto` hit strict-mode violations on CI. Every page of a context made here waits — after
+ * goto/reload — until those segments are swapped in (bounded at 5s, never fails a test by itself).
+ */
+const SETTLED = Symbol("settled");
+export function settleStreamedSegments(page: Page): Page {
+  const p = page as Page & { [SETTLED]?: true };
+  if (p[SETTLED]) return page;
+  p[SETTLED] = true;
+  const settle = () =>
+    page.waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'), undefined, { timeout: 5_000 }).catch(() => {});
+  const goto = page.goto.bind(page);
+  page.goto = async (...args: Parameters<Page["goto"]>) => { const res = await goto(...args); await settle(); return res; };
+  const reload = page.reload.bind(page);
+  page.reload = async (...args: Parameters<Page["reload"]>) => { const res = await reload(...args); await settle(); return res; };
+  return page;
+}
+
+/** Apply settleStreamedSegments to every page the context opens. */
+export function settleContext(ctx: BrowserContext): BrowserContext {
+  const newPage = ctx.newPage.bind(ctx);
+  ctx.newPage = async () => settleStreamedSegments(await newPage());
+  ctx.on("page", (p) => { settleStreamedSegments(p); }); // popups / window.open
+  return ctx;
+}
+
 /** Every page route from the filesystem; route groups stripped. */
 export function pageRoutes(): string[] {
   const root = path.resolve("src/app");
@@ -59,7 +88,7 @@ export async function resolveDynamic(routes: string[]): Promise<{ resolved: stri
 }
 
 export async function login(browser: Browser, email: string): Promise<BrowserContext> {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctx = settleContext(await browser.newContext({ viewport: { width: 1440, height: 900 } }));
   const page = await ctx.newPage();
   await page.goto("/login");
   await page.fill("#email", email);

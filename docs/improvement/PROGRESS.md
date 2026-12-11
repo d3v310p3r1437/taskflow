@@ -480,4 +480,5 @@
 - Засвар: хурлын үнэлгээнд хоосон оноо 0% болж хадгалагддаг байсан (`z.coerce` "" → 0) → «Энэ талбарыг бөглөнө үү.»; хүсэлтийн хүлээн авагч хоосон бол «Хүлээн авагч сонгоно уу.» («Зөв ID оруулна уу.»-ийн оронд).
 - Тест: `field-errors.test.ts`, `meetings.test.ts` (unit); e2e `client-validation.spec.ts` — хоосон илгээхэд алдаа inline + focus, тухайн формын Server Action хүсэлт 0 (зөв илгээхэд яг 1 — тоологчийн эерэг хяналт).
 - Code review: 🔴 0; 🟡 3 засагдсан (focus бүх хуудсаас хайдаг байсан → илгээсэн форм дотор; биелэлтийн inline алдаа; хоосон оноо); 🔵 хэсэгчлэн. `verify --e2e`: unit 861 (+1 хүлээгдэж буй), e2e 98/98.
-- Production: зөвхөн image.
+- Production: зөвхөн image. ✅ **2026-12-11 хэрэгжсэн** (PR #48, master `142b062`) — rollback tag `pre-rm18`; health ok, log error/RLS/CSP 0, smoke OK (хоосон форм → inline алдаа + focus, хүлээн авагч, хоосон оноо, нууц үгийн форм, хэвийн илгээлт).
+- PR #48-ийн CI-д илэрсэн тогтворгүй e2e: (1) `void writeAuditLog`-ийг шууд уншдаг 2 тест → `expect.poll`; (2) RM-15-ийн loading boundary-тэй хуудсанд React 19 бэлэн хуудсыг `<div hidden id="S:…">`-д ~150–450ms (load-оос хойш) барьдаг → текст DOM-д 2 удаа, strict-mode зөрчил. Засвар: `tests/e2e/helpers.ts` `settleContext` — `asUser`/`login`-оор нээгдсэн бүх хуудасны `goto`/`reload` хуулбар арилтал хүлээнэ (≤5s, тест унагаахгүй). Guard e2e 98/98, 16.2 → 17.7 мин.
