@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test, type Browser, type Page } from "@playwright/test";
-import { pageRoutes, resolveDynamic } from "../helpers";
+import { pageRoutes, resolveDynamic, settleContext } from "../helpers";
 
 export const AUTH_DIR = "test-results/.auth";
 export const ROLES_A = ["admin", "hr", "manager", "emp1", "quiz"] as const; // former.a is inactive: see auth.spec.ts
@@ -12,7 +12,7 @@ export const statePath = (user: string) => path.join(AUTH_DIR, `${user}.json`);
 
 /** Browser context already signed in as `<role>.<org>` (state written by auth.setup.ts). */
 export async function asUser(browser: Browser, user: string) {
-  return browser.newContext({ storageState: statePath(user), viewport: { width: 1440, height: 900 } });
+  return settleContext(await browser.newContext({ storageState: statePath(user), viewport: { width: 1440, height: 900 } }));
 }
 
 /**

@@ -60,31 +60,13 @@ export async function orgAId(sql: Sql): Promise<string> {
   return o.id as string;
 }
 
-import type { Browser, Page } from "@playwright/test";
+import type { Browser } from "@playwright/test";
 import { asUser } from "../fixtures";
-
-/**
- * Pages under a loading.tsx boundary (RM-15) stream: React parks the finished page in a hidden
- * `<div hidden id="S:…">` outside <main> and reveals it up to ~300ms after "load" (React 19 throttles
- * reveals). Meanwhile every text is in the DOM twice, so `getByText` right after `goto` hit strict-mode
- * violations on CI. Make `goto` wait until those segments are swapped in (bounded; never fails a test).
- */
-function settleStreamedSegments(page: Page) {
-  const goto = page.goto.bind(page);
-  page.goto = async (...args: Parameters<Page["goto"]>) => {
-    const res = await goto(...args);
-    await page
-      .waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'), undefined, { timeout: 5_000 })
-      .catch(() => {});
-    return res;
-  };
-}
 
 /** Signed-in context + page with a bounded action timeout (a missing control fails in 15s, not at the 120s test limit). */
 export async function openAs(browser: Browser, user: string) {
   const ctx = await asUser(browser, user);
   const page = await ctx.newPage();
   page.setDefaultTimeout(15_000);
-  settleStreamedSegments(page);
   return { ctx, page };
 }
