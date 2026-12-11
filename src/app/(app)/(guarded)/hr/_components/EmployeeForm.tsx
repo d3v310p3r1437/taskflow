@@ -12,6 +12,7 @@ import { parseRegisterNo, toDateInputValue } from "@/lib/utils/parse-register";
 import { m } from "@/lib/validators/messages";
 import { createEmployee, updateEmployee } from "@/server/actions/employees";
 import { mongoliaLocations, aimags } from "@/lib/data/mongolia-locations";
+import { PENSION_BASIS, PENSION_BASIS_LABELS, PENSION_BASIS_HINTS, normalizePensionBasis } from "@/lib/hr/pension-basis";
 
 // ── Lightweight client schema (strings only, no transforms) ──
 const REGISTER_NO_REGEX = /^[А-ЯӨҮ]{2}[0-9]{8}$/;
@@ -42,7 +43,12 @@ const uiSchema = z.object({
   emergencyContactPhone:    z.string().optional(),
   maritalStatus:            z.string().optional(),
   socialInsuranceNo:        z.string().optional(),
+  pensionBasis:             z.enum(PENSION_BASIS),
+  pensionEligibleDate:      z.string().optional(),
 }).superRefine((d, ctx) => {
+  if (d.pensionBasis === "5.1.7" && !d.pensionEligibleDate) {
+    ctx.addIssue({ code: "custom", path: ["pensionEligibleDate"], message: m.required });
+  }
   if (d.isForeign) {
     if (!d.birthDate) ctx.addIssue({ code: "custom", path: ["birthDate"], message: m.required });
     if (!d.gender)    ctx.addIssue({ code: "custom", path: ["gender"],    message: m.required });
@@ -82,6 +88,8 @@ interface EmployeeData {
   emergencyContactPhone: string | null;
   maritalStatus: string | null;
   socialInsuranceNo: string | null;
+  pensionBasis?: string | null;
+  pensionEligibleDate?: string | null;
   profileStatus: string | null;
 }
 
@@ -151,10 +159,13 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
       emergencyContactPhone:    employee?.emergencyContactPhone    ?? "",
       maritalStatus:            employee?.maritalStatus     ?? "",
       socialInsuranceNo:        employee?.socialInsuranceNo ?? "",
+      pensionBasis:             normalizePensionBasis(employee?.pensionBasis),
+      pensionEligibleDate:      employee?.pensionEligibleDate ?? "",
     },
   });
 
   const isForeign = form.watch("isForeign");
+  const pensionBasis = form.watch("pensionBasis");
 
   // Монгол/Гадаад солих — register/баримтын дугаарыг цэвэрлэнэ, огноо/хүйс хэвээр
   function handleCitizenshipSwitch(next: boolean) {
@@ -217,6 +228,8 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
     append("emergencyContactPhone",    values.emergencyContactPhone);
     append("maritalStatus",            values.maritalStatus);
     append("socialInsuranceNo",        values.socialInsuranceNo);
+    append("pensionBasis",             values.pensionBasis);
+    append("pensionEligibleDate",      values.pensionBasis === "5.1.7" ? values.pensionEligibleDate : "");
     if (values.initialPassword) fd.append("initialPassword", values.initialPassword);
 
     startTransition(async () => {
@@ -414,6 +427,26 @@ export function EmployeeForm({ employee }: EmployeeFormProps) {
               <FormField name="socialInsuranceNo" label="НДД дугаар">
                 <input id="socialInsuranceNo" {...form.register("socialInsuranceNo")} className={inputClass} />
               </FormField>
+            </div>
+
+            {/* RM-05: хөнгөлөлттэй тэтгэврийн нас (2023 оны хууль, 5.1) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <FormField
+                name="pensionBasis"
+                label="Тэтгэврийн үндэслэл"
+                hint={`${PENSION_BASIS_HINTS[pensionBasis]} Нийгмийн даатгалын баримтаар баталгаажсан бол сонгоно.`}
+              >
+                <select id="pensionBasis" {...form.register("pensionBasis")} className={inputClass}>
+                  {PENSION_BASIS.map((b) => (
+                    <option key={b} value={b}>{PENSION_BASIS_LABELS[b]}</option>
+                  ))}
+                </select>
+              </FormField>
+              {pensionBasis === "5.1.7" && (
+                <FormField name="pensionEligibleDate" label="Тэтгэвэр тогтоолгох эрх үүсэх огноо" required>
+                  <input id="pensionEligibleDate" type="date" {...form.register("pensionEligibleDate")} className={inputClass} />
+                </FormField>
+              )}
             </div>
           </div>
         </section>

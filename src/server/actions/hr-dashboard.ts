@@ -32,6 +32,7 @@ import { mergeAndSumMonths, monthsBetween } from "@/lib/utils/service-duration";
 import { disabilityOverlapsYear } from "@/lib/utils/leave-entitlement";
 
 import { calcHeadcount } from "@/lib/hr/headcount";
+import type { PensionBasis } from "@/lib/hr/pension-basis";
 import { MIN_RETIREMENT_AGE, RETIREMENT_WARN_YEARS, yearsBefore, calcAge, retirementStatus } from "@/lib/hr/retirement";
 import { headcountWhere } from "@/server/queries/headcount";
 import { ubToday } from "@/lib/utils/tz";
@@ -83,12 +84,14 @@ export type HrDashboardData = {
     userId: string;
     firstName: string;
     lastName: string;
-    age: number;
+    age: number | null;
     unitName: string | null;
     gender: string;
     /** Q-56: "approaching" = within 2 years, "reached" = at/over the age (not grounds for dismissal) */
     status: "approaching" | "reached";
     retirementDate: string;
+    /** RM-05: basis actually applied ("general" = 5.1.1) */
+    basis: PensionBasis;
   }[];
   // Албан тушаалын бүтэц
   positionTypeBreakdown: { type: string; label: string; count: number }[];
@@ -230,8 +233,9 @@ export async function getHrDashboardData(
   const dateCond = (col: Parameters<typeof gte>[0]) =>
     and(gte(col, filters.dateFrom), lte(col, filters.dateTo));
 
-  // Q-56 coarse pre-filter (UB today): born on/before the lowest possible warn age; the exact
-  // birth-year rule (НДТХ 5) is applied in JS (retirementStatus).
+  // Q-56 coarse pre-filter (UB today): born on/before the lowest possible warn age (RM-05: the
+  // 5.1.4 concession, 50/45), plus every 5.1.7 row (HR-entered date, no age). The exact rule
+  // (birth year / basis) is applied in JS (retirementStatus).
   const now = new Date();
   const today = ubToday(now);
   const femRetirementThresh = yearsBefore(today, MIN_RETIREMENT_AGE.female - RETIREMENT_WARN_YEARS);
@@ -574,6 +578,8 @@ export async function getHrDashboardData(
         birthDate: employeeProfiles.birthDate,
         gender:    employeeProfiles.gender,
         unitName:  orgUnits.name,
+        pensionBasis:        employeeProfiles.pensionBasis,
+        pensionEligibleDate: employeeProfiles.pensionEligibleDate,
       })
       .from(users)
       .innerJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
@@ -593,7 +599,8 @@ export async function getHrDashboardData(
             and(
               eq(employeeProfiles.gender, "male"),
               lte(employeeProfiles.birthDate, malRetirementThresh)
-            )
+            ),
+            eq(employeeProfiles.pensionBasis, "5.1.7")
           )
         )
       )
@@ -971,17 +978,19 @@ export async function getHrDashboardData(
   // ── Retirement approaching ──────────────────────────────────
   const retirementApproaching = retirementRows
     .flatMap((r) => {
-      const st = r.birthDate ? retirementStatus(r.gender, r.birthDate, today) : null;
+      // 5.1.7 needs no birth date (HR-entered date)
+      const st = retirementStatus(r.gender, r.birthDate, today, { basis: r.pensionBasis, eligibleDate: r.pensionEligibleDate });
       if (!st) return [];
       return [{
         userId:         r.userId,
         firstName:      r.firstName,
         lastName:       r.lastName,
-        age:            calcAge(r.birthDate!, today),
+        age:            r.birthDate ? calcAge(r.birthDate, today) : null,
         unitName:       r.unitName ?? null,
         gender:         r.gender ?? "other",
         status:         st.status,
         retirementDate: st.date,
+        basis:          st.basis,
       }];
     })
     .sort((a, b) => a.retirementDate.localeCompare(b.retirementDate));
