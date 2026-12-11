@@ -9,6 +9,8 @@ import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
 import { users, userOrgUnits } from "@/db/schema/users";
 import { orgUnits } from "@/db/schema/organizations";
+import { collectUnitTreeIds } from "@/lib/org-structure/tree";
+import { planItems, planItemCollaborators } from "@/db/schema/plans";
 import { userRoles, rolePermissions, permissions } from "@/db/schema/rbac";
 import { isSuperAdmin, getMyPermissions, getUnitScopeIds } from "@/lib/rbac";
 
@@ -34,21 +36,28 @@ export function canManagePlanUnit(s: PlanScope, orgUnitId: string | null): boole
 }
 
 /**
- * Keeps the active users of the org that this manager may assign: everyone for an org-wide manager,
- * otherwise users with any membership in a scoped unit (Q-31: primary or secondary).
+ * Who may own / collaborate on an item of this plan: active users of the org; for a unit plan only
+ * members of that unit or its sub-units (Q-31: primary or secondary membership). The manager's own
+ * scope over the plan is checked separately (canManagePlanUnit).
  */
-export async function filterAssignableUsers(ids: string[], s: PlanScope, orgId: string): Promise<string[]> {
+export async function filterAssignableUsers(ids: string[], planUnitId: string | null, orgId: string): Promise<string[]> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return [];
   const active = await db.select({ id: users.id }).from(users)
     .where(and(inArray(users.id, unique), eq(users.organizationId, orgId), eq(users.isActive, true)));
   const activeIds = active.map((r) => r.id);
-  if (s.hasManage || activeIds.length === 0) return activeIds;
-  if (!s.unitScope || s.unitScope.size === 0) return [];
+  if (planUnitId == null || activeIds.length === 0) return activeIds;
+  const units = await planUnitTree(orgId, planUnitId);
   const rows = await db.selectDistinct({ userId: userOrgUnits.userId }).from(userOrgUnits)
-    .where(and(inArray(userOrgUnits.userId, activeIds), inArray(userOrgUnits.orgUnitId, [...s.unitScope])));
+    .where(and(inArray(userOrgUnits.userId, activeIds), inArray(userOrgUnits.orgUnitId, units)));
   const ok = new Set(rows.map((r) => r.userId));
   return activeIds.filter((id) => ok.has(id));
+}
+
+/** The plan's unit and all its descendants. */
+export async function planUnitTree(orgId: string, planUnitId: string): Promise<string[]> {
+  const all = await db.select({ id: orgUnits.id, parentId: orgUnits.parentId }).from(orgUnits).where(eq(orgUnits.organizationId, orgId));
+  return collectUnitTreeIds(all, [planUnitId]);
 }
 
 /**
@@ -76,4 +85,16 @@ export async function planManagerIds(orgId: string, orgUnitId: string | null): P
     for (const m of members) out.add(m.userId);
   }
   return [...out];
+}
+
+/** Everyone who sees this plan: its managers in scope plus every owner / collaborator of its items. */
+export async function planAudience(orgId: string, planId: string, orgUnitId: string | null): Promise<string[]> {
+  const [managers, owners, collabs] = await Promise.all([
+    planManagerIds(orgId, orgUnitId),
+    db.select({ id: planItems.ownerId }).from(planItems).where(and(eq(planItems.planId, planId), eq(planItems.organizationId, orgId))),
+    db.select({ id: planItemCollaborators.userId }).from(planItemCollaborators)
+      .innerJoin(planItems, eq(planItems.id, planItemCollaborators.planItemId))
+      .where(and(eq(planItems.planId, planId), eq(planItems.organizationId, orgId))),
+  ]);
+  return [...new Set([...managers, ...owners.map((o) => o.id), ...collabs.map((c) => c.id)].filter((x): x is string => !!x))];
 }

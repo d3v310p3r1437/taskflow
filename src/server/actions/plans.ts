@@ -23,7 +23,9 @@ import {
   planPeriodDates, planPeriodLabel, fulfillmentPercentage, weightProblems, checkPlanTransition,
   checkItemEdit, checkReport, checkReview, itemStatusAfter,
 } from "@/lib/plans/rules";
-import { resolvePlanScope, isPlanManager, canManagePlanUnit, filterAssignableUsers, planManagerIds, type PlanScope } from "@/lib/plans/scope";
+import { resolvePlanScope, isPlanManager, canManagePlanUnit, filterAssignableUsers, planManagerIds, planAudience, type PlanScope } from "@/lib/plans/scope";
+import { signalLive } from "@/lib/live-signal";
+import { asOrg } from "@/db/org-routing";
 import { planFormSchema, planItemSchema, fulfillmentSchema, fulfillmentReviewSchema } from "@/lib/validators/plans";
 import { zodFieldErrors, actionErrorMessage, logActionError, type ActionResult } from "./types";
 
@@ -41,6 +43,22 @@ function fail(action: string, err: unknown, fallback: string): { ok: false; erro
   if (code === "23505") return { ok: false, error: "Өөр хэрэглэгч зэрэг хадгаллаа. Хуудсаа шинэчлээд дахин оролдоно уу." };
   logActionError(action, err);
   return { ok: false, error: fallback };
+}
+
+/**
+ * Realtime: every open /plans page of the plan's audience re-reads itself (content-free signal).
+ * `extra` = people who just lost access (removed owner / collaborator, deleted item); `formerUnitId`
+ * = the unit a draft plan just moved away from (its managers lose the plan). Runs after the response
+ * inside asOrg — the request's org context is gone by then.
+ */
+function signalPlan(orgId: string, planId: string, orgUnitId: string | null, extra: string[] = [], formerUnitId?: string | null) {
+  void asOrg(orgId, async () => {
+    const [ids, former] = await Promise.all([
+      planAudience(orgId, planId, orgUnitId),
+      formerUnitId !== undefined && formerUnitId !== orgUnitId ? planManagerIds(orgId, formerUnitId) : Promise.resolve([]),
+    ]);
+    signalLive([...ids, ...former, ...extra], "plan");
+  }).catch((err) => logActionError("signalPlan", err));
 }
 
 function revalidatePlans(planId?: string) {
@@ -240,14 +258,16 @@ export async function getPlan(id: string): Promise<ActionResult<PlanDetail>> {
   }
 }
 
-/** Active users a manager may assign as owner / collaborator. */
-export async function getPlanAssignableUsers(): Promise<ActionResult<{ id: string; name: string }[]>> {
+/** People who may be assigned in this plan (its unit + sub-units; everyone for an org-level plan). */
+export async function getPlanAssignableUsers(planId: string): Promise<ActionResult<{ id: string; name: string }[]>> {
   try {
     const { orgId, scope } = await ctx();
-    if (!isPlanManager(scope)) return { ok: false, error: FORBIDDEN };
+    const p = await loadPlan(planId, orgId);
+    if (!p) return { ok: false, error: NOT_FOUND };
+    if (!canManagePlanUnit(scope, p.orgUnitId)) return { ok: false, error: FORBIDDEN };
     const rows = await db.select({ id: users.id, lastName: users.lastName, firstName: users.firstName }).from(users)
       .where(and(eq(users.organizationId, orgId), eq(users.isActive, true))).orderBy(asc(users.firstName));
-    const allowed = new Set(await filterAssignableUsers(rows.map((r) => r.id), scope, orgId));
+    const allowed = new Set(await filterAssignableUsers(rows.map((r) => r.id), p.orgUnitId, orgId));
     return { ok: true, data: rows.filter((r) => allowed.has(r.id)).map((r) => ({ id: r.id, name: `${r.lastName ?? ""} ${r.firstName ?? ""}`.trim() })) };
   } catch (err) {
     return fail("getPlanAssignableUsers", err, "Хэрэглэгч ачаалахад алдаа гарлаа.");
@@ -371,6 +391,7 @@ export async function createPlan(raw: unknown): Promise<ActionResult<{ id: strin
       organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
       action: "plan.created", targetType: "plan", targetId: row.id, targetLabel: d.title, summary: `Төлөвлөгөө "${d.title}" үүсгэлээ`,
     });
+    signalPlan(orgId, row.id, d.orgUnitId);
     revalidatePlans();
     return { ok: true, data: { id: row.id } };
   } catch (err) {
@@ -403,6 +424,7 @@ export async function updatePlan(id: string, raw: unknown): Promise<ActionResult
       organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
       action: "plan.updated", targetType: "plan", targetId: id, targetLabel: d.title, summary: `Төлөвлөгөө "${d.title}" засварлалаа`,
     });
+    signalPlan(orgId, id, p.status === "draft" ? d.orgUnitId : p.orgUnitId, [], p.orgUnitId);
     revalidatePlans(id);
     return { ok: true, data: undefined };
   } catch (err) {
@@ -447,6 +469,7 @@ export async function setPlanStatus(id: string, to: "active" | "closed"): Promis
         link: "/plans",
       });
     }
+    signalPlan(orgId, id, p.orgUnitId);
     revalidatePlans(id);
     return { ok: true, data: undefined };
   } catch (err) {
@@ -474,10 +497,19 @@ export async function savePlanItem(raw: unknown, itemId?: string): Promise<Actio
     }
 
     const wanted = [d.ownerId, ...d.collaboratorIds].filter((x): x is string => !!x);
-    const allowed = new Set(await filterAssignableUsers(wanted, scope, orgId));
-    if (d.ownerId && !allowed.has(d.ownerId)) return { ok: false, error: "Хариуцагчийг оноох эрхгүй.", fieldErrors: { ownerId: "Энэ хэрэглэгчийг оноох боломжгүй." } };
+    const allowed = new Set(await filterAssignableUsers(wanted, p.orgUnitId, orgId));
+    // People already on this item stay assignable (unit changed / assigned before the unit rule) —
+    // only newly added people must belong to the plan's unit.
+    if (itemId && isUuid(itemId)) {
+      const [cur] = await db.select({ ownerId: planItems.ownerId }).from(planItems)
+        .where(and(eq(planItems.id, itemId), eq(planItems.planId, p.id))).limit(1);
+      const kept = await db.select({ userId: planItemCollaborators.userId }).from(planItemCollaborators)
+        .where(eq(planItemCollaborators.planItemId, itemId));
+      for (const u of [cur?.ownerId, ...kept.map((k) => k.userId)]) if (u) allowed.add(u);
+    }
+    if (d.ownerId && !allowed.has(d.ownerId)) return { ok: false, error: "Хариуцагчийг оноох эрхгүй.", fieldErrors: { ownerId: "Төлөвлөгөөний нэгжийн ажилтныг сонгоно уу." } };
     const collaboratorIds = [...new Set(d.collaboratorIds)].filter((u) => u !== d.ownerId);
-    if (collaboratorIds.some((u) => !allowed.has(u))) return { ok: false, error: "Хамтрагчийг оноох эрхгүй.", fieldErrors: { collaboratorIds: "Зарим хэрэглэгчийг оноох боломжгүй." } };
+    if (collaboratorIds.some((u) => !allowed.has(u))) return { ok: false, error: "Хамтрагчийг оноох эрхгүй.", fieldErrors: { collaboratorIds: "Зөвхөн төлөвлөгөөний нэгжийн ажилтныг сонгоно." } };
 
     if (d.parentId) {
       if (d.parentId === itemId) return { ok: false, error: "Зорилт өөрийгөө эцэг болгож болохгүй." };
@@ -536,6 +568,7 @@ export async function savePlanItem(raw: unknown, itemId?: string): Promise<Actio
         title: "Танд зорилт оноогдлоо", body: (a) => `${a} "${p.title}" төлөвлөгөөний "${d.title}" зорилтод таныг оноолоо.`, link: "/plans",
       });
     }
+    signalPlan(orgId, p.id, p.orgUnitId, before);
     revalidatePlans(p.id);
     return { ok: true, data: { id } };
   } catch (err) {
@@ -565,12 +598,14 @@ export async function deletePlanItem(itemId: string): Promise<ActionResult> {
     if (!canManagePlanUnit(scope, p.orgUnitId)) return { ok: false, error: FORBIDDEN };
     const check = checkItemEdit(p.status, "delete");
     if (!check.ok) return check;
+    const audience = await planAudience(orgId, p.id, p.orgUnitId);
     await db.delete(planItems).where(and(eq(planItems.id, itemId), eq(planItems.planId, p.id)));
     void writeAuditLog({
       organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,
       action: "plan_item.deleted", targetType: "plan_item", targetId: itemId, targetLabel: row.title,
       summary: `"${p.title}" төлөвлөгөөнөөс зорилт "${row.title}" устгалаа`,
     });
+    signalLive(audience, "plan");
     revalidatePlans(p.id);
     return { ok: true, data: undefined };
   } catch (err) {
@@ -642,6 +677,7 @@ export async function saveFulfillment(raw: unknown): Promise<ActionResult> {
         link: "/plans?tab=review",
       });
     }
+    signalPlan(orgId, item.planId, item.orgUnitId);
     revalidatePlans(item.planId);
     return { ok: true, data: undefined };
   } catch (err) {
@@ -694,6 +730,7 @@ export async function reviewFulfillment(id: string, raw: unknown): Promise<Actio
         : `${a} "${row.itemTitle}" зорилтын биелэлтийг буцаалаа: ${d.note ?? ""}`,
       link: "/plans",
     });
+    signalPlan(orgId, row.planId, row.orgUnitId);
     revalidatePlans(row.planId);
     return { ok: true, data: undefined };
   } catch (err) {
