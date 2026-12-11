@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FieldShell } from "@/components/shared";
+import { FieldShell, UnitCombobox } from "@/components/shared";
 import { showClientErrors } from "@/components/shared/form/client-errors";
 import { checkFields, type FieldErrors } from "@/lib/validators/field-errors";
 import { planFormSchema, planItemSchema, fulfillmentSchema, fulfillmentReviewSchema } from "@/lib/validators/plans";
@@ -196,6 +196,15 @@ export function ItemDialog({ plan, editing, parentId, users, onClose, onSaved }:
   // Active plan: reports were made against the target / weight — the server keeps them unchanged.
   const locked = !!editing && plan.status === "active";
   const parentTitle = plan.items.find((i) => i.id === parent)?.title;
+  // People already on this item but outside the plan's unit (unit changed later) stay visible and removable.
+  const options = useMemo(() => {
+    const have = new Set(users.map((u) => u.id));
+    const extra = [
+      ...(editing?.ownerId && editing.ownerName ? [{ id: editing.ownerId, name: editing.ownerName }] : []),
+      ...(editing?.collaborators ?? []),
+    ].filter((u) => !have.has(u.id) && (have.add(u.id), true)).map((u) => ({ id: u.id, name: `${u.name} (нэгжээс гадуур)` }));
+    return [...users, ...extra];
+  }, [users, editing]);
 
   function submit() {
     const values = {
@@ -239,13 +248,8 @@ export function ItemDialog({ plan, editing, parentId, users, onClose, onSaved }:
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <FieldShell id="item-owner" label="Хариуцагч" error={fe.ownerId} hint={plan.status === "active" ? "Заавал" : "Идэвхжүүлэхэд заавал"}>
-              <Select value={ownerId || "__none__"} onValueChange={(v) => setOwner(v === "__none__" ? "" : v)}>
-                <SelectTrigger id="item-owner"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">— Сонгоогүй —</SelectItem>
-                  {users.map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <UnitCombobox block inline id="item-owner" units={options} value={ownerId || undefined} onChange={(v) => setOwner(v ?? "")}
+                allLabel="— Сонгоогүй —" searchPlaceholder="Ажилтан хайх…" emptyText="Ажилтан олдсонгүй" />
             </FieldShell>
             <FieldShell id="item-due" label="Дуусах огноо" error={fe.dueDate}>
               <Input type="date" value={dueDate} onChange={(e) => setDue(e.target.value)} />
@@ -253,7 +257,7 @@ export function ItemDialog({ plan, editing, parentId, users, onClose, onSaved }:
           </div>
           <div className="space-y-1.5">
             <p className="text-sm font-medium">Хамтрагч{collaboratorIds.length > 0 && ` (${collaboratorIds.filter((c) => c !== ownerId).length})`}</p>
-            <UserChecklist users={users} selected={collaboratorIds} exclude={ownerId} onChange={setCollabs} />
+            <UserChecklist users={options} selected={collaboratorIds} exclude={ownerId} onChange={setCollabs} />
             {fe.collaboratorIds && <p className="text-xs text-danger-emphasis">{fe.collaboratorIds}</p>}
           </div>
           <FieldShell id="item-desc" label="Тайлбар" error={fe.description}>

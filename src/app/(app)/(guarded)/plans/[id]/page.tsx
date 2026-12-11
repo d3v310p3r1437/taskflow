@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/shared";
 import { requireSession } from "@/lib/rbac";
 import { getPlan, getPlanAssignableUsers, getPlanPageInfo } from "@/server/actions/plans";
 import { PlanDetailView } from "../_components/PlanDetailView";
+import { PlansLiveRefresh } from "../_components/PlansLiveRefresh";
 
 export const metadata = { title: "Төлөвлөгөө" };
 
@@ -16,7 +17,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
   }
   const plan = res.data;
   const [usersRes, infoRes] = plan.canManage
-    ? await Promise.all([getPlanAssignableUsers(), getPlanPageInfo()])
+    ? await Promise.all([getPlanAssignableUsers(plan.id), getPlanPageInfo()])
     : [null, null];
 
   return (
@@ -25,6 +26,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
         title={plan.title}
         breadcrumbs={[{ label: "Төлөвлөгөө", href: "/plans?tab=plans" }, { label: plan.title }]}
       />
+      <PlansLiveRefresh />
       <PlanDetailView
         plan={plan}
         users={usersRes?.ok ? usersRes.data : []}

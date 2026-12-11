@@ -16,6 +16,9 @@ interface Props {
   emptyText?: string;
   /** Full-width trigger (forms / dialogs) instead of the compact filter look */
   block?: boolean;
+  /** Open the list in the normal flow (pushes content down) — for scrolling dialogs, where an
+   *  absolute dropdown would be clipped at the dialog edge. */
+  inline?: boolean;
   id?: string;
   "aria-label"?: string;
   className?: string;
@@ -34,6 +37,7 @@ export function UnitCombobox({
   searchPlaceholder = "Нэгж хайх…",
   emptyText = "Нэгж олдсонгүй",
   block = false,
+  inline = false,
   id,
   "aria-label": ariaLabel,
   className,
@@ -47,6 +51,12 @@ export function UnitCombobox({
   // Scroll only after arrow-key moves (hover also sets `active`; scrolling then would fight the mouse)
   const kbNav = useRef(false);
   const listId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Inline list inside a scrolling container: bring the whole panel into view when it opens
+  useEffect(() => {
+    if (open && inline) panelRef.current?.scrollIntoView({ block: "nearest" });
+  }, [open, inline]);
 
   const selected = units.find((u) => u.id === value);
   const filteredUnits = units.filter((u) =>
@@ -145,7 +155,7 @@ export function UnitCombobox({
       </button>
 
       {open && (
-        <div className={cn("absolute left-0 top-full z-50 mt-1 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg", block ? "w-full min-w-64" : "w-64")}>
+        <div ref={panelRef} className={cn(inline ? "relative mt-1 w-full rounded-lg border border-border bg-card" : "absolute left-0 top-full z-50 mt-1 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg", !inline && (block ? "w-full min-w-64" : "w-64"))}>
           <div className="p-2 border-b border-border">
             {/* Typing filters the list (typeahead); arrows move the highlight, Enter picks */}
             <input

@@ -6,6 +6,7 @@ import { getMyPlanItems, getPlanPageInfo, getPlans, getReviewQueue } from "@/ser
 import { MyItemsTab } from "../_components/MyItemsTab";
 import { PlansTab } from "../_components/PlansTab";
 import { ReviewTab } from "../_components/ReviewTab";
+import { PlansLiveRefresh } from "../_components/PlansLiveRefresh";
 
 export const metadata = { title: "Төлөвлөгөө" };
 
@@ -27,6 +28,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-6">
       <PageHeader title="Төлөвлөгөө" description="Зорилт, хариуцагч, биелэлт" />
+      <PlansLiveRefresh />
       <TabNav tabs={tabs} active={tab} pathname="/plans" label="Төлөвлөгөөний хэсгүүд" />
       {tab === "my" && <MyItemsTab items={unwrap(await guard(getMyPlanItems()))} />}
       {tab === "plans" && <PlansTab plans={unwrap(await guard(getPlans()))} units={units} canOrgLevel={canManageOrg} />}

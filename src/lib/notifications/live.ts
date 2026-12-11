@@ -13,6 +13,8 @@ export function dispatchNotificationSignal(kind: string) {
   window.dispatchEvent(new CustomEvent<string>(EVENT, { detail: kind }));
 }
 
+export { LIVE_PREFIX, isNotificationKind, PLAN_LIVE_KINDS } from "./live-kinds";
+
 /** Notification types that change what the /quiz board ("Миний тест") lists. */
 export const QUIZ_BOARD_KINDS: ReadonlySet<string> = new Set(["quiz", "quiz_live", "crossword", "wordsearch"]);
 
