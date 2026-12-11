@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { m } from "./messages";
 import { validateWord } from "@/lib/wordsearch/normalize";
+import {
+  COLLECT_LIMIT_FLOOR, COLLECT_LIMIT_CEIL, COLLECT_MIN_PER_USER, COLLECT_MAX_PER_USER,
+} from "@/lib/wordsearch/collect";
 import { WORDSEARCH_LANGUAGE, WORDSEARCH_AUDIENCE_TYPE, WORDSEARCH_MODE, WORDSEARCH_WORD_SOURCE } from "@/db/schema/wordsearch";
 
 export const wordFormSchema = z.object({
@@ -39,6 +42,13 @@ export const puzzleFormSchema = z.object({
   // closes the collection (categories/wordCount are then ignored).
   wordSource: z.enum(WORDSEARCH_WORD_SOURCE, { message: m.enum }).default("bank"),
   collectionClosesAt: z.string().optional().refine((v) => !v || !isNaN(new Date(v).getTime()), m.dateInvalid),
+  // RM-10b: words each participant sends (collect source only) — min required, max allowed.
+  collectMinWords: z.coerce.number().int(m.integer)
+    .min(COLLECT_LIMIT_FLOOR, m.minNumber(COLLECT_LIMIT_FLOOR)).max(COLLECT_LIMIT_CEIL, m.maxNumber(COLLECT_LIMIT_CEIL))
+    .default(COLLECT_MIN_PER_USER),
+  collectMaxWords: z.coerce.number().int(m.integer)
+    .min(COLLECT_LIMIT_FLOOR, m.minNumber(COLLECT_LIMIT_FLOOR)).max(COLLECT_LIMIT_CEIL, m.maxNumber(COLLECT_LIMIT_CEIL))
+    .default(COLLECT_MAX_PER_USER),
   // Хоосон массив = "Бүх ангилал" (идэвхтэй бүх үгээс хэлээр нь шүүж санамсаргүй сонгоно).
   // Checkbox жагсаалт тул олон ангилал зэрэг сонгож болно.
   categories: z.array(z.string().max(100, m.max(100))).max(200, m.max(200)).default([]),
@@ -53,6 +63,9 @@ export const puzzleFormSchema = z.object({
   audienceType: z.enum(WORDSEARCH_AUDIENCE_TYPE, { message: m.enum }).default("all"),
   targetIds: z.array(z.string().uuid(m.uuid)).max(2000, "Хамгийн ихдээ 2000 сонголт хийнэ үү.").default([]),
 }).refine(
+  (d) => d.wordSource !== "collect" || d.collectMinWords <= d.collectMaxWords,
+  { message: "Дээд тоо доод тооноос багагүй байна.", path: ["collectMaxWords"] },
+).refine(
   (d) => d.audienceType === "all" || d.targetIds.length > 0,
   { message: "Зорилтот хүрээ сонгоно уу.", path: ["targetIds"] },
 ).refine(

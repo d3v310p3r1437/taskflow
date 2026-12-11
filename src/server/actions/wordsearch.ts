@@ -23,7 +23,7 @@ import { closeWordSearchPuzzle } from "@/lib/wordsearch/close";
 import { zodFieldErrors, type ActionResult } from "./types";
 import { puzzleFormSchema, type PuzzleFormInput } from "@/lib/validators/wordsearch";
 import { isValidUuid } from "@/lib/wordsearch/util";
-import { COLLECT_MIN_PER_USER, COLLECT_MAX_PER_USER } from "@/lib/wordsearch/collect";
+import { collectWordsLabel } from "@/lib/wordsearch/collect";
 
 // Тоглосон хүнтэй эсэхийг шалгах — Үе 3 (wordsearch_attempts). Тоглосон puzzle-ийн
 // placement-ийг (regenerate/delete) устгавал wordsearch_found_words.placement_id (RESTRICT)
@@ -165,7 +165,10 @@ async function createCollectingPuzzle(
 ): Promise<ActionResult<{ id: string; placedCount: number; totalWords: number }>> {
   // Registration dates are not taken here: they would run out while words are still being
   // collected. Registration opens when the admin publishes the generated grid (manual start).
-  const { title, gridRows, gridCols, language, mode, collectionClosesAt, joinAsParticipant, audienceType, targetIds } = data;
+  const {
+    title, gridRows, gridCols, language, mode, collectionClosesAt, collectMinWords, collectMaxWords,
+    joinAsParticipant, audienceType, targetIds,
+  } = data;
   if (collectionClosesAt && new Date(collectionClosesAt) <= new Date()) {
     return {
       ok: false,
@@ -189,6 +192,7 @@ async function createCollectingPuzzle(
         organizationId: orgId, title, gridRows, gridCols, language, mode, status: "collecting",
         wordSource: "collect", gridLetters: [], createdBy: actor.id, audienceType,
         collectionClosesAt: collectionClosesAt ? new Date(collectionClosesAt) : null,
+        collectMinWords, collectMaxWords,
       })
       .returning({ id: wordsearchPuzzles.id });
     if (targetUserIds.length > 0) {
@@ -224,7 +228,7 @@ async function createCollectingPuzzle(
       actorId: actor.id,
       type: "wordsearch",
       title: "Үг олдогт үг илгээх",
-      body: (who) => `${who} "${title}" үг олдогт ${COLLECT_MIN_PER_USER}–${COLLECT_MAX_PER_USER} үг илгээхийг урьж байна.`,
+      body: (who) => `${who} "${title}" үг олдогт ${collectWordsLabel(collectMinWords, collectMaxWords)} үг илгээхийг урьж байна.`,
       link: "/quiz",
     });
   })().catch((err) => console.error("wordsearch collect notify error:", err));
@@ -731,6 +735,8 @@ export async function publishPuzzle(id: string): Promise<ActionResult> {
       );
     })();
 
+    // RM-10b: participants' cards and the admin pages refresh live on a status change.
+    wordsearchEmitter.emitToPuzzle(id, { type: "status_changed" });
     revalidatePath("/wordsearch/manage");
     revalidatePath(`/wordsearch/manage/${id}`);
     revalidatePath("/quiz");
@@ -776,8 +782,11 @@ export async function unpublishPuzzle(id: string): Promise<ActionResult> {
       summary: `"${puzzle.title}" ноорог руу буцлаа.`,
     });
 
+    // RM-10b: participants' cards and the admin pages refresh live on a status change.
+    wordsearchEmitter.emitToPuzzle(id, { type: "status_changed" });
     revalidatePath("/wordsearch/manage");
     revalidatePath(`/wordsearch/manage/${id}`);
+    revalidatePath("/quiz");
     return { ok: true, data: undefined };
   } catch (err) {
     if (err instanceof AuthError) throw err;
@@ -817,7 +826,10 @@ export async function deletePuzzle(id: string): Promise<ActionResult> {
       summary: `"${puzzle.title}" устгагдлаа.`,
     });
 
+    // RM-10b: participants' cards and the admin pages refresh live on a status change.
+    wordsearchEmitter.emitToPuzzle(id, { type: "status_changed" });
     revalidatePath("/wordsearch/manage");
+    revalidatePath("/quiz");
     return { ok: true, data: undefined };
   } catch (err) {
     if (err instanceof AuthError) throw err;
@@ -953,6 +965,8 @@ export async function closeWordSearch(id: string): Promise<ActionResult<{ autoFi
       };
     }
 
+    // RM-10b: participants' cards and the admin pages refresh live on a status change.
+    wordsearchEmitter.emitToPuzzle(id, { type: "status_changed" });
     revalidatePath("/wordsearch/manage");
     revalidatePath(`/wordsearch/manage/${id}`);
     revalidatePath("/quiz");
@@ -992,6 +1006,8 @@ export async function reopenWordSearch(id: string): Promise<ActionResult> {
       summary: `"${puzzle.title}" үг олдог дахин нээгдлээ.`,
     });
 
+    // RM-10b: participants' cards and the admin pages refresh live on a status change.
+    wordsearchEmitter.emitToPuzzle(id, { type: "status_changed" });
     revalidatePath("/wordsearch/manage");
     revalidatePath(`/wordsearch/manage/${id}`);
     revalidatePath("/quiz");

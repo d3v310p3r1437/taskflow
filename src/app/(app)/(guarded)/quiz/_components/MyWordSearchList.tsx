@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
+import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -11,6 +11,8 @@ import { startWordSearchAttempt, joinWordSearch } from "@/server/actions/wordsea
 import type { MyWordSearchItem } from "@/server/actions/wordsearch-play";
 import { formatDateTime } from "@/lib/utils/format";
 import { WordSubmitDialog } from "./WordSubmitDialog";
+import { useWordSearchSignals } from "@/lib/wordsearch/use-puzzle-signals";
+import { collectWordsLabel } from "@/lib/wordsearch/collect";
 
 interface Props {
   puzzles: MyWordSearchItem[];
@@ -21,6 +23,7 @@ function statusBadge(p: MyWordSearchItem) {
   if (p.myStatus === "in_progress") return <StatusBadge variant="info" label="Үргэлжилж байна" dot />;
   if (p.status === "closed") return <StatusBadge variant="neutral" label="Хаагдсан" />;
   if (p.status === "collecting") return <StatusBadge variant="warning" label="Үг цуглуулж байна" dot />;
+  if (p.status === "draft") return <StatusBadge variant="info" label="Тор бэлтгэж байна" dot />;
   if (p.phase === "registration_not_started") return <StatusBadge variant="neutral" label="Бүртгэл эхлээгүй" />;
   if (p.phase === "registration") return <StatusBadge variant="info" label="Бүртгэл явагдаж байна" dot />;
   return <StatusBadge variant="neutral" label="Тоглоогүй" />;
@@ -115,18 +118,6 @@ function RegistrationCard({ puzzle }: { puzzle: MyWordSearchItem }) {
   // Зөвхөн НЭГДСЭН хэрэглэгч л admin "Тоглолт эхлүүлэх" дарахад "Тоглох" товчийг рэфрешгүйгээр
   // шууд харах ёстой (тор аль хэдийн тоглох боломжтой болсон) — SSE route зөвхөн admin ЭСВЭЛ
   // нэгдсэн оролцогчид зөвшөөрдөг тул нэгдээгүй хэрэглэгч ямар ч тохиолдолд холбогдож чадахгүй.
-  useEffect(() => {
-    if (!puzzle.isJoined) return;
-    const es = new EventSource(`/api/wordsearch/${puzzle.id}/stream`);
-    es.onmessage = (e) => {
-      try {
-        const payload = JSON.parse(e.data);
-        if (payload.type === "play_started") router.refresh();
-      } catch { /* keepalive comment эсвэл танигдаагүй payload — алгасна */ }
-    };
-    es.onerror = () => console.debug("wordsearch registration stream алдаа/тасарлаа");
-    return () => es.close();
-  }, [puzzle.id, puzzle.isJoined, router]);
 
   function handleJoin() {
     start(async () => {
@@ -242,12 +233,28 @@ function PlayableCard({ puzzle }: { puzzle: MyWordSearchItem }) {
   );
 }
 
-// RM-10: the grid does not exist yet — the participant proposes words.
+function MySubmissionSummary({ puzzle }: { puzzle: MyWordSearchItem }) {
+  const { approved, pending, rejected } = puzzle.mySubmissions;
+  if (puzzle.mySubmittedCount === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5" aria-live="polite">
+      {approved > 0 && <StatusBadge variant="success" label={`Зөвшөөрсөн ${approved}`} />}
+      {pending > 0 && <StatusBadge variant="neutral" label={`Хянагдаж байна ${pending}`} />}
+      {rejected > 0 && <StatusBadge variant="danger" label={`Татгалзсан ${rejected}`} />}
+    </div>
+  );
+}
+
+// RM-10: the grid does not exist yet — the participant proposes words. RM-10b: once joined (sent
+// words) the card follows the admin's decisions and status changes live.
 function CollectingCard({ puzzle }: { puzzle: MyWordSearchItem }) {
+  const { approved, pending, rejected } = puzzle.mySubmissions;
   return (
     <CardShell puzzle={puzzle}>
       <p className="text-sm text-muted-foreground">
-        Тоглоомын үгсийг оролцогчдоос цуглуулж байна. Өөрийн санал болгох үгсээ илгээнэ үү.
+        Тоглоомын үгсийг оролцогчдоос цуглуулж байна. Өөрийн санал болгох{" "}
+        {collectWordsLabel(puzzle.collectMinWords, puzzle.collectMaxWords)} үгээ илгээнэ үү.
+        {puzzle.mySubmittedCount > 0 && " Та тоглоомд нэгдсэн."}
       </p>
       <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
@@ -261,9 +268,27 @@ function CollectingCard({ puzzle }: { puzzle: MyWordSearchItem }) {
           </span>
         )}
       </div>
+      <MySubmissionSummary puzzle={puzzle} />
       <div className="mt-auto">
-        <WordSubmitDialog puzzleId={puzzle.id} submittedCount={puzzle.mySubmittedCount} />
+        <WordSubmitDialog
+          puzzleId={puzzle.id}
+          submittedCount={puzzle.mySubmittedCount}
+          version={`${approved}/${pending}/${rejected}`}
+        />
       </div>
+    </CardShell>
+  );
+}
+
+// RM-10b: collection closed, the admin is preparing the grid (draft). Joined participants keep
+// the card and see the publish live — they are already joined, no «Нэгдэх» needed.
+function PreparingCard({ puzzle }: { puzzle: MyWordSearchItem }) {
+  return (
+    <CardShell puzzle={puzzle}>
+      <p className="text-sm text-muted-foreground">
+        Үг цуглуулалт дууссан. Хянагч тор бэлтгэж байна — нийтлэгдмэгц энд шууд харагдана. Та тоглоомд нэгдсэн.
+      </p>
+      <MySubmissionSummary puzzle={puzzle} />
     </CardShell>
   );
 }
@@ -271,11 +296,30 @@ function CollectingCard({ puzzle }: { puzzle: MyWordSearchItem }) {
 export function WordSearchCard({ puzzle }: { puzzle: MyWordSearchItem }) {
   if (puzzle.myStatus !== "not_started") return <ActiveAttemptCard puzzle={puzzle} />;
   if (puzzle.status === "collecting") return <CollectingCard puzzle={puzzle} />;
+  if (puzzle.status === "draft" && puzzle.wordSource === "collect") return <PreparingCard puzzle={puzzle} />;
   if (puzzle.status !== "published") return <UnavailableCard puzzle={puzzle} />;
   if (puzzle.phase === "registration_not_started") return <RegistrationNotStartedCard puzzle={puzzle} />;
   if (puzzle.phase === "registration") return <RegistrationCard puzzle={puzzle} />;
   if (!puzzle.isJoined) return <NotJoinedPlayingCard puzzle={puzzle} />;
   return <PlayableCard puzzle={puzzle} />;
+}
+
+/** RM-10b: ONE live stream for every word search card on the page (instead of one per card) —
+ *  joined puzzles that can still change for the user: words being collected, the grid being
+ *  prepared, or registration waiting for the start. Renders nothing. */
+export function WordSearchSignals({ puzzles }: { puzzles: MyWordSearchItem[] }) {
+  const ids = puzzles
+    .filter((p) => p.isJoined && p.myStatus === "not_started"
+      && (p.status === "collecting" || (p.status === "draft" && p.wordSource === "collect")
+        || (p.status === "published" && p.phase === "registration")))
+    .map((p) => p.id)
+    .sort()
+    .join(",");
+  useWordSearchSignals(
+    ids ? `/api/wordsearch/signals?ids=${ids}` : null,
+    ["play_started", "status_changed", "collection_updated", "participant_removed"],
+  );
+  return null;
 }
 
 export function MyWordSearchList({ puzzles }: Props) {
@@ -284,6 +328,7 @@ export function MyWordSearchList({ puzzles }: Props) {
   }
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <WordSearchSignals puzzles={puzzles} />
       {puzzles.map((p) => <WordSearchCard key={p.id} puzzle={p} />)}
     </div>
   );

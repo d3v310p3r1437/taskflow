@@ -56,6 +56,12 @@ export type MyWordSearchItem = {
   /** RM-10: words this user proposed while the puzzle is collecting. */
   collectionClosesAt: Date | null;
   mySubmittedCount: number;
+  /** RM-10b: where the words come from, the per-participant limits and how the admin decided
+   *  this user's words so far (shown live on the card). */
+  wordSource: "bank" | "collect";
+  collectMinWords: number;
+  collectMaxWords: number;
+  mySubmissions: { approved: number; pending: number; rejected: number };
   isJoined: boolean;
   participantCount: number;
   participantNames: string[];
@@ -159,6 +165,14 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
       .where(and(eq(wordsearchAttempts.organizationId, orgId), eq(wordsearchAttempts.userId, userId)));
     const attemptMap = new Map(myAttempts.map((a) => [a.puzzleId, a]));
     const myAttemptPuzzleIds = myAttempts.map((a) => a.puzzleId);
+    // RM-10b: puzzles this user joined — a collect puzzle stays on their list while the admin
+    // prepares the grid (draft), and the creator who joined sees it even outside the audience.
+    const myJoinedPuzzleIds = (await db
+      .select({ puzzleId: wordsearchParticipants.puzzleId })
+      .from(wordsearchParticipants)
+      .where(and(eq(wordsearchParticipants.organizationId, orgId), eq(wordsearchParticipants.userId, userId)))
+    ).map((p) => p.puzzleId);
+    const joinedSet = new Set(myJoinedPuzzleIds);
 
     const allRows = await db
       .select({
@@ -168,6 +182,8 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
         audienceType: wordsearchPuzzles.audienceType,
         registrationOpensAt: wordsearchPuzzles.registrationOpensAt, registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
         collectionClosesAt: wordsearchPuzzles.collectionClosesAt,
+        wordSource: wordsearchPuzzles.wordSource,
+        collectMinWords: wordsearchPuzzles.collectMinWords, collectMaxWords: wordsearchPuzzles.collectMaxWords,
       })
       .from(wordsearchPuzzles)
       .where(and(
@@ -176,6 +192,13 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
           eq(wordsearchPuzzles.status, "published"),
           eq(wordsearchPuzzles.status, "collecting"), // RM-10: audience submits words
           myAttemptPuzzleIds.length > 0 ? inArray(wordsearchPuzzles.id, myAttemptPuzzleIds) : sql`false`,
+          myJoinedPuzzleIds.length > 0
+            ? and(
+                eq(wordsearchPuzzles.status, "draft"),
+                eq(wordsearchPuzzles.wordSource, "collect"),
+                inArray(wordsearchPuzzles.id, myJoinedPuzzleIds),
+              )
+            : sql`false`,
         ),
       ));
 
@@ -198,7 +221,7 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
           ).map((t) => t.puzzleId),
         );
 
-    const rows = allRows.filter((r) => r.audienceType === "all" || myTargetedIds.has(r.id));
+    const rows = allRows.filter((r) => r.audienceType === "all" || myTargetedIds.has(r.id) || joinedSet.has(r.id));
     if (rows.length === 0) return { ok: true, data: [] };
     const puzzleIds = rows.map((r) => r.id);
 
@@ -212,21 +235,24 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
       .groupBy(wordsearchPlacements.puzzleId);
     const countMap = new Map(counts.map((c) => [c.puzzleId, c.wordCount]));
 
-    const collectingIds = rows.filter((r) => r.status === "collecting").map((r) => r.id);
-    const mySubmissionCounts = collectingIds.length === 0
-      ? new Map<string, number>()
-      : new Map(
-          (await db
-            .select({ puzzleId: wordsearchSubmissions.puzzleId, n: sql<number>`count(*)::int` })
-            .from(wordsearchSubmissions)
-            .where(and(
-              inArray(wordsearchSubmissions.puzzleId, collectingIds),
-              eq(wordsearchSubmissions.organizationId, orgId),
-              eq(wordsearchSubmissions.userId, userId),
-            ))
-            .groupBy(wordsearchSubmissions.puzzleId)
-          ).map((c) => [c.puzzleId, c.n]),
-        );
+    const collectIds = rows.filter((r) => r.wordSource === "collect" && (r.status === "collecting" || r.status === "draft")).map((r) => r.id);
+    const mySubmissionCounts = new Map<string, { approved: number; pending: number; rejected: number }>();
+    if (collectIds.length > 0) {
+      const subRows = await db
+        .select({ puzzleId: wordsearchSubmissions.puzzleId, status: wordsearchSubmissions.status, n: sql<number>`count(*)::int` })
+        .from(wordsearchSubmissions)
+        .where(and(
+          inArray(wordsearchSubmissions.puzzleId, collectIds),
+          eq(wordsearchSubmissions.organizationId, orgId),
+          eq(wordsearchSubmissions.userId, userId),
+        ))
+        .groupBy(wordsearchSubmissions.puzzleId, wordsearchSubmissions.status);
+      for (const r of subRows) {
+        const c = mySubmissionCounts.get(r.puzzleId) ?? { approved: 0, pending: 0, rejected: 0 };
+        if (r.status === "approved" || r.status === "pending" || r.status === "rejected") c[r.status] += r.n;
+        mySubmissionCounts.set(r.puzzleId, c);
+      }
+    }
 
     const participantRows = await db
       .select({
@@ -263,10 +289,19 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
           registrationOpensAt: r.registrationOpensAt,
           registrationClosesAt: r.registrationClosesAt,
           collectionClosesAt: r.collectionClosesAt,
-          mySubmittedCount: mySubmissionCounts.get(r.id) ?? 0,
+          mySubmittedCount: (() => {
+            const c = mySubmissionCounts.get(r.id);
+            return c ? c.approved + c.pending + c.rejected : 0;
+          })(),
+          wordSource: r.wordSource === "collect" ? "collect" as const : "bank" as const,
+          collectMinWords: r.collectMinWords,
+          collectMaxWords: r.collectMaxWords,
+          mySubmissions: mySubmissionCounts.get(r.id) ?? { approved: 0, pending: 0, rejected: 0 },
           isJoined: participants.some((p) => p.userId === userId),
           participantCount: participants.length,
-          participantNames: participants.map((p) => p.name),
+          // RM-10b: before the grid exists the joined people are the word senders — keep their
+          // names off the client (authors are the admin's only).
+          participantNames: r.status === "collecting" || r.status === "draft" ? [] : participants.map((p) => p.name),
           myStatus: attempt ? (attempt.status as "in_progress" | "submitted") : "not_started",
           myAttemptId: attempt?.id ?? null,
           myScore: attempt?.status === "submitted" ? attempt.score : null,

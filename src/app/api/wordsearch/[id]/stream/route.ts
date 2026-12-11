@@ -36,7 +36,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const orgId = userRow.organizationId;
 
   const [puzzle] = await db
-    .select({ id: wordsearchPuzzles.id, status: wordsearchPuzzles.status })
+    .select({ id: wordsearchPuzzles.id, status: wordsearchPuzzles.status, wordSource: wordsearchPuzzles.wordSource })
     .from(wordsearchPuzzles)
     .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
     .limit(1);
@@ -47,8 +47,12 @@ export async function GET(req: NextRequest, { params }: Params) {
   const permissions = await getMyPermissions();
   const isAdmin = permissions.includes("*") || permissions.includes("wordsearch:manage");
 
-  // WS-005: players never see a draft puzzle's stream (RM-10: nor one still collecting words).
-  if (!isAdmin && (puzzle.status === "draft" || puzzle.status === "collecting")) return new Response("Үг олдог олдсонгүй.", { status: 404 });
+  // WS-005: players never see a draft puzzle's stream. RM-10b exception: a puzzle whose words are
+  // collected from participants — those who already joined (sent words) follow it while it is
+  // collecting and while the admin prepares the grid. Only bare change signals flow then (no
+  // leaderboard/progress/claims — see below); each client re-reads what it may see.
+  const preGrid = puzzle.status === "draft" || puzzle.status === "collecting";
+  if (!isAdmin && preGrid && puzzle.wordSource !== "collect") return new Response("Үг олдог олдсонгүй.", { status: 404 });
 
   // WS-005: a player removed from the puzzle loses the stream on the next watch tick.
   // RM-07 batch 2: the watch timer runs after the handler returned — scope it explicitly instead of
@@ -79,11 +83,13 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (!participant) return new Response("Хандах эрхгүй.", { status: 403 });
   }
 
-  const [initialRows, initialProgress, mode] = await Promise.all([
-    getWordSearchLiveLeaderboardRows(orgId, puzzleId),
-    getWordSearchWordProgress(orgId, puzzleId),
-    getWordSearchPuzzleMode(orgId, puzzleId),
-  ]);
+  const [initialRows, initialProgress, mode] = preGrid
+    ? [null, null, null]
+    : await Promise.all([
+        getWordSearchLiveLeaderboardRows(orgId, puzzleId),
+        getWordSearchWordProgress(orgId, puzzleId),
+        getWordSearchPuzzleMode(orgId, puzzleId),
+      ]);
   // RM-08: claims made between the page render and this connection would otherwise be missed.
   const initialClaims = mode === "race" ? await getWordSearchRaceClaims(orgId, puzzleId) : null;
 
@@ -101,8 +107,8 @@ export async function GET(req: NextRequest, { params }: Params) {
   const stream = new ReadableStream<Uint8Array>({
     start(c) {
       ctrl = c;
-      c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "leaderboard", rows: initialRows })}\n\n`));
-      c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "word_progress", ...initialProgress })}\n\n`));
+      if (initialRows) c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "leaderboard", rows: initialRows })}\n\n`));
+      if (initialProgress) c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "word_progress", ...initialProgress })}\n\n`));
       if (initialClaims) c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "claims", claims: initialClaims })}\n\n`));
       wordsearchEmitter.subscribe(puzzleId, c);
       // Keepalive comment — удаан завсарлагаанд идэвхгүй холболт тасрахаас сэргийлнэ

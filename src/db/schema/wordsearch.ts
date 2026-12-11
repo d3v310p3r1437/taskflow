@@ -1,5 +1,5 @@
 import { statusCheck } from "./_status-check";
-import { pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique, uniqueIndex, jsonb, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organizations } from "./organizations";
 import { QUIZ_AUDIENCE_TYPE, type QuizAudienceType } from "./quiz";
@@ -132,6 +132,9 @@ export const wordsearchPuzzles = pgTable(
     // empty grid ([]) until the admin closes the collection.
     wordSource:         varchar("word_source", { length: 10 }).notNull().default("bank"),
     collectionClosesAt: timestamp("collection_closes_at", { withTimezone: true }),
+    // RM-10b: words each participant submits (min required, max allowed) — collect source only.
+    collectMinWords:    integer("collect_min_words").notNull().default(3),
+    collectMaxWords:    integer("collect_max_words").notNull().default(5),
     // Оролцогчийн зорилт (targeting) — crossword_targets-ийн загвартай ижил. Одоо байгаа
     // мөрүүд DEFAULT 'all'-аар автоматаар "Бүх ажилтан" болно (өмнөх зан төлөвтэй тэнцүү).
     audienceType: varchar("audience_type", { length: 20 }).notNull().default("all"),
@@ -154,6 +157,7 @@ export const wordsearchPuzzles = pgTable(
     statusCheck("wordsearch_puzzles_status_check", t.status, WORDSEARCH_STATUS),
     statusCheck("wordsearch_puzzles_mode_check", t.mode, WORDSEARCH_MODE),
     statusCheck("wordsearch_puzzles_word_source_check", t.wordSource, WORDSEARCH_WORD_SOURCE),
+    check("wordsearch_puzzles_collect_words_range", sql`${t.collectMinWords} >= 1 AND ${t.collectMaxWords} <= 10 AND ${t.collectMinWords} <= ${t.collectMaxWords}`),
   ],
 );
 

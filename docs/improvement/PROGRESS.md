@@ -529,3 +529,24 @@
 - Тест: unit `collect.test.ts`, DB RLS (`rls-db.test.ts`), e2e `wordsearch-collect.spec.ts`.
   code-reviewer: 🔴 0; 🟡 3 (бусдын шийдвэрийг өвлөх нь зөвшөөрсөн үгийг задлах oracle, бүртгэлийн хугацаа цуглуулгын хооронд дуусах,
   SSE collecting) + 🔵 хэсэг (notify .catch, хаах мессеж, жагсаалтын харагдац/устгах) → засагдсан.
+- Production: PR #54 (`7ebc95c`) 2026-12-11 хэрэгжсэн (хэрэглэгч баталсан; SQL → image, rollback tag `pre-rm10`).
+
+## RM-10b — үг цуглуулалтын засвар (2026-12-11, branch `improve/rm10b-wordsearch-collect`)
+- Хэрэглэгчийн туршилтаас 4 асуудал + 1 нэмэлт: (1) оролцож буй үүсгэгч үг илгээх боломжгүй; (2) 3–5 тогтмол, аль нь заавал нь
+  харагдахгүй; (3) үг илгээсэн ч нийтэлсний дараа дахин «Нэгдэх» дарах шаардлагатай; (4) realtime байхгүй; (+) бөөнөөр шийдэх.
+- Шийдэл: тоглоом бүр `collect_min_words`/`collect_max_words` (анхдагч 3/5, 1–10, CHECK) — эхний N талбар «Заавал», бусад «Нэмэлт»;
+  үг илгээх эрх = хүрээ ЭСВЭЛ нэгдсэн (`canSubmitWords`), хянах хуудсанд «Миний үгс»; илгээхэд автомат нэгдэнэ; SSE дохио
+  `collection_updated` / `status_changed` (агуулгагүй — client зөвхөн өөрт харагдах өгөгдлөө дахин уншина), collect тоглоомын нэгдсэн
+  оролцогч `collecting`/`draft` үед stream-д холбогдоно (leaderboard/progress/claims илгээхгүй); /quiz-д «Тор бэлтгэж байна» карт;
+  `reviewCollectedWords` (олон үг) + мөрийн checkbox, төлөвийн шүүлтүүр, «Бүгдийг зөвшөөрөх (N)» (ConfirmDialog).
+- DB + production дараалал: `docs/improvement/migrations/rm10b-wordsearch-collect-limits.sql` (2 багана + CHECK + одоо үг илгээсэн
+  хүмүүсийг нэгдсэнд бүртгэх backfill, idempotent) → дараа нь image.
+- Тест: unit `collect.test.ts` (хязгаар), `validators/wordsearch.test.ts`; e2e `wordsearch-collect.spec.ts` (заавал/нэмэлт, автомат
+  нэгдэх, хоёр context-ийн хооронд live шинэчлэлт, үүсгэгчийн үг, бүгдийг зөвшөөрөх, тор → нийтлэх).
+- code-reviewer: 🔴 0; 🟡 4 → засагдсан: (1) backfill зөвхөн `collecting`/`draft` collect тоглоомд; (2) карт бүр тусдаа EventSource
+  нээдэг байсныг /quiz хуудсанд НЭГ multiplexed урсгал `/api/wordsearch/signals?ids=…` болгосон (≤50 id, зөвхөн нэгдсэн тоглоом,
+  `{type,puzzleId}` л дамжина, session/нэгдэлт шалгана) — HTTP/1.1-ийн 6 холболтын хязгаараас сэргийлнэ; (3) «Бүгдийг зөвшөөрөх»
+  серверт `approveAllPendingWords` (FOR UPDATE, хуучин хуудаснаас бусдын шийдвэрийг дарахгүй); (4) Zod массив 5000. 🔵: refine зөвхөн
+  collect-д, тор үүсэхээс өмнө оролцогчдын нэр нуух, бөөн үйлдэл зөвхөн харагдаж буй сонголтод.
+- Шалгалт: `verify --e2e` 102/103 (унасан `visual light-1440` = компьютер унтсан `ERR_NETWORK_IO_SUSPENDED`); review засварын дараа
+  дахин build → wordsearch collect/live/race + visual 4 + signals 403 сөрөг тест давсан; tsc/lint/unit 51 цэвэр.
