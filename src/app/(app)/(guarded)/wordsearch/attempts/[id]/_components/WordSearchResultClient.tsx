@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Trophy, Clock, CheckCircle2, XCircle } from "lucide-react";
+import { Trophy, Clock, CheckCircle2, XCircle, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { formatDateTime, formatNumber } from "@/lib/utils/format";
@@ -80,11 +80,13 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
 
   // Олдсон үг тус бүрд тогтмол өнгө оноож, тэдгээрийн зам дагуух нүдийг тэмдэглэнэ. Олдоогүй
   // үгсийн замыг ЗӨВХӨН тодруулах хүрээгээр (өнгөгүй) харуулна — тоглогч хаана байснаа хардаг.
-  const { foundCellColor, missedCells } = useMemo(() => {
+  const { foundCellColor, missedCells, takenCells } = useMemo(() => {
     const foundCellColor = new Map<string, number[]>();
     const missedCells = new Set<string>();
+    const takenCells = new Set<string>(); // RM-08: taken by another racer
     let colorIndex = 0;
     for (const w of result.words) {
+      if (!w.revealed) continue;
       const dr = w.dr, dc = w.dc;
       const cells: [number, number][] = [];
       for (let i = 0; i < w.word.length; i++) cells.push([w.startRow + dr * i, w.startCol + dc * i]);
@@ -92,11 +94,13 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
         const idx = colorIndex % WORDSEARCH_FOUND_COLORS.length;
         colorIndex++;
         for (const [r, c] of cells) foundCellColor.set(`${r},${c}`, [...(foundCellColor.get(`${r},${c}`) ?? []), idx]);
+      } else if (w.takenBy) {
+        for (const [r, c] of cells) takenCells.add(`${r},${c}`);
       } else {
         for (const [r, c] of cells) missedCells.add(`${r},${c}`);
       }
     }
-    return { foundCellColor, missedCells };
+    return { foundCellColor, missedCells, takenCells };
   }, [result.words]);
 
   const cellSize = result.gridCols > 20 || result.gridRows > 20 ? 28 : 32;
@@ -132,7 +136,7 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
             <CheckCircle2 className="h-6 w-6 text-success" />
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">Олсон үг</p>
+            <p className="text-xs text-muted-foreground">{result.mode === "race" ? "Авсан үг" : "Олсон үг"}</p>
             <p className="text-2xl font-bold text-foreground">{result.foundWordsCount}/{result.totalWordsCount}</p>
           </div>
         </div>
@@ -166,6 +170,8 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
                 const isMissed = missedCells.has(key);
                 const cls = colors?.length
                   ? foundCellClass(colors)
+                  : takenCells.has(key)
+                    ? "bg-muted border-dashed border-muted-foreground/50 text-muted-foreground"
                   : isMissed
                     ? "bg-background border-destructive/40 border-dashed"
                     : "bg-background border-border";
@@ -199,17 +205,24 @@ export function WordSearchResultClient({ result, leaderboard, meUserId }: Props)
               return (
                 <div
                   key={w.placementId}
-                  className={`relative flex items-center gap-3 rounded-lg border py-3 pl-3 pr-10 ${
+                  className={`relative flex items-center gap-3 rounded-lg border py-3 pl-3 ${result.mode === "race" ? "pr-3" : "pr-10"} ${
                     w.found
                       ? "border-success/30 bg-success-subtle"
-                      : "border-danger/30 bg-danger-subtle"
+                      : w.takenBy
+                        ? "border-border bg-muted"
+                        : "border-danger/30 bg-danger-subtle"
                   }`}
                 >
                   {w.found
                     ? <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-                    : <XCircle className="h-4 w-4 shrink-0 text-danger" />}
+                    : w.takenBy
+                      ? <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      : <XCircle className="h-4 w-4 shrink-0 text-danger" />}
                   <span className="truncate text-sm font-medium text-foreground">{w.word}</span>
-                  {total > 0 && (
+                  {w.takenBy && (
+                    <span className="ml-auto shrink-0 text-xs text-muted-foreground" title={`${w.takenBy} авсан`}>{w.takenBy}</span>
+                  )}
+                  {result.mode !== "race" && total > 0 && (
                     <span
                       title={`${foundByCount}/${total} оролцогч тааcан`}
                       className={`absolute right-2 top-1/2 -translate-y-1/2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none ${

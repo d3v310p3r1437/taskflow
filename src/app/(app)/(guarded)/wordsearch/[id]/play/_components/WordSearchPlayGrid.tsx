@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CheckCircle2, Check } from "lucide-react";
+import { CheckCircle2, Check, Zap } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { findWord, submitWordSearchAttempt } from "@/server/actions/wordsearch-play";
@@ -13,6 +13,7 @@ import { WordSearchLeaderboardPanel } from "./WordSearchLeaderboardPanel";
 import { WordFoundToastStack, type WordFoundToastItem } from "../../../_components/WordFoundToast";
 import type { WordSearchLiveLeaderboardRow } from "@/lib/wordsearch/live-leaderboard";
 import type { WordSearchWordProgress } from "@/lib/wordsearch/word-progress";
+import type { WordSearchRaceClaim } from "@/lib/wordsearch/close";
 
 interface Props {
   grid: PlayGrid;
@@ -77,6 +78,11 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
     return initial;
   });
   const [missCells, setMissCells] = useState<Set<string>>(new Set());
+  const race = grid.mode === "race";
+  // RM-08: words other players took first (race mode) — shown greyed on the grid with the name.
+  const [claims, setClaims] = useState<Record<string, WordSearchRaceClaim>>(() =>
+    Object.fromEntries(grid.claims.map((c) => [c.placementId, c])),
+  );
   const [checking, setChecking] = useState(false);
   const [leaderboardRows, setLeaderboardRows] = useState<WordSearchLiveLeaderboardRow[]>([]);
   const [toasts, setToasts] = useState<WordFoundToastItem[]>([]);
@@ -84,6 +90,7 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const missTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoSubmittedRef = useRef(false);
+  const closedRef = useRef(false);
   // crypto.randomUUID() HTTPS/localhost зэрэг secure context шаарддаг (HTTP LAN дээр
   // undefined шиднэ) — жижиг харагдацын toast id-д хэт хүнд тул энгийн counter хангалттай.
   const toastIdRef = useRef(0);
@@ -107,6 +114,19 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
           setLeaderboardRows(payload.rows);
         } else if (payload.type === "word_progress") {
           setWordProgress({ participantCount: payload.participantCount, counts: payload.counts });
+        } else if (payload.type === "word_claimed" && payload.claim?.userId !== meUserId) {
+          const claim = payload.claim as WordSearchRaceClaim;
+          setClaims((prev) => (claim.placementId in prev ? prev : { ...prev, [claim.placementId]: claim }));
+        } else if (payload.type === "claims") {
+          const list = (payload.claims as WordSearchRaceClaim[]).filter((c) => c.userId !== meUserId);
+          setClaims((prev) => ({ ...prev, ...Object.fromEntries(list.map((c) => [c.placementId, c])) }));
+        } else if (payload.type === "closed") {
+          // The puzzle is over (admin closed it, or every race word was taken): the score is final.
+          if (!closedRef.current) {
+            closedRef.current = true;
+            toast.info(payload.reason === "all_claimed" ? "Бүх үг авагдлаа — уралдаан дууслаа." : "Тоглолт хаагдлаа.");
+            router.push(`/wordsearch/attempts/${grid.attemptId}`);
+          }
         } else if (payload.type === "word_found" && payload.originClientId !== clientIdRef.current) {
           toastIdRef.current += 1;
           setToasts((prev) => [...prev, { id: String(toastIdRef.current), name: payload.name || "Тоглогч" }]);
@@ -115,7 +135,7 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
     };
     es.onerror = () => console.debug("wordsearch leaderboard stream алдаа/тасарлаа");
     return () => es.close();
-  }, [grid.puzzleId, meUserId]);
+  }, [grid.puzzleId, grid.attemptId, meUserId, router]);
 
   function removeToast(id: string) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -123,17 +143,38 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
 
   const foundCount = Object.keys(foundColorByPlacement).length;
   const totalCount = grid.words.length;
+  const takenByOthers = Object.keys(claims).filter((id) => !(id in foundColorByPlacement)).length;
+  const remainingCount = totalCount - foundCount - (race ? takenByOthers : 0);
+
+  // Cells of words other players took (race) — greyed unless one of my own words covers them.
+  const claimedCells = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of Object.values(claims)) {
+      for (const [r, col] of cellsAlongPath(c.startRow, c.startCol, c.startRow + c.dr * (c.word.length - 1), c.startCol + c.dc * (c.word.length - 1))) {
+        set.add(cellKey(r, col));
+      }
+    }
+    return set;
+  }, [claims]);
 
   // Бүх үг олдмогц хэрэглэгч "Дуусгах" дарахыг хүлээхгүйгээр автоматаар илгээнэ — бүгдийг
   // олоод атлаа "Дуусгах" даралгүй хугацаа алдах эрсдэлээс сэргийлнэ.
   useEffect(() => {
-    if (totalCount > 0 && foundCount === totalCount && !autoSubmittedRef.current) {
+    // Race mode: the server closes the puzzle for everyone once every word is taken.
+    if (!race && totalCount > 0 && foundCount === totalCount && !autoSubmittedRef.current) {
       autoSubmittedRef.current = true;
       toast.success("Бүх үг олдлоо! Автоматаар илгээж байна...");
       handleSubmit();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foundCount, totalCount]);
+  // RM-08: every word is taken — the server closes the race; if the "closed" event was missed,
+  // a refresh lets the play page (which retries the close) send this player to the result.
+  useEffect(() => {
+    if (!race || remainingCount > 0 || closedRef.current) return;
+    const t = setTimeout(() => { if (!closedRef.current) router.refresh(); }, 2500);
+    return () => clearTimeout(t);
+  }, [race, remainingCount, router]);
   const cellSize = grid.gridCols > 20 || grid.gridRows > 20 ? 28 : 34;
 
 
@@ -174,6 +215,12 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
       .then((res) => {
         setChecking(false);
         if (!res.ok) { toast.error(res.error); return; }
+        const takenBy = res.data.takenBy;
+        if (takenBy) {
+          setClaims((prev) => (takenBy.placementId in prev ? prev : { ...prev, [takenBy.placementId]: takenBy }));
+          toast.info(`«${takenBy.word}» үгийг ${takenBy.name} түрүүлж авсан.`);
+          return;
+        }
         if (!res.data.found || !res.data.placementId) {
           // Богино visual feedback — "олдсонгүй" гэдгийг тодорхой харуулна (жишээ: эсрэг
           // чиглэлд зурсан үед ямар ч хариу гарахгүй бол "эвдэрсэн" мэт санагдана).
@@ -218,11 +265,18 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
     <div className="space-y-6">
       <PageHeader
         title={grid.title}
-        description="Дараалсан нүднүүдийг чирж (drag) шулуун чиглэлд сонгож үг ол. Илгээсний дараа засах боломжгүй."
+        description={race
+          ? "Уралдаант горим: үгийг анх олсон хүн л авна. Нүднүүдийг чирж шулуун чиглэлд сонгоно уу."
+          : "Дараалсан нүднүүдийг чирж (drag) шулуун чиглэлд сонгож үг ол. Илгээсний дараа засах боломжгүй."}
       />
 
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        {foundCount === totalCount
+        {race ? (
+          <span className="flex items-center gap-1">
+            <Zap className="h-4 w-4 text-warning" aria-hidden />
+            Та {foundCount} үг авсан · {remainingCount} үг үлдсэн
+          </span>
+        ) : foundCount === totalCount
           ? <span className="flex items-center gap-1 text-success"><CheckCircle2 className="h-4 w-4" /> Бүх үг олдлоо</span>
           : <span>{foundCount}/{totalCount} үг олдсон</span>}
       </div>
@@ -253,6 +307,8 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
                   const foundColors = foundCellColor[key];
                   const colorClass = foundColors?.length
                     ? foundCellClass(foundColors)
+                    : claimedCells.has(key) && !isSelecting && !isMiss
+                      ? "bg-muted border-dashed border-muted-foreground/50 text-muted-foreground"
                     : isMiss
                       ? "bg-destructive/20 border-destructive"
                       : isSelecting
@@ -290,6 +346,7 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
             >
               {grid.words.map((w) => {
                 const found = w.placementId in foundColorByPlacement;
+                const takenBy = !found ? claims[w.placementId] : undefined;
                 // "Хэдэн оролцогчоос хэд нь тааcан" — тухайн үгийг олсон ӨӨР ӨӨРИЙН
                 // тоглогчийн тоо, картын дотор badge-аар. word_progress SSE-ээр live ирнэ.
                 const foundByCount = wordProgress.counts[w.placementId] ?? 0;
@@ -298,11 +355,16 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
                 return (
                   <div
                     key={w.placementId}
-                    className="relative flex items-center gap-1.5 rounded-md border border-border bg-card py-1 pl-2 pr-7"
+                    className={`relative flex items-center gap-1.5 rounded-md border border-border bg-card py-1 pl-2 ${race ? "pr-2" : "pr-7"}`}
                   >
                     {found && <Check className="h-3.5 w-3.5 shrink-0 text-success" />}
-                    <span className={`truncate ${found ? "text-muted-foreground line-through" : "text-foreground"}`}>{w.word}</span>
-                    {total > 0 && (
+                    <span className={`truncate ${found || takenBy ? "text-muted-foreground line-through" : "text-foreground"}`}>{w.word}</span>
+                    {takenBy && (
+                      <span className="ml-auto shrink-0 text-[10px] text-muted-foreground" title={`${takenBy.name} авсан`}>
+                        {takenBy.name}
+                      </span>
+                    )}
+                    {!race && total > 0 && (
                       <span
                         title={`${foundByCount}/${total} оролцогч тааcан`}
                         className={`absolute right-1 top-1/2 -translate-y-1/2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold leading-none ${
@@ -339,7 +401,9 @@ export function WordSearchPlayGrid({ grid, meUserId }: Props) {
         onOpenChange={setConfirmOpen}
         title="Дуусгах уу?"
         description={
-          foundCount < totalCount
+          race
+            ? "Дуусгасны дараа үлдсэн үгсийг авах боломжгүй. Таны оноо = авсан үгийн тоо. Дуусгах уу?"
+            : foundCount < totalCount
             ? `${totalCount - foundCount} үг олоогүй байна. Дуусгасны дараа засах боломжгүй бөгөөд дахин оролдох боломжгүй. Дуусгахуу?`
             : "Дуусгасны дараа засах боломжгүй бөгөөд дахин оролдох боломжгүй. Дуусгахуу?"
         }

@@ -11,12 +11,16 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { DataCardField } from "@/components/shared";
 import { publishPuzzle, unpublishPuzzle, deletePuzzle, closeWordSearch } from "@/server/actions/wordsearch";
 import type { PuzzleListItem } from "@/server/actions/wordsearch";
-import { WORDSEARCH_STATUS_LABELS, WORDSEARCH_LANGUAGE_LABELS } from "@/db/schema/wordsearch";
+import { WORDSEARCH_STATUS_LABELS, WORDSEARCH_LANGUAGE_LABELS, WORDSEARCH_MODE_LABELS } from "@/db/schema/wordsearch";
 import { WORDSEARCH_STATUS_VARIANT } from "@/lib/wordsearch/status";
 import { formatDate } from "@/lib/utils/format";
 
 interface Props {
   puzzles: PuzzleListItem[];
+}
+
+function renderModeBadge(p: PuzzleListItem) {
+  return <StatusBadge variant={p.mode === "race" ? "warning" : "neutral"} label={WORDSEARCH_MODE_LABELS[p.mode]} />;
 }
 
 function renderStatusBadge(p: PuzzleListItem) {
@@ -161,6 +165,7 @@ export function WordSearchManageClient({ puzzles }: Props) {
             </Link>
             <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(p.createdAt)}</p>
             <div className="mt-3 border-t border-border pt-1">
+              <DataCardField label="Горим">{renderModeBadge(p)}</DataCardField>
               <DataCardField label="Хэл">{WORDSEARCH_LANGUAGE_LABELS[p.language]}</DataCardField>
               <DataCardField label="Хэмжээ">{p.gridRows} × {p.gridCols}</DataCardField>
               <DataCardField label="Байрласан үг">{p.placedCount} / {p.totalCount}</DataCardField>
@@ -179,6 +184,7 @@ export function WordSearchManageClient({ puzzles }: Props) {
           <thead>
             <tr className="border-b border-border bg-muted/30">
               <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground">Гарчиг</th>
+              <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Горим</th>
               <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Хэл</th>
               <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Хэмжээ</th>
               <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Байрласан үг</th>
@@ -195,6 +201,7 @@ export function WordSearchManageClient({ puzzles }: Props) {
                   </Link>
                   <p className="mt-0.5 text-xs text-muted-foreground">{formatDate(p.createdAt)}</p>
                 </td>
+                <td className="px-4 py-3 text-center">{renderModeBadge(p)}</td>
                 <td className="px-4 py-3 text-center text-muted-foreground">{WORDSEARCH_LANGUAGE_LABELS[p.language]}</td>
                 <td className="px-4 py-3 text-center text-muted-foreground">{p.gridRows} × {p.gridCols}</td>
                 <td className="px-4 py-3 text-center text-muted-foreground">{p.placedCount} / {p.totalCount}</td>

@@ -5,10 +5,10 @@
 // (provisional) тооцно — Дуусгах дарахад дүн тасралтгүй нийцнэ (гэнэт өөрчлөгдөхгүй).
 
 import { db } from "@/db";
-import { eq, and, inArray } from "drizzle-orm";
-import { wordsearchAttempts } from "@/db/schema/wordsearch";
+import { eq, and, inArray, sql } from "drizzle-orm";
+import { wordsearchAttempts, wordsearchPuzzles, normalizeWordSearchMode } from "@/db/schema/wordsearch";
 import { users } from "@/db/schema/users";
-import { computeWordSearchScore } from "./scoring";
+import { compareWordSearchRows, computeWordSearchScoreForMode, type WordSearchModeValue } from "./scoring";
 
 export type WordSearchLiveLeaderboardRow = {
   userId:          string;
@@ -21,9 +21,19 @@ export type WordSearchLiveLeaderboardRow = {
   elapsedSeconds:  number;
   /** RM-14: the player pressed «Дуусгах» (or the puzzle was closed) — the score is final. */
   finished:        boolean;
+  /** RM-08: epoch ms of the last find (race tie-break); null = nothing found yet. */
+  lastFoundAt:     number | null;
 };
 
+/** RM-08: the puzzle's mode decides the score formula and the tie-break. */
+export async function getWordSearchPuzzleMode(orgId: string, puzzleId: string): Promise<WordSearchModeValue> {
+  const [p] = await db.select({ mode: wordsearchPuzzles.mode }).from(wordsearchPuzzles)
+    .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId))).limit(1);
+  return normalizeWordSearchMode(p?.mode);
+}
+
 export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: string): Promise<WordSearchLiveLeaderboardRow[]> {
+  const mode = await getWordSearchPuzzleMode(orgId, puzzleId);
   const rows = await db
     .select({
       userId:          wordsearchAttempts.userId,
@@ -36,6 +46,8 @@ export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: 
       submittedAt:     wordsearchAttempts.submittedAt,
       foundWordsCount: wordsearchAttempts.foundWordsCount,
       totalWordsCount: wordsearchAttempts.totalWordsCount,
+      // RM-08: race tie-break — when this player claimed their last word.
+      lastFoundAt:     sql<Date | null>`(SELECT max(f.found_at) FROM wordsearch_found_words f WHERE f.attempt_id = ${wordsearchAttempts.id})`,
     })
     .from(wordsearchAttempts)
     .innerJoin(users, and(eq(users.id, wordsearchAttempts.userId), eq(users.organizationId, orgId)))
@@ -56,7 +68,7 @@ export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: 
       const elapsedSeconds = Math.round(Math.max(0, ((r.submittedAt ?? new Date(now)).getTime() - r.startedAt.getTime()) / 1000));
       const score = r.status === "submitted"
         ? r.score
-        : computeWordSearchScore({
+        : computeWordSearchScoreForMode(mode, {
             foundWordsCount: r.foundWordsCount,
             totalWordsCount: r.totalWordsCount,
             elapsedSeconds,
@@ -70,11 +82,8 @@ export async function getWordSearchLiveLeaderboardRows(orgId: string, puzzleId: 
         totalWordsCount: r.totalWordsCount,
         elapsedSeconds,
         finished: r.status === "submitted",
+        lastFoundAt: r.lastFoundAt ? new Date(r.lastFoundAt).getTime() : null,
       };
     })
-    .sort((a, b) =>
-      b.score - a.score ||
-      b.foundWordsCount - a.foundWordsCount ||
-      a.elapsedSeconds - b.elapsedSeconds,
-    );
+    .sort((a, b) => compareWordSearchRows(mode, a, b));
 }

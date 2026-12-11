@@ -4,7 +4,10 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createPuzzle } from "@/server/actions/wordsearch";
-import { WORDSEARCH_LANGUAGE, WORDSEARCH_LANGUAGE_LABELS, type WordSearchLanguage } from "@/db/schema/wordsearch";
+import {
+  WORDSEARCH_LANGUAGE, WORDSEARCH_LANGUAGE_LABELS, WORDSEARCH_MODE, WORDSEARCH_MODE_LABELS,
+  type WordSearchLanguage, type WordSearchMode,
+} from "@/db/schema/wordsearch";
 import { estimateMaxWordCount } from "@/lib/wordsearch/generate";
 import { AudienceSelector, type AudienceOption } from "@/components/shared/AudienceSelector";
 import type { QuizAudienceType } from "@/db/schema/quiz";
@@ -64,6 +67,11 @@ function NumberField({ label, value, onChange, onBlurClamp, error }: NumberField
   );
 }
 
+const MODE_HINTS: Record<WordSearchMode, string> = {
+  classic: "Хүн бүр бүх үгийг өөрөө хайна. Оноо = олсон үгийн хувь + хурдны бонус.",
+  race: "Үгийг анх олсон хүн л авна, бусдад «авагдсан» гэж харагдана. Оноо = авсан үгийн тоо; бүх үг авагдмагц тоглолт дуусна.",
+};
+
 export function PuzzleForm({ categories, units, positions, users }: Props) {
   const router = useRouter();
   const [isPending, start] = useTransition();
@@ -72,6 +80,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
   const [gridRowsStr, setGridRowsStr] = useState("15");
   const [gridColsStr, setGridColsStr] = useState("15");
   const [language, setLanguage] = useState<WordSearchLanguage>("mn");
+  const [mode, setMode] = useState<WordSearchMode>("classic");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [wordCountStr, setWordCountStr] = useState("15");
   const [registrationOpensAt, setRegistrationOpensAt] = useState("");
@@ -104,7 +113,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
 
     start(async () => {
       const res = await createPuzzle({
-        title, gridRows, gridCols, language, categories: selectedCategories, wordCount,
+        title, gridRows, gridCols, language, mode, categories: selectedCategories, wordCount,
         registrationOpensAt, registrationClosesAt, joinAsParticipant, audienceType, targetIds,
       });
       if (!res.ok) {
@@ -131,6 +140,34 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
           />
           {errors.title && <p className="text-xs text-danger-emphasis">{errors.title}</p>}
         </div>
+
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium text-foreground">Тоглоомын горим</legend>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {WORDSEARCH_MODE.map((md) => (
+              <label
+                key={md}
+                className={`flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm transition-colors ${
+                  mode === md ? "border-primary bg-primary/5" : "border-input bg-background hover:bg-muted"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="wordsearch-mode"
+                  value={md}
+                  checked={mode === md}
+                  onChange={() => setMode(md)}
+                  className="mt-0.5 h-4 w-4 accent-primary"
+                />
+                <span>
+                  <span className="block font-medium text-foreground">{WORDSEARCH_MODE_LABELS[md]}</span>
+                  <span className="block text-xs text-muted-foreground">{MODE_HINTS[md]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Үүсгэсний дараа горимыг өөрчлөх боломжгүй.</p>
+        </fieldset>
 
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">Хэл</label>

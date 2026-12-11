@@ -7,14 +7,16 @@ import { eq, and, or, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   wordsearchPuzzles, wordsearchPlacements, wordsearchAttempts, wordsearchParticipants, wordsearchFoundWords,
-  wordsearchTargets, normalizeWordSearchLanguage, normalizeWordSearchAudienceType, type WordSearchLanguage,
+  wordsearchTargets, normalizeWordSearchMode, normalizeWordSearchLanguage, normalizeWordSearchAudienceType, type WordSearchLanguage,
 } from "@/db/schema/wordsearch";
 import { users } from "@/db/schema/users";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { isWordSearchAudienceMember } from "@/lib/wordsearch/audience";
 import { computeWordSearchPhase, type WordSearchPhase } from "@/lib/wordsearch/phase";
 import { computeSelectionMatch } from "@/lib/wordsearch/grading";
-import { computeWordSearchScore } from "@/lib/wordsearch/scoring";
+import { computeWordSearchScoreForMode, type WordSearchModeValue } from "@/lib/wordsearch/scoring";
+import { closeWordSearchPuzzle, getWordSearchRaceClaims, type WordSearchRaceClaim } from "@/lib/wordsearch/close";
+import { formatShortName } from "@/lib/utils/format-short-name";
 import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
 import { getWordSearchWordProgress } from "@/lib/wordsearch/word-progress";
 import { isValidUuid } from "@/lib/wordsearch/util";
@@ -45,6 +47,7 @@ export type MyWordSearchItem = {
   gridRows: number;
   gridCols: number;
   language: WordSearchLanguage;
+  mode: WordSearchModeValue;
   wordCount: number;
   status: "draft" | "published" | "closed";
   phase: WordSearchPhase;
@@ -84,6 +87,10 @@ export type PlayGrid = {
   gridLetters: string[][];
   words: PlayWord[];
   foundWords: PlayFoundWord[];
+  /** RM-08: "race" — a word belongs to whoever finds it first. */
+  mode: WordSearchModeValue;
+  /** RM-08: words other players already took (race mode only; empty otherwise). */
+  claims: WordSearchRaceClaim[];
 };
 
 export type WordSearchAttemptResult = {
@@ -98,6 +105,7 @@ export type WordSearchAttemptResult = {
   score: number;
   foundWordsCount: number;
   totalWordsCount: number;
+  mode: WordSearchModeValue;
   words: {
     placementId: string;
     word: string;
@@ -106,6 +114,10 @@ export type WordSearchAttemptResult = {
     dr: number;
     dc: number;
     found: boolean;
+    /** RM-08 race mode: who took the word (null = nobody, or classic mode). */
+    takenBy: string | null;
+    /** RM-08: false = position withheld (race still open, word not taken yet). */
+    revealed: boolean;
   }[];
 };
 
@@ -149,7 +161,7 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
       .select({
         id: wordsearchPuzzles.id, title: wordsearchPuzzles.title,
         gridRows: wordsearchPuzzles.gridRows, gridCols: wordsearchPuzzles.gridCols,
-        language: wordsearchPuzzles.language, status: wordsearchPuzzles.status,
+        language: wordsearchPuzzles.language, status: wordsearchPuzzles.status, mode: wordsearchPuzzles.mode,
         audienceType: wordsearchPuzzles.audienceType,
         registrationOpensAt: wordsearchPuzzles.registrationOpensAt, registrationClosesAt: wordsearchPuzzles.registrationClosesAt,
       })
@@ -223,6 +235,7 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
           gridRows: r.gridRows,
           gridCols: r.gridCols,
           language: normalizeWordSearchLanguage(r.language),
+          mode: normalizeWordSearchMode(r.mode),
           wordCount: countMap.get(r.id) ?? 0,
           status: r.status as "draft" | "published" | "closed",
           phase: computeWordSearchPhase(r.status, r.registrationOpensAt, r.registrationClosesAt),
@@ -467,7 +480,7 @@ export async function getWordSearchPlayGrid(attemptId: string): Promise<ActionRe
     if (attempt.status !== "in_progress") return { ok: false, error: "Оролдлого дууссан байна." };
 
     const [puzzle] = await db
-      .select({ title: wordsearchPuzzles.title, gridRows: wordsearchPuzzles.gridRows, gridCols: wordsearchPuzzles.gridCols, gridLetters: wordsearchPuzzles.gridLetters })
+      .select({ title: wordsearchPuzzles.title, gridRows: wordsearchPuzzles.gridRows, gridCols: wordsearchPuzzles.gridCols, gridLetters: wordsearchPuzzles.gridLetters, mode: wordsearchPuzzles.mode, status: wordsearchPuzzles.status })
       .from(wordsearchPuzzles)
       .where(and(eq(wordsearchPuzzles.id, attempt.puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
       .limit(1);
@@ -490,6 +503,16 @@ export async function getWordSearchPlayGrid(attemptId: string): Promise<ActionRe
       .where(and(eq(wordsearchFoundWords.attemptId, attempt.id), eq(wordsearchFoundWords.organizationId, orgId)));
     const foundSet = new Set(foundRows.map((f) => f.placementId));
     const placementById = new Map(placementRows.map((p) => [p.id, p]));
+    const mode = normalizeWordSearchMode(puzzle.mode);
+    const allClaims = mode === "race" ? await getWordSearchRaceClaims(orgId, attempt.puzzleId) : [];
+    if (mode === "race" && placementRows.length > 0 && allClaims.length >= placementRows.length) {
+      // Nothing left to find — finish the race (idempotent; normally findWord already did).
+      // No revalidatePath here: this runs during a page render.
+      await closeIfAllClaimed(orgId, attempt.puzzleId, puzzle.title, placementRows.length,
+        { id: userId, name: session.user.name ?? null }, { revalidate: false });
+      return { ok: false, error: "Оролдлого дууссан байна." };
+    }
+    const claims = allClaims.filter((c) => c.userId !== userId);
 
     return {
       ok: true,
@@ -507,6 +530,8 @@ export async function getWordSearchPlayGrid(attemptId: string): Promise<ActionRe
           // алгасна — non-null assertion-оор ерөнхий алдаанд унахаас сэргийлнэ.
           .filter((p): p is NonNullable<typeof p> => p !== undefined)
           .map((p) => ({ placementId: p.id, word: p.word, startRow: p.startRow!, startCol: p.startCol!, dr: p.dr!, dc: p.dc! })),
+        mode,
+        claims,
       },
     };
   } catch (err) {
@@ -538,7 +563,7 @@ export async function findWord(
   // үед) хоёулаа chill өөрийнхөө toast-ыг дарж, БУСАД табд ч гарахгүй болгодог байсан —
   // clientId нь account БИШ, ХОЛБОЛТ тус бүрд өвөрмөц тул энэ асуудлыг зассан.
   clientId?: string,
-): Promise<ActionResult<{ found: boolean; placementId?: string; word?: string }>> {
+): Promise<ActionResult<{ found: boolean; placementId?: string; word?: string; takenBy?: WordSearchRaceClaim }>> {
   try {
     const parsed = findWordInputSchema.safeParse({ attemptId, startRow, startCol, endRow, endCol });
     if (!parsed.success) return { ok: false, error: "Сонголт буруу." };
@@ -565,12 +590,16 @@ export async function findWord(
     // Хоёр query бие даасан (нэг нь puzzle, нөгөө нь placements) тул Promise.all-аар зэрэг.
     const [[puzzleGrid], placementRows] = await Promise.all([
       db
-        .select({ gridLetters: wordsearchPuzzles.gridLetters })
+        .select({ gridLetters: wordsearchPuzzles.gridLetters, mode: wordsearchPuzzles.mode, title: wordsearchPuzzles.title })
         .from(wordsearchPuzzles)
         .where(and(eq(wordsearchPuzzles.id, attempt.puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
         .limit(1),
       db
-        .select({ id: wordsearchPlacements.id, word: wordsearchPlacements.word })
+        .select({
+          id: wordsearchPlacements.id, word: wordsearchPlacements.word,
+          startRow: wordsearchPlacements.startRow, startCol: wordsearchPlacements.startCol,
+          dr: wordsearchPlacements.dr, dc: wordsearchPlacements.dc,
+        })
         .from(wordsearchPlacements)
         .where(and(
           eq(wordsearchPlacements.puzzleId, attempt.puzzleId),
@@ -579,6 +608,7 @@ export async function findWord(
         )),
     ]);
     if (!puzzleGrid) return { ok: false, error: "Үг олдог олдсонгүй." };
+    const race = normalizeWordSearchMode(puzzleGrid.mode) === "race";
 
     const matchedId = computeSelectionMatch(
       parsed.data.startRow, parsed.data.startCol, parsed.data.endRow, parsed.data.endCol,
@@ -598,10 +628,19 @@ export async function findWord(
       const lockedStatus = (lockedRows as unknown as { status: string }[])[0]?.status;
       if (lockedStatus !== "in_progress") return { committed: false, newlyFound: false };
 
-      const inserted = await tx.insert(wordsearchFoundWords)
-        .values({ attemptId: attempt.id, organizationId: orgId, placementId: matchedId })
-        .onConflictDoNothing({ target: [wordsearchFoundWords.attemptId, wordsearchFoundWords.placementId] })
-        .returning({ id: wordsearchFoundWords.id });
+      // RM-08: in race mode the row also claims the word. The partial unique index
+      // (placement_id WHERE race_claim) lets only the first INSERT through — a concurrent
+      // one waits on the index and then becomes a no-op, so the DB decides who was first.
+      // No conflict target: both that index and (attempt, placement) must be absorbed.
+      const inserted = race
+        ? await tx.insert(wordsearchFoundWords)
+            .values({ attemptId: attempt.id, organizationId: orgId, placementId: matchedId, raceClaim: true })
+            .onConflictDoNothing()
+            .returning({ id: wordsearchFoundWords.id })
+        : await tx.insert(wordsearchFoundWords)
+            .values({ attemptId: attempt.id, organizationId: orgId, placementId: matchedId })
+            .onConflictDoNothing({ target: [wordsearchFoundWords.attemptId, wordsearchFoundWords.placementId] })
+            .returning({ id: wordsearchFoundWords.id });
 
       if (inserted.length > 0) {
         await tx.update(wordsearchAttempts)
@@ -616,11 +655,33 @@ export async function findWord(
     // үр дүнгийн хуудсанд "олдоогүй" гэж харагдах зөрүүнээс сэргийлнэ.
     if (!txResult.committed) return { ok: true, data: { found: false } };
 
+    if (race && !txResult.newlyFound) {
+      // Either this player already holds the word (re-drawn) or someone else took it first.
+      const [owner] = await getWordSearchRaceClaims(orgId, attempt.puzzleId, matchedId);
+      if (owner && owner.userId !== userId) return { ok: true, data: { found: false, takenBy: owner } };
+    }
+
     // Зөвхөн ШИНЭЭР олдсон үед л broadcast хийнэ (аль хэдийн олдсон үгийг дахин зурахад
     // leaderboard өөрчлөгдөхгүй тул дэмий эвент явуулахгүй). "word_found" нь бусад
     // тоглогчийн дэлгэц дээрх богино хөвөгч "нэр +1" мэдэгдэлд зориулагдсан хөнгөн эвент —
     // клиент `originClientId`-аараа шүүж ӨӨРИЙН олсон үгэнд давхар мэдэгдэл харахгүй
     // (userId-аар ШҮҮХГҮЙ — нэг account 2 таб/browser-т нээвэл хоёуланд нь дарагдана байсан).
+    if (txResult.newlyFound && race) {
+      // Everyone's grid marks the word as taken (coordinates are public once a word is claimed).
+      const claim: WordSearchRaceClaim = {
+        placementId: matchedId, word: matched.word,
+        startRow: matched.startRow ?? 0, startCol: matched.startCol ?? 0, dr: matched.dr ?? 0, dc: matched.dc ?? 0,
+        userId, name: await shortNameOf(orgId, userId, session.user.name),
+      };
+      wordsearchEmitter.emitToPuzzle(attempt.puzzleId, { type: "word_claimed", claim, originClientId: safeClientId ?? null });
+      // Awaited (not fire-and-forget) so revalidatePath still runs inside this request.
+      try {
+        await closeIfAllClaimed(orgId, attempt.puzzleId, puzzleGrid.title, placementRows.length, { id: userId, name: session.user.name ?? null });
+      } catch (err) {
+        console.error("wordsearch race auto-close алдаа:", err);
+      }
+    }
+
     if (txResult.newlyFound) {
       wordsearchEmitter.emitToPuzzle(attempt.puzzleId, {
         type: "word_found",
@@ -678,6 +739,13 @@ export async function submitWordSearchAttempt(attemptId: string): Promise<Action
     // found_words_count-ыг ЗААВАЛ claim-тай НЭГ tx дотор, FOR UPDATE-ээр цоожилсны дараа
     // унших ёстой — эс бол хэрэглэгчийн сүүлийн findWord (found_words_count+1) commit
     // хийгдэхээс өмнө "Дуусгах" дарвал тэр үг оноонд ороогүй үлдэнэ (stale read race).
+    const [puzzleMode] = await db
+      .select({ mode: wordsearchPuzzles.mode })
+      .from(wordsearchPuzzles)
+      .where(and(eq(wordsearchPuzzles.id, attemptPreCheck.puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
+      .limit(1);
+    const mode = normalizeWordSearchMode(puzzleMode?.mode);
+
     const result = await db.transaction(async (tx) => {
       const lockedRows = await tx.execute(sql`
         SELECT status, started_at AS "startedAt", found_words_count AS "foundWordsCount",
@@ -694,7 +762,7 @@ export async function submitWordSearchAttempt(attemptId: string): Promise<Action
       }
 
       const elapsedSeconds = Math.max(0, (Date.now() - new Date(raw.startedAt).getTime()) / 1000);
-      const { score } = computeWordSearchScore({
+      const { score } = computeWordSearchScoreForMode(mode, {
         foundWordsCount: raw.foundWordsCount, totalWordsCount: raw.totalWordsCount, elapsedSeconds,
       });
 
@@ -706,6 +774,21 @@ export async function submitWordSearchAttempt(attemptId: string): Promise<Action
     });
 
     revalidatePath("/quiz");
+
+    if (mode === "race" && result.changed) {
+      // A failed auto-close gets another chance whenever a racer finishes.
+      try {
+        const [{ n: placed }] = await db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(wordsearchPlacements)
+          .where(and(eq(wordsearchPlacements.puzzleId, attemptPreCheck.puzzleId), eq(wordsearchPlacements.organizationId, orgId), eq(wordsearchPlacements.placed, true)));
+        const [p] = await db.select({ title: wordsearchPuzzles.title }).from(wordsearchPuzzles)
+          .where(and(eq(wordsearchPuzzles.id, attemptPreCheck.puzzleId), eq(wordsearchPuzzles.organizationId, orgId))).limit(1);
+        await closeIfAllClaimed(orgId, attemptPreCheck.puzzleId, p?.title ?? "", placed, { id: userId, name: session.user.name ?? null });
+      } catch (err) {
+        console.error("wordsearch race auto-close (submit) алдаа:", err);
+      }
+    }
 
     // Эцсийн оноо тогтоомогц бусад тоглогч/admin-ийн leaderboard панель шинэчлэгдэх ёстой —
     // findWord-оос ялгаатай, ЭНЭ нь ховор (тоглогч бүрд 1 удаа) эвент тул debounce ХЭРЭГГҮЙ,
@@ -749,10 +832,14 @@ export async function getWordSearchAttemptResult(attemptId: string): Promise<Act
     if (attempt.status !== "submitted") return { ok: false, error: "Тоглоом дуусаагүй байна." };
 
     const [puzzle] = await db
-      .select({ title: wordsearchPuzzles.title, gridRows: wordsearchPuzzles.gridRows, gridCols: wordsearchPuzzles.gridCols, gridLetters: wordsearchPuzzles.gridLetters })
+      .select({ title: wordsearchPuzzles.title, gridRows: wordsearchPuzzles.gridRows, gridCols: wordsearchPuzzles.gridCols, gridLetters: wordsearchPuzzles.gridLetters, mode: wordsearchPuzzles.mode, status: wordsearchPuzzles.status })
       .from(wordsearchPuzzles)
       .where(and(eq(wordsearchPuzzles.id, attempt.puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
       .limit(1);
+    const resultMode = normalizeWordSearchMode(puzzle?.mode);
+    const takenByPlacement = resultMode === "race"
+      ? new Map((await getWordSearchRaceClaims(orgId, attempt.puzzleId)).filter((c) => c.userId !== userId).map((c) => [c.placementId, c.name]))
+      : new Map<string, string>();
 
     const placements = await db
       .select({ id: wordsearchPlacements.id, word: wordsearchPlacements.word, startRow: wordsearchPlacements.startRow, startCol: wordsearchPlacements.startCol, dr: wordsearchPlacements.dr, dc: wordsearchPlacements.dc })
@@ -783,10 +870,20 @@ export async function getWordSearchAttemptResult(attemptId: string): Promise<Act
         score: attempt.score,
         foundWordsCount: attempt.foundWordsCount,
         totalWordsCount: attempt.totalWordsCount,
-        words: placements.map((p) => ({
-          placementId: p.id, word: p.word, startRow: p.startRow!, startCol: p.startCol!, dr: p.dr!, dc: p.dc!,
-          found: foundSet.has(p.id),
-        })),
+        mode: resultMode,
+        words: placements.map((p) => {
+          const found = foundSet.has(p.id);
+          const takenBy = takenByPlacement.get(p.id) ?? null;
+          // Race still running: a word nobody has taken yet must not be revealed (a finished
+          // player could pass its position on to someone still playing).
+          const revealed = !(resultMode === "race" && puzzle?.status !== "closed" && !found && !takenBy);
+          return {
+            placementId: p.id, word: p.word,
+            startRow: revealed ? p.startRow! : 0, startCol: revealed ? p.startCol! : 0,
+            dr: revealed ? p.dr! : 0, dc: revealed ? p.dc! : 0,
+            found, takenBy, revealed,
+          };
+        }),
       },
     };
   } catch (err) {
@@ -844,4 +941,41 @@ export async function getWordSearchAttemptLeaderboard(attemptId: string): Promis
     console.error("getWordSearchAttemptLeaderboard error:", err);
     return { ok: false, error: "Тэргүүлэгчдийн жагсаалт татахад алдаа гарлаа." };
   }
+}
+
+// ── RM-08 helpers ──────────────────────────────────────────────────
+
+async function shortNameOf(orgId: string, userId: string, fallback: string | null | undefined): Promise<string> {
+  const [u] = await db
+    .select({ lastName: users.lastName, firstName: users.firstName })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.organizationId, orgId)))
+    .limit(1);
+  return u ? formatShortName(u.lastName, u.firstName) : (fallback ?? "Тоглогч");
+}
+
+/** Race mode: once every placed word has an owner nothing is left to find — finish for everyone. */
+async function closeIfAllClaimed(
+  orgId: string, puzzleId: string, title: string, placedCount: number, actor: { id: string; name: string | null },
+  opts: { revalidate?: boolean } = {},
+): Promise<boolean> {
+  if (placedCount === 0) return false;
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(wordsearchFoundWords)
+    .innerJoin(wordsearchPlacements, eq(wordsearchPlacements.id, wordsearchFoundWords.placementId))
+    .where(and(
+      eq(wordsearchPlacements.puzzleId, puzzleId),
+      eq(wordsearchPlacements.organizationId, orgId),
+      eq(wordsearchFoundWords.organizationId, orgId),
+      eq(wordsearchFoundWords.raceClaim, true),
+    ));
+  if (n < placedCount) return false;
+  const res = await closeWordSearchPuzzle({ orgId, puzzleId, title, mode: "race", actor, reason: "all_claimed" });
+  if (res.closed && opts.revalidate !== false) {
+    revalidatePath("/quiz");
+    revalidatePath("/wordsearch/manage");
+    revalidatePath(`/wordsearch/manage/${puzzleId}`);
+  }
+  return res.closed;
 }

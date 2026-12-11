@@ -1,5 +1,6 @@
 import { statusCheck } from "./_status-check";
-import { pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, integer, boolean, timestamp, index, unique, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { organizations } from "./organizations";
 import { QUIZ_AUDIENCE_TYPE, type QuizAudienceType } from "./quiz";
 import { users } from "./users";
@@ -78,6 +79,11 @@ export type NewWordSearchWord = typeof wordsearchWords.$inferInsert;
 // байрлуулна — src/lib/wordsearch/generate.ts.
 
 export const WORDSEARCH_STATUS = ["draft", "published", "closed"] as const;
+
+// RM-08 (U-16): "race" — a word belongs to whoever finds it first (one claim per placement,
+// enforced by wordsearch_found_words_race_claim_uniq); score = claimed words. Chosen at create.
+export const WORDSEARCH_MODE = ["classic", "race"] as const;
+export type WordSearchMode = (typeof WORDSEARCH_MODE)[number];
 export type WordSearchStatus = (typeof WORDSEARCH_STATUS)[number];
 
 export const WORDSEARCH_STATUS_LABELS: Record<WordSearchStatus, string> = {
@@ -92,6 +98,15 @@ export function normalizeWordSearchStatus(value: string): WordSearchStatus {
     : "draft";
 }
 
+export const WORDSEARCH_MODE_LABELS: Record<WordSearchMode, string> = {
+  classic: "Энгийн",
+  race:    "Уралдаант",
+};
+
+export function normalizeWordSearchMode(value: string | null | undefined): WordSearchMode {
+  return value === "race" ? "race" : "classic";
+}
+
 export const wordsearchPuzzles = pgTable(
   "wordsearch_puzzles",
   {
@@ -103,6 +118,7 @@ export const wordsearchPuzzles = pgTable(
     gridCols: integer("grid_cols").notNull(),
     language: varchar("language", { length: 2 }).notNull(),
     status:   varchar("status", { length: 20 }).notNull().default("draft"),
+    mode:     varchar("mode", { length: 10 }).notNull().default("classic"),
     // Оролцогчийн зорилт (targeting) — crossword_targets-ийн загвартай ижил. Одоо байгаа
     // мөрүүд DEFAULT 'all'-аар автоматаар "Бүх ажилтан" болно (өмнөх зан төлөвтэй тэнцүү).
     audienceType: varchar("audience_type", { length: 20 }).notNull().default("all"),
@@ -123,6 +139,7 @@ export const wordsearchPuzzles = pgTable(
     index("wordsearch_puzzles_org_idx").on(t.organizationId),
     index("wordsearch_puzzles_org_status_idx").on(t.organizationId, t.status),
     statusCheck("wordsearch_puzzles_status_check", t.status, WORDSEARCH_STATUS),
+    statusCheck("wordsearch_puzzles_mode_check", t.mode, WORDSEARCH_MODE),
   ],
 );
 
@@ -270,10 +287,14 @@ export const wordsearchFoundWords = pgTable(
     placementId:    uuid("placement_id").notNull()
       .references(() => wordsearchPlacements.id, { onDelete: "restrict" }),
     foundAt: timestamp("found_at", { withTimezone: true }).notNull().defaultNow(),
+    // RM-08: a race-mode find. At most one per placement (partial unique index) — the first
+    // INSERT wins, a concurrent one conflicts and the word counts as taken by the winner.
+    raceClaim: boolean("race_claim").notNull().default(false),
   },
   (t) => [orgIsolation(),
     unique("wordsearch_found_words_attempt_placement_uniq").on(t.attemptId, t.placementId),
     index("wordsearch_found_words_placement_idx").on(t.placementId),
+    uniqueIndex("wordsearch_found_words_race_claim_uniq").on(t.placementId).where(sql`${t.raceClaim}`),
   ],
 );
 
