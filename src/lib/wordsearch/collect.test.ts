@@ -74,3 +74,17 @@ describe("groupSubmissions (RM-10)", () => {
     expect(g.status).toBe("pending");
   });
 });
+
+describe("validateCollectedWords limits (RM-10b)", () => {
+  it("uses the puzzle's own min/max", () => {
+    const lim = { min: 2, max: 2 };
+    expect(validateCollectedWords(["sun"], "en", lim)).toMatchObject({ ok: false, error: expect.stringContaining("2") });
+    expect(validateCollectedWords(["sun", "moon"], "en", lim).ok).toBe(true);
+    expect(validateCollectedWords(["sun", "moon", "star"], "en", lim)).toMatchObject({ ok: false, error: expect.stringContaining("ихдээ 2") });
+  });
+  it("accepts up to 10 words when allowed", () => {
+    const ten = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+    expect(validateCollectedWords(ten, "en", { min: 1, max: 10 }).ok).toBe(true);
+    expect(validateCollectedWords(ten, "en").ok).toBe(false);
+  });
+});

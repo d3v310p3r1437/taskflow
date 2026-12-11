@@ -2,22 +2,24 @@
 
 // RM-10 (Q-59): collecting words from participants before the grid exists.
 // Flow: createPuzzle(wordSource "collect") → status "collecting" → participants submitCollectedWords
-// (3–5 each) → the admin approves/rejects each distinct word → closeCollection saves the approved
+// (the puzzle's min–max each; submitting joins the puzzle — RM-10b) → the admin approves/rejects
+// each distinct word (one at a time or in bulk) → closeCollection saves the approved
 // words to the word bank, generates the grid and moves the puzzle to "draft" (then the usual
 // publish → registration → play). Authors are returned to the admin only (getCollectionReview).
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { eq, and, inArray, notInArray, asc } from "drizzle-orm";
+import { eq, and, inArray, notInArray, asc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  wordsearchPuzzles, wordsearchPlacements, wordsearchWords, wordsearchSubmissions,
+  wordsearchPuzzles, wordsearchPlacements, wordsearchWords, wordsearchSubmissions, wordsearchParticipants,
   normalizeWordSearchLanguage, normalizeWordSearchAudienceType, type WordSearchLanguage,
 } from "@/db/schema/wordsearch";
 import { users } from "@/db/schema/users";
 import { requireSession, requirePermission, getSessionOrgId, AuthError } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { isWordSearchAudienceMember } from "@/lib/wordsearch/audience";
+import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { canonicalizeCategory } from "@/lib/wordsearch/normalize";
 import { generateWordSearch, type GenerateWord } from "@/lib/wordsearch/generate";
 import {
@@ -46,6 +48,34 @@ function revalidateCollection(puzzleId: string) {
   revalidatePath(`/wordsearch/manage/${puzzleId}`);
 }
 
+// RM-10b realtime: a bare "something changed" signal — no words, no authors. Each client re-reads
+// only what it is allowed to see (the admin the review, a participant their own words).
+function signalCollection(puzzleId: string, type: "collection_updated" | "status_changed") {
+  wordsearchEmitter.emitToPuzzle(puzzleId, { type });
+}
+
+/** Who may send words: the puzzle's audience, plus anyone already joined (e.g. the creator who
+ *  chose to take part). Runs on the caller's executor so it sees the same transaction. */
+async function canSubmitWords(
+  exec: Pick<typeof db, "select">,
+  orgId: string,
+  puzzleId: string,
+  userId: string,
+  audienceType: string,
+): Promise<boolean> {
+  const [joined] = await exec
+    .select({ id: wordsearchParticipants.id })
+    .from(wordsearchParticipants)
+    .where(and(
+      eq(wordsearchParticipants.puzzleId, puzzleId),
+      eq(wordsearchParticipants.userId, userId),
+      eq(wordsearchParticipants.organizationId, orgId),
+    ))
+    .limit(1);
+  if (joined) return true;
+  return isWordSearchAudienceMember(orgId, puzzleId, userId, normalizeWordSearchAudienceType(audienceType));
+}
+
 // ── participant: my words ──────────────────────────────────────────
 
 export type MyCollection = {
@@ -53,6 +83,9 @@ export type MyCollection = {
   title: string;
   language: WordSearchLanguage;
   collectionClosesAt: Date | null;
+  /** The puzzle's word limits per participant (RM-10b). */
+  minWords: number;
+  maxWords: number;
   /** false once the admin generated the grid or the deadline passed. */
   open: boolean;
   words: { word: string; status: "pending" | "approved" | "rejected" }[];
@@ -69,14 +102,13 @@ export async function getMyCollection(puzzleId: string): Promise<ActionResult<My
         id: wordsearchPuzzles.id, title: wordsearchPuzzles.title, status: wordsearchPuzzles.status,
         language: wordsearchPuzzles.language, audienceType: wordsearchPuzzles.audienceType,
         collectionClosesAt: wordsearchPuzzles.collectionClosesAt,
+        minWords: wordsearchPuzzles.collectMinWords, maxWords: wordsearchPuzzles.collectMaxWords,
       })
       .from(wordsearchPuzzles)
       .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
       .limit(1);
     if (!puzzle) return { ok: false, error: NOT_FOUND };
-    const member = await isWordSearchAudienceMember(
-      orgId, puzzleId, session.user.id, normalizeWordSearchAudienceType(puzzle.audienceType),
-    );
+    const member = await canSubmitWords(db, orgId, puzzleId, session.user.id, puzzle.audienceType);
     if (!member) return { ok: false, error: "Танд оногдоогүй." };
 
     const rows = await db
@@ -98,6 +130,8 @@ export async function getMyCollection(puzzleId: string): Promise<ActionResult<My
         title: puzzle.title,
         language: normalizeWordSearchLanguage(puzzle.language),
         collectionClosesAt: puzzle.collectionClosesAt,
+        minWords: puzzle.minWords,
+        maxWords: puzzle.maxWords,
         open,
         words: rows.map((r) => ({ word: r.word, status: r.status as MyCollection["words"][number]["status"] })),
       },
@@ -108,7 +142,7 @@ export async function getMyCollection(puzzleId: string): Promise<ActionResult<My
   }
 }
 
-// ── participant: submit / edit my 3–5 words ────────────────────────
+// ── participant: submit / edit my words (the puzzle's min–max) ────
 
 const submitSchema = z.object({
   puzzleId: z.string().uuid(m.uuid),
@@ -132,6 +166,7 @@ export async function submitCollectedWords(
         .select({
           status: wordsearchPuzzles.status, language: wordsearchPuzzles.language,
           audienceType: wordsearchPuzzles.audienceType, collectionClosesAt: wordsearchPuzzles.collectionClosesAt,
+          minWords: wordsearchPuzzles.collectMinWords, maxWords: wordsearchPuzzles.collectMaxWords,
         })
         .from(wordsearchPuzzles)
         .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
@@ -141,12 +176,13 @@ export async function submitCollectedWords(
       if (puzzle.collectionClosesAt && puzzle.collectionClosesAt <= new Date()) {
         return { ok: false as const, error: NOT_COLLECTING };
       }
-      const member = await isWordSearchAudienceMember(
-        orgId, puzzleId, userId, normalizeWordSearchAudienceType(puzzle.audienceType),
-      );
+      const member = await canSubmitWords(tx, orgId, puzzleId, userId, puzzle.audienceType);
       if (!member) return { ok: false as const, error: "Танд оногдоогүй." };
 
-      const checked = validateCollectedWords(parsed.data.words, normalizeWordSearchLanguage(puzzle.language));
+      const checked = validateCollectedWords(
+        parsed.data.words, normalizeWordSearchLanguage(puzzle.language),
+        { min: puzzle.minWords, max: puzzle.maxWords },
+      );
       if (!checked.ok) {
         return { ok: false as const, error: checked.error };
       }
@@ -186,10 +222,18 @@ export async function submitCollectedWords(
           })),
         ).onConflictDoNothing();
       }
+      // RM-10b: sending words is taking part — join now so nobody has to press «Нэгдэх» again
+      // once the puzzle is published.
+      await tx.insert(wordsearchParticipants)
+        .values({ puzzleId, organizationId: orgId, userId })
+        .onConflictDoNothing({ target: [wordsearchParticipants.puzzleId, wordsearchParticipants.userId] });
       return { ok: true as const, data: { count: wanted.size } };
     });
 
-    if (result.ok) revalidateCollection(puzzleId);
+    if (result.ok) {
+      revalidateCollection(puzzleId);
+      signalCollection(puzzleId, "collection_updated");
+    }
     return result;
   } catch (err) {
     if (err instanceof AuthError) throw err;
@@ -206,6 +250,11 @@ export type CollectionReview = {
   open: boolean;
   collectionClosesAt: Date | null;
   submitterCount: number;
+  /** The puzzle's word limits per participant (RM-10b). */
+  minWords: number;
+  maxWords: number;
+  /** The viewing admin may send words too (audience member or joined, e.g. the creator). */
+  canSubmit: boolean;
   groups: SubmissionGroup[];
   approvedCount: number;
   /** Grid suggested for the approved words (the admin may change it). */
@@ -214,14 +263,15 @@ export type CollectionReview = {
 
 export async function getCollectionReview(puzzleId: string): Promise<ActionResult<CollectionReview>> {
   try {
-    await requirePermission("wordsearch:manage");
+    const session = await requirePermission("wordsearch:manage");
     const orgId = await getSessionOrgId();
     if (!isValidUuid(puzzleId)) return { ok: false, error: NOT_FOUND };
 
     const [puzzle] = await db
       .select({
         title: wordsearchPuzzles.title, status: wordsearchPuzzles.status, language: wordsearchPuzzles.language,
-        collectionClosesAt: wordsearchPuzzles.collectionClosesAt,
+        collectionClosesAt: wordsearchPuzzles.collectionClosesAt, audienceType: wordsearchPuzzles.audienceType,
+        minWords: wordsearchPuzzles.collectMinWords, maxWords: wordsearchPuzzles.collectMaxWords,
       })
       .from(wordsearchPuzzles)
       .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
@@ -244,6 +294,7 @@ export async function getCollectionReview(puzzleId: string): Promise<ActionResul
       userName: `${r.lastName.charAt(0)}.${r.firstName}`,
     })));
     const approved = groups.filter((g) => g.status === "approved").map((g) => g.wordNormalized);
+    const canSubmit = await canSubmitWords(db, orgId, puzzleId, session.user.id, puzzle.audienceType);
     return {
       ok: true,
       data: {
@@ -253,6 +304,9 @@ export async function getCollectionReview(puzzleId: string): Promise<ActionResul
         open: puzzle.status === "collecting",
         collectionClosesAt: puzzle.collectionClosesAt,
         submitterCount: new Set(rows.map((r) => r.userId)).size,
+        minWords: puzzle.minWords,
+        maxWords: puzzle.maxWords,
+        canSubmit,
         groups,
         approvedCount: approved.length,
         suggestedGrid: suggestGridSize(approved),
@@ -266,18 +320,19 @@ export async function getCollectionReview(puzzleId: string): Promise<ActionResul
 
 const reviewSchema = z.object({
   puzzleId: z.string().uuid(m.uuid),
-  wordNormalized: z.string().min(1, m.required).max(255, m.max(255)),
+  wordsNormalized: z.array(z.string().min(1, m.required).max(255, m.max(255))).min(1, m.required).max(5000, m.max(5000)),
   decision: z.enum(["pending", "approved", "rejected"], { message: m.enum }),
 });
 
-/** Approve / reject / reset one distinct word — applies to every participant who sent it. */
-export async function reviewCollectedWord(
+/** Approve / reject / reset distinct words — one or many at once (RM-10b «Бүгдийг зөвшөөрөх»).
+ *  Each applies to every participant who sent that word. */
+export async function reviewCollectedWords(
   puzzleId: string,
-  wordNormalized: string,
+  wordsNormalized: string[],
   decision: "pending" | "approved" | "rejected",
-): Promise<ActionResult> {
+): Promise<ActionResult<{ count: number }>> {
   try {
-    const parsed = reviewSchema.safeParse({ puzzleId, wordNormalized, decision });
+    const parsed = reviewSchema.safeParse({ puzzleId, wordsNormalized, decision });
     if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     const session = await requirePermission("wordsearch:manage");
     const orgId = await getSessionOrgId();
@@ -299,14 +354,64 @@ export async function reviewCollectedWord(
         .where(and(
           eq(wordsearchSubmissions.puzzleId, puzzleId),
           eq(wordsearchSubmissions.organizationId, orgId),
-          eq(wordsearchSubmissions.wordNormalized, wordNormalized),
+          inArray(wordsearchSubmissions.wordNormalized, [...new Set(parsed.data.wordsNormalized)]),
         ))
-        .returning({ id: wordsearchSubmissions.id });
+        .returning({ wordNormalized: wordsearchSubmissions.wordNormalized });
       if (updated.length === 0) return { ok: false as const, error: "Үг олдсонгүй." };
-      return { ok: true as const, data: undefined };
+      return { ok: true as const, data: { count: new Set(updated.map((u) => u.wordNormalized)).size } };
     });
 
-    if (res.ok) revalidateCollection(puzzleId);
+    if (res.ok) {
+      revalidateCollection(puzzleId);
+      signalCollection(puzzleId, "collection_updated");
+    }
+    return res;
+  } catch (err) {
+    if (err instanceof AuthError) throw err;
+    return { ok: false, error: "Шийдвэр хадгалахад алдаа гарлаа." };
+  }
+}
+
+/** «Бүгдийг зөвшөөрөх»: approve every word that is still undecided — decided on the server at
+ *  this moment, not from the admin's possibly stale page, so a word another admin rejected in the
+ *  meantime stays rejected. A word counts as undecided when any of its rows is pending or its rows
+ *  disagree (the review shows such a word as pending); all of its rows become approved. */
+export async function approveAllPendingWords(puzzleId: string): Promise<ActionResult<{ count: number }>> {
+  try {
+    if (!isValidUuid(puzzleId)) return { ok: false, error: NOT_FOUND };
+    const session = await requirePermission("wordsearch:manage");
+    const orgId = await getSessionOrgId();
+
+    const res = await db.transaction(async (tx) => {
+      const [puzzle] = await tx
+        .select({ status: wordsearchPuzzles.status })
+        .from(wordsearchPuzzles)
+        .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
+        .for("update");
+      if (!puzzle) return { ok: false as const, error: NOT_FOUND };
+      if (puzzle.status !== "collecting") return { ok: false as const, error: "Тор аль хэдийн үүссэн байна." };
+      const undecided = (await tx
+        .select({ wordNormalized: wordsearchSubmissions.wordNormalized })
+        .from(wordsearchSubmissions)
+        .where(and(eq(wordsearchSubmissions.puzzleId, puzzleId), eq(wordsearchSubmissions.organizationId, orgId)))
+        .groupBy(wordsearchSubmissions.wordNormalized)
+        .having(sql`bool_or(${wordsearchSubmissions.status} = 'pending') OR count(DISTINCT ${wordsearchSubmissions.status}) > 1`)
+      ).map((r) => r.wordNormalized);
+      if (undecided.length === 0) return { ok: true as const, data: { count: 0 } };
+      await tx.update(wordsearchSubmissions)
+        .set({ status: "approved", reviewedBy: session.user.id, reviewedAt: new Date() })
+        .where(and(
+          eq(wordsearchSubmissions.puzzleId, puzzleId),
+          eq(wordsearchSubmissions.organizationId, orgId),
+          inArray(wordsearchSubmissions.wordNormalized, undecided),
+        ));
+      return { ok: true as const, data: { count: undecided.length } };
+    });
+
+    if (res.ok && res.data.count > 0) {
+      revalidateCollection(puzzleId);
+      signalCollection(puzzleId, "collection_updated");
+    }
     return res;
   } catch (err) {
     if (err instanceof AuthError) throw err;
@@ -453,6 +558,7 @@ export async function closeCollection(
         + `${extraCount > 0 ? ` + үгийн сангаас ${extraCount}` : ""}, ${res.data.placedCount}/${res.data.totalWords} багтлаа.`,
     });
     revalidateCollection(puzzleId);
+    signalCollection(puzzleId, "status_changed");
     return { ok: true, data: res.data };
   } catch (err) {
     if (err instanceof AuthError) throw err;

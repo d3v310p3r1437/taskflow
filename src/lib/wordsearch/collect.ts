@@ -7,8 +7,15 @@ import { validateWord } from "./normalize";
 import { RECOMMENDED_MAX_DENSITY } from "./generate";
 import type { WordSearchLanguage } from "@/db/schema/wordsearch";
 
+/** Default words per participant (RM-10b: each puzzle stores its own min/max). */
 export const COLLECT_MIN_PER_USER = 3;
 export const COLLECT_MAX_PER_USER = 5;
+/** Bounds the admin may choose for a puzzle's min/max (matches the DB CHECK). */
+export const COLLECT_LIMIT_FLOOR = 1;
+export const COLLECT_LIMIT_CEIL = 10;
+
+export type CollectLimits = { min: number; max: number };
+export const DEFAULT_COLLECT_LIMITS: CollectLimits = { min: COLLECT_MIN_PER_USER, max: COLLECT_MAX_PER_USER };
 export const COLLECT_MIN_LETTERS = 3;
 export const COLLECT_MAX_LETTERS = 15;
 /** Word bank category the approved words are saved under. */
@@ -21,19 +28,29 @@ export const COLLECT_MIN_TOTAL_WORDS = 3;
 
 export type CollectedWord = { raw: string; normalized: string };
 
+/** "3–5" or, when min = max, just "4". */
+export function collectWordsLabel(min: number, max: number): string {
+  return min === max ? String(min) : `${min}–${max}`;
+}
+
 export type CollectValidation =
   | { ok: true; words: CollectedWord[] }
   | { ok: false; error: string; index?: number };
 
-/** Validates one participant's list: 3–5 words, each valid for the language and 3–15 letters,
- *  no repeats (compared after normalizing, so "Нар" and "НАР" are the same word). */
-export function validateCollectedWords(raw: readonly string[], language: WordSearchLanguage): CollectValidation {
+/** Validates one participant's list: min–max words (the puzzle's limits), each valid for the
+ *  language and 3–15 letters, no repeats (compared after normalizing, so "Нар" and "НАР" are the
+ *  same word). */
+export function validateCollectedWords(
+  raw: readonly string[],
+  language: WordSearchLanguage,
+  limits: CollectLimits = DEFAULT_COLLECT_LIMITS,
+): CollectValidation {
   const entries = raw.map((w) => w.trim()).filter(Boolean);
-  if (entries.length < COLLECT_MIN_PER_USER) {
-    return { ok: false, error: `Хамгийн багадаа ${COLLECT_MIN_PER_USER} үг оруулна уу.` };
+  if (entries.length < limits.min) {
+    return { ok: false, error: `Хамгийн багадаа ${limits.min} үг оруулна уу.` };
   }
-  if (entries.length > COLLECT_MAX_PER_USER) {
-    return { ok: false, error: `Хамгийн ихдээ ${COLLECT_MAX_PER_USER} үг оруулна.` };
+  if (entries.length > limits.max) {
+    return { ok: false, error: `Хамгийн ихдээ ${limits.max} үг оруулна.` };
   }
   const seen = new Set<string>();
   const words: CollectedWord[] = [];

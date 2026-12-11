@@ -8,7 +8,7 @@ import { QuizCard } from "./MyQuizList";
 import { PracticeCard } from "./MyPracticeList";
 import { ComplianceCard } from "./MyComplianceList";
 import { CrosswordCard } from "./MyCrosswordList";
-import { WordSearchCard } from "./MyWordSearchList";
+import { WordSearchCard, WordSearchSignals } from "./MyWordSearchList";
 import type { MyLiveSessionItem } from "@/server/actions/quiz-live";
 import type { MyQuizItem, MyComplianceItem } from "@/server/actions/quiz-take";
 import type { MyPracticeItem } from "@/server/actions/quiz-practice";
@@ -181,6 +181,8 @@ export function MyQuizBoard({ quizzes, liveSessions, practiceQuizzes, compliance
 
   return (
     <div className="space-y-5">
+      {/* RM-10b: one live stream for all word search cards (whatever the filters show) */}
+      <WordSearchSignals puzzles={wordsearches} />
       {/* Заавал тест хаалтын сэрэмжлүүлэг — шүүлтээс үл хамааран ямагт дээр */}
       {lockedCompliance.length > 0 && (
         <div className="rounded-xl border border-danger/30 bg-danger-subtle p-5">

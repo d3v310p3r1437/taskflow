@@ -8,7 +8,9 @@ import {
   WORDSEARCH_LANGUAGE, WORDSEARCH_LANGUAGE_LABELS, WORDSEARCH_MODE, WORDSEARCH_MODE_LABELS,
   WORDSEARCH_WORD_SOURCE, type WordSearchLanguage, type WordSearchMode, type WordSearchWordSource,
 } from "@/db/schema/wordsearch";
-import { COLLECT_MIN_PER_USER, COLLECT_MAX_PER_USER } from "@/lib/wordsearch/collect";
+import {
+  COLLECT_MIN_PER_USER, COLLECT_MAX_PER_USER, COLLECT_LIMIT_FLOOR, COLLECT_LIMIT_CEIL,
+} from "@/lib/wordsearch/collect";
 import { estimateMaxWordCount } from "@/lib/wordsearch/generate";
 import { AudienceSelector, type AudienceOption } from "@/components/shared/AudienceSelector";
 import type { QuizAudienceType } from "@/db/schema/quiz";
@@ -79,7 +81,7 @@ const WORD_SOURCE_LABELS: Record<WordSearchWordSource, string> = {
 };
 const WORD_SOURCE_HINTS: Record<WordSearchWordSource, string> = {
   bank: "Сонгосон ангиллаас санамсаргүй үг сонгож тор шууд үүснэ.",
-  collect: `Оролцогч бүр ${COLLECT_MIN_PER_USER}–${COLLECT_MAX_PER_USER} үг илгээнэ. Та үг бүрийг хянаж зөвшөөрөөд тор үүсгэнэ.`,
+  collect: "Оролцогч бүр таны заасан тооны үг илгээнэ. Та үгсийг хянаж зөвшөөрөөд тор үүсгэнэ.",
 };
 
 export function PuzzleForm({ categories, units, positions, users }: Props) {
@@ -93,6 +95,8 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
   const [mode, setMode] = useState<WordSearchMode>("classic");
   const [wordSource, setWordSource] = useState<WordSearchWordSource>("bank");
   const [collectionClosesAt, setCollectionClosesAt] = useState("");
+  const [collectMinStr, setCollectMinStr] = useState(String(COLLECT_MIN_PER_USER));
+  const [collectMaxStr, setCollectMaxStr] = useState(String(COLLECT_MAX_PER_USER));
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [wordCountStr, setWordCountStr] = useState("15");
   const [registrationOpensAt, setRegistrationOpensAt] = useState("");
@@ -119,13 +123,22 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
     const gridRows = clampInt(gridRowsStr, 5, 30, 15);
     const gridCols = clampInt(gridColsStr, 5, 30, 15);
     const wordCount = clampInt(wordCountStr, 3, 100, 15);
+    const collectMinWords = clampInt(collectMinStr, COLLECT_LIMIT_FLOOR, COLLECT_LIMIT_CEIL, COLLECT_MIN_PER_USER);
+    const collectMaxWords = clampInt(collectMaxStr, COLLECT_LIMIT_FLOOR, COLLECT_LIMIT_CEIL, COLLECT_MAX_PER_USER);
+    setCollectMinStr(String(collectMinWords));
+    setCollectMaxStr(String(collectMaxWords));
+    if (wordSource === "collect" && collectMinWords > collectMaxWords) {
+      setErrors({ collectMaxWords: "Дээд тоо доод тооноос багагүй байна." });
+      return;
+    }
     setGridRowsStr(String(gridRows));
     setGridColsStr(String(gridCols));
     setWordCountStr(String(wordCount));
 
     start(async () => {
       const res = await createPuzzle({
-        title, gridRows, gridCols, language, mode, wordSource, collectionClosesAt, categories: selectedCategories, wordCount,
+        title, gridRows, gridCols, language, mode, wordSource, collectionClosesAt, collectMinWords, collectMaxWords,
+        categories: selectedCategories, wordCount,
         registrationOpensAt, registrationClosesAt, joinAsParticipant, audienceType, targetIds,
       });
       if (!res.ok) {
@@ -224,7 +237,46 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
           </select>
         </div>
 
-        {wordSource === "collect" ? (
+        {wordSource === "collect" ? (<>
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium text-foreground">Оролцогч бүрийн илгээх үгийн тоо</span>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground" htmlFor="collect-min-words">Хамгийн багадаа (заавал)</label>
+                <input
+                  id="collect-min-words"
+                  type="number"
+                  inputMode="numeric"
+                  min={COLLECT_LIMIT_FLOOR}
+                  max={COLLECT_LIMIT_CEIL}
+                  value={collectMinStr}
+                  onChange={(e) => setCollectMinStr(e.target.value)}
+                  aria-invalid={!!errors.collectMinWords}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+                {errors.collectMinWords && <p className="text-xs text-danger-emphasis">{errors.collectMinWords}</p>}
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground" htmlFor="collect-max-words">Хамгийн ихдээ</label>
+                <input
+                  id="collect-max-words"
+                  type="number"
+                  inputMode="numeric"
+                  min={COLLECT_LIMIT_FLOOR}
+                  max={COLLECT_LIMIT_CEIL}
+                  value={collectMaxStr}
+                  onChange={(e) => setCollectMaxStr(e.target.value)}
+                  aria-invalid={!!errors.collectMaxWords}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+                {errors.collectMaxWords && <p className="text-xs text-danger-emphasis">{errors.collectMaxWords}</p>}
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {COLLECT_LIMIT_FLOOR}–{COLLECT_LIMIT_CEIL} хооронд. Хоёр тоо тэнцүү бол оролцогч яг тэр тооны үг илгээнэ;
+              ялгаатай бол доод тоо нь заавал, үлдсэн нь нэмэлт.
+            </p>
+          </div>
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-foreground" htmlFor="collection-closes-at">
               Үг илгээх дуусах хугацаа (заавал биш)
@@ -241,7 +293,7 @@ export function PuzzleForm({ categories, units, positions, users }: Props) {
               Хугацаа дуусахад илгээх боломж хаагдана. Торын хэмжээг үг цуглуулсны дараа, зөвшөөрсөн үгийн тоо, уртаар санал болгоно.
             </p>
           </div>
-        ) : (<>
+        </>) : (<>
         <div className="space-y-1.5">
           <label className="text-sm font-medium text-foreground">Ангилал</label>
           {categories.length === 0 ? (
