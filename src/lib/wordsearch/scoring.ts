@@ -42,3 +42,31 @@ export function computeWordSearchScore(params: {
 
   return { score: baseScore + timeBonus, baseScore, timeBonus, parSeconds };
 }
+
+// ── RM-08 (U-16): race mode ───────────────────────────────────────
+// A word belongs to whoever finds it first, so the score is simply the number of claimed words
+// (no time bonus — the race already rewards speed). Ties: the player who claimed their last word
+// earlier ranks higher (U-16 decision 2026-12-11).
+export type WordSearchModeValue = import("@/db/schema/wordsearch").WordSearchMode;
+
+export function computeWordSearchScoreForMode(
+  mode: WordSearchModeValue,
+  params: { foundWordsCount: number; totalWordsCount: number; elapsedSeconds: number },
+): WordSearchScoreResult {
+  if (mode === "race") {
+    return { score: params.foundWordsCount, baseScore: params.foundWordsCount, timeBonus: 0, parSeconds: 0 };
+  }
+  return computeWordSearchScore(params);
+}
+
+/** Shared by the live and the final leaderboard so both panels always agree on the order. */
+export function compareWordSearchRows(
+  mode: WordSearchModeValue,
+  a: { score: number; foundWordsCount: number; elapsedSeconds: number; lastFoundAt: number | null },
+  b: { score: number; foundWordsCount: number; elapsedSeconds: number; lastFoundAt: number | null },
+): number {
+  if (mode === "race") {
+    return b.score - a.score || (a.lastFoundAt ?? Infinity) - (b.lastFoundAt ?? Infinity);
+  }
+  return b.score - a.score || b.foundWordsCount - a.foundWordsCount || a.elapsedSeconds - b.elapsedSeconds;
+}

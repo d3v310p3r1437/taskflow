@@ -4,7 +4,7 @@ import { useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Puzzle, Type, Trophy, PlayCircle, Hourglass, CalendarClock, Users, UserCheck } from "lucide-react";
+import { Puzzle, Type, Trophy, PlayCircle, Hourglass, CalendarClock, Users, UserCheck, Zap } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { startWordSearchAttempt, joinWordSearch } from "@/server/actions/wordsearch-play";
@@ -30,6 +30,11 @@ function CardShell({ puzzle, children }: { puzzle: MyWordSearchItem; children: R
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <h3 className="font-semibold text-foreground leading-snug line-clamp-2">{puzzle.title}</h3>
+          {puzzle.mode === "race" && (
+            <p className="mt-1 flex items-center gap-1 text-xs text-warning-emphasis">
+              <Zap className="h-3.5 w-3.5" aria-hidden /> Уралдаант — үгийг анх олсон хүн л авна
+            </p>
+          )}
         </div>
         {statusBadge(puzzle)}
       </div>

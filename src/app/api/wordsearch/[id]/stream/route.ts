@@ -7,7 +7,8 @@ import { users } from "@/db/schema/users";
 import { getMyPermissions, getActiveSession } from "@/lib/rbac";
 import { isStreamSessionValid, startStreamSessionWatch } from "@/lib/sse/stream-session";
 import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
-import { getWordSearchLiveLeaderboardRows } from "@/lib/wordsearch/live-leaderboard";
+import { getWordSearchLiveLeaderboardRows, getWordSearchPuzzleMode } from "@/lib/wordsearch/live-leaderboard";
+import { getWordSearchRaceClaims } from "@/lib/wordsearch/close";
 import { getWordSearchWordProgress } from "@/lib/wordsearch/word-progress";
 import { isValidUuid } from "@/lib/wordsearch/util";
 
@@ -78,10 +79,13 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (!participant) return new Response("Хандах эрхгүй.", { status: 403 });
   }
 
-  const [initialRows, initialProgress] = await Promise.all([
+  const [initialRows, initialProgress, mode] = await Promise.all([
     getWordSearchLiveLeaderboardRows(orgId, puzzleId),
     getWordSearchWordProgress(orgId, puzzleId),
+    getWordSearchPuzzleMode(orgId, puzzleId),
   ]);
+  // RM-08: claims made between the page render and this connection would otherwise be missed.
+  const initialClaims = mode === "race" ? await getWordSearchRaceClaims(orgId, puzzleId) : null;
 
   const enc = new TextEncoder();
   // `ctrl` is always assigned in `start` before `cancel` can fire
@@ -99,6 +103,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       ctrl = c;
       c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "leaderboard", rows: initialRows })}\n\n`));
       c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "word_progress", ...initialProgress })}\n\n`));
+      if (initialClaims) c.enqueue(enc.encode(`data: ${JSON.stringify({ type: "claims", claims: initialClaims })}\n\n`));
       wordsearchEmitter.subscribe(puzzleId, c);
       // Keepalive comment — удаан завсарлагаанд идэвхгүй холболт тасрахаас сэргийлнэ
       // (live-quiz-ийн stream/route.ts-тэй ижил 15 сек интервал).

@@ -482,3 +482,18 @@
 - Code review: 🔴 0; 🟡 3 засагдсан (focus бүх хуудсаас хайдаг байсан → илгээсэн форм дотор; биелэлтийн inline алдаа; хоосон оноо); 🔵 хэсэгчлэн. `verify --e2e`: unit 861 (+1 хүлээгдэж буй), e2e 98/98.
 - Production: зөвхөн image. ✅ **2026-12-11 хэрэгжсэн** (PR #48, master `142b062`) — rollback tag `pre-rm18`; health ok, log error/RLS/CSP 0, smoke OK (хоосон форм → inline алдаа + focus, хүлээн авагч, хоосон оноо, нууц үгийн форм, хэвийн илгээлт).
 - PR #48-ийн CI-д илэрсэн тогтворгүй e2e: (1) `void writeAuditLog`-ийг шууд уншдаг 2 тест → `expect.poll`; (2) RM-15-ийн loading boundary-тэй хуудсанд React 19 бэлэн хуудсыг `<div hidden id="S:…">`-д ~150–450ms (load-оос хойш) барьдаг → текст DOM-д 2 удаа, strict-mode зөрчил. Засвар: `tests/e2e/helpers.ts` `settleContext` — `asUser`/`login`-оор нээгдсэн бүх хуудасны `goto`/`reload` хуулбар арилтал хүлээнэ (≤5s, тест унагаахгүй). Guard e2e 98/98, 16.2 → 17.7 мин.
+
+## RM-08 — wordsearch «Уралдаант» горим (2026-12-11, branch `improve/rm08-wordsearch-race`)
+- Шийдвэр (хэрэглэгч, 2026-12-11): оноо = авсан үгийн тоо (хурдны бонусгүй); тэнцвэл сүүлийн үгээ эрт авсан нь түрүүлнэ;
+  авагдсан үг бусдын тор дээр саарал + авсан хүний нэр; бүх үг авагдмагц автоматаар дуусна; горимыг үүсгэхэд сонгоно (дараа солихгүй).
+- DB: `wordsearch_puzzles.mode` (classic|race, CHECK) + `wordsearch_found_words.race_claim` ба partial unique
+  `(placement_id) WHERE race_claim` — нэг үгийг зэрэг хоёр хүн олоход DB зөвхөн эхнийхийг бичнэ.
+  Production: `docs/improvement/migrations/rm08-wordsearch-race.sql` → дараа нь image (SQL-ийн дараа db:push "No changes").
+- `src/lib/wordsearch/close.ts`: admin «Хаах» ба уралдааны автомат хаалтын нийтлэг цөм; хаахдаа attempt-уудыг
+  FOR UPDATE түгжинэ (зэрэг олсон үгийн +1 оноонд орно — classic-д ч байсан алдаа засагдав). `closed` SSE → тоглогч үр дүн рүү.
+  Автомат хаалт findWord, submit, play хуудсаар дахин оролдогдоно (идемпотент).
+- Уралдааны үед аваагүй үгийн байрлал үр дүнгийн хуудсанд ч нуугдана (хаагдах хүртэл).
+- Тест: DB integration (зэрэг claim) 3, unit 4, e2e `wordsearch-race.spec.ts`. Бүтэн `verify --e2e`: unit 865 (+1 хүлээгдэж буй), e2e 99/99;
+  review засварын дараа wordsearch e2e + unit дахин давсан. code-reviewer: 🔴 0, 🟡 2 → засагдсан.
+- Тэмдэглэл: dev DB-д `pg_stat_statements` extension суусан тул `drizzle-kit push` түүний view-г устгах гэж унадаг —
+  түр config-д `tablesFilter: ["!pg_stat_statements", "!pg_stat_statements_info"]` ашиглаж шалгав.

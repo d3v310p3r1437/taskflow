@@ -15,7 +15,7 @@ import {
   startWordSearchPlay, closeWordSearch, reopenWordSearch, removeParticipant,
 } from "@/server/actions/wordsearch";
 import type { PuzzleDetail } from "@/server/actions/wordsearch";
-import { WORDSEARCH_STATUS_LABELS, WORDSEARCH_LANGUAGE_LABELS } from "@/db/schema/wordsearch";
+import { WORDSEARCH_STATUS_LABELS, WORDSEARCH_LANGUAGE_LABELS, WORDSEARCH_MODE_LABELS } from "@/db/schema/wordsearch";
 import { QUIZ_AUDIENCE_LABELS } from "@/db/schema/quiz";
 import { WORDSEARCH_STATUS_VARIANT } from "@/lib/wordsearch/status";
 import { computeWordSearchPhase } from "@/lib/wordsearch/phase";
@@ -181,6 +181,7 @@ export function PuzzleDetailClient({ puzzle }: Props) {
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge variant={puzzle.mode === "race" ? "warning" : "neutral"} label={WORDSEARCH_MODE_LABELS[puzzle.mode]} />
             <StatusBadge
               variant={WORDSEARCH_STATUS_VARIANT[puzzle.status]}
               label={WORDSEARCH_STATUS_LABELS[puzzle.status]}
