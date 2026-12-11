@@ -614,3 +614,10 @@
   `/plans/[id]` өөрсдийгөө дахин уншина (нуугдсан табд буцахад). Мэдэгдлийн хонх `live:*` дохиог үл тооно.
 - Тест: unit `live.test.ts`; e2e `plans-live.spec.ts` (хайлт + нэгжээс гадуурх хүн олдохгүй; хоёр хэрэглэгч — зорилт нэмэх,
   илгээх, батлах шууд харагдана), `plans.spec.ts`, `unit-combobox.spec.ts` давсан. Production: зөвхөн image.
+
+### RM-01a + засвар — production-д хэрэгжсэн (2026-12-11)
+- PR #58 (модуль) + #59 (хайлттай хариуцагч, нэгжийн хүрээ, realtime) — master `7c6d7c1`.
+- Дараалал: backup → tag `pre-rm01a` → хуучин хүснэгт шалгах (0) → `rm01a-plans.sql` (RLS `t|t`) → rbac dry-run
+  (2 шинэ эрх, org-admin +plan:manage ×2 байгууллага, super-admin +2, хасах 0) → `backfill-permissions.ts` → image.
+- health ok, log error/RLS/CSP 0, smoke OK (хайлт, нэгжийн хүрээ, хоёр хэрэглэгчийн realtime).
+- ХН гар ажил: нэгжийн удирдлагын дүрд `plan:manage:unit` нэмэх. Дараагийнх RM-01b (жин 70/30, нэгдсэн оноо, A–F).
