@@ -250,6 +250,9 @@ permissions regardless — `requirePermission()` stays in every server action.
   үнэлгээ 0–100% (meeting:evaluate), 1-удаагийн re-edit (editAllowed), үнэлгээ хүчингүй болгох,
   нэгдсэн оноо (calcAssignmentScore), formatDate/formatDateTime стандарт (src/lib/utils/format.ts).
 - Claude агентууд: .claude/agents/ тохиргоо.
+- Төлөвлөгөөний модуль (RM-01a): /plans — plans/plan_items/plan_item_collaborators/fulfillments (+reviewed_by/at,
+  review_note), plan:manage / plan:manage:unit, биелэлт draft→submitted→approved|rejected (зорилтод нэг нээлттэй тайлан).
+  RM-01b (жин 70/30 тохиргоо + нэгдсэн оноо + A–F) дараагийнх.
 
 ## Дараагийн ажил (хийгдэх)
 - Чөлөө, амралтын удирдлага: ээлжийн амралтын эрх автомат тооцоо (Хөдөлмөрийн тухай хууль 99 дүгээр зүйл — үндсэн 15/20 + ажилласан жилээр нэмэгдэл); ажилтан амралт хүсэх → удирдлага/HR зөвшөөрөх/татгалзах; үлдэгдэл хяналт; чөлөөний календарь. Ажлын өдрөөр тооцно (бямба/ням/баяр хасах). Ээлжийн амралт нь lifecycle on_leave-ээс ТУСДАА. service-duration + notification дэд бүтэц дээр босно.

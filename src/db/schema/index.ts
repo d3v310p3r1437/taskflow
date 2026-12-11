@@ -30,3 +30,4 @@ export * from "./badges";
 export * from "./wordsearch";
 export * from "./uploads";
 export * from "./delegations";
+export * from "./plans";

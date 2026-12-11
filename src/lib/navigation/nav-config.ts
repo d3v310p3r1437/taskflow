@@ -102,6 +102,12 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
+    label: "ТӨЛӨВЛӨГӨӨ",
+    items: [
+      { href: "/plans",             label: "Төлөвлөгөө",    icon: ClipboardList },
+    ],
+  },
+  {
     label: "ХУРАЛ",
     items: [
       { href: "/meetings",           label: "Хурлын үүрэг",  icon: Presentation },

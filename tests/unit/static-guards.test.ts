@@ -335,6 +335,7 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
       "/leave": "own leave open; HR/read/rules tabs only when visible; out-of-scope ?unitId (rules) still mid-stream",
       "/meetings": "own assignments open; manage/report tabs only when visible",
       "/okr": "own OKR open; manage gated in page",
+      "/plans": "«Миний зорилтууд» open; plans/review tabs only when visible (RM-01a)",
       "/requests": "service requests open to every employee",
       "/surveys": "take tab open; manage tab only when visible",
       "/tasks": "own tasks open; assigned/unit tabs only when visible",

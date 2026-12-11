@@ -149,8 +149,13 @@ const rm10: RlsTable[] = [
   { ts: "wordsearchSubmissions", sql: "wordsearch_submissions", stage: 3, kind: "org", enforced: true, routed: true },
 ];
 
+/** RM-01a: plans / plan items / collaborators / fulfillments — migrations/rm01a-plans.sql. */
+const rm01a: RlsTable[] = (
+  [["plans", "plans"], ["planItems", "plan_items"], ["planItemCollaborators", "plan_item_collaborators"], ["fulfillments", "fulfillments"]] as const
+).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
+
 export const RLS_TABLES: readonly RlsTable[] = [
-  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10,
+  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a,
 ];
 
 /**

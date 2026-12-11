@@ -45,7 +45,7 @@ type Org = typeof schema.organizations.$inferSelect;
 const UNIT_MANAGER_ROLE = "Нэгжийн удирдлага";
 const UNIT_MANAGER_KEYS = [
   "hr:read:unit", "children:read:unit", "leave:read:unit", "leave:manage:unit",
-  "evaluation:manage:unit", "okr:manage:unit", "review:manage:unit",
+  "evaluation:manage:unit", "okr:manage:unit", "review:manage:unit", "plan:manage:unit",
   "safety:manage:unit", "briefing:report:unit", "tasks:assign", "employee:read-own",
   // D-28: module report scopes formerly borrowed from hr:read:unit
   "kpi:read:unit", "quiz:report:unit", "request:report:unit",
