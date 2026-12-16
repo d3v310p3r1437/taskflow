@@ -19,7 +19,7 @@ import { computeUserKpi } from "@/lib/kpi/compute";
 import { getUserOkrEvalStats } from "@/lib/okr/eval-refs";
 import { getPlanFulfillmentStats } from "@/lib/plans/metrics";
 import { getEvalConfig } from "@/lib/evaluations/config";
-import { compositeScore, needsDeviationReason, MAX_SILENT_DEVIATION, type CompositeResult, type CriteriaWeights, type GradeBand } from "@/lib/evaluations/composite";
+import { compositeScore, withDisabledCriteria, needsDeviationReason, MAX_SILENT_DEVIATION, type CompositeResult, type CriteriaWeights, type GradeBand } from "@/lib/evaluations/composite";
 import type { KpiGrade } from "@/db/schema/kpi";
 import {
   requireSession,
@@ -46,7 +46,7 @@ import { getPeriodLabel, isConsistentPeriod } from "@/lib/utils/period";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { expectTransitioned, staleAsResult, unchangedSince } from "@/lib/state-guard";
-import { requireModule } from "@/lib/modules/state";
+import { getOrgModules, requireModule } from "@/lib/modules/state";
 
 const EVAL_PERMS = ["evaluation:manage", "evaluation:manage:unit"] as const;
 
@@ -185,7 +185,7 @@ async function getEvaluationReferences(
   // Эх сурвалж бүрийн тооцоо src/lib/kpi/metrics.ts дотор нэг эх сурвалжтай —
   // KPI автомат биелэлт мөн эндээс уншина (давхардсан тооцоо байхгүй).
   const ctx: MetricCtx = { orgId, userId, employeeId, periodStart, periodEnd };
-  const [taskRef, meetingRef, scheduleRef, srRef, quizRef, kpi, okr, planRef, config] = await Promise.all([
+  const [taskRef, meetingRef, scheduleRef, srRef, quizRef, kpi, okr, planRef, config, enabledModules] = await Promise.all([
     getTaskStats(ctx),
     getMeetingStats(ctx),
     getScheduleStats(ctx),
@@ -196,9 +196,11 @@ async function getEvaluationReferences(
     getUserOkrEvalStats(orgId, userId, periodStart, periodEnd),
     getPlanFulfillmentStats(orgId, userId, periodStart, periodEnd),
     getEvalConfig(orgId),
+    getOrgModules(orgId),
   ]);
+  // RM-23: унтраалттай модулийн шалгуур = өгөгдөлгүй (null) → жин нь бусад шалгуурт хуваарилагдана.
   const composite = compositeScore(
-    { plan_fulfillment: planRef.avgPct, meeting_assignments: meetingRef.avgScore },
+    withDisabledCriteria({ plan_fulfillment: planRef.avgPct, meeting_assignments: meetingRef.avgScore }, enabledModules),
     config.weights, config.grades,
   );
 

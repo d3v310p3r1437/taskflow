@@ -1,4 +1,5 @@
 import { EVAL_CRITERIA_KEYS, GRADE_LETTERS, type EvalCriteriaKey, type GradeLetter } from "@/db/schema/evaluation-config";
+import type { ModuleKey } from "@/lib/modules/registry";
 
 /** RM-01b: the composite performance score (a suggestion — the manager's final score is official). */
 
@@ -41,6 +42,25 @@ export function planFulfillmentPct(items: PlanItemPct[]): number | null {
 
 export type CompositePart = { key: EvalCriteriaKey; value: number | null; weight: number; effectiveWeight: number };
 export type CompositeResult = { score: number | null; grade: GradeLetter | null; parts: CompositePart[]; redistributed: boolean };
+
+/** RM-23: the module each criterion's value comes from. */
+export const CRITERIA_SOURCE_MODULE: Record<EvalCriteriaKey, ModuleKey> = {
+  plan_fulfillment: "plans",
+  meeting_assignments: "meetings",
+};
+
+/**
+ * RM-23: a criterion whose source module is off for the org counts as "no data" (null), so
+ * compositeScore spreads its weight over the remaining criteria.
+ */
+export function withDisabledCriteria(
+  values: Record<EvalCriteriaKey, number | null>,
+  enabled: ReadonlySet<ModuleKey>,
+): Record<EvalCriteriaKey, number | null> {
+  return Object.fromEntries(
+    EVAL_CRITERIA_KEYS.map((k) => [k, enabled.has(CRITERIA_SOURCE_MODULE[k]) ? values[k] : null]),
+  ) as Record<EvalCriteriaKey, number | null>;
+}
 
 /**
  * Weighted sum of the parts that have data; a missing part's weight is spread over the others

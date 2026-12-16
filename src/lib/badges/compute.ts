@@ -12,7 +12,8 @@ import {
 } from "@/db/schema/badges";
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { buildUsersMetricResolver } from "./metrics";
-import { isBadgeAutoMetric, type BadgeAutoMetric } from "./metric-defs";
+import { badgeMetricEnabled, isBadgeAutoMetric, type BadgeAutoMetric } from "./metric-defs";
+import { getOrgModulesSystem } from "@/lib/modules/state-system";
 
 import { decideBadge, type TierRow } from "./tier-decision";
 
@@ -29,7 +30,11 @@ export async function computeBadgesForUsers(orgId: string, userIds: string[]): P
     .select()
     .from(badgeDefinitions)
     .where(and(eq(badgeDefinitions.organizationId, orgId), eq(badgeDefinitions.isActive, true)));
-  const autoDefs = defs.filter((d) => d.metricSource === "auto" && d.autoMetric && isBadgeAutoMetric(d.autoMetric));
+  // RM-23: эх модуль нь унтраалттай метрикийг огт тооцохгүй → тухайн цолны tier хөлдөнө.
+  // dbSystem уншилт: after()/action хоёр контекстоос дуудагддаг (request-гүй ч ажиллана).
+  const enabled = await getOrgModulesSystem(orgId);
+  const autoDefs = defs.filter((d) =>
+    d.metricSource === "auto" && d.autoMetric && isBadgeAutoMetric(d.autoMetric) && badgeMetricEnabled(d.autoMetric, enabled));
   if (autoDefs.length === 0) return;
 
   // 2. Tier-үүд (def бүрд level өсөхөөр)

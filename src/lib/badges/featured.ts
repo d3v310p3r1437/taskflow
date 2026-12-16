@@ -14,6 +14,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import {
   badgeDefinitions, badgeTiers, employeeBadges, userBadgeSettings,
 } from "@/db/schema/badges";
+import { getOrgModules } from "@/lib/modules/state";
 
 export type FeaturedTier = {
   badgeId:   string;
@@ -30,6 +31,8 @@ export async function resolveFeaturedTiers(
   const result = new Map<string, FeaturedTier>();
   const ids = [...new Set(userIds)].filter(Boolean);
   if (ids.length === 0) return result;
+  // RM-23: badges модуль унтраалттай бол аватарын tier хүрээ хаана ч харагдахгүй (нэг эх сурвалж).
+  if (!(await getOrgModules(orgId)).has("badges")) return result;
 
   const [settingsRows, badgeRows] = await Promise.all([
     db
