@@ -47,11 +47,12 @@ export async function checkBadgesDaily(_userId: string, orgId: string): Promise<
         .from(users)
         .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)));
 
-      await computeBadgesForUsers(orgId, rows.map((r) => r.id));
+      const enabledModules = await getOrgModulesSystem(orgId);
+      await computeBadgesForUsers(orgId, rows.map((r) => r.id), enabledModules);
 
       // Шинэ tier-үүдийг feed-д зарлана (opt-out хүндэтгэнэ, давхардахгүй)
       // RM-23: feed унтраалттай бол зарлалын пост үүсгэхгүй (ажилтны мэдэгдэл хэвээр).
-      await announceBadgeTiers(orgId, (await getOrgModulesSystem(orgId)).has("feed"));
+      await announceBadgeTiers(orgId, enabledModules.has("feed"));
       orgDailyCache.set(orgId, today);
       lastFailure.delete(orgId);
     } catch (err) {

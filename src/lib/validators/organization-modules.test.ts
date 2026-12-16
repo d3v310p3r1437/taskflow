@@ -10,6 +10,14 @@ describe("setModuleSchema", () => {
     if (r.success) expect(r.data.enabled).toBe(false);
   });
 
+  it("enabled must be a real boolean (no coerce): \"false\" string and missing are rejected", () => {
+    const base = { organizationId: ORG, moduleKey: "chat" };
+    expect(setModuleSchema.safeParse({ ...base, enabled: "false" }).success).toBe(false);
+    expect(setModuleSchema.safeParse({ ...base }).success).toBe(false);
+    expect(setModuleSchema.safeParse({ ...base, enabled: true }).success).toBe(true);
+    expect(setModuleSchema.safeParse({ ...base, enabled: false }).success).toBe(true);
+  });
+
   it("rejects an unknown module key with a Mongolian message", () => {
     const r = setModuleSchema.safeParse({ organizationId: ORG, moduleKey: "nope", enabled: true });
     expect(r.success).toBe(false);

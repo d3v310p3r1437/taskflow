@@ -188,7 +188,7 @@
     - `getOverdueTasks` / `checkDueSoonNotifications` / `OverdueModal` → tasks
     - `checkAutoFeedPosts` → feed
     - `checkBadgesDaily` / `headerTier` → badges
-    - `checkLeaveReturns` → leave
+    - `checkLeaveReturns` — модульд хамаарахгүй (core HR: `employee_leaves` + profile_status автоматаар дуусгана), үргэлж ажиллана
     - `getUnreadAnnouncementCount` → announcements
     - `getMyBriefing` / `DailyBriefingModal` → briefings
     - `getUnreadLetterCount` → letters

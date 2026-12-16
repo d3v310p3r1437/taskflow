@@ -70,7 +70,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       orgId && on("tasks") ? getOverdueTasks(session.user.id, orgId) : Promise.resolve([]),
       orgId && on("tasks") ? checkDueSoonNotifications(session.user.id, orgId) : Promise.resolve(),
       orgId && on("feed") ? checkAutoFeedPosts(session.user.id, orgId) : Promise.resolve(),
-      orgId && on("leave") ? checkLeaveReturns(session.user.id, orgId) : Promise.resolve(),
+      // core (hr): auto-ends employee_leaves + profile_status, not the annual-leave module
+      orgId ? checkLeaveReturns(session.user.id, orgId) : Promise.resolve(),
       orgId ? checkDepartures(session.user.id, orgId) : Promise.resolve(), // core (hr)
       on("announcements") ? getUnreadAnnouncementCount() : Promise.resolve(0),
       on("briefings") ? getMyBriefing().catch(() => null) : Promise.resolve(null),

@@ -12,6 +12,7 @@ import {
 } from "@/db/schema";
 import { requirePermission, getSessionOrgId, AuthError } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
+import { getOrgModules } from "@/lib/modules/state";
 import { computeBadgesForUsers } from "@/lib/badges/compute";
 import { getBadgeMetricDef } from "@/lib/badges/metric-defs";
 import { OKLCH_RE } from "@/lib/badges/color";
@@ -346,7 +347,7 @@ export async function recomputeBadges(): Promise<ActionResult<{ count: number }>
       .from(users)
       .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)));
 
-    await computeBadgesForUsers(orgId, rows.map((r) => r.id));
+    await computeBadgesForUsers(orgId, rows.map((r) => r.id), await getOrgModules(orgId));
 
     void writeAuditLog({
       organizationId: orgId, actorUserId: session.user.id, actorName: session.user.name ?? null,

@@ -6,7 +6,8 @@ import { db } from "@/db";
 import { organizations } from "@/db/schema";
 import { organizationModules } from "@/db/schema/organization-modules";
 import { withOrg } from "@/db/with-org";
-import { requirePermission, requireSession, isSuperAdmin, getSessionOrgId, AuthError } from "@/lib/rbac";
+import { requireModuleAdmin } from "@/lib/modules/require-admin";
+import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { MODULES, MODULE_BY_KEY, type ModuleKey, type ModuleGroup } from "@/lib/modules/registry";
 import { OPEN_ITEM_COUNTERS, type OpenItem } from "@/lib/modules/open-items";
@@ -21,15 +22,6 @@ export type OrganizationModuleView = {
   enabled: boolean;
   updatedAt: string | null;
 };
-
-/** Super-admin only (platform permission + explicit super-admin check, like toggleOrganizationActive). */
-async function requireModuleAdmin() {
-  const session = await requirePermission("organizations:modules");
-  if (!(await isSuperAdmin(session.user.id))) {
-    throw new AuthError("FORBIDDEN", "Модулийг зөвхөн супер админ тохируулна.");
-  }
-  return session;
-}
 
 /** Reads the rows of ONE organization directly (not the per-request cached getOrgModules: stale after a write). */
 async function readViews(orgId: string): Promise<OrganizationModuleView[]> {

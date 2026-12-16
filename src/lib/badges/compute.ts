@@ -13,7 +13,7 @@ import {
 import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { buildUsersMetricResolver } from "./metrics";
 import { badgeMetricEnabled, isBadgeAutoMetric, type BadgeAutoMetric } from "./metric-defs";
-import { getOrgModulesSystem } from "@/lib/modules/state-system";
+import type { ModuleKey } from "@/lib/modules/registry";
 
 import { decideBadge, type TierRow } from "./tier-decision";
 
@@ -22,7 +22,12 @@ import { decideBadge, type TierRow } from "./tier-decision";
  * Query тоо: defs(1) + tiers(1) + profiles(1) + metric эх сурвалж(≤8) + existing(1),
  * хэрэглэгчийн тооноос ХАМААРАХГҮЙ.
  */
-export async function computeBadgesForUsers(orgId: string, userIds: string[]): Promise<void> {
+export async function computeBadgesForUsers(
+  orgId: string,
+  userIds: string[],
+  /** RM-23: caller-supplied module state (request path: getOrgModules; job/after(): getOrgModulesSystem). */
+  enabled: ReadonlySet<ModuleKey>,
+): Promise<void> {
   if (userIds.length === 0) return;
 
   // 1. Идэвхтэй авто тодорхойлолт (manual нь гараар олгогдоно — энд алгасна)
@@ -31,8 +36,6 @@ export async function computeBadgesForUsers(orgId: string, userIds: string[]): P
     .from(badgeDefinitions)
     .where(and(eq(badgeDefinitions.organizationId, orgId), eq(badgeDefinitions.isActive, true)));
   // RM-23: эх модуль нь унтраалттай метрикийг огт тооцохгүй → тухайн цолны tier хөлдөнө.
-  // dbSystem уншилт: after()/action хоёр контекстоос дуудагддаг (request-гүй ч ажиллана).
-  const enabled = await getOrgModulesSystem(orgId);
   const autoDefs = defs.filter((d) =>
     d.metricSource === "auto" && d.autoMetric && isBadgeAutoMetric(d.autoMetric) && badgeMetricEnabled(d.autoMetric, enabled));
   if (autoDefs.length === 0) return;

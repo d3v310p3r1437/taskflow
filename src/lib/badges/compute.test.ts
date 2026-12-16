@@ -12,9 +12,8 @@ vi.mock("@/db", () => {
 });
 vi.mock("@/db/with-org", () => ({ withOrg: async () => [{ userId: "u1", employeeId: "e1" }] }));
 
-const m = vi.hoisted(() => ({ buildResolver: vi.fn(), getOrgModulesSystem: vi.fn() }));
+const m = vi.hoisted(() => ({ buildResolver: vi.fn() }));
 vi.mock("./metrics", () => ({ buildUsersMetricResolver: m.buildResolver }));
-vi.mock("@/lib/modules/state-system", () => ({ getOrgModulesSystem: m.getOrgModulesSystem }));
 
 import { computeBadgesForUsers } from "./compute";
 import { badgeMetricEnabled } from "./metric-defs";
@@ -57,7 +56,6 @@ describe("computeBadgesForUsers × disabled source module", () => {
   });
 
   it("quiz унтраалттай: quiz метрик тооцоологдохгүй, байгаа tier хөндөгдөхгүй", async () => {
-    m.getOrgModulesSystem.mockResolvedValue(without("quiz"));
     let written: { tx: unknown } | null = null;
     const inserts: unknown[] = [];
     const updates: unknown[] = [];
@@ -69,7 +67,7 @@ describe("computeBadgesForUsers × disabled source module", () => {
       written = { tx };
       await fn(tx);
     });
-    await computeBadgesForUsers("org-1", ["u1"]);
+    await computeBadgesForUsers("org-1", ["u1"], without("quiz"));
     const needed = m.buildResolver.mock.calls[0][1] as Set<string>;
     expect([...needed]).toEqual(["tenure_years"]);
     expect(written).not.toBeNull(); // tenure шинэ цол бичигдэнэ
@@ -78,14 +76,12 @@ describe("computeBadgesForUsers × disabled source module", () => {
   });
 
   it("бүх эх модуль унтраалттай үед зөвхөн эх модульгүй метрикүүд тооцоологдоно", async () => {
-    m.getOrgModulesSystem.mockResolvedValue(without(...MODULE_KEYS));
-    await computeBadgesForUsers("org-1", ["u1"]);
+    await computeBadgesForUsers("org-1", ["u1"], without(...MODULE_KEYS));
     expect([...(m.buildResolver.mock.calls[0][1] as Set<string>)]).toEqual(["tenure_years"]);
   });
 
   it("бүгд асаалттай: хоёр метрик хоёулаа тооцоологдоно", async () => {
-    m.getOrgModulesSystem.mockResolvedValue(without());
-    await computeBadgesForUsers("org-1", ["u1"]);
+    await computeBadgesForUsers("org-1", ["u1"], without());
     expect(new Set(m.buildResolver.mock.calls[0][1] as Set<string>)).toEqual(new Set(["quiz_passed_count", "tenure_years"]));
   });
 });

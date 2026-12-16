@@ -117,10 +117,14 @@ export async function requireSession(opts?: { allowPendingPasswordChange?: boole
  * module off" case is handled inside checkComplianceGate (RM-23 single source).
  */
 async function gateKindOf(userId: string): Promise<GateKind | null> {
-  const perms = (await isSuperAdmin(userId)) ? ["*"] : await getPermissionKeys(userId);
+  const orgId = await getUserOrgId(userId);
+  const perms = (await isSuperAdmin(userId))
+    ? ["*"]
+    : orgId
+      ? effectivePermissions(await getPermissionKeys(userId), await getOrgModules(orgId))
+      : await getPermissionKeys(userId);
   if ((await getProfileStatus(userId)) === "on_leave" && !isManagementUser(perms)) return "leave";
   if (!isComplianceExempt(perms)) {
-    const orgId = await getUserOrgId(userId);
     if (orgId && (await checkComplianceGate(userId, orgId))) return "compliance";
   }
   return null;
@@ -182,7 +186,7 @@ const getPermissionKeys = cache(async (userId: string): Promise<string[]> => {
 /**
  * RM-23: granted keys minus those of modules switched off for the user's organization, so a
  * disabled module's permissions act as if never granted (UI, requirePermission, layouts).
- * No org = nothing to strip (no module rows). gateKindOf keeps the raw keys on purpose.
+ * No org = nothing to strip (no module rows). gateKindOf uses the same stripped set (R10).
  */
 async function getModulePermissionKeys(userId: string, orgId: string | null): Promise<string[]> {
   const keys = await getPermissionKeys(userId);

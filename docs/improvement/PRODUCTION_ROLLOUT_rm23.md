@@ -1,6 +1,6 @@
 # Production: RM-23 — байгууллагын модулийн тохиргоо (SQL + image + эрх)
 
-**Эх сурвалж:** branch `improve/rm23-module-entitlements`. Spec: `MODULE_PROPOSALS.md` §2, §5.
+**Эх сурвалж:** branch `improve/rm23-module-entitlements`. Spec: `docs/improvement/MODULE_PROPOSALS.md` §2, §5.
 **Гүйцэтгэгч:** хэрэглэгч. Claude production-д хүрэхгүй: команд бэлдэж, гаралтыг хянаж, «Гүйцэтгэлийн тэмдэглэл»-ийг бөглөнө.
 
 **Хүрээ:** шинэ хүснэгт `organization_modules` (RLS) + шинэ эрх `organizations:modules`. Env өөрчлөгдөхгүй. Мөр байхгүй = модуль асаалттай, тиймээс одоогийн байгууллагуудад юу ч өөрчлөгдөхгүй (супер админ унтраах хүртэл).
@@ -36,7 +36,7 @@
 ## Үе 3: эрх
 | # | Алхам | Команд | Шалгуур |
 |---|---|---|---|
-| B1 | Backfill | `npx tsx scripts/backfill-permissions.ts` (production DB-ийн `DATABASE_URL`-тэй, оператор өөрөө) | `organizations:modules` эрх үүсч super-admin дүрд олгогдсон |
+| B1 | Backfill | `npx tsx scripts/backfill-permissions.ts` (production DB-ийн `DATABASE_URL`-тэй, оператор өөрөө) | `organizations:modules` эрх үүсч super-admin дүрд олгогдсон (урьдчилан харах: `npx tsx scripts/dry-run/rbac-catalog-sync.ts`) |
 
 ## Үе 4: шалгалт (smoke)
 - Супер админ: `/organizations/<id>/modules` нээгдэж 22 модуль харагдана.
@@ -50,6 +50,8 @@
 - Өөрөө `/forbidden` руу чиглүүлдэг хуудсанд client навигаци хийвэл `/module-disabled`-ийн оронд `/forbidden` гарна.
 - Зөвхөн модулийн эрхээс бүтсэн өөрийн дүртэй хэрэглэгч, тэр модулиуд унтарсан үед «Админтай холбогдоно уу» (no-access) дэлгэц дээр үлдэнэ.
 - Модуль (feed) унтраалттай үед цолны feed зарлал алгасагдана (дараалалд орохгүй).
+- Супер админ унтраалттай модулийн эрхээр хамгаалагдсан action-уудыг шууд дуудаж чадна (супер админ эрхийн шалгалтыг алгасдаг; route нь хаагдсан хэвээр) — итгэмжлэгдсэн оролцогч.
+- Унтраалттай модулийн хувийн файлууд `/uploads/[...path]`-аар URL-ээр татагдсаар (гишүүнчлэл/байгууллагын шалгалт хэвээр).
 
 ## Буцаах
 - **Хүснэгтийг үлдээнэ**, зөвхөн image-ийг `pre-rm23` tag руу буцаана: `docker tag taskflow-app:pre-rm23 taskflow-app:latest && docker compose --env-file .env.production up -d`. Мөр байхгүй = асаалттай тул өгөгдөл аюулгүй; хуучин image хүснэгтийг мэдэхгүй. Хэрэв хүснэгт алга болсон ч шинэ код уншилтад fail-open.

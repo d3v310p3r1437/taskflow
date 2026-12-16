@@ -2,7 +2,7 @@
 -- Order: run BEFORE the RM-23 image. No row = module enabled, so nothing changes for existing orgs.
 -- psql -v ON_ERROR_STOP=1 -f rm23-organization-modules.sql
 -- Matches src/db/schema/organization-modules.ts (a later db:push reports "No changes"). Idempotent.
--- The new permission organizations:modules is added by `npm run db:seed` (idempotent), not here.
+-- The new permission organizations:modules is added by `npx tsx scripts/backfill-permissions.ts` (idempotent), not here.
 -- Rollback (only together with the pre-RM-23 image):
 --   BEGIN; DROP TABLE IF EXISTS organization_modules; COMMIT;
 BEGIN;

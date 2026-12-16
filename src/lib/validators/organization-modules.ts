@@ -6,7 +6,7 @@ import { m } from "./messages";
 export const setModuleSchema = z.object({
   organizationId: z.string().uuid(m.uuid),
   moduleKey: z.enum(MODULE_KEYS, { message: "Зөв модуль сонгоно уу." }),
-  enabled: z.coerce.boolean(),
+  enabled: z.boolean({ message: m.required }),
 });
 export type SetModuleInput = z.output<typeof setModuleSchema>;
 
