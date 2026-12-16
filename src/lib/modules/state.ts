@@ -48,6 +48,8 @@ export const getMyModules = cache(async (): Promise<ReadonlySet<ModuleKey>> => {
   const session = await getActiveSession(await headers());
   if (!session?.user) return ALL_MODULES;
   const orgId = await getUserOrgId(session.user.id);
+  // Deliberate fail-open: a user without an organization has no module rows and no org data to
+  // protect, so there is nothing to switch off (R1).
   if (!orgId) return ALL_MODULES;
   return getOrgModules(orgId);
 });
@@ -61,6 +63,7 @@ export async function requireModule(key: ModuleKey): Promise<void> {
   const { requireSession, AuthError } = await import("@/lib/rbac");
   const session = await requireSession();
   const orgId = await getUserOrgId(session.user.id);
+  // Deliberate fail-open (same as getMyModules): no organization = no module rows, no org data.
   if (!orgId) return;
   if (!(await isModuleEnabled(orgId, key))) {
     throw new AuthError("FORBIDDEN", "Энэ модуль таны байгууллагад идэвхгүй байна.");

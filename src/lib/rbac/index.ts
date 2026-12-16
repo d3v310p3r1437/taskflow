@@ -18,6 +18,8 @@ import { hasSuperAdminRole, isPermissionGranted, isAnyPermissionGranted } from "
 import { currentActionScopes, isAllowedWhileGated, memoGateKind, GATE_MESSAGES, type GateKind } from "./action-gate";
 import { getProfileStatus, isManagementUser } from "@/lib/leave-guard";
 import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
+import { effectivePermissions, isPathEnabled } from "@/lib/modules/registry";
+import { getMyModules, getOrgModules } from "@/lib/modules/state";
 
 export { allowWhileGated } from "./action-gate";
 
@@ -174,6 +176,17 @@ const getPermissionKeys = cache(async (userId: string): Promise<string[]> => {
   return [...new Set(granted.map((p) => p.key))];
 });
 
+/**
+ * RM-23: granted keys minus those of modules switched off for the user's organization, so a
+ * disabled module's permissions act as if never granted (UI, requirePermission, layouts).
+ * No org = nothing to strip (no module rows). gateKindOf keeps the raw keys on purpose.
+ */
+async function getModulePermissionKeys(userId: string, orgId: string | null): Promise<string[]> {
+  const keys = await getPermissionKeys(userId);
+  if (!orgId) return keys;
+  return effectivePermissions(keys, await getOrgModules(orgId));
+}
+
 export type AuthContext = {
   session: Awaited<ReturnType<typeof requireSession>>;
   userId: string;
@@ -192,7 +205,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
   const session = await requireSession();
   const userId = session.user.id;
   const [superAdmin, orgId] = await Promise.all([isSuperAdmin(userId), getUserOrgId(userId)]);
-  const perms = superAdmin ? new Set<string>() : new Set(await getPermissionKeys(userId));
+  const perms = superAdmin ? new Set<string>() : new Set(await getModulePermissionKeys(userId, orgId));
   return { session, userId, orgId, isSuperAdmin: superAdmin, perms };
 });
 
@@ -239,8 +252,9 @@ export const getMyPermissions = cache(async (): Promise<string[]> => {
     if (!session) return [];
 
     const userId = session.user.id;
+    // Super-admin keeps the wildcard; module routes/nav are still checked separately (no bypass).
     if (await isSuperAdmin(userId)) return ["*"];
-    return await getPermissionKeys(userId);
+    return await getModulePermissionKeys(userId, await getUserOrgId(userId));
   } catch {
     return [];
   }
@@ -269,6 +283,11 @@ export async function guard<T>(promise: Promise<T>): Promise<T> {
     return await promise;
   } catch (err) {
     if (err instanceof AuthError && err.code === "FORBIDDEN") {
+      // RM-23: a soft navigation into a switched-off module skips the (guarded)/layout check, so the
+      // page's own data call is what fails here — send it to the module page, not "no permission".
+      const pathname = (await headers()).get("x-pathname") ?? "";
+      const modules = pathname ? await getMyModules().catch(() => null) : null;
+      if (modules && !isPathEnabled(pathname, modules)) redirect("/module-disabled");
       redirect("/forbidden");
     }
     throw err;

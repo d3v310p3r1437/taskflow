@@ -7,6 +7,7 @@ import { timeAgo } from "@/lib/format-time";
 import { markAsRead } from "@/server/actions/notifications";
 import type { NotificationRow } from "@/server/actions/notifications";
 import { UnreadDot } from "@/components/shared/UnreadDot";
+import { useIsPathEnabled } from "@/components/providers/permissions-provider";
 
 const TYPE_ICON: Record<string, string> = {
   task_assigned:        "📋",
@@ -17,6 +18,7 @@ const TYPE_ICON: Record<string, string> = {
 
 export function NotificationItem({ item }: { item: NotificationRow }) {
   const router = useRouter();
+  const isPathEnabled = useIsPathEnabled();
   const [pending, startTransition] = useTransition();
   // optimistic read flag; "mark all read" + router.refresh() updates item.isRead from the server
   const [readLocally, setReadLocally] = useState(false);
@@ -25,7 +27,8 @@ export function NotificationItem({ item }: { item: NotificationRow }) {
   function handleClick() {
     startTransition(async () => {
       if (!isRead) await markAsRead(item.id);
-      if (item.link) router.push(item.link);
+      // RM-23: an old notification may point into a module switched off since
+      if (item.link) router.push(isPathEnabled(item.link) ? item.link : "/module-disabled");
       else router.refresh();
     });
   }

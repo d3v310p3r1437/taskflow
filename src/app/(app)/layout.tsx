@@ -5,6 +5,8 @@ import { eq, and, count } from "drizzle-orm";
 import { AppShell } from "@/components/layout/app-shell";
 import { PermissionsProvider } from "@/components/providers/permissions-provider";
 import { getMyPermissions, getActiveSession } from "@/lib/rbac";
+import { getMyModules } from "@/lib/modules/state";
+import { MODULE_KEYS } from "@/lib/modules/registry";
 import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
 import { users, employeeChangeRequests } from "@/db/schema";
@@ -13,6 +15,7 @@ import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard"
 import { isQuizTakerOnly, isQuizTakerAllowedPath } from "@/lib/quiz-taker-guard";
 import { hasNoAccess } from "@/lib/no-access-guard";
 import { NoAccessScreen } from "@/components/shared/NoAccessScreen";
+import { ModuleRouteGuard } from "@/components/shared/ModuleRouteGuard";
 import { getOrgBrandingByUserId } from "@/lib/get-org-branding";
 import { checkDueSoonNotifications, getOverdueTasks } from "@/server/jobs/tasks-due";
 import { checkAutoFeedPosts } from "@/server/jobs/feed-auto";
@@ -55,7 +58,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
     // Fetch permissions, branding, overdue tasks, and send due-soon notifications in parallel
     const orgId = userRow?.organizationId ?? "";
-    const [permissions, branding, overdueTasks, , , , , , unreadAnnouncementCount, briefingData, unreadLetterCount, unreadRequestCount] = await Promise.all([
+    const [permissions, branding, overdueTasks, , , , , , unreadAnnouncementCount, briefingData, unreadLetterCount, unreadRequestCount, enabledModules] = await Promise.all([
       getMyPermissions(),
       getOrgBrandingByUserId(session.user.id),
       orgId ? getOverdueTasks(session.user.id, orgId) : Promise.resolve([]),
@@ -68,6 +71,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       getMyBriefing().catch(() => null),
       getUnreadLetterCount(),
       getUnreadRequestCount(),
+      getMyModules(), // RM-23: org module switches (permissions above are already stripped)
     ]);
 
     if (orgId) after(() => checkBadgesDaily(session.user.id, orgId));
@@ -113,7 +117,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // layout-тай ИЖИЛ isComplianceExempt логик. checkComplianceGate нь React-cached тул
     // (guarded)/layout-ийн дуудалттай нэг query болно.
     const complianceLocked =
-      !isComplianceExempt(permissions) && !!orgId
+      // RM-23: quiz унтарсан бол заавал тестийн хаалт ч байхгүй ((guarded)/layout-тай ижил).
+      enabledModules.has("quiz") && !isComplianceExempt(permissions) && !!orgId
         ? !!(await checkComplianceGate(session.user.id, orgId))
         : false;
 
@@ -135,7 +140,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     }
 
     return (
-      <PermissionsProvider permissions={permissions}>
+      <PermissionsProvider permissions={permissions} modules={[...enabledModules]}>
+        <ModuleRouteGuard />
         <ChatProvider currentUserId={session.user.id}>
           {/* Outer wrapper carries brand CSS vars so ALL children (incl. fixed-position chat widgets) inherit them;
               globals.css maps them to --primary/--ring per mode ([data-brand]). */}
@@ -191,7 +197,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const permissions: string[] = [];
 
   return (
-    <PermissionsProvider permissions={permissions}>
+    <PermissionsProvider permissions={permissions} modules={[...MODULE_KEYS]}>
       <AppShell orgName={null} orgLogoUrl={null}>
         {children}
       </AppShell>

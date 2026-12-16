@@ -4,6 +4,8 @@ import { getMyPermissions, getSessionOrgId, getActiveSession } from "@/lib/rbac"
 import { isManagementUser, getProfileStatus } from "@/lib/leave-guard";
 import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
 import { isQuizTakerOnly, isQuizTakerAllowedPath } from "@/lib/quiz-taker-guard";
+import { isPathEnabled } from "@/lib/modules/registry";
+import { getMyModules } from "@/lib/modules/state";
 
 export default async function GuardedLayout({ children }: { children: React.ReactNode }) {
   const hdrs = await headers();
@@ -11,6 +13,16 @@ export default async function GuardedLayout({ children }: { children: React.Reac
   if (!session?.user?.id) redirect("/login");
 
   const pathname = hdrs.get("x-pathname") ?? "";
+
+  // ── RM-23: байгууллагад унтраалттай модулийн зам → /module-disabled ──
+  // Quiz-taker / compliance шалгалтаас ӨМНӨ: тэдгээр нь /quiz руу чиглүүлдэг тул quiz унтарсан үед
+  // эхлээд энд барина. /module-disabled өөрөө үндсэн зам (modulesForPath → null) тул loop үүсэхгүй.
+  // Super-admin-д чөлөөлөлтгүй — модуль унтарсан бол тухайн байгууллагад хүн бүрт унтарсан.
+  const modules = await getMyModules();
+  if (!isPathEnabled(pathname, modules)) {
+    redirect("/module-disabled");
+  }
+
   const permissions = await getMyPermissions();
 
   // ── 🔴 Тест өгөгч (quiz:take) хандалтын хаалт — ДОТОР ДАВХАРГА (defense in depth) ──
@@ -37,7 +49,8 @@ export default async function GuardedLayout({ children }: { children: React.Reac
   //    redirect loop үүснэ. Тиймээс /quiz дээр байхад шалгахгүй.
   //  - checkComplianceGate нь fail-safe (алдвал null → нээх).
   const onQuizPath = pathname === "/quiz" || pathname.startsWith("/quiz/");
-  if (!onQuizPath) {
+  // RM-23: quiz унтарсан бол /quiz руу түгжих нь /module-disabled-тэй loop болно — gate ажиллахгүй.
+  if (!onQuizPath && modules.has("quiz")) {
     if (!isComplianceExempt(permissions)) {
       // orgId авахад алдаа гарвал fail-open (redirect хийхгүй) — буруу түгжихээс ажиллах нь чухал.
       // redirect() нь throw хийдэг тул try-ийн ГАДНА байрлуулна.
