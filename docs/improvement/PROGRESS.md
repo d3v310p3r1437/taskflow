@@ -676,3 +676,12 @@
 - Шалгалт: dev дээр түр ээлжийн өгөгдөлтэй — засварын өмнө алдаа, дараа нь 2996×470 PNG (dark + light, өнгөт нүдтэй); өгөгдлийг устгасан.
   unit 915 (+2 `canvas-color`). Гэрчилгээ (`CertificateButton`) зөвхөн hex inline өнгө ашигладаг тул өртөхгүй (шинжилгээгээр). Production: зөвхөн image.
 - Production (2026-12-16): master `4551b80` — backup → tag `pre-schedule-png` → image; smoke OK (хэрэглэгч). DB өөрчлөлтгүй.
+
+## RM-23 — Байгууллагын модулийн тохиргоо (2026-12-16, branch `improve/rm23-module-entitlements`)
+- Зорилго: супер админ байгууллага бүрт 22 модулийг асаах/унтраах. Унтраах = нууж хөлдөөх, өгөгдөл устахгүй; `organization_modules` мөр байхгүй = асаалттай (одоогийн байгууллагуудад өөрчлөлтгүй).
+- Registry `src/lib/modules/registry.ts` (route, эрх, actionFiles, apiRoutes); төлөв `state.ts`/`state-system.ts` (хүснэгт байхгүй/алдаатай үед fail-open).
+- 4 давхарга: (1) эрх — унтраалттай модулийн эрх `getAuthContext`/`getMyPermissions`-аас хасагдана; (2) route — `(guarded)/layout` + client `ModuleRouteGuard` → `/module-disabled`; (3) `requireModule` модулийн action бүрт + API route 404 + uploads + static test `module-guards.test.ts`; (4) хажуугийн нөлөө — layout job, live quiz товлосон эхлэл, compliance gate, цол `sourceModule`, нэгдсэн оноо жингийн дахин хуваарилалт.
+- Core хуудас (dashboard, settings, my-profile) унтраалттай модулийг дуудахгүй, зөвхөн тэр хэсэг нь нуугдана. Vision action-ууд `org-values.ts` руу шилжсэн.
+- UI: `/organizations/[id]/modules` (супер админ, `organizations:modules`), `/settings/modules` (org-admin харах).
+- RLS: `organization_modules` — SQL `docs/improvement/migrations/rm23-organization-modules.sql`, `rls-tables.ts`, `rls-db.test.ts`.
+- Production: эхлээд SQL → image → `scripts/backfill-permissions.ts` → smoke. Дэлгэрэнгүй `PRODUCTION_ROLLOUT_rm23.md` (мэдэгдэж буй хязгаарлалт тэнд).
