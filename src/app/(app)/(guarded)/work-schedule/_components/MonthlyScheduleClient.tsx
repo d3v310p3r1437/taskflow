@@ -40,6 +40,7 @@ function computeCycleDates(startDate: string, year: number, month: number): stri
 import { ScheduleMatrix } from "./ScheduleMatrix";
 import { sortByFirstWorkDay } from "@/lib/work-schedule/shift-options";
 import { ConfirmDialog, StatusBadge } from "@/components/shared";
+import { makeCanvasSafeColor, canvasColorResolver } from "@/lib/utils/canvas-color";
 import { SCHEDULE_STATUS_LABELS } from "@/lib/work-schedule/rules";
 
 const MONTH_LABELS = [
@@ -280,12 +281,14 @@ export function MonthlyScheduleClient({
     setExporting(true);
     try {
       const html2canvas = (await import("html2canvas")).default;
+      const safeColor = makeCanvasSafeColor(canvasColorResolver());
       const orig = matrixRef.current;
 
       // html2canvas CSS parser crashes on oklch/oklab (Tailwind v4).
       // Fix: in onclone, remove all stylesheets from the cloned doc so the
       // parser never sees them, then stamp browser-resolved RGB values (and
-      // all layout props) as inline styles — html2canvas renders from those.
+      // all layout props) as inline styles — html2canvas renders from those. Chrome reports some resolved
+      // colours as oklab()/oklch() (alpha classes like bg-muted/40), so those go through safeColor → rgba().
       const STYLE_PROPS = [
         "display", "visibility", "opacity", "boxSizing", "overflow", "overflowX", "overflowY",
         "position", "top", "left", "right", "bottom", "zIndex",
@@ -304,18 +307,29 @@ export function MonthlyScheduleClient({
         "flexDirection", "flexWrap", "justifyContent", "alignItems",
       ];
 
+      // The table scrolls sideways inside an overflow-x-auto box: capture its full width, not the visible part.
+      const scrollers = [...orig.querySelectorAll<HTMLElement>("*")].filter((el) => {
+        const ox = window.getComputedStyle(el).overflowX;
+        return (ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth;
+      });
+      const fullWidth = Math.max(orig.scrollWidth, ...scrollers.map((el) => el.scrollWidth + (orig.clientWidth - el.clientWidth)));
+      // Transparent cells sit on the canvas fill — use the page background so dark mode stays dark.
+      const pageBg = safeColor(window.getComputedStyle(document.body).backgroundColor);
+      const background = !pageBg || pageBg === "transparent" || /, 0\)$/.test(pageBg) ? "white" : pageBg;
+
       const canvas = await html2canvas(orig, {
         scale: 2,
         useCORS: true,
-        width:  orig.scrollWidth,
+        backgroundColor: background,
+        width:  fullWidth,
         height: orig.scrollHeight,
-        windowWidth:  orig.scrollWidth,
+        windowWidth:  fullWidth,
         windowHeight: orig.scrollHeight,
         onclone: (clonedDoc, clonedEl) => {
           // Remove stylesheets — they contain oklch/oklab which crashes the parser
           clonedDoc.querySelectorAll("style, link[rel='stylesheet']").forEach((el) => el.remove());
 
-          // Copy all layout + color props (browser already resolved them to rgb())
+          // Copy all layout + color props; colour functions html2canvas cannot parse become rgba()
           const origNodes  = [orig,      ...orig.querySelectorAll<HTMLElement>("*")];
           const cloneNodes = [clonedEl,  ...clonedEl.querySelectorAll<HTMLElement>("*")];
           origNodes.forEach((o, idx) => {
@@ -323,9 +337,16 @@ export function MonthlyScheduleClient({
             if (!(cl instanceof HTMLElement)) return;
             const cs = window.getComputedStyle(o);
             STYLE_PROPS.forEach((p) => {
-              try { (cl.style as unknown as Record<string, string>)[p] = (cs as unknown as Record<string, string>)[p]; } catch {}
+              try { (cl.style as unknown as Record<string, string>)[p] = safeColor((cs as unknown as Record<string, string>)[p] ?? ""); } catch {}
             });
+            if (scrollers.includes(o)) { // unroll the sideways scroll box to the full table width
+              cl.style.overflow = cl.style.overflowX = cl.style.overflowY = "visible";
+              cl.style.width = `${o.scrollWidth}px`;
+              cl.style.maxWidth = "none";
+            }
           });
+          clonedEl.style.width = `${fullWidth}px`;
+          clonedEl.style.maxWidth = "none";
         },
       });
       const url = canvas.toDataURL("image/png");

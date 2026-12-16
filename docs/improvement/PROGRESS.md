@@ -666,3 +666,12 @@
   `docker builder prune -f --filter until=24h` (5.9 GB); npm cache + 1 өдрөөс хуучин %TEMP%.
 - C: сул зай 7.7 GB — `docker_data.vhdx` (68 GB) автоматаар жижгэрдэггүй. vhdx шахалт (Docker зогсоох = 3–5 мин тасалдал)
   хэрэглэгчийн шийдвэрээр хойшилсон; хүнд ажлын өмнө C:-ийн зайг шалгана.
+
+## Засвар — цагийн хуваарийн «Зураг татах» (2026-12-16, branch `fix/schedule-png-oklab`)
+- Хэрэглэгчийн мэдэгдэл: /work-schedule «Зураг татах» → «Зураг татахад алдаа гарлаа», зураг хадгалагддаггүй.
+- Шалтгаан: html2canvas 1.4 зөвхөн rgb/hex уншина; Chrome хагас тунгалаг Tailwind v4 өнгийг (`bg-muted/40` г.м.) тооцоолсон
+  утгад `oklab(… / a)` гэж буцаадаг → `Attempting to parse an unsupported color function "oklab"` (dev дээр давтаж баталсан).
+- Засвар: `src/lib/utils/canvas-color.ts` — oklab/oklch/color() утгыг 1×1 canvas-аар rgba() болгоно (cache-тэй, шинэ dependency-гүй).
+  Нэмэлтээр: overflow-x-auto доторх хүснэгтийг бүтэн өргөнөөр (1–31 + Нийт) авна, зургийн дэвсгэр хуудасны өнгө (dark/light).
+- Шалгалт: dev дээр түр ээлжийн өгөгдөлтэй — засварын өмнө алдаа, дараа нь 2996×470 PNG (dark + light, өнгөт нүдтэй); өгөгдлийг устгасан.
+  unit 915 (+2 `canvas-color`). Гэрчилгээ (`CertificateButton`) зөвхөн hex inline өнгө ашигладаг тул өртөхгүй (шинжилгээгээр). Production: зөвхөн image.
