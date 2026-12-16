@@ -112,9 +112,9 @@ export async function requireSession(opts?: { allowPendingPasswordChange?: boole
 /**
  * Which layout gate holds this user right now (same rules as the layouts): on leave without a
  * management permission, or locked by an overdue compliance quiz without an exempt permission.
- * Judges isManagementUser / isComplianceExempt from the RAW (module-unstripped) permission keys on
- * purpose: a management key of a disabled module must not suddenly gate its holder. The "quiz
- * module off" case is handled inside checkComplianceGate (RM-23 single source).
+ * Judges isManagementUser / isComplianceExempt from the module-STRIPPED permission keys, like the
+ * layouts (RM-23 R10): a disabled module's permissions act as if never granted. The "quiz module
+ * off" case is handled inside checkComplianceGate (RM-23 single source).
  */
 async function gateKindOf(userId: string): Promise<GateKind | null> {
   const orgId = await getUserOrgId(userId);
