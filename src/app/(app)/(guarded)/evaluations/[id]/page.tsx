@@ -5,6 +5,7 @@ import { requireSession, getMyPermissions } from "@/lib/rbac";
 import { getEvaluationById } from "@/server/actions/performance-evaluations";
 import { PERF_EVAL_STATUS_LABELS } from "@/db/schema/performance-evaluations";
 import { EvaluationReferenceCards } from "./_components/EvaluationReferenceCards";
+import { CompositeScoreCard } from "./_components/CompositeScoreCard";
 import { SelfEvaluationPanel } from "./_components/SelfEvaluationPanel";
 import { FinalEvaluationPanel } from "./_components/FinalEvaluationPanel";
 import { hasOrgEvaluationManage } from "@/lib/evaluations/transitions";
@@ -113,6 +114,8 @@ export default async function EvaluationDetailPage({
         )}
       </div>
 
+      <CompositeScoreCard refs={ev.references} frozen={!!ev.referencesAsOf} />
+
       {/* Автомат лавлагаа */}
       <EvaluationReferenceCards refs={ev.references} asOf={ev.referencesAsOf} />
 
@@ -145,6 +148,7 @@ export default async function EvaluationDetailPage({
             evaluatedAt:          ev.evaluatedAt,
           }}
           canReopen={hasOrgEvaluationManage(perms)}
+          suggestedScore={ev.status === "completed" ? null : ev.references.composite?.score ?? null}
         />
       )}
     </div>

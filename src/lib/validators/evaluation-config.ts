@@ -1,78 +1,22 @@
 import { z } from "zod";
 import { m } from "./messages";
+import { EVAL_CRITERIA_KEYS, GRADE_LETTERS } from "@/db/schema/evaluation-config";
+import { gradeScaleProblems, weightsProblem } from "@/lib/evaluations/composite";
 
-// ── Criteria weights ──────────────────────────────────────────
+// Whole percents: the column is numeric(5,2) and the UI steps by 1 — no rounding drift in the sum.
+const pct = z.coerce.number({ message: m.number }).int(m.integer).min(0, m.minNumber(0)).max(100, m.maxNumber(100));
+const intPct = pct;
 
-export const criteriaWeightRowSchema = z.object({
-  key: z.enum(["plan_fulfillment", "director_tasks"], { message: m.enum }),
-  weight: z.coerce
-    .number({ message: m.number })
-    .min(0, m.minNumber(0))
-    .max(100, m.maxNumber(100)),
+/** RM-01b: weights (sum = 100) + A–F bands (no overlaps; gaps are only warnings, shown in the UI). */
+export const evaluationConfigSchema = z.object({
+  weights: z.object(Object.fromEntries(EVAL_CRITERIA_KEYS.map((k) => [k, pct])) as Record<(typeof EVAL_CRITERIA_KEYS)[number], typeof pct>),
+  grades: z.array(z.object({ grade: z.enum(GRADE_LETTERS, { message: m.enum }), min: intPct, max: intPct }))
+    .length(GRADE_LETTERS.length, "Бүх үнэлгээний босгыг оруулна уу."),
+}).superRefine((v, ctx) => {
+  const w = weightsProblem(v.weights);
+  if (w) ctx.addIssue({ code: "custom", path: ["weights"], message: w });
+  if (new Set(v.grades.map((g) => g.grade)).size !== v.grades.length) ctx.addIssue({ code: "custom", path: ["grades"], message: "Үнэлгээ давхардсан байна." });
+  const { errors } = gradeScaleProblems(v.grades);
+  if (errors.length) ctx.addIssue({ code: "custom", path: ["grades"], message: errors.join(" ") });
 });
-
-export const criteriaWeightFormSchema = z.object({
-  weights: z.array(criteriaWeightRowSchema).length(2),
-});
-
-export type CriteriaWeightFormValues = z.output<typeof criteriaWeightFormSchema>;
-
-// ── Grade scale ───────────────────────────────────────────────
-
-export const gradeRowSchema = z
-  .object({
-    grade: z.enum(["A", "B", "C", "D", "F"], { message: m.enum }),
-    minScore: z.coerce
-      .number({ message: m.number })
-      .min(0, m.minNumber(0))
-      .max(100, m.maxNumber(100)),
-    maxScore: z.coerce
-      .number({ message: m.number })
-      .min(0, m.minNumber(0))
-      .max(100, m.maxNumber(100)),
-    label: z.string().max(50, m.max(50)).optional().or(z.literal("")),
-  })
-  .refine((d) => d.minScore < d.maxScore, {
-    message: "Доод хязгаар дээд хязгаараас бага байх ёстой.",
-    path: ["maxScore"],
-  });
-
-export const gradeScaleFormSchema = z.object({
-  grades: z.array(gradeRowSchema).length(5),
-});
-
-export type GradeScaleFormValues = z.output<typeof gradeScaleFormSchema>;
-
-// ── Cross-grade checks (used on both client and server) ───────
-
-export type GradeEntry = { grade: string; minScore: number; maxScore: number };
-
-export function detectGradeOverlaps(grades: GradeEntry[]): string[] {
-  const sorted = [...grades].sort((a, b) => a.minScore - b.minScore);
-  const errors: string[] = [];
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const curr = sorted[i];
-    const next = sorted[i + 1];
-    if (curr.maxScore >= next.minScore) {
-      errors.push(
-        `${curr.grade} болон ${next.grade} үнэлгээнүүд давхцаж байна (${curr.grade} дээд: ${curr.maxScore} ≥ ${next.grade} доод: ${next.minScore}).`
-      );
-    }
-  }
-  return errors;
-}
-
-export function detectGradeGaps(grades: GradeEntry[]): string[] {
-  const sorted = [...grades].sort((a, b) => a.minScore - b.minScore);
-  const warnings: string[] = [];
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const curr = sorted[i];
-    const next = sorted[i + 1];
-    if (curr.maxScore + 1 < next.minScore) {
-      warnings.push(
-        `${curr.grade} болон ${next.grade} хооронд ${curr.maxScore + 1}–${next.minScore - 1} оноо ямар ч үнэлгээнд хамаарахгүй байна.`
-      );
-    }
-  }
-  return warnings;
-}
+export type EvaluationConfigInput = z.output<typeof evaluationConfigSchema>;

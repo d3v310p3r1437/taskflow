@@ -17,6 +17,9 @@ import {
 } from "@/lib/kpi/metrics";
 import { computeUserKpi } from "@/lib/kpi/compute";
 import { getUserOkrEvalStats } from "@/lib/okr/eval-refs";
+import { getPlanFulfillmentStats } from "@/lib/plans/metrics";
+import { getEvalConfig } from "@/lib/evaluations/config";
+import { compositeScore, needsDeviationReason, MAX_SILENT_DEVIATION, type CompositeResult, type CriteriaWeights, type GradeBand } from "@/lib/evaluations/composite";
 import type { KpiGrade } from "@/db/schema/kpi";
 import {
   requireSession,
@@ -105,6 +108,14 @@ export type EvaluationReferences = {
     kpiCount:   number;          // хамаарах KPI тоо
     grade:      KpiGrade | null; // 🟢/🟡/🔴
   };
+  // RM-01b: plan fulfilment (70% part of the composite score)
+  plans: {
+    itemCount:     number;
+    reportedCount: number;
+    avgPct:        number | null;
+  };
+  /** RM-01b: suggested composite score (null in snapshots older than RM-01b). Config frozen with it. */
+  composite: (CompositeResult & { weights: CriteriaWeights; grades: GradeBand[] }) | null;
   // 🔴 OKR — ЗӨВХӨН хэлэлцүүлгийн контекст, оноонд НӨЛӨӨЛӨХГҮЙ.
   okr: {
     objectiveCount: number;
@@ -173,7 +184,7 @@ async function getEvaluationReferences(
   // Эх сурвалж бүрийн тооцоо src/lib/kpi/metrics.ts дотор нэг эх сурвалжтай —
   // KPI автомат биелэлт мөн эндээс уншина (давхардсан тооцоо байхгүй).
   const ctx: MetricCtx = { orgId, userId, employeeId, periodStart, periodEnd };
-  const [taskRef, meetingRef, scheduleRef, srRef, quizRef, kpi, okr] = await Promise.all([
+  const [taskRef, meetingRef, scheduleRef, srRef, quizRef, kpi, okr, planRef, config] = await Promise.all([
     getTaskStats(ctx),
     getMeetingStats(ctx),
     getScheduleStats(ctx),
@@ -182,7 +193,13 @@ async function getEvaluationReferences(
     computeUserKpi({ orgId, userId, periodStart, periodEnd }),
     // 🔴 OKR — зөвхөн контекст лавлагаа, оноонд нөлөөлөхгүй.
     getUserOkrEvalStats(orgId, userId, periodStart, periodEnd),
+    getPlanFulfillmentStats(orgId, userId, periodStart, periodEnd),
+    getEvalConfig(orgId),
   ]);
+  const composite = compositeScore(
+    { plan_fulfillment: planRef.avgPct, meeting_assignments: meetingRef.avgScore },
+    config.weights, config.grades,
+  );
 
   return {
     tasks: {
@@ -220,6 +237,12 @@ async function getEvaluationReferences(
       avgProgress:    okr.avgProgress,
       objectives:     okr.objectives,
     },
+    plans: {
+      itemCount:     planRef.itemCount,
+      reportedCount: planRef.reportedCount,
+      avgPct:        planRef.avgPct,
+    },
+    composite: { ...composite, weights: config.weights, grades: config.grades },
   };
 }
 
@@ -233,6 +256,8 @@ function withReferenceDefaults(s: Partial<EvaluationReferences>): EvaluationRefe
     quiz:            { quizCount: 0, passedCount: 0, avgScorePct: null, ...s.quiz },
     kpi:             { totalScore: null, kpiCount: 0, grade: null, ...s.kpi },
     okr:             { objectiveCount: 0, achievedCount: 0, avgProgress: null, objectives: [], ...s.okr },
+    plans:           { itemCount: 0, reportedCount: 0, avgPct: null, ...s.plans },
+    composite:       s.composite ?? null,
   };
 }
 
@@ -766,6 +791,15 @@ export async function finalizeEvaluation(
     // EVAL-006: freeze the references the score is based on
     const snapshotAt = new Date();
     const snapshot = await getEvaluationReferences(row.employeeId, row.employeeUserId, row.periodStart, row.periodEnd, orgId);
+
+    // RM-01b: the composite score is a suggestion; a larger deviation needs a written reason.
+    if (needsDeviationReason(score, snapshot.composite?.score ?? null) && !comment?.trim()) {
+      return {
+        ok: false,
+        error: `Санал болгосон онооноос (${snapshot.composite!.score}) ${MAX_SILENT_DEVIATION}-аас их зөрж байна — тайлбар бичнэ үү.`,
+        fieldErrors: { comment: "Зөрүүгийн шалтгааныг бичнэ үү." },
+      };
+    }
 
     const finalWrite = await staleAsResult(async () => expectTransitioned(await db
       .update(performanceEvaluations)

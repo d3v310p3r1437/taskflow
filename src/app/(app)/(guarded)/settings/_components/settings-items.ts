@@ -1,4 +1,4 @@
-import { Heart, Target, ShieldCheck, Sparkles, Award } from "lucide-react";
+import { Heart, Target, ShieldCheck, Sparkles, Award, Scale } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 /** PC-05: one list for the /settings overview cards and the settings sub-menu. */
@@ -38,6 +38,13 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
     description: "Ажилтны амжилтын цол, түвшний нэр, өнгө, босгыг тохируулах болон гараар олгох.",
     icon: Award,
     anyPermission: ["badge:manage"],
+  },
+  {
+    href: "/settings/evaluation",
+    label: "Үнэлгээний тохиргоо",
+    description: "Гүйцэтгэлийн үнэлгээний нэгдсэн онооны жин (төлөвлөгөө / хурлын үүрэг) болон A–F босго.",
+    icon: Scale,
+    anyPermission: ["evaluation-config:read", "evaluation-config:update"],
   },
   {
     href: "/settings/safety",

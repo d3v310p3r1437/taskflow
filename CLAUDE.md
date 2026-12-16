@@ -141,13 +141,14 @@ Evaluation:
   Upsert: self type checks owner; manager type checks evaluations:create permission.
   evaluator_id tracks the last person who wrote/updated that evaluation.
 
-Evaluation config (per-org, seeded on org creation):
-- evaluation_criteria(id, organization_id, key[plan_fulfillment|director_tasks], label,
-  weight[numeric, org-total must=100], order_index, is_active)
+Evaluation config (per-org, RM-01b; no seed — code defaults until the org saves its own):
+- evaluation_criteria(id, organization_id, key[plan_fulfillment|meeting_assignments],
+  weight[numeric, org-total must=100], order_index)
   UNIQUE(organization_id, key). Ankhdag: 70%/30%.
-- grade_scale(id, organization_id, grade[A|B|C|D|F], min_score, max_score, label?,
-  order_index)
+- grade_scale(id, organization_id, grade[A|B|C|D|F], min_score, max_score)
   UNIQUE(organization_id, grade). Ankhdag: A:90-100, B:80-89, C:70-79, D:60-69, F:0-59.
+  Composite score (src/lib/evaluations/composite.ts) = suggestion only; frozen in
+  performance_evaluations.reference_snapshot at finalize; final score deviating >10 needs a comment.
   Permissions: evaluation-config:read / evaluation-config:update (org-admin+super-admin only).
   Settings UI: /settings/evaluation — weight sum=100 validation, overlap=error, gap=warning.
   Director tasks auto-calc (6D-2): done/(total-cancelled) tasks per user × 100%.
