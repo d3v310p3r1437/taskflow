@@ -5,6 +5,7 @@ import { dbSystem } from "@/db";
 import { withOrg } from "@/db/with-org";
 import { organizationModules } from "@/db/schema/organization-modules";
 import { getUserOrgId } from "@/lib/rbac/user-org";
+import { log } from "@/lib/log";
 import { MODULE_KEYS, type ModuleKey } from "./registry";
 
 /**
@@ -21,23 +22,42 @@ export function enabledFromRows(rows: readonly ModuleRow[]): ReadonlySet<ModuleK
   return new Set(MODULE_KEYS.filter((k) => !off.has(k)));
 }
 
-export const getOrgModules = cache(async (orgId: string): Promise<ReadonlySet<ModuleKey>> => {
-  const rows = await withOrg(orgId, (tx) =>
-    tx
+/**
+ * Reads the org's rows through `read`; a read error (table missing, DB hiccup) FAILS OPEN — every
+ * module enabled, one JSON log line. An outage of this optional table must never lock every user
+ * out (same principle as the compliance gate, QUIZ-007); permissions still apply.
+ */
+export async function readModulesFailOpen(
+  orgId: string,
+  read: () => Promise<readonly ModuleRow[]>,
+): Promise<ReadonlySet<ModuleKey>> {
+  try {
+    return enabledFromRows(await read());
+  } catch (err) {
+    log.error("modules.read_failed", { orgId }, err);
+    return new Set(MODULE_KEYS);
+  }
+}
+
+export const getOrgModules = cache(async (orgId: string): Promise<ReadonlySet<ModuleKey>> =>
+  readModulesFailOpen(orgId, () =>
+    withOrg(orgId, (tx) =>
+      tx
+        .select({ moduleKey: organizationModules.moduleKey, isEnabled: organizationModules.isEnabled })
+        .from(organizationModules)
+        .where(eq(organizationModules.organizationId, orgId)),
+    ),
+  ),
+);
+
+/** For timers / jobs without a request (no session, no routed org). */
+export async function getOrgModulesSystem(orgId: string): Promise<ReadonlySet<ModuleKey>> {
+  return readModulesFailOpen(orgId, () =>
+    dbSystem
       .select({ moduleKey: organizationModules.moduleKey, isEnabled: organizationModules.isEnabled })
       .from(organizationModules)
       .where(eq(organizationModules.organizationId, orgId)),
   );
-  return enabledFromRows(rows);
-});
-
-/** For timers / jobs without a request (no session, no routed org). */
-export async function getOrgModulesSystem(orgId: string): Promise<ReadonlySet<ModuleKey>> {
-  const rows = await dbSystem
-    .select({ moduleKey: organizationModules.moduleKey, isEnabled: organizationModules.isEnabled })
-    .from(organizationModules)
-    .where(eq(organizationModules.organizationId, orgId));
-  return enabledFromRows(rows);
 }
 
 const ALL_MODULES: ReadonlySet<ModuleKey> = new Set(MODULE_KEYS);
