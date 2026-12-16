@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateCollectedWords, suggestGridSize, groupSubmissions, rosterStatus } from "./collect";
+import { validateCollectedWords, suggestGridSize, groupSubmissions, rosterStatus, compareRoster, remindEligible, remindCoolingDown } from "./collect";
 
 describe("validateCollectedWords (RM-10)", () => {
   it("accepts 3–5 valid words and normalizes them", () => {
@@ -95,5 +95,33 @@ describe("rosterStatus (collect roster)", () => {
     expect(rosterStatus(2, 3)).toBe("partial");
     expect(rosterStatus(3, 3)).toBe("done");
     expect(rosterStatus(5, 3)).toBe("done");
+  });
+});
+
+describe("collect roster order + per-person reminder", () => {
+  it("orders done → partial → none, by name within a group", () => {
+    const rows = [
+      { status: "none" as const, name: "Б" }, { status: "done" as const, name: "Я" },
+      { status: "partial" as const, name: "А" }, { status: "done" as const, name: "В" },
+    ];
+    expect(rows.sort(compareRoster).map((r) => `${r.status}:${r.name}`)).toEqual(["done:В", "done:Я", "partial:А", "none:Б"]);
+  });
+
+  it("skips done / inactive / the sender / anyone reminded within the cooldown", () => {
+    const now = Date.parse("2026-12-16T10:00:00Z");
+    const entries = [
+      { userId: "a", status: "none" as const, isActive: true },
+      { userId: "b", status: "partial" as const, isActive: true },
+      { userId: "c", status: "done" as const, isActive: true },
+      { userId: "d", status: "none" as const, isActive: false },
+      { userId: "me", status: "none" as const, isActive: true },
+      { userId: "e", status: "none" as const, isActive: true },
+    ];
+    const last = new Map([
+      ["b", new Date(now - 9 * 60_000)],  // still cooling down
+      ["e", new Date(now - 11 * 60_000)], // cooled down
+    ]);
+    expect(remindEligible(entries, last, "me", now)).toEqual(["a", "e"]);
+    expect(remindCoolingDown(null, now)).toBe(false);
   });
 });

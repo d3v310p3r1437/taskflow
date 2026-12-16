@@ -59,29 +59,45 @@ test("оролцогчдын жагсаалт: бүрэн / дутуу / илг�
   await expect(list.getByRole("listitem").filter({ hasText: name.emp2 })).toHaveCount(0);
   await expect(list.getByRole("listitem").first()).toContainText("Илгээгээгүй");
 
-  await roster.getByRole("button", { name: /^Бүгд/ }).click();
+  await roster.getByRole("button", { name: /^Бүгд \(/ }).click();
   await roster.getByLabel("Оролцогч хайх").fill(name.emp1);
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await ctx.close();
 });
 
-test("сануулах: илгээгээгүй/дутуу хүмүүст мэдэгдэл, 10 минутын хязгаар", async ({ browser }) => {
+test("сануулах: нэг хүнд тусад нь, дараа нь бүгдэд — нэг хүнд 10 минутад 1", async ({ browser }) => {
   const { ctx, page } = await openAs(browser, "admin.a");
   await page.goto(`/wordsearch/manage/${puzzleId}`);
   const roster = page.getByRole("region", { name: /Оролцогчид/ });
-  await roster.getByRole("button", { name: /^Сануулах/ }).click();
+  const list = roster.getByRole("list", { name: "Оролцогчдын жагсаалт" });
+  const sent = (uid: string) => sql`select count(*)::int as n from notifications
+    where user_id = ${uid} and title = 'Үг олдогт үгээ илгээнэ үү' and created_at >= ${since}`.then((r) => r[0].n as number);
+
+  // done people have no bell; the admin gets none for themself
+  await expect(list.getByRole("button", { name: `${name.emp2}-д сануулах` })).toHaveCount(0);
+  const bulk = roster.getByRole("button", { name: /^Бүгдэд сануулах/ });
+  const before = Number((await bulk.textContent())!.match(/\((\d+)\)/)![1]);
+
+  // one person
+  await list.getByRole("button", { name: `${name.emp1}-д сануулах` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Илгээх" }).click();
-  await expect(page.getByText(/хүнд сануулга илгээлээ/)).toBeVisible();
-  await expect(roster.getByText(/Сүүлд сануулсан/)).toBeVisible();
+  await expect(page.getByText(`${name.emp1}-д сануулга илгээлээ.`)).toBeVisible();
+  const emp1Row = list.getByRole("listitem").filter({ hasText: name.emp1 });
+  await expect(emp1Row.getByText(/Сүүлд сануулсан/)).toBeVisible();
+  await expect(emp1Row.getByRole("button", { name: /-д сануулах$/ })).toBeDisabled();
+  await expect(bulk).toContainText(`(${before - 1})`);
+  await expect.poll(() => sent(id.emp1)).toBe(1);
 
+  // everyone due — emp1 (just reminded) and emp2 (done) are skipped
+  await bulk.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Илгээх" }).click();
+  await expect(page.getByText(`${before - 1} хүнд сануулга илгээлээ.`)).toBeVisible();
+  await expect(bulk).toBeDisabled();
+  // count only this puzzle's reminders (other runs may write the same title)
   await expect.poll(async () => (await sql`select count(*)::int as n from notifications
-    where user_id = ${id.emp1} and title = 'Үг олдогт үгээ илгээнэ үү' and created_at >= ${since}`)[0].n).toBe(1);
-  const [done] = await sql`select count(*)::int as n from notifications
-    where user_id = ${id.emp2} and title = 'Үг олдогт үгээ илгээнэ үү' and created_at >= ${since}`;
-  expect(done.n).toBe(0);
-
-  // cooldown: the button is off until it reopens (the server also refuses — concurrent claims take one slot)
-  await expect(roster.getByRole("button", { name: /^Сануулах/ })).toBeDisabled();
-  await expect(roster.getByText(/дахин .*-аас хойш/)).toBeVisible();
+    where title = 'Үг олдогт үгээ илгээнэ үү' and created_at >= ${since} and body like ${"%" + title + "%"}`)[0].n).toBe(before);
+  expect(await sent(id.emp1)).toBe(1);
+  expect(await sent(id.emp2)).toBe(0);
+  expect(await sent(id.admin)).toBe(0);
   await ctx.close();
 });
