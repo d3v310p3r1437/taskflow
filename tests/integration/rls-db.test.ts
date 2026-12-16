@@ -517,3 +517,42 @@ describe("RLS: plans / plan_items / fulfillments (RM-01a)", () => {
     }).catch((e) => { if (e !== ROLLBACK) throw e; });
   });
 });
+
+/** RM-01b: composite score config is per org; CHECKs keep weights / grade bands sane. */
+describe("RLS: evaluation_criteria / grade_scale (RM-01b)", () => {
+  const ROLLBACK = new Error("probe rollback");
+
+  it("an org sees its own config, another org neither sees nor writes it", async () => {
+    const orgs = await owner`select organization_id as org from users group by organization_id order by min(created_at) limit 2`;
+    expect(orgs.length).toBe(2);
+    const [A, B] = orgs.map((r) => r.org as string);
+    await app.begin(async (tx) => {
+      await tx`select set_config('app.org_id', ${A}, true)`;
+      await tx`delete from evaluation_criteria where organization_id = ${A}`;
+      await tx`delete from grade_scale where organization_id = ${A}`;
+      await tx`insert into evaluation_criteria (organization_id, key, weight) values (${A}, 'plan_fulfillment', 60), (${A}, 'meeting_assignments', 40)`;
+      await tx`insert into grade_scale (organization_id, grade, min_score, max_score) values (${A}, 'A', 85, 100)`;
+      const [mine] = await tx`select (select count(*) from evaluation_criteria where organization_id = ${A})::int
+                                   + (select count(*) from grade_scale where organization_id = ${A})::int as n`;
+      expect(mine.n).toBe(3);
+      await tx`select set_config('app.org_id', ${B}, true)`;
+      const [theirs] = await tx`select (select count(*) from evaluation_criteria where organization_id = ${A})::int
+                                     + (select count(*) from grade_scale where organization_id = ${A})::int as n`;
+      expect(theirs.n).toBe(0);
+      await expect(tx.savepoint((sp) => sp`insert into grade_scale (organization_id, grade, min_score, max_score) values (${A}, 'B', 70, 84)`))
+        .rejects.toThrow(/row-level security/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+
+  it("CHECKs: weight range, key list, band order, letter list", async () => {
+    const [u] = await owner`select organization_id as org from users order by created_at limit 1`;
+    await owner.begin(async (tx) => {
+      await expect(tx.savepoint((sp) => sp`insert into evaluation_criteria (organization_id, key, weight) values (${u.org}, 'kpi', 10)`)).rejects.toThrow(/evaluation_criteria_key_check/);
+      await expect(tx.savepoint((sp) => sp`insert into evaluation_criteria (organization_id, key, weight) values (${u.org}, 'plan_fulfillment', 120)`)).rejects.toThrow(/evaluation_criteria_weight_range/);
+      await expect(tx.savepoint((sp) => sp`insert into grade_scale (organization_id, grade, min_score, max_score) values (${u.org}, 'A', 95, 90)`)).rejects.toThrow(/grade_scale_range/);
+      await expect(tx.savepoint((sp) => sp`insert into grade_scale (organization_id, grade, min_score, max_score) values (${u.org}, 'E', 0, 10)`)).rejects.toThrow(/grade_scale_grade_check/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+});

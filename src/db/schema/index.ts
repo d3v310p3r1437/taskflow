@@ -31,3 +31,4 @@ export * from "./wordsearch";
 export * from "./uploads";
 export * from "./delegations";
 export * from "./plans";
+export * from "./evaluation-config";

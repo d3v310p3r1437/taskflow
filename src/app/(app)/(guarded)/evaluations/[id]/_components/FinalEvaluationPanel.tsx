@@ -11,6 +11,7 @@ import { finalizeEvaluation, reopenEvaluation, cancelEvaluation } from "@/server
 import { formatDateTime } from "@/lib/utils/format";
 import type { EvaluationDetail } from "@/server/actions/performance-evaluations";
 import { scoreBgClass } from "@/lib/utils/grade";
+import { needsDeviationReason, MAX_SILENT_DEVIATION } from "@/lib/evaluations/composite";
 
 interface Props {
   evaluation: Pick<
@@ -28,9 +29,11 @@ interface Props {
   >;
   /** EVAL-002: org-wide evaluation:manage may reopen a completed evaluation */
   canReopen?: boolean;
+  /** RM-01b: composite score suggestion — pre-fills the score; a larger deviation needs a reason. */
+  suggestedScore?: number | null;
 }
 
-export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
+export function FinalEvaluationPanel({ evaluation, canReopen = false, suggestedScore = null }: Props) {
   const isCompleted = evaluation.status === "completed";
   const isCancelled = evaluation.status === "cancelled";
   // EVAL-005 / Q-07: finalize only after the employee's self-evaluation
@@ -43,11 +46,12 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
   const [cancelOpen, setCancelOpen]     = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [score, setScore]       = useState(
-    evaluation.finalScore !== null ? String(evaluation.finalScore) : "",
+    evaluation.finalScore !== null ? String(evaluation.finalScore) : suggestedScore != null ? String(suggestedScore) : "",
   );
   const [comment, setComment]   = useState(evaluation.finalComment ?? "");
   const [error, setError]       = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const reasonRequired = score !== "" && needsDeviationReason(Number(score), suggestedScore);
 
   function handleSubmit() {
     setError(null);
@@ -259,6 +263,9 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
                 onChange={(e) => setScore(e.target.value)}
                 className="w-32"
               />
+              {suggestedScore != null && (
+                <p className="text-xs text-muted-foreground">Нэгдсэн онооны санал: <strong>{suggestedScore}</strong></p>
+              )}
               {fieldErrors.score && (
                 <p className="text-xs text-danger-emphasis">{fieldErrors.score}</p>
               )}
@@ -266,7 +273,10 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
 
             <div className="space-y-1.5">
               <Label htmlFor="final-comment">
-                Тайлбар <span className="text-muted-foreground">(заавал биш)</span>
+                Тайлбар{" "}
+                {reasonRequired
+                  ? <span className="text-danger-emphasis">(заавал — саналаас {MAX_SILENT_DEVIATION}-аас их зөрсөн)</span>
+                  : <span className="text-muted-foreground">(заавал биш)</span>}
               </Label>
               <Textarea
                 id="final-comment"
@@ -290,7 +300,7 @@ export function FinalEvaluationPanel({ evaluation, canReopen = false }: Props) {
             <div className="flex gap-2">
               <Button
                 onClick={handleSubmit}
-                disabled={isPending || score === ""}
+                disabled={isPending || score === "" || (reasonRequired && !comment.trim())}
                 size="sm"
               >
                 {isPending ? (
