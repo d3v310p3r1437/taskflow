@@ -87,12 +87,12 @@ export async function resolveDynamic(routes: string[]): Promise<{ resolved: stri
   }
 }
 
-export async function login(browser: Browser, email: string): Promise<BrowserContext> {
+export async function login(browser: Browser, email: string, password: string = TEST_PASSWORD): Promise<BrowserContext> {
   const ctx = settleContext(await browser.newContext({ viewport: { width: 1440, height: 900 } }));
   const page = await ctx.newPage();
   await page.goto("/login");
   await page.fill("#email", email);
-  await page.fill("#password", TEST_PASSWORD);
+  await page.fill("#password", password);
   await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30_000 }), page.click('button[type="submit"]')]);
   await page.close();
   return ctx;

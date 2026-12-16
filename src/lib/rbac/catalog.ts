@@ -70,6 +70,7 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("organizations:create", "organizations", "Байгууллага нэмэх", { scope: "platform", dangerous: true }),
   P("organizations:update", "organizations", "Байгууллага засах", { implies: ["organizations:list"] }),
   P("organizations:toggle", "organizations", "Байгууллагын төлөв өөрчлөх", { scope: "platform", dangerous: true }),
+  P("organizations:modules", "organizations", "Байгууллагын модулийг асаах/унтраах", { scope: "platform", dangerous: true }),
   P("vision:manage", "organizations", "Алсын хараа, эрхэм зорилгыг тохируулах"),
   // Бүтэц
   P("units:list", "units", "Нэгжийн бүтэц харах"),

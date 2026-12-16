@@ -5,6 +5,7 @@ describe("permission catalog — AUTH-004 ceiling", () => {
   it("organization create/toggle are platform keys", () => {
     expect(isPlatformPermission("organizations:create")).toBe(true);
     expect(isPlatformPermission("organizations:toggle")).toBe(true);
+    expect(isPlatformPermission("organizations:modules")).toBe(true);
     expect(isPlatformPermission("organizations:update")).toBe(false);
   });
 

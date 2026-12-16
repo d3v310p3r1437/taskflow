@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { login } from "../../helpers";
 import { openAs, connect, orgAId, runStart, cleanSideEffects, E2E, type Sql } from "./_db";
 
 // RM-23: org A gets quiz + chat switched off (organization_modules rows); the sidebar hides them,
@@ -154,5 +155,71 @@ test.describe("үндсэн хуудсууд — олон модуль унтр�
     await expect(page.getByRole("tab", { name: "Цагийн хуваарь" })).toHaveCount(0);
     expect(errors).toEqual([]);
     await ctx.close();
+  });
+});
+
+// RM-23 Task 6: super-admin switches modules per organization; the org-admin only sees a read-only list.
+test.describe("супер админы «Модулиуд» хуудас", () => {
+  // dev-only seed credential of the super-admin (scripts/seed.ts); the dev DB is enforced by connect()
+  const SUPER = { email: "admin@taskflow.mn", password: "Admin1234!" };
+
+  test.beforeAll(async () => {
+    await sql`delete from organization_modules where organization_id = ${org}`;
+  });
+  test.afterAll(async () => {
+    await sql`delete from organization_modules where organization_id = ${org}`;
+  });
+
+  test("(а) org-admin /organizations/<id>/modules → /forbidden", async ({ browser }) => {
+    const { ctx, page } = await openAs(browser, "admin.a");
+    await page.goto(`/organizations/${org}/modules`);
+    await expect(page).toHaveURL(/\/forbidden$/);
+    await ctx.close();
+  });
+
+  test("(б)(в)(г) super-admin «Дотоод чат»-ыг унтрааж, дахин асаана; org-admin read-only жагсаалт", async ({ browser }) => {
+    const superCtx = await login(browser, SUPER.email, SUPER.password);
+    const sp = await superCtx.newPage();
+    sp.setDefaultTimeout(15_000);
+    await sp.goto(`/organizations/${org}/modules`);
+    const chatSwitch = sp.getByRole("switch", { name: "Дотоод чат модуль" });
+    await expect(chatSwitch).toBeChecked();
+
+    await chatSwitch.click({ force: true });
+    const dialog = sp.getByRole("dialog");
+    await expect(dialog).toContainText("Өгөгдөл устахгүй");
+    await expect(dialog).toContainText("хэрэглэгчдээс нуугдана");
+    await dialog.getByRole("button", { name: "Унтраах" }).click();
+    await expect(sp.getByText("«Дотоод чат» модуль унтраагдлаа.")).toBeVisible();
+    await expect(chatSwitch).not.toBeChecked();
+
+    const [row] = await sql`select is_enabled from organization_modules where organization_id = ${org} and module_key = 'chat'`;
+    expect(row.is_enabled).toBe(false);
+    await expect.poll(async () =>
+      (await sql`select 1 from audit_logs where organization_id = ${org} and action = 'organization.module.disable' and created_at >= ${since}`).length,
+    ).toBeGreaterThan(0);
+
+    // the org's sidebar no longer has the chat
+    const { ctx, page } = await openAs(browser, "admin.a");
+    await page.goto("/dashboard");
+    const nav = page.locator("aside nav").first();
+    await expect(nav.getByRole("link", { name: "Хяналтын самбар" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Дотоод чат" })).toHaveCount(0);
+
+    // org-admin read-only list: no switches, chat shown as off
+    await page.goto("/settings/modules");
+    await expect(page.getByRole("heading", { name: "Модулиуд" })).toBeVisible();
+    await expect(page.getByRole("switch")).toHaveCount(0);
+    await expect(page.getByText("Унтраалттай").first()).toBeVisible();
+
+    // switch back on (no confirm) → chat is back
+    await chatSwitch.click({ force: true });
+    await expect(sp.getByText("«Дотоод чат» модуль асаагдлаа.")).toBeVisible();
+    await expect(chatSwitch).toBeChecked();
+    await page.goto("/chat");
+    await expect(page).toHaveURL(/\/chat$/);
+
+    await ctx.close();
+    await superCtx.close();
   });
 });
