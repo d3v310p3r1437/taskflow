@@ -102,3 +102,57 @@ test("дахин асаахад (мөр устгавал) буцаад нээг�
   await expect(page).toHaveURL(/\/chat$/);
   await ctx.close();
 });
+
+test("(д) quiz унтраалттай, crossword асаалттай → /quiz/report нээгдэнэ (алдааны хилгүй)", async ({ browser }) => {
+  await sql`delete from organization_modules where organization_id = ${org}`;
+  for (const key of OFF) {
+    await sql`insert into organization_modules (organization_id, module_key, is_enabled) values (${org}, ${key}, false)`;
+  }
+  const { ctx, page } = await openAs(browser, "admin.a");
+  const res = await page.goto("/quiz/report");
+  expect(res?.status()).toBe(200);
+  await expect(page).toHaveURL(/\/quiz\/report/);
+  await expect(page.getByText(ERROR_BOUNDARY)).toHaveCount(0);
+  // the quiz-only "Нэгдсэн" tab is gone
+  await expect(page.getByRole("button", { name: "Нэгдсэн", exact: true })).toHaveCount(0);
+  await ctx.close();
+});
+
+// RM-23 Task 5: core pages that read a module's data degrade (that part hidden), never error.
+test.describe("үндсэн хуудсууд — олон модуль унтраалттай", () => {
+  const CORE_OFF = ["announcements", "letters", "requests", "briefings", "chat", "work-schedule", "badges", "leave"] as const;
+  let employeeUserId = "";
+
+  test.beforeAll(async () => {
+    await sql`delete from organization_modules where organization_id = ${org}`;
+    for (const key of CORE_OFF) {
+      await sql`insert into organization_modules (organization_id, module_key, is_enabled) values (${org}, ${key}, false)`;
+    }
+    const [emp] = await sql`select u.id from users u join employee_profiles ep on ep.user_id = u.id
+                            where u.organization_id = ${org} and u.is_active order by u.email limit 1`;
+    employeeUserId = emp.id;
+  });
+
+  test.afterAll(async () => {
+    await sql`delete from organization_modules where organization_id = ${org}`;
+  });
+
+  test("dashboard / my-profile / hr / settings / users — 200, алдааны хилгүй, модулийн хэсэг нуугдана", async ({ browser }) => {
+    const { ctx, page } = await openAs(browser, "admin.a");
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    for (const route of ["/dashboard", "/my-profile", `/hr/${employeeUserId}`, "/settings", "/users"]) {
+      const res = await page.goto(route);
+      expect(res?.status(), route).toBe(200);
+      await expect(page, route).toHaveURL(new RegExp(`${route}$`));
+      await expect(page.getByText(ERROR_BOUNDARY), route).toHaveCount(0);
+      // chat is off → no header chat button, no floating chat
+      await expect(page.getByRole("link", { name: "Чат", exact: true }), route).toHaveCount(0);
+    }
+    // work-schedule off → no shift tab on the employee page
+    await page.goto(`/hr/${employeeUserId}`);
+    await expect(page.getByRole("tab", { name: "Цагийн хуваарь" })).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+});

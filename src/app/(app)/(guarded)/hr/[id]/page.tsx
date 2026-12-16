@@ -21,6 +21,7 @@ import {
   getEmployeeEffectiveShift, getEmployeeShiftSetting, listActiveShiftTypes,
 } from "@/server/actions/work-schedule";
 import { guard, getMyPermissions } from "@/lib/rbac";
+import { getMyModules } from "@/lib/modules/state";
 import { DelegationsSection } from "@/components/shared/DelegationsSection";
 import { getUserDelegations } from "@/server/actions/delegations";
 import { StatusBadge } from "@/components/shared";
@@ -42,7 +43,9 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
   const isStar              = myPerms.includes("*");
   const canWrite            = isStar || myPerms.includes("hr:write");
   const canReadSensitive    = isStar || myPerms.includes("hr:read-sensitive");
-  const canScheduleManage   = isStar || myPerms.includes("schedule:manage") || myPerms.includes("hr:write");
+  // RM-23: work-schedule модуль унтраалттай бол ээлжийн таб/өгөгдөл огт уншихгүй (action нь FORBIDDEN шиднэ).
+  const scheduleOn          = (await getMyModules()).has("work-schedule");
+  const canScheduleManage   = scheduleOn && (isStar || myPerms.includes("schedule:manage") || myPerms.includes("hr:write"));
   // HR-014: a hr:read:unit reader reaches this page for employees in scope (getEmployeeById checks it),
   // but most tab loaders need full hr:read — skip them (empty tabs) instead of a 500.
   const canReadFull         = isStar || myPerms.includes("hr:read");

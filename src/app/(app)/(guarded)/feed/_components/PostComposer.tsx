@@ -17,6 +17,7 @@ import { getActiveOrgValues, getOrgActiveUsersForKudos } from "@/server/actions/
 import type { FeedPostRow, CreatePostMedia } from "@/server/actions/feed";
 import type { OrgValueItem, OrgUserOption } from "@/server/actions/org-values";
 import { cn } from "@/lib/utils";
+import { useModuleEnabled } from "@/components/providers/permissions-provider";
 
 interface Props {
   currentUserId:        string;
@@ -36,6 +37,9 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
   const [activeTab, setActiveTab]    = useState<Tab>("post");
   const [isPending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // RM-23: магтаал нь байгууллагын үнэт зүйлээр (org-values) хийгддэг — модуль унтраалттай бол таб нуугдана.
+  const valuesOn = useModuleEnabled("org-values");
+  const tabs: Tab[] = valuesOn ? ["post", "kudos", "poll"] : ["post", "poll"];
 
   // Post tab state
   const [content,  setContent]  = useState("");
@@ -231,7 +235,7 @@ export function PostComposer({ currentUserId, currentUserAvatarUrl, onPostCreate
     <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
       {/* Tab bar */}
       <div className="flex border-b border-border">
-        {(["post", "kudos", "poll"] as Tab[]).map((tab) => {
+        {tabs.map((tab) => {
           const labels: Record<Tab, string> = { post: "Пост", kudos: "🏆 Магтаал", poll: "📊 Санал" };
           const active = activeTab === tab;
           return (

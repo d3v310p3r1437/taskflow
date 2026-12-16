@@ -1,5 +1,5 @@
 import { guard } from "@/lib/rbac";
-import { getVision } from "@/server/actions/daily-briefing";
+import { getVision } from "@/server/actions/org-values";
 import { PageHeader } from "@/components/shared";
 import { VisionForm } from "./_components/VisionForm";
 
