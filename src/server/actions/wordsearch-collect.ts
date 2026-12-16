@@ -18,13 +18,16 @@ import {
 import { users } from "@/db/schema/users";
 import { requireSession, requirePermission, getSessionOrgId, AuthError } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
-import { isWordSearchAudienceMember } from "@/lib/wordsearch/audience";
+import { isWordSearchAudienceMember, getWordSearchAudienceUserIds } from "@/lib/wordsearch/audience";
+import { lastCollectReminder, claimCollectReminder } from "@/lib/wordsearch/remind";
+import { notifyMany } from "@/lib/notify";
 import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { canonicalizeCategory } from "@/lib/wordsearch/normalize";
 import { generateWordSearch, type GenerateWord } from "@/lib/wordsearch/generate";
 import {
   validateCollectedWords, groupSubmissions, suggestGridSize, COLLECTED_WORDS_CATEGORY,
   COLLECT_MIN_TOTAL_WORDS, GRID_MIN, GRID_MAX, type SubmissionGroup,
+  rosterStatus, COLLECT_REMIND_COOLDOWN_MIN, collectWordsLabel, type RosterStatus,
 } from "@/lib/wordsearch/collect";
 import { isValidUuid } from "@/lib/wordsearch/util";
 import { m } from "@/lib/validators/messages";
@@ -259,7 +262,34 @@ export type CollectionReview = {
   approvedCount: number;
   /** Grid suggested for the approved words (the admin may change it). */
   suggestedGrid: { rows: number; cols: number };
+  /** Everyone who may send words (audience ∪ joined) with how many they sent. */
+  roster: RosterEntry[];
+  /** When a reminder was last sent (cooldown COLLECT_REMIND_COOLDOWN_MIN). */
+  lastRemindedAt: Date | null;
 };
+
+export type RosterEntry = { userId: string; name: string; submitted: number; status: RosterStatus; isActive: boolean };
+
+/** Audience (dynamic "all" or the targets snapshot) plus anyone who joined, e.g. the creator. */
+async function collectRoster(orgId: string, puzzleId: string, audienceType: string, minWords: number, counts: Map<string, number>): Promise<RosterEntry[]> {
+  const [audience, joined] = await Promise.all([
+    getWordSearchAudienceUserIds(orgId, puzzleId, normalizeWordSearchAudienceType(audienceType)),
+    db.select({ userId: wordsearchParticipants.userId }).from(wordsearchParticipants)
+      .where(and(eq(wordsearchParticipants.puzzleId, puzzleId), eq(wordsearchParticipants.organizationId, orgId))),
+  ]);
+  const ids = [...new Set([...audience, ...joined.map((j) => j.userId), ...counts.keys()])];
+  if (ids.length === 0) return [];
+  const people = await db.select({ id: users.id, lastName: users.lastName, firstName: users.firstName, isActive: users.isActive })
+    .from(users).where(and(inArray(users.id, ids), eq(users.organizationId, orgId)));
+  return people
+    .filter((p) => p.isActive || (counts.get(p.id) ?? 0) > 0)
+    .map((p) => {
+      const submitted = counts.get(p.id) ?? 0;
+      return { userId: p.id, name: `${p.lastName} ${p.firstName}`.trim(), submitted, status: rosterStatus(submitted, minWords), isActive: p.isActive };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, "mn"));
+}
+
 
 export async function getCollectionReview(puzzleId: string): Promise<ActionResult<CollectionReview>> {
   try {
@@ -295,6 +325,12 @@ export async function getCollectionReview(puzzleId: string): Promise<ActionResul
     })));
     const approved = groups.filter((g) => g.status === "approved").map((g) => g.wordNormalized);
     const canSubmit = await canSubmitWords(db, orgId, puzzleId, session.user.id, puzzle.audienceType);
+    const counts = new Map<string, number>();
+    for (const r of rows) counts.set(r.userId, (counts.get(r.userId) ?? 0) + 1);
+    const [roster, lastRemindedAt] = await Promise.all([
+      collectRoster(orgId, puzzleId, puzzle.audienceType, puzzle.minWords, counts),
+      lastCollectReminder(orgId, puzzleId),
+    ]);
     return {
       ok: true,
       data: {
@@ -310,6 +346,8 @@ export async function getCollectionReview(puzzleId: string): Promise<ActionResul
         groups,
         approvedCount: approved.length,
         suggestedGrid: suggestGridSize(approved),
+        roster,
+        lastRemindedAt,
       },
     };
   } catch (err) {
@@ -563,5 +601,50 @@ export async function closeCollection(
   } catch (err) {
     if (err instanceof AuthError) throw err;
     return { ok: false, error: "Тор үүсгэхэд алдаа гарлаа." };
+  }
+}
+
+// ── admin: remind those who have not sent (enough) words ─────────────
+
+/** Notifies everyone on the roster with no / too few words. Once per COLLECT_REMIND_COOLDOWN_MIN per puzzle. */
+export async function remindCollection(puzzleId: string): Promise<ActionResult<{ count: number }>> {
+  try {
+    const session = await requirePermission("wordsearch:manage");
+    const orgId = await getSessionOrgId();
+    if (!isValidUuid(puzzleId)) return { ok: false, error: NOT_FOUND };
+    const [puzzle] = await db
+      .select({ title: wordsearchPuzzles.title, status: wordsearchPuzzles.status, audienceType: wordsearchPuzzles.audienceType,
+        minWords: wordsearchPuzzles.collectMinWords, maxWords: wordsearchPuzzles.collectMaxWords })
+      .from(wordsearchPuzzles)
+      .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
+      .limit(1);
+    if (!puzzle) return { ok: false, error: NOT_FOUND };
+    if (puzzle.status !== "collecting") return { ok: false, error: NOT_COLLECTING };
+
+    const rows = await db.select({ userId: wordsearchSubmissions.userId }).from(wordsearchSubmissions)
+      .where(and(eq(wordsearchSubmissions.puzzleId, puzzleId), eq(wordsearchSubmissions.organizationId, orgId)));
+    const counts = new Map<string, number>();
+    for (const r of rows) counts.set(r.userId, (counts.get(r.userId) ?? 0) + 1);
+    const roster = await collectRoster(orgId, puzzleId, puzzle.audienceType, puzzle.minWords, counts);
+    const targets = roster.filter((r) => r.isActive && r.status !== "done" && r.userId !== session.user.id).map((r) => r.userId);
+    if (targets.length === 0) return { ok: false, error: "Сануулах хүн алга — бүгд үгээ илгээсэн байна." };
+
+    // Cooldown check + audit row (= the marker) under one lock/transaction, before notifying.
+    const claimed = await claimCollectReminder({
+      orgId, puzzleId, actorUserId: session.user.id, actorName: session.user.name ?? null, title: puzzle.title, count: targets.length,
+    });
+    if (!claimed) return { ok: false, error: `Сануулгыг ${COLLECT_REMIND_COOLDOWN_MIN} минутад нэг л удаа илгээнэ.` };
+    void notifyMany({
+      organizationId: orgId, userIds: targets, actorId: session.user.id, type: "wordsearch",
+      title: "Үг олдогт үгээ илгээнэ үү",
+      body: (who) => `${who} сануулж байна: "${puzzle.title}" үг олдогт ${collectWordsLabel(puzzle.minWords, puzzle.maxWords)} үг илгээнэ үү.`,
+      link: "/quiz",
+    });
+    revalidateCollection(puzzleId);
+    signalCollection(puzzleId, "collection_updated"); // other admins see «Сүүлд сануулсан»
+    return { ok: true, data: { count: targets.length } };
+  } catch (err) {
+    if (err instanceof AuthError) throw err;
+    return { ok: false, error: "Сануулга илгээхэд алдаа гарлаа." };
   }
 }

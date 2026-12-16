@@ -124,3 +124,17 @@ export function groupSubmissions(rows: readonly SubmissionRow[]): SubmissionGrou
     }))
     .sort((a, b) => b.count - a.count || a.wordNormalized.localeCompare(b.wordNormalized));
 }
+
+// ── Collection roster (who has sent words) ──────────────────────────
+
+export type RosterStatus = "done" | "partial" | "none";
+export const ROSTER_STATUS_LABEL: Record<RosterStatus, string> = { done: "Бүрэн", partial: "Дутуу", none: "Илгээгээгүй" };
+
+/** done = at least the puzzle's minimum; partial = some but fewer; none = nothing sent yet. */
+export function rosterStatus(submitted: number, minWords: number): RosterStatus {
+  if (submitted <= 0) return "none";
+  return submitted >= minWords ? "done" : "partial";
+}
+
+/** A reminder may be sent at most once per this many minutes per puzzle. */
+export const COLLECT_REMIND_COOLDOWN_MIN = 10;

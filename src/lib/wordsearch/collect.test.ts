@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateCollectedWords, suggestGridSize, groupSubmissions } from "./collect";
+import { validateCollectedWords, suggestGridSize, groupSubmissions, rosterStatus } from "./collect";
 
 describe("validateCollectedWords (RM-10)", () => {
   it("accepts 3–5 valid words and normalizes them", () => {
@@ -86,5 +86,14 @@ describe("validateCollectedWords limits (RM-10b)", () => {
     const ten = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
     expect(validateCollectedWords(ten, "en", { min: 1, max: 10 }).ok).toBe(true);
     expect(validateCollectedWords(ten, "en").ok).toBe(false);
+  });
+});
+
+describe("rosterStatus (collect roster)", () => {
+  it("classifies by the minimum word count", () => {
+    expect(rosterStatus(0, 3)).toBe("none");
+    expect(rosterStatus(2, 3)).toBe("partial");
+    expect(rosterStatus(3, 3)).toBe("done");
+    expect(rosterStatus(5, 3)).toBe("done");
   });
 });
