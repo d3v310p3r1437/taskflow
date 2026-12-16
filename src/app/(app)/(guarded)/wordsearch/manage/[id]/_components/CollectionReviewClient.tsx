@@ -25,6 +25,7 @@ import {
 } from "@/server/actions/wordsearch-collect";
 import { COLLECT_MIN_TOTAL_WORDS, GRID_MIN, GRID_MAX, collectWordsLabel } from "@/lib/wordsearch/collect";
 import { usePuzzleSignals } from "@/lib/wordsearch/use-puzzle-signals";
+import { CollectionRoster } from "./CollectionRoster";
 import { WordSubmitDialog } from "@/app/(app)/(guarded)/quiz/_components/WordSubmitDialog";
 import { WORDSEARCH_LANGUAGE_LABELS } from "@/db/schema/wordsearch";
 import { formatDateTime } from "@/lib/utils/format";
@@ -201,6 +202,9 @@ export function CollectionReviewClient({ review, categories }: { review: Collect
           <span className="text-muted-foreground">· {WORDSEARCH_LANGUAGE_LABELS[review.language]}</span>
         </div>
       </div>
+
+      <CollectionRoster puzzleId={review.puzzleId} roster={review.roster} maxWords={review.maxWords}
+        open={review.open} lastRemindedAt={review.lastRemindedAt} />
 
       {review.groups.length === 0 ? (
         <EmptyState title="Илгээсэн үг алга" description="Хамрагдах ажилтнууд үгээ илгээхэд энд харагдана." />
