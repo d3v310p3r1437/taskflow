@@ -204,7 +204,7 @@ export function CollectionReviewClient({ review, categories }: { review: Collect
       </div>
 
       <CollectionRoster puzzleId={review.puzzleId} roster={review.roster} maxWords={review.maxWords}
-        open={review.open} lastRemindedAt={review.lastRemindedAt} />
+        open={review.open} viewerId={review.viewerId} />
 
       {review.groups.length === 0 ? (
         <EmptyState title="Илгээсэн үг алга" description="Хамрагдах ажилтнууд үгээ илгээхэд энд харагдана." />

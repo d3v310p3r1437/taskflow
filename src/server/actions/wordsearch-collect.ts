@@ -19,7 +19,7 @@ import { users } from "@/db/schema/users";
 import { requireSession, requirePermission, getSessionOrgId, AuthError } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { isWordSearchAudienceMember, getWordSearchAudienceUserIds } from "@/lib/wordsearch/audience";
-import { lastCollectReminder, claimCollectReminder } from "@/lib/wordsearch/remind";
+import { collectRemindersByUser, claimCollectReminder } from "@/lib/wordsearch/remind";
 import { notifyMany } from "@/lib/notify";
 import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { canonicalizeCategory } from "@/lib/wordsearch/normalize";
@@ -27,7 +27,7 @@ import { generateWordSearch, type GenerateWord } from "@/lib/wordsearch/generate
 import {
   validateCollectedWords, groupSubmissions, suggestGridSize, COLLECTED_WORDS_CATEGORY,
   COLLECT_MIN_TOTAL_WORDS, GRID_MIN, GRID_MAX, type SubmissionGroup,
-  rosterStatus, COLLECT_REMIND_COOLDOWN_MIN, collectWordsLabel, type RosterStatus,
+  rosterStatus, COLLECT_REMIND_COOLDOWN_MIN, collectWordsLabel, compareRoster, remindEligible, remindCoolingDown, type RosterStatus,
 } from "@/lib/wordsearch/collect";
 import { isValidUuid } from "@/lib/wordsearch/util";
 import { m } from "@/lib/validators/messages";
@@ -264,19 +264,27 @@ export type CollectionReview = {
   suggestedGrid: { rows: number; cols: number };
   /** Everyone who may send words (audience ∪ joined) with how many they sent. */
   roster: RosterEntry[];
-  /** When a reminder was last sent (cooldown COLLECT_REMIND_COOLDOWN_MIN). */
-  lastRemindedAt: Date | null;
+  /** The viewing admin (no reminder to themself). */
+  viewerId: string;
 };
 
-export type RosterEntry = { userId: string; name: string; submitted: number; status: RosterStatus; isActive: boolean };
+/** lastRemindedAt: when this person was last reminded; coolingDown: reminded within COLLECT_REMIND_COOLDOWN_MIN (as of load). */
+export type RosterEntry = {
+  userId: string; name: string; submitted: number; status: RosterStatus; isActive: boolean;
+  lastRemindedAt: Date | null; coolingDown: boolean;
+};
 
 /** Audience (dynamic "all" or the targets snapshot) plus anyone who joined, e.g. the creator. */
-async function collectRoster(orgId: string, puzzleId: string, audienceType: string, minWords: number, counts: Map<string, number>): Promise<RosterEntry[]> {
-  const [audience, joined] = await Promise.all([
+async function collectRoster(
+  orgId: string, puzzleId: string, audienceType: string, minWords: number, counts: Map<string, number>, puzzleCreatedAt: Date,
+): Promise<RosterEntry[]> {
+  const [audience, joined, reminded] = await Promise.all([
     getWordSearchAudienceUserIds(orgId, puzzleId, normalizeWordSearchAudienceType(audienceType)),
     db.select({ userId: wordsearchParticipants.userId }).from(wordsearchParticipants)
       .where(and(eq(wordsearchParticipants.puzzleId, puzzleId), eq(wordsearchParticipants.organizationId, orgId))),
+    collectRemindersByUser(orgId, puzzleId, puzzleCreatedAt),
   ]);
+  const now = Date.now();
   const ids = [...new Set([...audience, ...joined.map((j) => j.userId), ...counts.keys()])];
   if (ids.length === 0) return [];
   const people = await db.select({ id: users.id, lastName: users.lastName, firstName: users.firstName, isActive: users.isActive })
@@ -285,9 +293,13 @@ async function collectRoster(orgId: string, puzzleId: string, audienceType: stri
     .filter((p) => p.isActive || (counts.get(p.id) ?? 0) > 0)
     .map((p) => {
       const submitted = counts.get(p.id) ?? 0;
-      return { userId: p.id, name: `${p.lastName} ${p.firstName}`.trim(), submitted, status: rosterStatus(submitted, minWords), isActive: p.isActive };
+      return {
+        userId: p.id, name: `${p.lastName} ${p.firstName}`.trim(), submitted, status: rosterStatus(submitted, minWords),
+        isActive: p.isActive, lastRemindedAt: reminded.get(p.id) ?? null,
+        coolingDown: remindCoolingDown(reminded.get(p.id), now),
+      };
     })
-    .sort((a, b) => a.name.localeCompare(b.name, "mn"));
+    .sort(compareRoster);
 }
 
 
@@ -301,6 +313,7 @@ export async function getCollectionReview(puzzleId: string): Promise<ActionResul
       .select({
         title: wordsearchPuzzles.title, status: wordsearchPuzzles.status, language: wordsearchPuzzles.language,
         collectionClosesAt: wordsearchPuzzles.collectionClosesAt, audienceType: wordsearchPuzzles.audienceType,
+        createdAt: wordsearchPuzzles.createdAt,
         minWords: wordsearchPuzzles.collectMinWords, maxWords: wordsearchPuzzles.collectMaxWords,
       })
       .from(wordsearchPuzzles)
@@ -327,10 +340,7 @@ export async function getCollectionReview(puzzleId: string): Promise<ActionResul
     const canSubmit = await canSubmitWords(db, orgId, puzzleId, session.user.id, puzzle.audienceType);
     const counts = new Map<string, number>();
     for (const r of rows) counts.set(r.userId, (counts.get(r.userId) ?? 0) + 1);
-    const [roster, lastRemindedAt] = await Promise.all([
-      collectRoster(orgId, puzzleId, puzzle.audienceType, puzzle.minWords, counts),
-      lastCollectReminder(orgId, puzzleId),
-    ]);
+    const roster = await collectRoster(orgId, puzzleId, puzzle.audienceType, puzzle.minWords, counts, puzzle.createdAt);
     return {
       ok: true,
       data: {
@@ -347,7 +357,7 @@ export async function getCollectionReview(puzzleId: string): Promise<ActionResul
         approvedCount: approved.length,
         suggestedGrid: suggestGridSize(approved),
         roster,
-        lastRemindedAt,
+        viewerId: session.user.id,
       },
     };
   } catch (err) {
@@ -606,15 +616,26 @@ export async function closeCollection(
 
 // ── admin: remind those who have not sent (enough) words ─────────────
 
-/** Notifies everyone on the roster with no / too few words. Once per COLLECT_REMIND_COOLDOWN_MIN per puzzle. */
-export async function remindCollection(puzzleId: string): Promise<ActionResult<{ count: number }>> {
+const remindSchema = z.object({
+  puzzleId: z.string().refine(isValidUuid, { message: NOT_FOUND }),
+  /** One person; omitted = everyone who may be reminded now. */
+  userId: z.string().refine(isValidUuid, { message: m.uuid }).optional(),
+});
+
+/**
+ * Notifies active people with no / too few words. Each person at most once per
+ * COLLECT_REMIND_COOLDOWN_MIN (single or bulk); bulk skips those reminded recently.
+ */
+export async function remindCollection(input: z.input<typeof remindSchema>): Promise<ActionResult<{ count: number }>> {
   try {
     const session = await requirePermission("wordsearch:manage");
     const orgId = await getSessionOrgId();
-    if (!isValidUuid(puzzleId)) return { ok: false, error: NOT_FOUND };
+    const parsed = remindSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? NOT_FOUND };
+    const { puzzleId, userId } = parsed.data;
     const [puzzle] = await db
       .select({ title: wordsearchPuzzles.title, status: wordsearchPuzzles.status, audienceType: wordsearchPuzzles.audienceType,
-        minWords: wordsearchPuzzles.collectMinWords, maxWords: wordsearchPuzzles.collectMaxWords })
+        createdAt: wordsearchPuzzles.createdAt, minWords: wordsearchPuzzles.collectMinWords, maxWords: wordsearchPuzzles.collectMaxWords })
       .from(wordsearchPuzzles)
       .where(and(eq(wordsearchPuzzles.id, puzzleId), eq(wordsearchPuzzles.organizationId, orgId)))
       .limit(1);
@@ -625,15 +646,27 @@ export async function remindCollection(puzzleId: string): Promise<ActionResult<{
       .where(and(eq(wordsearchSubmissions.puzzleId, puzzleId), eq(wordsearchSubmissions.organizationId, orgId)));
     const counts = new Map<string, number>();
     for (const r of rows) counts.set(r.userId, (counts.get(r.userId) ?? 0) + 1);
-    const roster = await collectRoster(orgId, puzzleId, puzzle.audienceType, puzzle.minWords, counts);
-    const targets = roster.filter((r) => r.isActive && r.status !== "done" && r.userId !== session.user.id).map((r) => r.userId);
-    if (targets.length === 0) return { ok: false, error: "Сануулах хүн алга — бүгд үгээ илгээсэн байна." };
+    const roster = await collectRoster(orgId, puzzleId, puzzle.audienceType, puzzle.minWords, counts, puzzle.createdAt);
+    const pool = userId ? roster.filter((r) => r.userId === userId) : roster;
+    if (userId) {
+      const one = pool[0];
+      if (!one) return { ok: false, error: "Энэ хүн тухайн үг олдогт хамрагдаагүй байна." };
+      if (!one.isActive || one.status === "done" || one.userId === session.user.id) {
+        return { ok: false, error: "Энэ хүнд сануулах шаардлагагүй." };
+      }
+    }
 
-    // Cooldown check + audit row (= the marker) under one lock/transaction, before notifying.
-    const claimed = await claimCollectReminder({
-      orgId, puzzleId, actorUserId: session.user.id, actorName: session.user.name ?? null, title: puzzle.title, count: targets.length,
+    // Per-person cooldown check + audit row (= the marker) under one lock/transaction, before notifying.
+    const targets = await claimCollectReminder({
+      orgId, puzzleId, actorUserId: session.user.id, actorName: session.user.name ?? null, title: puzzle.title,
+      stillAllowed: (last) => remindEligible(pool, last, session.user.id, Date.now()),
     });
-    if (!claimed) return { ok: false, error: `Сануулгыг ${COLLECT_REMIND_COOLDOWN_MIN} минутад нэг л удаа илгээнэ.` };
+    if (targets === null) return { ok: false, error: NOT_COLLECTING };
+    if (targets.length === 0) {
+      return { ok: false, error: userId
+        ? `Энэ хүнд ${COLLECT_REMIND_COOLDOWN_MIN} минутад нэг л удаа сануулна.`
+        : `Сануулах хүн алга — бүгд үгээ илгээсэн эсвэл сүүлийн ${COLLECT_REMIND_COOLDOWN_MIN} минутад сануулга авсан.` };
+    }
     void notifyMany({
       organizationId: orgId, userIds: targets, actorId: session.user.id, type: "wordsearch",
       title: "Үг олдогт үгээ илгээнэ үү",
@@ -641,7 +674,7 @@ export async function remindCollection(puzzleId: string): Promise<ActionResult<{
       link: "/quiz",
     });
     revalidateCollection(puzzleId);
-    signalCollection(puzzleId, "collection_updated"); // other admins see «Сүүлд сануулсан»
+    signalCollection(puzzleId, "collection_updated"); // other admins see who was reminded
     return { ok: true, data: { count: targets.length } };
   } catch (err) {
     if (err instanceof AuthError) throw err;

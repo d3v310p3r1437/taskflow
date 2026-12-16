@@ -138,3 +138,27 @@ export function rosterStatus(submitted: number, minWords: number): RosterStatus 
 
 /** A reminder may be sent at most once per this many minutes per puzzle. */
 export const COLLECT_REMIND_COOLDOWN_MIN = 10;
+
+const ROSTER_RANK: Record<RosterStatus, number> = { done: 0, partial: 1, none: 2 };
+
+/** Roster order: Бүрэн → Дутуу → Илгээгээгүй, by name within each group. */
+export function compareRoster(a: { status: RosterStatus; name: string }, b: { status: RosterStatus; name: string }): number {
+  return ROSTER_RANK[a.status] - ROSTER_RANK[b.status] || a.name.localeCompare(b.name, "mn");
+}
+
+/** True while a person reminded at `last` may not be reminded again (per person, COLLECT_REMIND_COOLDOWN_MIN). */
+export function remindCoolingDown(last: Date | string | null | undefined, now: number): boolean {
+  return !!last && now - new Date(last).getTime() < COLLECT_REMIND_COOLDOWN_MIN * 60_000;
+}
+
+/** Who a reminder may go to: active, not done, not the sender, and not reminded within the cooldown. */
+export function remindEligible(
+  entries: { userId: string; status: RosterStatus; isActive: boolean }[],
+  lastByUser: Map<string, Date>,
+  actorId: string,
+  now: number,
+): string[] {
+  return entries
+    .filter((e) => e.isActive && e.status !== "done" && e.userId !== actorId && !remindCoolingDown(lastByUser.get(e.userId), now))
+    .map((e) => e.userId);
+}
