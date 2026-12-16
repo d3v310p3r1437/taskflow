@@ -675,3 +675,4 @@
   Нэмэлтээр: overflow-x-auto доторх хүснэгтийг бүтэн өргөнөөр (1–31 + Нийт) авна, зургийн дэвсгэр хуудасны өнгө (dark/light).
 - Шалгалт: dev дээр түр ээлжийн өгөгдөлтэй — засварын өмнө алдаа, дараа нь 2996×470 PNG (dark + light, өнгөт нүдтэй); өгөгдлийг устгасан.
   unit 915 (+2 `canvas-color`). Гэрчилгээ (`CertificateButton`) зөвхөн hex inline өнгө ашигладаг тул өртөхгүй (шинжилгээгээр). Production: зөвхөн image.
+- Production (2026-12-16): master `4551b80` — backup → tag `pre-schedule-png` → image; smoke OK (хэрэглэгч). DB өөрчлөлтгүй.
