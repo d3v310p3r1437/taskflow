@@ -6,7 +6,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { PermissionsProvider } from "@/components/providers/permissions-provider";
 import { getMyPermissions, getActiveSession } from "@/lib/rbac";
 import { getMyModules } from "@/lib/modules/state";
-import { MODULE_KEYS } from "@/lib/modules/registry";
+import { MODULE_KEYS, type ModuleKey } from "@/lib/modules/registry";
 import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
 import { users, employeeChangeRequests } from "@/db/schema";
@@ -56,29 +56,34 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       redirect("/change-password");
     }
 
+    // RM-23: байгууллагын модулийн төлөвийг НЭГ удаа уншина (React cache — getMyPermissions-тэй нэг query).
+    // Унтраалттай модулийн job/тоо огт ажиллахгүй (хөлдөнө): тоо 0, модал/чат харагдахгүй.
+    // Модулийн action унтраалттай үед FORBIDDEN шиддэг тул catch-аар биш, модулиар шүүнэ.
+    const enabledModules = await getMyModules();
+    const on = (key: ModuleKey) => enabledModules.has(key);
+
     // Fetch permissions, branding, overdue tasks, and send due-soon notifications in parallel
     const orgId = userRow?.organizationId ?? "";
-    const [permissions, branding, overdueTasks, , , , , , unreadAnnouncementCount, briefingData, unreadLetterCount, unreadRequestCount, enabledModules] = await Promise.all([
+    const [permissions, branding, overdueTasks, , , , , unreadAnnouncementCount, briefingData, unreadLetterCount, unreadRequestCount] = await Promise.all([
       getMyPermissions(),
       getOrgBrandingByUserId(session.user.id),
-      orgId ? getOverdueTasks(session.user.id, orgId) : Promise.resolve([]),
-      orgId ? checkDueSoonNotifications(session.user.id, orgId) : Promise.resolve(),
-      orgId ? checkAutoFeedPosts(session.user.id, orgId) : Promise.resolve(),
-      Promise.resolve(), // BADGE-003: badges run after the response (after() below), not in the render path
-      orgId ? checkLeaveReturns(session.user.id, orgId) : Promise.resolve(),
-      orgId ? checkDepartures(session.user.id, orgId) : Promise.resolve(),
-      getUnreadAnnouncementCount(),
-      getMyBriefing().catch(() => null),
-      getUnreadLetterCount(),
-      getUnreadRequestCount(),
-      getMyModules(), // RM-23: org module switches (permissions above are already stripped)
+      orgId && on("tasks") ? getOverdueTasks(session.user.id, orgId) : Promise.resolve([]),
+      orgId && on("tasks") ? checkDueSoonNotifications(session.user.id, orgId) : Promise.resolve(),
+      orgId && on("feed") ? checkAutoFeedPosts(session.user.id, orgId) : Promise.resolve(),
+      orgId && on("leave") ? checkLeaveReturns(session.user.id, orgId) : Promise.resolve(),
+      orgId ? checkDepartures(session.user.id, orgId) : Promise.resolve(), // core (hr)
+      on("announcements") ? getUnreadAnnouncementCount() : Promise.resolve(0),
+      on("briefings") ? getMyBriefing().catch(() => null) : Promise.resolve(null),
+      on("letters") ? getUnreadLetterCount() : Promise.resolve(0),
+      on("requests") ? getUnreadRequestCount() : Promise.resolve(0),
     ]);
 
-    if (orgId) after(() => checkBadgesDaily(session.user.id, orgId));
-    if (orgId) after(() => checkOrphanUploads(session.user.id, orgId)); // D-46: daily, after the response
+    // BADGE-003: badges run after the response, not in the render path
+    if (orgId && on("badges")) after(() => checkBadgesDaily(session.user.id, orgId));
+    if (orgId) after(() => checkOrphanUploads(session.user.id, orgId)); // D-46: daily, after the response (core)
 
     // Header аватарын featured tier (db:push хийгдээгүй/алдаа ч гэсэн header эвдрэхгүй)
-    const headerTier = orgId
+    const headerTier = orgId && on("badges")
       ? await resolveFeaturedTiers(orgId, [session.user.id])
           .then((m) => m.get(session.user.id))
           .catch(() => undefined)
@@ -116,9 +121,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // Удирдлага (super-admin / quiz:manage / org-admin) хэзээ ч хаагдахгүй — guarded
     // layout-тай ИЖИЛ isComplianceExempt логик. checkComplianceGate нь React-cached тул
     // (guarded)/layout-ийн дуудалттай нэг query болно.
+    // RM-23: quiz унтарсан бол checkComplianceGate өөрөө null буцаана (нэг эх сурвалж).
     const complianceLocked =
-      // RM-23: quiz унтарсан бол заавал тестийн хаалт ч байхгүй ((guarded)/layout-тай ижил).
-      enabledModules.has("quiz") && !isComplianceExempt(permissions) && !!orgId
+      !isComplianceExempt(permissions) && !!orgId
         ? !!(await checkComplianceGate(session.user.id, orgId))
         : false;
 
@@ -142,7 +147,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return (
       <PermissionsProvider permissions={permissions} modules={[...enabledModules]}>
         <ModuleRouteGuard />
-        <ChatProvider currentUserId={session.user.id}>
+        <ChatProvider currentUserId={session.user.id} enabled={on("chat")}>
           {/* Outer wrapper carries brand CSS vars so ALL children (incl. fixed-position chat widgets) inherit them;
               globals.css maps them to --primary/--ring per mode ([data-brand]). */}
           <div
@@ -176,8 +181,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             >
               {children}
             </AppShell>
-            <GlobalChatUI />
-            {!quizTakerMode && <OverdueModal overdueTasks={overdueTasks} />}
+            {on("chat") && <GlobalChatUI />}
+            {!quizTakerMode && on("tasks") && <OverdueModal overdueTasks={overdueTasks} />}
             {briefingData && !quizTakerMode && (
               <DailyBriefingModal
                 data={briefingData}

@@ -1,43 +1,20 @@
 import { cache } from "react";
 import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
-import { dbSystem } from "@/db";
 import { withOrg } from "@/db/with-org";
 import { organizationModules } from "@/db/schema/organization-modules";
 import { getUserOrgId } from "@/lib/rbac/user-org";
-import { log } from "@/lib/log";
+import { readModulesFailOpen } from "./state-system";
 import { MODULE_KEYS, type ModuleKey } from "./registry";
 
 /**
  * RM-23 module state. No row = enabled; only `is_enabled=false` rows switch a module off.
  * NOTE: must not import `@/lib/rbac` statically — rbac/index.ts imports this file (cycle).
  * AuthError / session lookups use lazy `import()` inside the functions.
+ * Request-free helpers (timers, after() jobs) live in ./state-system and are re-exported here.
  */
 
-export type ModuleRow = { moduleKey: string; isEnabled: boolean };
-
-/** Pure: all modules minus the ones a row switches off. Unknown keys are ignored. */
-export function enabledFromRows(rows: readonly ModuleRow[]): ReadonlySet<ModuleKey> {
-  const off = new Set(rows.filter((r) => !r.isEnabled).map((r) => r.moduleKey));
-  return new Set(MODULE_KEYS.filter((k) => !off.has(k)));
-}
-
-/**
- * Reads the org's rows through `read`; a read error (table missing, DB hiccup) FAILS OPEN — every
- * module enabled, one JSON log line. An outage of this optional table must never lock every user
- * out (same principle as the compliance gate, QUIZ-007); permissions still apply.
- */
-export async function readModulesFailOpen(
-  orgId: string,
-  read: () => Promise<readonly ModuleRow[]>,
-): Promise<ReadonlySet<ModuleKey>> {
-  try {
-    return enabledFromRows(await read());
-  } catch (err) {
-    log.error("modules.read_failed", { orgId }, err);
-    return new Set(MODULE_KEYS);
-  }
-}
+export { enabledFromRows, readModulesFailOpen, getOrgModulesSystem, type ModuleRow } from "./state-system";
 
 export const getOrgModules = cache(async (orgId: string): Promise<ReadonlySet<ModuleKey>> =>
   readModulesFailOpen(orgId, () =>
@@ -49,16 +26,6 @@ export const getOrgModules = cache(async (orgId: string): Promise<ReadonlySet<Mo
     ),
   ),
 );
-
-/** For timers / jobs without a request (no session, no routed org). */
-export async function getOrgModulesSystem(orgId: string): Promise<ReadonlySet<ModuleKey>> {
-  return readModulesFailOpen(orgId, () =>
-    dbSystem
-      .select({ moduleKey: organizationModules.moduleKey, isEnabled: organizationModules.isEnabled })
-      .from(organizationModules)
-      .where(eq(organizationModules.organizationId, orgId)),
-  );
-}
 
 const ALL_MODULES: ReadonlySet<ModuleKey> = new Set(MODULE_KEYS);
 

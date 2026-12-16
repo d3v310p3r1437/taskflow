@@ -49,8 +49,8 @@ export default async function GuardedLayout({ children }: { children: React.Reac
   //    redirect loop үүснэ. Тиймээс /quiz дээр байхад шалгахгүй.
   //  - checkComplianceGate нь fail-safe (алдвал null → нээх).
   const onQuizPath = pathname === "/quiz" || pathname.startsWith("/quiz/");
-  // RM-23: quiz унтарсан бол /quiz руу түгжих нь /module-disabled-тэй loop болно — gate ажиллахгүй.
-  if (!onQuizPath && modules.has("quiz")) {
+  // RM-23: quiz унтарсан бол checkComplianceGate өөрөө null буцаана (/module-disabled loop-оос сэргийлнэ).
+  if (!onQuizPath) {
     if (!isComplianceExempt(permissions)) {
       // orgId авахад алдаа гарвал fail-open (redirect хийхгүй) — буруу түгжихээс ажиллах нь чухал.
       // redirect() нь throw хийдэг тул try-ийн ГАДНА байрлуулна.

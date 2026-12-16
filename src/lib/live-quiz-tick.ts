@@ -16,6 +16,8 @@ import {
 } from "@/db/schema/quiz";
 import { users } from "@/db/schema/users";
 import { liveQuizEmitter } from "./live-quiz-emitter";
+import { getOrgModulesSystem } from "./modules/state-system";
+import type { ModuleKey } from "./modules/registry";
 import {
   getLeaderboard, getQuestionForClient, getSessionQuestion, countSessionQuestions, getQuestionExplanation,
 } from "./live-quiz-queries";
@@ -112,13 +114,27 @@ async function checkScheduledStarts(now: Date) {
       lte(liveSessions.scheduledStartAt, now),
     ));
 
-  for (const s of scheduled) {
+  // RM-23: quiz модуль унтраалттай байгууллагын хуваарьт эхлэлт хөлдөнө (lobby хэвээр үлдэж,
+  // модулийг дахин асаахад дараагийн tick гүйцээж эхлүүлнэ).
+  for (const s of await scheduledStartsForEnabledOrgs(scheduled, getOrgModulesSystem)) {
     try {
       await asOrg(s.organizationId, () => doStartSession(s.id, now));
     } catch (err) {
       console.error(`[live-quiz-tick] auto-start ${s.id}:`, err);
     }
   }
+}
+
+/** RM-23: keeps only sessions whose organization has the quiz module on (one read per org). */
+export async function scheduledStartsForEnabledOrgs<T extends { organizationId: string }>(
+  rows: readonly T[],
+  readModules: (orgId: string) => Promise<ReadonlySet<ModuleKey>>,
+): Promise<T[]> {
+  const quizOn = new Map<string, boolean>();
+  for (const orgId of new Set(rows.map((r) => r.organizationId))) {
+    quizOn.set(orgId, (await readModules(orgId)).has("quiz"));
+  }
+  return rows.filter((r) => quizOn.get(r.organizationId));
 }
 
 // ── Process active session ─────────────────────────────────────
