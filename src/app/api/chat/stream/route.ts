@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { chatEmitter } from "@/lib/chat-emitter";
 import { getSessionOrgId, getActiveSession } from "@/lib/rbac";
 import { isStreamSessionValid, startStreamSessionWatch } from "@/lib/sse/stream-session";
+import { requireModule } from "@/lib/modules/state";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,6 +14,9 @@ export async function GET() {
   if (!session?.user?.id) {
     return new Response("Unauthorized", { status: 401 });
   }
+
+  // RM-23: module switched off for this organization → behaves as if the route does not exist.
+  try { await requireModule("chat"); } catch { return new Response("Олдсонгүй.", { status: 404 }); }
 
   const userId = session.user.id;
   const sessionToken = session.session.token;

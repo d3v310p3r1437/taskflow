@@ -32,6 +32,7 @@ import {
 import { isValidUuid } from "@/lib/wordsearch/util";
 import { m } from "@/lib/validators/messages";
 import { zodFieldErrors, type ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 const NOT_FOUND = "Үг олдог олдсонгүй.";
 const NOT_COLLECTING = "Үг цуглуулах хугацаа дууссан байна.";
@@ -97,6 +98,7 @@ export type MyCollection = {
 export async function getMyCollection(puzzleId: string): Promise<ActionResult<MyCollection>> {
   try {
     if (!isValidUuid(puzzleId)) return { ok: false, error: NOT_FOUND };
+    await requireModule("wordsearch");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
 
@@ -159,6 +161,7 @@ export async function submitCollectedWords(
   try {
     const parsed = submitSchema.safeParse({ puzzleId, words });
     if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+    await requireModule("wordsearch");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
     const userId = session.user.id;

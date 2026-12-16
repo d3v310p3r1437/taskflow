@@ -10,6 +10,7 @@ import { getSessionOrgId, requirePermission } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -55,6 +56,7 @@ export async function getReviewCompetencies(): Promise<ActionResult<ReviewCompet
 // Идэвхтэй ур чадвар — Үе 2-т санал өгөх дэлгэцэд ашиглана.
 export async function getActiveReviewCompetencies(): Promise<ActionResult<ReviewCompetencyItem[]>> {
   try {
+    await requireModule("review360");
     const orgId = await getSessionOrgId();
     const rows = await db
       .select({

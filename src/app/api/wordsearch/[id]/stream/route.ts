@@ -11,6 +11,7 @@ import { getWordSearchLiveLeaderboardRows, getWordSearchPuzzleMode } from "@/lib
 import { getWordSearchRaceClaims } from "@/lib/wordsearch/close";
 import { getWordSearchWordProgress } from "@/lib/wordsearch/word-progress";
 import { isValidUuid } from "@/lib/wordsearch/util";
+import { requireModule } from "@/lib/modules/state";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -24,6 +25,9 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!session?.user) {
     return new Response("Нэвтрэх шаардлагатай.", { status: 401 });
   }
+  // RM-23: module switched off for this organization → behaves as if the route does not exist.
+  try { await requireModule("wordsearch"); } catch { return new Response("Олдсонгүй.", { status: 404 }); }
+
   const userId = session.user.id;
   const sessionToken = session.session.token;
 

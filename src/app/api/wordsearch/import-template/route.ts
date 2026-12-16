@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { requirePermission } from "@/lib/rbac";
+import { requireModule } from "@/lib/modules/state";
 
 // Neutralize spreadsheet formula injection: a cell starting with = + - @ is a formula.
 function guardCell(value: string | null | undefined): string {
@@ -11,6 +12,9 @@ function guardCell(value: string | null | undefined): string {
 export async function GET() {
   const session = await requirePermission("wordsearch:manage").catch(() => null);
   if (!session) return new Response("Зөвшөөрөлгүй", { status: 403 });
+
+  // RM-23: module switched off for this organization → behaves as if the route does not exist.
+  try { await requireModule("wordsearch"); } catch { return new Response("Олдсонгүй.", { status: 404 }); }
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "TaskFlow";

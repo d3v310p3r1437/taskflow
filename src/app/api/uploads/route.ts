@@ -10,7 +10,9 @@
  * санах ойд хувилж, түүнээс илүүг тасалдаг (`proxyClientMaxBodySize`). Session-ийг энд шалгана.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { AuthError, getActiveSession } from "@/lib/rbac";
+import { AuthError, getActiveSession, getSessionOrgId } from "@/lib/rbac";
+import { isModuleEnabled } from "@/lib/modules/state";
+import { uploadModuleKey } from "@/lib/storage/upload-modules";
 import { privateStorage, validateUpload } from "@/lib/storage";
 import { precheckUpload, uploadTooLargeMessage } from "@/lib/storage/validate-upload";
 import { UploadTooLargeError } from "@/lib/storage/size-cap";
@@ -42,6 +44,19 @@ export async function POST(req: NextRequest) {
   // 1. Нэвтрэлт + эрх (body-д огт хүрэхгүй). Түр нууц үгтэй/идэвхгүй хэрэглэгч → null (AUTH-009).
   const session = await getActiveSession(req.headers);
   if (!session) return fail(401, "Нэвтрэх шаардлагатай.");
+  // RM-23: an upload that belongs to a module switched off for this organization is refused.
+  const moduleKey = uploadModuleKey(params.get("module")!);
+  if (moduleKey) {
+    try {
+      if (!(await isModuleEnabled(await getSessionOrgId(), moduleKey))) return fail(403, "Хандах эрхгүй.");
+    } catch (err) {
+      if (err instanceof AuthError) {
+        return err.code === "UNAUTHENTICATED" ? fail(401, "Нэвтрэх шаардлагатай.") : fail(403, "Хандах эрхгүй.");
+      }
+      console.error("[uploads] module check failed:", err);
+      return fail(500, "Файл хуулахад алдаа гарлаа.");
+    }
+  }
   let target;
   try {
     target = await mod.authorize(params);

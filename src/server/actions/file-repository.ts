@@ -31,6 +31,7 @@ import {
 import { and, eq, isNull, isNotNull, count, sql, ilike, or, inArray } from "drizzle-orm";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import { sanitizeRepositoryFileName, checkUploadExtension, canModifyRepositoryItem, uniqueRepositoryName } from "@/lib/files/rules";
+import { requireModule } from "@/lib/modules/state";
 
 const MAX_DEPTH = 3;
 
@@ -234,6 +235,7 @@ async function getFolderDepth(folderId: string, orgId: string): Promise<number> 
 
 export async function getFolderContents(folderId?: string): Promise<ActionResult<FolderContents>> {
   try {
+    await requireModule("files");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
     const perms = await getMyPermissions();
@@ -415,6 +417,7 @@ export async function getFolderContents(folderId?: string): Promise<ActionResult
 
 export async function getFolderPath(folderId: string): Promise<BreadcrumbItem[]> {
   try {
+    await requireModule("files");
     const orgId = await getSessionOrgId();
     const path: BreadcrumbItem[] = [];
     const visited = new Set<string>();
@@ -443,6 +446,7 @@ export async function getFolderPath(folderId: string): Promise<BreadcrumbItem[]>
 
 export async function getFolderShares(folderId: string): Promise<FolderShareItem[]> {
   try {
+    await requireModule("files");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
 
@@ -1229,6 +1233,7 @@ export async function moveFile(raw: unknown): Promise<ActionResult> {
 /** Searches files and folders by name within the current org (permission-filtered for non-managers). */
 export async function searchFiles(query: string): Promise<ActionResult<SearchResult[]>> {
   try {
+    await requireModule("files");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
 

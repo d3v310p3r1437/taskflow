@@ -20,6 +20,7 @@ import { positions, orgUnits } from "@/db/schema";
 import { annualLeaveRequests, publicHolidays } from "@/db/schema";
 import { calcNightHours } from "@/lib/utils/night-hours";
 import { countWorkDays } from "@/lib/utils/leave-entitlement";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Output types ──────────────────────────────────────────────
 
@@ -574,6 +575,7 @@ export async function getMyMonthlySchedule(
   year: number,
   month: number,
 ): Promise<ActionResult<MyScheduleData>> {
+  await requireModule("work-schedule");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
   const userId  = session.user.id;

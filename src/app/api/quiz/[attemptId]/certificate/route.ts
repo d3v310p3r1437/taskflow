@@ -4,6 +4,7 @@ import { quizAttempts, quizzes } from "@/db/schema/quiz";
 import { users, organizations } from "@/db/schema";
 import { getActiveSession } from "@/lib/rbac";
 import { and, eq } from "drizzle-orm";
+import { requireModule } from "@/lib/modules/state";
 
 interface Params {
   params: Promise<{ attemptId: string }>;
@@ -16,6 +17,9 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!session?.user) {
     return new NextResponse("Нэвтрэх шаардлагатай.", { status: 401 });
   }
+
+  // RM-23: module switched off for this organization → behaves as if the route does not exist.
+  try { await requireModule("quiz"); } catch { return new NextResponse("Олдсонгүй.", { status: 404 }); }
 
   const userId = session.user.id;
 

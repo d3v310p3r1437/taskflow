@@ -38,6 +38,7 @@ import { eq, and, or, inArray, desc, sql, gte, lte, ne, isNull } from "drizzle-o
 import { alias } from "drizzle-orm/pg-core";
 import { ubToday } from "@/lib/utils/tz";
 import { expectTransitioned, staleAsResult, unchangedSince, StaleStateError } from "@/lib/state-guard";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Shared sort helper for unit/position ordering ─────────────
 
@@ -485,6 +486,7 @@ export async function updateAssignment(
 // ── getMeetings ────────────────────────────────────────────────
 
 export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
+  await requireModule("meetings");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const perms = await getMyPermissions();
@@ -588,6 +590,7 @@ export async function getMeetings(): Promise<ActionResult<MeetingListItem[]>> {
 export async function getMeetingById(
   id: string,
 ): Promise<ActionResult<MeetingDetail>> {
+  await requireModule("meetings");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const perms = await getMyPermissions();
@@ -979,6 +982,7 @@ export async function addTargets(
 // ── getOrgPositions (for assignment form) ──────────────────────
 
 export async function getOrgPositions(): Promise<OrgPositionOption[]> {
+  await requireModule("meetings");
   const orgId = await getSessionOrgId();
   const perms = await getMyPermissions();
   if (!canManageMeetings(perms)) return [];
@@ -993,6 +997,7 @@ export async function getOrgPositions(): Promise<OrgPositionOption[]> {
 // ── getOrgActiveUsers (for assignment form) ────────────────────
 
 export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
+  await requireModule("meetings");
   const orgId = await getSessionOrgId();
   const perms = await getMyPermissions();
   if (!canManageMeetings(perms)) return [];
@@ -1030,6 +1035,7 @@ export async function getOrgActiveUsers(): Promise<OrgUserOption[]> {
 // No special permission needed — any org member can delegate to a colleague.
 
 export async function getOrgUsersForDelegation(): Promise<OrgUserOption[]> {
+  await requireModule("meetings");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
 
@@ -1080,6 +1086,7 @@ export async function writeFulfillment(
   targetId: string,
   raw: unknown,
 ): Promise<ActionResult<void>> {
+  await requireModule("meetings");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
 
@@ -1210,6 +1217,7 @@ export async function delegateFulfillment(
   targetId: string,
   raw: unknown,
 ): Promise<ActionResult<void>> {
+  await requireModule("meetings");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
 
@@ -1303,6 +1311,7 @@ export async function delegateFulfillment(
 export async function submitFulfillment(
   targetId: string,
 ): Promise<ActionResult<void>> {
+  await requireModule("meetings");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
 
@@ -1527,6 +1536,7 @@ export async function getMeetingDashboard(filters: {
   endDate?:   string;
   unitId?:    string;
 }): Promise<MeetingDashboardData> {
+  await requireModule("meetings");
   const perms = await getMyPermissions();
   const canAccess =
     perms.includes("*") ||

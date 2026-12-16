@@ -44,6 +44,7 @@ import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESET
 import { parseUbDay } from "@/lib/utils/tz";
 import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
 import { resolveScope, usersInUnits } from "@/server/queries/scope";
+import { requireModule } from "@/lib/modules/state";
 
 /** REQ-005: нэг хүсэлтийн хавсралтын дээд тоо */
 const MAX_REQUEST_ATTACHMENTS = 10;
@@ -148,6 +149,7 @@ export async function createRequest(
   raw: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   try {
+    await requireModule("requests");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -265,6 +267,7 @@ export async function createRequest(
 
 export async function getMyRequests(): Promise<ActionResult<RequestListItem[]>> {
   try {
+    await requireModule("requests");
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
 
@@ -308,6 +311,7 @@ export async function getMyRequests(): Promise<ActionResult<RequestListItem[]>> 
 
 export async function getAssignedRequests(): Promise<ActionResult<RequestListItem[]>> {
   try {
+    await requireModule("requests");
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
     const actingFor = await getActingFor(session.user.id);
@@ -368,6 +372,7 @@ export async function getAssignedRequests(): Promise<ActionResult<RequestListIte
 
 export async function getUnreadRequestCount(): Promise<number> {
   try {
+    await requireModule("requests");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const [row]   = await db
@@ -391,6 +396,7 @@ export async function getRequestById(
   id: string,
 ): Promise<ActionResult<RequestDetail>> {
   try {
+    await requireModule("requests");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -471,6 +477,7 @@ export async function getRequestById(
 export async function markRequestRead(id: string): Promise<ActionResult> {
   try {
     if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "Хүсэлт олдсонгүй." };
+    await requireModule("requests");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const marked = await db
@@ -495,6 +502,7 @@ export async function markRequestRead(id: string): Promise<ActionResult> {
 
 export async function acceptRequest(id: string): Promise<ActionResult> {
   try {
+    await requireModule("requests");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -688,6 +696,7 @@ export async function completeRequest(
   raw: unknown,
 ): Promise<ActionResult> {
   try {
+    await requireModule("requests");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -769,6 +778,7 @@ export async function rejectRequest(
   raw: unknown,
 ): Promise<ActionResult> {
   try {
+    await requireModule("requests");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -916,6 +926,7 @@ export async function getRequestReport(filters?: {
   endDate?:   string;
 }): Promise<ActionResult<RequestReportData>> {
   try {
+    await requireModule("requests");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -1131,6 +1142,7 @@ export async function getRequestReport(filters?: {
 
 export async function getOrgUsersForRequest(): Promise<ActionResult<OrgUserOption[]>> {
   try {
+    await requireModule("requests");
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
     const primaryU = alias(userOrgUnits, "primary_unit");

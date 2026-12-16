@@ -24,6 +24,7 @@ import { computeUserKpi, computeUsersKpi, isKpiApplicable, type UserKpiSummary }
 import { KPI_GRADE, type KpiGrade, type KpiDefinition } from "@/db/schema/kpi";
 import { isStandardKpiPeriod } from "@/lib/kpi/period";
 import { and, eq, inArray, desc } from "drizzle-orm";
+import { requireModule } from "@/lib/modules/state";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -64,6 +65,7 @@ export type KpiReportData = {
 
 // ── Scope options (manage form) ───────────────────────────────
 export async function getKpiScopeOptions(): Promise<KpiScopeOptions> {
+  await requireModule("kpi");
   const perms = await getMyPermissions();
   if (!(perms.includes("*") || perms.includes("kpi:manage"))) {
     return { positions: [], users: [] };
@@ -359,6 +361,7 @@ export async function enterKpiValue(raw: unknown): Promise<ActionResult> {
 // ── My KPI ────────────────────────────────────────────────────
 export async function getMyKpi(periodStart: string, periodEnd: string): Promise<ActionResult<MyKpiData>> {
   try {
+    await requireModule("kpi");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     if (!validatePeriod(periodStart, periodEnd)) {
@@ -382,6 +385,7 @@ export async function getKpiForUser(
   periodEnd: string,
 ): Promise<ActionResult<UserKpiSummary>> {
   try {
+    await requireModule("kpi");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     if (!validatePeriod(periodStart, periodEnd)) {
@@ -426,6 +430,7 @@ export async function getKpiForUser(
 // ── Report (3-level) ──────────────────────────────────────────
 export async function getKpiReport(periodStart: string, periodEnd: string): Promise<ActionResult<KpiReportData>> {
   try {
+    await requireModule("kpi");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();

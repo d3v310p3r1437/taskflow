@@ -21,7 +21,17 @@ function functionBody(src: string, idx: number): string {
  * `guarded` = calls a guard directly, or delegates to a same-file function that does (one hop+, to a fixpoint).
  */
 export function listServerActions(): ActionInfo[] {
-  const out: ActionInfo[] = [];
+  return listServerActionsBy(() => () => false).map(({ matches, ...a }) => (void matches, a));
+}
+
+/**
+ * Generic form: `makeTest(file)` returns a body predicate; `matches` = the predicate holds directly or via a
+ * same-file async helper that matches (fixpoint). `guarded` is the GUARD result (same fixpoint).
+ */
+export function listServerActionsBy(
+  makeTest: (file: string) => (body: string) => boolean,
+): (ActionInfo & { matches: boolean })[] {
+  const out: (ActionInfo & { matches: boolean })[] = [];
   const walk = (dir: string) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
@@ -39,17 +49,23 @@ export function listServerActions(): ActionInfo[] {
           line: src.slice(0, m.index!).split("\n").length,
         });
       }
-      const guarded = new Set([...fns].filter(([, f]) => GUARD.test(f.body)).map(([n]) => n));
-      for (let changed = true; changed; ) {
-        changed = false;
-        for (const [n, f] of fns) {
-          if (guarded.has(n)) continue;
-          if ([...guarded].some((g) => new RegExp(`\\b${g}\\(`).test(f.body))) { guarded.add(n); changed = true; }
+      const fixpoint = (test: (body: string) => boolean) => {
+        const set = new Set([...fns].filter(([, f]) => test(f.body)).map(([n]) => n));
+        for (let changed = true; changed; ) {
+          changed = false;
+          for (const [n, f] of fns) {
+            if (set.has(n)) continue;
+            if ([...set].some((g) => new RegExp(`\\b${g}\\(`).test(f.body))) { set.add(n); changed = true; }
+          }
         }
-      }
+        return set;
+      };
+      const file = p.split(path.sep).join("/");
+      const guarded = fixpoint((b) => GUARD.test(b));
+      const matched = fixpoint(makeTest(file));
       for (const [name, f] of fns) {
         if (!f.exported) continue;
-        out.push({ file: p.split(path.sep).join("/"), name, line: f.line, params: f.params, body: f.body, guarded: guarded.has(name) });
+        out.push({ file, name, line: f.line, params: f.params, body: f.body, guarded: guarded.has(name), matches: matched.has(name) });
       }
     }
   };

@@ -4,11 +4,13 @@ import { requireSession, getMyPermissions, getSessionOrgId } from "@/lib/rbac";
 import { privateStorage, validateUpload, UPLOAD_PRESETS } from "@/lib/storage";
 import { registerUpload } from "@/lib/storage/registry";
 import type { ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 export async function uploadBriefingImage(
   formData: FormData,
 ): Promise<ActionResult<{ url: string }>> {
   try {
+    await requireModule("briefings");
     const session = await requireSession();
     const perms = await getMyPermissions();
     const allowed =

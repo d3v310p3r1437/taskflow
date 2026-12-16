@@ -39,6 +39,7 @@ import type { ActionResult } from "./types";
 import { actionErrorMessage, logActionError } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 import { ubEndOfDay } from "@/lib/utils/tz";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -314,6 +315,7 @@ export async function createAnnouncement(
 
 /** Returns announcements visible to the current user in their org (non-archived). */
 export async function getMyAnnouncements(): Promise<AnnouncementRow[]> {
+  await requireModule("announcements");
   const session = await requireSession();
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
@@ -370,6 +372,7 @@ export async function getMyAnnouncements(): Promise<AnnouncementRow[]> {
 }
 
 export async function getAnnouncementById(id: string): Promise<AnnouncementDetail | null> {
+  await requireModule("announcements");
   const session = await requireSession();
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
@@ -444,6 +447,7 @@ export async function getAnnouncementById(id: string): Promise<AnnouncementDetai
 
 /** Returns count of unread visible non-archived announcements for the current user. */
 export async function getUnreadAnnouncementCount(): Promise<number> {
+  await requireModule("announcements");
   const session = await requireSession();
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
@@ -483,6 +487,7 @@ export async function getUnreadAnnouncementCount(): Promise<number> {
 
 export async function markAnnouncementRead(id: string): Promise<void> {
   try {
+    await requireModule("announcements");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -513,6 +518,7 @@ export async function getAnnouncementReadStatus(
   announcementId: string,
 ): Promise<AnnouncementReadStatus | null> {
   try {
+    await requireModule("announcements");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -594,6 +600,7 @@ export async function getAnnouncementReadStatus(
  */
 export async function canManageAnnouncement(id: string): Promise<boolean> {
   try {
+    await requireModule("announcements");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
     const [ann] = await db
@@ -671,6 +678,7 @@ export async function updateAnnouncement(
   formData: FormData,
 ): Promise<ActionResult<void>> {
   try {
+    await requireModule("announcements");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -857,6 +865,7 @@ export async function updateAnnouncement(
 
 export async function archiveAnnouncement(id: string): Promise<ActionResult<void>> {
   try {
+    await requireModule("announcements");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -905,6 +914,7 @@ export async function archiveAnnouncement(id: string): Promise<ActionResult<void
 
 export async function togglePin(id: string): Promise<ActionResult<{ isPinned: boolean }>> {
   try {
+    await requireModule("announcements");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -986,6 +996,7 @@ async function isAudienceMember(
 /** Returns whether the current user can react to this announcement. */
 export async function checkCanReact(announcementId: string): Promise<boolean> {
   try {
+    await requireModule("announcements");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     return await isAudienceMember(session.user.id, orgId, announcementId);
@@ -1000,6 +1011,7 @@ export async function toggleReaction(
   reactionType:   ReactionType,
 ): Promise<ActionResult<{ myReaction: ReactionType | null }>> {
   try {
+    await requireModule("announcements");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -1075,6 +1087,7 @@ export async function getReactionSummary(announcementId: string): Promise<Reacti
   };
 
   try {
+    await requireModule("announcements");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -1132,6 +1145,7 @@ export async function getReactionDetails(
   announcementId: string,
 ): Promise<ReactionDetailUser[] | null> {
   try {
+    await requireModule("announcements");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -1174,6 +1188,7 @@ export async function getAnnouncementFormData(): Promise<{
   /** D-29: нэгжийн эрхтэй бол «Бүх ажилтан» сонголтгүй, сонголт хүрээнийх л. */
   allowAll: boolean;
 }> {
+  await requireModule("announcements");
   // Зөвхөн зарлал нийтлэх/засах эрхтэй хүнд (өмнө нь дурын хэрэглэгч бүх ажилтны жагсаалт авч болдог байсан).
   // Эрхээ алдсан зохиогч өөрийн зарлалаа засах үед хоосон жагсаалт (аудитори өөрчлөхгүй).
   const ctx = await getAuthContext();

@@ -3,6 +3,7 @@ import { eq, asc } from "drizzle-orm";
 import { requirePermission, getSessionOrgId } from "@/lib/rbac";
 import { db } from "@/db";
 import { quizCategories } from "@/db/schema/quiz";
+import { requireModule } from "@/lib/modules/state";
 
 // Neutralize spreadsheet formula injection: a cell starting with = + - @ is a formula.
 function guardCell(value: string | null | undefined): string {
@@ -14,6 +15,9 @@ function guardCell(value: string | null | undefined): string {
 export async function GET() {
   const session = await requirePermission("quiz:manage").catch(() => null);
   if (!session) return new Response("Зөвшөөрөлгүй", { status: 403 });
+
+  // RM-23: module switched off for this organization → behaves as if the route does not exist.
+  try { await requireModule("quiz"); } catch { return new Response("Олдсонгүй.", { status: 404 }); }
 
   const orgId = await getSessionOrgId();
 

@@ -12,6 +12,7 @@ import { formatShortName } from "@/lib/utils/format-short-name";
 import { zodFieldErrors } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 import type { ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -44,6 +45,7 @@ const valueSchema = z.object({
 
 export async function getOrgValues(): Promise<ActionResult<OrgValueItem[]>> {
   try {
+    await requireModule("org-values");
     const orgId = await getSessionOrgId();
     const rows = await db
       .select({
@@ -67,6 +69,7 @@ export async function getOrgValues(): Promise<ActionResult<OrgValueItem[]>> {
 
 export async function getActiveOrgValues(): Promise<ActionResult<OrgValueItem[]>> {
   try {
+    await requireModule("org-values");
     const orgId = await getSessionOrgId();
     const rows = await db
       .select({
@@ -90,6 +93,7 @@ export async function getActiveOrgValues(): Promise<ActionResult<OrgValueItem[]>
 
 export async function getOrgActiveUsersForKudos(): Promise<ActionResult<OrgUserOption[]>> {
   try {
+    await requireModule("org-values");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 

@@ -9,6 +9,7 @@ import { isValidUuid } from "@/lib/wordsearch/util";
 import { type ActionResult } from "./types";
 import { eq, and, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { requireModule } from "@/lib/modules/state";
 
 export type WordSearchReportMetrics = {
   totalPuzzles:   number;
@@ -64,6 +65,7 @@ export async function getWordSearchTabAvailability(): Promise<boolean> {
     const perms = await getMyPermissions();
     if (!perms.includes("*") && !perms.includes("wordsearch:manage")) return false;
 
+    await requireModule("wordsearch");
     const orgId = await getSessionOrgId();
     const row = await db
       .select({ cnt: sql<number>`COUNT(*)::int` })

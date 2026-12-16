@@ -39,6 +39,7 @@ import { ubToday } from "@/lib/utils/tz";
 import { isValidDateStr } from "@/lib/utils/tz";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { generateDates, calcBriefingStats } from "@/lib/briefing/report-stats";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -87,6 +88,7 @@ function hasBriefingContent(b: BriefingData | null): boolean {
 
 export async function getMyBriefing(): Promise<MyBriefingData> {
   allowWhileGated("self"); // AUTH-009: usable while gated
+  await requireModule("briefings");
   const session = await requireSession();
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
@@ -162,6 +164,7 @@ export async function acknowledgeBriefing(
 ): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("briefings");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -228,6 +231,7 @@ export async function acknowledgeBriefing(
 
 export async function upsertVision(input: unknown): Promise<ActionResult> {
   try {
+    await requireModule("briefings");
     const session = await requirePermission("vision:manage"); // Q-21
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -388,6 +392,7 @@ export async function getSafetyBriefings(): Promise<{
 // ── getVision ──────────────────────────────────────────────────
 
 export async function getVision(): Promise<VisionData | null> {
+  await requireModule("briefings");
   await requirePermission("vision:manage"); // Q-21
   const orgId = await getSessionOrgId();
   const [row] = await db
@@ -437,6 +442,7 @@ export type BriefingReportData = {
 };
 
 export async function getBriefingReport(input: unknown): Promise<BriefingReportData> {
+  await requireModule("briefings");
   const session = await requireSession();
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
@@ -643,6 +649,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
 // ── getMyAckHistory ────────────────────────────────────────────
 
 export async function getMyAckHistory(): Promise<{ ackDate: string; createdAt: Date }[]> {
+  await requireModule("briefings");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
   return db

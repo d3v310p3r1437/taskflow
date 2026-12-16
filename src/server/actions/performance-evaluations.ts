@@ -46,6 +46,7 @@ import { getPeriodLabel, isConsistentPeriod } from "@/lib/utils/period";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { expectTransitioned, staleAsResult, unchangedSince } from "@/lib/state-guard";
+import { requireModule } from "@/lib/modules/state";
 
 const EVAL_PERMS = ["evaluation:manage", "evaluation:manage:unit"] as const;
 
@@ -265,6 +266,7 @@ function withReferenceDefaults(s: Partial<EvaluationReferences>): EvaluationRefe
 
 export async function getActiveEmployeesForEval(): Promise<ActionResult<EmployeeOption[]>> {
   try {
+    await requireModule("evaluations");
     const { session, grantedKeys } = await requireAnyPermission([...EVAL_PERMS]);
     const orgId  = await getSessionOrgId();
     const scoped = isUnitScoped(grantedKeys);
@@ -312,6 +314,7 @@ export async function initiateEvaluation(
   raw: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   try {
+    await requireModule("evaluations");
     const { session, grantedKeys } = await requireAnyPermission([...EVAL_PERMS]);
     const orgId  = await getSessionOrgId();
     const scoped = isUnitScoped(grantedKeys);
@@ -452,6 +455,7 @@ export async function initiateEvaluation(
 
 export async function getEvaluations(): Promise<ActionResult<EvaluationListItem[]>> {
   try {
+    await requireModule("evaluations");
     const { session, grantedKeys } = await requireAnyPermission([...EVAL_PERMS]);
     const orgId  = await getSessionOrgId();
     const scoped = isUnitScoped(grantedKeys);
@@ -516,6 +520,7 @@ export async function getEvaluationById(
   id: string,
 ): Promise<ActionResult<EvaluationDetail>> {
   try {
+    await requireModule("evaluations");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -635,6 +640,7 @@ export async function submitSelfEvaluation(
   raw: unknown,
 ): Promise<ActionResult> {
   try {
+    await requireModule("evaluations");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -738,6 +744,7 @@ export async function finalizeEvaluation(
   raw: unknown,
 ): Promise<ActionResult> {
   try {
+    await requireModule("evaluations");
     const { session, grantedKeys } = await requireAnyPermission([...EVAL_PERMS]);
     const orgId  = await getSessionOrgId();
     const scoped = isUnitScoped(grantedKeys);
@@ -860,6 +867,7 @@ export async function finalizeEvaluation(
 
 export async function reopenEvaluation(evaluationId: string, raw: unknown): Promise<ActionResult> {
   try {
+    await requireModule("evaluations");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     if (!hasOrgEvaluationManage(await getMyPermissions())) {
@@ -951,6 +959,7 @@ export async function reopenEvaluation(evaluationId: string, raw: unknown): Prom
 
 export async function cancelEvaluation(evaluationId: string, raw: unknown): Promise<ActionResult> {
   try {
+    await requireModule("evaluations");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     if (!hasOrgEvaluationManage(await getMyPermissions())) {
@@ -1058,6 +1067,7 @@ export type EvalDashboardData = {
 
 export async function getEvaluationDashboard(filters?: { year?: number }): Promise<ActionResult<EvalDashboardData>> {
   try {
+    await requireModule("evaluations");
     const { session, grantedKeys } = await requireAnyPermission([...EVAL_PERMS]);
     const orgId  = await getSessionOrgId();
     const scoped = isUnitScoped(grantedKeys);
@@ -1230,6 +1240,7 @@ export type MyEvaluationItem = {
 
 export async function getMyEvaluationHistory(): Promise<ActionResult<MyEvaluationItem[]>> {
   try {
+    await requireModule("evaluations");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 

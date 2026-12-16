@@ -12,6 +12,7 @@ import { type ActionResult } from "./types";
 import { scoreAttemptQuestions } from "@/lib/quiz/attempt-scoring";
 import { getUserComplianceQuizzes, isQuizTakeMember } from "@/lib/quiz/compliance-audience";
 import { mayRevealAnswers } from "@/lib/quiz/answer-reveal";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -191,6 +192,7 @@ async function finalizeAttempt(
 export async function getMyQuizzes(): Promise<ActionResult<MyQuizItem[]>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -287,6 +289,7 @@ export async function startAttempt(quizId: string): Promise<ActionResult<{
 }>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -444,6 +447,7 @@ export async function submitAnswer(
 ): Promise<ActionResult> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -537,6 +541,7 @@ export async function submitAttempt(attemptId: string): Promise<ActionResult<{
 }>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -593,6 +598,7 @@ export async function submitAttempt(attemptId: string): Promise<ActionResult<{
 export async function getAttemptResult(attemptId: string): Promise<ActionResult<AttemptResult>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -702,6 +708,7 @@ export async function getAttemptResult(attemptId: string): Promise<ActionResult<
 export async function getMyComplianceQuizzes(): Promise<ActionResult<MyComplianceItem[]>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;

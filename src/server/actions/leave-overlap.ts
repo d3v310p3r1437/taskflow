@@ -7,6 +7,7 @@ import { withOrg } from "@/db/with-org";
 import { annualLeaveRequests, employeeProfiles, users, userOrgUnits } from "@/db/schema";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { isValidDateStr } from "@/lib/utils/tz";
+import { requireModule } from "@/lib/modules/state";
 
 export type LeaveOverlap = { userId: string; name: string; startDate: string; endDate: string };
 
@@ -22,6 +23,7 @@ const inputSchema = z.object({
  * snapshot the meeting assignment uses).
  */
 export async function getLeaveOverlaps(input: unknown): Promise<LeaveOverlap[]> {
+  await requireModule("leave");
   await requireSession();
   const orgId = await getSessionOrgId();
   const parsed = inputSchema.safeParse(input);

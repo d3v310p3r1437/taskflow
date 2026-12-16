@@ -14,6 +14,7 @@ import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { isGroupHidden, isTextGateMet, checkResultVisible, effectiveMinResponses, isCompetencyGroupHidden } from "@/lib/review/gates";
 import { resolveReviewScope, isSubjectInScope } from "@/lib/review/scope";
 import { type ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 // ══════════════════════════════════════════════════════════════
 // 360° ANONYMOUS ТАЙЛАН — ИТГЭЛИЙН ҮНДЭС.
@@ -82,6 +83,7 @@ const avg = (xs: number[]): number | null => (xs.length ? roundOne(xs.reduce((a,
 
 export async function getReviewResult(subjectId: string): Promise<ActionResult<ReviewResultData>> {
   try {
+    await requireModule("review360");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 

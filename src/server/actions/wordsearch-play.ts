@@ -22,6 +22,7 @@ import { getWordSearchWordProgress } from "@/lib/wordsearch/word-progress";
 import { isValidUuid } from "@/lib/wordsearch/util";
 import { wordsearchEmitter } from "@/lib/wordsearch/emitter";
 import { type ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 // startWordSearchAttempt-ийн шинэ attempt үүсгэх замд tx доторх FOR UPDATE дахин шалгалт
 // унавал энэ алдаагаар transaction rollback хийгдэж, гадна catch нь Монгол мессежийг буцаана.
@@ -150,6 +151,7 @@ export type WordSearchAttemptLeaderboardEntry = {
 
 export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem[]>> {
   try {
+    await requireModule("wordsearch");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -322,6 +324,7 @@ export async function getMyWordSearches(): Promise<ActionResult<MyWordSearchItem
 export async function joinWordSearch(puzzleId: string): Promise<ActionResult<{ joined: boolean }>> {
   try {
     if (!isValidUuid(puzzleId)) return { ok: false, error: "Үг олдог олдсонгүй." };
+    await requireModule("wordsearch");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -379,6 +382,7 @@ export async function startWordSearchAttempt(puzzleId: string): Promise<ActionRe
 >> {
   try {
     if (!isValidUuid(puzzleId)) return { ok: false, error: "Үг олдог олдсонгүй." };
+    await requireModule("wordsearch");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -523,6 +527,7 @@ export async function startWordSearchAttempt(puzzleId: string): Promise<ActionRe
 export async function getWordSearchPlayGrid(attemptId: string): Promise<ActionResult<PlayGrid>> {
   try {
     if (!isValidUuid(attemptId)) return { ok: false, error: "Оролдлого олдсонгүй." };
+    await requireModule("wordsearch");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -627,6 +632,7 @@ export async function findWord(
     if (!parsed.success) return { ok: false, error: "Сонголт буруу." };
     const safeClientId = typeof clientId === "string" ? clientId.slice(0, 64) : undefined;
 
+    await requireModule("wordsearch");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -776,6 +782,7 @@ export async function submitWordSearchAttempt(attemptId: string): Promise<Action
   try {
     if (!isValidUuid(attemptId)) return { ok: false, error: "Оролдлого олдсонгүй." };
 
+    await requireModule("wordsearch");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -870,6 +877,7 @@ export async function submitWordSearchAttempt(attemptId: string): Promise<Action
 export async function getWordSearchAttemptResult(attemptId: string): Promise<ActionResult<WordSearchAttemptResult>> {
   try {
     if (!isValidUuid(attemptId)) return { ok: false, error: "Оролдлого олдсонгүй." };
+    await requireModule("wordsearch");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -960,6 +968,7 @@ export async function getWordSearchAttemptLeaderboard(attemptId: string): Promis
   try {
     if (!isValidUuid(attemptId)) return { ok: false, error: "Оролдлого олдсонгүй." };
 
+    await requireModule("wordsearch");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;

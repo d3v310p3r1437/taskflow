@@ -11,6 +11,7 @@ import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { getBadgeMetricDef } from "@/lib/badges/metric-defs";
 import { computeBadgeProgress } from "@/lib/badges/progress";
 import type { ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -133,6 +134,7 @@ async function buildBadgeItems(
 export async function getMyBadges(): Promise<ActionResult<MyBadgesData>> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("badges");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
     const userId = session.user.id;
@@ -169,6 +171,7 @@ export async function getMyBadges(): Promise<ActionResult<MyBadgesData>> {
 
 export async function getUserBadges(userId: string): Promise<ActionResult<MyBadgeItem[]>> {
   try {
+    await requireModule("badges");
     await requireSession();
     const orgId = await getSessionOrgId();
 
@@ -218,6 +221,7 @@ const featuredSchema = z.object({
 export async function setFeaturedBadge(badgeId: string | null): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("badges");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
     const userId = session.user.id;
@@ -255,6 +259,7 @@ export async function setFeaturedBadge(badgeId: string | null): Promise<ActionRe
 export async function toggleBadgesVisible(visible: boolean): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("badges");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
     const userId = session.user.id;
@@ -279,6 +284,7 @@ const hiddenSchema = z.object({
 export async function setBadgeHidden(badgeId: string, hidden: boolean): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("badges");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
     const userId = session.user.id;
