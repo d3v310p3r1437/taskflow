@@ -61,8 +61,10 @@
 ## Гүйцэтгэлийн тэмдэглэл
 | Алхам | Огноо / цаг | Үр дүн |
 |---|---|---|
-| P0 | | |
-| S1–S3 SQL | | |
-| I1–I3 image | | |
-| B1 backfill | | |
-| Smoke | | |
+| P0 | 2026-12-17 | Лог 0, live тэмцээн байхгүй, C: 7.2 GB сул (97%) |
+| S1–S3 SQL | 2026-12-17 | Backup «БҮГД АМЖИЛТТАЙ»; SQL хэрэгжсэн; S3 `0\|t` |
+| I1–I3 image | 2026-12-17 | tag `pre-rm23`; build 150s; app healthy, `/api/health` ok, лог 0 |
+| B1 backfill | 2026-12-17 | dry-run: зөвхөн `organizations:modules` → super-admin; хэрэгжсэн; дахин dry-run «Өөрчлөлт алга» |
+| Smoke | 2026-12-17 | Хэрэглэгч OK гэж баталсан |
+
+**Үлдсэн:** 2 цагийн дараа P0.2 лог = 0 шалгах; 1–2 өдрийн дараа `docker image rm taskflow-app:pre-rm23`.
