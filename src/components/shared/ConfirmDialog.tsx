@@ -25,6 +25,8 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: "default" | "destructive";
+  /** Optional extra content (e.g. a note field) between the description and the buttons. */
+  children?: React.ReactNode;
 }
 
 export function ConfirmDialog({
@@ -36,6 +38,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = "Цуцлах",
   variant = "default",
+  children,
 }: ConfirmDialogProps) {
   const [loading, setLoading] = useState(false);
 
@@ -73,6 +76,8 @@ export function ConfirmDialog({
           <Dialog.Description className={description ? "mt-2 text-sm text-muted-foreground" : "sr-only"}>
             {description ?? title}
           </Dialog.Description>
+
+          {children && <div className="mt-4">{children}</div>}
 
           <div className="mt-6 flex justify-end gap-3">
             <Dialog.Close asChild>

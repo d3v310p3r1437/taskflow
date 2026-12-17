@@ -116,6 +116,8 @@ export function computeDay(
   }
 
   if (!firstIn) {
+    // An out-only correction without any raw punch leaves a one-sided day: incomplete, never absent.
+    if (lastOut) return { ...base, status: "incomplete" };
     return { ...base, status: day.date >= ubToday(now) ? "pending" : "absent", sources: [] };
   }
 

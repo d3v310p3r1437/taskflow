@@ -13,7 +13,9 @@ import { addDays } from "@/lib/attendance/dates";
 import { ubDateTimeOf } from "@/lib/utils/tz";
 import { setDeviceUserCore, updateSettingsCore, rotateSecretCore, DEVICE_ID_TAKEN } from "@/lib/attendance/admin";
 import { commitImportCore, previewImportCore, inspectImportCore } from "@/lib/attendance/import";
-import { attendanceSettingsSchema } from "@/lib/validators/attendance";
+import { attendanceSettingsSchema, correctionRequestSchema } from "@/lib/validators/attendance";
+import { requestCorrectionCore, reviewCorrectionCore, listCorrectionsCore, CORRECTION_ERRORS } from "@/lib/attendance/corrections";
+import { getTimesheetCore } from "@/lib/attendance/timesheet-load";
 
 const ownerUrl = process.env.DATABASE_URL!;
 {
@@ -301,5 +303,99 @@ describe("settings, device ids, file import (MP-01 task 5)", () => {
     expect(after.qrSecret).not.toBe(before.qrSecret);
     // restore for the other tests / the shared demo org
     await sql`update attendance_settings set default_start = '09:00', default_end = '18:00', late_grace_min = 0, default_break_min = 60, work_weekdays = '{1,2,3,4,5}' where organization_id = ${orgId}`;
+  });
+});
+
+describe("corrections + timesheet (MP-01 Task 6)", () => {
+  let requester = "";
+  let reviewer = "";
+  let unitA = "";
+  let unitB = "";
+  const ALL = { all: true, unitIds: new Set<string>() };
+  const asReq = (workDate: string, extra: Record<string, string> = {}) =>
+    correctionRequestSchema.parse({ workDate, requestedIn: `${workDate}T09:00`, requestedOut: `${workDate}T18:00`, reason: "Мартсан", ...extra });
+  const request = (workDate: string, extra: Record<string, string> = {}) =>
+    asOrg(orgId, () => requestCorrectionCore({ orgId, userId: requester, data: asReq(workDate, extra), now: NOW }));
+  const review = (id: string, by: string, scope: { all: boolean; unitIds: Set<string> }, decision: "approved" | "rejected" = "approved") =>
+    asOrg(orgId, () => reviewCorrectionCore({ orgId, reviewerId: by, scope, id, decision, now: NOW }));
+
+  beforeAll(async () => {
+    const stamp = Date.now();
+    const mk = async (tag: string) => {
+      const [u] = await sql`insert into users (organization_id, last_name, first_name, email, name, is_active)
+        values (${orgId}, ${"E2E·corr " + tag}, 'Ажилтан', ${`e2e.corr.${stamp}.${tag}@test.local`}, ${"E2E·corr " + tag}, true) returning id`;
+      return u.id as string;
+    };
+    requester = await mk("req");
+    reviewer = await mk("rev");
+    const mkUnit = async (name: string) => (await sql`insert into org_units (organization_id, name) values (${orgId}, ${"E2E·corr " + name}) returning id`)[0].id as string;
+    unitA = await mkUnit("A");
+    unitB = await mkUnit("B");
+    await sql`insert into user_org_units (user_id, org_unit_id, is_primary) values (${requester}, ${unitA}, true)`;
+  });
+
+  afterAll(async () => {
+    await sql`delete from attendance_corrections where user_id in ${sql([requester, reviewer])}`;
+    await sql`delete from attendance_punches where user_id in ${sql([requester, reviewer])}`;
+    await sql`delete from user_org_units where user_id in ${sql([requester, reviewer])}`;
+    await sql`delete from org_units where id in ${sql([unitA, unitB])}`;
+    await sql`delete from users where id in ${sql([requester, reviewer])}`;
+  });
+
+  it("correction older than 30 days rejected; future rejected", async () => {
+    expect(await request("2031-02-20")).toMatchObject({ ok: false, error: CORRECTION_ERRORS.tooOld });
+    expect(await request("2031-03-29")).toMatchObject({ ok: false, error: CORRECTION_ERRORS.future });
+  });
+
+  it("needs at least one side, and times must fall on the work date", async () => {
+    expect(correctionRequestSchema.safeParse({ workDate: tuesday, reason: "Мартсан" }).success).toBe(false);
+    expect(await request(tuesday, { requestedIn: `${wednesday}T09:00` })).toMatchObject({ ok: false, error: CORRECTION_ERRORS.inWrongDay });
+    expect(await request(tuesday, { requestedOut: `${addDays(tuesday, 2)}T01:00` })).toMatchObject({ ok: false, error: CORRECTION_ERRORS.outWrongDay });
+    expect(await request(tuesday, { requestedOut: `${tuesday}T08:00` })).toMatchObject({ ok: false, error: CORRECTION_ERRORS.outBeforeIn });
+  });
+
+  it("one pending request per user and date", async () => {
+    const first = await request(tuesday);
+    expect(first.ok).toBe(true);
+    expect(await request(tuesday)).toMatchObject({ ok: false, error: CORRECTION_ERRORS.duplicate });
+    const [mine] = await asOrg(orgId, () => listCorrectionsCore({ orgId, userId: requester, status: "pending" }));
+    expect(mine).toMatchObject({ workDate: tuesday, requestedIn: `${tuesday} 09:00`, status: "pending" });
+  });
+
+  it("cannot approve own correction", async () => {
+    const [row] = await asOrg(orgId, () => listCorrectionsCore({ orgId, userId: requester, status: "pending" }));
+    expect(await review(row.id, requester, ALL)).toEqual({ ok: false, error: CORRECTION_ERRORS.own });
+  });
+
+  it("unit manager cannot review outside scope", async () => {
+    const [row] = await asOrg(orgId, () => listCorrectionsCore({ orgId, userId: requester, status: "pending" }));
+    expect(await review(row.id, reviewer, { all: false, unitIds: new Set([unitB]) })).toEqual({ ok: false, error: CORRECTION_ERRORS.outOfScope });
+    expect(await review(row.id, reviewer, { all: false, unitIds: new Set() })).toEqual({ ok: false, error: CORRECTION_ERRORS.outOfScope });
+  });
+
+  it("approved correction changes day result; timesheet is scope-filtered", async () => {
+    const [before] = await load(requester, tuesday, tuesday);
+    expect(before.result.status).toBe("absent");
+    const [row] = await asOrg(orgId, () => listCorrectionsCore({ orgId, userId: requester, status: "pending" }));
+    const ok = await review(row.id, reviewer, { all: false, unitIds: new Set([unitA]) });
+    expect(ok).toMatchObject({ ok: true, requesterId: requester, decision: "approved" });
+    const [after] = await load(requester, tuesday, tuesday);
+    expect(after.result.status).toBe("present");
+    expect(ubDateTimeOf(after.result.firstIn!).slice(11, 16)).toBe("09:00");
+    expect(after.result.sources).toContain("correction");
+    // already decided
+    expect(await review(row.id, reviewer, ALL)).toEqual({ ok: false, error: CORRECTION_ERRORS.notPending });
+
+    const month = tuesday.slice(0, 7);
+    const mine = await asOrg(orgId, () => getTimesheetCore({ orgId, scope: { all: false, unitIds: new Set([unitA]) }, month, now: NOW }));
+    expect(mine.rows.map((r) => r.userId)).toEqual([requester]);
+    const idx = mine.dates.indexOf(tuesday);
+    expect(mine.rows[0].days[idx].status).toBe("present");
+    const other = await asOrg(orgId, () => getTimesheetCore({ orgId, scope: { all: false, unitIds: new Set([unitB]) }, month, now: NOW }));
+    expect(other.rows).toEqual([]);
+    const outside = await asOrg(orgId, () => getTimesheetCore({ orgId, scope: { all: false, unitIds: new Set([unitB]) }, month, unitId: unitA, now: NOW }));
+    expect(outside.rows).toEqual([]);
+    const everyone = await asOrg(orgId, () => getTimesheetCore({ orgId, scope: ALL, month, now: NOW }));
+    expect(everyone.rows.some((r) => r.userId === requester)).toBe(true);
   });
 });

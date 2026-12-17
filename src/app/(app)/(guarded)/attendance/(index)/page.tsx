@@ -2,10 +2,13 @@ import Link from "next/link";
 import { PageHeader } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
+import { resolveAttendanceScope, isAttendanceManager } from "@/lib/attendance/scope";
 import { loadMyMonth } from "@/lib/attendance/my";
 import { toAttendanceRow } from "@/lib/attendance/rows";
 import { ubToday } from "@/lib/utils/tz";
-import { MyAttendanceClient } from "./_components/MyAttendanceClient";
+import { addDays } from "@/lib/attendance/dates";
+import { CORRECTION_MAX_AGE_DAYS } from "@/lib/attendance/corrections";
+import { MyAttendanceClient } from "../_components/MyAttendanceClient";
 
 interface PageProps {
   searchParams: Promise<{ month?: string }>;
@@ -17,13 +20,20 @@ export default async function AttendancePage({ searchParams }: PageProps) {
   const month = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : ubToday().slice(0, 7);
   const session = await requireSession();
   const orgId = await getSessionOrgId();
-  const days = await loadMyMonth(orgId, session.user.id, month);
+  const [days, scope] = await Promise.all([
+    loadMyMonth(orgId, session.user.id, month),
+    resolveAttendanceScope(session.user.id, orgId),
+  ]);
 
   return (
     <div className="space-y-6">
       <PageHeader title="Ирц" description="Таны сарын ирц: ирсэн, явсан цаг, хоцролт, ажилласан цаг"
         actions={
           <>
+            <Link href="/attendance/corrections" className="text-sm font-medium text-primary underline">Засварын хүсэлт</Link>
+            {isAttendanceManager(scope) && (
+              <Link href="/attendance/report" className="text-sm font-medium text-primary underline">Табель</Link>
+            )}
             <PermissionGate permission="attendance:kiosk">
               <Link href="/attendance/kiosk" className="text-sm font-medium text-primary underline">QR дэлгэц нээх</Link>
             </PermissionGate>
@@ -34,7 +44,8 @@ export default async function AttendancePage({ searchParams }: PageProps) {
           </>
         }
       />
-      <MyAttendanceClient month={month} rows={days.map((d) => toAttendanceRow(d.result))} />
+      <MyAttendanceClient month={month} rows={days.map((d) => toAttendanceRow(d.result))}
+        correctable={{ min: addDays(ubToday(), -CORRECTION_MAX_AGE_DAYS), max: ubToday() }} />
     </div>
   );
 }

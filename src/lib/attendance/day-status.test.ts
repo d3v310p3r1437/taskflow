@@ -106,6 +106,20 @@ describe("computeDay", () => {
     expect(r.firstIn).toEqual(d("2026-12-14T09:00:00"));
     expect(r.sources).toContain("correction");
   });
+  it("out-only correction with no raw punches is incomplete", () => {
+    const r = run("2026-12-14", [], S, { date: "2026-12-14", out: d("2026-12-14T18:00:00") });
+    expect(r.status).toBe("incomplete");
+    expect(r.lastOut).toEqual(d("2026-12-14T18:00:00"));
+    expect(r.firstIn).toBeUndefined();
+  });
+  it("out-only correction takes the in side from raw punches", () => {
+    const r = run("2026-12-14", [P("2026-12-14T09:00:00")], S, { date: "2026-12-14", out: d("2026-12-14T18:00:00") });
+    expect(r.status).toBe("present");
+  });
+  it("in-only correction with a single raw punch is incomplete", () => {
+    const r = run("2026-12-14", [P("2026-12-14T17:00:00")], S, { date: "2026-12-14", in: d("2026-12-14T09:00:00") });
+    expect(r.status).toBe("incomplete");
+  });
   it("punch on holiday counts as overtime", () => {
     const day = buildExpectedDay("2026-12-14", { isHoliday: true, onLeave: false, settings: S });
     const r = computeDay(day, [P("2026-12-14T10:00:00"), P("2026-12-14T14:00:00")], undefined, S, NOW);

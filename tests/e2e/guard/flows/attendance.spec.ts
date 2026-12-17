@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import ExcelJS from "exceljs";
 import { qrToken, currentWindow } from "../../../../src/lib/attendance/qr-token";
 import { openAs, connect, orgAId, runStart, cleanSideEffects, type Sql } from "./_db";
 
@@ -24,6 +25,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  await sql`delete from attendance_corrections where user_id = ${empId}`;
   await sql`delete from attendance_punches where user_id = ${empId}`;
   await sql`delete from organization_modules where organization_id = ${org} and module_key = 'attendance'`;
   if (!hadSettings) await sql`delete from attendance_settings where organization_id = ${org}`;
@@ -80,6 +82,57 @@ test("QR: хүчинтэй токен бүртгэнэ, хугацаа дуус�
   await ctx.close();
 });
 
+test("менежер /attendance/report-оос табель харж Excel татна", async ({ browser }) => {
+  const { ctx, page } = await openAs(browser, "admin.a");
+  await page.goto("/attendance/report");
+  await expect(page.getByRole("heading", { name: "Ирцийн табель" })).toBeVisible();
+  await expect(page.getByTestId("timesheet-table")).toBeVisible();
+  await expect(page.getByTestId("timesheet-row").first()).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("timesheet-export").click()]);
+  expect(download.suggestedFilename()).toMatch(/^attendance-\d{4}-\d{2}\.xlsx$/);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile((await download.path())!);
+  const ws = wb.worksheets[0];
+  expect(ws.getRow(1).getCell(2).value).toBe("Ажилтан");
+  expect(ws.rowCount).toBeGreaterThan(1);
+  // row click → employee month detail
+  await page.getByTestId("timesheet-row").first().getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/attendance\/report\/[0-9a-f-]{36}/);
+  await expect(page.getByTestId("attendance-month")).toHaveText(/^\d{4}-\d{2}$/);
+  await ctx.close();
+  const e = await openAs(browser, "emp1.a");
+  await e.page.goto("/attendance/report");
+  await expect(e.page).toHaveURL(/\/forbidden$/);
+  const res = await e.page.request.get("/api/attendance/export?month=2031-03");
+  expect(res.status()).toBe(403);
+  await e.ctx.close();
+});
+
+test("засварын хүсэлт: ажилтан илгээж, менежер батална", async ({ browser }) => {
+  await sql`delete from attendance_corrections where user_id = ${empId}`;
+  await sql`delete from attendance_punches where user_id = ${empId}`;
+  const e = await openAs(browser, "emp1.a");
+  await e.page.goto("/attendance/corrections");
+  const form = e.page.getByTestId("correction-form");
+  await form.getByLabel("Ирсэн цаг", { exact: true }).fill("09:00");
+  await form.getByLabel("Явсан цаг", { exact: true }).fill("18:00");
+  await form.getByLabel("Шалтгаан").fill("E2E·засвар");
+  await form.getByRole("button", { name: "Хүсэлт илгээх" }).click();
+  await expect(e.page.getByRole("row").filter({ hasText: "E2E·засвар" })).toContainText("Хүлээгдэж буй");
+  await e.ctx.close();
+
+  const a = await openAs(browser, "admin.a");
+  await a.page.goto("/attendance/corrections");
+  const row = a.page.getByTestId("corrections-review").getByRole("row").filter({ hasText: "E2E·засвар" });
+  await row.getByRole("button", { name: "Батлах" }).click();
+  await a.page.getByRole("button", { name: "Батлах", exact: true }).last().click();
+  await expect(a.page.getByText("Баталлаа.")).toBeVisible();
+  await expect(a.page.getByTestId("corrections-review").getByRole("row").filter({ hasText: "E2E·засвар" })).toHaveCount(0);
+  await a.ctx.close();
+  const [c] = await sql`select status from attendance_corrections where user_id = ${empId} and reason = 'E2E·засвар'`;
+  expect(c.status).toBe("approved");
+});
+
 test("модуль унтраалттай бол карт байхгүй, /attendance → /module-disabled", async ({ browser }) => {
   await sql`insert into organization_modules (organization_id, module_key, is_enabled) values (${org}, 'attendance', false)`;
   const { ctx, page } = await openAs(browser, "emp1.a");
@@ -88,5 +141,6 @@ test("модуль унтраалттай бол карт байхгүй, /atten
   await expect(page.getByTestId("attendance-card")).toHaveCount(0);
   await page.goto("/attendance");
   await expect(page).toHaveURL(/\/module-disabled$/);
+  expect((await page.request.get("/api/attendance/export?month=2031-03")).status()).toBe(404);
   await ctx.close();
 });

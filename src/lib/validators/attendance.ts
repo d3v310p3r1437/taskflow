@@ -60,3 +60,38 @@ export const importMappingSchema = z.object({
   timeCol: optCol,
   hasHeader: z.boolean({ message: m.required }),
 });
+
+// ── Corrections (MP-01 Task 6) ─────────────────────────────────────────────────────────────────
+
+const dateStr = z.string({ message: m.required }).regex(/^\d{4}-\d{2}-\d{2}$/, "Огнооны формат буруу байна (YYYY-MM-DD).");
+const dateTimeLocal = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Цагийн формат буруу байна.")
+  .optional()
+  .or(z.literal("").transform(() => undefined));
+
+export const correctionRequestSchema = z
+  .object({
+    workDate: dateStr,
+    requestedIn: dateTimeLocal,
+    requestedOut: dateTimeLocal,
+    reason: z.string({ message: m.required }).trim().min(3, m.min(3)).max(500, m.max(500)),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.requestedIn && !v.requestedOut) {
+      ctx.addIssue({ code: "custom", path: ["requestedIn"], message: "Ирсэн эсвэл явсан цагийн аль нэгийг оруулна уу." });
+    }
+  });
+export type CorrectionRequestInput = z.output<typeof correctionRequestSchema>;
+
+export const correctionReviewSchema = z.object({
+  id: z.string({ message: m.required }).uuid(m.uuid),
+  decision: z.enum(["approved", "rejected"], { message: m.required }),
+  note: z.string().trim().max(500, m.max(500)).optional().or(z.literal("").transform(() => undefined)),
+});
+
+export const timesheetQuerySchema = z.object({
+  month: monthSchema,
+  unitId: z.string().uuid(m.uuid).optional().or(z.literal("").transform(() => undefined)),
+});
