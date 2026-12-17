@@ -114,6 +114,9 @@ test("засварын хүсэлт: ажилтан илгээж, менежер
   const e = await openAs(browser, "emp1.a");
   await e.page.goto("/attendance/corrections");
   const form = e.page.getByTestId("correction-form");
+  // yesterday (UB): a same-day 18:00 would be a future time before 18:00 and is rejected
+  const yesterday = new Date(Date.now() + 8 * 3600_000 - 24 * 3600_000).toISOString().slice(0, 10);
+  await form.getByLabel("Огноо").fill(yesterday);
   await form.getByLabel("Ирсэн цаг", { exact: true }).fill("09:00");
   await form.getByLabel("Явсан цаг", { exact: true }).fill("18:00");
   await form.getByLabel("Шалтгаан").fill("E2E·засвар");
