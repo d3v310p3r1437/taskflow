@@ -116,9 +116,21 @@ describe("computeDay", () => {
     const r = run("2026-12-14", [P("2026-12-14T09:00:00")], S, { date: "2026-12-14", out: d("2026-12-14T18:00:00") });
     expect(r.status).toBe("present");
   });
-  it("in-only correction with a single raw punch is incomplete", () => {
-    const r = run("2026-12-14", [P("2026-12-14T17:00:00")], S, { date: "2026-12-14", in: d("2026-12-14T09:00:00") });
-    expect(r.status).toBe("incomplete");
+  it("in-only correction + single later raw punch is present", () => {
+    const r = run("2026-12-14", [P("2026-12-14T18:00:00")], S, { date: "2026-12-14", in: d("2026-12-14T09:00:00") });
+    expect(r.status).toBe("present");
+    expect(r.firstIn).toEqual(d("2026-12-14T09:00:00"));
+    expect(r.lastOut).toEqual(d("2026-12-14T18:00:00"));
+  });
+  it("out-only correction + single earlier raw punch is present", () => {
+    const r = run("2026-12-14", [P("2026-12-14T09:00:00")], S, { date: "2026-12-14", out: d("2026-12-14T18:00:00") });
+    expect(r.status).toBe("present");
+  });
+  it("one-sided correction with no raw punch on the other side is incomplete", () => {
+    expect(run("2026-12-14", [], S, { date: "2026-12-14", in: d("2026-12-14T09:00:00") }).status).toBe("incomplete");
+    // raw punch on the wrong side of the corrected time does not count
+    expect(run("2026-12-14", [P("2026-12-14T08:00:00")], S, { date: "2026-12-14", in: d("2026-12-14T09:00:00") }).status).toBe("incomplete");
+    expect(run("2026-12-14", [P("2026-12-14T19:00:00")], S, { date: "2026-12-14", out: d("2026-12-14T18:00:00") }).status).toBe("incomplete");
   });
   it("punch on holiday counts as overtime", () => {
     const day = buildExpectedDay("2026-12-14", { isHoliday: true, onLeave: false, settings: S });

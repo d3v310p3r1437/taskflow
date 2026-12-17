@@ -93,8 +93,13 @@ export function computeDay(
   now: Date,
 ): DayResult {
   const sorted = [...punches].sort((a, b) => a.at.getTime() - b.at.getTime());
-  const firstIn = correction?.in ?? sorted[0]?.at;
-  const lastOut = correction?.out ?? (sorted.length > 1 ? sorted[sorted.length - 1].at : undefined);
+  // A one-sided correction replaces only its side; the other side comes from raw punches on the right
+  // side of the corrected time (even a single raw punch), otherwise the day is incomplete.
+  const cin = correction?.in;
+  const cout = correction?.out;
+  const firstIn = cin ?? (cout ? sorted.find((p) => p.at.getTime() < cout.getTime())?.at : sorted[0]?.at);
+  const lastOut = cout
+    ?? (cin ? [...sorted].reverse().find((p) => p.at.getTime() > cin.getTime())?.at : sorted.length > 1 ? sorted[sorted.length - 1].at : undefined);
   const sources = [...new Set(sorted.map((p) => p.source))];
   if (correction && !sources.includes("correction")) sources.push("correction");
 
