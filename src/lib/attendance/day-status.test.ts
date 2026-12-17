@@ -23,6 +23,16 @@ describe("buildExpectedDay", () => {
     expect(work("2026-12-12").kind).toBe("day_off"); // Saturday
     expect(work("2026-12-14").kind).toBe("work");
   });
+  it("accepts Postgres HH:MM:SS times", () => {
+    const x = buildExpectedDay("2026-12-14", { schedule: { isDayOff: false, start: "20:00:00", end: "08:00:00" }, isHoliday: false, onLeave: false, settings: S });
+    expect(x.start).toEqual(d("2026-12-14T20:00:00"));
+    expect(x.end).toEqual(d("2026-12-15T08:00:00"));
+    const y = buildExpectedDay("2026-12-14", { schedule: { isDayOff: false, start: "09:00:00", end: "18:00:00" }, isHoliday: false, onLeave: false, settings: S });
+    expect(y.start).toEqual(d("2026-12-14T09:00:00"));
+  });
+  it("throws on malformed time", () => {
+    expect(() => buildExpectedDay("2026-12-14", { schedule: { isDayOff: false, start: "9am", end: "18:00" }, isHoliday: false, onLeave: false, settings: S })).toThrow();
+  });
   it("night shift end is next day", () => {
     const x = buildExpectedDay("2026-12-14", { schedule: { isDayOff: false, start: "20:00", end: "08:00" }, isHoliday: false, onLeave: false, settings: S });
     expect(x.end).toEqual(d("2026-12-15T08:00:00"));

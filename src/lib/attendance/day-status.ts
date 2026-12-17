@@ -13,7 +13,10 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 function ubInstant(date: string, hhmm: string): Date {
-  return new Date(`${date}T${hhmm}:00.000${UB_OFFSET}`);
+  if (!/^\d{2}:\d{2}(:\d{2})?$/.test(hhmm)) throw new RangeError(`Invalid time: ${hhmm}`);
+  const t = new Date(`${date}T${hhmm.slice(0, 5)}:00.000${UB_OFFSET}`);
+  if (isNaN(t.getTime())) throw new RangeError(`Invalid date/time: ${date} ${hhmm}`);
+  return t;
 }
 
 function isoWeekday(date: string): number {
