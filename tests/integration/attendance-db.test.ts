@@ -7,7 +7,8 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asOrg } from "@/db/org-routing";
 import { loadAttendanceDetailed, getAttendanceSettings } from "@/lib/attendance/load";
-import { punchWebCore, PUNCH_ERRORS } from "@/lib/attendance/punch";
+import { punchWebCore, punchQrCore, PUNCH_ERRORS } from "@/lib/attendance/punch";
+import { qrToken, currentWindow } from "@/lib/attendance/qr-token";
 import { addDays } from "@/lib/attendance/dates";
 import { ubDateTimeOf } from "@/lib/utils/tz";
 
@@ -142,5 +143,57 @@ describe("punchWebCore (MP-01)", () => {
     const dup = await web(new Date(t.getTime() + 30_000));
     expect(dup).toEqual({ ok: false, error: PUNCH_ERRORS.duplicate });
     expect((await web(new Date(t.getTime() + 61_000))).ok).toBe(true);
+  });
+});
+
+describe("punchQrCore (MP-01)", () => {
+  let secret = "";
+  const NOWQ = new Date("2031-03-12T09:00:00+08:00");
+  beforeAll(async () => {
+    const s = await asOrg(orgId, () => getAttendanceSettings(orgId));
+    secret = s.qrSecret;
+    await sql`update attendance_settings set method_qr = true where organization_id = ${orgId}`;
+  });
+  const qr = (token: string, now: Date, claimed = orgId) =>
+    asOrg(orgId, () => punchQrCore({ orgId, claimedOrgId: claimed, userId: withProfile, token, now }));
+
+  it("punchQr accepts current token (and previous window)", async () => {
+    const w = currentWindow(NOWQ);
+    expect((await qr(qrToken(secret, orgId, w), NOWQ)).ok).toBe(true);
+    const later = new Date(NOWQ.getTime() + 120_000);
+    expect((await qr(qrToken(secret, orgId, currentWindow(later) - 1), later)).ok).toBe(true);
+    const [row] = await sql`select source, direction from attendance_punches where user_id = ${withProfile} and punched_at = ${NOWQ}`;
+    expect(row).toMatchObject({ source: "qr", direction: "auto" });
+  });
+
+  it("punchQr rejects token of another org / claimed org mismatch", async () => {
+    const now = new Date("2031-03-13T09:00:00+08:00");
+    const other = "00000000-0000-4000-8000-000000000001";
+    expect(await qr(qrToken(secret, other, currentWindow(now)), now, other)).toEqual({ ok: false, error: PUNCH_ERRORS.qrWrongOrg });
+    expect(await qr(qrToken(secret, other, currentWindow(now)), now)).toEqual({ ok: false, error: PUNCH_ERRORS.qrExpired });
+  });
+
+  it("punchQr rejects expired token", async () => {
+    const now = new Date("2031-03-14T09:00:00+08:00");
+    const old = qrToken(secret, orgId, currentWindow(now) - 2);
+    expect(await qr(old, now)).toEqual({ ok: false, error: PUNCH_ERRORS.qrExpired });
+  });
+
+  it("punchQr rejects inactive user and disabled method", async () => {
+    const now = new Date("2031-03-15T09:00:00+08:00");
+    const tok = qrToken(secret, orgId, currentWindow(now));
+    await sql`update users set is_active = false where id = ${withProfile}`;
+    expect(await qr(tok, now)).toEqual({ ok: false, error: PUNCH_ERRORS.inactive });
+    await sql`update users set is_active = true where id = ${withProfile}`;
+    await sql`update attendance_settings set method_qr = false where organization_id = ${orgId}`;
+    expect(await qr(tok, now)).toEqual({ ok: false, error: PUNCH_ERRORS.qrOff });
+    await sql`update attendance_settings set method_qr = true where organization_id = ${orgId}`;
+  });
+
+  it("60 s guard applies across web and qr", async () => {
+    const now = new Date("2031-03-16T09:00:00+08:00");
+    expect((await qr(qrToken(secret, orgId, currentWindow(now)), now)).ok).toBe(true);
+    const soon = new Date(now.getTime() + 20_000);
+    expect(await qr(qrToken(secret, orgId, currentWindow(soon)), soon)).toEqual({ ok: false, error: PUNCH_ERRORS.duplicate });
   });
 });

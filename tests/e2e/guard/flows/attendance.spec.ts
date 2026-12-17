@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { qrToken, currentWindow } from "../../../../src/lib/attendance/qr-token";
 import { openAs, connect, orgAId, runStart, cleanSideEffects, type Sql } from "./_db";
 
 // MP-01: web check-in from the dashboard card, «Миний ирц» month table, module off → card hidden + /module-disabled.
@@ -49,6 +50,33 @@ test("/attendance сарын хүснэгт нээгдэнэ", async ({ browser 
   await expect(page.getByTestId("attendance-month")).toHaveText(/^\d{4}-\d{2}$/);
   await expect(page.getByTestId("attendance-totals")).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: /Ирсэн|Хоцорсон|Явсан цаггүй/ }).first()).toBeVisible();
+  await ctx.close();
+});
+
+test("kiosk: attendance:kiosk эрхтэй хүнд QR харагдана, ажилтан /forbidden руу", async ({ browser }) => {
+  const a = await openAs(browser, "admin.a");
+  await a.page.goto("/attendance/kiosk");
+  await expect(a.page.getByTestId("kiosk-qr").locator("svg")).toBeVisible();
+  await expect(a.page.getByText("Утасныхаа камераар уншуулна уу")).toBeVisible();
+  await a.ctx.close();
+  const e = await openAs(browser, "emp1.a");
+  await e.page.goto("/attendance/kiosk");
+  await expect(e.page).toHaveURL(/\/forbidden$/);
+  await e.ctx.close();
+});
+
+test("QR: хүчинтэй токен бүртгэнэ, хугацаа дууссан татгалзана", async ({ browser }) => {
+  await sql`delete from attendance_punches where user_id = ${empId}`;
+  await sql`update attendance_settings set method_qr = true where organization_id = ${org}`;
+  const [{ qr_secret: secret }] = await sql`select qr_secret from attendance_settings where organization_id = ${org}`;
+  const { ctx, page } = await openAs(browser, "emp1.a");
+  const good = qrToken(secret, org, currentWindow(new Date()));
+  await page.goto(`/attendance/qr?o=${org}&t=${good}`);
+  await expect(page.getByTestId("qr-result")).toContainText(/Бүртгэгдлээ \d{2}:\d{2}/);
+  await sql`delete from attendance_punches where user_id = ${empId}`;
+  const old = qrToken(secret, org, currentWindow(new Date()) - 5);
+  await page.goto(`/attendance/qr?o=${org}&t=${old}`);
+  await expect(page.getByTestId("qr-result")).toContainText("QR кодын хугацаа дууссан, дахин уншуулна уу");
   await ctx.close();
 });
 

@@ -6,13 +6,19 @@
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { attendancePunches } from "@/db/schema/attendance";
+import { users } from "@/db/schema";
 import { getAttendanceSettings } from "./load";
+import { verifyQrToken } from "./qr-token";
 
 export const DUPLICATE_WINDOW_MS = 60_000;
 
 export const PUNCH_ERRORS = {
   qrOnly: "Зөвхөн QR кодоор бүртгэнэ.",
   webOff: "Вэб бүртгэл идэвхгүй байна.",
+  qrOff: "QR бүртгэл идэвхгүй байна.",
+  qrExpired: "QR кодын хугацаа дууссан, дахин уншуулна уу.",
+  qrWrongOrg: "Энэ QR код таны байгууллагынх биш байна.",
+  inactive: "Идэвхгүй хэрэглэгч бүртгүүлэх боломжгүй.",
   duplicate: "Саяхан бүртгүүлсэн байна. Нэг минутын дараа дахин оролдоно уу.",
 } as const;
 
@@ -62,4 +68,27 @@ export async function punchWebCore(input: {
   if (settings.qrOnly) return { ok: false, error: PUNCH_ERRORS.qrOnly };
   if (!settings.methods.web) return { ok: false, error: PUNCH_ERRORS.webOff };
   return insertPunch({ ...input, source: "web" });
+}
+
+/**
+ * QR check-in rules: the scanned org must be the user's own org, QR method enabled, user active,
+ * token valid (current or previous 30 s window), then insert with the 60 s duplicate guard.
+ */
+export async function punchQrCore(input: {
+  orgId: string; // the session's organization
+  claimedOrgId: string; // `o` from the scanned URL
+  userId: string;
+  token: string;
+  ip?: string | null;
+  now?: Date;
+}): Promise<PunchOutcome> {
+  if (input.claimedOrgId !== input.orgId) return { ok: false, error: PUNCH_ERRORS.qrWrongOrg };
+  const now = input.now ?? new Date();
+  const settings = await getAttendanceSettings(input.orgId);
+  if (!settings.methods.qr) return { ok: false, error: PUNCH_ERRORS.qrOff };
+  const [u] = await db.select({ active: users.isActive }).from(users)
+    .where(and(eq(users.id, input.userId), eq(users.organizationId, input.orgId))).limit(1);
+  if (!u?.active) return { ok: false, error: PUNCH_ERRORS.inactive };
+  if (!verifyQrToken(settings.qrSecret, input.orgId, input.token, now)) return { ok: false, error: PUNCH_ERRORS.qrExpired };
+  return insertPunch({ orgId: input.orgId, userId: input.userId, source: "qr", direction: "auto", ip: input.ip, now });
 }

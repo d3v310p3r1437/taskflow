@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { PageHeader } from "@/components/shared";
+import { PermissionGate } from "@/components/providers/permissions-provider";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { loadMyMonth } from "@/lib/attendance/my";
 import { toAttendanceRow } from "@/lib/attendance/rows";
@@ -19,7 +21,13 @@ export default async function AttendancePage({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Ирц" description="Таны сарын ирц: ирсэн, явсан цаг, хоцролт, ажилласан цаг" />
+      <PageHeader title="Ирц" description="Таны сарын ирц: ирсэн, явсан цаг, хоцролт, ажилласан цаг"
+        actions={
+          <PermissionGate permission="attendance:kiosk">
+            <Link href="/attendance/kiosk" className="text-sm font-medium text-primary underline">QR дэлгэц нээх</Link>
+          </PermissionGate>
+        }
+      />
       <MyAttendanceClient month={month} rows={days.map((d) => toAttendanceRow(d.result))} />
     </div>
   );
