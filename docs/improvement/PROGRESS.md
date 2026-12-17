@@ -685,3 +685,4 @@
 - UI: `/organizations/[id]/modules` (супер админ, `organizations:modules`), `/settings/modules` (org-admin харах).
 - RLS: `organization_modules` — SQL `docs/improvement/migrations/rm23-organization-modules.sql`, `rls-tables.ts`, `rls-db.test.ts`.
 - Production: эхлээд SQL → image → `scripts/backfill-permissions.ts` → smoke. Дэлгэрэнгүй `PRODUCTION_ROLLOUT_rm23.md` (мэдэгдэж буй хязгаарлалт тэнд).
+- PR #67 merged 2026-12-17; production-д 2026-12-17 хэрэгжсэн (SQL → image `pre-rm23` → backfill → smoke OK).
