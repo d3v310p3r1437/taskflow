@@ -50,6 +50,7 @@ export async function purgeE2E(sql: Sql) {
   const users = await sql`select id from users where email like 'e2e.%@test.local'`;
   if (users.length > 0) {
     const ids = users.map((u) => u.id as string);
+    await sql`delete from attendance_punches where user_id in ${sql(ids)}`;
     await sql`delete from employee_profiles where user_id in ${sql(ids)}`;
     await sql`delete from users where id in ${sql(ids)}`;
   }

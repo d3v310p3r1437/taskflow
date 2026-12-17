@@ -84,6 +84,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: "/hr",                 label: "Хүний нөөц",           icon: UserRound,      anyPermission: ["hr:read", "hr:read:unit", "children:read", "children:read:unit", "hr:write"] },
       { href: "/leave",             label: "Ээлжийн амралт",       icon: CalendarDays },
+      { href: "/attendance",        label: "Ирц",                  icon: Clock },
       { href: "/work-schedule",     label: "Цагийн хуваарь",       icon: Clock,          anyPermission: ["schedule:manage", "schedule:manage:unit"] },
       { href: "/my-schedule",        label: "Миний хуваарь",         icon: CalendarDays },
       { href: "/my-profile",        label: "Миний профайл",         icon: CircleUser },

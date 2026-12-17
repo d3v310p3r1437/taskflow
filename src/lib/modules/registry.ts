@@ -57,7 +57,7 @@ export const MODULES: readonly ModuleDef[] = [
   { key: "crossword", label: "Үгийн сүлжээ", group: "learning", routes: ["/crossword"], permissionPrefixes: ["crossword:"], actionFiles: ["crossword", "crossword-import", "crossword-play", "crossword-questions", "crossword-report"], apiRoutes: ["crossword/import-template"] },
   { key: "wordsearch", label: "Үг олдог", group: "learning", routes: ["/wordsearch"], permissionPrefixes: ["wordsearch:"], actionFiles: ["wordsearch", "wordsearch-collect", "wordsearch-import", "wordsearch-play", "wordsearch-report", "wordsearch-words"], apiRoutes: ["wordsearch/import-template", "wordsearch/signals", "wordsearch/[id]/stream"] },
   { key: "surveys", label: "Судалгаа", group: "learning", routes: ["/surveys"], permissionPrefixes: ["survey:"], actionFiles: ["survey", "survey-report", "survey-take"], apiRoutes: [] },
-  { key: "attendance", label: "Ирц", group: "hr", routes: ["/attendance"], permissionPrefixes: ["attendance:"], actionFiles: [], apiRoutes: [], softRequires: ["work-schedule", "leave"] },
+  { key: "attendance", label: "Ирц", group: "hr", routes: ["/attendance"], permissionPrefixes: ["attendance:"], actionFiles: ["attendance"], apiRoutes: [], softRequires: ["work-schedule", "leave"] },
   { key: "badges", label: "Цол", group: "rewards", routes: ["/settings/badges"], permissionPrefixes: ["badge:"], actionFiles: ["badges", "my-badges"], apiRoutes: [] },
 ];
 
