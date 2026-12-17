@@ -164,8 +164,14 @@ const rm23: RlsTable[] = [
   { ts: "organizationModules", sql: "organization_modules", stage: 3 as const, kind: "org" as const, enforced: true, routed: true },
 ];
 
+/** MP-01: attendance — migrations/mp01-attendance.sql. */
+const mp01: RlsTable[] = [
+  "attendanceSettings:attendance_settings", "attendancePunches:attendance_punches", "attendanceDeviceUsers:attendance_device_users",
+  "attendanceImportBatches:attendance_import_batches", "attendanceCorrections:attendance_corrections",
+].map((s) => s.split(":") as [string, string]).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
+
 export const RLS_TABLES: readonly RlsTable[] = [
-  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a, ...rm01b, ...rm23,
+  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a, ...rm01b, ...rm23, ...mp01,
 ];
 
 /**

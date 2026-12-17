@@ -33,3 +33,4 @@ export * from "./delegations";
 export * from "./plans";
 export * from "./evaluation-config";
 export * from "./organization-modules";
+export * from "./attendance";
