@@ -40,6 +40,7 @@ import { computeHolidayRecalc } from "@/lib/leave/holiday-recalc";
 import { organizations } from "@/db/schema";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Types ─────────────────────────────────────────────────────────
 
@@ -312,6 +313,7 @@ async function profileUserId(profileId: string, orgId: string): Promise<string |
 // ── Read actions ──────────────────────────────────────────────────
 
 export async function getMyLeaveEntitlement(): Promise<LeaveEntitlementInfo> {
+  await requireModule("leave");
   const session = await requireSession();
   const profile = await resolveMyProfile(session.user.id);
   if (!profile) {
@@ -355,6 +357,7 @@ export async function getMyLeaveEntitlement(): Promise<LeaveEntitlementInfo> {
 }
 
 export async function getMyLeaveRequests(): Promise<LeaveRequestRow[]> {
+  await requireModule("leave");
   const session = await requireSession();
   const profile = await resolveMyProfile(session.user.id);
   if (!profile) return [];
@@ -379,6 +382,7 @@ export async function getMyLeaveRequests(): Promise<LeaveRequestRow[]> {
 }
 
 export async function listLeaveRequests(statusFilter?: string): Promise<LeaveRequestRow[]> {
+  await requireModule("leave");
   const session    = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
@@ -475,6 +479,7 @@ export async function listLeaveRequests(statusFilter?: string): Promise<LeaveReq
 // ── Write actions ─────────────────────────────────────────────────
 
 export async function requestLeave(input: unknown): Promise<ActionResult> {
+  await requireModule("leave");
   const session = await requireSession();
   const profile = await resolveMyProfile(session.user.id);
   if (!profile) {
@@ -628,6 +633,7 @@ export async function approveLeaveRequest(
   /** Q-41: HR saw the overlap-rule conflict and approves anyway */
   overrideConflicts = false,
 ): Promise<ActionResult> {
+  await requireModule("leave");
   const session    = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
@@ -822,6 +828,7 @@ export async function approveLeaveRequest(
 }
 
 export async function rejectLeaveRequest(input: unknown): Promise<ActionResult> {
+  await requireModule("leave");
   const session    = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
@@ -1234,6 +1241,7 @@ export async function getAllLeaveBalances(unitId?: string): Promise<LeaveBalance
 // ── HR direct grant ───────────────────────────────────────────────
 
 export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> {
+  await requireModule("leave");
   const session    = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
@@ -1381,6 +1389,7 @@ export async function grantLeaveDirectly(input: unknown): Promise<ActionResult> 
 // ── Cancel request (employee) ─────────────────────────────────────
 
 export async function cancelLeaveRequest(id: string): Promise<ActionResult> {
+  await requireModule("leave");
   const session = await requireSession();
   const profile = await resolveMyProfile(session.user.id);
   if (!profile) return { ok: false, error: "Ажилтны профайл олдсонгүй." };
@@ -1424,6 +1433,7 @@ export async function cancelLeaveRequest(id: string): Promise<ActionResult> {
 // ── HR cancel (full or partial) ───────────────────────────────────
 
 export async function cancelLeaveByHr(input: unknown): Promise<ActionResult> {
+  await requireModule("leave");
   const session    = await requirePermission("hr:write");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();

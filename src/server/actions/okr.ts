@@ -29,6 +29,7 @@ import {
   okrKeyResultSchema, okrKeyResultEditSchema, okrCheckinSchema, okrReopenCycleSchema,
 } from "@/lib/validators/okr";
 import { expectTransitioned, staleAsResult } from "@/lib/state-guard";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Types ─────────────────────────────────────────────────────
 export type OkrKrNode = {
@@ -273,6 +274,7 @@ async function loadTree(
 // ── Нэгжийн сонголт (manage form) ──────────────────────────────
 // hasManage → бүх нэгж; :unit менежер → зөвхөн өөрийн scope дахь нэгж; бусад → [].
 export async function getOkrUnitOptions(): Promise<{ id: string; name: string }[]> {
+  await requireModule("okr");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const scope = await resolveOkrScope(session.user.id, orgId);
@@ -303,6 +305,7 @@ export async function getOkrCycles(): Promise<ActionResult<{
   id: string; title: string; periodType: string; periodStart: string; periodEnd: string; status: OkrCycleStatus;
 }[]>> {
   try {
+    await requireModule("okr");
     await requireSession();
     const orgId = await getSessionOrgId();
     const rows = await db
@@ -322,6 +325,7 @@ export async function getOkrCycles(): Promise<ActionResult<{
 // ── Мод (бүх ажилтан) ──────────────────────────────────────────
 export async function getOkrTree(cycleId: string): Promise<ActionResult<OkrTreeData>> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -354,6 +358,7 @@ export async function getOkrTree(cycleId: string): Promise<ActionResult<OkrTreeD
 // ── Миний OKR ──────────────────────────────────────────────────
 export async function getMyOkr(cycleId: string): Promise<ActionResult<MyOkrData>> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -421,6 +426,7 @@ export async function getKeyResultCheckins(keyResultId: string): Promise<ActionR
   id: string; value: number; note: string | null; createdAt: string; createdByName: string | null;
 }[]>> {
   try {
+    await requireModule("okr");
     await requireSession();
     const orgId = await getSessionOrgId();
 
@@ -598,6 +604,7 @@ async function validateParent(
 // ── Зорилго: үүсгэх ────────────────────────────────────────────
 export async function createObjective(raw: unknown): Promise<ActionResult<{ id: string }>> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -691,6 +698,7 @@ async function loadOwnedObjective(id: string, orgId: string, userId: string, sco
 // ── Зорилго: засах ─────────────────────────────────────────────
 export async function updateObjective(id: string, raw: unknown): Promise<ActionResult> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -727,6 +735,7 @@ export async function updateObjective(id: string, raw: unknown): Promise<ActionR
 // ── Зорилго: төлөв (achieved/cancelled/active) ─────────────────
 export async function setObjectiveStatus(id: string, raw: unknown): Promise<ActionResult> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -766,6 +775,7 @@ export async function setObjectiveStatus(id: string, raw: unknown): Promise<Acti
 // ── Зорилго: parent (align) солих ──────────────────────────────
 export async function setObjectiveParent(id: string, parentId: string | null): Promise<ActionResult> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -802,6 +812,7 @@ export async function setObjectiveParent(id: string, parentId: string | null): P
 // ── Зорилго: устгах (хосолсон — checkin/дэд O шалгах) ──────────
 export async function deleteObjective(id: string): Promise<ActionResult> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -921,6 +932,7 @@ function buildKrValues(d: {
 // ── KR: үүсгэх ─────────────────────────────────────────────────
 export async function createKeyResult(raw: unknown): Promise<ActionResult<{ id: string }>> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -976,6 +988,7 @@ export async function createKeyResult(raw: unknown): Promise<ActionResult<{ id: 
 // ── KR: засах (талбар + source auto↔manual солих) ──────────────
 export async function editKeyResult(krId: string, raw: unknown): Promise<ActionResult> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -1024,6 +1037,7 @@ export async function editKeyResult(krId: string, raw: unknown): Promise<ActionR
 // ── KR: ахиц шинэчлэх (checkin) ────────────────────────────────
 export async function updateKeyResult(raw: unknown): Promise<ActionResult> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -1073,6 +1087,7 @@ export async function updateKeyResult(raw: unknown): Promise<ActionResult> {
 // ── KR: устгах ─────────────────────────────────────────────────
 export async function deleteKeyResult(krId: string): Promise<ActionResult> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const scope   = await resolveOkrScope(session.user.id, orgId);
@@ -1131,6 +1146,7 @@ function emptyOkrReport(
 
 export async function getOkrReport(cycleId: string): Promise<ActionResult<OkrReportData>> {
   try {
+    await requireModule("okr");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();

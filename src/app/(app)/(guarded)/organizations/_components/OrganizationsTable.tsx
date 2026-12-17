@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil, Power } from "lucide-react";
+import { Blocks, Pencil, Power } from "lucide-react";
 import { DataTable, DataCardField, ConfirmDialog, StatusBadge, type ColumnDef } from "@/components/shared";
 import { usePermissions } from "@/components/providers/permissions-provider";
 import { toggleOrganizationActive } from "@/server/actions/organizations";
@@ -49,6 +49,7 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
 
   const perms = usePermissions();
   const canUpdate = perms.includes("*") || perms.includes("organizations:update");
+  const canModules = perms.includes("*") || perms.includes("organizations:modules");
 
   function handleToggleConfirm() {
     if (!toggleTarget) return Promise.resolve();
@@ -62,7 +63,7 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
   }
 
   function renderActions(row: Organization) {
-    if (!canUpdate && !canToggle) return null;
+    if (!canUpdate && !canToggle && !canModules) return null;
     return (
       <div className="flex items-center gap-1">
         {canUpdate && (
@@ -72,6 +73,16 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
             title="Засах"
           >
             <Pencil className="h-3.5 w-3.5" />
+          </Link>
+        )}
+        {canModules && (
+          <Link
+            href={`/organizations/${row.id}/modules`}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="Модулиуд"
+            aria-label="Модулиуд"
+          >
+            <Blocks className="h-3.5 w-3.5" />
           </Link>
         )}
         {canToggle && (
@@ -139,7 +150,7 @@ export function OrganizationsTable({ data, canToggle }: OrganizationsTableProps)
     {
       key: "id",
       header: "Үйлдэл",
-      width: "100px",
+      width: "130px",
       render: (row) => renderActions(row),
     },
   ];

@@ -8,6 +8,7 @@ import { getActiveSession } from "@/lib/rbac";
 import { isStreamSessionValid, startStreamSessionWatch } from "@/lib/sse/stream-session";
 import { getLiveSessionStatePayload } from "@/lib/live-quiz-queries";
 import { ensureLiveQuizTickRunning } from "@/lib/live-quiz-tick";
+import { requireModule } from "@/lib/modules/state";
 
 interface Params {
   params: Promise<{ sessionId: string }>;
@@ -20,6 +21,9 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!session?.user) {
     return new Response("Нэвтрэх шаардлагатай.", { status: 401 });
   }
+
+  // RM-23: module switched off for this organization → behaves as if the route does not exist.
+  try { await requireModule("quiz"); } catch { return new Response("Олдсонгүй.", { status: 404 }); }
 
   const userId = session.user.id;
   const sessionToken = session.session.token;

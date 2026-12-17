@@ -5,8 +5,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, CircleUser, GraduationCap } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { usePermissions } from "@/components/providers/permissions-provider";
+import { useModules, usePermissions } from "@/components/providers/permissions-provider";
 import { navGroups, settingsItem, type NavItem } from "@/lib/navigation/nav-config";
+import { visibleNavItems } from "@/lib/navigation/visible";
 import { activeNavHref } from "@/lib/navigation/active";
 
 interface SidebarProps {
@@ -32,16 +33,10 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
   const pathname = usePathname();
   const router = useRouter();
   const perms = usePermissions();
-
-  const canSee = ({ permission, anyPermission }: NavItem) => {
-    if (perms.includes("*")) return true;
-    if (anyPermission) return anyPermission.some((p) => perms.includes(p));
-    if (permission) return perms.includes(permission);
-    return true;
-  };
+  const modules = useModules();
 
   // PHASE6 6.0: the most specific visible item wins (replaces per-route exclusion lists)
-  const activeHref = activeNavHref(pathname, [...navGroups.flatMap((g) => g.items), settingsItem].filter(canSee).map((i) => i.href));
+  const activeHref = activeNavHref(pathname, visibleNavItems(perms, modules).map((i) => i.href));
 
   const renderItem = (item: NavItem) => {
     const active = item.href === activeHref;
@@ -152,7 +147,7 @@ export function Sidebar({ orgName, orgLogoUrl, hrPendingCount = 0, unreadAnnounc
           ? [{ label: undefined, items: [{ href: "/quiz", label: "Заавал тест", icon: GraduationCap }] }] as typeof navGroups
           : navGroups
         ).map((group, gi) => {
-          const visibleItems = group.items.filter(canSee);
+          const visibleItems = visibleNavItems(perms, modules, group.items);
           if (visibleItems.length === 0) return null;
           return (
             <div key={gi}>

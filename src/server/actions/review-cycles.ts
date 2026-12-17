@@ -23,6 +23,7 @@ import { activeProfileFilter } from "@/lib/leave-guard";
 import { writeAuditLog } from "@/lib/audit";
 import { notify, notifyMany } from "@/lib/notify";
 import { actionErrorMessage, zodFieldErrors, type ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -200,6 +201,7 @@ function canMutateCycle(
 
 export async function getReviewCycles(): Promise<ActionResult<ReviewCycleListItem[]>> {
   try {
+    await requireModule("review360");
     const { userId, orgId, scope } = await requireReviewManager();
 
     const allRows = await db
@@ -280,6 +282,7 @@ export async function getReviewCycles(): Promise<ActionResult<ReviewCycleListIte
 
 export async function getReviewCycleById(id: string): Promise<ActionResult<ReviewCycleDetail>> {
   try {
+    await requireModule("review360");
     const { userId, orgId, scope } = await requireReviewManager();
 
     const cycle = await loadCycle(id, orgId);
@@ -382,6 +385,7 @@ export async function createReviewCycle(
   data: { title: string; periodStart: string; periodEnd: string; minResponses?: number | string },
 ): Promise<ActionResult<{ id: string }>> {
   try {
+    await requireModule("review360");
     const { session, orgId } = await requireReviewManager();
 
     const parsed = cycleSchema.safeParse({
@@ -435,6 +439,7 @@ export async function addReviewSubjects(
   userIds: string[],
 ): Promise<ActionResult<{ added: number }>> {
   try {
+    await requireModule("review360");
     const { session, userId, orgId, scope } = await requireReviewManager();
 
     const cycle = await loadCycle(cycleId, orgId);
@@ -495,6 +500,7 @@ export async function addReviewSubjects(
 
 export async function removeReviewSubject(subjectId: string): Promise<ActionResult> {
   try {
+    await requireModule("review360");
     const { userId, orgId, scope } = await requireReviewManager();
 
     const [row] = await db
@@ -530,6 +536,7 @@ export async function getReviewerSuggestions(
   subjectId: string,
 ): Promise<ActionResult<{ managers: ReviewUserOption[]; reports: ReviewUserOption[] }>> {
   try {
+    await requireModule("review360");
     const { userId, orgId, scope } = await requireReviewManager();
 
     const [subject] = await db
@@ -619,6 +626,7 @@ export async function setReviewers(
   userIds: string[],
 ): Promise<ActionResult<{ added: number }>> {
   try {
+    await requireModule("review360");
     const { session, userId, orgId, scope } = await requireReviewManager();
 
     if (relationship === "manager" || relationship === "peer" || relationship === "report") {
@@ -761,6 +769,7 @@ export async function setReviewers(
 
 export async function startReviewCycle(cycleId: string): Promise<ActionResult<{ warning?: string }>> {
   try {
+    await requireModule("review360");
     const { session, userId, orgId, scope } = await requireReviewManager();
 
     const cycle = await loadCycle(cycleId, orgId);
@@ -852,6 +861,7 @@ export async function startReviewCycle(cycleId: string): Promise<ActionResult<{ 
 
 export async function closeReviewCycle(cycleId: string): Promise<ActionResult> {
   try {
+    await requireModule("review360");
     const { session, userId, orgId, scope } = await requireReviewManager();
 
     const cycle = await loadCycle(cycleId, orgId);
@@ -911,6 +921,7 @@ export async function closeReviewCycle(cycleId: string): Promise<ActionResult> {
 
 export async function getReviewOrgUsers(): Promise<ActionResult<ReviewUserOption[]>> {
   try {
+    await requireModule("review360");
     const { orgId } = await requireReviewManager();
 
     const rows = await withOrg(orgId, (tx) => tx
@@ -938,6 +949,7 @@ export async function getReviewOrgUsers(): Promise<ActionResult<ReviewUserOption
 
 export async function getReviewSubjectCandidates(): Promise<ActionResult<ReviewUserOption[]>> {
   try {
+    await requireModule("review360");
     const { orgId, scope } = await requireReviewManager();
 
     const rows = await withOrg(orgId, (tx) => tx

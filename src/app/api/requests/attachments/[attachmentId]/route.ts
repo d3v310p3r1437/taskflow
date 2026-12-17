@@ -9,6 +9,7 @@ import {
   mimeForStoredExtension, normalizeUploadSegments, resolveInside, PRIVATE_UPLOADS_DIR,
 } from "@/lib/storage";
 import { and, eq } from "drizzle-orm";
+import { requireModule } from "@/lib/modules/state";
 
 interface Params {
   params: Promise<{ attachmentId: string }>;
@@ -21,6 +22,9 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!session?.user) {
     return new NextResponse("Нэвтрэх шаардлагатай.", { status: 401 });
   }
+
+  // RM-23: module switched off for this organization → behaves as if the route does not exist.
+  try { await requireModule("requests"); } catch { return new NextResponse("Олдсонгүй.", { status: 404 }); }
 
   const [userRow] = await db
     .select({ organizationId: users.organizationId })

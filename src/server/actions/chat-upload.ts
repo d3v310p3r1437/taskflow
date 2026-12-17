@@ -9,6 +9,7 @@ import {
 } from "@/lib/storage";
 import { mayDeleteUnattached, forgetUpload } from "@/lib/storage/registry";
 import type { ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 /** Чатын хавсралтын allowlist. Хуулах нь D-18: `/api/uploads?module=chat`. */
 const CHAT_TYPES = UPLOAD_PRESETS.chat;
@@ -20,6 +21,7 @@ const CHAT_TYPES = UPLOAD_PRESETS.chat;
 export async function deleteChatFile(url: string): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
 

@@ -1,4 +1,4 @@
-import { Heart, Target, ShieldCheck, Sparkles, Award, Scale } from "lucide-react";
+import { Heart, Target, ShieldCheck, Sparkles, Award, Scale, Blocks } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 /** PC-05: one list for the /settings overview cards and the settings sub-menu. */
@@ -52,6 +52,13 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
     description: "Нэгж бүрийн хөдөлмөрийн аюулгүй байдал, эрүүл ахуйн зааврыг тохируулах.",
     icon: ShieldCheck,
     anyPermission: ["safety:manage", "safety:manage:unit"],
+  },
+  {
+    href: "/settings/modules",
+    label: "Модулиуд",
+    description: "Байгууллагад идэвхтэй модулиудын жагсаалт (зөвхөн харах). Асаах/унтраахыг системийн супер админ хийнэ.",
+    icon: Blocks,
+    anyPermission: ["organizations:update"],
   },
 ];
 

@@ -20,6 +20,7 @@ import type { ActionResult } from "./types";
 import type { MessageMention } from "@/db/schema/chat";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import { notify } from "@/lib/notify";
+import { requireModule } from "@/lib/modules/state";
 
 const CHAT_MESSAGE_MAX = 5000; // Q-34
 
@@ -104,6 +105,7 @@ export async function getOrCreateDirectConversation(
 ): Promise<ActionResult<{ conversationId: string; isNew: boolean }>> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -204,6 +206,7 @@ export async function getOrCreateDirectConversation(
 export async function getMyConversations(): Promise<ActionResult<ConversationListItem[]>> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -347,6 +350,7 @@ export async function getMessages(
 ): Promise<ActionResult<{ messages: MessageItem[]; hasMore: boolean; memberLastReadAt: Record<string, string | null> }>> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -545,6 +549,7 @@ export async function sendMessage(
 ): Promise<ActionResult<MessageItem>> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -776,6 +781,7 @@ export async function editMessage(
     if (!trimmed) return { ok: false, error: "Мессеж хоосон байж болохгүй." };
     if (trimmed.length > CHAT_MESSAGE_MAX) return { ok: false, error: "Мессеж хэт урт байна (дээд тал нь 5 000 тэмдэгт)." };
 
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -832,6 +838,7 @@ export async function deleteMessage(
 ): Promise<ActionResult<{ conversationId: string }>> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -883,6 +890,7 @@ export async function deleteMessage(
 export async function sendTyping(conversationId: string): Promise<void> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -944,6 +952,7 @@ export async function searchMessages(
       return { ok: false, error: "Хайлтын утга хэт богино байна." };
     }
 
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -1020,6 +1029,7 @@ export async function searchMessages(
 export async function markAsRead(conversationId: string): Promise<void> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -1074,6 +1084,7 @@ export async function toggleReaction(
   try {
     if (!emoji || emoji.length > 16) return { ok: false, error: "Буруу emoji." };
 
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -1172,6 +1183,7 @@ export async function toggleReaction(
 export async function getOrgUsersForChat(): Promise<ActionResult<OrgUserForChat[]>> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();

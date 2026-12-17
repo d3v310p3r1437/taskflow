@@ -12,6 +12,7 @@ import { formatShortName } from "@/lib/utils/format-short-name";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import type { FeedPostRow } from "./feed";
+import { requireModule } from "@/lib/modules/state";
 
 // ── createPoll ────────────────────────────────────────────────
 
@@ -34,6 +35,7 @@ export async function createPoll(params: {
   closesAt?:      string | null;
 }): Promise<ActionResult<FeedPostRow>> {
   try {
+    await requireModule("feed");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -139,6 +141,7 @@ export async function votePoll(
   optionIds: string[],
 ): Promise<ActionResult<{ myVoteOptionIds: string[] }>> {
   try {
+    await requireModule("feed");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 

@@ -159,8 +159,13 @@ const rm01b: RlsTable[] = (
   [["evaluationCriteria", "evaluation_criteria"], ["gradeScale", "grade_scale"]] as const
 ).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
 
+/** RM-23: per-organization module switches — migrations/rm23-organization-modules.sql. */
+const rm23: RlsTable[] = [
+  { ts: "organizationModules", sql: "organization_modules", stage: 3 as const, kind: "org" as const, enforced: true, routed: true },
+];
+
 export const RLS_TABLES: readonly RlsTable[] = [
-  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a, ...rm01b,
+  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a, ...rm01b, ...rm23,
 ];
 
 /**

@@ -16,7 +16,6 @@ import {
   Trash2, Smile, MoveLeft, MoveRight, ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { uploadBriefingImage } from "@/server/actions/briefing-image-upload";
 
 // ── FontSize extension ────────────────────────────────────────────
 declare module "@tiptap/core" {
@@ -335,7 +334,8 @@ export function RichTextEditor({ value, onChange, disabled, minHeight = 200, pla
       try {
         const fd = new FormData();
         fd.append("file", file);
-        const result = await (uploadImageFn ?? uploadBriefingImage)(fd);
+        if (!uploadImageFn) return;
+        const result = await uploadImageFn(fd);
         if (result.ok) {
           editor.chain().focus().setImage({ src: result.data.url } as any).run();
         }
@@ -531,25 +531,28 @@ export function RichTextEditor({ value, onChange, disabled, minHeight = 200, pla
           )}
         </div>
 
-        <Divider />
-
-        {/* ── IMAGE UPLOAD ── */}
-        <button
-          type="button"
-          title="Зураг оруулах"
-          disabled={uploading}
-          onClick={() => fileInputRef.current?.click()}
-          className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
-        >
-          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
-          className="hidden"
-          onChange={handleImageFile}
-        />
+        {/* ── IMAGE UPLOAD ── only when the caller passes its module's upload action (RM-23) */}
+        {uploadImageFn && (
+          <>
+            <Divider />
+            <button
+              type="button"
+              title="Зураг оруулах"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
+            >
+              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              className="hidden"
+              onChange={handleImageFile}
+            />
+          </>
+        )}
       </div>
 
       {/* ── Editor content ── */}

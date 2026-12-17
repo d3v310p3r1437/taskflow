@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { quizAttempts } from "@/db/schema/quiz";
 import { getUserComplianceQuizzes } from "@/lib/quiz/compliance-audience";
 import { getCompositionShortfalls } from "@/lib/quiz/feasibility";
+import { getOrgModules } from "@/lib/modules/state";
 
 // ── Compliance хаалтаас ЧӨЛӨӨЛӨГДӨХ эрхүүд ─────────────────────
 // Эдгээрийн аль нэгтэй УДИРДЛАГА хэзээ ч хаагдахгүй (системээ удирдах шаардлагатай).
@@ -26,6 +27,9 @@ export function isComplianceExempt(permissions: string[]): boolean {
 // Байвал систем хаагдсан → тухайн тестийг буцаана; үгүй бол null.
 //
 // БОЛГООМЖ:
+//  - RM-23: байгууллагад `quiz` модуль унтраалттай бол хэзээ ч хаахгүй (null) — тест өгөх
+//    боломжгүй тул түгжих нь ажилтныг системээс бүрэн хасна. ЦОРЫН ГАНЦ эх сурвалж: (app)/layout,
+//    (guarded)/layout, server action-ийн gate (rbac gateKindOf) бүгд энэ функцийг дууддаг.
 //  - super-admin шалгалтыг ДУУДАГЧ (layout) хийнэ — энд super-admin-г хасахгүй.
 //  - Хувь хүний хугацаа хэтрээгүй бол хаахгүй (QUIZ-008: max(тестийн хугацаа, ажилд орсон + N)).
 //  - try/catch → алдаа гарвал null (fail-safe: эргэлзвэл НЭЭХ, ажилтан ажиллана).
@@ -38,6 +42,8 @@ export const checkComplianceGate = cache(async (
   orgId: string,
 ): Promise<{ quizId: string; title: string } | null> => {
   try {
+    if (!(await getOrgModules(orgId)).has("quiz")) return null; // RM-23: quiz унтраалттай
+
     const now = new Date();
 
     // QUIZ-008 / Q-32: аудитори динамик, хугацаа хувь хүнээр (ажилд орсон өдөр + N хоног).

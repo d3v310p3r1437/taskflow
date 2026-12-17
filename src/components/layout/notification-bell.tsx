@@ -13,6 +13,7 @@ import {
   type NotificationRow,
 } from "@/server/actions/notifications";
 import { UnreadDot } from "@/components/shared/UnreadDot";
+import { useIsPathEnabled } from "@/components/providers/permissions-provider";
 
 const TYPE_ICON: Record<string, string> = {
   task_assigned:        "📋",
@@ -23,6 +24,7 @@ const TYPE_ICON: Record<string, string> = {
 
 export function NotificationBell() {
   const router = useRouter();
+  const isPathEnabled = useIsPathEnabled();
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState(0);
   const [items, setItems] = useState<NotificationRow[]>([]);
@@ -78,7 +80,8 @@ export function NotificationBell() {
     setItems((prev) => prev.map((n) => n.id === id ? { ...n, isRead: true } : n));
     if (wasUnread) setCount((c) => Math.max(0, c - 1));
     setOpen(false);
-    if (link) router.push(link);
+    // RM-23: an old notification may point into a module switched off since
+    if (link) router.push(isPathEnabled(link) ? link : "/module-disabled");
   }
 
   // U-12: mark read from the unread dot without opening the notification

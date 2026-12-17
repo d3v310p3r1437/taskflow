@@ -10,6 +10,7 @@ import { requireSession, getSessionOrgId, allowWhileGated } from "@/lib/rbac";
 import { type ActionResult } from "./types";
 import { attemptPercentage } from "@/lib/quiz/attempt-scoring";
 import { excludeProtectedCombos } from "@/lib/quiz/practice-pool";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Public types ───────────────────────────────────────────────
 // Дадлагын тест: сурах зорилготой, хязгааргүй оролдлого, дүн үнэлгээнд ОРОХГҮЙ
@@ -46,6 +47,7 @@ const NOT_PRACTICE = "Энэ нь дадлагын тест биш байна.";
 export async function getMyPracticeQuizzes(): Promise<ActionResult<MyPracticeItem[]>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -132,6 +134,7 @@ export async function getMyPracticeQuizzes(): Promise<ActionResult<MyPracticeIte
 export async function startPracticeAttempt(quizId: string): Promise<ActionResult<{ attemptId: string }>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -279,6 +282,7 @@ export async function submitPracticeAnswer(
 ): Promise<ActionResult<PracticeAnswerResult>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -385,6 +389,7 @@ export async function finishPracticeAttempt(
 ): Promise<ActionResult<PracticeFinishResult>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;

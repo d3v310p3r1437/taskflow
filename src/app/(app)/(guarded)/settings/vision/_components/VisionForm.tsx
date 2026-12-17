@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RichTextEditor } from "@/components/shared/RichTextEditor";
-import { upsertVision } from "@/server/actions/daily-briefing";
+import { upsertVision, uploadVisionImage } from "@/server/actions/org-values";
 import type { VisionData } from "@/server/actions/daily-briefing";
 
 interface Props {
@@ -41,6 +41,7 @@ export function VisionForm({ initial }: Props) {
           disabled={isPending}
           minHeight={200}
           placeholder="Байгууллагын алсын харааг энд бичнэ үү..."
+          uploadImageFn={uploadVisionImage}
         />
       </section>
 
@@ -55,6 +56,7 @@ export function VisionForm({ initial }: Props) {
           disabled={isPending}
           minHeight={200}
           placeholder="Эрхэм зорилгыг энд бичнэ үү..."
+          uploadImageFn={uploadVisionImage}
         />
       </section>
 

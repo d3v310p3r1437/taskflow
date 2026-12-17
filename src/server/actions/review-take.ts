@@ -14,6 +14,7 @@ import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { checkAnswersComplete } from "@/lib/review/gates";
 import { reviewSubmitSchema, type ReviewSubmitInput } from "@/lib/validators/review";
 import { type ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 // 360° санал өгөх — эрх нь "assignment эзэмшигч" (reviewer = session). Тусдаа permission
 // БИШ (бүх ажилтан өөрт томилогдсон saналаа өгнө). GATE: reviewer_user_id === session.
@@ -54,6 +55,7 @@ export type ReviewForm = {
 
 export async function getMyReviewAssignments(): Promise<ActionResult<MyReviewItem[]>> {
   try {
+    await requireModule("review360");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -108,6 +110,7 @@ export type MyReviewResultItem = {
 
 export async function getMyReviewResults(): Promise<ActionResult<MyReviewResultItem[]>> {
   try {
+    await requireModule("review360");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const rows = await db
@@ -162,6 +165,7 @@ async function loadAssignmentForReviewer(assignmentId: string, userId: string, o
 
 export async function getReviewForm(assignmentId: string): Promise<ActionResult<ReviewForm>> {
   try {
+    await requireModule("review360");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -229,6 +233,7 @@ export async function submitReview(
   input: ReviewSubmitInput,
 ): Promise<ActionResult> {
   try {
+    await requireModule("review360");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const now     = new Date();

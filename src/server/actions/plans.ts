@@ -28,6 +28,7 @@ import { signalLive } from "@/lib/live-signal";
 import { asOrg } from "@/db/org-routing";
 import { planFormSchema, planItemSchema, fulfillmentSchema, fulfillmentReviewSchema } from "@/lib/validators/plans";
 import { zodFieldErrors, actionErrorMessage, logActionError, type ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 const FORBIDDEN = "Эрх хүрэлцэхгүй байна.";
 const NOT_FOUND = "Төлөвлөгөө олдсонгүй.";
@@ -127,6 +128,7 @@ export type PlanPageInfo = {
 
 /** Units a manager may create plans for, plus the review badge count. */
 export async function getPlanPageInfo(): Promise<ActionResult<PlanPageInfo>> {
+  await requireModule("plans");
   try {
     const { session, orgId, scope } = await ctx();
     if (!isPlanManager(scope)) return { ok: true, data: { canManage: false, canManageOrg: false, units: [], pendingReviewCount: 0 } };
@@ -141,6 +143,7 @@ export async function getPlanPageInfo(): Promise<ActionResult<PlanPageInfo>> {
 }
 
 export async function getPlans(): Promise<ActionResult<PlanListItem[]>> {
+  await requireModule("plans");
   try {
     const { orgId, scope } = await ctx();
     if (!isPlanManager(scope)) return { ok: true, data: [] };
@@ -191,6 +194,7 @@ export async function getPlans(): Promise<ActionResult<PlanListItem[]>> {
 
 /** Plan detail — for its managers, and read-only for anyone owning / collaborating on an item. */
 export async function getPlan(id: string): Promise<ActionResult<PlanDetail>> {
+  await requireModule("plans");
   try {
     const { session, orgId, scope } = await ctx();
     const p = await loadPlan(id, orgId);
@@ -260,6 +264,7 @@ export async function getPlan(id: string): Promise<ActionResult<PlanDetail>> {
 
 /** People who may be assigned in this plan (its unit + sub-units; everyone for an org-level plan). */
 export async function getPlanAssignableUsers(planId: string): Promise<ActionResult<{ id: string; name: string }[]>> {
+  await requireModule("plans");
   try {
     const { orgId, scope } = await ctx();
     const p = await loadPlan(planId, orgId);
@@ -277,6 +282,7 @@ export async function getPlanAssignableUsers(planId: string): Promise<ActionResu
 /** «Миний зорилтууд»: items of active / closed plans the user owns or collaborates on. */
 export async function getMyPlanItems(): Promise<ActionResult<MyPlanItem[]>> {
   try {
+    await requireModule("plans");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
     const me = session.user.id;
@@ -347,6 +353,7 @@ async function reviewQueueRows(orgId: string, scope: PlanScope, me: string) {
 }
 
 export async function getReviewQueue(): Promise<ActionResult<ReviewQueueItem[]>> {
+  await requireModule("plans");
   try {
     const { session, orgId, scope } = await ctx();
     if (!isPlanManager(scope)) return { ok: true, data: [] };
@@ -368,6 +375,7 @@ export async function getReviewQueue(): Promise<ActionResult<ReviewQueueItem[]>>
 // ── Plans ─────────────────────────────────────────────────────
 
 export async function createPlan(raw: unknown): Promise<ActionResult<{ id: string }>> {
+  await requireModule("plans");
   try {
     const { session, orgId, scope } = await ctx();
     const parsed = planFormSchema.safeParse(raw);
@@ -401,6 +409,7 @@ export async function createPlan(raw: unknown): Promise<ActionResult<{ id: strin
 
 /** Title / description always (until closed); period, unit and weighting only while draft. */
 export async function updatePlan(id: string, raw: unknown): Promise<ActionResult> {
+  await requireModule("plans");
   try {
     const { session, orgId, scope } = await ctx();
     const p = await loadPlan(id, orgId);
@@ -434,6 +443,7 @@ export async function updatePlan(id: string, raw: unknown): Promise<ActionResult
 
 /** draft → active (validated; assignees notified) → closed. */
 export async function setPlanStatus(id: string, to: "active" | "closed"): Promise<ActionResult> {
+  await requireModule("plans");
   try {
     const { session, orgId, scope } = await ctx();
     const p = await loadPlan(id, orgId);
@@ -481,6 +491,7 @@ export async function setPlanStatus(id: string, to: "active" | "closed"): Promis
 
 /** Create (no id) or update an item with its owner and collaborators (the owner is never a collaborator). */
 export async function savePlanItem(raw: unknown, itemId?: string): Promise<ActionResult<{ id: string }>> {
+  await requireModule("plans");
   try {
     const { session, orgId, scope } = await ctx();
     const parsed = planItemSchema.safeParse(raw);
@@ -587,6 +598,7 @@ async function isDescendant(ancestorId: string, candidateId: string, planId: str
 
 /** Delete an item (and its sub-items) while the plan is a draft. */
 export async function deletePlanItem(itemId: string): Promise<ActionResult> {
+  await requireModule("plans");
   try {
     const { session, orgId, scope } = await ctx();
     if (!isUuid(itemId)) return { ok: false, error: "Зорилт олдсонгүй." };
@@ -618,6 +630,7 @@ export async function deletePlanItem(itemId: string): Promise<ActionResult> {
 /** Owner / collaborator saves the open report (draft) or submits it for review. */
 export async function saveFulfillment(raw: unknown): Promise<ActionResult> {
   try {
+    await requireModule("plans");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
     const me = session.user.id;
@@ -687,6 +700,7 @@ export async function saveFulfillment(raw: unknown): Promise<ActionResult> {
 
 /** Manager approves or returns (with a reason) a submitted report. */
 export async function reviewFulfillment(id: string, raw: unknown): Promise<ActionResult> {
+  await requireModule("plans");
   try {
     const { session, orgId, scope } = await ctx();
     if (!isUuid(id)) return { ok: false, error: "Биелэлт олдсонгүй." };

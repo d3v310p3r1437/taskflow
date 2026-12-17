@@ -16,6 +16,7 @@ import { MyPendingRequests } from "./_components/MyPendingRequests";
 import { ChangePasswordSection } from "./_components/ChangePasswordSection";
 import { DelegationsSection } from "@/components/shared/DelegationsSection";
 import { getMyDelegations } from "@/server/actions/delegations";
+import { getMyModules } from "@/lib/modules/state";
 
 /** Аватар хүрээнд харуулах featured tier (opt-out/нуусныг хүндэтгэнэ). Нэмэлт query биш. */
 function resolveHeroTier(bd: MyBadgesData | null): { color: string; icon: string | null } | null {
@@ -29,13 +30,15 @@ function resolveHeroTier(bd: MyBadgesData | null): { color: string; icon: string
 }
 
 export default async function MyProfilePage() {
+  // RM-23: badges модуль унтраалттай бол цолны хэсэг/hero хүрээ харагдахгүй (action-ийг дуудахгүй).
+  const badgesOn = (await getMyModules()).has("badges");
   const [data, pendingRequests, myBadgesResult, delegations] = await Promise.all([
     getMyFullEmployeeData(),
     getMyPendingChangeRequests(),
-    getMyBadges(),
+    badgesOn ? getMyBadges() : Promise.resolve(null),
     getMyDelegations(), // RM-04
   ]);
-  const myBadges = myBadgesResult.ok ? myBadgesResult.data : null;
+  const myBadges = myBadgesResult?.ok ? myBadgesResult.data : null;
   const heroTier = resolveHeroTier(myBadges);
   const pendingCount = pendingRequests.length;
   // pendingRequests carries entityType/action/targetId for per-record badges

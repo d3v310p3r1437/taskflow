@@ -6,18 +6,22 @@ import { getMyLiveSessions } from "@/server/actions/quiz-live";
 import { getMyPracticeQuizzes } from "@/server/actions/quiz-practice";
 import { getMyCrosswords } from "@/server/actions/crossword-play";
 import { getMyWordSearches } from "@/server/actions/wordsearch-play";
+import { getMyModules } from "@/lib/modules/state";
 import { MyQuizBoard } from "../_components/MyQuizBoard";
 
 export const metadata = { title: "Миний тест" };
 
 export default async function MyQuizPage() {
+  // RM-23: үгийн сүлжээ / үг олдог модуль унтраалттай бол тэдгээрийн картыг уншихгүй (хоосон).
+  const modules = await getMyModules();
+  const none = Promise.resolve({ ok: true as const, data: [] });
   const [quizResult, liveResult, practiceResult, complianceResult, crosswordResult, wordsearchResult] = await Promise.all([
     getMyQuizzes(),
     getMyLiveSessions(),
     getMyPracticeQuizzes(),
     getMyComplianceQuizzes(),
-    getMyCrosswords(),
-    getMyWordSearches(),
+    modules.has("crossword") ? getMyCrosswords() : none,
+    modules.has("wordsearch") ? getMyWordSearches() : none,
   ]);
   const quizzes           = quizResult.ok       ? quizResult.data       : [];
   const liveSessions      = liveResult.ok       ? liveResult.data       : [];

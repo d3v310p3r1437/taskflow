@@ -12,6 +12,7 @@ import { computeBadgesForUsers } from "@/lib/badges/compute";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import { notifySystem } from "@/lib/notify";
 import { revalidatePath } from "next/cache";
+import { getOrgModulesSystem } from "@/lib/modules/state-system";
 
 // ── In-memory daily guard (feed-auto-той ижил хэв маяг) ────────
 // Per org, per process: өдөрт нэг л удаа бүх ажилтныг batch тооцно.
@@ -46,10 +47,12 @@ export async function checkBadgesDaily(_userId: string, orgId: string): Promise<
         .from(users)
         .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)));
 
-      await computeBadgesForUsers(orgId, rows.map((r) => r.id));
+      const enabledModules = await getOrgModulesSystem(orgId);
+      await computeBadgesForUsers(orgId, rows.map((r) => r.id), enabledModules);
 
       // Шинэ tier-үүдийг feed-д зарлана (opt-out хүндэтгэнэ, давхардахгүй)
-      await announceBadgeTiers(orgId);
+      // RM-23: feed унтраалттай бол зарлалын пост үүсгэхгүй (ажилтны мэдэгдэл хэвээр).
+      await announceBadgeTiers(orgId, enabledModules.has("feed"));
       orgDailyCache.set(orgId, today);
       lastFailure.delete(orgId);
     } catch (err) {
@@ -73,7 +76,7 @@ export async function checkBadgesDaily(_userId: string, orgId: string): Promise<
  * баталгаа = ганц эзэмшил). FOR UPDATE SKIP LOCKED — зэрэгцээ мөр алгасна.
  * Opt-out/идэвхгүй мөр эзэмшигдэнэ ч постгүй (үер сэргийлэх — дахин скан хийхгүй).
  */
-async function announceBadgeTiers(orgId: string): Promise<void> {
+async function announceBadgeTiers(orgId: string, feedEnabled: boolean): Promise<void> {
   // BADGE-003: claim + feed posts in ONE transaction — a failure rolls the claim back, so the
   // announcement is retried instead of being lost. Notifications go out after the commit.
   const toNotify: { userId: string; badgeName: string; tierName: string }[] = [];
@@ -130,8 +133,8 @@ async function announceBadgeTiers(orgId: string): Promise<void> {
     //    тул actor байхгүй → notifySystem (Q-60).
     toNotify.push({ userId: p.userId, badgeName: p.badgeName, tierName: p.tierName });
 
-    // Feed зарлал — ЗӨВХОН ажилтан цолоо идэвхжүүлсэн (opt-in) үед
-    if (p.badgesVisible !== true) continue;
+    // Feed зарлал — ЗӨВХОН ажилтан цолоо идэвхжүүлсэн (opt-in) үед, feed модуль асаалттай бол (RM-23)
+    if (p.badgesVisible !== true || !feedEnabled) continue;
 
     const name = formatShortName(p.lastName, p.firstName);
     await tx

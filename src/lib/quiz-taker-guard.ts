@@ -32,6 +32,7 @@ export function isQuizTakerOnly(permissions: string[]): boolean {
  *                           Хуудас нь өөрийн session-аар хамгаалагдсан, зөвхөн ӨӨРИЙН
  *                           дата харуулна, ямар ч нэмэлт дата эрх олгодоггүй.
  *  - /forbidden           → gate-ийн алдаанаас хэрэглэгч гацахгүй, ойлгомжтой мессеж харна.
+ *  - /module-disabled     → RM-23: унтраалттай модулийн (жишээ crossword) тоглох холбоос дарахад.
  *  - /crossword/[id]/play, /crossword/attempts/[id] → "Миний тест"-эд нэгтгэсэн үгийн
  *                           сүлжээ тоглох/үр дүн (Crossword Үе 3). ЗОРИУДААР НАРИЙН
  *                           pattern — /crossword/manage, /crossword/bank (admin) руу
@@ -55,6 +56,7 @@ export function isQuizTakerAllowedPath(pathname: string): boolean {
     pathname === "/notifications" ||
     pathname === "/my-profile" ||
     pathname === "/forbidden" ||
+    pathname === "/module-disabled" || // RM-23: унтраалттай модулийн зам (crossword/wordsearch) — /quiz руу буцаахгүй
     CROSSWORD_PLAY_PATH_RE.test(pathname) ||
     CROSSWORD_ATTEMPT_PATH_RE.test(pathname) ||
     WORDSEARCH_PLAY_PATH_RE.test(pathname) ||

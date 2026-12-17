@@ -17,6 +17,7 @@ import { getLeaderboard, getActiveQuestionId, getLiveSessionStatePayload, type L
 import { getQuizAudienceUserIds, isQuizAudienceMember } from "@/lib/quiz/audience";
 import { notify } from "@/lib/notify";
 import { writeAuditLog } from "@/lib/audit";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -216,6 +217,7 @@ export async function joinLiveSession(
 ): Promise<ActionResult<{ participantId: string; alreadyJoined: boolean }>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -381,6 +383,7 @@ export async function leaveLiveSession(
 ): Promise<ActionResult> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const authSession = await requireSession();
     const orgId       = await getSessionOrgId();
     const userId      = authSession.user.id;
@@ -494,6 +497,7 @@ export async function submitLiveAnswer(
 ): Promise<ActionResult<{ confirmed: true }>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const authSession = await requireSession();
     const orgId       = await getSessionOrgId();
     const userId      = authSession.user.id;
@@ -611,6 +615,7 @@ export async function getLiveSessionState(
 ): Promise<ActionResult<LiveStatePayload>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const authSession = await requireSession();
     const userId      = authSession.user.id;
     const orgId       = await getSessionOrgId();
@@ -647,6 +652,7 @@ export async function getLiveLeaderboard(
   sessionId: string,
 ): Promise<ActionResult<{ leaderboard: ReturnType<typeof getLeaderboard> extends Promise<infer T> ? T : never; myRank: number | null }>> {
   try {
+    await requireModule("quiz");
     const authSession = await requireSession();
     const userId      = authSession.user.id;
     const orgId       = await getSessionOrgId();
@@ -692,6 +698,7 @@ export async function getLiveReview(
 ): Promise<ActionResult<LiveReviewItem[]>> {
   allowWhileGated("quiz"); // AUTH-009: usable while gated
   try {
+    await requireModule("quiz");
     const authSession = await requireSession();
     const orgId       = await getSessionOrgId();
     const userId      = authSession.user.id;
@@ -771,6 +778,7 @@ export async function getLiveReview(
 
 export async function getMyLiveSessions(): Promise<ActionResult<MyLiveSessionItem[]>> {
   try {
+    await requireModule("quiz");
     const authSession = await requireSession();
     const orgId       = await getSessionOrgId();
     const userId      = authSession.user.id;

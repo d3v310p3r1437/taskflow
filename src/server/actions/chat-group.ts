@@ -10,6 +10,7 @@ import { chatEmitter } from "@/lib/chat-emitter";
 import { writeAuditLog } from "@/lib/audit";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 export type GroupMember = {
   id: string;
@@ -122,6 +123,7 @@ export async function createGroupConversation(
 ): Promise<ActionResult<{ conversationId: string }>> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -198,6 +200,7 @@ export async function getGroupMembers(
 ): Promise<ActionResult<GroupMember[]>> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -245,6 +248,7 @@ export async function addGroupMember(
 ): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -310,6 +314,7 @@ export async function removeGroupMember(
 ): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -365,6 +370,7 @@ export async function setMemberRole(
       return { ok: false, error: "Буруу эрхийн төрөл." };
     }
 
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -430,6 +436,7 @@ export async function updateGroupName(
 ): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -468,6 +475,7 @@ export async function leaveGroup(
 ): Promise<ActionResult<{ deleted: boolean }>> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -541,6 +549,7 @@ export async function leaveGroupWithSuccessor(
 ): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -614,6 +623,7 @@ export async function deleteGroup(
 ): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("chat");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();

@@ -18,6 +18,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { getActiveSession } from "@/lib/rbac";
 import { writeAuditLog } from "@/lib/audit";
 import { normalizeUploadSegments, resolveInside, PRIVATE_UPLOADS_DIR } from "@/lib/storage";
+import { requireModule } from "@/lib/modules/state";
 
 interface Params {
   params: Promise<{ fileId: string }>;
@@ -123,6 +124,9 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!session?.user) {
     return new NextResponse("Нэвтрэх шаардлагатай.", { status: 401 });
   }
+
+  // RM-23: module switched off for this organization → behaves as if the route does not exist.
+  try { await requireModule("files"); } catch { return new NextResponse("Олдсонгүй.", { status: 404 }); }
 
   const [userRow] = await db
     .select({ organizationId: users.organizationId })

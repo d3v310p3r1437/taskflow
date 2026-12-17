@@ -1,17 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { withOrg } from "@/db/with-org";
-import { orgValues, users, employeeProfiles } from "@/db/schema";
-import { requireSession, getSessionOrgId, requirePermission } from "@/lib/rbac";
+import { orgValues, orgVision, users, employeeProfiles } from "@/db/schema";
+import { requireSession, getSessionOrgId, requirePermission, AuthError } from "@/lib/rbac";
 import { activeProfileFilter } from "@/lib/leave-guard";
 import { formatShortName } from "@/lib/utils/format-short-name";
 import { zodFieldErrors } from "./types";
 import { writeAuditLog } from "@/lib/audit";
 import type { ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
+import { sanitizeHtml } from "@/lib/sanitize";
+import { storeRichTextImage } from "@/lib/rich-text-image";
+import { upsertVisionSchema } from "@/lib/validators/briefings";
+import type { VisionData } from "./daily-briefing";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -44,6 +49,7 @@ const valueSchema = z.object({
 
 export async function getOrgValues(): Promise<ActionResult<OrgValueItem[]>> {
   try {
+    await requireModule("org-values");
     const orgId = await getSessionOrgId();
     const rows = await db
       .select({
@@ -67,6 +73,7 @@ export async function getOrgValues(): Promise<ActionResult<OrgValueItem[]>> {
 
 export async function getActiveOrgValues(): Promise<ActionResult<OrgValueItem[]>> {
   try {
+    await requireModule("org-values");
     const orgId = await getSessionOrgId();
     const rows = await db
       .select({
@@ -90,6 +97,7 @@ export async function getActiveOrgValues(): Promise<ActionResult<OrgValueItem[]>
 
 export async function getOrgActiveUsersForKudos(): Promise<ActionResult<OrgUserOption[]>> {
   try {
+    await requireModule("org-values");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -292,5 +300,83 @@ export async function reorderOrgValues(orderedIds: string[]): Promise<ActionResu
     return { ok: true, data: undefined };
   } catch {
     return { ok: false, error: "Эрэмбэ хадгалахад алдаа гарлаа." };
+  }
+}
+
+// RM-23: moved from ./daily-briefing — the vision belongs to the "org-values" module (route
+// /settings/vision, permission vision:manage, shown on the core dashboard), not to briefings.
+
+// ── getVision ──────────────────────────────────────────────────
+
+export async function getVision(): Promise<VisionData | null> {
+  await requireModule("org-values");
+  await requirePermission("vision:manage"); // Q-21
+  const orgId = await getSessionOrgId();
+  const [row] = await db
+    .select()
+    .from(orgVision)
+    .where(eq(orgVision.organizationId, orgId))
+    .limit(1);
+  if (!row) return null;
+  return { visionContent: row.visionContent, missionContent: row.missionContent, version: row.version };
+}
+
+// ── upsertVision ───────────────────────────────────────────────
+
+export async function upsertVision(input: unknown): Promise<ActionResult> {
+  try {
+    await requireModule("org-values");
+    const session = await requirePermission("vision:manage"); // Q-21
+    const orgId   = await getSessionOrgId();
+    const userId  = session.user.id;
+
+    const parsed = upsertVisionSchema.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
+
+    const visionContent  = sanitizeHtml(parsed.data.visionContent);
+    const missionContent = sanitizeHtml(parsed.data.missionContent);
+
+    await db
+      .insert(orgVision)
+      .values({ organizationId: orgId, visionContent, missionContent, updatedBy: userId })
+      .onConflictDoUpdate({
+        target: orgVision.organizationId,
+        set: {
+          visionContent,
+          missionContent,
+          updatedBy: userId,
+          updatedAt: new Date(),
+          version:   sql`${orgVision.version} + 1`,
+        },
+      });
+
+    void writeAuditLog({
+      organizationId: orgId,
+      actorUserId: session.user.id,
+      actorName: session.user.name ?? null,
+      action: "vision.updated",
+      targetType: "org_vision",
+      targetId: orgId,
+      summary: `Байгууллагын эрхэм зорилго шинэчлэгдлээ`,
+    });
+    revalidatePath("/settings/vision");
+    return { ok: true, data: undefined };
+  } catch (err) {
+    if (err instanceof AuthError) return { ok: false, error: err.message };
+    return { ok: false, error: "Хадгалахад алдаа гарлаа." };
+  }
+}
+
+// ── uploadVisionImage ──────────────────────────────────────────
+
+/** Image inside the vision / mission editor (RM-23: was uploadBriefingImage, which needs briefings). */
+export async function uploadVisionImage(formData: FormData): Promise<ActionResult<{ url: string }>> {
+  try {
+    await requireModule("org-values");
+    const session = await requirePermission("vision:manage");
+    const orgId = await getSessionOrgId();
+    return await storeRichTextImage(formData, { userId: session.user.id, orgId });
+  } catch {
+    return { ok: false, error: "Зураг хуулахад алдаа гарлаа." };
   }
 }

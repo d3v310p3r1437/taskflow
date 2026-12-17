@@ -9,6 +9,7 @@ import {
 } from "@/lib/storage";
 import { mayDeleteUnattached, forgetUpload } from "@/lib/storage/registry";
 import type { ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 /**
  * D-18: медиаг `/api/uploads?module=feed` хуулна (видео 50MB, stream).
@@ -18,6 +19,7 @@ import type { ActionResult } from "./types";
  */
 export async function deleteFeedMedia(url: string): Promise<ActionResult> {
   try {
+    await requireModule("feed");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
 

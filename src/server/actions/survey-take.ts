@@ -17,6 +17,7 @@ import {
   getMatchingTargetedSurveyIds, isUserTargetedBySurvey,
 } from "@/lib/survey/targeting";
 import { windowState } from "@/lib/survey/window";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Public types ───────────────────────────────────────────────
 
@@ -68,6 +69,7 @@ export type SurveyForResponse = {
 
 export async function getMySurveys(): Promise<ActionResult<MySurveyItem[]>> {
   try {
+    await requireModule("surveys");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     await closeExpiredSurveys(orgId); // SURV-003 lazy auto-close
@@ -154,6 +156,7 @@ export async function getMySurveys(): Promise<ActionResult<MySurveyItem[]>> {
 
 export async function getSurveyForResponse(surveyId: string): Promise<ActionResult<SurveyForResponse>> {
   try {
+    await requireModule("surveys");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     await closeExpiredSurveys(orgId); // SURV-003 lazy auto-close
@@ -269,6 +272,7 @@ export async function submitResponse(
   input: SurveyResponseInput,
 ): Promise<ActionResult> {
   try {
+    await requireModule("surveys");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;

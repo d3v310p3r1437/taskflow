@@ -75,9 +75,16 @@ const ChatContext = createContext<ChatContextValue | null>(null);
 export function ChatProvider({
   children,
   currentUserId,
+  enabled = true,
 }: {
   children: React.ReactNode;
   currentUserId: string;
+  /**
+   * RM-23: false when the org's chat module is off — chat actions are never called (they would
+   * throw FORBIDDEN). The user stream stays open: it also carries core notification signals
+   * (src/lib/notify.ts); the route then sends no presence and no chat events.
+   */
+  enabled?: boolean;
 }) {
   const [conversations,    setConversations]    = useState<ConversationListItem[]>([]);
   const [openWindows,      setOpenWindows]      = useState<string[]>([]);
@@ -103,7 +110,15 @@ export function ChatProvider({
     localStorage.setItem("chat_sound", v ? "true" : "false");
   }
 
+  const refreshConversations = useCallback(() => {
+    if (!enabled) return;
+    getMyConversations().then((r) => {
+      if (r.ok) setConversations(r.data);
+    });
+  }, [enabled]);
+
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     getMyConversations().then((r) => {
       if (!cancelled && r.ok) {
@@ -111,7 +126,7 @@ export function ChatProvider({
       }
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [enabled]);
 
   // Sync: remove orphaned minimized entries when a window is evicted by MAX_WINDOWS
   useEffect(() => {
@@ -186,9 +201,7 @@ export function ChatProvider({
               return [conv, ...updated];
             });
           } else {
-            getMyConversations().then((r) => {
-              if (r.ok) setConversations(r.data);
-            });
+            refreshConversations();
           }
           // Play sound if: sender is not me, not a system event, window hidden/minimized/not open
           if (!isSystem && payload.message.senderId !== currentUserId) {
@@ -204,9 +217,7 @@ export function ChatProvider({
         }
         case "conversation_created":
         case "member_added":
-          getMyConversations().then((r) => {
-            if (r.ok) setConversations(r.data);
-          });
+          refreshConversations();
           break;
         case "member_removed":
           if (payload.userId === currentUserId) {
@@ -260,7 +271,7 @@ export function ChatProvider({
         handler(payload);
       }
     },
-    [currentUserId, closeChatWindow, soundEnabled]
+    [currentUserId, closeChatWindow, soundEnabled, refreshConversations]
   );
 
   useChatSSE(handleSSE);

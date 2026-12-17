@@ -556,3 +556,37 @@ describe("RLS: evaluation_criteria / grade_scale (RM-01b)", () => {
     }).catch((e) => { if (e !== ROLLBACK) throw e; });
   });
 });
+
+/** RM-23: per-org module switches are isolated per org; CHECK limits module_key. */
+describe("RLS: organization_modules (RM-23)", () => {
+  const ROLLBACK = new Error("probe rollback");
+
+  it("an org sees its own module rows, another org neither sees nor writes them", async () => {
+    const orgs = await owner`select organization_id as org from users group by organization_id order by min(created_at) limit 2`;
+    expect(orgs.length).toBe(2);
+    const [A, B] = orgs.map((r) => r.org as string);
+    await app.begin(async (tx) => {
+      await tx`select set_config('app.org_id', ${A}, true)`;
+      await tx`delete from organization_modules where organization_id = ${A}`;
+      await tx`insert into organization_modules (organization_id, module_key, is_enabled) values (${A}, 'quiz', false)`;
+      const [mine] = await tx`select count(*)::int as n from organization_modules where organization_id = ${A}`;
+      expect(mine.n).toBe(1);
+      await tx`select set_config('app.org_id', ${B}, true)`;
+      const [theirs] = await tx`select count(*)::int as n from organization_modules where organization_id = ${A}`;
+      expect(theirs.n).toBe(0);
+      await expect(tx.savepoint((sp) => sp`insert into organization_modules (organization_id, module_key, is_enabled) values (${A}, 'feed', false)`))
+        .rejects.toThrow(/row-level security/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+
+  it("CHECK: module_key must be a known module; (org, key) is unique", async () => {
+    const [u] = await owner`select organization_id as org from users order by created_at limit 1`;
+    await owner.begin(async (tx) => {
+      await expect(tx.savepoint((sp) => sp`insert into organization_modules (organization_id, module_key, is_enabled) values (${u.org}, 'hr', false)`)).rejects.toThrow(/organization_modules_module_key_check/);
+      await tx`insert into organization_modules (organization_id, module_key, is_enabled) values (${u.org}, 'quiz', false) on conflict do nothing`;
+      await expect(tx.savepoint((sp) => sp`insert into organization_modules (organization_id, module_key, is_enabled) values (${u.org}, 'quiz', true)`)).rejects.toThrow(/organization_modules_org_key_unique/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+});

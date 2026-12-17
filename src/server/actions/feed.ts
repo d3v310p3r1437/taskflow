@@ -25,6 +25,7 @@ import { ALLOWED_EMOJIS } from "@/app/(app)/(guarded)/chat/_components/emoji-cat
 import { z } from "zod";
 import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Constants ──────────────────────────────────────────────────
 
@@ -257,6 +258,7 @@ export async function createPost(
   rawMedia: CreatePostMedia[],
 ): Promise<ActionResult<FeedPostRow>> {
   try {
+    await requireModule("feed");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -361,6 +363,7 @@ export async function createKudos(params: {
   media?:       CreatePostMedia[];
 }): Promise<ActionResult<FeedPostRow>> {
   try {
+    await requireModule("feed");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -766,6 +769,7 @@ const AUTO_ERR = "Мэдээллийн урсгал ачаалахад алда�
 
 export async function getMainFeed(cursor?: string): Promise<ActionResult<MainFeedPage>> {
   try {
+    await requireModule("feed");
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
     const moderate = await hasFeedModerate();
@@ -834,6 +838,7 @@ const SIDEBAR_LIMIT = 10;
 
 export async function getSidebarFeed(): Promise<ActionResult<SidebarFeed>> {
   try {
+    await requireModule("feed");
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
     const moderate = await hasFeedModerate();
@@ -997,6 +1002,7 @@ async function assemblePollData(
 
 export async function deletePost(id: string): Promise<ActionResult> {
   try {
+    await requireModule("feed");
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
     const moderate = await hasFeedModerate();
@@ -1044,6 +1050,7 @@ const MAX_PINNED = 3;
 
 export async function pinFeedPost(id: string): Promise<ActionResult> {
   try {
+    await requireModule("feed");
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
     const moderate = await hasFeedModerate();
@@ -1110,6 +1117,7 @@ export async function pinFeedPost(id: string): Promise<ActionResult> {
 
 export async function unpinFeedPost(id: string): Promise<ActionResult> {
   try {
+    await requireModule("feed");
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
     const moderate = await hasFeedModerate();
@@ -1151,6 +1159,7 @@ export async function toggleReaction(
   emoji:  string,
 ): Promise<ActionResult<{ reactions: FeedReactionSummary[] }>> {
   try {
+    await requireModule("feed");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -1210,6 +1219,7 @@ export async function addComment(
   content: string,
 ): Promise<ActionResult<CommentRow>> {
   try {
+    await requireModule("feed");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -1290,6 +1300,7 @@ export async function getComments(postId: string, before?: string): Promise<Acti
   try {
     const beforeDate = before ? new Date(before) : null;
     if (beforeDate && Number.isNaN(beforeDate.getTime())) return { ok: false, error: "Буруу өгөгдөл." };
+    await requireModule("feed");
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
     const moderate = await hasFeedModerate();
@@ -1342,6 +1353,7 @@ export async function getComments(postId: string, before?: string): Promise<Acti
 
 export async function deleteComment(id: string): Promise<ActionResult> {
   try {
+    await requireModule("feed");
     const session  = await requireSession();
     const orgId    = await getSessionOrgId();
     const moderate = await hasFeedModerate();

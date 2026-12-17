@@ -9,6 +9,7 @@ import {
 import { POSITION_TYPE_LABELS } from "@/db/schema/employee-employment";
 import { eq, and, count, sql } from "drizzle-orm";
 import { getSessionOrgId } from "@/lib/rbac";
+import { getMyModules } from "@/lib/modules/state";
 import { headcountWhere } from "@/server/queries/headcount";
 import { PRIMARY_SUBTYPES_SQL_LIST } from "@/lib/hr/appointment-subtype";
 import { MetricCard } from "./_components/MetricCard";
@@ -16,7 +17,8 @@ import { RichTextContent } from "@/components/shared/RichTextContent";
 
 export default async function DashboardPage() {
   const orgId = await getSessionOrgId();
-
+  // RM-23: алсын хараа/эрхэм зорилго нь "org-values" модулийнх — унтраалттай бол hero нуугдана.
+  const valuesOn = (await getMyModules()).has("org-values");
 
   // DASH-002: ONE position type per person — primary unit position first, then the latest current
   // primary appointment (getEmployees()-тай нэгэн адил). Scalar subqueries, so a person with two
@@ -69,12 +71,14 @@ export default async function DashboardPage() {
       .where(eq(organizations.id, orgId))
       .limit(1)
       .then((r) => r[0] ?? null),
-    db
-      .select({ visionContent: orgVision.visionContent, missionContent: orgVision.missionContent })
-      .from(orgVision)
-      .where(eq(orgVision.organizationId, orgId))
-      .limit(1)
-      .then((r) => r[0] ?? null),
+    valuesOn
+      ? db
+          .select({ visionContent: orgVision.visionContent, missionContent: orgVision.missionContent })
+          .from(orgVision)
+          .where(eq(orgVision.organizationId, orgId))
+          .limit(1)
+          .then((r) => r[0] ?? null)
+      : Promise.resolve(null),
   ]);
 
   const employeeCount = Number(empRow[0]?.c ?? 0);

@@ -158,6 +158,7 @@ describe("audit coverage (Q-61 / AUD-001)", () => {
   // Q-61 "must log": org/user/structure administration, rights, passwords, deletions, employment.
   const REQUIRED = [
     "organizations#createOrganization", "organizations#updateOrganization", "organizations#toggleOrganizationActive",
+    "organization-modules#setOrganizationModule",
     "users#createUser", "users#updateUser", "users#toggleUserActive", "users#resetUserPassword",
     "employees#createEmployee", "employees#updateEmployee", "employees#toggleEmployeeActive",
     "change-password#forceChangePassword", "change-password#changeMyPassword",

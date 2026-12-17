@@ -8,6 +8,7 @@ import { signOut, useSession } from "@/lib/auth/client";
 import { LogOut, MessageSquare, Menu } from "lucide-react";
 import { UserAvatar } from "@/components/shared";
 import { useTotalUnread } from "@/components/chat/ChatProvider";
+import { useModuleEnabled } from "@/components/providers/permissions-provider";
 
 interface HeaderProps {
   photoUrl?:  string | null;
@@ -38,6 +39,7 @@ export function Header({ photoUrl, userId, userName, tierColor, tierIcon, onMenu
   const id   = userId   ?? session?.user?.id   ?? null;
   const name = userName ?? session?.user?.name ?? null;
   const totalUnread = useTotalUnread();
+  const chatOn = useModuleEnabled("chat"); // RM-23
   const chatBadge = totalUnread > 99 ? "99+" : totalUnread > 0 ? String(totalUnread) : null;
 
   return (
@@ -51,19 +53,21 @@ export function Header({ photoUrl, userId, userName, tierColor, tierIcon, onMenu
         <Menu className="h-5 w-5" />
       </button>
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-        <Link
-          href="/chat"
-          className="relative flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          aria-label="Чат"
-          title="Чат"
-        >
-          <MessageSquare className="h-4 w-4" />
-          {chatBadge && (
-            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground px-0.5">
-              {chatBadge}
-            </span>
-          )}
-        </Link>
+        {chatOn && (
+          <Link
+            href="/chat"
+            className="relative flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            aria-label="Чат"
+            title="Чат"
+          >
+            <MessageSquare className="h-4 w-4" />
+            {chatBadge && (
+              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground px-0.5">
+                {chatBadge}
+              </span>
+            )}
+          </Link>
+        )}
         <NotificationBell />
         <ThemeToggle />
 

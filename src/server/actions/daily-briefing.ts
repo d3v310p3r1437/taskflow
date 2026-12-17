@@ -17,7 +17,6 @@ import {
   publicHolidays,
 } from "@/db/schema";
 import {
-  requirePermission,
   requireAnyPermission,
   requireSession,
   getSessionOrgId,
@@ -28,7 +27,7 @@ import {
 } from "@/lib/rbac";
 import { z } from "zod";
 import { alias } from "drizzle-orm/pg-core";
-import { upsertVisionSchema, upsertSafetyBriefingSchema } from "@/lib/validators/briefings";
+import { upsertSafetyBriefingSchema } from "@/lib/validators/briefings";
 
 /** BRIEF-004: аль ч томилгоо (үндсэн join-оос тусдаа) */
 const anyMembership = alias(userOrgUnits, "any_membership");
@@ -39,8 +38,11 @@ import { ubToday } from "@/lib/utils/tz";
 import { isValidDateStr } from "@/lib/utils/tz";
 import { orgPeopleOrderBy } from "@/lib/utils/employee-order";
 import { generateDates, calcBriefingStats } from "@/lib/briefing/report-stats";
+import { requireModule, isModuleEnabled } from "@/lib/modules/state";
 
 // ── Types ──────────────────────────────────────────────────────
+
+// RM-23: getVision / upsertVision live in ./org-values ("org-values" module owns /settings/vision).
 
 export type VisionData = {
   visionContent:  string | null;
@@ -87,6 +89,7 @@ function hasBriefingContent(b: BriefingData | null): boolean {
 
 export async function getMyBriefing(): Promise<MyBriefingData> {
   allowWhileGated("self"); // AUTH-009: usable while gated
+  await requireModule("briefings");
   const session = await requireSession();
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
@@ -125,7 +128,8 @@ export async function getMyBriefing(): Promise<MyBriefingData> {
       .then((r) => r[0] ?? null),
   ]);
 
-  const vision: VisionData | null = visionRow
+  // RM-23: алсын хараа нь "org-values" модулийн өгөгдөл — тэр унтраалттай бол модалд харуулахгүй.
+  const vision: VisionData | null = visionRow && (await isModuleEnabled(orgId, "org-values"))
     ? { visionContent: visionRow.visionContent, missionContent: visionRow.missionContent, version: visionRow.version }
     : null;
 
@@ -162,6 +166,7 @@ export async function acknowledgeBriefing(
 ): Promise<ActionResult> {
   allowWhileGated("self"); // AUTH-009: usable while gated
   try {
+    await requireModule("briefings");
     const session = await requireSession();
     const userId  = session.user.id;
     const orgId   = await getSessionOrgId();
@@ -224,50 +229,6 @@ export async function acknowledgeBriefing(
   }
 }
 
-// ── upsertVision ───────────────────────────────────────────────
-
-export async function upsertVision(input: unknown): Promise<ActionResult> {
-  try {
-    const session = await requirePermission("vision:manage"); // Q-21
-    const orgId   = await getSessionOrgId();
-    const userId  = session.user.id;
-
-    const parsed = upsertVisionSchema.safeParse(input);
-    if (!parsed.success) return { ok: false, error: "Оролт буруу.", fieldErrors: zodFieldErrors(parsed.error.issues) };
-
-    const visionContent  = sanitizeHtml(parsed.data.visionContent);
-    const missionContent = sanitizeHtml(parsed.data.missionContent);
-
-    await db
-      .insert(orgVision)
-      .values({ organizationId: orgId, visionContent, missionContent, updatedBy: userId })
-      .onConflictDoUpdate({
-        target: orgVision.organizationId,
-        set: {
-          visionContent,
-          missionContent,
-          updatedBy: userId,
-          updatedAt: new Date(),
-          version:   sql`${orgVision.version} + 1`,
-        },
-      });
-
-    void writeAuditLog({
-      organizationId: orgId,
-      actorUserId: session.user.id,
-      actorName: session.user.name ?? null,
-      action: "vision.updated",
-      targetType: "org_vision",
-      targetId: orgId,
-      summary: `Байгууллагын эрхэм зорилго шинэчлэгдлээ`,
-    });
-    revalidatePath("/settings/vision");
-    return { ok: true, data: undefined };
-  } catch (err) {
-    if (err instanceof AuthError) return { ok: false, error: err.message };
-    return { ok: false, error: "Хадгалахад алдаа гарлаа." };
-  }
-}
 
 // ── upsertSafetyBriefing ───────────────────────────────────────
 
@@ -385,19 +346,6 @@ export async function getSafetyBriefings(): Promise<{
   return { units, briefings };
 }
 
-// ── getVision ──────────────────────────────────────────────────
-
-export async function getVision(): Promise<VisionData | null> {
-  await requirePermission("vision:manage"); // Q-21
-  const orgId = await getSessionOrgId();
-  const [row] = await db
-    .select()
-    .from(orgVision)
-    .where(eq(orgVision.organizationId, orgId))
-    .limit(1);
-  if (!row) return null;
-  return { visionContent: row.visionContent, missionContent: row.missionContent, version: row.version };
-}
 
 // ── getBriefingReport ──────────────────────────────────────────
 
@@ -437,6 +385,7 @@ export type BriefingReportData = {
 };
 
 export async function getBriefingReport(input: unknown): Promise<BriefingReportData> {
+  await requireModule("briefings");
   const session = await requireSession();
   const userId  = session.user.id;
   const orgId   = await getSessionOrgId();
@@ -643,6 +592,7 @@ export async function getBriefingReport(input: unknown): Promise<BriefingReportD
 // ── getMyAckHistory ────────────────────────────────────────────
 
 export async function getMyAckHistory(): Promise<{ ackDate: string; createdAt: Date }[]> {
+  await requireModule("briefings");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
   return db

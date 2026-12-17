@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared";
 import { RichTextEditor } from "@/components/shared/RichTextEditor";
 import { upsertSafetyBriefing } from "@/server/actions/daily-briefing";
+import { uploadBriefingImage } from "@/server/actions/briefing-image-upload";
 import type { SafetyBriefingRow } from "@/server/actions/daily-briefing";
 
 interface Unit {
@@ -95,6 +96,7 @@ export function SafetyBriefingsClient({ units, briefings }: Props) {
         </div>
         <RichTextEditor
           key={selectedUnitId}
+          uploadImageFn={uploadBriefingImage}
           value={currentContent}
           onChange={(html) => setContentMap((prev) => ({ ...prev, [selectedUnitId]: html }))}
           disabled={isPending}

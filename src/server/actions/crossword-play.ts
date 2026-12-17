@@ -16,6 +16,7 @@ import { computeCrosswordPhase, type CrosswordPhase } from "@/lib/crossword/phas
 import { gradeCrosswordAnswers, MAX_SUBMITTED_WORD_LENGTH } from "@/lib/crossword/grading";
 import { getCrosswordLeaderboardRows } from "@/lib/crossword/leaderboard";
 import { type ActionResult } from "./types";
+import { requireModule } from "@/lib/modules/state";
 
 // startCrosswordAttempt-ийн шинэ attempt үүсгэх замд tx доторх FOR UPDATE дахин
 // шалгалт унавал энэ алдаагаар transaction rollback хийгдэж, гадна catch нь Монгол
@@ -119,6 +120,7 @@ export type CrosswordAttemptLeaderboardEntry = {
 
 export async function getMyCrosswords(): Promise<ActionResult<MyCrosswordItem[]>> {
   try {
+    await requireModule("crossword");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -273,6 +275,7 @@ export async function startCrosswordAttempt(crosswordId: string): Promise<Action
   { attemptId: string; alreadyPlayed: boolean }
 >> {
   try {
+    await requireModule("crossword");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -432,6 +435,7 @@ export async function startCrosswordAttempt(crosswordId: string): Promise<Action
 
 export async function joinCrossword(crosswordId: string): Promise<ActionResult<{ joined: boolean }>> {
   try {
+    await requireModule("crossword");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -473,6 +477,7 @@ export async function joinCrossword(crosswordId: string): Promise<ActionResult<{
 
 export async function getCrosswordPlayGrid(attemptId: string): Promise<ActionResult<PlayGrid>> {
   try {
+    await requireModule("crossword");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -549,6 +554,7 @@ export async function submitCrosswordAnswers(
     if (!parsed.success) return { ok: false, error: "Илгээх өгөгдөл буруу." };
     attemptId = parsed.data.attemptId; // цаашид ЗӨВХӨН валидацилагдсан утгыг ашиглана
 
+    await requireModule("crossword");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -649,6 +655,7 @@ export async function autosaveCrosswordAnswers(
     const parsed = crosswordAnswersInputSchema.safeParse({ attemptId, answers });
     if (!parsed.success) return { ok: false, error: "Autosave өгөгдөл буруу." };
 
+    await requireModule("crossword");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -680,6 +687,7 @@ export async function autosaveCrosswordAnswers(
 
 export async function getCrosswordAttemptResult(attemptId: string): Promise<ActionResult<CrosswordAttemptResult>> {
   try {
+    await requireModule("crossword");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;
@@ -790,6 +798,7 @@ export async function getCrosswordAttemptLeaderboard(attemptId: string): Promise
   try {
     if (!z.string().uuid().safeParse(attemptId).success) return { ok: false, error: "Оролдлого олдсонгүй." };
 
+    await requireModule("crossword");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const userId  = session.user.id;

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { getLeaveOverlaps, type LeaveOverlap } from "@/server/actions/leave-overlap";
 import { formatDate } from "@/lib/utils/format";
+import { useModuleEnabled } from "@/components/providers/permissions-provider";
 
 /**
  * LEAVE-011 / Q-40: "the due date falls on an assignee's approved annual leave" — a warning only,
@@ -17,7 +18,9 @@ export function LeaveOverlapNotice({ dueDate, userIds = [], positionIds = [] }: 
   const [overlaps, setOverlaps] = useState<LeaveOverlap[]>([]);
   const key = `${dueDate}|${[...userIds].sort().join(",")}|${[...positionIds].sort().join(",")}`;
 
-  const active = !!dueDate && (userIds.length > 0 || positionIds.length > 0);
+  // RM-23: ээлжийн амралт модуль унтраалттай бол шалгахгүй (action нь FORBIDDEN шиднэ).
+  const leaveOn = useModuleEnabled("leave");
+  const active = leaveOn && !!dueDate && (userIds.length > 0 || positionIds.length > 0);
 
   useEffect(() => {
     if (!active) return;

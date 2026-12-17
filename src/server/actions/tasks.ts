@@ -82,6 +82,7 @@ import {
   type UnitTaskView,
 } from "@/lib/tasks/list-params";
 import { UB_TZ } from "@/lib/utils/tz";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -233,6 +234,7 @@ function myViewCond(view: MyTaskView): SQL {
 }
 
 export async function getMyTasks(params?: unknown): Promise<TaskListPage<MyTask, MyTaskCounts, MyTaskView>> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const filter = parseTaskListParams(asRaw(params), MY_TASK_VIEWS);
@@ -313,6 +315,7 @@ function assignedViewHaving(view: AssignedTaskView): SQL {
 }
 
 export async function getAssignedByMe(params?: unknown): Promise<TaskListPage<AssignedBatch, AssignedCounts, AssignedTaskView>> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const filter = parseTaskListParams(asRaw(params), ASSIGNED_TASK_VIEWS);
@@ -622,6 +625,7 @@ export type TaskDetail = {
 export async function getTaskById(
   taskId: string
 ): Promise<TaskDetail | null> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
@@ -875,6 +879,7 @@ export async function uploadSubmissionFile(
   formData: FormData
 ): Promise<ActionResult<{ url: string }>> {
   try {
+    await requireModule("tasks");
     const session = await requireSession();
     const orgId = await getSessionOrgId();
     return await storeTaskFile(formData, orgId, session.user.id);
@@ -890,6 +895,7 @@ export async function uploadSubmissionFile(
  * Одны үнэлгээ, хаасан огноо цэвэрлэгдэнэ; өмнөх үнэлгээ audit-д хадгалагдана.
  */
 export async function reopenTask(input: unknown): Promise<ActionResult<void>> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
@@ -949,6 +955,7 @@ export async function reopenTask(input: unknown): Promise<ActionResult<void>> {
 }
 
 export async function submitTask(input: unknown): Promise<ActionResult<void>> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
@@ -1007,6 +1014,7 @@ export async function submitTask(input: unknown): Promise<ActionResult<void>> {
 }
 
 export async function returnTask(input: unknown): Promise<ActionResult<void>> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
@@ -1075,6 +1083,7 @@ function notifyGiverOfSubstitute(orgId: string, giverId: string, actorId: string
 }
 
 export async function closeTask(input: unknown): Promise<ActionResult<void>> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
@@ -1143,6 +1152,7 @@ export async function closeTask(input: unknown): Promise<ActionResult<void>> {
 }
 
 export async function cancelTask(input: unknown): Promise<ActionResult<void>> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
@@ -1209,6 +1219,7 @@ export type ExtensionRequest = {
 export async function getLatestExtensionRequest(
   taskId: string
 ): Promise<ExtensionRequest | null> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
@@ -1244,6 +1255,7 @@ export async function getLatestExtensionRequest(
 }
 
 export async function requestExtension(input: unknown): Promise<ActionResult<void>> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
 
@@ -1322,6 +1334,7 @@ export async function requestExtension(input: unknown): Promise<ActionResult<voi
 }
 
 export async function reviewExtensionRequest(input: unknown): Promise<ActionResult<void>> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
 
@@ -1465,6 +1478,7 @@ async function loadReassignContext(taskId: string) {
 
 /** People the task may be reassigned to (active, not on leave, in scope; not the giver / current assignee). */
 export async function getReassignCandidates(taskId: string): Promise<ActionResult<AssignableUser[]>> {
+  await requireModule("tasks");
   if (!reassignTaskSchema.shape.taskId.safeParse(taskId).success) return { ok: false, error: "Даалгавар олдсонгүй." };
   const { session, orgId, task, orgWide, actingFor } = await loadReassignContext(taskId);
   if (!task) return { ok: false, error: "Даалгавар олдсонгүй." };
@@ -1501,6 +1515,7 @@ export async function getReassignCandidates(taskId: string): Promise<ActionResul
 }
 
 export async function reassignTask(input: unknown): Promise<ActionResult<void>> {
+  await requireModule("tasks");
   const parsed = reassignTaskSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: "Оролтын утга буруу байна.", fieldErrors: zodFieldErrors(parsed.error.issues) };
@@ -1611,6 +1626,7 @@ export type SubstituteTaskRow = {
 };
 
 export async function getSubstituteTasks(): Promise<SubstituteTaskRow[]> {
+  await requireModule("tasks");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const actingFor = await getActingFor(session.user.id);

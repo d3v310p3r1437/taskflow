@@ -25,6 +25,7 @@ import { zodFieldErrors } from "./types";
 import type { ActionResult } from "./types";
 import { actionErrorMessage, logActionError } from "./types";
 import type { LetterTargetType } from "@/db/schema/letters";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -151,6 +152,7 @@ export async function sendLetter(data: {
   // захидлын хавсралт upload урсгал байхгүй. Хуучин хавсралтыг унших хэсэг хэвээр.
 }): Promise<ActionResult<{ id: string }>> {
   try {
+    await requireModule("letters");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -243,6 +245,7 @@ export async function sendLetterReply(
   threadRecipientId?: string,
 ): Promise<ActionResult<{ id: string }>> {
   try {
+    await requireModule("letters");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -346,6 +349,7 @@ export async function sendLetterReply(
 export async function getReceivedLetters(
   opts?: { offset?: number; limit?: number },
 ): Promise<LetterListResult> {
+  await requireModule("letters");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
   const LIMIT   = Math.min(Math.max(Math.trunc(Number(opts?.limit ?? 20)) || 20, 1), 100);
@@ -494,6 +498,7 @@ export async function getReceivedLetters(
 export async function getSentLetters(
   opts?: { offset?: number; limit?: number },
 ): Promise<LetterListResult> {
+  await requireModule("letters");
   const session = await requireSession();
   const orgId   = await getSessionOrgId();
   const LIMIT   = Math.min(Math.max(Math.trunc(Number(opts?.limit ?? 20)) || 20, 1), 100);
@@ -574,6 +579,7 @@ export async function getLetterById(
   letterId: string,
 ): Promise<ActionResult<LetterDetail>> {
   try {
+    await requireModule("letters");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
 
@@ -716,6 +722,7 @@ export async function getLetterById(
 export async function markLetterRead(letterId: string): Promise<ActionResult> {
   try {
     if (!z.string().uuid().safeParse(letterId).success) return { ok: false, error: "Захидал олдсонгүй." };
+    await requireModule("letters");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const marked = await db
@@ -742,6 +749,7 @@ export async function markLetterRead(letterId: string): Promise<ActionResult> {
 
 export async function getUnreadLetterCount(): Promise<number> {
   try {
+    await requireModule("letters");
     const session = await requireSession();
     const orgId   = await getSessionOrgId();
     const [row] = await db
@@ -767,6 +775,7 @@ export async function getLetterFormData(): Promise<{
   orgPositions:  PositionOption[];
   orgUnitsData:  OrgUnitOption[];
 }> {
+  await requireModule("letters");
   const orgId = await getSessionOrgId();
   await requireSession();
 

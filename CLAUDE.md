@@ -153,6 +153,13 @@ Evaluation config (per-org, RM-01b; no seed — code defaults until the org save
   Settings UI: /settings/evaluation — weight sum=100 validation, overlap=error, gap=warning.
   Director tasks auto-calc (6D-2): done/(total-cancelled) tasks per user × 100%.
 
+Modules (RM-23):
+- organization_modules(id, organization_id, module_key, is_enabled, updated_by, created_at, updated_at)
+  UNIQUE(organization_id, module_key). No row = enabled. 22 toggleable modules in
+  src/lib/modules/registry.ts; core (dashboard, org structure, users, roles, settings, notifications,
+  audit, my-profile, hr, delegation, holidays) is never toggled. Only super-admin switches
+  (organizations:modules); disabled = hidden + frozen, data kept.
+
 Cross-cutting:
 - attachments(id, organization_id, entity_type, entity_id, file_name, file_url,
   file_size, mime_type, uploaded_by)
@@ -167,6 +174,7 @@ Cross-cutting:
 - All user-facing strings in Mongolian.
 - Keep Server Actions small, typed, single-concern.
 - Never bypass RLS or permission checks.
+- Every action of a toggleable module calls `requireModule` (or checks that module's permission); a new module = a row in `src/lib/modules/registry.ts` (static test `tests/unit/module-guards.test.ts`).
 ## Component & maintainability conventions
 - Three layers: components/ui (shadcn primitives) → components/shared (reusable
   composed: DataTable, PageHeader, FormField, ConfirmDialog, EmptyState, StatusBadge,
@@ -259,6 +267,7 @@ permissions regardless — `requirePermission()` stays in every server action.
   календарь, баяр), зарлал (/announcements — чиглүүлэх, уншсан, хавсралт, пин, reaction), OKR, KPI, 360° үнэлгээ,
   тест/live тест/дадлага, судалгаа, үг олдог (уралдаант, үг цуглуулах + оролцогчид/сануулах), үгийн сүлжээ, цол,
   чат, feed, захидал, хүсэлт, файл, ажлын хуваарь, аудит лог. Явц: docs/improvement/PROGRESS.md.
+- Модулийн тохиргоо (RM-23): байгууллага бүрт 22 модулийг супер админ асаах/унтраах (`organization_modules`, мөр байхгүй = асаалттай), /organizations/[id]/modules, /settings/modules (харах). Бэлтгэл: docs/improvement/PRODUCTION_ROLLOUT_rm23.md.
 
 ## Дараагийн ажил (хийгдэх)
 - ROADMAP (docs/improvement/ROADMAP.md)-д үлдсэн: RM-16 backup-ийн гадаад хуулбар (⏸ хойшилсон 2026-12-16 —

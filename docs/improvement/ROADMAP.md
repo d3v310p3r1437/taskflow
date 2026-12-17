@@ -33,6 +33,7 @@
 | RM-12 | wordsearch | ✅ **Хийгдсэн** — шийдвэр: үгийн жагсаалт харагдсан хэвээр (2026-12-10); `findWord` 30/10 с хэрэглэгч тутам. Тоглогчид бүтэн тор + үгийн жагсаалт очдог, `findWord`-д rate limit үгүй | Бага | Бага | ½ | WS-006 — тоглоомын дизайны асуулт (жагсаалт харуулах эсэх) |
 | RM-20 | shared | ✅ **Хийгдсэн** (branch `improve/rm19-20-21`). `UnitCombobox`-д сумаар шилжих, typeahead, `role="option"` | Бага — гараар ашиглах | Бага | ½ | 9b давхар шалгалт |
 | RM-21 | db | ✅ **Хийгдсэн** (branch `improve/rm19-20-21`; production SQL `rm21-position-index.sql`). `user_org_units.position_id` индекс (албан тушаалын хүний тоо) | Бага (одоогийн хэмжээнд) | Бага | ¼ | Схем → зөвшөөрөл; 9b давхар шалгалт |
+| RM-23 | platform | ✅ **Хийгдсэн 2026-12-16** (branch `improve/rm23-module-entitlements`; production SQL `rm23-organization-modules.sql`, `organizations:modules` эрх — `backfill-permissions`). Байгууллага бүрт 22 модулийг супер админ асаах/унтраах: унтраалттай модуль нуугдаж, хандалт (route, action, API) хаагдаж, ажил (job, timer, compliance gate, цол, нэгдсэн оноо) хөлдөнө; өгөгдөл хэвээр. Мөр байхгүй = асаалттай | Өндөр | Дунд | 1 | `MODULE_PROPOSALS.md` §2, §5. Rollout: `PRODUCTION_ROLLOUT_rm23.md` |
 | RM-06 | platform | Upload-д antivirus (ClamAV) | Бага–Дунд | Дунд | 1–2 | Q-33 — шинэ dependency/container |
 | RM-11 | platform | Хойшилсон major: `postgres` 4, `eslint` 10, `typescript` 7, Node 24 | Бага (одоо) | Дунд | 1 тус бүр | D-36 — upstream дэмжлэгийг хүлээнэ; тус бүр тусдаа branch, verify --e2e |
 

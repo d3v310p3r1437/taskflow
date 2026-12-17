@@ -8,6 +8,7 @@ import { getCrosswordLeaderboardRows, type CrosswordLeaderboardRow } from "@/lib
 import { type ActionResult } from "./types";
 import { eq, and, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { requireModule } from "@/lib/modules/state";
 
 export type CrosswordReportMetrics = {
   totalCrosswords: number;
@@ -66,6 +67,7 @@ export async function getCrosswordTabAvailability(): Promise<boolean> {
     const perms = await getMyPermissions();
     if (!perms.includes("*") && !perms.includes("crossword:manage")) return false;
 
+    await requireModule("crossword");
     const orgId = await getSessionOrgId();
     const row = await db
       .select({ cnt: sql<number>`COUNT(*)::int` })

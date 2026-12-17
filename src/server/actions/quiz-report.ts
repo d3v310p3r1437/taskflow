@@ -19,6 +19,7 @@ import { type ActionResult } from "./types";
 import { eq, and, inArray, asc, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { resolveScope, usersInUnits } from "@/server/queries/scope";
+import { requireModule } from "@/lib/modules/state";
 
 // ── Shared 3-level scope resolution ───────────────────────────
 // hr:read / * → org-wide (scopeUserIds = null)
@@ -151,6 +152,7 @@ export async function getQuizReport(filters?: {
   startDate?: string;
   endDate?:   string;
 }): Promise<ActionResult<QuizReportData>> {
+  await requireModule("quiz");
   try {
     const { orgId, scope, scopeUserIds } = await resolveReportScope();
     if (scopeUserIds !== null && scopeUserIds.length === 0) {
@@ -442,6 +444,7 @@ export type QuizTabAvailability = {
 };
 
 export async function getQuizTabAvailability(): Promise<ActionResult<QuizTabAvailability>> {
+  await requireModule("quiz");
   try {
     const { orgId, scopeUserIds } = await resolveReportScope();
     const empty: QuizTabAvailability = { live: false, crossword: false, wordsearch: false, standard: false, compliance: false, practice: false };
@@ -540,6 +543,7 @@ export async function getLiveQuizReport(filters?: {
   startDate?: string;
   endDate?:   string;
 }): Promise<ActionResult<LiveReportData>> {
+  await requireModule("quiz");
   try {
     const { orgId, scope, scopeUserIds } = await resolveReportScope();
     if (scopeUserIds !== null && scopeUserIds.length === 0) {
@@ -871,6 +875,7 @@ export async function getQuizModeReport(
   mode: QuizModeReportMode,
   filters?: { startDate?: string; endDate?: string },
 ): Promise<ActionResult<QuizModeReportData>> {
+  await requireModule("quiz");
   try {
     const { orgId, scope, scopeUserIds } = await resolveReportScope();
     if (scopeUserIds !== null && scopeUserIds.length === 0) {

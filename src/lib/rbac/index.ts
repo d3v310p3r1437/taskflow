@@ -18,6 +18,8 @@ import { hasSuperAdminRole, isPermissionGranted, isAnyPermissionGranted } from "
 import { currentActionScopes, isAllowedWhileGated, memoGateKind, GATE_MESSAGES, type GateKind } from "./action-gate";
 import { getProfileStatus, isManagementUser } from "@/lib/leave-guard";
 import { checkComplianceGate, isComplianceExempt } from "@/lib/compliance-guard";
+import { effectivePermissions, isPathEnabled } from "@/lib/modules/registry";
+import { getMyModules, getOrgModules } from "@/lib/modules/state";
 
 export { allowWhileGated } from "./action-gate";
 
@@ -110,12 +112,19 @@ export async function requireSession(opts?: { allowPendingPasswordChange?: boole
 /**
  * Which layout gate holds this user right now (same rules as the layouts): on leave without a
  * management permission, or locked by an overdue compliance quiz without an exempt permission.
+ * Judges isManagementUser / isComplianceExempt from the module-STRIPPED permission keys, like the
+ * layouts (RM-23 R10): a disabled module's permissions act as if never granted. The "quiz module
+ * off" case is handled inside checkComplianceGate (RM-23 single source).
  */
 async function gateKindOf(userId: string): Promise<GateKind | null> {
-  const perms = (await isSuperAdmin(userId)) ? ["*"] : await getPermissionKeys(userId);
+  const orgId = await getUserOrgId(userId);
+  const perms = (await isSuperAdmin(userId))
+    ? ["*"]
+    : orgId
+      ? effectivePermissions(await getPermissionKeys(userId), await getOrgModules(orgId))
+      : await getPermissionKeys(userId);
   if ((await getProfileStatus(userId)) === "on_leave" && !isManagementUser(perms)) return "leave";
   if (!isComplianceExempt(perms)) {
-    const orgId = await getUserOrgId(userId);
     if (orgId && (await checkComplianceGate(userId, orgId))) return "compliance";
   }
   return null;
@@ -174,6 +183,17 @@ const getPermissionKeys = cache(async (userId: string): Promise<string[]> => {
   return [...new Set(granted.map((p) => p.key))];
 });
 
+/**
+ * RM-23: granted keys minus those of modules switched off for the user's organization, so a
+ * disabled module's permissions act as if never granted (UI, requirePermission, layouts).
+ * No org = nothing to strip (no module rows). gateKindOf uses the same stripped set (R10).
+ */
+async function getModulePermissionKeys(userId: string, orgId: string | null): Promise<string[]> {
+  const keys = await getPermissionKeys(userId);
+  if (!orgId) return keys;
+  return effectivePermissions(keys, await getOrgModules(orgId));
+}
+
 export type AuthContext = {
   session: Awaited<ReturnType<typeof requireSession>>;
   userId: string;
@@ -192,7 +212,7 @@ export const getAuthContext = cache(async (): Promise<AuthContext> => {
   const session = await requireSession();
   const userId = session.user.id;
   const [superAdmin, orgId] = await Promise.all([isSuperAdmin(userId), getUserOrgId(userId)]);
-  const perms = superAdmin ? new Set<string>() : new Set(await getPermissionKeys(userId));
+  const perms = superAdmin ? new Set<string>() : new Set(await getModulePermissionKeys(userId, orgId));
   return { session, userId, orgId, isSuperAdmin: superAdmin, perms };
 });
 
@@ -239,8 +259,9 @@ export const getMyPermissions = cache(async (): Promise<string[]> => {
     if (!session) return [];
 
     const userId = session.user.id;
+    // Super-admin keeps the wildcard; module routes/nav are still checked separately (no bypass).
     if (await isSuperAdmin(userId)) return ["*"];
-    return await getPermissionKeys(userId);
+    return await getModulePermissionKeys(userId, await getUserOrgId(userId));
   } catch {
     return [];
   }
@@ -269,6 +290,11 @@ export async function guard<T>(promise: Promise<T>): Promise<T> {
     return await promise;
   } catch (err) {
     if (err instanceof AuthError && err.code === "FORBIDDEN") {
+      // RM-23: a soft navigation into a switched-off module skips the (guarded)/layout check, so the
+      // page's own data call is what fails here — send it to the module page, not "no permission".
+      const pathname = (await headers()).get("x-pathname") ?? "";
+      const modules = pathname ? await getMyModules().catch(() => null) : null;
+      if (modules && !isPathEnabled(pathname, modules)) redirect("/module-disabled");
       redirect("/forbidden");
     }
     throw err;

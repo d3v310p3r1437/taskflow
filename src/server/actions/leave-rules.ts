@@ -25,6 +25,7 @@ import type { ActionResult } from "./types";
 // ── Types ─────────────────────────────────────────────────────────
 
 import type { ConflictResult } from "@/server/queries/leave-conflicts";
+import { requireModule } from "@/lib/modules/state";
 export type { ConflictResult };
 
 export type OverlapRulesData = {
@@ -70,6 +71,7 @@ export async function checkLeaveConflictsAsEmployee(params: {
   startDate: string;
   endDate:   string;
 }): Promise<ConflictResult | null> {
+  await requireModule("leave");
   const session = await requireSession();
   const orgId = await getSessionOrgId();
 
@@ -95,6 +97,7 @@ export async function checkLeaveConflictsForProfile(params: {
   startDate:  string;
   endDate:    string;
 }): Promise<ConflictResult | null> {
+  await requireModule("leave");
   const session    = await requirePermission("hr:read");
   const superAdmin = await isSuperAdmin(session.user.id);
   const orgId      = superAdmin ? null : await getSessionOrgId();
