@@ -23,9 +23,15 @@ export default async function AttendancePage({ searchParams }: PageProps) {
     <div className="space-y-6">
       <PageHeader title="Ирц" description="Таны сарын ирц: ирсэн, явсан цаг, хоцролт, ажилласан цаг"
         actions={
-          <PermissionGate permission="attendance:kiosk">
-            <Link href="/attendance/kiosk" className="text-sm font-medium text-primary underline">QR дэлгэц нээх</Link>
-          </PermissionGate>
+          <>
+            <PermissionGate permission="attendance:kiosk">
+              <Link href="/attendance/kiosk" className="text-sm font-medium text-primary underline">QR дэлгэц нээх</Link>
+            </PermissionGate>
+            <PermissionGate permission="attendance:manage">
+              <Link href="/attendance/settings" className="text-sm font-medium text-primary underline">Тохиргоо</Link>
+              <Link href="/attendance/import" className="text-sm font-medium text-primary underline">Файл импорт</Link>
+            </PermissionGate>
+          </>
         }
       />
       <MyAttendanceClient month={month} rows={days.map((d) => toAttendanceRow(d.result))} />

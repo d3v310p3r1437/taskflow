@@ -11,6 +11,9 @@ import { punchWebCore, punchQrCore, PUNCH_ERRORS } from "@/lib/attendance/punch"
 import { qrToken, currentWindow } from "@/lib/attendance/qr-token";
 import { addDays } from "@/lib/attendance/dates";
 import { ubDateTimeOf } from "@/lib/utils/tz";
+import { setDeviceUserCore, updateSettingsCore, rotateSecretCore, DEVICE_ID_TAKEN } from "@/lib/attendance/admin";
+import { commitImportCore, previewImportCore, inspectImportCore } from "@/lib/attendance/import";
+import { attendanceSettingsSchema } from "@/lib/validators/attendance";
 
 const ownerUrl = process.env.DATABASE_URL!;
 {
@@ -195,5 +198,108 @@ describe("punchQrCore (MP-01)", () => {
     expect((await qr(qrToken(secret, orgId, currentWindow(now)), now)).ok).toBe(true);
     const soon = new Date(now.getTime() + 20_000);
     expect(await qr(qrToken(secret, orgId, currentWindow(soon)), soon)).toEqual({ ok: false, error: PUNCH_ERRORS.duplicate });
+  });
+});
+
+describe("settings, device ids, file import (MP-01 task 5)", () => {
+  const tag = String(Date.now());
+  const devA = `E2E-A-${tag}`;
+  const devB = `E2E-B-${tag}`;
+  const devGhost = `E2E-X-${tag}`;
+  const mapping = { deviceIdCol: 0, dateTimeCol: 1, hasHeader: true };
+  const file = Buffer.from(
+    `AC-No.,Time\n${devA},2031-05-05 08:55:00\n${devA},2031-05-05 18:01:00\n${devB},2031-05-05 09:00:00\n${devGhost},2031-05-05 09:10:00\n${devA},bad\n`,
+  );
+  let otherUser = "";
+
+  beforeAll(async () => {
+    await asOrg(orgId, async () => {
+      expect(await setDeviceUserCore(orgId, withProfile, devA)).toEqual({ ok: true });
+    });
+    const [u] = await sql`insert into users (organization_id, last_name, first_name, email, name, is_active)
+      values (${orgId}, 'E2E·att dev', 'Идэвхгүй', ${`e2e.att.${tag}.dev@test.local`}, 'E2E·att dev', false) returning id`;
+    otherUser = u.id;
+    await sql`insert into attendance_device_users (organization_id, device_user_id, user_id) values (${orgId}, ${devB}, ${otherUser})`;
+  });
+
+  afterAll(async () => {
+    await sql`delete from attendance_punches where device_user_id like ${"E2E-%-" + tag}`;
+    await sql`delete from attendance_import_batches where file_name = ${"e2e-" + tag + ".csv"}`;
+    await sql`delete from attendance_device_users where user_id in ${sql([withProfile, otherUser])}`;
+    await sql`delete from users where id = ${otherUser}`;
+  });
+
+  const commit = () => asOrg(orgId, () => commitImportCore({ orgId, userId: withProfile, buf: file, fileName: `e2e-${tag}.csv`, mapping }));
+
+  it("unmatched device ids are reported and skipped", async () => {
+    const prev = await asOrg(orgId, () => previewImportCore(orgId, file, `e2e-${tag}.csv`, mapping));
+    if (!prev.ok) throw new Error(prev.error);
+    expect(prev.data.unmatchedDeviceIds).toContain(devGhost);
+    expect(prev.data.inactive.map((i) => i.deviceUserId)).toEqual([devB]); // inactive user's row skipped, listed
+    expect(prev.data.matched).toBe(2);
+    expect(prev.data.fresh).toBe(2);
+    expect(prev.data.errorCount).toBe(1);
+    // preview writes nothing
+    const [{ n }] = await sql`select count(*)::int as n from attendance_punches where device_user_id = ${devA}`;
+    expect(n).toBe(0);
+  });
+
+  it("reimport is idempotent", async () => {
+    const first = await commit();
+    if (!first.ok) throw new Error(first.error);
+    expect(first.data.inserted).toBe(2);
+    expect(first.data.skipped).toBe(first.data.rowCount - 2);
+    const [row] = await sql`select source, direction, device_user_id, import_batch_id from attendance_punches
+      where user_id = ${withProfile} and punched_at = ${new Date("2031-05-05T08:55:00+08:00")}`;
+    expect(row).toMatchObject({ source: "import", direction: "auto", device_user_id: devA, import_batch_id: first.data.batchId });
+
+    const second = await commit();
+    if (!second.ok) throw new Error(second.error);
+    expect(second.data.inserted).toBe(0);
+    const [{ n }] = await sql`select count(*)::int as n from attendance_punches where device_user_id = ${devA}`;
+    expect(n).toBe(2);
+  });
+
+  it("suggests the last batch's mapping", async () => {
+    const res = await asOrg(orgId, () => inspectImportCore(orgId, file, `e2e-${tag}.csv`));
+    if (!res.ok) throw new Error(res.error);
+    expect(res.data.mapping).toEqual(mapping);
+    expect(res.data.mappingFrom).toBe("last");
+  });
+
+  it("a device id held by another user is refused; one id per user", async () => {
+    const taken = await asOrg(orgId, () => setDeviceUserCore(orgId, withoutProfile, devA));
+    expect(taken).toMatchObject({ ok: false, error: DEVICE_ID_TAKEN, field: "deviceUserId" });
+    await asOrg(orgId, () => setDeviceUserCore(orgId, withProfile, `E2E-C-${tag}`)); // replaces devA
+    const rows = await sql`select device_user_id from attendance_device_users where user_id = ${withProfile}`;
+    expect(rows.map((r) => r.device_user_id)).toEqual([`E2E-C-${tag}`]);
+    expect(await asOrg(orgId, () => setDeviceUserCore(orgId, withProfile, null))).toEqual({ ok: true });
+  });
+
+  it("settings validation rejects end == start", () => {
+    const base = {
+      defaultStart: "09:00", defaultEnd: "09:00", workWeekdays: [1, 2, 3], lateGraceMin: 0, earlyGraceMin: 0,
+      defaultBreakMin: 60, qrOnly: false, methods: { web: true, qr: true, import: true },
+    };
+    const bad = attendanceSettingsSchema.safeParse(base);
+    expect(bad.success).toBe(false);
+    expect(attendanceSettingsSchema.safeParse({ ...base, defaultEnd: "18:00" }).success).toBe(true);
+    expect(attendanceSettingsSchema.safeParse({ ...base, defaultEnd: "18:00", lateGraceMin: 121 }).success).toBe(false);
+    expect(attendanceSettingsSchema.safeParse({ ...base, defaultEnd: "18:00", workWeekdays: [] }).success).toBe(false);
+    expect(attendanceSettingsSchema.safeParse({ ...base, defaultEnd: "18:00", workWeekdays: [8] }).success).toBe(false);
+  });
+
+  it("updateSettingsCore persists; rotateSecretCore changes the secret", async () => {
+    const before = await asOrg(orgId, () => getAttendanceSettings(orgId));
+    await asOrg(orgId, () => updateSettingsCore(orgId, attendanceSettingsSchema.parse({
+      defaultStart: "08:30", defaultEnd: "17:30", workWeekdays: [5, 1, 2, 3, 4], lateGraceMin: 5, earlyGraceMin: 0,
+      defaultBreakMin: 45, qrOnly: false, methods: { web: true, qr: true, import: true },
+    })));
+    await asOrg(orgId, () => rotateSecretCore(orgId));
+    const after = await asOrg(orgId, () => getAttendanceSettings(orgId));
+    expect(after).toMatchObject({ defaultStart: "08:30", defaultEnd: "17:30", workWeekdays: [1, 2, 3, 4, 5], lateGraceMin: 5, defaultBreakMin: 45 });
+    expect(after.qrSecret).not.toBe(before.qrSecret);
+    // restore for the other tests / the shared demo org
+    await sql`update attendance_settings set default_start = '09:00', default_end = '18:00', late_grace_min = 0, default_break_min = 60, work_weekdays = '{1,2,3,4,5}' where organization_id = ${orgId}`;
   });
 });
