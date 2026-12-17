@@ -22,6 +22,7 @@
 | P0.3 | Live тэмцээн | `docker exec taskflow-db psql -U taskflow -d taskflow -Atc "select status, count(*) from live_sessions where status in ('active','question_result') group by 1"` | Хоосон (image restart tick-ийг тасалдуулна) |
 | P0.4 | Диск | `docker system df`; C: дээрх сул зай | C: ≥ 5 GB |
 | P0.5 | RM-23 бий | `docker exec taskflow-db psql -U taskflow -d taskflow -Atc "select to_regclass('organization_modules')"` | `organization_modules` |
+| P0.6 | (мэдээлэл) `attendance` авто метрик ашигладаг KPI / OKR | `docker exec taskflow-db psql -U taskflow -d taskflow -Atc "select 'kpi', o.slug, count(*) from kpi_definitions k join organizations o on o.id=k.organization_id where k.is_active and k.source='auto' and k.auto_metric='attendance' group by 2 union all select 'okr', o.slug, count(*) from okr_key_results r join organizations o on o.id=r.organization_id where r.source='auto' and r.auto_metric='attendance' group by 2"` | Жагсаалт зөвхөн мэдээлэлд. R11: бодит ирцийг зөвхөн үечлэлийн эхлэл нь байгууллагын эхний `attendance_punches` (UB огноо)-оос хойш байх үед ашиглана; өмнөх үечлэл болон punch огт байхгүй байгууллага хуучин хуваарийн тоогоор тооцогдоно (go-live-ийн дараа түүхэн утга буурахгүй). |
 
 ## Үе 1: SQL
 | # | Алхам | Команд | Шалгуур |
@@ -29,6 +30,7 @@
 | S1 | Backup | `powershell -ExecutionPolicy Bypass -File scripts/backup-db.ps1` | БҮГД АМЖИЛТТАЙ |
 | S2 | SQL | `MSYS_NO_PATHCONV=1 docker exec -i -e PGOPTIONS="-c lock_timeout=5s" taskflow-db psql -U taskflow -d taskflow -X -v ON_ERROR_STOP=1 < docs/improvement/migrations/mp01-attendance.sql` | `BEGIN` … `COMMIT` (idempotent, дахин ажиллуулж болно) |
 | S3 | Шалгалт | `docker exec taskflow-db psql -U taskflow -d taskflow -Atc "select (select count(*) from pg_class where relname like 'attendance\_%' and relkind='r' and relrowsecurity and relforcerowsecurity), (select count(*) from organization_modules where module_key='attendance')"` | `5\|0` |
+| S3b | CHECK нэр | `docker exec taskflow-db psql -U taskflow -d taskflow -Atc "select conname from pg_constraint where conname like 'organization_modules_module_key_check%'"` | Зөвхөн `organization_modules_module_key_check_48174f4c` (өөр нэр үлдсэн бол хуучин CHECK-ийг устга) |
 | S4 | (заавал биш) Модулийг тодорхой байгууллагад унтраах | `docker exec taskflow-db psql -U taskflow -d taskflow -v ON_ERROR_STOP=1 -c "insert into organization_modules (organization_id, module_key, is_enabled) select id, 'attendance', false from organizations where slug in ('<slug1>','<slug2>') on conflict (organization_id, module_key) do update set is_enabled=false, updated_at=now()"` | `INSERT 0 N` (N = сонгосон байгууллагын тоо). Superuser-ээр ажиллаж RLS-ийг тойрно |
 
 ## Үе 2: image
@@ -46,7 +48,7 @@
 
 ## Үе 4: шалгалт (smoke)
 - Org-admin: sidebar-д «Ирц» → `/attendance`: «Ирлээ» товч → бүртгэл хадгалагдаж төлөв харагдана; 60 секунд дотор дахин дарвал татгалзана.
-- `/attendance/settings` нээгдэж хадгалагдана (анхдагч 09:00–18:00, Да–Ба). `/attendance/qr` QR дэлгэц 25 секунд тутам шинэчлэгдэнэ; утсаар уншуулахад бүртгэгдэнэ.
+- `/attendance/settings` нээгдэж хадгалагдана (анхдагч 09:00–18:00, Да–Ба). `/attendance/kiosk` QR дэлгэц 25 секунд тутам шинэчлэгдэнэ; утсаар уншуулахад бүртгэгдэнэ.
 - `/attendance/import`: жижиг CSV → урьдчилан харах → хадгалах; **ижил файлыг дахин** оруулбал шинэ мөр 0.
 - `/attendance/report` сарын табель + Excel татах (`/api/attendance/export`).
 - Энгийн ажилтан: `/attendance` өөрийн ирцийг харна; `/attendance/settings`, `/attendance/report` → `/forbidden`.

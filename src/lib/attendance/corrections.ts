@@ -22,6 +22,7 @@ import type { CorrectionRequestInput } from "@/lib/validators/attendance";
 export const CORRECTION_MAX_AGE_DAYS = 30;
 
 export const CORRECTION_ERRORS = {
+  futureTime: "Ирээдүйн цаг оруулах боломжгүй.",
   future: "Ирээдүйн өдөрт засварын хүсэлт илгээх боломжгүй.",
   tooOld: `${CORRECTION_MAX_AGE_DAYS} хоногоос хуучин өдөрт засварын хүсэлт илгээх боломжгүй.`,
   inWrongDay: "Ирсэн цаг сонгосон өдөр дотор байх ёстой.",
@@ -81,6 +82,10 @@ export async function requestCorrectionCore(input: {
   if (isNaN((inAt ?? outAt)!.getTime()) || (inAt && outAt && isNaN(outAt.getTime()))) {
     return { ok: false, error: "Цагийн формат буруу байна.", field: "requestedIn" };
   }
+
+  const nowMs = (input.now ?? new Date()).getTime();
+  if (inAt && inAt.getTime() > nowMs) return { ok: false, error: CORRECTION_ERRORS.futureTime, field: "requestedIn" };
+  if (outAt && outAt.getTime() > nowMs) return { ok: false, error: CORRECTION_ERRORS.futureTime, field: "requestedOut" };
 
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"attendance-correction:" + userId + ":" + data.workDate}))`);

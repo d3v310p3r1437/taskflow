@@ -42,7 +42,7 @@ export function AttendanceCard({ data }: { data: TodayCardData }) {
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-info/10 text-info-emphasis"><Clock className="h-5 w-5" /></span>
           <div>
             <h2 className="text-sm font-semibold text-foreground">Өнөөдрийн ирц</h2>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground" data-volatile>
               {data.kind === "work" ? `Ажлын цаг ${data.planned}` : KIND_TEXT[data.kind]}
             </p>
           </div>
@@ -51,9 +51,9 @@ export function AttendanceCard({ data }: { data: TodayCardData }) {
       </div>
 
       <dl className="mt-4 grid grid-cols-3 gap-2 text-sm">
-        <div><dt className="text-xs text-muted-foreground">Ирсэн</dt><dd className="font-medium text-foreground" data-testid="attendance-first-in">{data.firstIn}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Явсан</dt><dd className="font-medium text-foreground">{data.lastOut}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Төлөв</dt><dd className="font-medium text-foreground">{data.statusLabel}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Ирсэн</dt><dd className="font-medium text-foreground" data-testid="attendance-first-in" data-volatile>{data.firstIn}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Явсан</dt><dd className="font-medium text-foreground" data-volatile>{data.lastOut}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Төлөв</dt><dd className="font-medium text-foreground" data-volatile>{data.statusLabel}</dd></div>
       </dl>
 
       <div className="mt-4">

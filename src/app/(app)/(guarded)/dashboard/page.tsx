@@ -14,6 +14,7 @@ import { headcountWhere } from "@/server/queries/headcount";
 import { PRIMARY_SUBTYPES_SQL_LIST } from "@/lib/hr/appointment-subtype";
 import { MetricCard } from "./_components/MetricCard";
 import { AttendanceCard } from "./_components/AttendanceCard";
+import { logActionError } from "@/server/actions/types";
 import { loadMyToday } from "@/lib/attendance/my";
 import { toTodayCard } from "@/lib/attendance/rows";
 import { RichTextContent } from "@/components/shared/RichTextContent";
@@ -25,7 +26,7 @@ export default async function DashboardPage() {
   const valuesOn = modules.has("org-values");
   // MP-01: «Өнөөдрийн ирц» карт — зөвхөн ирцийн модуль асаалттай үед.
   const attendanceToday = modules.has("attendance")
-    ? await requireSession().then((s) => loadMyToday(orgId, s.user.id)).then(toTodayCard).catch(() => null)
+    ? await requireSession().then((s) => loadMyToday(orgId, s.user.id)).then(toTodayCard).catch((err) => { logActionError("dashboardAttendanceCard", err); return null; })
     : null;
 
   // DASH-002: ONE position type per person — primary unit position first, then the latest current

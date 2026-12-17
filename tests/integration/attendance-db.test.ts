@@ -16,6 +16,7 @@ import { commitImportCore, previewImportCore, inspectImportCore } from "@/lib/at
 import { attendanceSettingsSchema, correctionRequestSchema } from "@/lib/validators/attendance";
 import { requestCorrectionCore, reviewCorrectionCore, listCorrectionsCore, CORRECTION_ERRORS } from "@/lib/attendance/corrections";
 import { getTimesheetCore } from "@/lib/attendance/timesheet-load";
+import { getRealAttendanceCounts, buildUsersMetricResolver } from "@/lib/kpi/metrics";
 
 const ownerUrl = process.env.DATABASE_URL!;
 {
@@ -397,5 +398,107 @@ describe("corrections + timesheet (MP-01 Task 6)", () => {
     expect(outside.rows).toEqual([]);
     const everyone = await asOrg(orgId, () => getTimesheetCore({ orgId, scope: ALL, month, now: NOW }));
     expect(everyone.rows.some((r) => r.userId === requester)).toBe(true);
+  });
+});
+
+describe("final review fixes (MP-01)", () => {
+  let uid = "";
+  let tmpOrg = "";
+  let tmpUser = "";
+  let nightProfile = "";
+  const nightSchedules: string[] = [];
+  const nightShifts: string[] = [];
+  const stamp = Date.now();
+
+  beforeAll(async () => {
+    const [u] = await sql`insert into users (organization_id, last_name, first_name, email, name, is_active)
+      values (${orgId}, 'E2E·fix', 'Ажилтан', ${`e2e.fix.${stamp}@test.local`}, 'E2E·fix', true) returning id`;
+    uid = u.id;
+    const [p] = await sql`insert into employee_profiles (user_id, organization_id) values (${uid}, ${orgId}) returning id`;
+    nightProfile = p.id;
+    const [o] = await sql`insert into organizations (name, slug) values ('E2E·fix org', ${`e2e-fix-${stamp}`}) returning id`;
+    tmpOrg = o.id;
+    const [tu] = await sql`insert into users (organization_id, last_name, first_name, email, name, is_active)
+      values (${tmpOrg}, 'E2E·fix', 'Tmp', ${`e2e.fix.tmp.${stamp}@test.local`}, 'E2E·fix tmp', true) returning id`;
+    tmpUser = tu.id;
+  });
+
+  afterAll(async () => {
+    await sql`delete from attendance_punches where user_id in ${sql([uid, tmpUser])}`;
+    for (const id of nightSchedules) await sql`delete from monthly_schedules where id = ${id}`;
+    await sql`delete from employee_profiles where id = ${nightProfile}`;
+    for (const id of nightShifts) await sql`delete from shift_types where id = ${id}`;
+    await sql`delete from attendance_settings where organization_id = ${tmpOrg}`;
+    await sql`delete from users where id in ${sql([uid, tmpUser])}`;
+    await sql`delete from organizations where id = ${tmpOrg}`;
+  });
+
+  const counts = (o: string, u: string, from: string, to: string) =>
+    asOrg(o, () => getRealAttendanceCounts(o, [u], from, to));
+
+  it("R11: real attendance only when the period starts on/after the org's first punch", async () => {
+    // org has no punches of this user yet, but may of others; make a punch far ahead so min() <= thursday
+    await punch(uid, at(wednesday, "09:00"));
+    await punch(uid, at(wednesday, "18:00"));
+    expect(await counts(orgId, uid, "2000-01-01", "2000-01-31")).toBeNull(); // before go-live → schedule fallback
+    const after = await counts(orgId, uid, wednesday, wednesday);
+    expect(after).not.toBeNull();
+    expect(after!.get(uid)).toBe(1);
+    // resolver: before start → schedule path (no profile → null); after start → real count
+    const ctx = (periodStart: string, periodEnd: string) => ({
+      orgId, userIds: [uid], employeeIdByUser: new Map<string, string | null>([[uid, null]]), periodStart, periodEnd,
+    });
+    const before = await asOrg(orgId, () => buildUsersMetricResolver(ctx("2000-01-01", "2000-01-31"), new Set(["attendance"])));
+    expect(before(uid, "attendance")).toBeNull();
+    const real = await asOrg(orgId, () => buildUsersMetricResolver(ctx(wednesday, wednesday), new Set(["attendance"])));
+    expect(real(uid, "attendance")).toBe(1);
+  });
+
+  it("R11: org without punches → schedule fallback (null)", async () => {
+    expect(await counts(tmpOrg, tmpUser, "2031-03-01", "2031-03-31")).toBeNull();
+  });
+
+  it("loader RangeError (> 400 days, from > to) → null, no throw", async () => {
+    await expect(counts(orgId, uid, wednesday, addDays(wednesday, 500))).resolves.toBeNull();
+    await expect(counts(orgId, uid, thursday, wednesday)).resolves.toBeNull();
+  });
+
+  it("correction with a future time is rejected (injected now)", async () => {
+    const data = correctionRequestSchema.parse({
+      workDate: "2031-03-28", requestedIn: "2031-03-28T09:00", requestedOut: "2031-03-28T18:00", reason: "Мартсан",
+    });
+    const r = await asOrg(orgId, () => requestCorrectionCore({ orgId, userId: uid, data, now: NOW })); // NOW = 12:00
+    expect(r).toMatchObject({ ok: false, error: CORRECTION_ERRORS.futureTime, field: "requestedOut" });
+  });
+
+  it("night shift on the last day of the range is not robbed by the next day's shift", async () => {
+    const mkShift = async (name: string, s: string, e: string) => {
+      const [x] = await sql`insert into shift_types (organization_id, name, start_time, end_time, break_minutes, work_hours)
+        values (${orgId}, ${name}, ${s}, ${e}, 0, 8) returning id`;
+      nightShifts.push(x.id);
+      return x.id as string;
+    };
+    const night = await mkShift("E2E·fix night", "20:00", "08:00");
+    const day = await mkShift("E2E·fix day", "09:00", "18:00");
+    const d1 = "2031-05-05";
+    const d2 = addDays(d1, 1);
+    const [sch] = await sql`insert into monthly_schedules (organization_id, year, month, org_unit_id, status)
+      values (${orgId}, 2031, 5, null, 'approved') returning id`;
+    nightSchedules.push(sch.id);
+    await sql`insert into schedule_entries (organization_id, schedule_id, employee_id, work_date, shift_type_id, is_day_off)
+      values (${orgId}, ${sch.id}, ${nightProfile}, ${d1}, ${night}, false), (${orgId}, ${sch.id}, ${nightProfile}, ${d2}, ${day}, false)`;
+    await punch(uid, at(d1, "19:55"));
+    await punch(uid, at(d2, "08:02"));
+    await punch(uid, at(d2, "08:50"));
+    const run = (to: string) => asOrg(orgId, () => loadAttendanceDetailed(orgId, [uid], d1, to, new Date("2031-06-01T12:00:00+08:00"))).then((m) => m.get(uid)!);
+    const single = await run(d1);
+    const both = await run(d2);
+    expect(single).toHaveLength(1);
+    expect(both).toHaveLength(2);
+    // the last day of a range is computed against the same neighbours as a mid-range day
+    expect(single[0].result).toEqual(both[0].result);
+    // the 08:50 arrival belongs to the next day's 09:00 shift (nearest-start rule), never to the night shift
+    expect(single[0].result.lastOut?.getTime() ?? 0).not.toBe(at(d2, "08:50").getTime());
+    expect(ubDateTimeOf(both[1].result.lastOut!).slice(11, 16)).toBe("08:50");
   });
 });

@@ -92,8 +92,8 @@ const MAX_RANGE_DAYS = 400;
 
 /**
  * Day results of the given users for from..to (inclusive, "yyyy-MM-dd" UB dates). Expected days are
- * built from `from − 1` so a night shift that started the day before claims its morning punches;
- * punches are read for `from − 1 … to + 1`; only from..to is returned.
+ * built from `from − 1` through `to + 1` (a night shift that started the day before claims its morning
+ * punches, and a `to` night shift is not robbed by the next day's shift); punches are read for the same span; only from..to is returned.
  */
 export async function loadAttendance(
   orgId: string,
@@ -125,7 +125,8 @@ export async function loadAttendanceDetailed(
 
   const settings = await getAttendanceSettings(orgId);
   const punchFrom = ubStartOfDay(extFrom);
-  const punchTo = ubEndOfDay(addDays(to, 1));
+  const extTo = addDays(to, 1);
+  const punchTo = ubEndOfDay(extTo);
 
   const profiles = await readProfiles(orgId, ids);
   const profileIds = profiles.map((p) => p.id);
@@ -134,7 +135,7 @@ export async function loadAttendanceDetailed(
   const noProfiles = profileIds.length === 0;
   const [holidayRows, entryRows, annualRows, hrLeaveRows, punchRows, corrRows] = await Promise.all([
     db.select({ d: publicHolidays.holidayDate }).from(publicHolidays)
-      .where(and(eq(publicHolidays.organizationId, orgId), gte(publicHolidays.holidayDate, extFrom), lte(publicHolidays.holidayDate, to))),
+      .where(and(eq(publicHolidays.organizationId, orgId), gte(publicHolidays.holidayDate, extFrom), lte(publicHolidays.holidayDate, extTo))),
     noProfiles ? Promise.resolve([]) : db.select({
       employeeId: scheduleEntries.employeeId,
       workDate: scheduleEntries.workDate,
@@ -152,11 +153,11 @@ export async function loadAttendanceDetailed(
         eq(monthlySchedules.organizationId, orgId),
         inArray(monthlySchedules.status, ["approved", "locked"]),
         inArray(scheduleEntries.employeeId, profileIds),
-        gte(scheduleEntries.workDate, extFrom), lte(scheduleEntries.workDate, to),
+        gte(scheduleEntries.workDate, extFrom), lte(scheduleEntries.workDate, extTo),
       ))
       .orderBy(asc(monthlySchedules.year), asc(monthlySchedules.month), asc(scheduleEntries.id)),
-    noProfiles ? Promise.resolve([]) : readAnnualLeaves(orgId, profileIds, extFrom, to),
-    noProfiles ? Promise.resolve([]) : readHrLeaves(orgId, profileIds, extFrom, to),
+    noProfiles ? Promise.resolve([]) : readAnnualLeaves(orgId, profileIds, extFrom, extTo),
+    noProfiles ? Promise.resolve([]) : readHrLeaves(orgId, profileIds, extFrom, extTo),
     db.select({ userId: attendancePunches.userId, at: attendancePunches.punchedAt, source: attendancePunches.source })
       .from(attendancePunches)
       .where(and(
@@ -218,7 +219,7 @@ export async function loadAttendanceDetailed(
   }
 
   const dates: string[] = [];
-  for (let d = extFrom; d <= to; d = addDays(d, 1)) dates.push(d);
+  for (let d = extFrom; d <= extTo; d = addDays(d, 1)) dates.push(d);
 
   for (const uid of ids) {
     const userCells = cells.get(uid);
@@ -234,7 +235,7 @@ export async function loadAttendanceDetailed(
     const assigned = assignPunches(punchesBy.get(uid) ?? [], days);
     const out: AttendanceDay[] = [];
     for (const day of days) {
-      if (day.date < from) continue;
+      if (day.date < from || day.date > to) continue;
       out.push({ expected: day, result: computeDay(day, assigned.get(day.date) ?? [], corrBy.get(uid)?.get(day.date), settings, now) });
     }
     result.set(uid, out);

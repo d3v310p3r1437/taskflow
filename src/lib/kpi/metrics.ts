@@ -18,6 +18,9 @@ import { scheduleEntries, shiftTypes } from "@/db/schema/shift-types";
 import { eq, and, sql, inArray } from "drizzle-orm";
 import { isModuleEnabled } from "@/lib/modules/state";
 import { loadAttendance } from "@/lib/attendance/load";
+import { attendancePunches } from "@/db/schema/attendance";
+import { ubDateOf } from "@/lib/utils/tz";
+import { log } from "@/lib/log";
 import { countAttendedDays } from "@/lib/attendance/kpi";
 import type { AutoMetric } from "./metric-defs";
 
@@ -341,16 +344,32 @@ export async function getQuizStatsBatch(
   return map;
 }
 
+/** UB date of the org's earliest real punch (R11 attendance start), or null when the org has none. */
+export async function getAttendanceStartDate(orgId: string): Promise<string | null> {
+  const [row] = await db.select({ first: sql<Date | null>`min(${attendancePunches.punchedAt})` })
+    .from(attendancePunches).where(eq(attendancePunches.organizationId, orgId));
+  return row?.first ? ubDateOf(row.first) : null;
+}
+
 /**
- * MP-01: when the `attendance` module is enabled for the org, the KPI `attendance` metric is the number of
- * real attended work days (loader result); returns null when the module is off (caller keeps the schedule count).
+ * MP-01: number of real attended work days (loader result) per user. Returns null — the caller keeps the
+ * schedule count — when the module is off, when the org has no punches yet, when the period starts before
+ * the org's attendance start date (R11: history before go-live must not drop to 0), or when the loader
+ * rejects the range (logged; one bad period must not break the whole resolver).
  */
 export async function getRealAttendanceCounts(
   orgId: string, userIds: string[], periodStart: string, periodEnd: string,
 ): Promise<Map<string, number> | null> {
-  if (!(await isModuleEnabled(orgId, "attendance"))) return null;
-  const days = userIds.length > 0 ? await loadAttendance(orgId, userIds, periodStart, periodEnd) : new Map();
-  return new Map(userIds.map((u) => [u, countAttendedDays(days.get(u) ?? [])]));
+  try {
+    if (!(await isModuleEnabled(orgId, "attendance"))) return null;
+    const start = await getAttendanceStartDate(orgId);
+    if (!start || periodStart < start) return null;
+    const days = userIds.length > 0 ? await loadAttendance(orgId, userIds, periodStart, periodEnd) : new Map();
+    return new Map(userIds.map((u) => [u, countAttendedDays(days.get(u) ?? [])]));
+  } catch (err) {
+    log.error("kpi_attendance_metric_failed", { orgId, periodStart, periodEnd }, err);
+    return null;
+  }
 }
 
 export async function getScheduleStatsBatch(
