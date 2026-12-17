@@ -6,6 +6,7 @@
 -- `npx tsx scripts/backfill-permissions.ts` (idempotent), not here.
 -- Rollback (only together with the pre-MP-01 image):
 --   BEGIN;
+--   DELETE FROM organization_modules WHERE module_key = 'attendance';  -- before restoring the old CHECK, else it fails
 --   DROP TABLE IF EXISTS attendance_corrections, attendance_punches, attendance_device_users, attendance_import_batches, attendance_settings;
 --   ALTER TABLE organization_modules DROP CONSTRAINT IF EXISTS organization_modules_module_key_check_48174f4c;
 --   ALTER TABLE organization_modules ADD CONSTRAINT organization_modules_module_key_check_2068831d CHECK (module_key IN ('feed', 'announcements', 'chat', 'letters', 'requests', 'files', 'leave', 'work-schedule', 'briefings', 'tasks', 'plans', 'meetings', 'evaluations', 'review360', 'kpi', 'okr', 'org-values', 'quiz', 'crossword', 'wordsearch', 'surveys', 'badges'));

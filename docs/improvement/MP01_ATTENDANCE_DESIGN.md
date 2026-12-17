@@ -57,7 +57,7 @@
 - `attendance_punches` (түүхий бүртгэл): user_id, punched_at (timestamptz), direction (`in|out|auto`), source (`web|qr|import|correction|device`), ip, import_batch_id?, device_user_id?, created_by. UNIQUE(user_id, punched_at, source) — давхар импорт idempotent.
 - `attendance_device_users`: user_id ↔ device_user_id (UNIQUE байгууллага дотор).
 - `attendance_import_batches`: файлын нэр, мөрийн тоо, амжилттай/алгассан, загвар (mapping jsonb), uploaded_by.
-- `attendance_corrections`: user_id, work_date, requested_in?, requested_out?, reason, status (`pending|approved|rejected`), reviewed_by/at, review_note. Батлагдвал `source=correction` punch үүснэ.
+- `attendance_corrections`: user_id, work_date, requested_in?, requested_out?, reason, status (`pending|approved|rejected`), reviewed_by/at, review_note. Батлагдсан засварыг `loadAttendance` өдрийн төлөв тооцохдоо шууд хэрэглэнэ (`source=correction` punch **үүсгэхгүй**).
 
 ### 4.3 Өдрийн төлөвийн дүрэм (цэвэр функц `src/lib/attendance/day-status.ts`)
 1. **Хүлээгдэж буй цаг**: тухайн өдрийн батлагдсан хуваарийн мөр (schedule_entries snap цаг; `is_day_off` → амралт) → байхгүй бол тохиргооны үндсэн цаг (ажлын өдөр биш → амралт).

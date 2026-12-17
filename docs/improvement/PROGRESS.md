@@ -686,3 +686,10 @@
 - RLS: `organization_modules` — SQL `docs/improvement/migrations/rm23-organization-modules.sql`, `rls-tables.ts`, `rls-db.test.ts`.
 - Production: эхлээд SQL → image → `scripts/backfill-permissions.ts` → smoke. Дэлгэрэнгүй `PRODUCTION_ROLLOUT_rm23.md` (мэдэгдэж буй хязгаарлалт тэнд).
 - PR #67 merged 2026-12-17; production-д 2026-12-17 хэрэгжсэн (SQL → image `pre-rm23` → backfill → smoke OK).
+
+## MP-01 — Ирц / цаг бүртгэл (2026-12-17, branch `improve/mp01-attendance`)
+- Модуль `attendance` (23-р, RM-23 registry): вэб товч, эргэдэг QR kiosk (HMAC, 30 с), CSV/xlsx импорт (idempotent), засварын хүсэлт, сарын табель + Excel, тохиргоо; түүхий бүртгэлээс өдрийн төлөвийг уншихад тооцно (`src/lib/attendance/`).
+- 5 шинэ хүснэгт + RLS (stage 3): `docs/improvement/migrations/mp01-attendance.sql` (organization_modules CHECK-д `attendance` нэмнэ). Эрх: attendance:manage / :unit / :kiosk (зөвхөн org-admin анхдагчаар).
+- KPI `attendance` метрик: модуль асаалттай бол бодит ирсэн өдрийн тоо, унтраалттай бол хуваарьт өдрийн тоо (өмнөх шигээ). Тест `src/lib/kpi/attendance-metric.test.ts`.
+- Шинэ dependency: `qrcode` (хэрэглэгч зөвшөөрсөн). Мэдэгдэж буй хязгаарлалт: гараагүй үед QR токен алдагдана; QR дамжуулалт ~60 с (2-р шат: GPS/IP).
+- Production: хүлээгдэж байна — `PRODUCTION_ROLLOUT_mp01.md`.
