@@ -167,7 +167,7 @@ Attendance (MP-01, module `attendance`; design docs/improvement/MP01_ATTENDANCE_
   Only raw punches are stored; day status is computed on read (src/lib/attendance/day-status.ts, loadAttendance).
   Approved corrections are applied by the loader (no correction punches inserted). QR token = HMAC, 30 s window.
 - Permissions: attendance:manage, attendance:manage:unit, attendance:kiosk (org-admin only by default; orgs grant
-  manage(:unit) to HR/manager roles). KPI `attendance` metric = real attended days when the module is on.
+  manage(:unit) to HR/manager roles). KPI `attendance` metric = real attended days when the module is on and the period starts on/after the org's first punch (else schedule count).
 - Known limits: logged-out QR scan loses the token (login ignores redirect); a QR forwarded within ~60 s works for
   another logged-in employee of the same org (phase 2: GPS/IP).
 
