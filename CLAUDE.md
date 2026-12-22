@@ -280,8 +280,8 @@ permissions regardless — `requirePermission()` stays in every server action.
   чат, feed, захидал, хүсэлт, файл, ажлын хуваарь, аудит лог. Явц: docs/improvement/PROGRESS.md.
 - Модулийн тохиргоо (RM-23): байгууллага бүрт 23 модулийг супер админ асаах/унтраах (`organization_modules`, мөр байхгүй = асаалттай), /organizations/[id]/modules, /settings/modules (харах). Бэлтгэл: docs/improvement/PRODUCTION_ROLLOUT_rm23.md.
 - Ирц / цаг бүртгэл (MP-01, RM-02, 23-р модуль `attendance`): вэб товч + эргэдэг QR kiosk + төхөөрөмжийн CSV/xlsx импорт,
-  засварын хүсэлт, сарын табель + Excel, KPI `attendance` бодит өгөгдлөөр. Кодонд бүрэн; production хүлээгдэж байна
-  (SQL → image → backfill-permissions): docs/improvement/PRODUCTION_ROLLOUT_mp01.md.
+  засварын хүсэлт, сарын табель + Excel, KPI `attendance` бодит өгөгдлөөр. Production-д 2026-12-22
+  хэрэгжсэн: docs/improvement/PRODUCTION_ROLLOUT_mp01.md.
 
 ## Дараагийн ажил (хийгдэх)
 - ROADMAP (docs/improvement/ROADMAP.md)-д үлдсэн: RM-16 backup-ийн гадаад хуулбар (⏸ хойшилсон 2026-12-16 —
