@@ -45,6 +45,21 @@ test("ажилтан dashboard дээр «Ирлээ» дарахад цаг х�
   await ctx.close();
 });
 
+test("/attendance хуудаснаас «Ирлээ» дарахад карт, сарын хүснэгт хоёул шинэчлэгдэнэ", async ({ browser }) => {
+  await sql`delete from attendance_punches where user_id = ${empId}`;
+  const { ctx, page } = await openAs(browser, "emp1.a");
+  await page.goto("/attendance");
+  const card = page.getByTestId("attendance-card");
+  await expect(page.getByTestId("attendance-first-in")).toHaveText("—");
+  await expect(card.getByRole("link", { name: "Сарын ирц" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Ирлээ" }).click();
+  await expect(page.getByTestId("attendance-first-in")).toHaveText(/^\d{2}:\d{2}$/);
+  await expect(card.getByRole("button", { name: "Явлаа" })).toBeVisible();
+  const time = await page.getByTestId("attendance-first-in").innerText();
+  await expect(page.getByRole("row").filter({ hasText: time }).first()).toBeVisible();
+  await ctx.close();
+});
+
 test("/attendance сарын хүснэгт нээгдэнэ", async ({ browser }) => {
   const { ctx, page } = await openAs(browser, "emp1.a");
   await page.goto("/attendance");

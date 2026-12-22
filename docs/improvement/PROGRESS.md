@@ -692,4 +692,11 @@
 - 5 шинэ хүснэгт + RLS (stage 3): `docs/improvement/migrations/mp01-attendance.sql` (organization_modules CHECK-д `attendance` нэмнэ). Эрх: attendance:manage / :unit / :kiosk (зөвхөн org-admin анхдагчаар).
 - KPI `attendance` метрик: модуль асаалттай бол бодит ирсэн өдрийн тоо, унтраалттай бол хуваарьт өдрийн тоо (өмнөх шигээ). Тест `src/lib/kpi/attendance-metric.test.ts`.
 - Шинэ dependency: `qrcode` (хэрэглэгч зөвшөөрсөн). Мэдэгдэж буй хязгаарлалт: гараагүй үед QR токен алдагдана; QR дамжуулалт ~60 с (2-р шат: GPS/IP).
-- Production: хүлээгдэж байна — `PRODUCTION_ROLLOUT_mp01.md`.
+- PR #69 merged; production-д 2026-12-22 хэрэгжсэн — `PRODUCTION_ROLLOUT_mp01.md`.
+
+## Ирц, томилгоо, цагийн хуваарийн сайжруулалт (2026-12-22, branch `feat/attendance-schedule-improvements`)
+- «Өнөөдрийн ирц» карт (Ирлээ/Явлаа) `/attendance` дээр ч харагдана.
+- Томилгоо: хавсран / түр орлон томилгоог дуусгахад ижил нэгж дэх үндсэн нэгж устдаг алдааг зассан (`terminateEmployment`). Үндсэн томилгоогүй хүнд ийм томилгоо хадгалахад анхааруулж, түр орлонд «Хүний оронд түр»-ийг санал болгоно (хориглохгүй).
+- Ажилтны «Цагийн хуваарь» таб: албан тушаалын цаг сонгогдсон харагдана; хэвээр үлдээвэл хувийн override хадгалахгүй тул албан тушаалын өөрчлөлтийг дагана.
+- Хуваарийн тайлан (2 хэсэг): ажилтны нэрээр хайх, нийт дүн шүүлтээр тооцогдоно (`matchesPersonName`).
+- Тест: `appointment-shift.spec.ts`, `name-match.test.ts`, `attendance.spec.ts`. DB өөрчлөлтгүй; production: зөвхөн image.

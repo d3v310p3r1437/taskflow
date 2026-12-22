@@ -65,6 +65,8 @@ export type EffectiveShift = {
   isRotating: boolean;
   color: string | null;
   source: "employee" | "position" | "custom" | null;
+  /** The position's own shift, also when a personal setting overrides it (preselected in the edit form). */
+  positionShift: { id: string; name: string; startTime: string; endTime: string; breakMinutes: number } | null;
 };
 
 // ── Shift type CRUD ───────────────────────────────────────────
@@ -452,14 +454,15 @@ export async function getEmployeeEffectiveShift(employeeProfileId: string): Prom
 
   const effectiveShiftTypeId = setting?.shiftTypeId ?? positionShiftTypeId;
 
-  let shiftTypeRow: ShiftType | null = null;
-  if (effectiveShiftTypeId) {
-    const [st] = await db
-      .select()
-      .from(shiftTypes)
-      .where(and(eq(shiftTypes.id, effectiveShiftTypeId), eq(shiftTypes.organizationId, orgId)));
-    shiftTypeRow = st ?? null;
-  }
+  const shiftIds = [...new Set([effectiveShiftTypeId, positionShiftTypeId].filter((id): id is string => !!id))];
+  const shiftRows: ShiftType[] = shiftIds.length
+    ? await db
+        .select()
+        .from(shiftTypes)
+        .where(and(inArray(shiftTypes.id, shiftIds), eq(shiftTypes.organizationId, orgId)))
+    : [];
+  const shiftTypeRow = shiftRows.find((s) => s.id === effectiveShiftTypeId) ?? null;
+  const positionRow = shiftRows.find((s) => s.id === positionShiftTypeId) ?? null;
 
   const effectiveStart = setting?.customStartTime ?? shiftTypeRow?.startTime ?? null;
   const effectiveEnd   = setting?.customEndTime   ?? shiftTypeRow?.endTime   ?? null;
@@ -484,6 +487,13 @@ export async function getEmployeeEffectiveShift(employeeProfileId: string): Prom
       isRotating:         shiftTypeRow?.isRotating ?? false,
       color:              shiftTypeRow?.color ?? null,
       source,
+      positionShift: positionRow && {
+        id: positionRow.id,
+        name: positionRow.name,
+        startTime: positionRow.startTime.slice(0, 5),
+        endTime: positionRow.endTime.slice(0, 5),
+        breakMinutes: positionRow.breakMinutes,
+      },
     },
   };
 }

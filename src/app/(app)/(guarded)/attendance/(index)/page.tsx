@@ -3,11 +3,12 @@ import { PageHeader } from "@/components/shared";
 import { PermissionGate } from "@/components/providers/permissions-provider";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { resolveAttendanceScope, isAttendanceManager } from "@/lib/attendance/scope";
-import { loadMyMonth } from "@/lib/attendance/my";
-import { toAttendanceRow } from "@/lib/attendance/rows";
+import { loadMyMonth, loadMyToday } from "@/lib/attendance/my";
+import { toAttendanceRow, toTodayCard } from "@/lib/attendance/rows";
 import { ubToday } from "@/lib/utils/tz";
 import { addDays } from "@/lib/attendance/dates";
 import { CORRECTION_MAX_AGE_DAYS } from "@/lib/attendance/corrections";
+import { AttendanceCard } from "../_components/AttendanceCard";
 import { MyAttendanceClient } from "../_components/MyAttendanceClient";
 
 interface PageProps {
@@ -20,8 +21,9 @@ export default async function AttendancePage({ searchParams }: PageProps) {
   const month = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : ubToday().slice(0, 7);
   const session = await requireSession();
   const orgId = await getSessionOrgId();
-  const [days, scope] = await Promise.all([
+  const [days, today, scope] = await Promise.all([
     loadMyMonth(orgId, session.user.id, month),
+    loadMyToday(orgId, session.user.id),
     resolveAttendanceScope(session.user.id, orgId),
   ]);
 
@@ -44,6 +46,7 @@ export default async function AttendancePage({ searchParams }: PageProps) {
           </>
         }
       />
+      <AttendanceCard data={toTodayCard(today)} showMonthLink={false} />
       <MyAttendanceClient month={month} rows={days.map((d) => toAttendanceRow(d.result))}
         correctable={{ min: addDays(ubToday(), -CORRECTION_MAX_AGE_DAYS), max: ubToday() }} />
     </div>

@@ -39,7 +39,7 @@ import {
 } from "@/db/schema/employee-employment";
 import type { TerminationType, LeaveType } from "@/db/schema/employee-employment";
 import { calcServiceDuration, type AppointmentRow } from "@/lib/utils/service-duration";
-import { COVER_SUBTYPES, SUBSTITUTE_KIND_LABELS, coverLabel } from "@/lib/hr/appointment-subtype";
+import { COVER_SUBTYPES, SUBSTITUTE_KIND_LABELS, coverLabel, isPrimarySubtype } from "@/lib/hr/appointment-subtype";
 import type { EmploymentHistory, EmployeeLeave } from "@/db/schema";
 import { UnitCombobox } from "@/components/shared/UnitCombobox";
 
@@ -488,7 +488,7 @@ const emptyApt = (): AptFields => ({
 });
 
 function AppointmentDialog({
-  open, onClose, profileId, initial, orgUnits, positionList,
+  open, onClose, profileId, initial, orgUnits, positionList, hasOtherPrimary,
 }: {
   open: boolean;
   onClose: () => void;
@@ -496,6 +496,8 @@ function AppointmentDialog({
   initial?: AppointmentWithNames | null;
   orgUnits: OrgUnitSimple[];
   positionList: PositionSimple[];
+  /** Another current appointment of this person is a primary one. */
+  hasOtherPrimary: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransitionFn] = useTransition();
@@ -518,6 +520,7 @@ function AppointmentDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [candidates, setCandidates] = useState<{ profileId: string; lastName: string; firstName: string }[]>([]);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
+  const [warnNoPrimary, setWarnNoPrimary] = useState(false);
 
   async function loadCandidates(orgUnitId: string, positionId: string) {
     if (!orgUnitId || !positionId) { setCandidates([]); return; }
@@ -611,15 +614,23 @@ function AppointmentDialog({
     onClose();
   }
 
+  // havsran / tur_orlon never set the person's unit; without a primary appointment they show as
+  // «Томилгоогүй» in /users and stay out of the work schedule.
   function handleSubmit() {
+    if (!hasOtherPrimary && !isPrimarySubtype(fields.appointmentSubtype)) setWarnNoPrimary(true);
+    else save(fields.appointmentSubtype);
+  }
+
+  function save(subtype: string) {
     startTransitionFn(async () => {
       const result = await upsertAppointment(profileId, {
         ...fields,
+        appointmentSubtype: subtype,
         appointmentType: "tomilgoo",
         isCurrent: true,
         orgUnitId:    fields.orgUnitId    || undefined,
         positionId:   fields.positionId   || undefined,
-        coversUserId: isSecondarySubtype(fields.appointmentSubtype) && fields.coversUserId
+        coversUserId: isSecondarySubtype(subtype) && fields.coversUserId
           ? fields.coversUserId
           : undefined,
       });
@@ -768,6 +779,25 @@ function AppointmentDialog({
             Хадгалах
           </Button>
         </DialogFooter>
+
+        <ConfirmDialog
+          open={warnNoPrimary}
+          onOpenChange={setWarnNoPrimary}
+          title="Үндсэн томилгоо алга"
+          description={`Энэ ажилтанд үндсэн томилгоо алга. «${APPOINTMENT_SUBTYPE_LABELS[fields.appointmentSubtype as keyof typeof APPOINTMENT_SUBTYPE_LABELS]}» томилгоо дангаараа бол «Хэрэглэгчид» хуудсанд томилгоогүй гэж харагдаж, цагийн хуваарьт орохгүй байж болно.`}
+          cancelLabel="Буцах"
+          confirmLabel={fields.appointmentSubtype === "tur_orlon" ? "«Хүний оронд түр» болгож хадгалах" : "Хэвээр хадгалах"}
+          onConfirm={() => save(fields.appointmentSubtype === "tur_orlon" ? "hunii_oron_tur" : fields.appointmentSubtype)}
+        >
+          {fields.appointmentSubtype === "tur_orlon" && (
+            <div className="space-y-3 text-sm text-foreground">
+              <p>Эзгүй ажилтны оронд шинээр ажилд орсон бол «Хүний оронд түр» хэлбэрийг сонгоно.</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => { setWarnNoPrimary(false); save("tur_orlon"); }}>
+                Хэвээр хадгалах
+              </Button>
+            </div>
+          )}
+        </ConfirmDialog>
       </DialogContent>
     </Dialog>
   );
@@ -964,10 +994,10 @@ function AppointmentItem({
               Үйлдэл ▾
             </Button>
           )}
-          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onEdit}>
+          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onEdit} aria-label="Томилгоо засах">
             <Pencil className="h-3.5 w-3.5" />
           </Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7 text-danger-emphasis hover:text-danger-emphasis" onClick={onDelete}>
+          <Button size="icon" variant="ghost" className="h-7 w-7 text-danger-emphasis hover:text-danger-emphasis" onClick={onDelete} aria-label="Томилгоо устгах">
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -1857,6 +1887,7 @@ export function EmploymentTab({
         initial={editApt}
         orgUnits={orgUnits}
         positionList={positionList}
+        hasOtherPrimary={appointments.some((a) => a.isCurrent && a.id !== editApt?.id && isPrimarySubtype(a.appointmentSubtype))}
       />
 
       {/* Delete confirms */}
