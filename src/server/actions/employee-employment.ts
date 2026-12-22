@@ -659,12 +659,17 @@ export async function terminateEmployment(
           .where(eq(employeeProfiles.id, profileId));
       }
 
-      // Remove only this appointment's unit assignment, not all primary assignments
-      if (profile.userId && apt.orgUnitId) {
-        await tx.delete(userOrgUnits).where(and(
-          eq(userOrgUnits.userId, profile.userId),
-          eq(userOrgUnits.orgUnitId, apt.orgUnitId),
-        ));
+      // The primary unit belongs to the primary appointment: ending a havsran / tur_orlon one in the
+      // same unit must not remove it. Someone leaving altogether loses it either way.
+      if (profile.userId) {
+        if (isPrimarySubtype(apt.subtype) || !otherActive) await setPrimaryUnit(tx, profile.userId, null, null);
+        if (apt.orgUnitId) {
+          await tx.delete(userOrgUnits).where(and(
+            eq(userOrgUnits.userId, profile.userId),
+            eq(userOrgUnits.orgUnitId, apt.orgUnitId),
+            eq(userOrgUnits.isPrimary, false),
+          ));
+        }
       }
       return !otherActive;
     });

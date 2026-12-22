@@ -53,7 +53,9 @@ export function EmployeeShiftTab({
   const endTime      = useWatch({ control: form.control, name: "customEndTime" });
   const shiftTypeId  = useWatch({ control: form.control, name: "shiftTypeId" });
 
-  const selectedShift = activeShiftTypes.find((s) => s.id === shiftTypeId) ?? null;
+  // "" = no personal shift → the position's shift applies (and keeps following the position)
+  const positionShift = effectiveShift.positionShift;
+  const selectedShift = shiftTypeId ? activeShiftTypes.find((s) => s.id === shiftTypeId) ?? null : positionShift;
 
   const computedHours = (() => {
     const s = startTime && /^\d{2}:\d{2}$/.test(startTime) ? startTime : selectedShift?.startTime.slice(0, 5);
@@ -183,14 +185,18 @@ export function EmployeeShiftTab({
               {/* Hidden employeeId */}
               <input type="hidden" {...form.register("employeeId")} value={profileId} />
 
-              <FormField name="shiftTypeId" label="Цагийн төрөл (override)" hint="Хоосон үлдээвэл албан тушаалын default ашиглана">
+              <FormField name="shiftTypeId" label="Цагийн төрөл" hint={positionShift ? "Албан тушаалын цаг автоматаар сонгогдсон. Өөр цаг сонговол зөвхөн энэ ажилтанд үйлчилнэ" : "Албан тушаалд нь цаг тохируулаагүй байна"}>
                 <select
                   id="shiftTypeId"
                   {...form.register("shiftTypeId")}
                   className={inputClass}
                 >
-                  <option value="">— Тохируулаагүй (default ашиглана) —</option>
-                  {activeShiftTypes.map((st) => (
+                  <option value="">
+                    {positionShift
+                      ? `${positionShift.name} (${positionShift.startTime}–${positionShift.endTime}) — албан тушаалын цаг`
+                      : "— Тохируулаагүй —"}
+                  </option>
+                  {activeShiftTypes.filter((st) => st.id !== positionShift?.id || st.id === rawSetting?.shiftTypeId).map((st) => (
                     <option key={st.id} value={st.id}>
                       {st.name} ({st.startTime.slice(0, 5)}–{st.endTime.slice(0, 5)}, {st.workHours.toFixed(1)} ц)
                     </option>

@@ -35,6 +35,8 @@ import {
 } from "@/server/actions/schedule-report";
 import { type OrgUnitOption, type PositionOption } from "@/server/actions/monthly-schedule";
 import { formatShortName } from "@/lib/utils/format-short-name";
+import { matchesPersonName } from "@/lib/utils/name-match";
+import { EmployeeNameSearch } from "./EmployeeNameSearch";
 import { calcDayHours } from "@/lib/work-schedule/day-hours";
 
 const MONTH_LABELS = [
@@ -57,6 +59,7 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
   const [positionId, setPositionId] = useState<string | undefined>(undefined);
   const [data, setData]           = useState<ScheduleSummaryData | null>(null);
   const [loading, setLoading]     = useState(false);
+  const [nameQuery, setNameQuery] = useState("");
 
   const loadToken = useRef(0);
 
@@ -81,12 +84,11 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
 
   // rotatingPositions prop is the authoritative list of filterable positions
 
-  // Filter rows by selected position
+  // Filter rows by selected position and employee name
   const filteredRows = useMemo(() => {
     if (!data) return null;
-    if (!positionId) return data.rows;
-    return data.rows.filter((r) => r.positionId === positionId);
-  }, [data, positionId]);
+    return data.rows.filter((r) => (!positionId || r.positionId === positionId) && matchesPersonName(nameQuery, r));
+  }, [data, positionId, nameQuery]);
 
   // Stat cards computed from filteredRows so position filter also affects cards
   const filteredStats = useMemo(() => {
@@ -169,6 +171,8 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
             </SelectContent>
           </Select>
         )}
+
+        <EmployeeNameSearch value={nameQuery} onChange={setNameQuery} />
       </div>
 
       {/* Stat cards */}
@@ -221,7 +225,9 @@ export function ScheduleReportClient({ orgUnits, rotatingPositions, initialYear,
       ) : filteredRows && filteredRows.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
           <CalendarOff className="h-8 w-8 opacity-40" />
-          <p className="text-sm">Энэ сард хуваарийн өгөгдөл байхгүй байна.</p>
+          <p className="text-sm">
+            {nameQuery.trim() && data?.rows.length ? "Ийм нэртэй ажилтан олдсонгүй." : "Энэ сард хуваарийн өгөгдөл байхгүй байна."}
+          </p>
         </div>
       ) : filteredRows ? (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">

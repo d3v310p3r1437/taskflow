@@ -17,6 +17,8 @@ import {
 } from "@/server/actions/schedule-report";
 import { type OrgUnitOption } from "@/server/actions/monthly-schedule";
 import { formatShortName } from "@/lib/utils/format-short-name";
+import { matchesPersonName } from "@/lib/utils/name-match";
+import { EmployeeNameSearch } from "./EmployeeNameSearch";
 
 interface Props {
   orgUnits: OrgUnitOption[];
@@ -48,6 +50,7 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
   const [unitId, setUnitId]   = useState<string | undefined>(undefined);
   const [data, setData]       = useState<ScheduleMatrixData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [nameQuery, setNameQuery] = useState("");
 
   const loadToken = useRef(0);
 
@@ -73,6 +76,7 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
   }, [from, to, unitId, load]);
 
   const monthCount = data?.months.length ?? 0;
+  const rows = useMemo(() => (data?.rows ?? []).filter((r) => matchesPersonName(nameQuery, r)), [data, nameQuery]);
 
   // Багана бүрийн нийт (footer мөр)
   const columnTotals = useMemo(() => {
@@ -82,7 +86,7 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
     for (const mo of data.months) {
       perMonth[`${mo.year}-${mo.month}`] = { workedHours: 0, nightHours: 0, shiftCount: 0, annualLeaveDays: 0 };
     }
-    for (const row of data.rows) {
+    for (const row of rows) {
       for (const mo of data.months) {
         const key = `${mo.year}-${mo.month}`;
         const c = row.cells[key];
@@ -105,7 +109,7 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
     grand.workedHours = round(grand.workedHours);
     grand.nightHours  = round(grand.nightHours);
     return { perMonth, grand };
-  }, [data]);
+  }, [data, rows]);
 
   return (
     <div className="space-y-5">
@@ -148,6 +152,7 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
             </SelectContent>
           </Select>
         </div>
+        <EmployeeNameSearch value={nameQuery} onChange={setNameQuery} />
         {monthCount >= 12 && (
           <p className="pb-1.5 text-xs text-warning">
             Дээд тал нь 12 сар харагдана.
@@ -170,10 +175,12 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
             <div key={i} className="h-10 rounded-lg bg-muted animate-pulse" />
           ))}
         </div>
-      ) : data && data.rows.length === 0 ? (
+      ) : data && rows.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-16 text-muted-foreground">
           <CalendarOff className="h-8 w-8 opacity-40" />
-          <p className="text-sm">Сонгосон хугацаанд өгөгдөл байхгүй байна.</p>
+          <p className="text-sm">
+            {data.rows.length > 0 ? "Ийм нэртэй ажилтан олдсонгүй." : "Сонгосон хугацаанд өгөгдөл байхгүй байна."}
+          </p>
         </div>
       ) : data ? (
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
@@ -216,7 +223,7 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((row) => (
+                {rows.map((row) => (
                   <tr key={row.employeeId} className="border-b border-border/50 hover:bg-muted/30 transition-colors">
                     <td
                       className="sticky left-0 z-10 bg-card border-r border-border px-4 py-2 whitespace-nowrap"
@@ -242,7 +249,7 @@ export function ScheduleMatrixReport({ orgUnits, initialYear, initialMonth }: Pr
                 <tfoot>
                   <tr className="border-t-2 border-border bg-muted/40 font-semibold">
                     <td className="sticky left-0 z-10 bg-muted border-r border-border px-4 py-2 text-foreground" style={{ minWidth: 180 }}>
-                      Нийт ({data.rows.length})
+                      Нийт ({rows.length})
                     </td>
                     {data.months.map((mo, i) => (
                       <CellGroup
