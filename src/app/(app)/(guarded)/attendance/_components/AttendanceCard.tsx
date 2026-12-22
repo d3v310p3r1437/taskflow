@@ -15,7 +15,8 @@ const KIND_TEXT: Record<Exclude<TodayCardData["kind"], "work">, string> = {
   leave: "Та өнөөдөр чөлөөтэй",
 };
 
-export function AttendanceCard({ data }: { data: TodayCardData }) {
+/** Today's attendance + «Ирлээ/Явлаа». Used on the dashboard and on /attendance (no self-link there). */
+export function AttendanceCard({ data, showMonthLink = true }: { data: TodayCardData; showMonthLink?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +48,9 @@ export function AttendanceCard({ data }: { data: TodayCardData }) {
             </p>
           </div>
         </div>
-        <Link href="/attendance" className="text-xs text-foreground underline underline-offset-2 hover:no-underline">Сарын ирц</Link>
+        {showMonthLink && (
+          <Link href="/attendance" className="text-xs text-foreground underline underline-offset-2 hover:no-underline">Сарын ирц</Link>
+        )}
       </div>
 
       <dl className="mt-4 grid grid-cols-3 gap-2 text-sm">

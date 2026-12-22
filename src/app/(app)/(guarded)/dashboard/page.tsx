@@ -13,7 +13,7 @@ import { getMyModules } from "@/lib/modules/state";
 import { headcountWhere } from "@/server/queries/headcount";
 import { PRIMARY_SUBTYPES_SQL_LIST } from "@/lib/hr/appointment-subtype";
 import { MetricCard } from "./_components/MetricCard";
-import { AttendanceCard } from "./_components/AttendanceCard";
+import { AttendanceCard } from "../attendance/_components/AttendanceCard";
 import { logActionError } from "@/server/actions/types";
 import { loadMyToday } from "@/lib/attendance/my";
 import { toTodayCard } from "@/lib/attendance/rows";
