@@ -16,6 +16,12 @@ import { serviceRequests } from "@/db/schema/service-requests";
 import { quizAttempts, quizzes } from "@/db/schema/quiz";
 import { scheduleEntries, shiftTypes } from "@/db/schema/shift-types";
 import { eq, and, sql, inArray } from "drizzle-orm";
+import { isModuleEnabled } from "@/lib/modules/state";
+import { loadAttendance } from "@/lib/attendance/load";
+import { attendancePunches } from "@/db/schema/attendance";
+import { ubDateOf } from "@/lib/utils/tz";
+import { log } from "@/lib/log";
+import { countAttendedDays } from "@/lib/attendance/kpi";
 import type { AutoMetric } from "./metric-defs";
 
 export type MetricCtx = {
@@ -338,6 +344,34 @@ export async function getQuizStatsBatch(
   return map;
 }
 
+/** UB date of the org's earliest real punch (R11 attendance start), or null when the org has none. */
+export async function getAttendanceStartDate(orgId: string): Promise<string | null> {
+  const [row] = await db.select({ first: sql<Date | null>`min(${attendancePunches.punchedAt})` })
+    .from(attendancePunches).where(eq(attendancePunches.organizationId, orgId));
+  return row?.first ? ubDateOf(row.first) : null;
+}
+
+/**
+ * MP-01: number of real attended work days (loader result) per user. Returns null — the caller keeps the
+ * schedule count — when the module is off, when the org has no punches yet, when the period starts before
+ * the org's attendance start date (R11: history before go-live must not drop to 0), or when the loader
+ * rejects the range (logged; one bad period must not break the whole resolver).
+ */
+export async function getRealAttendanceCounts(
+  orgId: string, userIds: string[], periodStart: string, periodEnd: string,
+): Promise<Map<string, number> | null> {
+  try {
+    if (!(await isModuleEnabled(orgId, "attendance"))) return null;
+    const start = await getAttendanceStartDate(orgId);
+    if (!start || periodStart < start) return null;
+    const days = userIds.length > 0 ? await loadAttendance(orgId, userIds, periodStart, periodEnd) : new Map();
+    return new Map(userIds.map((u) => [u, countAttendedDays(days.get(u) ?? [])]));
+  } catch (err) {
+    log.error("kpi_attendance_metric_failed", { orgId, periodStart, periodEnd }, err);
+    return null;
+  }
+}
+
 export async function getScheduleStatsBatch(
   orgId: string, employeeIds: string[], periodStart: string, periodEnd: string,
 ): Promise<Map<string, ScheduleStats>> {
@@ -397,12 +431,13 @@ export async function buildUsersMetricResolver(
     ? [...new Set([...employeeIdByUser.values()].filter((x): x is string => x != null))]
     : [];
 
-  const [taskMap, meetingMap, reqMap, quizMap, schedMap] = await Promise.all([
+  const [taskMap, meetingMap, reqMap, quizMap, schedMap, realAttMap] = await Promise.all([
     needTask    ? getTaskStatsBatch(orgId, userIds, periodStart, periodEnd)            : Promise.resolve(new Map<string, TaskStats>()),
     needMeeting ? getMeetingStatsBatch(orgId, userIds, periodStart, periodEnd)         : Promise.resolve(new Map<string, MeetingStats>()),
     needReq     ? getServiceRequestStatsBatch(orgId, userIds, periodStart, periodEnd)  : Promise.resolve(new Map<string, ServiceRequestStats>()),
     needQuiz    ? getQuizStatsBatch(orgId, userIds, periodStart, periodEnd)            : Promise.resolve(new Map<string, QuizStats>()),
     needSched   ? getScheduleStatsBatch(orgId, employeeIds, periodStart, periodEnd)    : Promise.resolve(new Map<string, ScheduleStats>()),
+    needSched   ? getRealAttendanceCounts(orgId, userIds, periodStart, periodEnd)          : Promise.resolve(null),
   ]);
 
   return (userId, metric) => {
@@ -417,6 +452,7 @@ export async function buildUsersMetricResolver(
       case "request_rate":      return reqMap.get(userId)?.completionRate ?? null;
       case "quiz_avg":          return quizMap.get(userId)?.avgScorePct ?? null;
       case "attendance": {
+        if (realAttMap) return realAttMap.get(userId) ?? 0; // module on: real attended days
         const empId = employeeIdByUser.get(userId) ?? null;
         return empId ? (schedMap.get(empId)?.workDayCount ?? 0) : null; // KPI-004: no profile → no data
       }
@@ -440,7 +476,11 @@ const METRIC_REGISTRY: Record<AutoMetric, MetricCompute> = {
   request_completed: async (ctx) => (await getServiceRequestStats(ctx)).completedCount,
   request_rate: async (ctx) => (await getServiceRequestStats(ctx)).completionRate,
   quiz_avg: async (ctx) => (await getQuizStats(ctx)).avgScorePct,
-  attendance: async (ctx) => (ctx.employeeId ? (await getScheduleStats(ctx)).workDayCount : null),
+  attendance: async (ctx) => {
+    const real = await getRealAttendanceCounts(ctx.orgId, [ctx.userId], ctx.periodStart, ctx.periodEnd);
+    if (real) return real.get(ctx.userId) ?? 0;
+    return ctx.employeeId ? (await getScheduleStats(ctx)).workDayCount : null;
+  },
 };
 
 /** Автомат метрикийн бодит утгыг эх сурвалжаас тооцно. Тодорхойгүй метрик → null. */

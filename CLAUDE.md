@@ -155,10 +155,21 @@ Evaluation config (per-org, RM-01b; no seed — code defaults until the org save
 
 Modules (RM-23):
 - organization_modules(id, organization_id, module_key, is_enabled, updated_by, created_at, updated_at)
-  UNIQUE(organization_id, module_key). No row = enabled. 22 toggleable modules in
+  UNIQUE(organization_id, module_key). No row = enabled. 23 toggleable modules in
   src/lib/modules/registry.ts; core (dashboard, org structure, users, roles, settings, notifications,
   audit, my-profile, hr, delegation, holidays) is never toggled. Only super-admin switches
   (organizations:modules); disabled = hidden + frozen, data kept.
+
+Attendance (MP-01, module `attendance`; design docs/improvement/MP01_ATTENDANCE_DESIGN.md):
+- attendance_settings(org 1 row; defaults 09:00–18:00 Mon–Fri when no row, grace, qr_only, methods, qr_secret),
+  attendance_punches(user_id, punched_at, direction, source[web|qr|import|correction|device]; UNIQUE(user_id,punched_at,source)),
+  attendance_device_users, attendance_import_batches, attendance_corrections(pending|approved|rejected).
+  Only raw punches are stored; day status is computed on read (src/lib/attendance/day-status.ts, loadAttendance).
+  Approved corrections are applied by the loader (no correction punches inserted). QR token = HMAC, 30 s window.
+- Permissions: attendance:manage, attendance:manage:unit, attendance:kiosk (org-admin only by default; orgs grant
+  manage(:unit) to HR/manager roles). KPI `attendance` metric = real attended days when the module is on and the period starts on/after the org's first punch (else schedule count).
+- Known limits: logged-out QR scan loses the token (login ignores redirect); a QR forwarded within ~60 s works for
+  another logged-in employee of the same org (phase 2: GPS/IP).
 
 Cross-cutting:
 - attachments(id, organization_id, entity_type, entity_id, file_name, file_url,
@@ -267,11 +278,14 @@ permissions regardless — `requirePermission()` stays in every server action.
   календарь, баяр), зарлал (/announcements — чиглүүлэх, уншсан, хавсралт, пин, reaction), OKR, KPI, 360° үнэлгээ,
   тест/live тест/дадлага, судалгаа, үг олдог (уралдаант, үг цуглуулах + оролцогчид/сануулах), үгийн сүлжээ, цол,
   чат, feed, захидал, хүсэлт, файл, ажлын хуваарь, аудит лог. Явц: docs/improvement/PROGRESS.md.
-- Модулийн тохиргоо (RM-23): байгууллага бүрт 22 модулийг супер админ асаах/унтраах (`organization_modules`, мөр байхгүй = асаалттай), /organizations/[id]/modules, /settings/modules (харах). Бэлтгэл: docs/improvement/PRODUCTION_ROLLOUT_rm23.md.
+- Модулийн тохиргоо (RM-23): байгууллага бүрт 23 модулийг супер админ асаах/унтраах (`organization_modules`, мөр байхгүй = асаалттай), /organizations/[id]/modules, /settings/modules (харах). Бэлтгэл: docs/improvement/PRODUCTION_ROLLOUT_rm23.md.
+- Ирц / цаг бүртгэл (MP-01, RM-02, 23-р модуль `attendance`): вэб товч + эргэдэг QR kiosk + төхөөрөмжийн CSV/xlsx импорт,
+  засварын хүсэлт, сарын табель + Excel, KPI `attendance` бодит өгөгдлөөр. Кодонд бүрэн; production хүлээгдэж байна
+  (SQL → image → backfill-permissions): docs/improvement/PRODUCTION_ROLLOUT_mp01.md.
 
 ## Дараагийн ажил (хийгдэх)
 - ROADMAP (docs/improvement/ROADMAP.md)-д үлдсэн: RM-16 backup-ийн гадаад хуулбар (⏸ хойшилсон 2026-12-16 —
-  хадгалах газар тодорхойгүй), RM-02 бодит ирц, RM-06 antivirus, RM-11 хойшилсон major шинэчлэл.
+  хадгалах газар тодорхойгүй), RM-06 antivirus, RM-11 хойшилсон major шинэчлэл.
 - Шинэ ажил хэрэглэгчийн шууд бичсэн саналаас ирнэ (тэмдэглээд одоогийн ажлын дараа дарааллаар нь хийнэ).
 
 Ask before adding new dependencies or making architectural changes.

@@ -83,7 +83,7 @@ export const AUTO_METRICS: readonly AutoMetricDef[] = [
     key: "attendance",
     label: "Хуваарьт ажлын өдөр",
     unit: "count",
-    description: "Ажлын хуваарьт бүртгэлтэй (амралтын бус) өдрийн тоо — бодит ирц биш",
+    description: "Ирцийн модуль асаалттай бол бодитоор ирсэн ажлын өдрийн тоо; унтраалттай бол ажлын хуваарьт (амралтын бус) өдрийн тоо",
     basis: "action",
   },
 ] as const;

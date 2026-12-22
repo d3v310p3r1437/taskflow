@@ -8,17 +8,26 @@ import {
 } from "@/db/schema";
 import { POSITION_TYPE_LABELS } from "@/db/schema/employee-employment";
 import { eq, and, count, sql } from "drizzle-orm";
-import { getSessionOrgId } from "@/lib/rbac";
+import { getSessionOrgId, requireSession } from "@/lib/rbac";
 import { getMyModules } from "@/lib/modules/state";
 import { headcountWhere } from "@/server/queries/headcount";
 import { PRIMARY_SUBTYPES_SQL_LIST } from "@/lib/hr/appointment-subtype";
 import { MetricCard } from "./_components/MetricCard";
+import { AttendanceCard } from "./_components/AttendanceCard";
+import { logActionError } from "@/server/actions/types";
+import { loadMyToday } from "@/lib/attendance/my";
+import { toTodayCard } from "@/lib/attendance/rows";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 
 export default async function DashboardPage() {
   const orgId = await getSessionOrgId();
   // RM-23: алсын хараа/эрхэм зорилго нь "org-values" модулийнх — унтраалттай бол hero нуугдана.
-  const valuesOn = (await getMyModules()).has("org-values");
+  const modules = await getMyModules();
+  const valuesOn = modules.has("org-values");
+  // MP-01: «Өнөөдрийн ирц» карт — зөвхөн ирцийн модуль асаалттай үед.
+  const attendanceToday = modules.has("attendance")
+    ? await requireSession().then((s) => loadMyToday(orgId, s.user.id)).then(toTodayCard).catch((err) => { logActionError("dashboardAttendanceCard", err); return null; })
+    : null;
 
   // DASH-002: ONE position type per person — primary unit position first, then the latest current
   // primary appointment (getEmployees()-тай нэгэн адил). Scalar subqueries, so a person with two
@@ -193,6 +202,8 @@ export default async function DashboardPage() {
           </div>
         </div>
       )}
+
+      {attendanceToday && <AttendanceCard data={attendanceToday} />}
 
       {/* ── Metric cards ── */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">

@@ -590,3 +590,49 @@ describe("RLS: organization_modules (RM-23)", () => {
     }).catch((e) => { if (e !== ROLLBACK) throw e; });
   });
 });
+
+/** MP-01: attendance tables are RLS-enforced; punches isolated per org; CHECK/UNIQUE hold. */
+describe("RLS: attendance tables (MP-01)", () => {
+  const ROLLBACK = new Error("probe rollback");
+  const TABLES = ["attendance_settings", "attendance_punches", "attendance_device_users", "attendance_import_batches", "attendance_corrections"];
+
+  it("attendance tables have RLS enabled and forced", async () => {
+    const rows = await owner`select relname, relrowsecurity, relforcerowsecurity from pg_class where relname = any(${TABLES}) and relkind = 'r'`;
+    expect(rows.map((r) => r.relname).sort()).toEqual([...TABLES].sort());
+    for (const r of rows) {
+      expect(r.relrowsecurity, r.relname).toBe(true);
+      expect(r.relforcerowsecurity, r.relname).toBe(true);
+    }
+  });
+
+  it("an org sees only its own punches, another org neither sees nor writes them", async () => {
+    const orgs = await owner`select organization_id as org from users group by organization_id order by min(created_at) limit 2`;
+    expect(orgs.length).toBe(2);
+    const [A, B] = orgs.map((r) => r.org as string);
+    const [uA] = await owner`select id from users where organization_id = ${A} limit 1`;
+    await app.begin(async (tx) => {
+      await tx`select set_config('app.org_id', ${A}, true)`;
+      await tx`insert into attendance_punches (organization_id, user_id, punched_at, source) values (${A}, ${uA.id}, '2026-12-01T01:00:00Z', 'web')`;
+      const [mine] = await tx`select count(*)::int as n from attendance_punches where organization_id = ${A}`;
+      expect(mine.n).toBe(1);
+      await expect(tx.savepoint((sp) => sp`insert into attendance_punches (organization_id, user_id, punched_at, source) values (${A}, ${uA.id}, '2026-12-01T01:00:00Z', 'web')`))
+        .rejects.toThrow(/attendance_punches_user_time_source_unique/);
+      await expect(tx.savepoint((sp) => sp`insert into attendance_punches (organization_id, user_id, punched_at, source) values (${A}, ${uA.id}, '2026-12-01T02:00:00Z', 'bogus')`))
+        .rejects.toThrow(/attendance_punches_source_check/);
+      await tx`select set_config('app.org_id', ${B}, true)`;
+      const [theirs] = await tx`select count(*)::int as n from attendance_punches where organization_id = ${A}`;
+      expect(theirs.n).toBe(0);
+      await expect(tx.savepoint((sp) => sp`insert into attendance_punches (organization_id, user_id, punched_at, source) values (${A}, ${uA.id}, '2026-12-01T03:00:00Z', 'web')`))
+        .rejects.toThrow(/row-level security/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+
+  it("organization_modules accepts the 'attendance' module key", async () => {
+    const [u] = await owner`select organization_id as org from users order by created_at limit 1`;
+    await owner.begin(async (tx) => {
+      await tx`insert into organization_modules (organization_id, module_key, is_enabled) values (${u.org}, 'attendance', false) on conflict do nothing`;
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+});

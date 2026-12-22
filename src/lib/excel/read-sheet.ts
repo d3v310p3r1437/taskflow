@@ -34,6 +34,8 @@ export type ReadSheetOptions = {
   maxRows?: number;
   /** Columns beyond this are ignored (default 64; import templates use ≤ 12). */
   maxCols?: number;
+  /** Date cells keep their wall-clock time ("yyyy-mm-dd HH:mm:ss"; time-only → "HH:mm:ss"). MP-01. */
+  keepTime?: boolean;
 };
 
 const DEFAULT_MAX_ROWS = 5_000;
@@ -257,18 +259,24 @@ export function isLegacyXls(head: Uint8Array): boolean {
 
 type RichTextPart = { text?: unknown };
 
-export function normalizeCellValue(v: unknown): SheetCell {
+export function normalizeCellValue(v: unknown, keepTime = false): SheetCell {
   if (v === null || v === undefined) return "";
   if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return v;
-  if (v instanceof Date) return Number.isNaN(v.getTime()) ? "" : v.toISOString().slice(0, 10);
+  if (v instanceof Date) {
+    if (Number.isNaN(v.getTime())) return "";
+    if (!keepTime) return v.toISOString().slice(0, 10);
+    // exceljs hands Excel wall-clock values back as UTC; a time-only cell is 1899-12-30.
+    const iso = v.toISOString();
+    return iso.startsWith("1899-12-30") ? iso.slice(11, 19) : `${iso.slice(0, 10)} ${iso.slice(11, 19)}`;
+  }
   if (typeof v === "object") {
     const o = v as Record<string, unknown>;
     if (Array.isArray(o.richText)) {
       return (o.richText as RichTextPart[]).map((p) => (typeof p.text === "string" ? p.text : "")).join("");
     }
     if ("error" in o) return "";
-    if ("formula" in o || "sharedFormula" in o) return normalizeCellValue(o.result);
-    if ("hyperlink" in o || "text" in o) return normalizeCellValue(o.text);
+    if ("formula" in o || "sharedFormula" in o) return normalizeCellValue(o.result, keepTime);
+    if ("hyperlink" in o || "text" in o) return normalizeCellValue(o.text, keepTime);
   }
   return "";
 }
@@ -330,7 +338,7 @@ async function readFirstSheetNow(
   ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
     const out: SheetCell[] = [];
     row.eachCell({ includeEmpty: false }, (c, colNumber) => {
-      if (colNumber <= maxCols) out[colNumber - 1] = normalizeCellValue(c.value);
+      if (colNumber <= maxCols) out[colNumber - 1] = normalizeCellValue(c.value, opts.keepTime);
     });
     rows[rowNumber - 1] = out;
     width = Math.max(width, out.length);
