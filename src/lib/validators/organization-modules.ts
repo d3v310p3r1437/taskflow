@@ -16,3 +16,8 @@ export const openItemsInputSchema = z.object({
   id: z.string().uuid(m.uuid),
   moduleKey: z.enum(MODULE_KEYS, { message: "Зөв модуль сонгоно уу." }),
 });
+
+/** Modules switched off from the start when an organization is created (none = everything on). */
+export const orgDisabledModulesSchema = z
+  .array(z.enum(MODULE_KEYS, { message: "Зөв модуль сонгоно уу." }))
+  .transform((keys) => [...new Set(keys)]);

@@ -168,12 +168,52 @@ test.describe("супер админы «Модулиуд» хуудас", () =>
   });
   test.afterAll(async () => {
     await sql`delete from organization_modules where organization_id = ${org}`;
+    await sql`delete from organizations where name like ${E2E + "%"}`;
   });
 
   test("(а) org-admin /organizations/<id>/modules → /forbidden", async ({ browser }) => {
     const { ctx, page } = await openAs(browser, "admin.a");
     await page.goto(`/organizations/${org}/modules`);
     await expect(page).toHaveURL(/\/forbidden$/);
+    await ctx.close();
+  });
+
+  test("байгууллага үүсгэхэд багц сонгож, нэг модуль нэмнэ → зөвхөн унтраасан модулиуд бичигдэнэ", async ({ browser }) => {
+    const ctx = await login(browser, SUPER.email, SUPER.password);
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(15_000);
+    await page.goto("/organizations/new");
+
+    const preset = page.getByLabel("Модулийн багц");
+    await expect(preset).toHaveValue("full");
+    await expect(page.getByRole("checkbox", { name: "OKR" })).toBeChecked();
+    await preset.selectOption("government");
+    await expect(page.getByRole("checkbox", { name: "OKR" })).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Хурлын үүрэг" })).toBeChecked();
+    // adjusting one module makes it a custom set
+    await page.getByRole("checkbox", { name: "OKR" }).check();
+    await expect(preset).toHaveValue("custom");
+
+    const name = `${E2E}${Date.now()} preset`;
+    await page.getByLabel("Байгууллагын нэр").fill(name);
+    await page.getByRole("button", { name: "Нэмэх" }).click();
+    await expect(page).toHaveURL(/\/organizations$/);
+
+    const [created] = await sql`select id from organizations where name = ${name}`;
+    const rows = await sql`select module_key, is_enabled from organization_modules where organization_id = ${created.id} order by module_key`;
+    expect(rows.map((r) => r.module_key)).toEqual(["badges", "crossword", "kpi", "org-values", "review360", "wordsearch"]);
+    expect(rows.every((r) => r.is_enabled === false)).toBe(true);
+    await expect.poll(async () =>
+      (await sql`select summary from audit_logs where organization_id = ${created.id} and action = 'organization.created'`)[0]?.summary,
+    ).toContain("Өөрөө сонгосон");
+
+    await page.goto(`/organizations/${created.id}/modules`);
+    await expect(page.getByRole("switch", { name: "KPI модуль" })).not.toBeChecked();
+    await expect(page.getByRole("switch", { name: "OKR модуль" })).toBeChecked();
+    // the edit form has no preset picker
+    await page.goto(`/organizations/${created.id}/edit`);
+    await expect(page.getByLabel("Байгууллагын нэр")).toHaveValue(name);
+    await expect(page.getByLabel("Модулийн багц")).toHaveCount(0);
     await ctx.close();
   });
 
