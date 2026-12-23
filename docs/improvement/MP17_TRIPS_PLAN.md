@@ -38,10 +38,10 @@
 - Rollout: backup → SQL → image → `backfill-permissions` → smoke. Командыг хэрэглэгч ажиллуулна.
 
 ## Алхмууд
-- [ ] **1. Ирцийн цөм.** `ExpectedDay.kind` ба `DayStatus`-д `"trip"`; `buildExpectedDay` input-д `onTrip`; `labels`, `timesheet` (`DAY_CODES.trip="ТО"`, `totals.trip`), `kpi`, Excel. Тест: `trip on a work day without punches is trip not absent`; `trip on weekend stays day_off`; `leave wins over trip`; `holiday wins over trip`; `trip with late punch has no lateness`; `trip day counts as attended for KPI`.
-- [ ] **2. Хүснэгт, RLS, модуль, эрх.** Дээрх 3 хүснэгт; `trip:manage`, `trip:manage:unit`. Тест: RLS идэвхтэй, өөр байгууллагын томилолт харагдахгүй; модулийн тоо 24.
-- [ ] **3. Логик.** `src/lib/trips/{rules,scope,core}.ts`: `createTripCore`, `reviewTripCore`, `cancelTripCore`, `reportTripCore`, `listTripsCore`; `load.ts` батлагдсан/тайлагнасан томилолтыг уншина. DB тест: давхцал, зэрэг хоёр хүсэлтээс нэг нь л орно, өөрийгөө батлахгүй, нэгжийн хүрээнээс гадуур гишүүнтэйг батлахгүй, батлагдмагц ирц `trip`, цуцалмагц буцна.
-- [ ] **4. Action + UI.** `src/server/actions/trips.ts`; `/trips` (Миний / Батлах / Бүгд таб), `/trips/new`, `/trips/[id]` (шийдвэр, цуцлах, тайлан, хавсралт); хавсралтын татах route.
+- [x] **1. Ирцийн цөм.** `ExpectedDay.kind` ба `DayStatus`-д `"trip"`; `buildExpectedDay` input-д `onTrip`; `labels`, `timesheet` (`DAY_CODES.trip="ТО"`, `totals.trip`), `kpi`, Excel. Тест: `trip on a work day without punches is trip not absent`; `trip on weekend stays day_off`; `leave wins over trip`; `holiday wins over trip`; `trip with late punch has no lateness`; `trip day counts as attended for KPI`.
+- [x] **2. Хүснэгт, RLS, модуль, эрх.** Дээрх 3 хүснэгт; `trip:manage`, `trip:manage:unit`. Тест: RLS идэвхтэй, өөр байгууллагын томилолт харагдахгүй; модулийн тоо 24.
+- [x] **3. Логик.** `src/lib/trips/{rules,scope,core}.ts`: `createTripCore`, `reviewTripCore`, `cancelTripCore`, `reportTripCore`, `listTripsCore`; `load.ts` батлагдсан/тайлагнасан томилолтыг уншина. DB тест: давхцал, зэрэг хоёр хүсэлтээс нэг нь л орно, өөрийгөө батлахгүй, нэгжийн хүрээнээс гадуур гишүүнтэйг батлахгүй, батлагдмагц ирц `trip`, цуцалмагц буцна.
+- [x] **4. Action + UI.** `src/server/actions/trips.ts`; `/trips` (Миний / Батлах / Бүгд таб), `/trips/new`, `/trips/[id]` (шийдвэр, цуцлах, тайлан, хавсралт); хавсралтын татах route.
 - [ ] **5. Шалгалт, баримт.** E2E: хүсэлт → батлах → ажилтны «Ирц»-д «Томилолттой» → тайлан; эрхгүй хэрэглэгч бусдын томилолт нээхгүй; 375 px. `verify --e2e`, review, CLAUDE.md, rollout баримт, PR.
 
 ## Миний шийдвэр (буруу бол засна)

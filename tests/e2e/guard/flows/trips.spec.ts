@@ -7,7 +7,6 @@ test.describe.configure({ mode: "serial" });
 let sql: Sql;
 let since: Date;
 let org = "";
-let empId = "";
 let hadSettings = false;
 let url = "";
 let fileHref = "";
@@ -18,7 +17,6 @@ test.beforeAll(async () => {
   sql = connect();
   since = await runStart(sql);
   org = await orgAId(sql);
-  [{ id: empId }] = await sql`select id from users where email = 'emp1.a@test.local'` as unknown as [{ id: string }];
   hadSettings = (await sql`select 1 from attendance_settings where organization_id = ${org}`).length > 0;
   await sql`delete from organization_modules where organization_id = ${org} and module_key in ('trips','attendance')`;
 });

@@ -12,6 +12,7 @@ import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { uploads } from "@/db/schema/uploads";
 import { userOrgUnits, users } from "@/db/schema";
 import { getUnitScopeIds } from "@/lib/rbac";
+import { log } from "@/lib/log";
 import { attachUploads } from "@/lib/storage/registry";
 import { parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
 import { ubDateTimeOf, ubToday } from "@/lib/utils/tz";
@@ -98,7 +99,12 @@ export async function createTripCore(input: {
     return { ok: true, id: row.id };
   });
   if (!out.ok) return out;
-  return { ...out, onLeave: await membersOnLeave(orgId, members, data.startDate, data.endDate) };
+  // The trip is saved: a failed warning lookup must not look like a failed request
+  const onLeave = await membersOnLeave(orgId, members, data.startDate, data.endDate).catch((err) => {
+    log.error("trip_leave_lookup_failed", { tripId: out.id }, err);
+    return [];
+  });
+  return { ...out, onLeave };
 }
 
 export type TripChange = { id: string; destination: string; requestedBy: string; memberIds: string[]; startDate: string; endDate: string };
