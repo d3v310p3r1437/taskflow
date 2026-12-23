@@ -701,3 +701,8 @@
 - Хуваарийн тайлан (2 хэсэг): ажилтны нэрээр хайх, нийт дүн шүүлтээр тооцогдоно (`matchesPersonName`).
 - Тест: `appointment-shift.spec.ts`, `name-match.test.ts`, `attendance.spec.ts`. DB өөрчлөлтгүй.
 - PR #70 merged; production-д 2026-12-22 хэрэгжсэн (зөвхөн image, буцаах tag `pre-pr70`; smoke OK).
+
+## Модулийн бэлэн багц (2026-12-22, branch `feat/module-presets`)
+- «Байгууллага нэмэх» формд багц: Бүрэн (23, анхдагч) / Төрийн байгууллага (16) / Жижиг компани (8); үүсгэхээс өмнө модуль бүрийг өөрчилж болно. Дизайн: `MODULE_PRESETS_DESIGN.md`.
+- `src/lib/modules/presets.ts` (тогтмол); `createOrganization` зөвхөн унтраасан модулийн мөрийг нэг transaction-д бичнэ, `requireModuleAdmin`, аудит metadata `disabledModules`.
+- Тест: `presets.test.ts`, `modules.spec.ts`. DB өөрчлөлт, шинэ эрх байхгүй; production: зөвхөн image.

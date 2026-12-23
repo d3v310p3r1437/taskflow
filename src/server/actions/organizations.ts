@@ -12,6 +12,10 @@ import {
   orgUpdateSchema,
   slugify,
 } from "@/lib/validators/organizations";
+import { orgDisabledModulesSchema } from "@/lib/validators/organization-modules";
+import { requireModuleAdmin } from "@/lib/modules/require-admin";
+import { presetLabelFor } from "@/lib/modules/presets";
+import { organizationModules } from "@/db/schema/organization-modules";
 import { zodFieldErrors } from "./types";
 import { unitTypes } from "@/db/schema";
 import { getDefaultUnitTypeValues } from "@/lib/unit-types-defaults";
@@ -110,6 +114,13 @@ export async function createOrganization(
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Буруу өгөгдөл.", fieldErrors: zodFieldErrors(parsed.error.issues) };
     }
 
+    const modules = orgDisabledModulesSchema.safeParse(formData.getAll("disabledModules"));
+    if (!modules.success) {
+      return { ok: false, error: modules.error.issues[0]?.message ?? "Буруу өгөгдөл." };
+    }
+    const disabledModules = modules.data;
+    if (disabledModules.length > 0) await requireModuleAdmin();
+
     // Handle logo upload
     let logoUrl: string | undefined;
     const logoFile = formData.get("logo") as File | null;
@@ -144,6 +155,14 @@ export async function createOrganization(
         await createDefaultRolesForOrg(row.id, tx);
         await createDefaultHolidaysForOrg(row.id, tx);
         await seedBadgesForOrg(tx, row.id);
+        // Only switched-off modules get a row (no row = enabled)
+        if (disabledModules.length > 0) {
+          await tx.insert(organizationModules).values(
+            disabledModules.map((moduleKey) => ({
+              organizationId: row.id, moduleKey, isEnabled: false, changedBy: session.user.id,
+            })),
+          );
+        }
         return row;
       });
     } catch (err) {
@@ -160,7 +179,8 @@ export async function createOrganization(
       targetType:     "organization",
       targetId:       created.id,
       targetLabel:    parsed.data.name,
-      summary:        `Байгууллага "${parsed.data.name}" үүслээ`,
+      summary:        `Байгууллага "${parsed.data.name}" үүслээ (модулийн багц: ${presetLabelFor(disabledModules)})`,
+      metadata:       { disabledModules },
     });
     revalidatePath("/organizations");
     return { ok: true, data: { id: created.id } };

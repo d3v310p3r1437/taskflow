@@ -10,7 +10,9 @@ import { FormField, FormActions, inputClass } from "@/components/shared";
 import { orgFormSchema, type OrgFormValues } from "@/lib/validators/organizations";
 import { createOrganization, updateOrganization } from "@/server/actions/organizations";
 import { ORG_CATEGORIES, ORG_CATEGORY_LABELS } from "@/db/schema/organizations";
+import type { ModuleKey } from "@/lib/modules/registry";
 import type { Organization } from "@/types";
+import { ModulePresetPicker } from "./ModulePresetPicker";
 
 interface OrganizationFormProps {
   /** Pass an existing org to switch to edit mode */
@@ -21,6 +23,9 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
+
+  // Create only: modules that start switched off (none = everything on)
+  const [disabledModules, setDisabledModules] = useState<ModuleKey[]>([]);
 
   // Logo state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -64,6 +69,7 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
     fd.append("isActive", String(values.isActive));
     if (logoFile) fd.append("logo", logoFile);
     if (removeLogo) fd.append("removeLogo", "true");
+    if (!org) for (const key of disabledModules) fd.append("disabledModules", key);
 
     startTransition(async () => {
       const result = org
@@ -204,6 +210,8 @@ export function OrganizationForm({ org }: OrganizationFormProps) {
             Идэвхтэй байгууллага
           </label>
         </div>
+
+        {!org && <ModulePresetPicker disabled={disabledModules} onChange={setDisabledModules} />}
 
         {serverError && (
           <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-danger-emphasis">

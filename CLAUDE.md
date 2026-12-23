@@ -159,6 +159,7 @@ Modules (RM-23):
   src/lib/modules/registry.ts; core (dashboard, org structure, users, roles, settings, notifications,
   audit, my-profile, hr, delegation, holidays) is never toggled. Only super-admin switches
   (organizations:modules); disabled = hidden + frozen, data kept.
+  Creating an org offers starting sets (`src/lib/modules/presets.ts`); only switched-off modules get a row.
 
 Attendance (MP-01, module `attendance`; design docs/improvement/MP01_ATTENDANCE_DESIGN.md):
 - attendance_settings(org 1 row; defaults 09:00–18:00 Mon–Fri when no row, grace, qr_only, methods, qr_secret),
