@@ -3,7 +3,7 @@ import type { OrgTx } from "@/db/with-org";
 import {
   annualLeaveRequests, tasks, fulfillments, meetingAssignmentTargets, quizAttempts, liveSessions,
   crosswords, crosswordAttempts, wordsearchPuzzles, wordsearchAttempts, surveys, reviewCycles,
-  serviceRequests,
+  serviceRequests, businessTrips,
 } from "@/db/schema";
 import { TASK_STATUS } from "@/db/schema/tasks";
 import type { ModuleKey } from "./registry";
@@ -27,6 +27,11 @@ export const OPEN_ITEM_COUNTERS: Partial<Record<ModuleKey, OpenItemCounter>> = {
     label: "ээлжийн амралтын хүсэлт (хүлээгдэж буй)",
     count: num(await tx.select({ n: count() }).from(annualLeaveRequests)
       .where(and(eq(annualLeaveRequests.organizationId, orgId), eq(annualLeaveRequests.status, "pending")))),
+  }],
+  trips: async (tx, orgId) => [{
+    label: "томилолтын хүсэлт (хүлээгдэж буй)",
+    count: num(await tx.select({ n: count() }).from(businessTrips)
+      .where(and(eq(businessTrips.organizationId, orgId), eq(businessTrips.status, "pending")))),
   }],
   tasks: async (tx, orgId) => [{
     label: "дуусаагүй даалгавар",

@@ -13,7 +13,7 @@ const PREFIX_FIRST = new Set([
 const HR_SUBFOLDERS = new Set(["hr-docs"]);
 
 export type UploadAccessPolicy =
-  | { allow: false; reason: "repository" | "service-request-attachment" | "unknown" | "no-org" }
+  | { allow: false; reason: "repository" | "service-request-attachment" | "trip-attachment" | "unknown" | "no-org" }
   | { allow: true; fileOrgId: string; requireHrRead: boolean; isChat: boolean };
 
 export function classifyUploadPath(policySegments: readonly string[]): UploadAccessPolicy {
@@ -21,6 +21,9 @@ export function classifyUploadPath(policySegments: readonly string[]): UploadAcc
 
   // Файлын сан /api/files/{id}/download-оор (хавтасны хуваалцалтын шалгалттай)
   if (first === "repository") return { allow: false, reason: "repository" };
+
+  // MP-17: зөвхөн /api/trips/attachments/{id}-ээр (томилолтын талууд, удирдлага)
+  if (first === "trips") return { allow: false, reason: "trip-attachment" };
 
   if (PREFIX_FIRST.has(first)) {
     // {prefix}/{orgId}/... — orgId заавал (хуучин orgId-гүй файл → fail-closed)

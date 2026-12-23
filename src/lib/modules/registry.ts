@@ -13,6 +13,7 @@ export const MODULE_KEYS = [
   "quiz", "crossword", "wordsearch", "surveys",
   "badges",
   "attendance",
+  "trips",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -58,6 +59,7 @@ export const MODULES: readonly ModuleDef[] = [
   { key: "wordsearch", label: "Үг олдог", group: "learning", routes: ["/wordsearch"], permissionPrefixes: ["wordsearch:"], actionFiles: ["wordsearch", "wordsearch-collect", "wordsearch-import", "wordsearch-play", "wordsearch-report", "wordsearch-words"], apiRoutes: ["wordsearch/import-template", "wordsearch/signals", "wordsearch/[id]/stream"] },
   { key: "surveys", label: "Судалгаа", group: "learning", routes: ["/surveys"], permissionPrefixes: ["survey:"], actionFiles: ["survey", "survey-report", "survey-take"], apiRoutes: [] },
   { key: "attendance", label: "Ирц", group: "hr", routes: ["/attendance"], permissionPrefixes: ["attendance:"], actionFiles: ["attendance", "attendance-admin", "attendance-import", "attendance-corrections"], apiRoutes: ["attendance/export"], softRequires: ["work-schedule", "leave"] },
+  { key: "trips", label: "Албан томилолт", group: "hr", routes: ["/trips"], permissionPrefixes: ["trip:"], actionFiles: ["trips"], apiRoutes: ["trips/attachments/[attachmentId]"], softRequires: ["attendance"] },
   { key: "badges", label: "Цол", group: "rewards", routes: ["/settings/badges"], permissionPrefixes: ["badge:"], actionFiles: ["badges", "my-badges"], apiRoutes: [] },
 ];
 

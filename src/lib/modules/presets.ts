@@ -13,7 +13,7 @@ export const MODULE_PRESETS: readonly ModulePreset[] = [
     label: "Төрийн байгууллага",
     modules: [
       "feed", "announcements", "chat", "letters", "requests", "files",
-      "leave", "work-schedule", "attendance", "briefings",
+      "leave", "work-schedule", "attendance", "trips", "briefings",
       "tasks", "plans", "meetings", "evaluations",
       "quiz", "surveys",
     ],

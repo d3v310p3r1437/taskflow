@@ -109,7 +109,12 @@ CREATE INDEX IF NOT EXISTS attendance_corrections_user_date_idx ON attendance_co
 -- organization_modules.module_key CHECK: add 'attendance' (name carries a hash of the value list)
 ALTER TABLE organization_modules DROP CONSTRAINT IF EXISTS organization_modules_module_key_check_2068831d;
 ALTER TABLE organization_modules DROP CONSTRAINT IF EXISTS organization_modules_module_key_check_48174f4c;
-ALTER TABLE organization_modules ADD CONSTRAINT organization_modules_module_key_check_48174f4c CHECK (module_key IN ('feed', 'announcements', 'chat', 'letters', 'requests', 'files', 'leave', 'work-schedule', 'briefings', 'tasks', 'plans', 'meetings', 'evaluations', 'review360', 'kpi', 'okr', 'org-values', 'quiz', 'crossword', 'wordsearch', 'surveys', 'badges', 'attendance'));
+DO $$ BEGIN
+  -- a later migration may already have installed a longer list: keep it
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'organization_modules'::regclass AND conname LIKE 'organization\_modules\_module\_key\_check%') THEN
+    ALTER TABLE organization_modules ADD CONSTRAINT organization_modules_module_key_check_48174f4c CHECK (module_key IN ('feed', 'announcements', 'chat', 'letters', 'requests', 'files', 'leave', 'work-schedule', 'briefings', 'tasks', 'plans', 'meetings', 'evaluations', 'review360', 'kpi', 'okr', 'org-values', 'quiz', 'crossword', 'wordsearch', 'surveys', 'badges', 'attendance'));
+  END IF;
+END $$;
 
 -- RLS (stage 3 pattern): FORCE + org_isolation + app role grants
 DO $$
