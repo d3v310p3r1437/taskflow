@@ -705,4 +705,5 @@
 ## Модулийн бэлэн багц (2026-12-22, branch `feat/module-presets`)
 - «Байгууллага нэмэх» формд багц: Бүрэн (23, анхдагч) / Төрийн байгууллага (16) / Жижиг компани (8); үүсгэхээс өмнө модуль бүрийг өөрчилж болно. Дизайн: `MODULE_PRESETS_DESIGN.md`.
 - `src/lib/modules/presets.ts` (тогтмол); `createOrganization` зөвхөн унтраасан модулийн мөрийг нэг transaction-д бичнэ, `requireModuleAdmin`, аудит metadata `disabledModules`.
-- Тест: `presets.test.ts`, `modules.spec.ts`. DB өөрчлөлт, шинэ эрх байхгүй; production: зөвхөн image.
+- Тест: `presets.test.ts`, `modules.spec.ts`. DB өөрчлөлт, шинэ эрх байхгүй.
+- PR #71 merged; production-д 2026-12-23 хэрэгжсэн (зөвхөн image, буцаах tag `pre-pr71`; smoke OK).
