@@ -4,7 +4,7 @@
  */
 import { and, desc, eq, exists, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { withOrg } from "@/db/with-org";
+import { withOrg, type OrgTx } from "@/db/with-org";
 import { businessTrips, businessTripAttachments, businessTripMembers, type TripStatus, type TripTransport } from "@/db/schema/trips";
 import { annualLeaveRequests } from "@/db/schema/annual-leave";
 import { employeeLeaves } from "@/db/schema/employee-employment";
@@ -29,12 +29,11 @@ export const TRIP_ERRORS = {
 } as const;
 
 type Fail = { ok: false; error: string; field?: string };
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const fullName = (u: { lastName: string | null; firstName: string | null }) => [u.lastName, u.firstName].filter(Boolean).join(" ");
 const stamp = (d: Date | null) => (d ? ubDateTimeOf(d).slice(0, 16) : null);
 
 /** Are all of these users inside the scope? */
-async function scopeCovers(q: Tx | typeof db, scope: TripScope, userIds: readonly string[]): Promise<boolean> {
+async function scopeCovers(scope: TripScope, userIds: readonly string[], q: OrgTx | typeof db = db): Promise<boolean> {
   if (scope.all) return true;
   if (scope.unitIds.size === 0 || userIds.length === 0) return false;
   const rows = await q.selectDistinct({ userId: userOrgUnits.userId }).from(userOrgUnits)
@@ -108,17 +107,18 @@ export type TripChange = { id: string; destination: string; requestedBy: string;
 async function change(
   input: { orgId: string; userId: string; scope: TripScope; id: string; now?: Date },
   action: keyof TripActions,
-  apply: (tx: Tx, trip: TripChange, now: Date) => Promise<Fail | null>,
+  apply: (tx: OrgTx, trip: TripChange, now: Date) => Promise<Fail | null>,
 ): Promise<{ ok: true; trip: TripChange } | Fail> {
   const now = input.now ?? new Date();
-  return db.transaction(async (tx): Promise<{ ok: true; trip: TripChange } | Fail> => {
+  // withOrg: the report also touches `uploads` (RLS stage 2)
+  return withOrg(input.orgId, async (tx): Promise<{ ok: true; trip: TripChange } | Fail> => {
     const [t] = await tx.select().from(businessTrips)
       .where(and(eq(businessTrips.id, input.id), eq(businessTrips.organizationId, input.orgId))).for("update").limit(1);
     if (!t) return { ok: false, error: TRIP_ERRORS.notFound };
     const memberIds = (await tx.select({ id: businessTripMembers.userId }).from(businessTripMembers)
       .where(eq(businessTripMembers.tripId, t.id))).map((m) => m.id);
     const facts: TripFacts = { ...t, status: t.status as TripStatus, memberIds };
-    const managesAll = await scopeCovers(tx, input.scope, memberIds);
+    const managesAll = await scopeCovers(input.scope, memberIds, tx);
     // A stranger gets the same answer as for a missing trip
     if (!managesAll && !isParty(facts, input.userId)) return { ok: false, error: TRIP_ERRORS.notFound };
     if (!tripActions(facts, { userId: input.userId, managesAll }, ubToday(now))[action]) return { ok: false, error: TRIP_ERRORS.notAllowed };
@@ -175,7 +175,7 @@ export async function findTripReviewers(orgId: string, requestedBy: string, memb
   const out = new Set(all);
   for (const m of unit) {
     if (out.has(m)) continue;
-    if (await scopeCovers(db, { all: false, unitIds: new Set(await getUnitScopeIds(m, orgId)) }, memberIds)) out.add(m);
+    if (await scopeCovers({ all: false, unitIds: new Set(await getUnitScopeIds(m, orgId)) }, memberIds)) out.add(m);
   }
   for (const p of [requestedBy, ...memberIds]) out.delete(p);
   return [...out];
@@ -266,7 +266,7 @@ export async function getTripCore(v: { orgId: string; userId: string; scope: Tri
   const nameOf = (u: string | null) => (u ? names.get(u) ?? null : null);
   const memberIds = mem.map((m) => m.id);
   const facts: TripFacts = { ...t, status: t.status as TripStatus, memberIds };
-  const actions = tripActions(facts, { userId: v.userId, managesAll: await scopeCovers(db, v.scope, memberIds) }, today);
+  const actions = tripActions(facts, { userId: v.userId, managesAll: await scopeCovers(v.scope, memberIds) }, today);
   return {
     id: t.id, destination: t.destination, purpose: t.purpose, startDate: t.startDate, endDate: t.endDate,
     transport: t.transport as TripTransport, status: facts.status, costAmount: t.costAmount, costNote: t.costNote,
