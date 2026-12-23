@@ -8,6 +8,7 @@ export type TimesheetTotals = {
   lateMin: number;
   absent: number;
   leave: number;
+  trip: number;
   workedHours: number;
   overtimeHours: number;
 };
@@ -23,12 +24,12 @@ export type TimesheetRow = {
 export type TimesheetUser = { userId: string; name: string; unit: string };
 
 const PRESENT_LIKE: DayStatus[] = ["present", "late", "early_leave", "late_early", "incomplete"];
-const WORK_DAY_STATUSES: DayStatus[] = [...PRESENT_LIKE, "absent"];
+const WORK_DAY_STATUSES: DayStatus[] = [...PRESENT_LIKE, "absent", "trip"];
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export function summarizeDays(days: DayResult[]): TimesheetTotals {
-  const t: TimesheetTotals = { workDays: 0, present: 0, lateCount: 0, lateMin: 0, absent: 0, leave: 0, workedHours: 0, overtimeHours: 0 };
+  const t: TimesheetTotals = { workDays: 0, present: 0, lateCount: 0, lateMin: 0, absent: 0, leave: 0, trip: 0, workedHours: 0, overtimeHours: 0 };
   let worked = 0;
   let overtime = 0;
   for (const d of days) {
@@ -37,6 +38,7 @@ export function summarizeDays(days: DayResult[]): TimesheetTotals {
     if (d.lateMin > 0) { t.lateCount++; t.lateMin += d.lateMin; }
     if (d.status === "absent") t.absent++;
     if (d.status === "leave") t.leave++;
+    if (d.status === "trip") t.trip++;
     worked += d.workedMin;
     overtime += d.overtimeMin;
   }
@@ -64,6 +66,7 @@ export const DAY_CODES: Record<DayStatus, string> = {
   day_off: "А",
   holiday: "Б",
   leave: "Ч",
+  trip: "ТО",
 };
 
 export const TIMESHEET_LEGEND: { code: string; label: string }[] = [
@@ -74,6 +77,7 @@ export const TIMESHEET_LEGEND: { code: string; label: string }[] = [
   { code: "Т", label: "тасалсан" },
   { code: "Д", label: "дутуу (ирсэн/явсан цаг нэг талдаа)" },
   { code: "Ч", label: "чөлөөтэй" },
+  { code: "ТО", label: "томилолттой" },
   { code: "Б", label: "баяр" },
   { code: "А", label: "амралт" },
 ];
@@ -87,6 +91,7 @@ export const DAY_CELL_CLASSES: Record<DayStatus, string> = {
   incomplete: "bg-warning-subtle text-warning-emphasis",
   absent: "bg-danger-subtle text-danger-emphasis",
   leave: "bg-info-subtle text-info-emphasis",
+  trip: "bg-info-subtle text-info-emphasis",
   holiday: "bg-info-subtle text-info-emphasis",
   day_off: "bg-muted text-muted-foreground",
   pending: "text-muted-foreground",

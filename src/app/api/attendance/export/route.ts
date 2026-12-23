@@ -38,7 +38,7 @@ export async function GET(req: Request) {
   const head = [
     "№", "Ажилтан", "Нэгж",
     ...sheet.dates.map((d) => String(Number(d.slice(8)))),
-    "Ажлын өдөр", "Ирсэн", "Хоцорсон өдөр", "Хоцролт (мин)", "Тасалсан", "Чөлөөтэй", "Ажилласан (цаг)", "Илүү цаг",
+    "Ажлын өдөр", "Ирсэн", "Хоцорсон өдөр", "Хоцролт (мин)", "Тасалсан", "Чөлөөтэй", "Томилолттой", "Ажилласан (цаг)", "Илүү цаг",
   ];
   ws.addRow(head);
   const hr = ws.getRow(1);
@@ -49,7 +49,7 @@ export async function GET(req: Request) {
     ws.addRow([
       i + 1, guardCell(r.name), guardCell(r.unit),
       ...sheet.dates.map((_, k) => (r.days[k] ? DAY_CODES[r.days[k].status] : "")),
-      r.totals.workDays, r.totals.present, r.totals.lateCount, r.totals.lateMin, r.totals.absent, r.totals.leave,
+      r.totals.workDays, r.totals.present, r.totals.lateCount, r.totals.lateMin, r.totals.absent, r.totals.leave, r.totals.trip,
       r.totals.workedHours, r.totals.overtimeHours,
     ]);
   });

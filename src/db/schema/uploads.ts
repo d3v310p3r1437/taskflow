@@ -16,7 +16,7 @@ import { statusCheck } from "./_status-check";
 /** First path segment(s) of the storage key → module (`{orgId}/hr-docs/…` → "hr-docs"). */
 export const UPLOAD_MODULES = [
   "chat", "letters", "briefings", "announcements", "tasks", "service-requests",
-  "feed", "quiz", "repository", "hr-docs", "employee-photos",
+  "feed", "quiz", "repository", "hr-docs", "employee-photos", "trips",
 ] as const;
 export type UploadModule = (typeof UPLOAD_MODULES)[number];
 

@@ -39,6 +39,9 @@ describe("classifyUploadPath (FILE-005/REQ-002)", () => {
   it("orgId хэвийн жижиг үсэгт", () => {
     expect(classify(["tasks", ORG.toUpperCase(), `${FILE}.pdf`])).toMatchObject({ allow: true, fileOrgId: ORG });
   });
+  it("томилолтын хавсралт шууд замаар хэзээ ч нээгдэхгүй (MP-17)", () => {
+    for (const s of ["trips", "Trips"]) expect(classify([s, ORG, `${FILE}.pdf`])).toEqual({ allow: false, reason: "trip-attachment" });
+  });
   it("repository / orgId-гүй / үл мэдэгдэх угтвар → татгалзана", () => {
     expect(classify(["Repository", ORG, `${FILE}.pdf`])).toEqual({ allow: false, reason: "repository" });
     expect(classify(["tasks", `${FILE}.pdf`])).toEqual({ allow: false, reason: "no-org" });

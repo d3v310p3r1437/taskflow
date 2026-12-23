@@ -13,6 +13,8 @@ import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { employeeLeaves } from "@/db/schema/employee-employment";
 import { annualLeaveRequests, publicHolidays } from "@/db/schema/annual-leave";
 import { monthlySchedules, scheduleEntries, shiftTypes } from "@/db/schema/shift-types";
+import { businessTrips, businessTripMembers } from "@/db/schema/trips";
+import { ATTENDANCE_STATUSES as TRIP_DAY_STATUSES } from "@/lib/trips/rules";
 import { ubEndOfDay, ubStartOfDay } from "@/lib/utils/tz";
 import { addDays } from "./dates";
 import { assignPunches, buildExpectedDay, computeDay } from "./day-status";
@@ -133,7 +135,7 @@ export async function loadAttendanceDetailed(
   const userOfProfile = new Map(profiles.map((p) => [p.id, p.userId]));
 
   const noProfiles = profileIds.length === 0;
-  const [holidayRows, entryRows, annualRows, hrLeaveRows, punchRows, corrRows] = await Promise.all([
+  const [holidayRows, entryRows, annualRows, hrLeaveRows, punchRows, corrRows, tripRows] = await Promise.all([
     db.select({ d: publicHolidays.holidayDate }).from(publicHolidays)
       .where(and(eq(publicHolidays.organizationId, orgId), gte(publicHolidays.holidayDate, extFrom), lte(publicHolidays.holidayDate, extTo))),
     noProfiles ? Promise.resolve([]) : db.select({
@@ -176,6 +178,16 @@ export async function loadAttendanceDetailed(
         gte(attendanceCorrections.workDate, from), lte(attendanceCorrections.workDate, to),
       ))
       .orderBy(asc(attendanceCorrections.updatedAt)),
+    // MP-17: read even when the `trips` module is off — an approved trip must not turn into an absence
+    db.select({ userId: businessTripMembers.userId, start: businessTrips.startDate, end: businessTrips.endDate })
+      .from(businessTripMembers)
+      .innerJoin(businessTrips, eq(businessTrips.id, businessTripMembers.tripId))
+      .where(and(
+        eq(businessTrips.organizationId, orgId),
+        inArray(businessTrips.status, [...TRIP_DAY_STATUSES]),
+        inArray(businessTripMembers.userId, ids),
+        lte(businessTrips.startDate, extTo), gte(businessTrips.endDate, extFrom),
+      )),
   ]);
 
   const holidays = new Set(holidayRows.map((h) => h.d));
@@ -204,6 +216,8 @@ export async function loadAttendanceDetailed(
   for (const l of annualRows) addLeave(userOfProfile.get(l.employeeId), l.start, l.end);
   for (const l of hrLeaveRows) addLeave(userOfProfile.get(l.profileId), l.start, l.end);
 
+  const trips = Map.groupBy(tripRows, (t) => t.userId);
+
   const punchesBy = new Map<string, Punch[]>();
   for (const p of punchRows) {
     const list = punchesBy.get(p.userId) ?? [];
@@ -224,11 +238,13 @@ export async function loadAttendanceDetailed(
   for (const uid of ids) {
     const userCells = cells.get(uid);
     const userLeaves = leaves.get(uid) ?? [];
+    const userTrips = trips.get(uid) ?? [];
     const days: ExpectedDay[] = dates.map((d) =>
       buildExpectedDay(d, {
         schedule: userCells?.get(d) ?? null,
         isHoliday: holidays.has(d),
         onLeave: userLeaves.some((l) => l.start <= d && d <= l.end),
+        onTrip: userTrips.some((t) => t.start <= d && d <= t.end),
         settings,
       }),
     );

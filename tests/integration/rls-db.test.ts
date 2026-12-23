@@ -636,3 +636,40 @@ describe("RLS: attendance tables (MP-01)", () => {
     }).catch((e) => { if (e !== ROLLBACK) throw e; });
   });
 });
+
+/** MP-17: business trips are RLS-enforced and isolated per org; CHECKs hold. */
+describe("RLS: business trips (MP-17)", () => {
+  const ROLLBACK = new Error("probe rollback");
+  const TABLES = ["business_trips", "business_trip_members", "business_trip_attachments"];
+
+  it("trip tables have RLS enabled and forced", async () => {
+    const rows = await owner`select relname, relrowsecurity, relforcerowsecurity from pg_class where relname = any(${TABLES}) and relkind = 'r'`;
+    expect(rows.map((r) => r.relname).sort()).toEqual([...TABLES].sort());
+    for (const r of rows) {
+      expect(r.relrowsecurity, r.relname).toBe(true);
+      expect(r.relforcerowsecurity, r.relname).toBe(true);
+    }
+  });
+
+  it("another org neither sees nor writes a trip; dates and status are checked", async () => {
+    const orgs = await owner`select organization_id as org from users group by organization_id order by min(created_at) limit 2`;
+    expect(orgs.length).toBe(2);
+    const [A, B] = orgs.map((r) => r.org as string);
+    const [uA] = await owner`select id from users where organization_id = ${A} limit 1`;
+    await app.begin(async (tx) => {
+      const add = (sp: typeof tx, end: string, status = "pending") =>
+        sp`insert into business_trips (organization_id, requested_by, destination, purpose, start_date, end_date, status) values (${A}, ${uA.id}, 'x', 'x', '2031-05-05', ${end}, ${status})`;
+      await tx`select set_config('app.org_id', ${A}, true)`;
+      await add(tx, "2031-05-06");
+      const [mine] = await tx`select count(*)::int as n from business_trips where start_date = '2031-05-05'`;
+      expect(mine.n).toBe(1);
+      await expect(tx.savepoint((sp) => add(sp as unknown as typeof tx, "2031-05-04"))).rejects.toThrow(/business_trips_dates_check/);
+      await expect(tx.savepoint((sp) => add(sp as unknown as typeof tx, "2031-05-06", "bogus"))).rejects.toThrow(/business_trips_status_check/);
+      await tx`select set_config('app.org_id', ${B}, true)`;
+      const [theirs] = await tx`select count(*)::int as n from business_trips where start_date = '2031-05-05'`;
+      expect(theirs.n).toBe(0);
+      await expect(tx.savepoint((sp) => add(sp as unknown as typeof tx, "2031-05-06"))).rejects.toThrow(/row-level security/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+});

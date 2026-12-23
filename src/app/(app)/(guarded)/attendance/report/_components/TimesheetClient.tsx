@@ -60,6 +60,7 @@ export function TimesheetClient({ sheet, unitId }: { sheet: Timesheet; unitId: s
                 <th scope="col" className="px-2 py-2 text-center font-medium">Хоцролт (мин)</th>
                 <th scope="col" className="px-2 py-2 text-center font-medium">Тасалсан</th>
                 <th scope="col" className="px-2 py-2 text-center font-medium">Чөлөө</th>
+                <th scope="col" className="px-2 py-2 text-center font-medium">Томилолт</th>
                 <th scope="col" className="px-2 py-2 text-center font-medium">Ажилласан (ц)</th>
                 <th scope="col" className="px-2 py-2 text-center font-medium">Илүү (ц)</th>
               </tr>
@@ -90,6 +91,7 @@ export function TimesheetClient({ sheet, unitId }: { sheet: Timesheet; unitId: s
                   <td className="px-2 text-center">{r.totals.lateMin}</td>
                   <td className="px-2 text-center">{r.totals.absent}</td>
                   <td className="px-2 text-center">{r.totals.leave}</td>
+                  <td className="px-2 text-center">{r.totals.trip}</td>
                   <td className="px-2 text-center">{r.totals.workedHours}</td>
                   <td className="px-2 text-center">{r.totals.overtimeHours}</td>
                 </tr>

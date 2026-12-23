@@ -34,6 +34,7 @@ export const PERMISSION_MODULES: Record<string, string> = {
   leave: "Ээлжийн амралт",
   schedule: "Цагийн хуваарь",
   attendance: "Ирц",
+  trips: "Албан томилолт",
   tasks: "Даалгавар",
   meetings: "Хурлын үүрэг",
   evaluation: "Гүйцэтгэлийн үнэлгээ",
@@ -116,6 +117,8 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("attendance:manage", "attendance", "Ирцийн тохиргоо, импорт, бүх тайлан, засварын хүсэлт батлах"),
   P("attendance:manage:unit", "attendance", "Ирц — зөвхөн өөрийн нэгж, доод нэгжийн тайлан, засварын хүсэлт батлах"),
   P("attendance:kiosk", "attendance", "Ирцийн QR дэлгэц (kiosk) харуулах"),
+  P("trip:manage", "trips", "Албан томилолт — бүх хүсэлтийг харах, батлах, цуцлах"),
+  P("trip:manage:unit", "trips", "Албан томилолт — зөвхөн өөрийн нэгж, доод нэгжийн хүсэлтийг харах, батлах"),
   P("schedule:manage:unit", "schedule", "Сарын хуваарь — зөвхөн өөрийн нэгж, доод нэгжийн ажилтан (D-29)"),
   // Даалгавар
   P("tasks:assign", "tasks", "Даалгавар өгөх"),
@@ -228,6 +231,7 @@ const ORG_ADMIN_KEYS: readonly string[] = [
   "quiz:manage", "quiz:report", "compliance:exempt", "crossword:manage", "wordsearch:manage", "survey:manage",
   "badge:manage",
   "attendance:manage", "attendance:manage:unit", "attendance:kiosk",
+  "trip:manage", "trip:manage:unit",
   "audit:read", "request:report", "request:manage",
 ];
 

@@ -13,6 +13,7 @@ const KIND_TEXT: Record<Exclude<TodayCardData["kind"], "work">, string> = {
   day_off: "Өнөөдөр амралтын өдөр",
   holiday: "Өнөөдөр баярын өдөр",
   leave: "Та өнөөдөр чөлөөтэй",
+  trip: "Та өнөөдөр томилолттой",
 };
 
 /** Today's attendance + «Ирлээ/Явлаа». Used on the dashboard and on /attendance (no self-link there). */

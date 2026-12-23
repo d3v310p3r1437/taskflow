@@ -89,10 +89,10 @@ describe("softRequirementWarnings", () => {
 });
 
 describe("registry completeness", () => {
-  it("has 23 modules, each defined once", () => {
-    expect(MODULE_KEYS).toHaveLength(23);
+  it("has 24 modules, each defined once", () => {
+    expect(MODULE_KEYS).toHaveLength(24);
     expect(MODULES.map((m) => m.key).sort()).toEqual([...MODULE_KEYS].sort());
-    expect(MODULE_BY_KEY.size).toBe(23);
+    expect(MODULE_BY_KEY.size).toBe(24);
   });
 
   it("every server action file belongs to a module or is core", () => {

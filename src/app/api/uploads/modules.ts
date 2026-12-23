@@ -48,4 +48,9 @@ export const UPLOAD_MODULES: Record<string, UploadModule> = {
     policy: { types: UPLOAD_PRESETS.serviceRequestAttachment },
     authorize: () => orgFolder(requireSession(), "service-requests", "/attachments"),
   },
+  /** MP-17: томилолтын тайлангийн хавсралт — хэн хавсаргахыг reportTrip шалгана */
+  tripAttachment: {
+    policy: { types: UPLOAD_PRESETS.serviceRequestAttachment },
+    authorize: () => orgFolder(requireSession(), "trips"),
+  },
 };
