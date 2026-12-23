@@ -12,6 +12,7 @@ export const DAY_STATUS_LABELS: Record<DayStatus, string> = {
   day_off: "Амралт",
   holiday: "Баяр",
   leave: "Чөлөөтэй",
+  trip: "Томилолттой",
 };
 
 export const DAY_STATUS_VARIANTS: Record<DayStatus, StatusVariant> = {
@@ -25,6 +26,7 @@ export const DAY_STATUS_VARIANTS: Record<DayStatus, StatusVariant> = {
   day_off: "neutral",
   holiday: "info",
   leave: "info",
+  trip: "info",
 };
 
 export function formatMinutes(min: number): string {

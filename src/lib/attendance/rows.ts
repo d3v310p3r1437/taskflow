@@ -42,7 +42,7 @@ export function sumRows(rows: AttendanceRow[]): AttendanceTotals {
 }
 
 export type TodayCardData = {
-  kind: "work" | "day_off" | "holiday" | "leave";
+  kind: "work" | "day_off" | "holiday" | "leave" | "trip";
   planned: string | null; // "09:00–18:00" for work days
   statusLabel: string;
   firstIn: string;

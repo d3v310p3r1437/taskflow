@@ -13,7 +13,7 @@ export type PunchSource = "web" | "qr" | "import" | "correction" | "device";
 
 export type ExpectedDay = {
   date: string; // yyyy-MM-dd (UB)
-  kind: "work" | "day_off" | "holiday" | "leave";
+  kind: "work" | "day_off" | "holiday" | "leave" | "trip";
   start?: Date;
   end?: Date; // night shift: next day
   breakMin: number;
@@ -34,7 +34,8 @@ export type DayStatus =
   | "pending"
   | "day_off"
   | "holiday"
-  | "leave";
+  | "leave"
+  | "trip";
 
 export type DayResult = {
   date: string;

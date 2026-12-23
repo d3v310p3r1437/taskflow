@@ -37,21 +37,25 @@ export function buildExpectedDay(
     schedule?: { isDayOff: boolean; start?: string; end?: string; breakMin?: number } | null;
     isHoliday: boolean;
     onLeave: boolean;
+    /** Approved business trip (MP-17): replaces a work day only; days off stay days off. */
+    onTrip?: boolean;
     settings: AttendanceSettings;
   },
 ): ExpectedDay {
-  const { schedule, isHoliday, onLeave, settings } = input;
+  const { schedule, isHoliday, onLeave, onTrip, settings } = input;
   const source: ExpectedDay["source"] = schedule ? "schedule" : "default";
   const breakMin = schedule?.breakMin ?? settings.defaultBreakMin;
   if (isHoliday) return { date, kind: "holiday", breakMin, source };
   if (onLeave) return { date, kind: "leave", breakMin, source };
   if (schedule) {
     if (schedule.isDayOff) return { date, kind: "day_off", breakMin, source };
+    if (onTrip) return { date, kind: "trip", breakMin, source };
     return workDay(date, schedule.start ?? settings.defaultStart, schedule.end ?? settings.defaultEnd, breakMin, source);
   }
   if (!settings.workWeekdays.includes(isoWeekday(date))) {
     return { date, kind: "day_off", breakMin, source };
   }
+  if (onTrip) return { date, kind: "trip", breakMin, source };
   return workDay(date, settings.defaultStart, settings.defaultEnd, breakMin, source);
 }
 
@@ -117,7 +121,8 @@ export function computeDay(
 
   if (day.kind !== "work" || !day.start || !day.end) {
     const gross = firstIn && lastOut ? Math.max(0, minutesBetween(firstIn, lastOut)) : 0;
-    return { ...base, status: day.kind as DayStatus, workedMin: gross, overtimeMin: gross };
+    // work on a day off is overtime; a trip day is a normal working day away from the office
+    return { ...base, status: day.kind as DayStatus, workedMin: gross, overtimeMin: day.kind === "trip" ? 0 : gross };
   }
 
   if (!firstIn) {
