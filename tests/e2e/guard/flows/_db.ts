@@ -44,6 +44,8 @@ export async function purgeE2E(sql: Sql) {
   await sql`delete from tasks where title like ${like}`;
   await sql`delete from business_trips where destination like ${like}`;
   await sql`delete from policies where title like ${like}`;
+  await sql`delete from petitions where subject like ${like}`;
+  await sql`delete from petition_topics where name like ${like}`;
   await sql`delete from organizations where name like ${like}`;
   await sql`delete from crosswords where title like ${like}`;
   await sql`delete from crossword_questions where question like ${like}`;
@@ -54,6 +56,7 @@ export async function purgeE2E(sql: Sql) {
   if (users.length > 0) {
     const ids = users.map((u) => u.id as string);
     await sql`delete from business_trips where requested_by in ${sql(ids)} or id in (select trip_id from business_trip_members where user_id in ${sql(ids)})`;
+    await sql`delete from petitions where registered_by in ${sql(ids)} or assignee_id in ${sql(ids)} or subject_user_id in ${sql(ids)}`;
     await sql`delete from attendance_corrections where user_id in ${sql(ids)}`;
     await sql`delete from attendance_punches where user_id in ${sql(ids)}`;
     await sql`delete from employee_profiles where user_id in ${sql(ids)}`;

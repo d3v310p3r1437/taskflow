@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Users, LayoutGrid, Briefcase, BookCheck } from "lucide-react";
+import { Users, LayoutGrid, Briefcase, BookCheck, Inbox } from "lucide-react";
 import { db } from "@/db";
 import { withOrg, type OrgTx } from "@/db/with-org";
 import {
@@ -19,6 +19,7 @@ import { logActionError } from "@/server/actions/types";
 import { loadMyToday } from "@/lib/attendance/my";
 import { toTodayCard } from "@/lib/attendance/rows";
 import { countMyPending } from "@/lib/policies/core";
+import { countMyPetitions } from "@/lib/petitions/core";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 
 export default async function DashboardPage() {
@@ -34,6 +35,11 @@ export default async function DashboardPage() {
   // MP-18: танилцах журмын сануулга — модуль асаалттай, танилцаагүй журамтай үед л.
   const policiesToRead = modules.has("policies")
     ? await requireSession().then((s) => countMyPending({ orgId, userId: s.user.id })).catch((err) => { logActionError("dashboardPolicies", err); return null; })
+    : null;
+
+  // MP-19: надад хуваарилсан, хариу өгөөгүй өргөдөл
+  const petitionsToAnswer = modules.has("petitions")
+    ? await requireSession().then((s) => countMyPetitions({ orgId, userId: s.user.id })).catch((err) => { logActionError("dashboardPetitions", err); return null; })
     : null;
 
   // DASH-002: ONE position type per person — primary unit position first, then the latest current
@@ -215,6 +221,14 @@ export default async function DashboardPage() {
           className={`flex items-center gap-3 rounded-xl px-5 py-4 text-sm font-medium hover:underline ${policiesToRead.overdue > 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-warning-subtle text-warning-emphasis"}`}>
           <BookCheck className="h-5 w-5 shrink-0" />
           Танилцах журам {policiesToRead.pending}{policiesToRead.overdue > 0 && `, хугацаа хэтэрсэн ${policiesToRead.overdue}`}
+        </Link>
+      )}
+
+      {petitionsToAnswer && petitionsToAnswer.open > 0 && (
+        <Link href="/petitions" data-testid="petitions-to-answer"
+          className={`flex items-center gap-3 rounded-xl px-5 py-4 text-sm font-medium hover:underline ${petitionsToAnswer.overdue > 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-warning-subtle text-warning-emphasis"}`}>
+          <Inbox className="h-5 w-5 shrink-0" />
+          Хариу өгөх өргөдөл {petitionsToAnswer.open}{petitionsToAnswer.overdue > 0 && `, хугацаа хэтэрсэн ${petitionsToAnswer.overdue}`}
         </Link>
       )}
 

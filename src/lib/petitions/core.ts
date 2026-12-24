@@ -474,3 +474,11 @@ export async function getPetitionReport(v: Viewer & { from: string; to: string }
     })),
   };
 }
+
+/** Years with petitions (by registration or receipt), newest first; always includes this year. */
+export async function petitionYears(orgId: string, now = new Date()): Promise<number[]> {
+  const current = Number(ubToday(now).slice(0, 4));
+  const [r] = await db.select({ first: sql<string | null>`min(${petitions.receivedAt})` }).from(petitions).where(eq(petitions.organizationId, orgId));
+  const from = r?.first ? Math.min(Number(r.first.slice(0, 4)), current) : current;
+  return Array.from({ length: current - from + 1 }, (_, i) => current - i);
+}

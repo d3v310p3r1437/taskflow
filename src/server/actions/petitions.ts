@@ -76,17 +76,15 @@ export async function registerPetition(input: unknown): Promise<ActionResult<{ i
   }
 }
 
-/** The shape every change shares: validate → rights → core → notify → audit → refresh. */
-async function run<S extends z.ZodType<{ id: string }>>(o: {
+/** What every change shares after its own module and session check: validate → rights → core → notify → audit → refresh. */
+async function run<S extends z.ZodType<{ id: string }>>(a: A, o: {
   name: string; schema: S; input: unknown; failed: string;
   core: (who: { orgId: string; userId: string; access: Awaited<ReturnType<typeof resolvePetitionAccess>> } & z.output<S>) => Promise<{ ok: true; petition: PetitionChange } | Fail>;
   done: (a: A, p: PetitionChange, d: z.output<S>) => Promise<void> | void;
 }): Promise<ActionResult> {
-  await requireModule("petitions");
   const parsed = o.schema.safeParse(o.input);
   if (!parsed.success) return invalid(parsed.error.issues);
   try {
-    const a = await actor();
     const access = await resolvePetitionAccess(a.userId, a.orgId);
     const out = await o.core({ ...parsed.data, orgId: a.orgId, userId: a.userId, access });
     if (!out.ok) return refused(out);
@@ -100,7 +98,8 @@ async function run<S extends z.ZodType<{ id: string }>>(o: {
 }
 
 export async function editPetition(input: unknown): Promise<ActionResult> {
-  return run({
+  await requireModule("petitions");
+  return run(await actor(), {
     name: "editPetition", schema: editPetitionSchema, input, failed: "Хадгалахад алдаа гарлаа.",
     core: ({ orgId, userId, access, ...data }) => editPetitionCore({ orgId, userId, access, id: data.id, data }),
     done: (a, p) => audit(a, "edited", { id: p.id, label: p.number }, `${label(p)} мэдээллийг заслаа`),
@@ -108,7 +107,8 @@ export async function editPetition(input: unknown): Promise<ActionResult> {
 }
 
 export async function assignPetition(input: unknown): Promise<ActionResult> {
-  return run({
+  await requireModule("petitions");
+  return run(await actor(), {
     name: "assignPetition", schema: assignPetitionSchema, input, failed: "Хуваарилахад алдаа гарлаа.", core: assignPetitionCore,
     done: async (a, p) => {
       const to = p.assigneeId ? [p.assigneeId] : await recipients(petitionUnitManagers(a.orgId, p.orgUnitId!, p.subjectUserId));
@@ -119,14 +119,16 @@ export async function assignPetition(input: unknown): Promise<ActionResult> {
 }
 
 export async function startPetition(input: unknown): Promise<ActionResult> {
-  return run({
+  await requireModule("petitions");
+  return run(await actor(), {
     name: "startPetition", schema: petitionIdSchema, input, failed: "Төлөв өөрчлөхөд алдаа гарлаа.", core: startPetitionCore,
     done: (a, p) => audit(a, "started", { id: p.id, label: p.number }, `${label(p)} дээр ажиллаж эхэллээ`),
   });
 }
 
 export async function changePetitionDue(input: unknown): Promise<ActionResult> {
-  return run({
+  await requireModule("petitions");
+  return run(await actor(), {
     name: "changePetitionDue", schema: petitionDueSchema, input, failed: "Хугацаа өөрчлөхөд алдаа гарлаа.", core: changePetitionDueCore,
     done: (a, p, d) => {
       if (p.assigneeId) tell(a, p, [p.assigneeId], "Өргөдлийн хугацаа өөрчлөгдлөө", (n) => `${n} ${label(p)} хариу өгөх хугацааг ${d.dueDate} болголоо.`);
@@ -136,7 +138,8 @@ export async function changePetitionDue(input: unknown): Promise<ActionResult> {
 }
 
 export async function answerPetition(input: unknown): Promise<ActionResult> {
-  return run({
+  await requireModule("petitions");
+  return run(await actor(), {
     name: "answerPetition", schema: answerPetitionSchema, input, failed: "Хариу хадгалахад алдаа гарлаа.", core: answerPetitionCore,
     done: async (a, p, d) => {
       const to = [p.registeredBy, ...(await recipients(petitionManagers(a.orgId, p.subjectUserId)))].filter((u) => u !== p.subjectUserId);
@@ -147,7 +150,8 @@ export async function answerPetition(input: unknown): Promise<ActionResult> {
 }
 
 export async function reopenPetition(input: unknown): Promise<ActionResult> {
-  return run({
+  await requireModule("petitions");
+  return run(await actor(), {
     name: "reopenPetition", schema: petitionReasonSchema, input, failed: "Дахин нээхэд алдаа гарлаа.", core: reopenPetitionCore,
     done: (a, p) => {
       if (p.assigneeId) tell(a, p, [p.assigneeId], "Өргөдөл дахин нээгдлээ", (n) => `${n} ${label(p)} хариуг буцаалаа. Шалтгааныг уншиж, дахин хариу бичнэ үү.`);
@@ -157,14 +161,16 @@ export async function reopenPetition(input: unknown): Promise<ActionResult> {
 }
 
 export async function closePetition(input: unknown): Promise<ActionResult> {
-  return run({
+  await requireModule("petitions");
+  return run(await actor(), {
     name: "closePetition", schema: petitionIdSchema, input, failed: "Хаахад алдаа гарлаа.", core: closePetitionCore,
     done: (a, p) => audit(a, "closed", { id: p.id, label: p.number }, `${label(p)} хаалаа`),
   });
 }
 
 export async function rejectPetition(input: unknown): Promise<ActionResult> {
-  return run({
+  await requireModule("petitions");
+  return run(await actor(), {
     name: "rejectPetition", schema: petitionReasonSchema, input, failed: "Хадгалахад алдаа гарлаа.", core: rejectPetitionCore,
     done: (a, p) => {
       const to = [p.registeredBy, p.assigneeId].filter((u): u is string => !!u && u !== p.subjectUserId);
