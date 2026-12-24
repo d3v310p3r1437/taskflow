@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/layout/notification-bell";
-import { signOut, useSession } from "@/lib/auth/client";
-import { LogOut, MessageSquare, Menu } from "lucide-react";
+import { useSession } from "@/lib/auth/client";
+import { ChevronLeft, LogOut, MessageSquare } from "lucide-react";
 import { UserAvatar } from "@/components/shared";
 import { useTotalUnread } from "@/components/chat/ChatProvider";
 import { useModuleEnabled } from "@/components/providers/permissions-provider";
+import { mobileBackHref } from "@/lib/navigation/mobile";
 
 interface HeaderProps {
   photoUrl?:  string | null;
@@ -16,24 +17,14 @@ interface HeaderProps {
   userName?:  string | null;
   tierColor?: string | null; // featured цолны tier өнгө (аватар хүрээ)
   tierIcon?:  string | null;
-  /** md:-с доош харагдах hamburger товч дарахад mobile drawer нээнэ. */
-  onMenuClick?: () => void;
+  /** Phone layout: shown on pages without a back button. */
+  orgName?:   string | null;
+  onSignOut:  () => void;
 }
 
-export function Header({ photoUrl, userId, userName, tierColor, tierIcon, onMenuClick }: HeaderProps) {
+export function Header({ photoUrl, userId, userName, tierColor, tierIcon, orgName, onSignOut }: HeaderProps) {
   const { data: session } = useSession();
-  const router = useRouter();
-
-  async function handleSignOut() {
-    await signOut({
-      fetchOptions: {
-        onSuccess: () => {
-          router.push("/login");
-          router.refresh();
-        },
-      },
-    });
-  }
+  const backHref = mobileBackHref(usePathname());
 
   // Server props-ыг эрхэмлэнэ (найдвартай), эс бөгөөс client session (shell layout).
   const id   = userId   ?? session?.user?.id   ?? null;
@@ -43,20 +34,19 @@ export function Header({ photoUrl, userId, userName, tierColor, tierIcon, onMenu
   const chatBadge = totalUnread > 99 ? "99+" : totalUnread > 0 ? String(totalUnread) : null;
 
   return (
-    <header className="flex h-16 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
-      <button
-        onClick={onMenuClick}
-        className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
-        aria-label="Цэс нээх"
-        title="Цэс"
-      >
-        <Menu className="h-5 w-5" />
-      </button>
+    <header className="flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-2 pt-[env(safe-area-inset-top)] md:h-16 md:px-6 md:pt-0">
+      {backHref ? (
+        <Link href={backHref} prefetch={false} className="flex h-11 items-center gap-1 rounded-lg pl-1 pr-3 text-sm font-medium text-foreground active:bg-muted md:hidden">
+          <ChevronLeft className="h-6 w-6" aria-hidden />Буцах
+        </Link>
+      ) : (
+        <p className="min-w-0 truncate pl-2 text-sm font-semibold text-foreground md:hidden">{orgName ?? "TaskFlow"}</p>
+      )}
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         {chatOn && (
           <Link
             href="/chat"
-            className="relative flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="relative hidden h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex"
             aria-label="Чат"
             title="Чат"
           >
@@ -69,7 +59,8 @@ export function Header({ photoUrl, userId, userName, tierColor, tierIcon, onMenu
           </Link>
         )}
         <NotificationBell />
-        <ThemeToggle />
+        {/* Phones: the theme and sign-out live in the menu, away from a stray tap */}
+        <div className="hidden md:block"><ThemeToggle /></div>
 
         {id && (
           <>
@@ -94,8 +85,8 @@ export function Header({ photoUrl, userId, userName, tierColor, tierIcon, onMenu
             </Link>
 
             <button
-              onClick={handleSignOut}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              onClick={onSignOut}
+              className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex"
               aria-label="Гарах"
               title="Гарах"
             >

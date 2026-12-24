@@ -15,8 +15,8 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const orgUsers             = usersResult.ok ? usersResult.data : [];
 
   return (
-    // Cancel parent p-6 padding so chat fills the full main area
-    <div className="-m-6 overflow-hidden" style={{ height: "calc(100vh - 4rem)" }}>
+    // Cancel <main>'s padding (p-4 / md:p-6) so chat fills the full main area
+    <div className="-m-4 h-[calc(100%+2rem)] overflow-hidden md:-m-6 md:h-[calc(100%+3rem)]">
       <ChatClient
         initialConversations={initialConversations}
         currentUserId={session.user.id}

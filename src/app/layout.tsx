@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Geist } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -11,6 +11,9 @@ export const metadata: Metadata = {
   title: "TaskFlow",
   description: "Байгууллагын ажлын урсгалын систем",
 };
+
+/** cover: the page reaches under the notch; the shell pads itself with env(safe-area-inset-*). */
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default async function RootLayout({
   children,
@@ -31,7 +34,7 @@ export default async function RootLayout({
           nonce={nonce}
         >
           {children}
-          <Toaster position="bottom-right" richColors closeButton />
+          <Toaster position="bottom-right" richColors closeButton mobileOffset={{ bottom: "calc(4.5rem + env(safe-area-inset-bottom))" }} />
         </ThemeProvider>
       </body>
     </html>

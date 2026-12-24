@@ -29,7 +29,7 @@ export function FormActions({
   className,
 }: FormActionsProps) {
   return (
-    <div className={cn("flex items-center justify-end gap-3 pt-4 border-t border-border", className)}>
+    <div className={cn("flex items-center justify-end gap-3 border-t border-border pt-4 max-md:[&>button]:min-h-11", className)}>
       {onCancel && (
         <button
           type="button"

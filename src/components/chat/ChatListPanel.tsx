@@ -129,7 +129,7 @@ export function ChatListPanel() {
       {/* Panel */}
       <div
         className={cn(
-          "fixed top-0 right-0 h-full w-80 z-55 bg-card border-l border-border shadow-2xl flex flex-col transition-transform duration-200 ease-in-out",
+          "fixed top-0 right-0 h-full w-80 z-55 bg-card border-l border-border shadow-2xl hidden md:flex flex-col transition-transform duration-200 ease-in-out",
           panelOpen ? "translate-x-0" : "translate-x-full"
         )}
         style={{ zIndex: 55 }}

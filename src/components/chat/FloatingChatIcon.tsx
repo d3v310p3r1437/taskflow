@@ -85,7 +85,8 @@ export function FloatingChatIcon() {
         zIndex:   45,
         transition: "bottom 0.25s ease",
       }}
-      className="relative flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:shadow-xl active:scale-95 select-none cursor-grab active:cursor-grabbing"
+      // phones: chat is in the bottom bar
+      className="relative hidden h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:shadow-xl active:scale-95 select-none cursor-grab active:cursor-grabbing md:flex"
       onMouseDown={onMouseDown}
       onClick={handleClick}
     >

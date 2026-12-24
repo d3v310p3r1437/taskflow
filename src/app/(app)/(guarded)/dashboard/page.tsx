@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { Users, LayoutGrid, Briefcase, BookCheck, HardHat, Inbox } from "lucide-react";
+import { Users, LayoutGrid, Briefcase } from "lucide-react";
 import { db } from "@/db";
 import { withOrg, type OrgTx } from "@/db/with-org";
 import {
@@ -9,7 +8,7 @@ import {
 } from "@/db/schema";
 import { POSITION_TYPE_LABELS } from "@/db/schema/employee-employment";
 import { eq, and, count, sql } from "drizzle-orm";
-import { getSessionOrgId, requireSession } from "@/lib/rbac";
+import { getMyPermissions, getSessionOrgId, requireSession } from "@/lib/rbac";
 import { getMyModules } from "@/lib/modules/state";
 import { headcountWhere } from "@/server/queries/headcount";
 import { PRIMARY_SUBTYPES_SQL_LIST } from "@/lib/hr/appointment-subtype";
@@ -18,9 +17,12 @@ import { AttendanceCard } from "../attendance/_components/AttendanceCard";
 import { logActionError } from "@/server/actions/types";
 import { loadMyToday } from "@/lib/attendance/my";
 import { toTodayCard } from "@/lib/attendance/rows";
-import { countMyPending } from "@/lib/policies/core";
-import { countMyPetitions } from "@/lib/petitions/core";
-import { listMySafetyTasks } from "@/lib/safety/core";
+import { canAny } from "@/lib/navigation/tabs";
+import { loadInbox } from "@/lib/inbox/load";
+import { resolveAttendanceScope } from "@/lib/attendance/scope";
+import { resolveTripScope } from "@/lib/trips/scope";
+import { QuickActionGrid } from "@/components/layout/mobile/QuickActions";
+import { InboxBanners, InboxList } from "./_components/InboxNotices";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 
 export default async function DashboardPage() {
@@ -33,21 +35,12 @@ export default async function DashboardPage() {
     ? await requireSession().then((s) => loadMyToday(orgId, s.user.id)).then(toTodayCard).catch((err) => { logActionError("dashboardAttendanceCard", err); return null; })
     : null;
 
-  // MP-18: танилцах журмын сануулга — модуль асаалттай, танилцаагүй журамтай үед л.
-  const policiesToRead = modules.has("policies")
-    ? await requireSession().then((s) => countMyPending({ orgId, userId: s.user.id })).catch((err) => { logActionError("dashboardPolicies", err); return null; })
-    : null;
-
-  // MP-19: надад хуваарилсан, хариу өгөөгүй өргөдөл
-  const petitionsToAnswer = modules.has("petitions")
-    ? await requireSession().then((s) => countMyPetitions({ orgId, userId: s.user.id })).catch((err) => { logActionError("dashboardPetitions", err); return null; })
-    : null;
-
-  // MP-22: надад өгсөн, хийгээгүй ХАБЭА-н арга хэмжээ
-  const safetyTasks = modules.has("safety")
-    ? await requireSession().then((s) => listMySafetyTasks({ orgId, userId: s.user.id })).catch((err) => { logActionError("dashboardSafety", err); return []; })
-    : [];
-  const safetyOverdue = safetyTasks.filter((t) => t.overdue).length;
+  // «Танаас хүлээж буй»: утсанд бүгд, том дэлгэцэд журам, өргөдөл, ХАБЭА
+  const session = await requireSession();
+  const [perms, tripScope, attendanceScope] = await Promise.all([
+    getMyPermissions(), resolveTripScope(session.user.id, orgId), resolveAttendanceScope(session.user.id, orgId),
+  ]);
+  const inbox = await loadInbox({ orgId, userId: session.user.id, modules, decidesLeave: canAny(perms, ["hr:write"]), trips: tripScope, attendance: attendanceScope });
 
   // DASH-002: ONE position type per person — primary unit position first, then the latest current
   // primary appointment (getEmployees()-тай нэгэн адил). Scalar subqueries, so a person with two
@@ -148,7 +141,7 @@ export default async function DashboardPage() {
   const orgInitial = orgRow?.name ? orgRow.name.charAt(0) : "О";
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       {/* ── Page title ── */}
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Хяналтын самбар</h1>
@@ -159,7 +152,8 @@ export default async function DashboardPage() {
 
       {/* ── Vision / Mission Hero ── */}
       {showHero && (
-        <div className="relative overflow-hidden rounded-2xl border border-accent/20 bg-gradient-to-br from-accent/10 via-accent/5 to-transparent">
+        // phones: what the person has to do comes first
+        <div className="relative overflow-hidden rounded-2xl border border-accent/20 max-md:order-last bg-gradient-to-br from-accent/10 via-accent/5 to-transparent">
           {/* Decorative background circles */}
           <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-accent/10 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-8 -left-8 h-40 w-40 rounded-full bg-accent/5 blur-2xl" />
@@ -223,31 +217,15 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      {policiesToRead && policiesToRead.pending > 0 && (
-        <Link href="/policies" data-testid="policies-to-read"
-          className={`flex items-center gap-3 rounded-xl px-5 py-4 text-sm font-medium hover:underline ${policiesToRead.overdue > 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-warning-subtle text-warning-emphasis"}`}>
-          <BookCheck className="h-5 w-5 shrink-0" />
-          Танилцах журам {policiesToRead.pending}{policiesToRead.overdue > 0 && `, хугацаа хэтэрсэн ${policiesToRead.overdue}`}
-        </Link>
-      )}
-
-      {petitionsToAnswer && petitionsToAnswer.open > 0 && (
-        <Link href="/petitions" data-testid="petitions-to-answer"
-          className={`flex items-center gap-3 rounded-xl px-5 py-4 text-sm font-medium hover:underline ${petitionsToAnswer.overdue > 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-warning-subtle text-warning-emphasis"}`}>
-          <Inbox className="h-5 w-5 shrink-0" />
-          Хариу өгөх өргөдөл {petitionsToAnswer.open}{petitionsToAnswer.overdue > 0 && `, хугацаа хэтэрсэн ${petitionsToAnswer.overdue}`}
-        </Link>
-      )}
-
-      {safetyTasks.length > 0 && (
-        <Link href="/safety?tab=tasks" data-testid="safety-to-do"
-          className={`flex items-center gap-3 rounded-xl px-5 py-4 text-sm font-medium hover:underline ${safetyOverdue > 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-warning-subtle text-warning-emphasis"}`}>
-          <HardHat className="h-5 w-5 shrink-0" />
-          Хийх залруулах арга хэмжээ (ХАБЭА) {safetyTasks.length}{safetyOverdue > 0 && `, хугацаа хэтэрсэн ${safetyOverdue}`}
-        </Link>
-      )}
+      <InboxBanners items={inbox} />
 
       {attendanceToday && <AttendanceCard data={attendanceToday} />}
+
+      <InboxList items={inbox} />
+      <section aria-labelledby="quick-h" className="md:hidden">
+        <h2 id="quick-h" className="mb-2 text-base font-semibold text-foreground">Түргэн үйлдэл</h2>
+        <QuickActionGrid />
+      </section>
 
       {/* ── Metric cards ── */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
