@@ -50,7 +50,7 @@ export const OPEN_ITEM_COUNTERS: Partial<Record<ModuleKey, OpenItemCounter>> = {
     count: num(await tx.select({ n: count() }).from(hseReports)
       .where(and(eq(hseReports.organizationId, orgId), inArray(hseReports.status, [...ACTIVE_REPORTS])))),
   }, {
-    label: "дуусаагүй арга хэмжээ",
+    label: "дуусаагүй залруулах арга хэмжээ",
     count: num(await tx.select({ n: count() }).from(hseActions)
       .where(and(eq(hseActions.organizationId, orgId), inArray(hseActions.status, [...UNFINISHED_ACTIONS])))),
   }],

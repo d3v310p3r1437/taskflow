@@ -6,7 +6,7 @@ import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { resolveTab, type TabDef } from "@/lib/navigation/tabs";
 import { listPetitionsCore, petitionYears, PETITION_LIST_LIMIT, type PetitionView } from "@/lib/petitions/core";
 import { isPetitionManager, resolvePetitionAccess } from "@/lib/petitions/scope";
-import { PeriodLinks } from "../_components/PeriodLinks";
+import { PeriodLinks } from "@/components/shared/PeriodLinks";
 import { PetitionsTable } from "../_components/PetitionsTable";
 
 const EMPTY: Record<PetitionView, string> = {

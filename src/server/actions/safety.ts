@@ -13,7 +13,7 @@ import {
   addInjurySchema, addSafetyActionSchema, assessSafetyReportSchema, changeSafetyActionSchema, createSafetyReportSchema, finishSafetyActionSchema, removeInjurySchema,
   safetyActionIdSchema, safetyActionReasonSchema, safetyFindingsSchema, safetyIdSchema, safetyReasonSchema,
 } from "@/lib/validators/safety";
-import { HIDDEN_REPORTER } from "@/lib/safety/rules";
+import { HIDDEN_REPORTER, isAccident } from "@/lib/safety/rules";
 import { resolveSafetyAccess, type SafetyAccess } from "@/lib/safety/scope";
 import * as core from "@/lib/safety/core";
 import { actionErrorMessage, logActionError, zodFieldErrors, type ActionResult } from "./types";
@@ -62,7 +62,7 @@ export async function reportSafety(input: unknown): Promise<ActionResult<{ id: s
     // The report is already saved: a failed recipient lookup is only logged
     const to = await core.safetyManagers(a.orgId, d.orgUnitId ?? null).catch((err): string[] => { logActionError("safetyRecipients", err); return []; });
     const text = `${out.number}: ${HSE_KIND_LABELS[d.kind]}. Газар: ${d.location}.`;
-    tell(a, out.id, to, d.severity === "critical" ? "НОЦТОЙ: яаралтай арга хэмжээ шаардлагатай" : "Зөрчил, ослын шинэ мэдээлэл", d.hideReporter ? text : (n) => `${text} Мэдээлсэн: ${n}.`);
+    tell(a, out.id, to, isAccident(d.kind) ? `ЯАРАЛТАЙ: ${HSE_KIND_LABELS[d.kind].toLowerCase()}` : d.severity === "critical" ? "ЯАРАЛТАЙ: маш өндөр эрсдэл" : "ХАБЭА: шинэ мэдээлэл", d.hideReporter ? text : (n) => `${text} Мэдээлсэн: ${n}.`);
     audit(d.hideReporter ? { orgId: a.orgId, userId: null, name: HIDDEN_REPORTER } : a, "reported", out, `${HSE_KIND_LABELS[d.kind].toLowerCase()} мэдээллээ`, { severity: d.severity });
     refresh(out.id);
     return { ok: true, data: { id: out.id, number: out.number } };
@@ -99,8 +99,8 @@ export async function assessSafety(input: unknown): Promise<ActionResult> {
   return run(a, {
     name: "assessSafety", schema: assessSafetyReportSchema, input, core: core.assessSafetyReport,
     done: (r) => {
-      if (r.investigatorId !== r.previousInvestigatorId) tell(a, r.id, [r.investigatorId], "Танд зөрчил, осол судлах үүрэг өглөө", (n) => `${n} таныг ${r.number} мэдээллийн судлагчаар томиллоо.`);
-      audit(a, "assessed", r, "үнэлж, хуваарилсан", { kind: r.kind, severity: r.severity, investigatorId: r.investigatorId });
+      if (r.investigatorId !== r.previousInvestigatorId) tell(a, r.id, [r.investigatorId], "Танд ХАБЭА-н мэдээлэл судлан бүртгэх үүрэг өглөө", (n) => `${n} таныг ${r.number} мэдээллийг судлах хариуцагчаар томиллоо.`);
+      audit(a, "assessed", r, "үнэлж, хариуцагч томилсон", { kind: r.kind, severity: r.severity, investigatorId: r.investigatorId });
     },
   });
 }
@@ -108,7 +108,7 @@ export async function assessSafety(input: unknown): Promise<ActionResult> {
 export async function saveFindings(input: unknown): Promise<ActionResult> {
   await requireModule("safety");
   const a = await actor();
-  return run(a, { name: "saveFindings", schema: safetyFindingsSchema, input, core: core.saveSafetyFindings, done: (r) => audit(a, "findings", r, "судалгааны дүгнэлт бичсэн") });
+  return run(a, { name: "saveFindings", schema: safetyFindingsSchema, input, core: core.saveSafetyFindings, done: (r) => audit(a, "findings", r, "шалтгаан, дүгнэлт бичсэн") });
 }
 
 export async function addInjuryRecord(input: unknown): Promise<ActionResult> {
@@ -117,14 +117,14 @@ export async function addInjuryRecord(input: unknown): Promise<ActionResult> {
   return run(a, {
     name: "addInjuryRecord", schema: addInjurySchema, input,
     core: ({ orgId, userId, access, id, ...d }) => core.addInjury({ orgId, userId, access, id, injured: d }),
-    done: (r) => audit(a, "injury_added", r, "гэмтлийн бүртгэл нэмсэн"),
+    done: (r) => audit(a, "injury_added", r, "осолдогч бүртгэсэн"),
   });
 }
 
 export async function removeInjuryRecord(input: unknown): Promise<ActionResult> {
   await requireModule("safety");
   const a = await actor();
-  return run(a, { name: "removeInjuryRecord", schema: removeInjurySchema, input, core: core.removeInjury, done: (r) => audit(a, "injury_removed", r, "гэмтлийн бүртгэл хассан") });
+  return run(a, { name: "removeInjuryRecord", schema: removeInjurySchema, input, core: core.removeInjury, done: (r) => audit(a, "injury_removed", r, "осолдогчийн бүртгэл хассан") });
 }
 
 export async function closeSafety(input: unknown): Promise<ActionResult> {
@@ -132,7 +132,7 @@ export async function closeSafety(input: unknown): Promise<ActionResult> {
   const a = await actor();
   return run(a, {
     name: "closeSafety", schema: safetyIdSchema, input, core: core.closeSafetyReport,
-    done: (r) => { tell(a, r.id, [r.reportedBy], "Таны мэдээлсэн зөрчлийг шийдвэрлэлээ", `${r.number} мэдээллийг судалж, хаалаа. Мэдээлсэнд баярлалаа.`); audit(a, "closed", r, "хаасан"); },
+    done: (r) => { tell(a, r.id, [r.reportedBy], "Таны ХАБЭА-н мэдээллийг шийдвэрлэлээ", `${r.number} мэдээллийг судлан бүртгэж, хаалаа. Мэдээлсэнд баярлалаа.`); audit(a, "closed", r, "хаасан"); },
   });
 }
 

@@ -9,7 +9,7 @@ import { withOrg, type OrgTx } from "@/db/with-org";
 import { orgUnits, users } from "@/db/schema";
 import {
   hseActions, hseEvents, hseInjuries, hsePhotos, hseReports, HSE_KIND_LABELS, HSE_KINDS, HSE_SEVERITY_LABELS,
-  type HseActionStatus, type HseEventType, type HseKind, type HseReportStatus, type HseSeverity,
+  type HseActionStatus, type HseEventType, type HseInjuryDegree, type HseKind, type HseReportStatus, type HseSeverity,
 } from "@/db/schema/safety";
 import { addDays } from "@/lib/attendance/dates";
 import { getUnitScopeIds } from "@/lib/rbac";
@@ -20,7 +20,7 @@ import { ubDateTimeOf, ubToday } from "@/lib/utils/tz";
 import { usersWithPermission } from "@/server/queries/permission-holders";
 import type { CreateSafetyReportInput } from "@/lib/validators/safety";
 import {
-  ACTIVE_REPORTS, actionOverdue, actionRights, canSeeAll, canSeeInjuries, canView, reportActions, reporterLabel, safetyNumber, TODO_ACTIONS, UNFINISHED_ACTIONS,
+  ACCIDENT_KINDS, ACTIVE_REPORTS, actDue, actionOverdue, actionRights, canSeeAll, canSeeInjuries, canView, isAccident, reportActions, reporterLabel, safetyNumber, TODO_ACTIONS, UNFINISHED_ACTIONS,
   type ActionRights, type ReportActions, type ReportFacts, type SafetyViewer,
 } from "./rules";
 import { safetyTotals, type SafetyTotals } from "./summary";
@@ -33,12 +33,12 @@ export const SAFETY_ERRORS = {
   badPerson: "Сонгосон ажилтан идэвхгүй эсвэл энэ байгууллагад бүртгэлгүй байна.",
   badUnit: "Сонгосон нэгж олдсонгүй.",
   outOfScope: "Зөвхөн өөрийн нэгж, доод нэгжийг сонгоно.",
-  future: "Болсон огноо ирээдүйд байж болохгүй.",
+  future: "Болсон огноо, цаг ирээдүйд байж болохгүй.",
   tooOld: "Нэг жилээс өмнөх явдлыг бүртгэх боломжгүй.",
   pastDue: "Хугацаа өнөөдрөөс өмнө байж болохгүй.",
-  openActions: "Дуусаагүй арга хэмжээтэй тул хаах боломжгүй.",
-  findingsRequired: "Хаахын өмнө судалгааны дүгнэлтээ бичнэ үү.",
-  injuriesKept: "Гэмтлийн бүртгэлтэй тул төрлийг «Осол»-оос өөрчлөх боломжгүй.",
+  openActions: "Дуусаагүй залруулах арга хэмжээтэй тул хаах боломжгүй.",
+  findingsRequired: "Хаахын өмнө шалтгаан, дүгнэлтээ бичнэ үү.",
+  injuriesKept: "Осолдогч бүртгэсэн тул төрлийг зөвхөн «Үйлдвэрлэлийн осол», «Хурц хордлого» болгоно.",
 } as const;
 
 type Fail = { ok: false; error: string; field?: string };
@@ -90,8 +90,8 @@ export async function createSafetyReport(i: {
   orgId: string; userId: string; data: CreateSafetyReportInput; now?: Date;
 }): Promise<{ ok: true; id: string; number: string } | Fail> {
   const { orgId, userId, data: d } = i;
-  const today = ubToday(i.now ?? new Date());
-  if (d.occurredOn > today) return fail("future", "occurredOn");
+  const now = i.now ?? new Date(), today = ubToday(now);
+  if (d.occurredOn > today || (d.occurredTime && `${d.occurredOn} ${d.occurredTime}` > ubDateTimeOf(now).slice(0, 16))) return fail("future", "occurredOn");
   if (d.occurredOn < addDays(today, -365)) return fail("tooOld", "occurredOn");
   return orUndo(withOrg(orgId, async (tx): Promise<{ ok: true; id: string; number: string } | Fail> => {
     if (d.orgUnitId && !(await activeUnit(tx, orgId, d.orgUnitId))) return fail("badUnit", "orgUnitId");
@@ -103,7 +103,7 @@ export async function createSafetyReport(i: {
     const seqNo = (last ?? 0) + 1;
     const [row] = await tx.insert(hseReports).values({
       organizationId: orgId, seqYear, seqNo, kind: d.kind, severity: d.severity, orgUnitId: d.orgUnitId ?? null, location: d.location,
-      occurredOn: d.occurredOn, description: d.description, hideReporter: d.hideReporter, reportedBy: userId,
+      occurredOn: d.occurredOn, occurredTime: d.occurredTime ?? null, description: d.description, hideReporter: d.hideReporter, reportedBy: userId,
     }).returning({ id: hseReports.id });
     const bad = await savePhotos(tx, { orgId, userId, reportId: row.id, files: d.photos });
     if (bad) throw new Refused(bad);
@@ -169,22 +169,22 @@ export const assessSafetyReport = (i: Who & { id: string; kind: HseKind; severit
       name = await person(tx, i.orgId, investigatorId);
       if (!name && investigatorId !== r.investigatorId) return fail("badPerson", "investigatorId");
     }
-    if (i.kind !== "incident" && r.kind === "incident") {
+    if (!isAccident(i.kind) && isAccident(r.kind as HseKind)) {
       const [hurt] = await tx.select({ id: hseInjuries.id }).from(hseInjuries).where(eq(hseInjuries.reportId, r.id)).limit(1);
       if (hurt) return fail("injuriesKept", "kind");
     }
-    const note = [HSE_KIND_LABELS[i.kind], `ноцтой байдал: ${HSE_SEVERITY_LABELS[i.severity].toLowerCase()}`, name && `судлагч: ${name}`].filter(Boolean).join(", ");
+    const note = [HSE_KIND_LABELS[i.kind], `эрсдэлийн түвшин: ${HSE_SEVERITY_LABELS[i.severity].toLowerCase()}`, name && `судлах хариуцагч: ${name}`].filter(Boolean).join(", ");
     return { patch: { kind: i.kind, severity: i.severity, orgUnitId, investigatorId, status: r.status === "new" ? "investigating" : r.status }, event: "assessed", note };
   });
 
 export const saveSafetyFindings = (i: Who & { id: string; findings: string }) =>
   change(i, "findings", async (_tx, r) => ({ patch: { findings: i.findings, status: r.status === "new" ? "investigating" : r.status }, event: "findings" }));
 
-export const addInjury = (i: Who & { id: string; injured: { userId?: string; personName?: string; description: string; lostDays: number } }) =>
+export const addInjury = (i: Who & { id: string; injured: { userId?: string; personName?: string; degree: HseInjuryDegree; description: string; lostDays: number } }) =>
   change(i, "injuries", async (tx, r) => {
-    const { userId, personName, description, lostDays } = i.injured;
+    const { userId, personName, degree, description, lostDays } = i.injured;
     if (userId && !(await person(tx, i.orgId, userId))) return fail("badPerson", "userId");
-    await tx.insert(hseInjuries).values({ organizationId: i.orgId, reportId: r.id, userId: userId ?? null, personName: personName ?? null, description, lostDays, createdBy: i.userId });
+    await tx.insert(hseInjuries).values({ organizationId: i.orgId, reportId: r.id, userId: userId ?? null, personName: personName ?? null, degree, description, lostDays, createdBy: i.userId });
     return { event: "injury_added" };
   });
 
@@ -336,14 +336,15 @@ export type SafetyActionView = {
 };
 export type SafetyDetail = {
   id: string; number: string; kind: HseKind; severity: HseSeverity; status: HseReportStatus; orgUnitId: string | null; unit: string | null; location: string;
-  occurredOn: string; description: string; createdAt: string; rejectReason: string | null; closedAt: string | null; photos: string[];
+  occurredOn: string; occurredTime: string | null; /** Full viewers of an accident: when the act is due. */ actDue: string | null;
+  description: string; createdAt: string; rejectReason: string | null; closedAt: string | null; photos: string[];
   /** null: this viewer does not see who reported it. */
   reporter: string | null;
   /** false: only the report itself and the viewer's own actions are filled in. */
   full: boolean;
   investigatorId: string | null; investigator: string | null; findings: string | null;
   /** null: this viewer may not see health data. */
-  injuries: { id: string; person: string; description: string; lostDays: number }[] | null;
+  injuries: { id: string; person: string; degree: HseInjuryDegree; description: string; lostDays: number }[] | null;
   actions: SafetyActionView[];
   events: { id: string; type: HseEventType; actor: string | null; note: string | null; at: string }[];
   rights: ReportActions;
@@ -354,9 +355,10 @@ export async function getSafetyReport(v: Who, id: string): Promise<SafetyDetail 
   if (!r) return null;
   const facts = factsOf(r), viewer = viewerOf(r, v), allActions = await actionsOf(db, id);
   if (!canView(facts, viewer, allActions.map(actionFacts))) return null;
+  const occurredTime = r.occurredTime?.slice(0, 5) ?? null;
   const full = canSeeAll(facts, viewer), today = ubToday(v.now ?? new Date());
   const shown = full ? allActions : allActions.filter((a) => a.assigneeId === v.userId);
-  const seesInjuries = facts.kind === "incident" && canSeeInjuries(facts, viewer);
+  const seesInjuries = isAccident(facts.kind) && canSeeInjuries(facts, viewer);
   const [events, injuries, photos, [unit]] = await Promise.all([
     full ? db.select().from(hseEvents).where(eq(hseEvents.reportId, id)).orderBy(desc(hseEvents.createdAt)) : Promise.resolve([]),
     seesInjuries ? db.select().from(hseInjuries).where(eq(hseInjuries.reportId, id)).orderBy(asc(hseInjuries.createdAt)) : Promise.resolve([]),
@@ -368,11 +370,11 @@ export async function getSafetyReport(v: Who, id: string): Promise<SafetyDetail 
   const nameOf = (u: string | null) => (u ? names.get(u) ?? null : null);
   return {
     id, number: safetyNumber(r), kind: facts.kind, severity: r.severity as HseSeverity, status: facts.status, orgUnitId: r.orgUnitId, unit: unit?.name ?? null, location: r.location,
-    occurredOn: r.occurredOn, description: r.description, createdAt: stamp(r.createdAt)!, rejectReason: r.rejectReason, closedAt: stamp(r.closedAt),
+    occurredOn: r.occurredOn, occurredTime, actDue: full && isAccident(facts.kind) ? actDue({ occurredOn: r.occurredOn, occurredTime }) : null, description: r.description, createdAt: stamp(r.createdAt)!, rejectReason: r.rejectReason, closedAt: stamp(r.closedAt),
     photos: photos.filter((p) => !p.actionId).map((p) => p.id),
     reporter: reporterLabel(facts, viewer, nameOf(r.reportedBy)), full,
     investigatorId: full ? r.investigatorId : null, investigator: full ? nameOf(r.investigatorId) : null, findings: full ? r.findings : null,
-    injuries: seesInjuries ? injuries.map((x) => ({ id: x.id, person: x.personName ?? nameOf(x.userId) ?? "", description: x.description, lostDays: x.lostDays })) : null,
+    injuries: seesInjuries ? injuries.map((x) => ({ id: x.id, person: x.personName ?? nameOf(x.userId) ?? "", degree: x.degree as HseInjuryDegree, description: x.description, lostDays: x.lostDays })) : null,
     actions: shown.map((a) => ({
       id: a.id, title: a.title, assigneeId: a.assigneeId, assignee: nameOf(a.assigneeId) ?? "", dueDate: a.dueDate, status: a.status as HseActionStatus,
       overdue: actionOverdue({ status: a.status as HseActionStatus, dueDate: a.dueDate }, today), doneNote: a.doneNote, doneAt: stamp(a.doneAt), reason: a.reason,
@@ -408,8 +410,8 @@ export async function safetyPeople(orgId: string): Promise<Option[]> {
 export type SafetySummary = {
   totals: SafetyTotals;
   actions: { open: number; overdue: number; waiting: number };
-  /** Days since the last incident of any year; null: none registered. */
-  daysSinceIncident: number | null;
+  /** Days since the last accident or poisoning of any year; null: none registered. */
+  daysSinceAccident: number | null;
   groups: { title: string; rows: (SafetyTotals & { label: string })[] }[];
   reports: { number: string; kind: HseKind; severity: HseSeverity; status: HseReportStatus; unit: string | null; location: string; occurredOn: string; closedAt: string | null }[];
   actionRows: { number: string; title: string; assignee: string; dueDate: string; status: HseActionStatus; overdue: boolean; doneAt: string | null }[];
@@ -428,7 +430,7 @@ export async function getSafetySummary(v: Who & { from: string; to: string }): P
     db.select({ a: hseActions, seqYear: hseReports.seqYear, seqNo: hseReports.seqNo, lastName: users.lastName, firstName: users.firstName }).from(hseActions)
       .innerJoin(hseReports, eq(hseReports.id, hseActions.reportId)).innerJoin(users, eq(users.id, hseActions.assigneeId))
       .where(and(scope, or(inArray(hseActions.status, [...UNFINISHED_ACTIONS]), and(gte(hseReports.occurredOn, v.from), lte(hseReports.occurredOn, v.to))))).orderBy(asc(hseActions.dueDate)),
-    db.select({ d: max(hseReports.occurredOn) }).from(hseReports).where(and(scope, eq(hseReports.kind, "incident"), ne(hseReports.status, "rejected"))),
+    db.select({ d: max(hseReports.occurredOn) }).from(hseReports).where(and(scope, inArray(hseReports.kind, [...ACCIDENT_KINDS]), ne(hseReports.status, "rejected"))),
   ]);
   const all = rows.map(({ r, unit }) => ({ ...r, unit, kind: r.kind as HseKind, severity: r.severity as HseSeverity, status: r.status as HseReportStatus }));
   const group = (title: string, label: (r: (typeof all)[number]) => string, order?: (a: string, b: string) => number) => {
@@ -447,7 +449,7 @@ export async function getSafetySummary(v: Who & { from: string; to: string }): P
       overdue: actionRows.filter((a) => a.overdue).length,
       waiting: actionRows.filter((a) => a.status === "done").length,
     },
-    daysSinceIncident: last?.d ? Math.round((Date.parse(today) - Date.parse(last.d)) / 86_400_000) : null,
+    daysSinceAccident: last?.d ? Math.round((Date.parse(today) - Date.parse(last.d)) / 86_400_000) : null,
     groups: [
       group("Төрлөөр", (r) => HSE_KIND_LABELS[r.kind], (a, b) => kinds.indexOf(a) - kinds.indexOf(b)),
       group("Нэгжээр", (r) => r.unit ?? "Нэгж заагаагүй"),

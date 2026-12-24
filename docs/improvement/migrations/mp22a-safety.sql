@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS hse_reports (
   org_unit_id uuid,
   location varchar(300) NOT NULL,
   occurred_on date NOT NULL,
+  occurred_time time,
   description text NOT NULL,
   hide_reporter boolean NOT NULL DEFAULT false,
   reported_by uuid NOT NULL,
@@ -41,7 +42,7 @@ CREATE TABLE IF NOT EXISTS hse_reports (
   CONSTRAINT hse_reports_closed_by_users_id_fk FOREIGN KEY (closed_by) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT hse_reports_org_year_no_unique UNIQUE (organization_id, seq_year, seq_no),
   CONSTRAINT hse_reports_closed_check CHECK (status <> 'closed' OR (findings IS NOT NULL AND closed_at IS NOT NULL)),
-  CONSTRAINT hse_reports_kind_check_e194eb75 CHECK (kind IN ('unsafe_condition', 'unsafe_act', 'near_miss', 'incident')),
+  CONSTRAINT hse_reports_kind_check_4060cd36 CHECK (kind IN ('unsafe_condition', 'unsafe_act', 'near_miss', 'accident', 'poisoning')),
   CONSTRAINT hse_reports_severity_check_b2f1de65 CHECK (severity IN ('low', 'medium', 'high', 'critical')),
   CONSTRAINT hse_reports_status_check_3f096b29 CHECK (status IN ('new', 'investigating', 'action_required', 'closed', 'rejected'))
 );
@@ -56,6 +57,7 @@ CREATE TABLE IF NOT EXISTS hse_injuries (
   report_id uuid NOT NULL,
   user_id uuid,
   person_name varchar(200),
+  degree varchar(20) NOT NULL,
   description text NOT NULL,
   lost_days integer NOT NULL DEFAULT 0,
   created_by uuid,
@@ -65,7 +67,8 @@ CREATE TABLE IF NOT EXISTS hse_injuries (
   CONSTRAINT hse_injuries_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
   CONSTRAINT hse_injuries_created_by_users_id_fk FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT hse_injuries_person_check CHECK ((user_id IS NULL) <> (person_name IS NULL)),
-  CONSTRAINT hse_injuries_lost_days_check CHECK (lost_days BETWEEN 0 AND 3650)
+  CONSTRAINT hse_injuries_lost_days_check CHECK (lost_days BETWEEN 0 AND 3650),
+  CONSTRAINT hse_injuries_degree_check_cc7cda33 CHECK (degree IN ('light', 'severe', 'fatal'))
 );
 CREATE INDEX IF NOT EXISTS hse_injuries_report_idx ON hse_injuries (report_id);
 

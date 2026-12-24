@@ -9,7 +9,7 @@ export default async function SafetyBriefingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
-        title="ХАБЭА аюулгүй ажиллагааны заавар"
+        title="Аюулгүй ажиллагааны заавар"
         description="Нэгж бүрийн аюулгүй ажиллагааны зааврыг оруул. Ажилтнууд нэвтрэх бүрт харна."
       />
       <SafetyBriefingsClient units={units} briefings={briefings} />

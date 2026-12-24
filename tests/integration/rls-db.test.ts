@@ -756,8 +756,8 @@ describe("RLS: safety (MP-22)", () => {
       const probe = (run: (sp: typeof tx) => Promise<unknown>) => tx.savepoint((sp) => run(sp as unknown as typeof tx));
       await tx`select set_config('app.org_id', ${A}, true)`;
       const [r] = await tx`insert into hse_reports (organization_id, seq_year, seq_no, kind, severity, location, occurred_on, description, reported_by)
-        values (${A}, 2001, 1, 'incident', 'low', 'probe', '2001-01-01', 'x', ${uid}) returning id`;
-      const hurt = (sp: typeof tx) => sp`insert into hse_injuries (organization_id, report_id, person_name, description) values (${A}, ${r.id}, 'x', 'x')`;
+        values (${A}, 2001, 1, 'accident', 'low', 'probe', '2001-01-01', 'x', ${uid}) returning id`;
+      const hurt = (sp: typeof tx) => sp`insert into hse_injuries (organization_id, report_id, person_name, degree, description) values (${A}, ${r.id}, 'x', 'light', 'x')`;
       await hurt(tx);
       await tx`select set_config('app.org_id', ${B}, true)`;
       expect((await tx`select 1 from hse_reports where id = ${r.id}`).length).toBe(0);

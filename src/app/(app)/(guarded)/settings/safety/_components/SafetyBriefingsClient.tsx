@@ -101,7 +101,7 @@ export function SafetyBriefingsClient({ units, briefings }: Props) {
           onChange={(html) => setContentMap((prev) => ({ ...prev, [selectedUnitId]: html }))}
           disabled={isPending}
           minHeight={280}
-          placeholder="ХАБЭА аюулгүй ажиллагааны зааврыг энд бичнэ үү..."
+          placeholder="Аюулгүй ажиллагааны зааврыг энд бичнэ үү..."
         />
       </div>
 

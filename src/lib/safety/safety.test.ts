@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  actionOverdue, actionRights, canSeeInjuries, canView, HIDDEN_REPORTER, reportActions, reporterLabel, safetyNumber,
+  actDue, actionOverdue, actionRights, canSeeInjuries, canView, HIDDEN_REPORTER, reportActions, reporterLabel, safetyNumber,
   type ActionFacts, type ReportFacts, type SafetyViewer,
 } from "./rules";
 import { safetyTotals } from "./summary";
 
-const R: ReportFacts = { status: "investigating", kind: "incident", reportedBy: "rep", investigatorId: "inv" };
+const R: ReportFacts = { status: "investigating", kind: "accident", reportedBy: "rep", investigatorId: "inv" };
 const who = (userId: string, o: Partial<SafetyViewer> = {}): SafetyViewer => ({ userId, manage: false, inScope: false, ...o });
 const boss = who("boss", { manage: true }), chief = who("chief", { inScope: true });
 const act = (status: ActionFacts["status"], assigneeId = "emp"): ActionFacts => ({ status, assigneeId });
@@ -32,10 +32,12 @@ describe("safety rules", () => {
     for (const status of ["closed", "rejected"] as const) expect(Object.values(reportActions({ ...R, status }, boss, [])).some(Boolean)).toBe(false);
   });
 
-  it("injuries are entered only for an incident; a report with actions is not rejected", () => {
+  it("injuries only for an accident or poisoning, which are never rejected; nor is a report with actions", () => {
     expect(reportActions({ ...R, kind: "near_miss" }, boss, []).injuries).toBe(false);
-    expect(reportActions(R, boss, []).reject).toBe(true);
-    expect(reportActions(R, boss, [act("cancelled")]).reject).toBe(false);
+    expect(reportActions({ ...R, kind: "poisoning" }, boss, [])).toMatchObject({ injuries: true, reject: false });
+    expect(reportActions(R, boss, []).reject).toBe(false);
+    expect(reportActions({ ...R, kind: "near_miss" }, boss, []).reject).toBe(true);
+    expect(reportActions({ ...R, kind: "near_miss" }, boss, [act("cancelled")]).reject).toBe(false);
   });
 
   it("nobody verifies their own work, not even the manager", () => {
@@ -55,6 +57,11 @@ describe("safety rules", () => {
     expect(reporterLabel(open, who("emp"), "Бат")).toBeNull();
   });
 
+  it("the act is due 48 hours after the accident, across a month end", () => {
+    expect(actDue({ occurredOn: "2026-12-30", occurredTime: "14:30" })).toBe("2027-01-01 14:30");
+    expect(actDue({ occurredOn: "2026-12-30", occurredTime: null })).toBeNull();
+  });
+
   it("number and overdue", () => {
     expect(safetyNumber({ seqYear: 2026, seqNo: 7 })).toBe("ХБ-2026-0007");
     expect(actionOverdue({ status: "open", dueDate: "2026-12-23" }, "2026-12-24")).toBe(true);
@@ -64,7 +71,7 @@ describe("safety rules", () => {
 
   it("totals: rejected reports count only as rejected", () => {
     expect(safetyTotals([
-      { kind: "incident", severity: "critical", status: "new" }, { kind: "near_miss", severity: "low", status: "closed" }, { kind: "incident", severity: "high", status: "rejected" },
-    ])).toEqual({ total: 2, active: 1, closed: 1, rejected: 1, incidents: 1, serious: 1 });
+      { kind: "poisoning", severity: "critical", status: "new" }, { kind: "near_miss", severity: "low", status: "closed" }, { kind: "unsafe_act", severity: "high", status: "rejected" },
+    ])).toEqual({ total: 2, active: 1, closed: 1, rejected: 1, accidents: 1, serious: 1 });
   });
 });

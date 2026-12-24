@@ -1,37 +1,52 @@
 import { sql } from "drizzle-orm";
 import {
-  pgTable, uuid, varchar, text, timestamp, date, integer, boolean, index, unique, check,
+  pgTable, uuid, varchar, text, timestamp, date, time, integer, boolean, index, unique, check,
 } from "drizzle-orm/pg-core";
 import { statusCheck } from "./_status-check";
 import { organizations, orgUnits } from "./organizations";
 import { users } from "./users";
 import { orgIsolation } from "./rls";
 
-/** MP-22 safety reports (hazards, near misses, incidents) and corrective actions. Never deleted. Rules: src/lib/safety/rules.ts. */
-export const HSE_KINDS = ["unsafe_condition", "unsafe_act", "near_miss", "incident"] as const;
+/**
+ * MP-22 safety reports (hazards, near misses, accidents) and corrective actions. Never deleted. Rules: src/lib/safety/rules.ts.
+ * Wording follows the OSH law (2008), the accident registration rule (Government resolution 269 of 2015) and MNS ISO 45001:2018 —
+ * sources and the reason for each term: docs/improvement/MP22_SAFETY_TERMS.md. Check there before renaming a label.
+ */
+export const HSE_KINDS = ["unsafe_condition", "unsafe_act", "near_miss", "accident", "poisoning"] as const;
 export type HseKind = (typeof HSE_KINDS)[number];
 export const HSE_KIND_LABELS: Record<HseKind, string> = {
   unsafe_condition: "Аюултай нөхцөл",
-  unsafe_act:       "Аюултай үйлдэл",
-  near_miss:        "Дөхсөн осол",
-  incident:         "Осол",
+  unsafe_act:       "Аюулгүй ажиллагааны зөрчил",
+  near_miss:        "Осолд дөхсөн тохиолдол",
+  accident:         "Үйлдвэрлэлийн осол",
+  poisoning:        "Хурц хордлого",
 };
 
+/** Risk level: how bad it could get. How bad the harm was is the injury degree. */
 export const HSE_SEVERITIES = ["low", "medium", "high", "critical"] as const;
 export type HseSeverity = (typeof HSE_SEVERITIES)[number];
 export const HSE_SEVERITY_LABELS: Record<HseSeverity, string> = {
   low:      "Бага",
   medium:   "Дунд",
   high:     "Өндөр",
-  critical: "Ноцтой",
+  critical: "Маш өндөр",
+};
+
+/** The three degrees of the official act (resolution 269, annex 1, field 10). */
+export const HSE_INJURY_DEGREES = ["light", "severe", "fatal"] as const;
+export type HseInjuryDegree = (typeof HSE_INJURY_DEGREES)[number];
+export const HSE_INJURY_DEGREE_LABELS: Record<HseInjuryDegree, string> = {
+  light:  "Хөнгөн",
+  severe: "Хүнд",
+  fatal:  "Нас барсан",
 };
 
 export const HSE_REPORT_STATUSES = ["new", "investigating", "action_required", "closed", "rejected"] as const;
 export type HseReportStatus = (typeof HSE_REPORT_STATUSES)[number];
 export const HSE_REPORT_STATUS_LABELS: Record<HseReportStatus, string> = {
   new:             "Шинэ",
-  investigating:   "Судалж буй",
-  action_required: "Арга хэмжээ авч буй",
+  investigating:   "Судлан бүртгэж буй",
+  action_required: "Залруулах арга хэмжээ авч буй",
   closed:          "Хаагдсан",
   rejected:        "Үндэслэлгүй",
 };
@@ -53,10 +68,10 @@ export const HSE_EVENT_TYPES = [
 export type HseEventType = (typeof HSE_EVENT_TYPES)[number];
 export const HSE_EVENT_LABELS: Record<HseEventType, string> = {
   reported:         "Мэдээлсэн",
-  assessed:         "Үнэлж, хуваарилсан",
-  findings:         "Судалгааны дүгнэлт бичсэн",
-  injury_added:     "Гэмтлийн бүртгэл нэмсэн",
-  injury_removed:   "Гэмтлийн бүртгэл хассан",
+  assessed:         "Үнэлж, хариуцагч томилсон",
+  findings:         "Шалтгаан, дүгнэлт бичсэн",
+  injury_added:     "Осолдогч бүртгэсэн",
+  injury_removed:   "Осолдогчийн бүртгэл хассан",
   action_added:     "Арга хэмжээ нэмсэн",
   action_changed:   "Арга хэмжээг өөрчилсөн",
   action_done:      "Арга хэмжээг хийсэн",
@@ -82,6 +97,8 @@ export const hseReports = pgTable("hse_reports", {
   orgUnitId:      uuid("org_unit_id").references(() => orgUnits.id, { onDelete: "set null" }),
   location:       varchar("location", { length: 300 }).notNull(),
   occurredOn:     date("occurred_on").notNull(),
+  /** The 48 hours for the official act run from here. */
+  occurredTime:   time("occurred_time"),
   description:    text("description").notNull(),
   /** The reporter asked not to be named: reported_by never leaves the server. */
   hideReporter:   boolean("hide_reporter").notNull().default(false),
@@ -113,6 +130,7 @@ export const hseInjuries = pgTable("hse_injuries", {
   userId:         uuid("user_id").references(() => users.id, { onDelete: "restrict" }),
   /** An injured person who is not an employee. */
   personName:     varchar("person_name", { length: 200 }),
+  degree:         varchar("degree", { length: 20 }).notNull(),
   description:    text("description").notNull(),
   lostDays:       integer("lost_days").notNull().default(0),
   createdBy:      uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -121,6 +139,7 @@ export const hseInjuries = pgTable("hse_injuries", {
   index("hse_injuries_report_idx").on(t.reportId),
   check("hse_injuries_person_check", sql`(${t.userId} IS NULL) <> (${t.personName} IS NULL)`),
   check("hse_injuries_lost_days_check", sql`${t.lostDays} BETWEEN 0 AND 3650`),
+  statusCheck("hse_injuries_degree_check", t.degree, HSE_INJURY_DEGREES),
 ]);
 
 export const hseActions = pgTable("hse_actions", {

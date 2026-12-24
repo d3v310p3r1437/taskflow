@@ -32,12 +32,12 @@ export async function GET(req: Request) {
     columns.forEach(([, w], i) => { ws.getColumn(i + 1).width = w; });
     ws.views = [{ state: "frozen", ySplit: 1 }];
   };
-  sheet("Нэгтгэл", [["Бүлэг", 14], ["Нэр", 32], ["Нийт", 10], ["Нээлттэй", 12], ["Хаагдсан", 12], ["Осол", 10], ["Өндөр, ноцтой", 16], ["Үндэслэлгүй", 14]],
+  sheet("Нэгтгэл", [["Бүлэг", 14], ["Нэр", 32], ["Нийт", 10], ["Нээлттэй", 12], ["Хаагдсан", 12], ["Осол, хурц хордлого", 20], ["Өндөр, маш өндөр эрсдэлтэй", 26], ["Үндэслэлгүй", 14]],
     [["Нийт", `${from} – ${to}`, s.totals] as const, ...s.groups.flatMap((g) => g.rows.map((r) => [g.title, r.label, r] as const))]
-      .map(([g, l, t]) => [g, guardCell(l), t.total, t.active, t.closed, t.incidents, t.serious, t.rejected]));
-  sheet("Мэдээлэл", [["Дугаар", 16], ["Төрөл", 18], ["Ноцтой байдал", 16], ["Нэгж", 28], ["Газар", 36], ["Болсон", 14], ["Төлөв", 22], ["Хаасан", 18]],
+      .map(([g, l, t]) => [g, guardCell(l), t.total, t.active, t.closed, t.accidents, t.serious, t.rejected]));
+  sheet("Мэдээлэл", [["Дугаар", 16], ["Төрөл", 28], ["Эрсдэлийн түвшин", 18], ["Нэгж", 28], ["Газар", 36], ["Болсон", 14], ["Төлөв", 30], ["Хаасан", 18]],
     s.reports.map((r) => [r.number, HSE_KIND_LABELS[r.kind], HSE_SEVERITY_LABELS[r.severity], guardCell(r.unit), guardCell(r.location), r.occurredOn, HSE_REPORT_STATUS_LABELS[r.status], r.closedAt ?? ""]));
-  sheet("Арга хэмжээ", [["Дугаар", 16], ["Арга хэмжээ", 48], ["Хариуцагч", 28], ["Хугацаа", 14], ["Төлөв", 16], ["Хэтэрсэн", 12], ["Хийсэн", 18]],
+  sheet("Залруулах арга хэмжээ", [["Дугаар", 16], ["Залруулах арга хэмжээ", 48], ["Хариуцагч", 28], ["Хугацаа", 14], ["Төлөв", 16], ["Хэтэрсэн", 12], ["Хийсэн", 18]],
     s.actionRows.map((a) => [a.number, guardCell(a.title), guardCell(a.assignee), a.dueDate, HSE_ACTION_STATUS_LABELS[a.status], a.overdue ? "Тийм" : "", a.doneAt ?? ""]));
   return new Response(await wb.xlsx.writeBuffer(), {
     headers: {

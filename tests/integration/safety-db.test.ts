@@ -27,12 +27,12 @@ const org = <R,>(f: () => Promise<R>) => asOrg(orgId, f);
 const who = (k: keyof typeof u) => ({ orgId, userId: u[k], access: k === "boss" ? BOSS : k === "chief" ? CHIEF() : NONE });
 
 const report = (o: Record<string, unknown> = {}, by: keyof typeof u = "rep") => org(() => core.createSafetyReport({
-  orgId, userId: u[by], data: createSafetyReportSchema.parse({ kind: "incident", severity: "high", orgUnitId: unitA, location: `${T} цех`, occurredOn: TODAY, description: "Тайлбар", ...o }),
+  orgId, userId: u[by], data: createSafetyReportSchema.parse({ kind: "accident", severity: "high", orgUnitId: unitA, location: `${T} цех`, occurredOn: TODAY, description: "Тайлбар", ...o }),
 }));
 const create = async (o?: Record<string, unknown>) => { const r = await report(o); if (!r.ok) throw new Error(r.error); return r.id; };
 const open = (k: keyof typeof u, id: string, inOrg = orgId) => org(() => core.getSafetyReport({ ...who(k), orgId: inOrg }, id));
 const assess = (id: string, o: Record<string, unknown> = {}) =>
-  org(() => core.assessSafetyReport({ ...who("boss"), id, kind: "incident", severity: "high", orgUnitId: unitA, investigatorId: u.inv, ...o }));
+  org(() => core.assessSafetyReport({ ...who("boss"), id, kind: "accident", severity: "high", orgUnitId: unitA, investigatorId: u.inv, ...o }));
 const act = async (id: string, assigneeId = u.emp) => {
   const r = await org(() => core.addSafetyAction({ ...who("boss"), id, title: "Хаалт тавих", assigneeId, dueDate: SOON }));
   if (!r.ok) throw new Error(r.error);
@@ -74,6 +74,13 @@ describe("safety reports (MP-22)", () => {
     expect(new Set(nos).size).toBe(8);
     expect(nos[7] - nos[0]).toBe(7);
     expect(await report({ occurredOn: addDays(TODAY, 1) })).toMatchObject({ ok: false, field: "occurredOn", error: E.future });
+    expect(createSafetyReportSchema.shape.occurredTime.safeParse("25:00").success).toBe(false);
+    const at = new Date(`${TODAY}T02:00:00Z`); // 10:00 in Ulaanbaatar
+    const timed = (occurredTime: string) => org(() => core.createSafetyReport({ orgId, userId: u.rep, now: at, data: createSafetyReportSchema.parse({ kind: "accident", severity: "low", location: `${T} цаг`, occurredOn: TODAY, occurredTime, description: "x" }) }));
+    expect(await timed("10:01")).toMatchObject({ ok: false, field: "occurredOn" });
+    const ok = await timed("09:30");
+    expect((await open("boss", ok.ok ? ok.id : ""))!).toMatchObject({ occurredTime: "09:30", actDue: `${addDays(TODAY, 2)} 09:30` });
+    expect((await open("rep", ok.ok ? ok.id : ""))!.actDue).toBeNull();
     expect(await report({ orgUnitId: crypto.randomUUID() })).toMatchObject({ ok: false, field: "orgUnitId" });
   });
 
@@ -94,17 +101,18 @@ describe("safety reports (MP-22)", () => {
   it("injuries: manager and investigator only; the unit manager and the reporter do not see them", async () => {
     const id = await create();
     await assess(id);
-    const add = (k: keyof typeof u, injured = { personName: "Зочин", description: "Гар-гэмтэл", lostDays: 3 }) => org(() => core.addInjury({ ...who(k), id, injured }));
+    const add = (k: keyof typeof u, injured = { personName: "Зочин", degree: "severe" as const, description: "Гар-гэмтэл", lostDays: 3 }) => org(() => core.addInjury({ ...who(k), id, injured }));
     expect(await add("inv")).toMatchObject({ ok: true });
     expect(await add("chief")).toMatchObject({ ok: false, error: E.notAllowed });
     expect(await add("rep")).toMatchObject({ ok: false, error: E.notAllowed });
-    for (const k of ["boss", "inv"] as const) expect((await open(k, id))!.injuries, k).toMatchObject([{ person: "Зочин", lostDays: 3 }]);
+    for (const k of ["boss", "inv"] as const) expect((await open(k, id))!.injuries, k).toMatchObject([{ person: "Зочин", degree: "severe", lostDays: 3 }]);
     for (const k of ["chief", "rep"] as const) {
       const r = (await open(k, id))!;
       expect(r.injuries, k).toBeNull();
       expect(JSON.stringify(r), k).not.toMatch(/Гар-гэмтэл|Зочин/);
     }
     expect(await assess(id, { kind: "near_miss" })).toMatchObject({ ok: false, field: "kind" });
+    expect(await assess(id, { kind: "poisoning" })).toMatchObject({ ok: true });
     const injuryId = (await open("boss", id))!.injuries![0].id;
     expect(await org(() => core.removeInjury({ ...who("boss"), id, injuryId }))).toMatchObject({ ok: true });
     expect(await assess(id, { kind: "near_miss" })).toMatchObject({ ok: true });
@@ -177,7 +185,9 @@ describe("safety reports (MP-22)", () => {
     expect((await org(() => core.listMySafetyTasks({ orgId, userId: u.out }))).map((t) => t.id)).toEqual([a]);
     expect(await org(() => core.rejectSafetyReport({ ...who("boss"), id, reason: "x" }))).toMatchObject({ ok: false });
     expect(await org(() => core.cancelSafetyAction({ ...who("boss"), actionId: a, reason: "Давхардсан" }))).toMatchObject({ ok: true });
-    const other = await create();
+    const accident = await create();
+    expect(await org(() => core.rejectSafetyReport({ ...who("boss"), id: accident, reason: "x" }))).toMatchObject({ ok: false, error: E.notAllowed });
+    const other = await create({ kind: "near_miss" });
     expect(await org(() => core.rejectSafetyReport({ ...who("rep"), id: other, reason: "x" }))).toMatchObject({ ok: false, error: E.notAllowed });
     expect(await org(() => core.rejectSafetyReport({ ...who("chief"), id: other, reason: "Үндэслэлгүй" }))).toMatchObject({ ok: true });
     expect((await open("rep", other))!).toMatchObject({ status: "rejected", rejectReason: "Үндэслэлгүй" });
@@ -204,7 +214,7 @@ describe("safety reports (MP-22)", () => {
     const all = (await get("boss"))!, unit = (await get("chief"))!;
     expect(all.totals.total).toBeGreaterThan(unit.totals.total);
     expect(unit.totals.total).toBeGreaterThan(0);
-    expect(all.daysSinceIncident).toBe(0);
+    expect(all.daysSinceAccident).toBe(0);
     expect(all.groups.map((g) => g.rows.reduce((n, r) => n + r.total, 0))).toEqual(Array(3).fill(all.totals.total));
     expect(JSON.stringify(all)).not.toMatch(/Тайлбар|Гар-гэмтэл|Дүгнэлт-нууц/);
     expect(JSON.stringify(all)).not.toContain(`${T} rep`);

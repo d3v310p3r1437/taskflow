@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { m } from "./messages";
 import { isValidDateStr } from "@/lib/utils/tz";
-import { HSE_KINDS, HSE_SEVERITIES } from "@/db/schema/safety";
+import { HSE_INJURY_DEGREES, HSE_KINDS, HSE_SEVERITIES } from "@/db/schema/safety";
 
 export const MAX_SAFETY_PHOTOS = 5;
 
@@ -20,6 +20,7 @@ export const createSafetyReportSchema = z.object({
   orgUnitId: optionalId,
   location: text(300),
   occurredOn: day,
+  occurredTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Цаг буруу байна.").or(z.literal("")).optional().transform((v) => v || undefined),
   description: text(5000),
   hideReporter: z.boolean().default(false),
   photos,
@@ -37,6 +38,7 @@ export const addInjurySchema = z.object({
   id,
   userId: optionalId,
   personName: optionalText(200),
+  degree: z.enum(HSE_INJURY_DEGREES, { message: m.enum }),
   description: text(2000),
   lostDays: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number({ message: m.number }).int(m.number).min(0, m.minNumber(0)).max(3650, m.maxNumber(3650))),
 }).superRefine((v, ctx) => {

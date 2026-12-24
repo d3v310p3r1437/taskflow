@@ -155,7 +155,7 @@ Evaluation config (per-org, RM-01b; no seed — code defaults until the org save
 
 Modules (RM-23):
 - organization_modules(id, organization_id, module_key, is_enabled, updated_by, created_at, updated_at)
-  UNIQUE(organization_id, module_key). No row = enabled. 26 toggleable modules in
+  UNIQUE(organization_id, module_key). No row = enabled. 27 toggleable modules in
   src/lib/modules/registry.ts; core (dashboard, org structure, users, roles, settings, notifications,
   audit, my-profile, hr, delegation, holidays) is never toggled. Only super-admin switches
   (organizations:modules); disabled = hidden + frozen, data kept.
@@ -196,6 +196,14 @@ Citizens' petitions (MP-19, module `petitions`; plan docs/improvement/MP19_PETIT
 - Citizen data and scans reach only petition:manage, the registering clerk and the assignee (`redactPersonal` in core); never lists, report, Excel, notifications or audit rows.
   The mentioned employee (subject_user_id) is never the assignee (DB CHECK) and nobody decides a petition about themselves. Files only via /api/petitions/attachments/[id].
 - Permissions: petition:register, petition:manage(:unit) (org-admin only by default). Overdue / due-soon is computed on read.
+
+Safety reports (MP-22 part A, module `safety`; plan docs/improvement/MP22_SAFETY_PLAN.md):
+- hse_reports(seq_year+seq_no unique per org → `ХБ-2026-0001`, kind[unsafe_condition|unsafe_act|near_miss|accident|poisoning], severity = risk level[low|medium|high|critical],
+  status[new|investigating|action_required|closed|rejected], occurred_on, occurred_time?, hide_reporter, investigator_id?, findings), hse_injuries(degree[light|severe|fatal], lost_days),
+  hse_actions[open|done|returned|verified|cancelled], hse_photos, hse_events. Logic: src/lib/safety/ (rules.ts, summary.ts pure, core.ts, scope.ts).
+- Labels, categories and deadlines come from the OSH law, Government resolution 269/2015 and MNS ISO 45001: read docs/improvement/MP22_SAFETY_TERMS.md before changing any wording.
+- A hidden reporter's name reaches nobody else, not even admins; injuries reach only hse:manage and the investigator. An action is verified by someone other than its assignee.
+  An accident or poisoning is never rejected; closed is final. Photos only via /api/safety/photos/[photoId]. Permission prefix `hse:` (`safety:` belongs to briefings).
 
 Cross-cutting:
 - attachments(id, organization_id, entity_type, entity_id, file_name, file_url,
@@ -304,7 +312,7 @@ permissions regardless — `requirePermission()` stays in every server action.
   календарь, баяр), зарлал (/announcements — чиглүүлэх, уншсан, хавсралт, пин, reaction), OKR, KPI, 360° үнэлгээ,
   тест/live тест/дадлага, судалгаа, үг олдог (уралдаант, үг цуглуулах + оролцогчид/сануулах), үгийн сүлжээ, цол,
   чат, feed, захидал, хүсэлт, файл, ажлын хуваарь, аудит лог. Явц: docs/improvement/PROGRESS.md.
-- Модулийн тохиргоо (RM-23): байгууллага бүрт 26 модулийг супер админ асаах/унтраах (`organization_modules`, мөр байхгүй = асаалттай), /organizations/[id]/modules, /settings/modules (харах). Бэлтгэл: docs/improvement/PRODUCTION_ROLLOUT_rm23.md.
+- Модулийн тохиргоо (RM-23): байгууллага бүрт 27 модулийг супер админ асаах/унтраах (`organization_modules`, мөр байхгүй = асаалттай), /organizations/[id]/modules, /settings/modules (харах). Бэлтгэл: docs/improvement/PRODUCTION_ROLLOUT_rm23.md.
 - Ирц / цаг бүртгэл (MP-01, RM-02, 23-р модуль `attendance`): вэб товч + эргэдэг QR kiosk + төхөөрөмжийн CSV/xlsx импорт,
   засварын хүсэлт, сарын табель + Excel, KPI `attendance` бодит өгөгдлөөр. Production-д 2026-12-22
   хэрэгжсэн: docs/improvement/PRODUCTION_ROLLOUT_mp01.md.
@@ -312,9 +320,10 @@ permissions regardless — `requirePermission()` stays in every server action.
 - Албан томилолт (MP-17, модуль `trips`): хүсэлт → батлах → тайлан (хавсралттай), ирцэд «Томилолттой». Production: docs/improvement/PRODUCTION_ROLLOUT_mp17.md.
 - Дүрэм, журмын сан (MP-18, модуль `policies`): хувилбар, хамрах хүрээ, танилцсан баталгаа, тайлан/Excel/сануулга. Production: docs/improvement/PRODUCTION_ROLLOUT_mp18.md.
 - Иргэдийн өргөдөл, гомдол (MP-19, модуль `petitions`): дугаар, хугацаа, хариуцагч, хариу, тайлан/Excel. Production: docs/improvement/PRODUCTION_ROLLOUT_mp19.md.
+- ХАБЭА: зөрчил, осол (MP-22 А хэсэг, модуль `safety`): мэдээлэх, судлан бүртгэх, залруулах арга хэмжээ, тайлан/Excel. Production: docs/improvement/PRODUCTION_ROLLOUT_mp22a.md.
 
 ## Дараагийн ажил (хийгдэх)
-- Хэрэглэгчийн сонгосон дараалал: MP-22 ХАБЭА (docs/improvement/MP22_SAFETY_PLAN.md).
+- MP-22 Б хэсэг: ХАБЭА-н үзлэг, хяналтын хуудас (docs/improvement/MP22_SAFETY_PLAN.md). Эхлээд хэрэглэгчээс маягтыг нь авна.
 - ROADMAP (docs/improvement/ROADMAP.md)-д үлдсэн: RM-16 backup-ийн гадаад хуулбар (⏸ хойшилсон 2026-12-16 —
   хадгалах газар тодорхойгүй), RM-06 antivirus, RM-11 хойшилсон major шинэчлэл.
 - Шинэ ажил хэрэглэгчийн шууд бичсэн саналаас ирнэ (тэмдэглээд одоогийн ажлын дараа дарааллаар нь хийнэ).
