@@ -713,4 +713,4 @@
 - Ирц: батлагдсан/тайлагнасан томилолтын ажлын өдөр «Томилолттой» (табель «ТО»), KPI-д ирсэнд тооцно; модуль унтарсан ч хэвээр.
 - 3 хүснэгт + RLS (stage 3): `migrations/mp17-trips.sql` (organization_modules болон uploads CHECK-д `trips` нэмнэ). Эрх: `trip:manage`, `trip:manage:unit` (анхдагчаар org-admin).
 - Тест: `trip-day.test.ts`, `rules.test.ts`, `trips-db.test.ts`, `trips.spec.ts`. Шинэ dependency байхгүй.
-- PR #72 merged; production-д 2026-12-24 (SQL → image, буцаах tag `pre-mp17` → эрх). Дараагийн засвар (branch `improve/trips-followup`): батлах эрхтэй хүн өөрийн томилолтоо батална; тоо, мөнгөний оролт `NumberInput`-ээр бүлэглэгдэнэ (томилолт, KPI, OKR, төлөвлөгөө).
+- PR #72 merged; production-д 2026-12-24 (SQL → image, буцаах tag `pre-mp17` → эрх). Smoke OK. Дараагийн засвар (PR #73, production 2026-12-24, `pre-pr73`): батлах эрхтэй хүн өөрийн томилолтоо батална; тоо, мөнгөний оролт `NumberInput`-ээр бүлэглэгдэнэ (томилолт, KPI, OKR, төлөвлөгөө).
