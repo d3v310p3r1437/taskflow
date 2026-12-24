@@ -90,12 +90,22 @@ CREATE INDEX IF NOT EXISTS policy_acks_user_idx ON policy_acks (user_id);
 -- organization_modules.module_key CHECK: add 'policies' (name carries a hash of the value list)
 ALTER TABLE organization_modules DROP CONSTRAINT IF EXISTS organization_modules_module_key_check_acd9a9a8;
 ALTER TABLE organization_modules DROP CONSTRAINT IF EXISTS organization_modules_module_key_check_6d9b440e;
-ALTER TABLE organization_modules ADD CONSTRAINT organization_modules_module_key_check_6d9b440e CHECK (module_key IN ('feed', 'announcements', 'chat', 'letters', 'requests', 'files', 'leave', 'work-schedule', 'briefings', 'tasks', 'plans', 'meetings', 'evaluations', 'review360', 'kpi', 'okr', 'org-values', 'quiz', 'crossword', 'wordsearch', 'surveys', 'badges', 'attendance', 'trips', 'policies'));
+DO $$ BEGIN
+  -- a later migration may already have installed a longer list: keep it
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'organization_modules'::regclass AND conname LIKE 'organization\_modules\_module\_key\_check%') THEN
+    ALTER TABLE organization_modules ADD CONSTRAINT organization_modules_module_key_check_6d9b440e CHECK (module_key IN ('feed', 'announcements', 'chat', 'letters', 'requests', 'files', 'leave', 'work-schedule', 'briefings', 'tasks', 'plans', 'meetings', 'evaluations', 'review360', 'kpi', 'okr', 'org-values', 'quiz', 'crossword', 'wordsearch', 'surveys', 'badges', 'attendance', 'trips', 'policies'));
+  END IF;
+END $$;
 
 -- uploads.module CHECK: add 'policies' (files under private/uploads/policies/<org>/)
 ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_module_check_19aca816;
 ALTER TABLE uploads DROP CONSTRAINT IF EXISTS uploads_module_check_cf402124;
-ALTER TABLE uploads ADD CONSTRAINT uploads_module_check_cf402124 CHECK (module IN ('chat', 'letters', 'briefings', 'announcements', 'tasks', 'service-requests', 'feed', 'quiz', 'repository', 'hr-docs', 'employee-photos', 'trips', 'policies'));
+DO $$ BEGIN
+  -- a later migration may already have installed a longer list: keep it
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'uploads'::regclass AND conname LIKE 'uploads\_module\_check%') THEN
+    ALTER TABLE uploads ADD CONSTRAINT uploads_module_check_cf402124 CHECK (module IN ('chat', 'letters', 'briefings', 'announcements', 'tasks', 'service-requests', 'feed', 'quiz', 'repository', 'hr-docs', 'employee-photos', 'trips', 'policies'));
+  END IF;
+END $$;
 
 -- RLS (stage 3 pattern): FORCE + org_isolation + app role grants
 DO $$

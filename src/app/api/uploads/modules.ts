@@ -58,4 +58,9 @@ export const UPLOAD_MODULES: Record<string, UploadModule> = {
     policy: { types: UPLOAD_PRESETS.policy },
     authorize: () => orgFolder(requirePermission("policy:manage"), "policies"),
   },
+  /** MP-19: өргөдөл, хариуны хавсралт — хэн хавсаргах, татахыг src/lib/petitions/core.ts шалгана */
+  petitionAttachment: {
+    policy: { types: UPLOAD_PRESETS.serviceRequestAttachment },
+    authorize: () => orgFolder(requireSession(), "petitions"),
+  },
 };

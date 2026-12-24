@@ -6,13 +6,11 @@ import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { withOrg, type OrgTx } from "@/db/with-org";
 import { businessTrips, businessTripAttachments, businessTripMembers, type TripStatus, type TripTransport } from "@/db/schema/trips";
-import { uploads } from "@/db/schema/uploads";
 import { userOrgUnits, users } from "@/db/schema";
 import { getUnitScopeIds } from "@/lib/rbac";
 import { log } from "@/lib/log";
 import { usersOnLeave } from "@/lib/leave/on-leave";
-import { attachUploads } from "@/lib/storage/registry";
-import { parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
+import { claimUploads } from "@/lib/storage/claim-uploads";
 import { ubDateTimeOf, ubToday } from "@/lib/utils/tz";
 import { usersWithPermission } from "@/server/queries/permission-holders";
 import type { CreateTripInput } from "@/lib/validators/trips";
@@ -134,24 +132,9 @@ export const cancelTripCore = (i: Actor & { reason: string }) =>
 
 export const reportTripCore = (i: Actor & { report: string; attachments: { fileUrl: string; fileName: string }[] }) =>
   change(i, "report", async (tx, t, now) => {
-    if (i.attachments.length > 0) {
-      const keys = new Map<string, string>(); // storage key → display name
-      for (const a of i.attachments) {
-        const owned = parseOwnedUploadUrl(a.fileUrl, { module: "trips", orgId: i.orgId, allowedTypes: UPLOAD_PRESETS.serviceRequestAttachment });
-        if (!owned || keys.has(owned.key)) return { ok: false, error: TRIP_ERRORS.badFile, field: "attachments" };
-        keys.set(owned.key, sanitizeDisplayName(a.fileName));
-      }
-      // Only the reporter's own, not yet attached uploads — another person's file URL is refused
-      const files = await tx.select().from(uploads).where(and(
-        eq(uploads.organizationId, i.orgId), inArray(uploads.storageKey, [...keys.keys()]),
-        eq(uploads.uploaderId, i.userId), sql`${uploads.entityType} is null`));
-      if (files.length !== keys.size) return { ok: false, error: TRIP_ERRORS.badFile, field: "attachments" };
-      await tx.insert(businessTripAttachments).values(files.map((f) => ({
-        organizationId: i.orgId, tripId: t.id, fileName: keys.get(f.storageKey)!, fileUrl: `/uploads/${f.storageKey}`,
-        fileSize: f.sizeBytes, mimeType: f.mimeType, uploadedBy: i.userId,
-      })));
-      await attachUploads(tx, i.orgId, { type: "business_trip", id: t.id }, { urls: files.map((f) => `/uploads/${f.storageKey}`) });
-    }
+    const files = await claimUploads(tx, { orgId: i.orgId, userId: i.userId, module: "trips", entity: { type: "business_trip", id: t.id }, files: i.attachments });
+    if (!files) return { ok: false, error: TRIP_ERRORS.badFile, field: "attachments" };
+    if (files.length > 0) await tx.insert(businessTripAttachments).values(files.map((f) => ({ organizationId: i.orgId, tripId: t.id, ...f })));
     await tx.update(businessTrips).set({ status: "reported", reportText: i.report, reportedBy: i.userId, reportedAt: now, updatedAt: now })
       .where(eq(businessTrips.id, t.id));
     return null;

@@ -36,3 +36,4 @@ export * from "./organization-modules";
 export * from "./attendance";
 export * from "./trips";
 export * from "./policies";
+export * from "./petitions";

@@ -180,8 +180,13 @@ const mp18: RlsTable[] = [
   "policies:policies", "policyVersions:policy_versions", "policyTargets:policy_targets", "policyAcks:policy_acks",
 ].map((s) => s.split(":") as [string, string]).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
 
+/** MP-19: petitions — migrations/mp19-petitions.sql. */
+const mp19: RlsTable[] = [
+  "petitionSettings:petition_settings", "petitionTopics:petition_topics", "petitions:petitions", "petitionEvents:petition_events", "petitionAttachments:petition_attachments",
+].map((s) => s.split(":") as [string, string]).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
+
 export const RLS_TABLES: readonly RlsTable[] = [
-  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a, ...rm01b, ...rm23, ...mp01, ...mp17, ...mp18,
+  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a, ...rm01b, ...rm23, ...mp01, ...mp17, ...mp18, ...mp19,
 ];
 
 /**
