@@ -714,3 +714,9 @@
 - 3 хүснэгт + RLS (stage 3): `migrations/mp17-trips.sql` (organization_modules болон uploads CHECK-д `trips` нэмнэ). Эрх: `trip:manage`, `trip:manage:unit` (анхдагчаар org-admin).
 - Тест: `trip-day.test.ts`, `rules.test.ts`, `trips-db.test.ts`, `trips.spec.ts`. Шинэ dependency байхгүй.
 - PR #72 merged; production-д 2026-12-24 (SQL → image, буцаах tag `pre-mp17` → эрх). Smoke OK. Дараагийн засвар (PR #73, production 2026-12-24, `pre-pr73`): батлах эрхтэй хүн өөрийн томилолтоо батална; тоо, мөнгөний оролт `NumberInput`-ээр бүлэглэгдэнэ (томилолт, KPI, OKR, төлөвлөгөө).
+
+## MP-18 — Дүрэм, журмын сан (2026-12-24, branch `improve/mp18-policies`)
+- Модуль `policies` (25-р): ноорог → нийтлэх → шинэ хувилбар → архивлах; хамрах хүрээ (бүгд / нэгж / албан тушаал); «Журмыг уншиж, ойлголоо» баталгаа. `/policies`, `/policies/new`, `/policies/[id]`, `/edit`, `/report`; «Хяналтын самбар»-т «Танилцах журам N».
+- Нийтэлсэн хувилбар засагдахгүй; ирээдүйд мөрдөх хувилбар өдрөө болоход хүчинтэй болно. Тайлан нэгжийн хүрээгээр, Excel, сануулга (журамд 10 минутад нэг).
+- 4 хүснэгт + RLS (stage 3): `migrations/mp18-policies.sql` (dev контейнерын түр санд 2 удаа туршсан, схем dev-тэй ижил). Эрх: `policy:manage`, `policy:report`, `policy:report:unit` (анхдагчаар org-admin).
+- Тест: `ack-state.test.ts`, `audience.test.ts`, `policies-db.test.ts`, `policies.spec.ts`. Шинэ dependency байхгүй. Production: `PRODUCTION_ROLLOUT_mp18.md`.
