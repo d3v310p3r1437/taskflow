@@ -43,7 +43,7 @@ export function ManagedPoliciesTable({ rows, manage }: { rows: ManagedPolicy[]; 
   const Status = ({ r }: { r: Managed }) => (
     <span className="inline-flex flex-wrap gap-1"><PolicyStatusBadge status={r.status} />{r.hasDraft && r.status === "active" && <StatusBadge variant="warning" label="Шинэ ноорогтой" />}</span>
   );
-  const Progress = ({ r }: { r: Managed }) => (r.status === "draft" ? <>—</> : <Link href={`/policies/${r.id}/report`} className="underline underline-offset-4 hover:text-primary" aria-label={`${r.title} — танилцсан тайлан`}>{progress(r)}</Link>);
+  const Progress = ({ r }: { r: Managed }) => (r.status === "draft" ? <>—</> : <Link href={`/policies/${r.id}/report`} className="underline underline-offset-4 hover:text-primary" aria-label={`${progress(r)} — ${r.title}, танилцсан тайлан`}>{progress(r)}</Link>);
   const columns: ColumnDef<Managed>[] = [
     { key: "title", header: "Журам", sortable: true, render: (r) => <Title r={r} /> },
     { key: "code", header: "Код", sortable: true, render: (r) => r.code ?? "—" },

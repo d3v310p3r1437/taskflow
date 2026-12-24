@@ -9,7 +9,7 @@ export type VersionFact = {
 export type AckStatus = "acked" | "pending" | "overdue" | "on_leave" | "not_required";
 export const ACK_STATUS_LABELS: Record<AckStatus, string> = {
   acked:        "Танилцсан",
-  pending:      "Хүлээгдэж буй",
+  pending:      "Танилцаагүй",
   overdue:      "Хугацаа хэтэрсэн",
   on_leave:     "Чөлөөтэй",
   not_required: "Шаардлагагүй",

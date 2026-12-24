@@ -25,7 +25,7 @@ export default async function PolicyReportPage({ params }: { params: Promise<{ i
         breadcrumbs={[{ label: "Дүрэм, журам", href: "/policies?tab=manage" }, access.manage ? { label: r.title, href: `/policies/${id}` } : { label: r.title }, { label: "Тайлан" }]}
         actions={
           <div className="flex flex-wrap gap-2">
-            {access.manage && r.status === "active" && <RemindButton id={id} count={r.totals.pending + r.totals.overdue} />}
+            {access.manage && r.status === "active" && <RemindButton id={id} count={r.rows.filter((x) => (x.status === "pending" || x.status === "overdue") && x.userId !== session.user.id).length} />}
             <a href={`/api/policies/export?id=${id}`} className="inline-flex h-10 items-center gap-2 rounded-md border border-input bg-background px-4 text-sm font-medium hover:bg-muted"><Download className="size-4" /> Excel</a>
           </div>
         } />
