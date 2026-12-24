@@ -31,6 +31,7 @@ import {
   Plane,
   BookCheck,
   Inbox,
+  HardHat,
   Target,
   TrendingUp,
   ScrollText,
@@ -71,6 +72,7 @@ export const navGroups: NavGroup[] = [
       { href: "/requests",        label: "Үйлчилгээний хүсэлт",  icon: Wrench },
       { href: "/petitions",       label: "Өргөдөл, гомдол",       icon: Inbox },
       { href: "/policies",        label: "Дүрэм, журам",          icon: BookCheck },
+      { href: "/safety",          label: "Зөрчил, осол",          icon: HardHat },
     ],
   },
   {

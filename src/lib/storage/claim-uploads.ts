@@ -12,11 +12,13 @@ export type ClaimedFile = { fileName: string; fileUrl: string; fileSize: number;
  */
 export async function claimUploads(tx: OrgTx, i: {
   orgId: string; userId: string; module: UploadModule; entity: UploadEntity; files: readonly { fileUrl: string; fileName: string }[];
+  /** Accepted file types; default: documents and photos. */
+  types?: readonly string[];
 }): Promise<ClaimedFile[] | null> {
   if (i.files.length === 0) return [];
   const names = new Map<string, string>(); // storage key → display name
   for (const f of i.files) {
-    const owned = parseOwnedUploadUrl(f.fileUrl, { module: i.module, orgId: i.orgId, allowedTypes: UPLOAD_PRESETS.serviceRequestAttachment });
+    const owned = parseOwnedUploadUrl(f.fileUrl, { module: i.module, orgId: i.orgId, allowedTypes: i.types ?? UPLOAD_PRESETS.serviceRequestAttachment });
     if (!owned || names.has(owned.key)) return null;
     names.set(owned.key, sanitizeDisplayName(f.fileName));
   }

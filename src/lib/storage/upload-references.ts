@@ -34,6 +34,7 @@ export const UPLOAD_REFERENCE_SOURCES = [
   { table: "service_requests", column: "completion_note", entity: "service_request", id: "id", html: true },
   { table: "business_trip_attachments", column: "file_url", entity: "business_trip", id: "trip_id" },
   { table: "petition_attachments", column: "file_url", entity: "petition", id: "petition_id" },
+  { table: "hse_photos", column: "file_url", entity: "hse_report", id: "report_id" },
   { table: "policy_versions", column: "file_url", entity: "policy_version", id: "id" },
   { table: "quiz_questions", column: "image_url", entity: "quiz_question", id: "id" },
   { table: "quiz_answers", column: "image_url", entity: "quiz_question", id: "question_id" },

@@ -736,3 +736,34 @@ describe("RLS: petitions (MP-19)", () => {
     }).catch((e) => { if (e !== ROLLBACK) throw e; });
   });
 });
+
+/** MP-22: safety tables are RLS-enforced and isolated per org. */
+describe("RLS: safety (MP-22)", () => {
+  const ROLLBACK = new Error("probe rollback");
+  const TABLES = ["hse_reports", "hse_injuries", "hse_actions", "hse_photos", "hse_events"];
+
+  it("safety tables have RLS enabled and forced", async () => {
+    const rows = await owner`select relname, relrowsecurity, relforcerowsecurity from pg_class where relname = any(${TABLES}) and relkind = 'r'`;
+    expect(rows.map((r) => r.relname).sort()).toEqual([...TABLES].sort());
+    for (const r of rows) expect([r.relrowsecurity, r.relforcerowsecurity], r.relname).toEqual([true, true]);
+  });
+
+  it("another org neither sees nor writes reports and injuries", async () => {
+    const orgs = await owner`select organization_id as org, min(id::text) as uid from users group by organization_id order by min(created_at) limit 2`;
+    const [A, B] = orgs.map((r) => r.org as string);
+    const uid = orgs[0].uid as string;
+    await app.begin(async (tx) => {
+      const probe = (run: (sp: typeof tx) => Promise<unknown>) => tx.savepoint((sp) => run(sp as unknown as typeof tx));
+      await tx`select set_config('app.org_id', ${A}, true)`;
+      const [r] = await tx`insert into hse_reports (organization_id, seq_year, seq_no, kind, severity, location, occurred_on, description, reported_by)
+        values (${A}, 2001, 1, 'incident', 'low', 'probe', '2001-01-01', 'x', ${uid}) returning id`;
+      const hurt = (sp: typeof tx) => sp`insert into hse_injuries (organization_id, report_id, person_name, description) values (${A}, ${r.id}, 'x', 'x')`;
+      await hurt(tx);
+      await tx`select set_config('app.org_id', ${B}, true)`;
+      expect((await tx`select 1 from hse_reports where id = ${r.id}`).length).toBe(0);
+      expect((await tx`select 1 from hse_injuries where report_id = ${r.id}`).length).toBe(0);
+      await expect(probe(hurt)).rejects.toThrow(/row-level security/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+});

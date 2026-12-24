@@ -14,6 +14,7 @@ export const UPLOAD_MODULE_KEYS: Record<string, ModuleKey | null> = {
   tripAttachment: "trips",
   policyFile: "policies",
   petitionAttachment: "petitions",
+  safetyPhoto: "safety",
 };
 
 export function uploadModuleKey(name: string): ModuleKey | null {

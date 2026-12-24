@@ -728,3 +728,4 @@
 - Дурдсан ажилтанд хуваарилахгүй (сервер + DB CHECK), өөрийнхөө тухай өргөдлийг хэн ч шийдвэрлэхгүй. Хугацааны анхдагч утга байхгүй: тохируулаагүй бол бүртгэгч гараар сонгоно (хуулийн хугацаа баталгаажаагүй).
 - 5 хүснэгт + RLS (stage 3): `migrations/mp19-petitions.sql` (dev контейнерын түр санд 2 удаа туршсан, схем dev-тэй ижил). Эрх: `petition:register`, `petition:manage`, `petition:manage:unit` (анхдагчаар org-admin).
 - Тест: `petitions.test.ts`, `petitions-db.test.ts`, `petitions.spec.ts`. Шинэ dependency байхгүй. Production: `PRODUCTION_ROLLOUT_mp19.md`.
+- PR #75 merged; production-д 2026-12-24 (SQL → image, буцаах tag `pre-mp19` → эрх). Хэрэглэгч амжилттай гэж мэдэгдсэн.
