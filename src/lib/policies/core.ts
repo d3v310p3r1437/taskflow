@@ -2,7 +2,7 @@
  * MP-18 policies — cores shared by the server actions, pages and DB tests. Not "use server".
  * Callers authenticate, check the module and the managing permission.
  */
-import { and, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, max, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { withOrg, type OrgTx } from "@/db/with-org";
 import { auditLogs } from "@/db/schema/audit";
@@ -255,19 +255,45 @@ export const countMyPending = async (v: Viewer) => {
 export type ManagedPolicy = {
   id: string; title: string; code: string | null; category: string | null; status: PolicyStatus;
   versionNo: number | null; effectiveDate: string | null; hasDraft: boolean;
+  /** People the viewer may see in the report: how many acknowledged out of those who have to. */
+  acked: number; required: number;
 };
-export async function listManagedPolicies(orgId: string, now = new Date()): Promise<ManagedPolicy[]> {
-  const rows = await db.select().from(policies).where(eq(policies.organizationId, orgId)).orderBy(desc(policies.updatedAt));
+/** Managers get every policy; report readers the published ones that concern at least one of their people. */
+export async function listManagedPolicies(v: { orgId: string; access: PolicyAccess; now?: Date }): Promise<ManagedPolicy[]> {
+  const { manage, report: scope } = v.access;
+  if (!manage && !scope) return [];
+  const rows = await db.select().from(policies)
+    .where(and(eq(policies.organizationId, v.orgId), manage ? undefined : ne(policies.status, "draft"))).orderBy(desc(policies.updatedAt));
   if (rows.length === 0) return [];
-  const byPolicy = Map.groupBy(await db.select(versionColumns).from(policyVersions).where(inArray(policyVersions.policyId, rows.map((r) => r.id))), (v) => v.policyId);
-  const today = ubToday(now);
-  return rows.map((p) => {
+  const ids = rows.map((r) => r.id);
+  const [allPeople, parents, targets, versions, acks] = await Promise.all([
+    loadPeople(v.orgId), unitParents(v.orgId), loadTargets(ids),
+    db.select(versionColumns).from(policyVersions).where(inArray(policyVersions.policyId, ids)),
+    db.select({ userId: policyAcks.userId, versionId: policyAcks.versionId, policyId: policyVersions.policyId }).from(policyAcks)
+      .innerJoin(policyVersions, eq(policyVersions.id, policyAcks.versionId)).where(inArray(policyVersions.policyId, ids)),
+  ]);
+  const people = scope && scope !== "all" ? allPeople.filter((x) => x.assignments.some((a) => scope.has(a.unitId))) : allPeople;
+  const byPolicy = Map.groupBy(versions, (x) => x.policyId);
+  const ackedBy = Map.groupBy(acks, (x) => `${x.policyId}:${x.userId}`);
+  const today = ubToday(v.now ?? new Date());
+  return rows.flatMap((p) => {
     const facts = (byPolicy.get(p.id) ?? []).map((x) => ({ ...x, publishedOn: x.publishedAt ? ubDateOf(x.publishedAt) : null }));
     const shown = currentVersion(facts, today) ?? upcomingVersion(facts, today);
-    return {
+    let concerned = 0, acked = 0, required = 0;
+    for (const x of people) {
+      const since = appliesSince(targets.get(p.id) ?? [], x, parents);
+      if (!since) continue;
+      concerned++;
+      const ackedVersionIds = new Set((ackedBy.get(`${p.id}:${x.id}`) ?? []).map((r) => r.versionId));
+      const { status } = ackState({ versions: facts, ackedVersionIds, since, ackDays: p.ackDays, onLeave: false, today });
+      if (status !== "not_required") required++;
+      if (status === "acked") acked++;
+    }
+    if (!manage && concerned === 0) return [];
+    return [{
       id: p.id, title: p.title, code: p.code, category: p.category, status: p.status as PolicyStatus,
-      versionNo: shown?.versionNo ?? null, effectiveDate: shown?.effectiveDate ?? null, hasDraft: facts.some((f) => f.publishedOn === null),
-    };
+      versionNo: shown?.versionNo ?? null, effectiveDate: shown?.effectiveDate ?? null, hasDraft: facts.some((f) => f.publishedOn === null), acked, required,
+    }];
   });
 }
 
