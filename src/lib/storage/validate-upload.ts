@@ -88,6 +88,7 @@ export const UPLOAD_PRESETS = {
   /** HR баримт: зураг + PDF */
   hrDocument:   ["jpg", "png", "webp", "pdf"],
   chat:         ["jpg", "png", "gif", "webp", "pdf", "docx", "xlsx"],
+  policy:       ["pdf", "doc", "docx"],
   announcement: ["jpg", "png", "webp", "pdf", "doc", "docx"],
   task:         ["jpg", "png", "webp", "pdf", "docx", "xlsx"],
   serviceRequestAttachment: ["jpg", "png", "webp", "pdf", "doc", "docx", "xls", "xlsx", "pptx"],

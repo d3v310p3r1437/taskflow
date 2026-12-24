@@ -155,7 +155,7 @@ Evaluation config (per-org, RM-01b; no seed — code defaults until the org save
 
 Modules (RM-23):
 - organization_modules(id, organization_id, module_key, is_enabled, updated_by, created_at, updated_at)
-  UNIQUE(organization_id, module_key). No row = enabled. 24 toggleable modules in
+  UNIQUE(organization_id, module_key). No row = enabled. 25 toggleable modules in
   src/lib/modules/registry.ts; core (dashboard, org structure, users, roles, settings, notifications,
   audit, my-profile, hr, delegation, holidays) is never toggled. Only super-admin switches
   (organizations:modules); disabled = hidden + frozen, data kept.
@@ -180,6 +180,14 @@ Business trips (MP-17, module `trips`; plan docs/improvement/MP17_TRIPS_PLAN.md)
   decide own trips too (audit `ownTrip`), plain employees never; `trip:manage:unit` decides only when EVERY member is in scope (sees it when any is).
 - Approved/reported trips turn work days into «Томилолттой» (ТО) in attendance, counted as attended by KPI, also when
   the module is off. Holiday and leave win over a trip. Files only via /api/trips/attachments/[id].
+
+Policies (MP-18, module `policies`; plan docs/improvement/MP18_POLICIES_PLAN.md):
+- policies(title, code? unique per org, category?, status[draft|active|archived], ack_days), policy_versions(version_no, body?, file_url?,
+  effective_date, requires_ack, published_at; UNIQUE(policy_id,version_no); one unpublished draft per policy; published = never edited),
+  policy_targets(all|unit|position, include_subunits), policy_acks UNIQUE(version_id,user_id). Logic: src/lib/policies/ (ack-state.ts, audience.ts pure, core.ts, scope.ts).
+- The version in force and each person's status/deadline are computed on read. An ack counts for later versions with requires_ack=false.
+  Audience is dynamic; saving targets keeps the rows that stay (created_at drives the deadline). Files only via /api/policies/versions/[id]/file.
+- Permissions: policy:manage, policy:report(:unit) (org-admin only by default). Everyone else sees only active policies that target them.
 
 Cross-cutting:
 - attachments(id, organization_id, entity_type, entity_id, file_name, file_url,
@@ -288,15 +296,16 @@ permissions regardless — `requirePermission()` stays in every server action.
   календарь, баяр), зарлал (/announcements — чиглүүлэх, уншсан, хавсралт, пин, reaction), OKR, KPI, 360° үнэлгээ,
   тест/live тест/дадлага, судалгаа, үг олдог (уралдаант, үг цуглуулах + оролцогчид/сануулах), үгийн сүлжээ, цол,
   чат, feed, захидал, хүсэлт, файл, ажлын хуваарь, аудит лог. Явц: docs/improvement/PROGRESS.md.
-- Модулийн тохиргоо (RM-23): байгууллага бүрт 24 модулийг супер админ асаах/унтраах (`organization_modules`, мөр байхгүй = асаалттай), /organizations/[id]/modules, /settings/modules (харах). Бэлтгэл: docs/improvement/PRODUCTION_ROLLOUT_rm23.md.
+- Модулийн тохиргоо (RM-23): байгууллага бүрт 25 модулийг супер админ асаах/унтраах (`organization_modules`, мөр байхгүй = асаалттай), /organizations/[id]/modules, /settings/modules (харах). Бэлтгэл: docs/improvement/PRODUCTION_ROLLOUT_rm23.md.
 - Ирц / цаг бүртгэл (MP-01, RM-02, 23-р модуль `attendance`): вэб товч + эргэдэг QR kiosk + төхөөрөмжийн CSV/xlsx импорт,
   засварын хүсэлт, сарын табель + Excel, KPI `attendance` бодит өгөгдлөөр. Production-д 2026-12-22
   хэрэгжсэн: docs/improvement/PRODUCTION_ROLLOUT_mp01.md.
 
 - Албан томилолт (MP-17, модуль `trips`): хүсэлт → батлах → тайлан (хавсралттай), ирцэд «Томилолттой». Production: docs/improvement/PRODUCTION_ROLLOUT_mp17.md.
+- Дүрэм, журмын сан (MP-18, модуль `policies`): хувилбар, хамрах хүрээ, танилцсан баталгаа, тайлан/Excel/сануулга. Production: docs/improvement/PRODUCTION_ROLLOUT_mp18.md.
 
 ## Дараагийн ажил (хийгдэх)
-- Хэрэглэгчийн сонгосон дараалал: MP-18 дүрэм, журам → MP-19 өргөдөл, гомдол → MP-22 ХАБЭА (docs/improvement/MP18…MP22 төлөвлөгөө).
+- Хэрэглэгчийн сонгосон дараалал: MP-19 өргөдөл, гомдол → MP-22 ХАБЭА (docs/improvement/MP19, MP22 төлөвлөгөө).
 - ROADMAP (docs/improvement/ROADMAP.md)-д үлдсэн: RM-16 backup-ийн гадаад хуулбар (⏸ хойшилсон 2026-12-16 —
   хадгалах газар тодорхойгүй), RM-06 antivirus, RM-11 хойшилсон major шинэчлэл.
 - Шинэ ажил хэрэглэгчийн шууд бичсэн саналаас ирнэ (тэмдэглээд одоогийн ажлын дараа дарааллаар нь хийнэ).

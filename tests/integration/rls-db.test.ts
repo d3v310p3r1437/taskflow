@@ -673,3 +673,35 @@ describe("RLS: business trips (MP-17)", () => {
     }).catch((e) => { if (e !== ROLLBACK) throw e; });
   });
 });
+
+/** MP-18: policy tables are RLS-enforced and isolated per org; content, target and draft rules hold in the DB. */
+describe("RLS: policies (MP-18)", () => {
+  const ROLLBACK = new Error("probe rollback");
+  const TABLES = ["policies", "policy_versions", "policy_targets", "policy_acks"];
+
+  it("policy tables have RLS enabled and forced", async () => {
+    const rows = await owner`select relname, relrowsecurity, relforcerowsecurity from pg_class where relname = any(${TABLES}) and relkind = 'r'`;
+    expect(rows.map((r) => r.relname).sort()).toEqual([...TABLES].sort());
+    for (const r of rows) expect([r.relrowsecurity, r.relforcerowsecurity], r.relname).toEqual([true, true]);
+  });
+
+  it("another org neither sees nor writes; empty publish, bad target and a second draft are refused", async () => {
+    const orgs = await owner`select organization_id as org from users group by organization_id order by min(created_at) limit 2`;
+    const [A, B] = orgs.map((r) => r.org as string);
+    await app.begin(async (tx) => {
+      const probe = (run: (sp: typeof tx) => Promise<unknown>) => tx.savepoint((sp) => run(sp as unknown as typeof tx));
+      await tx`select set_config('app.org_id', ${A}, true)`;
+      const [p] = await tx`insert into policies (organization_id, title, code) values (${A}, 'probe', 'E2E-PROBE') returning id`;
+      const draft = (sp: typeof tx, no: number) => sp`insert into policy_versions (organization_id, policy_id, version_no, effective_date) values (${A}, ${p.id}, ${no}, '2031-01-01')`;
+      await draft(tx, 1);
+      await expect(probe((sp) => draft(sp, 2))).rejects.toThrow(/policy_versions_one_draft_unique/);
+      await expect(probe((sp) => sp`update policy_versions set published_at = now() where policy_id = ${p.id}`)).rejects.toThrow(/policy_versions_content_check/);
+      await expect(probe((sp) => sp`insert into policy_targets (organization_id, policy_id, target_type) values (${A}, ${p.id}, 'unit')`)).rejects.toThrow(/policy_targets_ref_check/);
+      await expect(probe((sp) => sp`insert into policies (organization_id, title, code) values (${A}, 'x', 'E2E-PROBE')`)).rejects.toThrow(/policies_org_code_unique/);
+      await tx`select set_config('app.org_id', ${B}, true)`;
+      expect((await tx`select 1 from policies where id = ${p.id}`).length).toBe(0);
+      await expect(probe((sp) => sp`insert into policies (organization_id, title) values (${A}, 'x')`)).rejects.toThrow(/row-level security/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+});

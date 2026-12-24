@@ -53,4 +53,9 @@ export const UPLOAD_MODULES: Record<string, UploadModule> = {
     policy: { types: UPLOAD_PRESETS.serviceRequestAttachment },
     authorize: () => orgFolder(requireSession(), "trips"),
   },
+  /** MP-18: журмын эх файл — хэн унших нь чиглүүлэлтээр (/api/policies/versions/{id}/file) */
+  policyFile: {
+    policy: { types: UPLOAD_PRESETS.policy },
+    authorize: () => orgFolder(requirePermission("policy:manage"), "policies"),
+  },
 };

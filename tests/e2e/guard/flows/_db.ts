@@ -43,6 +43,7 @@ export async function purgeE2E(sql: Sql) {
   await sql`delete from user_delegations where note like ${like}`;
   await sql`delete from tasks where title like ${like}`;
   await sql`delete from business_trips where destination like ${like}`;
+  await sql`delete from policies where title like ${like}`;
   await sql`delete from organizations where name like ${like}`;
   await sql`delete from crosswords where title like ${like}`;
   await sql`delete from crossword_questions where question like ${like}`;

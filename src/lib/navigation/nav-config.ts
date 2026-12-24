@@ -29,6 +29,7 @@ import {
   Presentation,
   Clock,
   Plane,
+  BookCheck,
   Target,
   TrendingUp,
   ScrollText,
@@ -67,6 +68,7 @@ export const navGroups: NavGroup[] = [
       { href: "/chat",            label: "Дотоод чат",            icon: MessageSquare },
       { href: "/letters",         label: "Албан захидал",         icon: Mail },
       { href: "/requests",        label: "Үйлчилгээний хүсэлт",  icon: Wrench },
+      { href: "/policies",        label: "Дүрэм, журам",          icon: BookCheck },
     ],
   },
   {

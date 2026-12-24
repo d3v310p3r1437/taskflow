@@ -42,6 +42,9 @@ describe("classifyUploadPath (FILE-005/REQ-002)", () => {
   it("томилолтын хавсралт шууд замаар хэзээ ч нээгдэхгүй (MP-17)", () => {
     for (const s of ["trips", "Trips"]) expect(classify([s, ORG, `${FILE}.pdf`])).toEqual({ allow: false, reason: "trip-attachment" });
   });
+  it("журмын файл шууд замаар хэзээ ч нээгдэхгүй (MP-18)", () => {
+    for (const s of ["policies", "Policies"]) expect(classify([s, ORG, `${FILE}.pdf`])).toEqual({ allow: false, reason: "policy-file" });
+  });
   it("repository / orgId-гүй / үл мэдэгдэх угтвар → татгалзана", () => {
     expect(classify(["Repository", ORG, `${FILE}.pdf`])).toEqual({ allow: false, reason: "repository" });
     expect(classify(["tasks", `${FILE}.pdf`])).toEqual({ allow: false, reason: "no-org" });

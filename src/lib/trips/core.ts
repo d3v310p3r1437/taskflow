@@ -2,17 +2,15 @@
  * MP-17 business trips — cores shared by the server actions, pages and DB tests. Not "use server".
  * Callers authenticate and check the module; every mutation re-checks the rules inside its transaction.
  */
-import { and, desc, eq, exists, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { withOrg, type OrgTx } from "@/db/with-org";
 import { businessTrips, businessTripAttachments, businessTripMembers, type TripStatus, type TripTransport } from "@/db/schema/trips";
-import { annualLeaveRequests } from "@/db/schema/annual-leave";
-import { employeeLeaves } from "@/db/schema/employee-employment";
-import { employeeProfiles } from "@/db/schema/employee-profiles";
 import { uploads } from "@/db/schema/uploads";
 import { userOrgUnits, users } from "@/db/schema";
 import { getUnitScopeIds } from "@/lib/rbac";
 import { log } from "@/lib/log";
+import { usersOnLeave } from "@/lib/leave/on-leave";
 import { attachUploads } from "@/lib/storage/registry";
 import { parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESETS } from "@/lib/storage";
 import { ubDateTimeOf, ubToday } from "@/lib/utils/tz";
@@ -44,23 +42,7 @@ async function scopeCovers(scope: TripScope, userIds: readonly string[], q: OrgT
 
 /** Names of the members with an approved leave inside from..to (warning only, never a refusal). */
 export async function membersOnLeave(orgId: string, userIds: string[], from: string, to: string): Promise<string[]> {
-  return withOrg(orgId, async (tx) => {
-    const rows = await tx.select({ lastName: users.lastName, firstName: users.firstName }).from(employeeProfiles)
-      .innerJoin(users, eq(users.id, employeeProfiles.userId))
-      .where(and(
-        eq(employeeProfiles.organizationId, orgId),
-        inArray(employeeProfiles.userId, userIds),
-        or(
-          exists(tx.select({ x: sql`1` }).from(annualLeaveRequests).where(and(
-            eq(annualLeaveRequests.employeeId, employeeProfiles.id), eq(annualLeaveRequests.status, "approved"),
-            lte(annualLeaveRequests.startDate, to), gte(annualLeaveRequests.endDate, from)))),
-          exists(tx.select({ x: sql`1` }).from(employeeLeaves).where(and(
-            eq(employeeLeaves.profileId, employeeProfiles.id), lte(employeeLeaves.startDate, to),
-            sql`COALESCE(${employeeLeaves.actualEndDate}, ${employeeLeaves.expectedEndDate}, '9999-12-31'::date) >= ${from}::date`))),
-        ),
-      ));
-    return rows.map(fullName);
-  });
+  return (await usersOnLeave(orgId, userIds, from, to)).map(fullName);
 }
 
 export async function createTripCore(input: {

@@ -3,7 +3,7 @@ import type { OrgTx } from "@/db/with-org";
 import {
   annualLeaveRequests, tasks, fulfillments, meetingAssignmentTargets, quizAttempts, liveSessions,
   crosswords, crosswordAttempts, wordsearchPuzzles, wordsearchAttempts, surveys, reviewCycles,
-  serviceRequests, businessTrips,
+  serviceRequests, businessTrips, policies,
 } from "@/db/schema";
 import { TASK_STATUS } from "@/db/schema/tasks";
 import type { ModuleKey } from "./registry";
@@ -32,6 +32,11 @@ export const OPEN_ITEM_COUNTERS: Partial<Record<ModuleKey, OpenItemCounter>> = {
     label: "томилолтын хүсэлт (хүлээгдэж буй)",
     count: num(await tx.select({ n: count() }).from(businessTrips)
       .where(and(eq(businessTrips.organizationId, orgId), eq(businessTrips.status, "pending")))),
+  }],
+  policies: async (tx, orgId) => [{
+    label: "мөрдөж буй дүрэм, журам",
+    count: num(await tx.select({ n: count() }).from(policies)
+      .where(and(eq(policies.organizationId, orgId), eq(policies.status, "active")))),
   }],
   tasks: async (tx, orgId) => [{
     label: "дуусаагүй даалгавар",
