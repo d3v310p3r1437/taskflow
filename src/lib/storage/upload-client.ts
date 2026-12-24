@@ -5,7 +5,7 @@
 import type { ActionResult } from "@/server/actions/types";
 import { FILE_NAME_HEADER } from "./upload-request";
 
-export type UploadRouteModule = "repository" | "feed" | "chat" | "announcement" | "serviceRequestAttachment" | "tripAttachment";
+export type UploadRouteModule = "repository" | "feed" | "chat" | "announcement" | "serviceRequestAttachment" | "tripAttachment" | "policyFile";
 
 export type UploadRouteData = {
   url:      string;
