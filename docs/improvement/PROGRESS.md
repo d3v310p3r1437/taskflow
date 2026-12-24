@@ -720,3 +720,11 @@
 - Нийтэлсэн хувилбар засагдахгүй; ирээдүйд мөрдөх хувилбар өдрөө болоход хүчинтэй болно. Тайлан нэгжийн хүрээгээр, Excel, сануулга (журамд 10 минутад нэг).
 - 4 хүснэгт + RLS (stage 3): `migrations/mp18-policies.sql` (dev контейнерын түр санд 2 удаа туршсан, схем dev-тэй ижил). Эрх: `policy:manage`, `policy:report`, `policy:report:unit` (анхдагчаар org-admin).
 - Тест: `ack-state.test.ts`, `audience.test.ts`, `policies-db.test.ts`, `policies.spec.ts`. Шинэ dependency байхгүй. Production: `PRODUCTION_ROLLOUT_mp18.md`.
+- PR #74 merged; production-д 2026-12-24 (SQL → image, буцаах tag `pre-mp18` → эрх). Хэрэглэгч амжилттай гэж мэдэгдсэн.
+
+## MP-19 — Иргэдийн өргөдөл, гомдол (2026-12-24, branch `improve/mp19-petitions`)
+- Модуль `petitions` (26-р): бүртгэх (`ӨГ-2026-0001`) → хуваарилах → ажиллаж эхлэх → хариу → хаах; дахин нээх, хугацаа өөрчлөх (анхных нь үлдэнэ), хамаарахгүй. `/petitions`, `/new`, `/[id]`, `/[id]/edit`, `/report` (улирал/жил, Excel), `/settings`; «Хяналтын самбар»-т «Хариу өгөх өргөдөл N».
+- Иргэний нэр, утас, хаяг, хавсралтыг зөвхөн `petition:manage`, бүртгэсэн бүртгэгч, хариуцагч харна. Нэгжийн удирдлага, жагсаалт, тайлан, Excel, мэдэгдэл, аудит лог-д гарахгүй.
+- Дурдсан ажилтанд хуваарилахгүй (сервер + DB CHECK), өөрийнхөө тухай өргөдлийг хэн ч шийдвэрлэхгүй. Хугацааны анхдагч утга байхгүй: тохируулаагүй бол бүртгэгч гараар сонгоно (хуулийн хугацаа баталгаажаагүй).
+- 5 хүснэгт + RLS (stage 3): `migrations/mp19-petitions.sql` (dev контейнерын түр санд 2 удаа туршсан, схем dev-тэй ижил). Эрх: `petition:register`, `petition:manage`, `petition:manage:unit` (анхдагчаар org-admin).
+- Тест: `petitions.test.ts`, `petitions-db.test.ts`, `petitions.spec.ts`. Шинэ dependency байхгүй. Production: `PRODUCTION_ROLLOUT_mp19.md`.

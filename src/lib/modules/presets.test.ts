@@ -10,8 +10,8 @@ describe("module presets", () => {
     expect(disabledModulesOf(preset("full").modules)).toEqual([]);
   });
 
-  it("government has 18 modules, small company 8, no duplicates", () => {
-    for (const [key, size] of [["government", 18], ["small", 8]] as const) {
+  it("government has 19 modules, small company 8, no duplicates", () => {
+    for (const [key, size] of [["government", 19], ["small", 8]] as const) {
       expect(new Set(preset(key).modules).size, key).toBe(size);
       expect(preset(key).modules, key).toHaveLength(size);
       expect(disabledModulesOf(preset(key).modules), key).toHaveLength(MODULE_KEYS.length - size);

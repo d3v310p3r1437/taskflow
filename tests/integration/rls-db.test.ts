@@ -705,3 +705,34 @@ describe("RLS: policies (MP-18)", () => {
     }).catch((e) => { if (e !== ROLLBACK) throw e; });
   });
 });
+
+/** MP-19: petition tables are RLS-enforced and isolated per org; numbering and answer rules hold in the DB. */
+describe("RLS: petitions (MP-19)", () => {
+  const ROLLBACK = new Error("probe rollback");
+  const TABLES = ["petition_settings", "petition_topics", "petitions", "petition_events", "petition_attachments"];
+
+  it("petition tables have RLS enabled and forced", async () => {
+    const rows = await owner`select relname, relrowsecurity, relforcerowsecurity from pg_class where relname = any(${TABLES}) and relkind = 'r'`;
+    expect(rows.map((r) => r.relname).sort()).toEqual([...TABLES].sort());
+    for (const r of rows) expect([r.relrowsecurity, r.relforcerowsecurity], r.relname).toEqual([true, true]);
+  });
+
+  it("another org neither sees nor writes; a repeated number and an empty answer are refused", async () => {
+    const orgs = await owner`select organization_id as org, min(id::text) as uid from users group by organization_id order by min(created_at) limit 2`;
+    const [A, B] = orgs.map((r) => r.org as string);
+    const uid = orgs[0].uid as string;
+    await app.begin(async (tx) => {
+      const probe = (run: (sp: typeof tx) => Promise<unknown>) => tx.savepoint((sp) => run(sp as unknown as typeof tx));
+      await tx`select set_config('app.org_id', ${A}, true)`;
+      const add = (sp: typeof tx) => sp`insert into petitions (organization_id, seq_year, seq_no, kind, channel, subject, body, received_at, due_date, original_due_date, registered_by)
+        values (${A}, 2001, 1, 'request', 'phone', 'probe', 'x', '2001-01-01', '2001-01-31', '2001-01-31', ${uid}) returning id`;
+      const [p] = await add(tx);
+      await expect(probe(add)).rejects.toThrow(/petitions_org_year_no_unique/);
+      await expect(probe((sp) => sp`update petitions set status = 'answered' where id = ${p.id}`)).rejects.toThrow(/petitions_answer_check/);
+      await tx`select set_config('app.org_id', ${B}, true)`;
+      expect((await tx`select 1 from petitions where id = ${p.id}`).length).toBe(0);
+      await expect(probe(add)).rejects.toThrow(/row-level security/);
+      throw ROLLBACK;
+    }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  });
+});

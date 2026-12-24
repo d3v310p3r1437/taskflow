@@ -15,6 +15,7 @@ export const MODULE_KEYS = [
   "attendance",
   "trips",
   "policies",
+  "petitions",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -62,6 +63,7 @@ export const MODULES: readonly ModuleDef[] = [
   { key: "attendance", label: "Ирц", group: "hr", routes: ["/attendance"], permissionPrefixes: ["attendance:"], actionFiles: ["attendance", "attendance-admin", "attendance-import", "attendance-corrections"], apiRoutes: ["attendance/export"], softRequires: ["work-schedule", "leave"] },
   { key: "trips", label: "Албан томилолт", group: "hr", routes: ["/trips"], permissionPrefixes: ["trip:"], actionFiles: ["trips"], apiRoutes: ["trips/attachments/[attachmentId]"], softRequires: ["attendance"] },
   { key: "policies", label: "Дүрэм, журам", group: "communication", routes: ["/policies"], permissionPrefixes: ["policy:"], actionFiles: ["policies"], apiRoutes: ["policies/versions/[versionId]/file", "policies/export"] },
+  { key: "petitions", label: "Өргөдөл, гомдол", group: "communication", routes: ["/petitions"], permissionPrefixes: ["petition:"], actionFiles: ["petitions"], apiRoutes: ["petitions/attachments/[attachmentId]", "petitions/export"] },
   { key: "badges", label: "Цол", group: "rewards", routes: ["/settings/badges"], permissionPrefixes: ["badge:"], actionFiles: ["badges", "my-badges"], apiRoutes: [] },
 ];
 

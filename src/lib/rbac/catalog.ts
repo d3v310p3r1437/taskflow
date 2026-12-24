@@ -36,6 +36,7 @@ export const PERMISSION_MODULES: Record<string, string> = {
   attendance: "Ирц",
   trips: "Албан томилолт",
   policies: "Дүрэм, журам",
+  petitions: "Өргөдөл, гомдол",
   tasks: "Даалгавар",
   meetings: "Хурлын үүрэг",
   evaluation: "Гүйцэтгэлийн үнэлгээ",
@@ -123,6 +124,9 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("policy:manage", "policies", "Дүрэм, журам — үүсгэх, нийтлэх, архивлах, танилцсан бүх тайлан"),
   P("policy:report", "policies", "Дүрэм, журам — танилцсан бүх тайлан харах"),
   P("policy:report:unit", "policies", "Дүрэм, журам — зөвхөн өөрийн нэгж, доод нэгжийн танилцсан тайлан"),
+  P("petition:register", "petitions", "Өргөдөл, гомдол — бүртгэх, өөрийн бүртгэснийг харах"),
+  P("petition:manage", "petitions", "Өргөдөл, гомдол — бүгдийг иргэний мэдээлэлтэй нь харах, хуваарилах, хугацаа өөрчлөх, хаах, тохиргоо, тайлан"),
+  P("petition:manage:unit", "petitions", "Өргөдөл, гомдол — зөвхөн өөрийн нэгж, доод нэгжийнхийг хуваарилах, хаах (иргэний мэдээлэлгүй)"),
   P("schedule:manage:unit", "schedule", "Сарын хуваарь — зөвхөн өөрийн нэгж, доод нэгжийн ажилтан (D-29)"),
   // Даалгавар
   P("tasks:assign", "tasks", "Даалгавар өгөх"),
@@ -237,6 +241,7 @@ const ORG_ADMIN_KEYS: readonly string[] = [
   "attendance:manage", "attendance:manage:unit", "attendance:kiosk",
   "trip:manage", "trip:manage:unit",
   "policy:manage", "policy:report", "policy:report:unit",
+  "petition:register", "petition:manage", "petition:manage:unit",
   "audit:read", "request:report", "request:manage",
 ];
 
