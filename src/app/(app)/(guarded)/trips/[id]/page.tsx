@@ -33,6 +33,13 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
       <PageHeader title={t.destination} description={t.startDate === t.endDate ? t.startDate : `${t.startDate} – ${t.endDate}`}
         breadcrumbs={[{ label: "Албан томилолт", href: "/trips" }, { label: t.destination }]}
         actions={<TripStatusBadge status={t.status} overdue={t.reportOverdue} />} />
+      {t.reviewers && (
+        <p role="status" data-testid="trip-reviewers" className={`rounded-md px-3 py-2 text-sm ${t.reviewers.length > 0 ? "bg-info-subtle text-info-emphasis" : "bg-warning-subtle text-warning-emphasis"}`}>
+          {t.reviewers.length > 0
+            ? `Хүсэлтийг батлах эрхтэй: ${t.reviewers.join(", ")}.`
+            : "Энэ хүсэлтийг батлах эрхтэй хүн алга. Админ «Дүрүүд» хуудаснаас томилолт батлах эрх олгоно уу."}
+        </p>
+      )}
       {t.onLeave.length > 0 && (
         <p role="status" className="rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-emphasis">
           Энэ хугацаанд чөлөөтэй: {t.onLeave.join(", ")}. Чөлөөний өдрүүд ирцэд чөлөө хэвээр тооцогдоно.

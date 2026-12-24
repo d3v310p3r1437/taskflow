@@ -175,15 +175,14 @@ export const reportTripCore = (i: Actor & { report: string; attachments: { fileU
     return null;
   });
 
-/** Who can decide this trip: trip:manage holders + unit managers covering every member; never a party to it. */
-export async function findTripReviewers(orgId: string, requestedBy: string, memberIds: string[]): Promise<string[]> {
+/** Who can decide this trip: trip:manage holders + unit managers covering every member (their own trip included). */
+export async function findTripReviewers(orgId: string, memberIds: string[]): Promise<string[]> {
   const [all, unit] = await Promise.all([usersWithPermission(orgId, "trip:manage"), usersWithPermission(orgId, "trip:manage:unit")]);
   const out = new Set(all);
   for (const m of unit) {
     if (out.has(m)) continue;
     if (await scopeCovers({ all: false, unitIds: new Set(await getUnitScopeIds(m, orgId)) }, memberIds)) out.add(m);
   }
-  for (const p of [requestedBy, ...memberIds]) out.delete(p);
   return [...out];
 }
 
@@ -239,6 +238,8 @@ export type TripDetail = TripRow & {
   reporterName: string | null; reportedAt: string | null; reportText: string | null;
   attachments: { id: string; fileName: string; fileSize: number | null }[];
   actions: TripActions; onLeave: string[];
+  /** Pending trip seen by a party without the approving right: who can decide it. null when not relevant. */
+  reviewers: string[] | null;
 };
 
 /** May this user open the trip? Parties, and managers with at least one member in scope. */
@@ -273,6 +274,9 @@ export async function getTripCore(v: { orgId: string; userId: string; scope: Tri
   const memberIds = mem.map((m) => m.id);
   const facts: TripFacts = { ...t, status: t.status as TripStatus, memberIds };
   const actions = tripActions(facts, { userId: v.userId, managesAll: await scopeCovers(v.scope, memberIds) }, today);
+  const waiting = facts.status === "pending" && !actions.review && isParty(facts, v.userId) ? await findTripReviewers(v.orgId, memberIds) : null;
+  const reviewers = waiting && (waiting.length === 0 ? [] : (await db.select({ lastName: users.lastName, firstName: users.firstName }).from(users)
+    .where(inArray(users.id, waiting)).orderBy(users.lastName, users.firstName)).map(fullName));
   return {
     id: t.id, destination: t.destination, purpose: t.purpose, startDate: t.startDate, endDate: t.endDate,
     transport: t.transport as TripTransport, status: facts.status, costAmount: t.costAmount, costNote: t.costNote,
@@ -281,7 +285,7 @@ export async function getTripCore(v: { orgId: string; userId: string; scope: Tri
     reviewerName: nameOf(t.reviewedBy), reviewedAt: stamp(t.reviewedAt), reviewNote: t.reviewNote,
     cancellerName: nameOf(t.cancelledBy), cancelledAt: stamp(t.cancelledAt), cancelReason: t.cancelReason,
     reporterName: nameOf(t.reportedBy), reportedAt: stamp(t.reportedAt), reportText: t.reportText,
-    attachments, actions, canReview: actions.review, reportOverdue: isReportOverdue(facts, today),
+    attachments, actions, reviewers, canReview: actions.review, reportOverdue: isReportOverdue(facts, today),
     onLeave: actions.review ? await membersOnLeave(v.orgId, memberIds, t.startDate, t.endDate) : [],
   };
 }

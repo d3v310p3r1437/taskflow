@@ -23,9 +23,8 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
     { key: "all", label: "Бүгд", visible: manager },
   ];
   const tab = resolveTab((await searchParams).tab, tabs, "mine") ?? "mine";
-  const rows = tab === "review"
-    ? (await listTripsCore({ orgId, userId, scope, view: "scope", status: "pending" })).filter((r) => r.canReview)
-    : await listTripsCore({ orgId, userId, scope, view: tab === "all" ? "scope" : "mine" });
+  const found = await listTripsCore({ orgId, userId, scope, view: tab === "mine" ? "mine" : "scope", status: tab === "review" ? "pending" : undefined });
+  const rows = tab === "review" ? found.filter((r) => r.canReview) : found;
 
   return (
     <div className="space-y-6">

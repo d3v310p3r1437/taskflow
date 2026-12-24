@@ -8,6 +8,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/shared/form/NumberInput";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -270,14 +271,14 @@ export function KeyResultDialog({
           {!isBinary && (
             <div className={`grid gap-3 ${isAuto ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 sm:grid-cols-3"}`}>
               <Field label="Эхлэл" error={fe.startValue}>
-                <Input type="number" value={start} onChange={(e) => setStart(e.target.value)} />
+                <NumberInput negative value={start} onValueChange={setStart} />
               </Field>
               <Field label="Зорилт" error={fe.targetValue}>
-                <Input type="number" value={target} onChange={(e) => setTarget(e.target.value)} />
+                <NumberInput negative value={target} onValueChange={setTarget} />
               </Field>
               {!isAuto && (
                 <Field label="Одоо" error={fe.currentValue}>
-                  <Input type="number" value={current} onChange={(e) => setCurr(e.target.value)} />
+                  <NumberInput negative value={current} onValueChange={setCurr} />
                 </Field>
               )}
             </div>
@@ -353,7 +354,7 @@ export function CheckinDialog({
                 </SelectContent>
               </Select>
             ) : (
-              <Input type="number" value={value} onChange={(e) => setValue(e.target.value)} />
+              <NumberInput negative value={value} onValueChange={setValue} />
             )}
           </Field>
 

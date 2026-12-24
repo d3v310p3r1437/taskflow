@@ -8,11 +8,13 @@ const manager = { userId: "boss", managesAll: true };
 const can = (t: TripFacts, v = manager) => tripActions(t, v, TODAY);
 
 describe("tripActions", () => {
-  it("only a manager of every member reviews, never a party to the trip", () => {
+  it("only a manager of every member reviews, also an own trip; a plain party never", () => {
     expect(can(trip()).review).toBe(true);
     expect(can(trip(), { userId: "boss", managesAll: false }).review).toBe(false);
-    expect(can(trip(), { userId: "m1", managesAll: true }).review).toBe(false);
-    expect(can(trip(), { userId: "req", managesAll: true }).review).toBe(false);
+    expect(can(trip(), { userId: "m1", managesAll: true }).review).toBe(true);
+    expect(can(trip(), { userId: "req", managesAll: true }).review).toBe(true);
+    expect(can(trip(), { userId: "m1", managesAll: false }).review).toBe(false);
+    expect(can(trip(), { userId: "req", managesAll: false }).review).toBe(false);
     expect(can(trip({ status: "approved" })).review).toBe(false);
   });
   it("requester cancels until the start, manager also later, nobody after the report", () => {

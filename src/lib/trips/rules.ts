@@ -32,11 +32,14 @@ export function dateProblem(startDate: string, endDate: string, today: string): 
 
 export type TripActions = { review: boolean; cancel: boolean; report: boolean };
 
-/** What this viewer may do now. The server re-checks the same function inside the transaction. */
+/**
+ * What this viewer may do now. Whoever holds the approving right over every member decides, also on
+ * their own trip (user decision 2026-12-24; the audit log marks it). The server re-checks the same function inside the transaction.
+ */
 export function tripActions(t: TripFacts, v: TripViewer, today: string): TripActions {
   const party = isParty(t, v.userId);
   return {
-    review: t.status === "pending" && v.managesAll && !party,
+    review: t.status === "pending" && v.managesAll,
     cancel:
       (t.status === "pending" && t.requestedBy === v.userId) ||
       (t.status === "approved" && (v.managesAll || (t.requestedBy === v.userId && t.startDate > today))),

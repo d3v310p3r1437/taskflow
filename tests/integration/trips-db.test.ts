@@ -84,10 +84,10 @@ describe("business trips (MP-17)", () => {
     expect(await create(u.req, [x.id], "2032-03-18")).toMatchObject({ ok: false, error: TRIP_ERRORS.badMember });
   });
 
-  it("nobody approves an own trip; a unit manager needs every member in scope", async () => {
+  it("without the right nobody approves an own trip; a unit manager needs every member in scope", async () => {
     const id = await must(create(u.req, [u.a, u.b], "2032-03-22"));
-    expect(await review(id, u.req, ALL)).toMatchObject({ ok: false, error: TRIP_ERRORS.notAllowed });
-    expect(await review(id, u.a, ALL)).toMatchObject({ ok: false, error: TRIP_ERRORS.notAllowed });
+    expect(await review(id, u.req, NONE)).toMatchObject({ ok: false, error: TRIP_ERRORS.notAllowed });
+    expect(await review(id, u.a, { all: false, unitIds: new Set([unitA]) })).toMatchObject({ ok: false, error: TRIP_ERRORS.notAllowed });
     expect((await review(id, u.boss, { all: false, unitIds: new Set([unitA]) })).ok).toBe(false);
     expect((await review(id, u.stranger, NONE))).toMatchObject({ ok: false, error: TRIP_ERRORS.notFound });
     expect((await review(id, u.boss, { all: false, unitIds: new Set([unitA, unitB]) })).ok).toBe(true);
@@ -106,6 +106,24 @@ describe("business trips (MP-17)", () => {
     expect(await statuses(u.a, "2032-03-25")).not.toContain("trip");
     expect((await asOrg(orgId, () => cancelTripCore({ orgId, userId: u.a, scope: NONE, id, reason: "Хойшилсон", now: NOW }))).ok).toBe(true);
     expect(await statuses(u.a, "2032-03-26", "2032-03-29")).toEqual(before);
+  });
+
+  it("a holder of the right decides an own trip; a plain party sees who can", async () => {
+    const id = await must(create(u.boss, [u.boss], "2032-04-12"));
+    const [role] = await sql`insert into roles (organization_id, name) values (${orgId}, ${"E2E·trip role " + Date.now()}) returning id`;
+    try {
+      await sql`insert into role_permissions (role_id, permission_id) select ${role.id}, id from permissions where key = 'trip:manage'`;
+      await sql`insert into user_roles (user_id, role_id) values (${u.boss}, ${role.id}), (${u.b}, ${role.id})`;
+      const d = await asOrg(orgId, () => getTripCore({ orgId, userId: u.boss, scope: NONE, now: NOW }, id));
+      expect(d!.actions.review).toBe(false);
+      expect(d!.reviewers).toContain("E2E·trip b Ажилтан");
+      const own = await asOrg(orgId, () => getTripCore({ orgId, userId: u.boss, scope: ALL, now: NOW }, id));
+      expect(own).toMatchObject({ canReview: true, reviewers: null });
+      expect((await review(id, u.boss, ALL)).ok).toBe(true);
+    } finally {
+      await sql`delete from user_roles where role_id = ${role.id}`;
+      await sql`delete from roles where id = ${role.id}`;
+    }
   });
 
   it("only parties and managers see a trip", async () => {
