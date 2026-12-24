@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/shared/form/NumberInput";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -237,7 +238,7 @@ export function ItemDialog({ plan, editing, parentId, users, onClose, onSaved }:
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
             <FieldShell id="item-target" label="Тоон зорилт" error={fe.targetValue} hint="Байвал биелэлт = бодит ÷ зорилт">
-              <Input type="number" inputMode="decimal" step="any" value={targetValue} onChange={(e) => setTargetValue(e.target.value)} disabled={locked} />
+              <NumberInput value={targetValue} onValueChange={setTargetValue} disabled={locked} />
             </FieldShell>
             <FieldShell id="item-uom" label="Хэмжих нэгж" error={fe.unitOfMeasure}>
               <Input value={unitOfMeasure} onChange={(e) => setUom(e.target.value)} maxLength={50} placeholder="ш, ₮, %" disabled={locked} />
@@ -306,7 +307,7 @@ export function FulfillmentDialog({ item, onClose, onSaved }: { item: MyPlanItem
           {auto ? (
             <FieldShell id="ff-actual" label={`Бодит утга (зорилт: ${formatTarget(item.targetValue, item.unitOfMeasure)})`} required error={fe.actualValue}
               hint={preview?.ok ? `Биелэлт: ${preview.pct}%` : undefined}>
-              <Input type="number" inputMode="decimal" step="any" min={0} value={actualValue} onChange={(e) => setActual(e.target.value)} />
+              <NumberInput value={actualValue} onValueChange={setActual} />
             </FieldShell>
           ) : (
             <FieldShell id="ff-pct" label="Биелэлтийн хувь (%)" required error={fe.percentage} hint="0–200">

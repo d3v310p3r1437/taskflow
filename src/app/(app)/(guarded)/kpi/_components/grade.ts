@@ -1,4 +1,5 @@
 import type { KpiGrade, KpiUnit } from "@/db/schema/kpi";
+import { formatNumber } from "@/lib/utils/format";
 
 /** Зэрэглэл → текст өнгө */
 export function gradeTextClass(grade: KpiGrade | null): string {
@@ -20,5 +21,5 @@ export function gradeBarClass(grade: KpiGrade | null): string {
 export function formatKpiValue(value: number | null, unit: KpiUnit): string {
   if (value === null) return "—";
   if (unit === "percent") return `${value}%`;
-  return `${value} ш`;
+  return `${formatNumber(value)} ш`;
 }

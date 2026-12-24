@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/shared/form/NumberInput";
 import { Textarea } from "@/components/ui/textarea";
 import { FieldShell, inputClass } from "@/components/shared";
 import { showClientErrors } from "@/components/shared/form/client-errors";
@@ -65,7 +66,7 @@ export function NewTripForm({ people, meId, today, minDate }: { people: Person[]
       <MemberPicker people={people} value={v.memberIds} onChange={(ids) => set("memberIds", ids)} error={errors.memberIds} />
       <div className="grid gap-4 sm:grid-cols-3">
         <FieldShell id="trip-cost" label="Зардал (₮)" error={errors.costAmount} hint="Заавал биш, зөвхөн бүртгэл.">
-          <Input type="number" min={0} step="any" inputMode="decimal" value={v.costAmount} onChange={(e) => set("costAmount", e.target.value)} />
+          <NumberInput value={v.costAmount} onValueChange={(raw) => set("costAmount", raw)} />
         </FieldShell>
         <FieldShell id="trip-cost-note" label="Зардлын тайлбар" error={errors.costNote} className="sm:col-span-2">
           <Input value={v.costNote} maxLength={500} onChange={(e) => set("costNote", e.target.value)} />

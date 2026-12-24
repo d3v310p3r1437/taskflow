@@ -176,8 +176,8 @@ Business trips (MP-17, module `trips`; plan docs/improvement/MP17_TRIPS_PLAN.md)
 - business_trips(requested_by, destination, purpose, start/end_date, transport, cost_amount? [record only],
   status[pending|approved|rejected|cancelled|reported], review/cancel/report fields), business_trip_members
   UNIQUE(trip_id,user_id), business_trip_attachments. Logic: src/lib/trips/ (rules.ts pure, core.ts, scope.ts).
-- One person never has two overlapping pending/approved/reported trips. Nobody decides a trip they requested or go on;
-  `trip:manage:unit` decides only when EVERY member is in scope (sees it when any is).
+- One person never has two overlapping pending/approved/reported trips. Holders of the approving right
+  decide own trips too (audit `ownTrip`), plain employees never; `trip:manage:unit` decides only when EVERY member is in scope (sees it when any is).
 - Approved/reported trips turn work days into «Томилолттой» (ТО) in attendance, counted as attended by KPI, also when
   the module is off. Holiday and leave win over a trip. Files only via /api/trips/attachments/[id].
 

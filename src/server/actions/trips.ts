@@ -41,8 +41,8 @@ function refresh(id: string) {
 }
 
 /** Reviewers to notify; the change itself is already saved, so a failed lookup is only logged. */
-const reviewers = (orgId: string, requestedBy: string, memberIds: string[]) =>
-  findTripReviewers(orgId, requestedBy, memberIds).catch((err): string[] => { logActionError("findTripReviewers", err); return []; });
+const reviewers = (orgId: string, memberIds: string[]) =>
+  findTripReviewers(orgId, memberIds).catch((err): string[] => { logActionError("findTripReviewers", err); return []; });
 
 /** Everyone on the trip and its requester. */
 const parties = (t: TripChange) => [t.requestedBy, ...t.memberIds];
@@ -58,7 +58,7 @@ export async function createTrip(input: unknown): Promise<ActionResult<{ id: str
     if (!out.ok) return refused(out);
     const link = `/trips/${out.id}`;
     void notifyMany({
-      organizationId: a.orgId, userIds: await reviewers(a.orgId, a.userId, d.memberIds), actorId: a.userId, type: "trip_request",
+      organizationId: a.orgId, userIds: await reviewers(a.orgId, d.memberIds), actorId: a.userId, type: "trip_request",
       title: "Томилолтын хүсэлт", body: (n) => `${n} «${d.destination}» томилолтын хүсэлт илгээлээ (${days(d)}).`, link,
     });
     void notifyMany({
@@ -89,7 +89,9 @@ export async function reviewTrip(input: unknown): Promise<ActionResult> {
       title: ok ? "Томилолт батлагдлаа" : "Томилолт татгалзагдлаа",
       body: (n) => `${n} «${out.trip.destination}» томилолтыг ${ok ? "баталлаа" : "татгалзлаа"} (${days(out.trip)}).`, link: `/trips/${id}`,
     });
-    audit(a, decision, id, out.trip.destination, `«${out.trip.destination}» томилолтыг ${ok ? "баталлаа" : "татгалзлаа"}`, { note: note ?? null });
+    audit(a, decision, id, out.trip.destination, `«${out.trip.destination}» томилолтыг ${ok ? "баталлаа" : "татгалзлаа"}`, {
+      note: note ?? null, ownTrip: parties(out.trip).includes(a.userId),
+    });
     refresh(id);
     return { ok: true, data: undefined };
   } catch (err) {
@@ -130,7 +132,7 @@ export async function reportTrip(input: unknown): Promise<ActionResult> {
     const out = await reportTripCore({ ...a, scope: await resolveTripScope(a.userId, a.orgId), id, report, attachments });
     if (!out.ok) return refused(out);
     void notifyMany({
-      organizationId: a.orgId, userIds: [...(await reviewers(a.orgId, out.trip.requestedBy, out.trip.memberIds)), ...parties(out.trip)],
+      organizationId: a.orgId, userIds: [...(await reviewers(a.orgId, out.trip.memberIds)), ...parties(out.trip)],
       actorId: a.userId, type: "trip_report",
       title: "Томилолтын тайлан", body: (n) => `${n} «${out.trip.destination}» томилолтын тайлан илгээлээ.`, link: `/trips/${id}`,
     });

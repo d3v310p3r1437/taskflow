@@ -37,10 +37,14 @@ test("ажилтан хүсэлт гаргана: хоосон талбар ал
   await expect(page.locator("#trip-destination-error")).toBeVisible();
   await page.fill("#trip-destination", place);
   await page.fill("#trip-purpose", "Салбарын шалгалт");
+  await page.locator("#trip-cost").pressSequentially("1500000");
+  await expect(page.locator("#trip-cost")).toHaveValue("1,500,000");
   await page.getByRole("button", { name: "Хүсэлт илгээх" }).click();
   await page.waitForURL(/\/trips\/[0-9a-f-]{36}$/);
   url = new URL(page.url()).pathname;
   await expect(page.getByText("Хүлээгдэж буй").first()).toBeVisible();
+  await expect(page.getByText("1,500,000 ₮")).toBeVisible();
+  await expect(page.getByTestId("trip-reviewers")).toContainText("батлах эрхтэй:");
   await expect(page.getByRole("button", { name: "Батлах" })).toHaveCount(0);
   await ctx.close();
 });
@@ -75,6 +79,21 @@ test("админ батлахад ирцэд «Томилолттой» болн
   await expect(e.page.getByTestId("attendance-totals")).toBeVisible();
   if (day.dow <= 5 && !day.holiday) await expect(e.page.getByRole("row").filter({ hasText: "Томилолттой" }).first()).toBeVisible();
   await e.ctx.close();
+});
+
+test("батлах эрхтэй хүн өөрийн хүсэлтээ өөрөө батална", async ({ browser }) => {
+  const { ctx, page } = await openAs(browser, "admin.a");
+  await page.goto("/trips/new");
+  await page.fill("#trip-destination", `${place} admin`);
+  await page.fill("#trip-purpose", "Уулзалт");
+  await page.getByRole("button", { name: "Хүсэлт илгээх" }).click();
+  await page.waitForURL(/\/trips\/[0-9a-f-]{36}$/);
+  await page.goto("/trips?tab=review");
+  await page.getByRole("link", { name: `${place} admin` }).filter({ visible: true }).click();
+  await page.getByTestId("trip-actions").getByRole("button", { name: "Батлах" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Батлах" }).click();
+  await expect(page.getByText("Батлагдсан", { exact: true }).first()).toBeVisible();
+  await ctx.close();
 });
 
 test("ажилтан хавсралттай тайлан илгээнэ, файл зөвхөн оролцогчдод нээгдэнэ", async ({ browser }) => {

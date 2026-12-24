@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/shared/form/NumberInput";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -297,7 +298,7 @@ function DefinitionDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label={`Зорилт (${effectiveUnit === "percent" ? "%" : "ш"})`} error={fe.targetValue}>
-              <Input type="number" value={targetValue} onChange={(e) => setTargetValue(e.target.value)} min={0} />
+              <NumberInput value={targetValue} onValueChange={setTargetValue} />
             </Field>
             <Field label="Жин (%)" error={fe.weight}>
               <Input type="number" value={weight} onChange={(e) => setWeight(e.target.value)} min={0} max={100} />
@@ -448,7 +449,7 @@ function ManualValueDialog({
           </Field>
 
           <Field label="Бодит утга" error={fe.actualValue}>
-            <Input type="number" value={actualValue} onChange={(e) => setActual(e.target.value)} min={0} />
+            <NumberInput value={actualValue} onValueChange={setActual} />
           </Field>
 
           <Field label="Тэмдэглэл" error={fe.note}>
