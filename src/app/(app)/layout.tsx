@@ -183,7 +183,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               {children}
             </AppShell>
             {on("chat") && <GlobalChatUI />}
-            {!quizTakerMode && on("tasks") && <OverdueModal overdueTasks={overdueTasks} />}
+            {!quizTakerMode && on("tasks") && <OverdueModal userId={session.user.id} overdueTasks={overdueTasks} />}
             {briefingData && !quizTakerMode && (
               <DailyBriefingModal
                 data={briefingData}

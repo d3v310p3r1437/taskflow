@@ -28,12 +28,23 @@ test("утас: доод мөр, ＋, цэсний хайлт, Буцах, хү�
   const { ctx, page } = await openAs(browser, "emp1.a");
   await page.setViewportSize(PHONE);
   await page.goto("/dashboard");
-  // the existing "overdue task" reminder opens over the page
-  await page.getByRole("dialog", { name: "Хугацаа хэтэрсэн даалгавар" }).getByRole("button", { name: "Хаах", exact: true }).click();
+  // The overdue reminder opens over the first page of the day
+  const reminder = page.getByRole("dialog", { name: "Хугацаа хэтэрсэн даалгавар" });
+  await reminder.getByRole("button", { name: "Хаах", exact: true }).click();
   const bar = page.getByTestId("mobile-tab-bar");
   await expect(bar.getByRole("link", { name: "Нүүр" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("my-inbox").getByRole("link", { name: /Хийх даалгавар/ })).toContainText("Хугацаа хэтэрсэн");
-  await sql`delete from tasks where title = ${title}`; // the reminder reopens on every page while it exists
+  // Not again that day, neither inside the app nor after a reload; the next day once more
+  await bar.getByRole("link", { name: "Чат" }).click();
+  await expect(page).toHaveURL(/\/chat/);
+  await page.goto("/trips");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.waitForTimeout(1000); // it would open right after hydration
+  await expect(reminder).toHaveCount(0);
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("overdue-seen:")) localStorage.setItem(k, "2020-01-01"); });
+  await page.reload();
+  await expect(reminder).toBeVisible();
+  await sql`delete from tasks where title = ${title}`;
   await page.goto("/dashboard");
   await expect(bar).toBeVisible();
 
