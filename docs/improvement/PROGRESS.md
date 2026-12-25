@@ -749,3 +749,4 @@
 - Эрх `hse:inspect` (бүх нэгжид үзлэг хийнэ, зөвхөн өөрийнхийг харна; анхдагчаар org-admin); `hse:manage` хуудас засна; `hse:manage:unit` өөрийн нэгжид.
 - 4 хүснэгт + RLS (stage 3): `migrations/mp22b-inspections.sql` (dev контейнерын түр санд 2 удаа туршсан, схем dev-тэй ижил). Шинэ dependency байхгүй.
 - Тест: `inspection-rules.test.ts`, `safety-inspections-db.test.ts`, `safety-inspections.spec.ts`. Production: `PRODUCTION_ROLLOUT_mp22b.md` (А хэсгийн дараа).
+- PR #76, #77, #78 merged; production-д 2026-12-25: А хэсэг + утасны харагдац нэг build (`pre-mp22a`), дараа нь Б хэсэг (SQL → image, `pre-mp22b` → эрх). Хэрэглэгч командууд амжилттай гэж мэдэгдсэн; жинхэнэ утсан дээрх шалгалтын тусдаа үр дүн ирээгүй.
