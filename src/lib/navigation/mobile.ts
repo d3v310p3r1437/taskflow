@@ -2,7 +2,7 @@
  * Phone navigation (PWA plan, stage 1): what the bottom bar, the «＋» sheet and the back button show.
  * Pure; visibility is the sidebar's own rule (permission AND enabled module).
  */
-import { CalendarDays, CheckSquare, Clock, HardHat, Mail, Megaphone, MessageSquare, Plane, Wrench } from "lucide-react";
+import { CalendarDays, CheckSquare, Clock, HardHat, ListChecks, Mail, Megaphone, MessageSquare, Plane, Wrench } from "lucide-react";
 import type { ModuleKey } from "@/lib/modules/registry";
 import { buildBreadcrumbs } from "./breadcrumbs";
 import { allNavItems, type NavItem } from "./nav-config";
@@ -24,6 +24,7 @@ const QUICK_ACTIONS: NavItem[] = [
   { href: "/leave?tab=my&new=1",           label: "Амралт хүсэх",        icon: CalendarDays },
   { href: "/trips/new",               label: "Томилолт хүсэх",      icon: Plane },
   { href: "/safety/new",              label: "Зөрчил, осол мэдээлэх", icon: HardHat },
+  { href: "/safety/inspections/new",  label: "ХАБЭА-н үзлэг хийх",  icon: ListChecks, anyPermission: ["hse:inspect", "hse:manage", "hse:manage:unit"] },
   { href: "/requests/new",            label: "Үйлчилгээ хүсэх",     icon: Wrench },
   { href: "/attendance/corrections",  label: "Ирц засуулах",        icon: Clock },
   { href: "/letters",                 label: "Албан захидал",       icon: Mail },

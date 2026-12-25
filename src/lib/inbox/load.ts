@@ -14,12 +14,13 @@ import type { ModuleKey } from "@/lib/modules/registry";
 import { countMyPetitions } from "@/lib/petitions/core";
 import { countMyPending } from "@/lib/policies/core";
 import { listMySafetyTasks } from "@/lib/safety/core";
+import { countMyDraftInspections } from "@/lib/safety/inspections";
 import { listTripsCore } from "@/lib/trips/core";
 import type { TripScope } from "@/lib/trips/rules";
 import { isTripManager } from "@/lib/trips/scope";
 import { logActionError } from "@/server/actions/types";
 
-export type InboxKey = "tasks" | "policies" | "petitions" | "safety" | "taskReview" | "leave" | "trips" | "corrections";
+export type InboxKey = "tasks" | "policies" | "petitions" | "safety" | "inspections" | "taskReview" | "leave" | "trips" | "corrections";
 export type InboxItem = { key: InboxKey; label: string; href: string; count: number; overdue: number };
 export type InboxViewer = {
   orgId: string; userId: string; now?: Date;
@@ -46,6 +47,7 @@ export async function loadInbox(v: InboxViewer): Promise<InboxItem[]> {
       const rows = await listMySafetyTasks(me);
       return { count: rows.length, overdue: rows.filter((r) => r.overdue).length };
     } },
+    { key: "inspections", module: "safety", label: "Дуусгаагүй ХАБЭА-н үзлэг", href: "/safety/inspections", load: async () => plain(await countMyDraftInspections(me)) },
     { key: "petitions", module: "petitions", label: "Хариу өгөх өргөдөл", href: "/petitions", load: async () => {
       const r = await countMyPetitions(me);
       return { count: r.open, overdue: r.overdue };

@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { BookCheck, CalendarDays, CheckSquare, ChevronRight, CircleCheck, ClipboardCheck, Clock, HardHat, Inbox, Plane } from "lucide-react";
+import { BookCheck, CalendarDays, CheckSquare, ChevronRight, CircleCheck, ClipboardCheck, Clock, HardHat, Inbox, ListChecks, Plane } from "lucide-react";
 import type { InboxItem, InboxKey } from "@/lib/inbox/load";
 
 const ICONS: Record<InboxKey, React.ElementType> = {
-  tasks: CheckSquare, taskReview: ClipboardCheck, policies: BookCheck, petitions: Inbox, safety: HardHat, leave: CalendarDays, trips: Plane, corrections: Clock,
+  tasks: CheckSquare, taskReview: ClipboardCheck, policies: BookCheck, petitions: Inbox, safety: HardHat, inspections: ListChecks, leave: CalendarDays, trips: Plane, corrections: Clock,
 };
 /** The desktop dashboard shows only these three, as before; the phone list shows everything. */
 const BANNERS: Partial<Record<InboxKey, string>> = { policies: "policies-to-read", petitions: "petitions-to-answer", safety: "safety-to-do" };

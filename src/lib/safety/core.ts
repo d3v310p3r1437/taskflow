@@ -41,37 +41,37 @@ export const SAFETY_ERRORS = {
   injuriesKept: "Осолдогч бүртгэсэн тул төрлийг зөвхөн «Үйлдвэрлэлийн осол», «Хурц хордлого» болгоно.",
 } as const;
 
-type Fail = { ok: false; error: string; field?: string };
-const fail = (key: keyof typeof SAFETY_ERRORS, field?: string): Fail => ({ ok: false, error: SAFETY_ERRORS[key], field });
-const fullName = (u: { lastName: string | null; firstName: string | null }) => [u.lastName, u.firstName].filter(Boolean).join(" ");
-const stamp = (d: Date | null) => (d ? ubDateTimeOf(d).slice(0, 16) : null);
+export type Fail = { ok: false; error: string; field?: string };
+export const fail = (key: keyof typeof SAFETY_ERRORS, field?: string): Fail => ({ ok: false, error: SAFETY_ERRORS[key], field });
+export const fullName = (u: { lastName: string | null; firstName: string | null }) => [u.lastName, u.firstName].filter(Boolean).join(" ");
+export const stamp = (d: Date | null) => (d ? ubDateTimeOf(d).slice(0, 16) : null);
 type Q = OrgTx | typeof db;
 type Row = typeof hseReports.$inferSelect;
 type ActionRow = typeof hseActions.$inferSelect;
 type FileInput = { fileUrl: string; fileName: string };
-type Who = { orgId: string; userId: string; access: SafetyAccess; now?: Date };
+export type Who = { orgId: string; userId: string; access: SafetyAccess; now?: Date };
 
-const factsOf = (r: Row): ReportFacts & { hideReporter: boolean } => ({ ...r, status: r.status as HseReportStatus, kind: r.kind as HseKind });
-const actionFacts = (a: ActionRow) => ({ status: a.status as HseActionStatus, assigneeId: a.assigneeId });
-const viewerOf = (r: Row, v: Who): SafetyViewer => ({ userId: v.userId, manage: v.access.manage, inScope: !!r.orgUnitId && v.access.unitIds.has(r.orgUnitId) });
-const actionsOf = (q: Q, reportId: string) => q.select().from(hseActions).where(eq(hseActions.reportId, reportId)).orderBy(asc(hseActions.createdAt));
+export const factsOf = (r: Row): ReportFacts & { hideReporter: boolean } => ({ ...r, status: r.status as HseReportStatus, kind: r.kind as HseKind });
+export const actionFacts = (a: ActionRow) => ({ status: a.status as HseActionStatus, assigneeId: a.assigneeId });
+export const viewerOf = (r: Row, v: Who): SafetyViewer => ({ userId: v.userId, manage: v.access.manage, inScope: !!r.orgUnitId && v.access.unitIds.has(r.orgUnitId) });
+export const actionsOf = (q: Q, reportId: string) => q.select().from(hseActions).where(eq(hseActions.reportId, reportId)).orderBy(asc(hseActions.createdAt));
 
 async function person(tx: OrgTx, orgId: string, userId: string): Promise<string | null> {
   const [u] = await tx.select({ lastName: users.lastName, firstName: users.firstName }).from(users)
     .where(and(eq(users.id, userId), eq(users.organizationId, orgId), eq(users.isActive, true))).limit(1);
   return u ? fullName(u) : null;
 }
-async function activeUnit(tx: OrgTx, orgId: string, unitId: string): Promise<boolean> {
+export async function activeUnit(tx: OrgTx, orgId: string, unitId: string): Promise<boolean> {
   const [u] = await tx.select({ id: orgUnits.id }).from(orgUnits)
     .where(and(eq(orgUnits.id, unitId), eq(orgUnits.organizationId, orgId), eq(orgUnits.isActive, true))).limit(1);
   return !!u;
 }
 
 /** Undo the transaction but return a normal answer. */
-class Refused extends Error { constructor(readonly fail: Fail) { super(fail.error); } }
-const orUndo = <T,>(p: Promise<T>): Promise<T | Fail> => p.catch((e) => { if (e instanceof Refused) return e.fail; throw e; });
+export class Refused extends Error { constructor(readonly fail: Fail) { super(fail.error); } }
+export const orUndo = <T,>(p: Promise<T>): Promise<T | Fail> => p.catch((e) => { if (e instanceof Refused) return e.fail; throw e; });
 
-const addEvent = (tx: OrgTx, orgId: string, reportId: string, actorId: string | null, type: HseEventType, note?: string | null) =>
+export const addEvent = (tx: OrgTx, orgId: string, reportId: string, actorId: string | null, type: HseEventType, note?: string | null) =>
   tx.insert(hseEvents).values({ organizationId: orgId, reportId, actorId, type, note: note ?? null });
 
 async function savePhotos(tx: OrgTx, i: { orgId: string; userId: string; reportId: string; actionId?: string; files: readonly FileInput[] }): Promise<Fail | null> {
@@ -85,6 +85,15 @@ async function savePhotos(tx: OrgTx, i: { orgId: string; userId: string; reportI
   return null;
 }
 
+/** One number at a time per organization and year. */
+export async function nextNumber(tx: OrgTx, orgId: string, today: string): Promise<{ seqYear: number; seqNo: number }> {
+  const seqYear = Number(today.slice(0, 4));
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hse-seq:${orgId}:${seqYear}`}))`);
+  const [{ last }] = await tx.select({ last: max(hseReports.seqNo) }).from(hseReports)
+    .where(and(eq(hseReports.organizationId, orgId), eq(hseReports.seqYear, seqYear)));
+  return { seqYear, seqNo: (last ?? 0) + 1 };
+}
+
 // ── Reporting ───────────────────────────────────────────────────────────────
 export async function createSafetyReport(i: {
   orgId: string; userId: string; data: CreateSafetyReportInput; now?: Date;
@@ -95,12 +104,7 @@ export async function createSafetyReport(i: {
   if (d.occurredOn < addDays(today, -365)) return fail("tooOld", "occurredOn");
   return orUndo(withOrg(orgId, async (tx): Promise<{ ok: true; id: string; number: string } | Fail> => {
     if (d.orgUnitId && !(await activeUnit(tx, orgId, d.orgUnitId))) return fail("badUnit", "orgUnitId");
-    // One number at a time per organization and year
-    const seqYear = Number(today.slice(0, 4));
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hse-seq:${orgId}:${seqYear}`}))`);
-    const [{ last }] = await tx.select({ last: max(hseReports.seqNo) }).from(hseReports)
-      .where(and(eq(hseReports.organizationId, orgId), eq(hseReports.seqYear, seqYear)));
-    const seqNo = (last ?? 0) + 1;
+    const { seqYear, seqNo } = await nextNumber(tx, orgId, today);
     const [row] = await tx.insert(hseReports).values({
       organizationId: orgId, seqYear, seqNo, kind: d.kind, severity: d.severity, orgUnitId: d.orgUnitId ?? null, location: d.location,
       occurredOn: d.occurredOn, occurredTime: d.occurredTime ?? null, description: d.description, hideReporter: d.hideReporter, reportedBy: userId,
@@ -118,10 +122,10 @@ export type SafetyChange = {
   id: string; number: string; kind: HseKind; severity: HseSeverity; reportedBy: string; investigatorId: string | null; previousInvestigatorId: string | null;
   action?: { id: string; title: string; assigneeId: string; previousAssigneeId: string; createdBy: string; dueDate: string };
 };
-type Done = { ok: true; report: SafetyChange } | Fail;
+export type Done = { ok: true; report: SafetyChange } | Fail;
 type Step = { patch?: Partial<typeof hseReports.$inferInsert>; action?: ActionRow; event: HseEventType; note?: string | null };
 
-async function lockReport(tx: OrgTx, orgId: string, id: string): Promise<Row | null> {
+export async function lockReport(tx: OrgTx, orgId: string, id: string): Promise<Row | null> {
   const [r] = await tx.select().from(hseReports).where(and(eq(hseReports.id, id), eq(hseReports.organizationId, orgId))).for("update").limit(1);
   return r ?? null;
 }
@@ -143,7 +147,7 @@ async function change(i: Who & { id: string }, right: keyof ReportActions, build
   }));
 }
 
-async function save(tx: OrgTx, i: Who, r: Row, out: Step, now: Date, before?: ActionRow): Promise<Done> {
+export async function save(tx: OrgTx, i: Who, r: Row, out: Step, now: Date, before?: ActionRow): Promise<Done> {
   const [saved] = await tx.update(hseReports).set({ ...out.patch, updatedAt: now }).where(eq(hseReports.id, r.id)).returning();
   await addEvent(tx, i.orgId, r.id, i.userId, out.event, out.note);
   const a = out.action;
@@ -203,20 +207,22 @@ export const rejectSafetyReport = (i: Who & { id: string; reason: string }) =>
   change(i, "reject", async () => ({ patch: { status: "rejected", rejectReason: i.reason }, event: "rejected", note: i.reason }));
 
 // ── Corrective actions ──────────────────────────────────────────────────────
-type Plan = { title: string; assigneeId: string; dueDate: string };
-async function planProblem(tx: OrgTx, i: Who & Plan, now: Date, current?: ActionRow): Promise<Fail | string> {
+export type Plan = { title: string; assigneeId: string; dueDate: string };
+export async function planProblem(tx: OrgTx, i: Who & Plan, now: Date, current?: ActionRow): Promise<Fail | string> {
   if (i.dueDate < ubToday(now) && i.dueDate !== current?.dueDate) return fail("pastDue", "dueDate");
   const name = await person(tx, i.orgId, i.assigneeId);
   return name ?? fail("badPerson", "assigneeId");
 }
 
 export const addSafetyAction = (i: Who & { id: string } & Plan) =>
-  change(i, "addAction", async (tx, r, _a, now) => {
-    const name = await planProblem(tx, i, now);
-    if (typeof name !== "string") return name;
-    const [action] = await tx.insert(hseActions).values({ organizationId: i.orgId, reportId: r.id, title: i.title, assigneeId: i.assigneeId, dueDate: i.dueDate, createdBy: i.userId }).returning();
-    return { patch: { status: "action_required" }, action, event: "action_added", note: `${i.title} (${name}, ${i.dueDate})` };
-  });
+  change(i, "addAction", (tx, r, _a, now) => insertAction(tx, i, r.id, now));
+/** The step that adds an action; the caller holds the report's lock and has checked the right. */
+export async function insertAction(tx: OrgTx, i: Who & Plan, reportId: string, now: Date): Promise<(Step & { action: ActionRow }) | Fail> {
+  const name = await planProblem(tx, i, now);
+  if (typeof name !== "string") return name;
+  const [action] = await tx.insert(hseActions).values({ organizationId: i.orgId, reportId, title: i.title, assigneeId: i.assigneeId, dueDate: i.dueDate, createdBy: i.userId }).returning();
+  return { patch: { status: "action_required" }, action, event: "action_added", note: `${i.title} (${name}, ${i.dueDate})` };
+}
 
 async function changeAction(
   i: Who & { actionId: string }, right: keyof ActionRights,
@@ -273,7 +279,7 @@ export async function safetyManagers(orgId: string, unitId: string | null): Prom
 
 // ── Reading ─────────────────────────────────────────────────────────────────
 /** What this viewer manages; null = everything in the organization, undefined = nothing. */
-function managedWhere(v: Who): SQL | null | undefined {
+export function managedWhere(v: Who): SQL | null | undefined {
   if (v.access.manage) return null;
   return v.access.unitIds.size > 0 ? inArray(hseReports.orgUnitId, [...v.access.unitIds]) : undefined;
 }

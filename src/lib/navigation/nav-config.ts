@@ -32,6 +32,7 @@ import {
   BookCheck,
   Inbox,
   HardHat,
+  ListChecks,
   Target,
   TrendingUp,
   ScrollText,
@@ -73,6 +74,7 @@ export const navGroups: NavGroup[] = [
       { href: "/petitions",       label: "Өргөдөл, гомдол",       icon: Inbox },
       { href: "/policies",        label: "Дүрэм, журам",          icon: BookCheck },
       { href: "/safety",          label: "Зөрчил, осол",          icon: HardHat },
+      { href: "/safety/inspections", label: "ХАБЭА-н үзлэг",     icon: ListChecks, anyPermission: ["hse:inspect", "hse:manage", "hse:manage:unit"] },
     ],
   },
   {
