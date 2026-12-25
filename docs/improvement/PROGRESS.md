@@ -756,3 +756,4 @@
 - PWA: manifest, дүрс, `sw.js` (зөвхөн `offline.html` хадгална), «Утсандаа суулгах» карт ба `/install` заавар. HTTPS болтол production-д идэвхгүй, харагдахгүй.
 - Deploy-ийн дараа нээлттэй хуудсанд «Системийн шинэ хувилбар гарлаа → Шинэчлэх»: build бүрийн `NEXT_PUBLIC_BUILD_ID` (`next.config.ts`) ба `/api/version`. Одоогийн http дээр ч ажиллана.
 - Тест: `tasks-overdue-seen.test.ts`, `pwa.test.ts`, `pwa.spec.ts`. Өгөгдлийн сан, эрх, dependency, env өөрчлөгдөөгүй: production-д зөвхөн image.
+- PR #79 merged; production-д 2026-12-25 22:37 (зөвхөн image, буцаах хувилбар `pre-pr79`). Health ok, `manifest.webmanifest`, `sw.js`, `offline.html` 200, алдааны лог 0. Browser, утасны smoke test-ийн тусдаа үр дүн ирээгүй.
