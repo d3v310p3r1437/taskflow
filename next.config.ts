@@ -2,7 +2,11 @@ import type { NextConfig } from "next";
 import { securityHeaders } from "./src/lib/security/headers";
 import { NAV_REDIRECTS } from "./src/lib/navigation/redirects";
 
+// One id per build (build workers inherit the variable): open pages notice a new deploy by it (src/lib/pwa/version.ts)
+process.env.TASKFLOW_BUILD_ID ??= Date.now().toString(36);
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_BUILD_ID: process.env.TASKFLOW_BUILD_ID },
   // Docker-д хөнгөн, бие даасан server.js гаргана (.next/standalone)
   output: "standalone",
   // X-Powered-By: Next.js-ийг нуух (OPS-005)

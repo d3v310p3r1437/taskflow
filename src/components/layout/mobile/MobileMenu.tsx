@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { LogOut, Search } from "lucide-react";
+import { LogOut, Search, Smartphone } from "lucide-react";
+import { useInstallState } from "@/components/pwa/use-install";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useModules, usePermissions } from "@/components/providers/permissions-provider";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -26,6 +27,7 @@ export function MobileMenu({ open, onOpenChange, orgName, badges, restricted, on
   const [query, setQuery] = useState("");
   const perms = usePermissions();
   const modules = useModules();
+  const canInstall = useInstallState() !== "none";
   const groups = restricted ? [] : [...navGroups, { label: "БУСАД", items: [settingsItem] }]
     .map((g) => ({ label: g.label ?? "ӨДӨР ТУТАМ", items: visibleNavItems(perms, modules, g.items).filter((i) => matchesNavSearch(i.label, query)) }))
     .filter((g) => g.items.length > 0);
@@ -73,6 +75,11 @@ export function MobileMenu({ open, onOpenChange, orgName, badges, restricted, on
               </ul>
             </section>
           ))}
+          {canInstall && !restricted && (
+            <Link href="/install" prefetch={false} onClick={() => change(false)} className="flex min-h-11 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground active:bg-muted">
+              <Smartphone className="h-5 w-5 text-primary" aria-hidden />Утсандаа суулгах
+            </Link>
+          )}
           <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
             <span className="flex items-center gap-3 text-sm text-foreground"><ThemeToggle className="h-11 w-11" />Гэрэл, харанхуй</span>
             <button type="button" onClick={onSignOut} className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-danger-emphasis active:bg-muted">
