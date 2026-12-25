@@ -330,6 +330,7 @@ describe("pages: permission denial is /forbidden, not a 500 (SEC-002 / SEC-003 /
     const OPEN: Record<string, string> = {
       "/briefings/report": "self-scope report",
       "/announcements": "read tab open; manage tab only when visible",
+      "/dashboard": "open to everyone; permissions only pick the «Танаас хүлээж буй» rows",
       "/evaluations": "non-managers get an empty list (ok:false), never a redirect",
       "/files": "repository open (requireSession); admin actions gated in UI + actions",
       "/kpi": "«Миний KPI» open; report/manage tabs only when visible",

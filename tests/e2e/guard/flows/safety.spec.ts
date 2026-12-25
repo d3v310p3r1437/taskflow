@@ -209,7 +209,8 @@ test("дашбордын мэдэгдэл; утасны өргөнд хэвтэ�
   const a = await openAs(browser, "admin.a");
   await a.page.setViewportSize({ width: 375, height: 812 });
   await a.page.goto("/dashboard");
-  await expect(a.page.getByTestId("safety-to-do")).toContainText("хугацаа хэтэрсэн 1");
+  await expect(a.page.getByTestId("my-inbox").getByRole("link", { name: /ХАБЭА/ })).toContainText("Хугацаа хэтэрсэн 1");
+  await expect(a.page.getByTestId("safety-to-do")).toBeHidden(); // the desktop notice
   for (const path of [url, "/safety", "/safety?tab=tasks", "/safety?tab=all", "/safety/new", "/safety/report"]) {
     await a.page.goto(path);
     await expect(a.page.getByRole("heading", { level: 1 })).toBeVisible();

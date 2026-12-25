@@ -41,6 +41,9 @@ Scale target: ~10 organizations, ~200 concurrent users.
   dark/light system to preserve contrast.
 - Layout: collapsible left sidebar (modules) + top header (search, notifications,
   theme toggle, profile, org logo). Breadcrumbs for location.
+- Phones (below `md`): no sidebar. `components/layout/mobile/`: bottom bar (Нүүр, 2 module tabs, ＋, Цэс), quick actions, full-screen
+  menu; rules in `src/lib/navigation/mobile.ts` (pure). `loadInbox` (`src/lib/inbox/load.ts`) feeds «Танаас хүлээж буй»: a module where
+  somebody must act adds a source there. Full height = `dvh`, never `100vh`; `<main>` padding is `p-4 md:p-6`.
 - UX states: skeleton loading, empty states, error states, toast on actions,
   confirm dialogs for destructive/important actions, subtle micro-interactions.
 - Responsive (desktop → tablet → mobile). Accessible (keyboard nav, WCAG contrast,
