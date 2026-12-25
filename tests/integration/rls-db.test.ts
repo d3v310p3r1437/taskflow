@@ -740,7 +740,7 @@ describe("RLS: petitions (MP-19)", () => {
 /** MP-22: safety tables are RLS-enforced and isolated per org. */
 describe("RLS: safety (MP-22)", () => {
   const ROLLBACK = new Error("probe rollback");
-  const TABLES = ["hse_reports", "hse_injuries", "hse_actions", "hse_photos", "hse_events"];
+  const TABLES = ["hse_reports", "hse_injuries", "hse_actions", "hse_photos", "hse_events", "hse_checklists", "hse_checklist_items", "hse_inspections", "hse_inspection_answers"];
 
   it("safety tables have RLS enabled and forced", async () => {
     const rows = await owner`select relname, relrowsecurity, relforcerowsecurity from pg_class where relname = any(${TABLES}) and relkind = 'r'`;

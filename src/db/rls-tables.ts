@@ -190,8 +190,13 @@ const mp22a: RlsTable[] = [
   "hseReports:hse_reports", "hseInjuries:hse_injuries", "hseActions:hse_actions", "hsePhotos:hse_photos", "hseEvents:hse_events",
 ].map((s) => s.split(":") as [string, string]).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
 
+/** MP-22 (part B): check sheets and inspections — migrations/mp22b-inspections.sql. */
+const mp22b: RlsTable[] = [
+  "hseChecklists:hse_checklists", "hseChecklistItems:hse_checklist_items", "hseInspections:hse_inspections", "hseInspectionAnswers:hse_inspection_answers",
+].map((s) => s.split(":") as [string, string]).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
+
 export const RLS_TABLES: readonly RlsTable[] = [
-  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a, ...rm01b, ...rm23, ...mp01, ...mp17, ...mp18, ...mp19, ...mp22a,
+  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a, ...rm01b, ...rm23, ...mp01, ...mp17, ...mp18, ...mp19, ...mp22a, ...mp22b,
 ];
 
 /**

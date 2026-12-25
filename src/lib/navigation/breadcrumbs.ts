@@ -24,6 +24,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/settings/vision": "Алсын хараа",
   "/settings/competencies": "Ур чадвар",
   "/my-schedule": "Миний хуваарь",
+  "/safety/checklists": "Хяналтын хуудас",
 };
 
 /** Parent pages that now live as a tab elsewhere — link there directly. */

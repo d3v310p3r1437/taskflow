@@ -128,8 +128,9 @@ export const PERMISSIONS: readonly PermissionDef[] = [
   P("petition:register", "petitions", "Өргөдөл, гомдол — бүртгэх, өөрийн бүртгэснийг харах"),
   P("petition:manage", "petitions", "Өргөдөл, гомдол — бүгдийг иргэний мэдээлэлтэй нь харах, хуваарилах, хугацаа өөрчлөх, хаах, тохиргоо, тайлан"),
   P("petition:manage:unit", "petitions", "Өргөдөл, гомдол — зөвхөн өөрийн нэгж, доод нэгжийнхийг хуваарилах, хаах (иргэний мэдээлэлгүй)"),
-  P("hse:manage", "safety", "Зөрчил, осол — бүх мэдээллийг осолдогчийн бүртгэлтэй нь харах, судлах хариуцагч томилох, залруулах арга хэмжээ өгөх, хаах, тайлан"),
-  P("hse:manage:unit", "safety", "Зөрчил, осол — зөвхөн өөрийн нэгж, доод нэгжийнх (осолдогчийн бүртгэлгүй)"),
+  P("hse:manage", "safety", "Зөрчил, осол — бүх мэдээллийг осолдогчийн бүртгэлтэй нь харах, судлах хариуцагч томилох, залруулах арга хэмжээ өгөх, хаах, тайлан; хяналтын хуудас засах, үзлэг хийх"),
+  P("hse:manage:unit", "safety", "Зөрчил, осол — зөвхөн өөрийн нэгж, доод нэгжийнх (осолдогчийн бүртгэлгүй), тэдгээрт үзлэг хийх"),
+  P("hse:inspect", "safety", "ХАБЭА-н үзлэг — бүх нэгжид үзлэг хийх, илэрсэн зөрчилд арга хэмжээ өгөх (өөрийн үзлэгийг харна)"),
   P("schedule:manage:unit", "schedule", "Сарын хуваарь — зөвхөн өөрийн нэгж, доод нэгжийн ажилтан (D-29)"),
   // Даалгавар
   P("tasks:assign", "tasks", "Даалгавар өгөх"),
@@ -245,7 +246,7 @@ const ORG_ADMIN_KEYS: readonly string[] = [
   "trip:manage", "trip:manage:unit",
   "policy:manage", "policy:report", "policy:report:unit",
   "petition:register", "petition:manage", "petition:manage:unit",
-  "hse:manage", "hse:manage:unit",
+  "hse:manage", "hse:manage:unit", "hse:inspect",
   "audit:read", "request:report", "request:manage",
 ];
 

@@ -5,6 +5,7 @@ import { PeriodLinks } from "@/components/shared/PeriodLinks";
 import { requireSession, getSessionOrgId } from "@/lib/rbac";
 import { parseReportQuery } from "@/lib/petitions/report-query";
 import { getSafetySummary, safetyYears } from "@/lib/safety/core";
+import { getInspectionSummary } from "@/lib/safety/inspections";
 import type { SafetyTotals } from "@/lib/safety/summary";
 import { resolveSafetyAccess } from "@/lib/safety/scope";
 import { toRoman } from "@/lib/utils/format";
@@ -17,8 +18,11 @@ export default async function SafetySummaryPage({ searchParams }: { searchParams
   const session = await requireSession();
   const orgId = await getSessionOrgId();
   const { year, quarter, from, to } = parseReportQuery(await searchParams);
-  const s = await getSafetySummary({ orgId, userId: session.user.id, access: await resolveSafetyAccess(session.user.id, orgId), from, to });
+  const who = { orgId, userId: session.user.id, access: await resolveSafetyAccess(session.user.id, orgId), from, to };
+  const s = await getSafetySummary(who);
   if (!s) redirect("/forbidden");
+  const ins = await getInspectionSummary(who);
+  const percent = (n: number | null) => (n === null ? "—" : `${n}%`);
   const years = await safetyYears(orgId);
   const href = (y: number, q?: number) => `/safety/report?year=${y}${q ? `&quarter=${q}` : ""}`;
   const tiles: [string, React.ReactNode][] = [
@@ -28,7 +32,7 @@ export default async function SafetySummaryPage({ searchParams }: { searchParams
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Зөрчил, ослын тайлан" description={`${from} – ${to} хооронд болсон явдал. Мэдээлсэн хүн, осолдогчийн мэдээлэл орохгүй.`}
+      <PageHeader title="Зөрчил, осол, үзлэгийн тайлан" description={`${from} – ${to} хооронд болсон явдал, хийсэн үзлэг. Мэдээлсэн хүн, осолдогчийн мэдээлэл орохгүй.`}
         breadcrumbs={[{ label: "Зөрчил, осол", href: "/safety" }, { label: "Тайлан" }]}
         actions={
           <a href={`/api/safety/export?year=${year}${quarter ? `&quarter=${quarter}` : ""}`} className="inline-flex h-10 items-center gap-2 rounded-md border border-input bg-background px-4 text-sm font-medium hover:bg-muted">
@@ -70,6 +74,31 @@ export default async function SafetySummaryPage({ searchParams }: { searchParams
           </table>
         </section>
       ))}
+      <section aria-labelledby="safety-inspections-h" className="space-y-4 rounded-xl border border-border bg-card p-5" data-testid="inspection-summary">
+        <h2 id="safety-inspections-h" className="font-medium">ХАБЭА-н үзлэг</h2>
+        <dl className="flex flex-wrap gap-x-8 gap-y-2">
+          {([["Хийсэн үзлэг", ins.total], ["Биелэлт", percent(ins.score.percent)], ["Илэрсэн зөрчил", ins.score.no], ["Арга хэмжээ өгөөгүй зөрчил", ins.unhandled]] as const).map(([label, n]) => (
+            <div key={label} className="flex items-baseline gap-2"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="font-semibold">{n}</dd></div>
+          ))}
+        </dl>
+        {ins.total > 0 && ins.groups.map((g) => (
+          <div key={g.title} role="region" aria-label={`Үзлэг: ${g.title}`} tabIndex={0} className="overflow-x-auto">
+            <table className="w-full min-w-[28rem] text-sm">
+              <thead className="border-b border-border text-left text-xs text-muted-foreground">
+                <tr><th scope="col" className="py-2 pr-3 font-medium">{g.title}</th>{["Үзлэг", "Биелэлт", "Зөрчил"].map((h) => <th key={h} scope="col" className="px-3 py-2 text-right font-medium">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {g.rows.map((r) => (
+                  <tr key={r.label} className="border-b border-border last:border-0">
+                    <th scope="row" className="py-2 pr-3 text-left font-normal">{r.label}</th>
+                    {[r.total, percent(r.score.percent), r.score.no].map((x, i) => <td key={i} className="px-3 py-2 text-right tabular-nums">{x}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </section>
     </div>
   );
 }

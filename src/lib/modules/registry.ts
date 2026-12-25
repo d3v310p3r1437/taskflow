@@ -65,7 +65,7 @@ export const MODULES: readonly ModuleDef[] = [
   { key: "trips", label: "Албан томилолт", group: "hr", routes: ["/trips"], permissionPrefixes: ["trip:"], actionFiles: ["trips"], apiRoutes: ["trips/attachments/[attachmentId]"], softRequires: ["attendance"] },
   { key: "policies", label: "Дүрэм, журам", group: "communication", routes: ["/policies"], permissionPrefixes: ["policy:"], actionFiles: ["policies"], apiRoutes: ["policies/versions/[versionId]/file", "policies/export"] },
   { key: "petitions", label: "Өргөдөл, гомдол", group: "communication", routes: ["/petitions"], permissionPrefixes: ["petition:"], actionFiles: ["petitions"], apiRoutes: ["petitions/attachments/[attachmentId]", "petitions/export"] },
-  { key: "safety", label: "ХАБЭА: зөрчил, осол", group: "hr", routes: ["/safety"], permissionPrefixes: ["hse:"], actionFiles: ["safety"], apiRoutes: ["safety/photos/[photoId]", "safety/export"] },
+  { key: "safety", label: "ХАБЭА: зөрчил, осол, үзлэг", group: "hr", routes: ["/safety"], permissionPrefixes: ["hse:"], actionFiles: ["safety", "safety-inspections"], apiRoutes: ["safety/photos/[photoId]", "safety/export"] },
   { key: "badges", label: "Цол", group: "rewards", routes: ["/settings/badges"], permissionPrefixes: ["badge:"], actionFiles: ["badges", "my-badges"], apiRoutes: [] },
 ];
 

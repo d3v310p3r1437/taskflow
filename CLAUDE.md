@@ -207,6 +207,8 @@ Safety reports (MP-22 part A, module `safety`; plan docs/improvement/MP22_SAFETY
 - Labels, categories and deadlines come from the OSH law, Government resolution 269/2015 and MNS ISO 45001: read docs/improvement/MP22_SAFETY_TERMS.md before changing any wording.
 - A hidden reporter's name reaches nobody else, not even admins; injuries reach only hse:manage and the investigator. An action is verified by someone other than its assignee.
   An accident or poisoning is never rejected; closed is final. Photos only via /api/safety/photos/[photoId]. Permission prefix `hse:` (`safety:` belongs to briefings).
+- Inspections (part B, src/lib/safety/inspections.ts, inspection-rules.ts): hse_checklists + hse_checklist_items (written by each org; never ship "official" questions), hse_inspections[draft|finished],
+  hse_inspection_answers (question copied at start; answer yes|no|na, "no" needs a note; action_id). Finished is final. All actions of one inspection hang on ONE hse_report. Permission `hse:inspect`.
 
 Cross-cutting:
 - attachments(id, organization_id, entity_type, entity_id, file_name, file_url,
@@ -323,10 +325,11 @@ permissions regardless — `requirePermission()` stays in every server action.
 - Албан томилолт (MP-17, модуль `trips`): хүсэлт → батлах → тайлан (хавсралттай), ирцэд «Томилолттой». Production: docs/improvement/PRODUCTION_ROLLOUT_mp17.md.
 - Дүрэм, журмын сан (MP-18, модуль `policies`): хувилбар, хамрах хүрээ, танилцсан баталгаа, тайлан/Excel/сануулга. Production: docs/improvement/PRODUCTION_ROLLOUT_mp18.md.
 - Иргэдийн өргөдөл, гомдол (MP-19, модуль `petitions`): дугаар, хугацаа, хариуцагч, хариу, тайлан/Excel. Production: docs/improvement/PRODUCTION_ROLLOUT_mp19.md.
-- ХАБЭА: зөрчил, осол (MP-22 А хэсэг, модуль `safety`): мэдээлэх, судлан бүртгэх, залруулах арга хэмжээ, тайлан/Excel. Production: docs/improvement/PRODUCTION_ROLLOUT_mp22a.md.
+- ХАБЭА: зөрчил, осол (MP-22 А хэсэг, модуль `safety`): мэдээлэх, судлан бүртгэх, залруулах арга хэмжээ, тайлан/Excel. Production: docs/improvement/PRODUCTION_ROLLOUT_mp22a.md. Б хэсэг: хяналтын хуудас, үзлэг (PRODUCTION_ROLLOUT_mp22b.md).
+- Утасны харагдац (PWA 1-р үе): доод мөр, ＋ түргэн үйлдэл, «Танаас хүлээж буй». Дараагийн үеүд: docs/improvement/PWA_MOBILE_PLAN.md.
 
 ## Дараагийн ажил (хийгдэх)
-- MP-22 Б хэсэг: ХАБЭА-н үзлэг, хяналтын хуудас (docs/improvement/MP22_SAFETY_PLAN.md). Эхлээд хэрэглэгчээс маягтыг нь авна.
+- PWA 2–4-р үе (docs/improvement/PWA_MOBILE_PLAN.md): HTTPS, домэйн, шинэ сангийн шийдвэрийг хэрэглэгчээс хүлээж байна.
 - ROADMAP (docs/improvement/ROADMAP.md)-д үлдсэн: RM-16 backup-ийн гадаад хуулбар (⏸ хойшилсон 2026-12-16 —
   хадгалах газар тодорхойгүй), RM-06 antivirus, RM-11 хойшилсон major шинэчлэл.
 - Шинэ ажил хэрэглэгчийн шууд бичсэн саналаас ирнэ (тэмдэглээд одоогийн ажлын дараа дарааллаар нь хийнэ).
