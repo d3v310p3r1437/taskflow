@@ -10,6 +10,10 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 export const metadata: Metadata = {
   title: "TaskFlow",
   description: "Байгууллагын ажлын урсгалын систем",
+  manifest: "/manifest.webmanifest",
+  icons: { apple: "/icons/apple-touch-icon.png" },
+  // iPhone: opened from the home screen without Safari's bars
+  appleWebApp: { capable: true, title: "TaskFlow", statusBarStyle: "default" },
 };
 
 /** cover: the page reaches under the notch; the shell pads itself with env(safe-area-inset-*). */

@@ -25,7 +25,7 @@ const CORE_ACTION_FILES = [
 ];
 
 const CORE_API_ROUTES = [
-  "auth/[...all]", "csp-report", "health", "uploads", "audit-logs/export", "hr/children/export",
+  "auth/[...all]", "csp-report", "health", "version", "uploads", "audit-logs/export", "hr/children/export",
 ];
 
 function walkRoutes(dir: string, base = ""): string[] {

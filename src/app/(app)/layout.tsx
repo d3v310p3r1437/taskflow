@@ -28,6 +28,7 @@ import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { getUnreadLetterCount } from "@/server/actions/letters";
 import { getUnreadRequestCount } from "@/server/actions/service-requests";
 import { getMyBriefing } from "@/server/actions/daily-briefing";
+import { PwaClient } from "@/components/pwa/PwaClient";
 import { OverdueModal } from "@/components/shared/OverdueModal";
 import { DailyBriefingModal } from "@/components/shared/DailyBriefingModal";
 import { ChatProvider } from "@/components/chat/ChatProvider";
@@ -148,6 +149,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return (
       <PermissionsProvider permissions={permissions} modules={[...enabledModules]}>
         <ModuleRouteGuard />
+        <PwaClient />
         <ChatProvider currentUserId={session.user.id} enabled={on("chat")}>
           {/* Outer wrapper carries brand CSS vars so ALL children (incl. fixed-position chat widgets) inherit them;
               globals.css maps them to --primary/--ring per mode ([data-brand]). */}
@@ -183,7 +185,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               {children}
             </AppShell>
             {on("chat") && <GlobalChatUI />}
-            {!quizTakerMode && on("tasks") && <OverdueModal overdueTasks={overdueTasks} />}
+            {!quizTakerMode && on("tasks") && <OverdueModal userId={session.user.id} overdueTasks={overdueTasks} />}
             {briefingData && !quizTakerMode && (
               <DailyBriefingModal
                 data={briefingData}

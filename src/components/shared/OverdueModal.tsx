@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import {
@@ -12,16 +12,19 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared";
+import { claimOverdueReminder } from "@/lib/tasks-overdue-seen";
 import type { OverdueTask } from "@/server/jobs/tasks-due";
 
 interface Props {
+  userId: string;
   overdueTasks: OverdueTask[];
 }
 
-export function OverdueModal({ overdueTasks }: Props) {
+export function OverdueModal({ userId, overdueTasks }: Props) {
   const pathname = usePathname();
   const router   = useRouter();
   const [open, setOpen] = useState(false);
+  const shown = useRef(false);
 
   // /tasks (all tabs, PC-11) and a task's own page are where the user acts on it
   const KNOWN_TASK_PAGES = ["new"];
@@ -33,8 +36,10 @@ export function OverdueModal({ overdueTasks }: Props) {
   useEffect(() => {
     if (overdueTasks.length === 0) return;
     if (isSuppressed) return;
-    setOpen(true);
-  }, [pathname]); // reopen on every page navigation
+    // Once a day; where the browser keeps nothing, once per page load
+    if (claimOverdueReminder(() => window.localStorage, userId) ?? !shown.current) setOpen(true);
+    shown.current = true;
+  }, [pathname, isSuppressed, overdueTasks.length, userId]);
 
   if (overdueTasks.length === 0) return null;
 

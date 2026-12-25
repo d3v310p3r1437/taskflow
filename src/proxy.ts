@@ -51,5 +51,6 @@ export const config = {
   // `/api/auth` now runs through the proxy so its X-Forwarded-For is stripped (rate limit).
   // `/api/uploads` is skipped: a proxied request body is buffered and cut at 10MB
   // (`proxyClientMaxBodySize`); that route checks the session itself before reading the body.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/uploads).*)"],
+  // PWA files are fetched without a session (the manifest even without cookies) and hold no data.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/uploads|icons/|manifest\\.webmanifest$|sw\\.js$|offline\\.html$).*)"],
 };

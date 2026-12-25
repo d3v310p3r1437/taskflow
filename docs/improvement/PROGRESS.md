@@ -749,3 +749,10 @@
 - Эрх `hse:inspect` (бүх нэгжид үзлэг хийнэ, зөвхөн өөрийнхийг харна; анхдагчаар org-admin); `hse:manage` хуудас засна; `hse:manage:unit` өөрийн нэгжид.
 - 4 хүснэгт + RLS (stage 3): `migrations/mp22b-inspections.sql` (dev контейнерын түр санд 2 удаа туршсан, схем dev-тэй ижил). Шинэ dependency байхгүй.
 - Тест: `inspection-rules.test.ts`, `safety-inspections-db.test.ts`, `safety-inspections.spec.ts`. Production: `PRODUCTION_ROLLOUT_mp22b.md` (А хэсгийн дараа).
+- PR #76, #77, #78 merged; production-д 2026-12-25: А хэсэг + утасны харагдац нэг build (`pre-mp22a`), дараа нь Б хэсэг (SQL → image, `pre-mp22b` → эрх). Хэрэглэгч командууд амжилттай гэж мэдэгдсэн; жинхэнэ утсан дээрх шалгалтын тусдаа үр дүн ирээгүй.
+
+## Хугацаа хэтэрсэн даалгаврын цонх + PWA 2-р үеийн эхний хэсэг (2026-12-25, branch `improve/pwa-install`)
+- «Хугацаа хэтэрсэн даалгавар» цонх хуудас бүрт биш, хүн бүрт төхөөрөмж тутамд өдөрт нэг удаа (Улаанбаатарын цагаар). Browser-т хадгална: `src/lib/tasks-overdue-seen.ts`.
+- PWA: manifest, дүрс, `sw.js` (зөвхөн `offline.html` хадгална), «Утсандаа суулгах» карт ба `/install` заавар. HTTPS болтол production-д идэвхгүй, харагдахгүй.
+- Deploy-ийн дараа нээлттэй хуудсанд «Системийн шинэ хувилбар гарлаа → Шинэчлэх»: build бүрийн `NEXT_PUBLIC_BUILD_ID` (`next.config.ts`) ба `/api/version`. Одоогийн http дээр ч ажиллана.
+- Тест: `tasks-overdue-seen.test.ts`, `pwa.test.ts`, `pwa.spec.ts`. Өгөгдлийн сан, эрх, dependency, env өөрчлөгдөөгүй: production-д зөвхөн image.
