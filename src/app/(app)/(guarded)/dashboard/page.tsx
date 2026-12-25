@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Users, LayoutGrid, Briefcase, BookCheck, Inbox } from "lucide-react";
+import { Users, LayoutGrid, Briefcase, BookCheck, HardHat, Inbox } from "lucide-react";
 import { db } from "@/db";
 import { withOrg, type OrgTx } from "@/db/with-org";
 import {
@@ -20,6 +20,7 @@ import { loadMyToday } from "@/lib/attendance/my";
 import { toTodayCard } from "@/lib/attendance/rows";
 import { countMyPending } from "@/lib/policies/core";
 import { countMyPetitions } from "@/lib/petitions/core";
+import { listMySafetyTasks } from "@/lib/safety/core";
 import { RichTextContent } from "@/components/shared/RichTextContent";
 
 export default async function DashboardPage() {
@@ -41,6 +42,12 @@ export default async function DashboardPage() {
   const petitionsToAnswer = modules.has("petitions")
     ? await requireSession().then((s) => countMyPetitions({ orgId, userId: s.user.id })).catch((err) => { logActionError("dashboardPetitions", err); return null; })
     : null;
+
+  // MP-22: надад өгсөн, хийгээгүй ХАБЭА-н арга хэмжээ
+  const safetyTasks = modules.has("safety")
+    ? await requireSession().then((s) => listMySafetyTasks({ orgId, userId: s.user.id })).catch((err) => { logActionError("dashboardSafety", err); return []; })
+    : [];
+  const safetyOverdue = safetyTasks.filter((t) => t.overdue).length;
 
   // DASH-002: ONE position type per person — primary unit position first, then the latest current
   // primary appointment (getEmployees()-тай нэгэн адил). Scalar subqueries, so a person with two
@@ -229,6 +236,14 @@ export default async function DashboardPage() {
           className={`flex items-center gap-3 rounded-xl px-5 py-4 text-sm font-medium hover:underline ${petitionsToAnswer.overdue > 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-warning-subtle text-warning-emphasis"}`}>
           <Inbox className="h-5 w-5 shrink-0" />
           Хариу өгөх өргөдөл {petitionsToAnswer.open}{petitionsToAnswer.overdue > 0 && `, хугацаа хэтэрсэн ${petitionsToAnswer.overdue}`}
+        </Link>
+      )}
+
+      {safetyTasks.length > 0 && (
+        <Link href="/safety?tab=tasks" data-testid="safety-to-do"
+          className={`flex items-center gap-3 rounded-xl px-5 py-4 text-sm font-medium hover:underline ${safetyOverdue > 0 ? "bg-danger-subtle text-danger-emphasis" : "bg-warning-subtle text-warning-emphasis"}`}>
+          <HardHat className="h-5 w-5 shrink-0" />
+          Хийх залруулах арга хэмжээ (ХАБЭА) {safetyTasks.length}{safetyOverdue > 0 && `, хугацаа хэтэрсэн ${safetyOverdue}`}
         </Link>
       )}
 

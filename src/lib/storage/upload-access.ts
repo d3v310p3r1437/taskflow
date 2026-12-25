@@ -13,7 +13,7 @@ const PREFIX_FIRST = new Set([
 const HR_SUBFOLDERS = new Set(["hr-docs"]);
 
 export type UploadAccessPolicy =
-  | { allow: false; reason: "repository" | "service-request-attachment" | "trip-attachment" | "policy-file" | "petition-attachment" | "unknown" | "no-org" }
+  | { allow: false; reason: "repository" | "service-request-attachment" | "trip-attachment" | "policy-file" | "petition-attachment" | "safety-photo" | "unknown" | "no-org" }
   | { allow: true; fileOrgId: string; requireHrRead: boolean; isChat: boolean };
 
 export function classifyUploadPath(policySegments: readonly string[]): UploadAccessPolicy {
@@ -30,6 +30,9 @@ export function classifyUploadPath(policySegments: readonly string[]): UploadAcc
 
   // MP-19: зөвхөн /api/petitions/attachments/{id}-ээр (иргэний мэдээлэл харах эрхтэй хүн)
   if (first === "petitions") return { allow: false, reason: "petition-attachment" };
+
+  // MP-22: зөвхөн /api/safety/photos/{id}-ээр (мэдээллийг харах эрхтэй хүн)
+  if (first === "safety") return { allow: false, reason: "safety-photo" };
 
   if (PREFIX_FIRST.has(first)) {
     // {prefix}/{orgId}/... — orgId заавал (хуучин orgId-гүй файл → fail-closed)

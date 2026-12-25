@@ -7,7 +7,7 @@ import { parseReportQuery } from "@/lib/petitions/report-query";
 import type { ReportTotals } from "@/lib/petitions/report";
 import { resolvePetitionAccess } from "@/lib/petitions/scope";
 import { toRoman } from "@/lib/utils/format";
-import { PeriodLinks } from "../_components/PeriodLinks";
+import { PeriodLinks } from "@/components/shared/PeriodLinks";
 
 const percent = (t: ReportTotals) => (t.onTimePercent === null ? "—" : `${t.onTimePercent}%`);
 const days = (t: ReportTotals) => t.averageDays ?? "—";

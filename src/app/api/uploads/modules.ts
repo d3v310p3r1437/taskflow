@@ -63,4 +63,9 @@ export const UPLOAD_MODULES: Record<string, UploadModule> = {
     policy: { types: UPLOAD_PRESETS.serviceRequestAttachment },
     authorize: () => orgFolder(requireSession(), "petitions"),
   },
+  /** MP-22: зөрчил, арга хэмжээний зураг — хэн хавсаргах, харахыг src/lib/safety/core.ts шалгана */
+  safetyPhoto: {
+    policy: { types: UPLOAD_PRESETS.photo },
+    authorize: () => orgFolder(requireSession(), "safety"),
+  },
 };

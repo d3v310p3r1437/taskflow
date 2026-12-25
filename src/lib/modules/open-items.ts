@@ -3,9 +3,10 @@ import type { OrgTx } from "@/db/with-org";
 import {
   annualLeaveRequests, tasks, fulfillments, meetingAssignmentTargets, quizAttempts, liveSessions,
   crosswords, crosswordAttempts, wordsearchPuzzles, wordsearchAttempts, surveys, reviewCycles,
-  serviceRequests, businessTrips, policies, petitions,
+  serviceRequests, businessTrips, policies, petitions, hseReports, hseActions,
 } from "@/db/schema";
 import { OPEN_STATUSES as PETITION_OPEN } from "@/lib/petitions/due-date";
+import { ACTIVE_REPORTS, UNFINISHED_ACTIONS } from "@/lib/safety/rules";
 import { TASK_STATUS } from "@/db/schema/tasks";
 import type { ModuleKey } from "./registry";
 
@@ -43,6 +44,15 @@ export const OPEN_ITEM_COUNTERS: Partial<Record<ModuleKey, OpenItemCounter>> = {
     label: "хариу өгөөгүй өргөдөл, гомдол",
     count: num(await tx.select({ n: count() }).from(petitions)
       .where(and(eq(petitions.organizationId, orgId), inArray(petitions.status, [...PETITION_OPEN])))),
+  }],
+  safety: async (tx, orgId) => [{
+    label: "хаагаагүй зөрчил, ослын мэдээлэл",
+    count: num(await tx.select({ n: count() }).from(hseReports)
+      .where(and(eq(hseReports.organizationId, orgId), inArray(hseReports.status, [...ACTIVE_REPORTS])))),
+  }, {
+    label: "дуусаагүй залруулах арга хэмжээ",
+    count: num(await tx.select({ n: count() }).from(hseActions)
+      .where(and(eq(hseActions.organizationId, orgId), inArray(hseActions.status, [...UNFINISHED_ACTIONS])))),
   }],
   tasks: async (tx, orgId) => [{
     label: "дуусаагүй даалгавар",

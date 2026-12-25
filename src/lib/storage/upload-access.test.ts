@@ -48,6 +48,9 @@ describe("classifyUploadPath (FILE-005/REQ-002)", () => {
   it("өргөдлийн хавсралт шууд замаар хэзээ ч нээгдэхгүй (MP-19)", () => {
     for (const s of ["petitions", "Petitions"]) expect(classify([s, ORG, `${FILE}.pdf`])).toEqual({ allow: false, reason: "petition-attachment" });
   });
+  it("зөрчил, ослын зураг шууд замаар хэзээ ч нээгдэхгүй (MP-22)", () => {
+    for (const s of ["safety", "Safety"]) expect(classify([s, ORG, `${FILE}.jpg`])).toEqual({ allow: false, reason: "safety-photo" });
+  });
   it("repository / orgId-гүй / үл мэдэгдэх угтвар → татгалзана", () => {
     expect(classify(["Repository", ORG, `${FILE}.pdf`])).toEqual({ allow: false, reason: "repository" });
     expect(classify(["tasks", `${FILE}.pdf`])).toEqual({ allow: false, reason: "no-org" });

@@ -37,3 +37,4 @@ export * from "./attendance";
 export * from "./trips";
 export * from "./policies";
 export * from "./petitions";
+export * from "./safety";
