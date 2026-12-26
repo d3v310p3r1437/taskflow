@@ -13,6 +13,7 @@ import { privateStorage, parseOwnedUploadUrl, sanitizeDisplayName, UPLOAD_PRESET
 /** CHAT-001: нэг мессежийн хавсралтын дээд тоо */
 const MAX_CHAT_ATTACHMENTS = 10;
 import { chatEmitter } from "@/lib/chat-emitter";
+import { chatPushDue, sendPush } from "@/lib/push/send";
 import { resolveFeaturedTiers } from "@/lib/badges/featured";
 import { and, desc, eq, inArray, isNull, ne, count, sql, lt, ilike } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -744,6 +745,12 @@ export async function sendMessage(
 
     for (const { userId: memberId } of members) {
       chatEmitter.emit(memberId, payload);
+    }
+
+    // Phone message for a direct chat; in a group only a mention (below) rings the phone.
+    if (membership.convType === "direct") {
+      const others = members.map((m) => m.userId).filter((id) => id !== userId && !validMentions.some((v) => v.id === id) && chatPushDue(id, conversationId));
+      void sendPush({ organizationId: orgId, userIds: others, type: "chat_message", title: "Танд шинэ зурвас ирлээ", link: `/chat?c=${conversationId}` });
     }
 
     // CHAT-006 / Q-60: дурдагдсан хүнд мэдэгдэл (@everyone-д үгүй, өөрийгөө хасна). Засахад mention

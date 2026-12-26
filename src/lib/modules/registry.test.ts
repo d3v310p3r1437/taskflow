@@ -20,7 +20,7 @@ const ROOT = process.cwd();
 const CORE_ACTION_FILES = [
   "assignments", "audit", "change-password", "delegations", "employee-change-requests",
   "employee-details", "employee-employment", "employee-extra", "employees", "hr-dashboard",
-  "hr-file-upload", "my-profile", "notifications", "org-units", "organization-modules", "organizations", "positions",
+  "hr-file-upload", "my-profile", "notifications", "push", "org-units", "organization-modules", "organizations", "positions",
   "public-holidays", "roles", "unit-types", "users",
 ];
 

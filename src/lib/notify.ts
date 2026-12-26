@@ -5,6 +5,7 @@ import { notifications, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { formatActorLabel, shouldSkipSelfNotify } from "@/lib/notifications/actor-label";
 import { chatEmitter } from "@/lib/chat-emitter";
+import { sendPush } from "@/lib/push/send";
 
 /**
  * Live signal after a notification row is written: every open tab of the recipients gets
@@ -57,6 +58,7 @@ export async function notify(params: NotifyParams): Promise<void> {
       }),
     );
     signalRecipients([params.userId], params.type);
+    void sendPush({ ...params, userIds: [params.userId] }); // only the title and the link leave the server
   } catch (err) {
     // Notification failures must not surface to the user, but must not vanish either.
     log.error("notify_failed", { type: params.type, organizationId: params.organizationId }, err);
@@ -97,6 +99,7 @@ export async function notifyMany(params: NotifyManyParams): Promise<void> {
       }))),
     );
     signalRecipients(userIds, params.type);
+    void sendPush({ ...params, userIds });
   } catch (err) {
     log.error("notify_failed", { type: params.type, organizationId: params.organizationId, recipients: userIds.length }, err);
   }
@@ -130,6 +133,7 @@ export async function notifySystem(params: NotifySystemParams): Promise<void> {
       }))),
     );
     signalRecipients(userIds, params.type);
+    void sendPush({ ...params, userIds });
   } catch (err) {
     console.error("[notify] failed:", err);
   }

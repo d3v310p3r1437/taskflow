@@ -22,6 +22,8 @@ import { loadInbox } from "@/lib/inbox/load";
 import { resolveAttendanceScope } from "@/lib/attendance/scope";
 import { resolveTripScope } from "@/lib/trips/scope";
 import { InstallCard } from "@/components/pwa/InstallCard";
+import { PushCard } from "@/components/pwa/PushCard";
+import { pushConfig } from "@/lib/push/send";
 import { QuickActionGrid } from "@/components/layout/mobile/QuickActions";
 import { InboxBanners, InboxList } from "./_components/InboxNotices";
 import { RichTextContent } from "@/components/shared/RichTextContent";
@@ -224,6 +226,7 @@ export default async function DashboardPage() {
 
       <InboxList items={inbox} />
       <InstallCard />
+      {pushConfig() && <PushCard userId={session.user.id} />}
       <section aria-labelledby="quick-h" className="md:hidden">
         <h2 id="quick-h" className="mb-2 text-base font-semibold text-foreground">Түргэн үйлдэл</h2>
         <QuickActionGrid />

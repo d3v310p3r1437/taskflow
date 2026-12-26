@@ -45,6 +45,7 @@ Scale target: ~10 organizations, ~200 concurrent users.
   menu; rules in `src/lib/navigation/mobile.ts` (pure). `loadInbox` (`src/lib/inbox/load.ts`) feeds «Танаас хүлээж буй»: a module where
   somebody must act adds a source there. Full height = `dvh`, never `100vh`; `<main>` padding is `p-4 md:p-6`.
 - PWA (`src/lib/pwa/`, `src/components/pwa/`, `public/sw.js`): the service worker stores ONLY `offline.html`, never pages or API answers (personal data). Install UI shows only on HTTPS. `/api/version` + `BUILD_ID` drive the «шинэ хувилбар» notice.
+- Push (`src/lib/push/`): `notify*` also calls `sendPush`. A notification's `title` appears on locked phones: never put names, chat text or health data in it. A new notification type = check `categoryOf` in `rules.ts`. Off until `VAPID_*` env is set.
 - UX states: skeleton loading, empty states, error states, toast on actions,
   confirm dialogs for destructive/important actions, subtle micro-interactions.
 - Responsive (desktop → tablet → mobile). Accessible (keyboard nav, WCAG contrast,

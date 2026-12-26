@@ -33,7 +33,7 @@ async function main() {
   await sql.unsafe(`ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO taskflow_app`);
   await sql.unsafe(`ALTER DEFAULT PRIVILEGES FOR ROLE "${owner}" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO taskflow_app`);
   // stage 1 (3.7) + stage 2 HR tables (8b, D-44 (б)) + auth column grants (8b.3, D-45)
-  for (const file of ["phase3-rls.sql", "phase8b-rls.sql", "phase8b-auth-grants.sql", "phase8b-uploads.sql", "rm07-batch1-rls.sql", "rm07-batch2-rls.sql", "rm07-batch3a-rls.sql", "rm07-batch3b-rls.sql", "rm04-delegations.sql", "rm10-wordsearch-collect.sql", "rm01a-plans.sql", "rm01b-evaluation-config.sql", "rm23-organization-modules.sql", "mp01-attendance.sql", "mp17-trips.sql", "mp18-policies.sql", "mp19-petitions.sql", "mp22a-safety.sql", "mp22b-inspections.sql"]) {
+  for (const file of ["phase3-rls.sql", "phase8b-rls.sql", "phase8b-auth-grants.sql", "phase8b-uploads.sql", "rm07-batch1-rls.sql", "rm07-batch2-rls.sql", "rm07-batch3a-rls.sql", "rm07-batch3b-rls.sql", "rm04-delegations.sql", "rm10-wordsearch-collect.sql", "rm01a-plans.sql", "rm01b-evaluation-config.sql", "rm23-organization-modules.sql", "mp01-attendance.sql", "mp17-trips.sql", "mp18-policies.sql", "mp19-petitions.sql", "mp22a-safety.sql", "mp22b-inspections.sql", "pwa-push.sql"]) {
     await sql.unsafe(fs.readFileSync(`docs/improvement/migrations/${file}`, "utf8"));
   }
   console.log("RLS ready (taskflow_app + stage 1/2/3 policies)");
