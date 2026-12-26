@@ -20,7 +20,7 @@ describe("AUTH-009 action gate", () => {
   it("allowWhileGated зөвхөн батлагдсан файлуудад (жагсаалт тэлэхэд хянагдана)", () => {
     const ALLOWED_FILES = new Set([
       "my-profile.ts", "my-badges.ts", "employee-change-requests.ts", "change-password.ts",
-      "notifications.ts", "daily-briefing.ts", "chat.ts", "chat-group.ts", "chat-upload.ts",
+      "notifications.ts", "push.ts", "daily-briefing.ts", "chat.ts", "chat-group.ts", "chat-upload.ts",
       "quiz-take.ts", "quiz-practice.ts", "quiz-live.ts",
     ]);
     const dir = path.join(process.cwd(), "src/server/actions");

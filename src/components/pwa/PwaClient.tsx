@@ -4,15 +4,18 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { isImmersivePath } from "@/lib/navigation/mobile";
+import { syncPush } from "@/lib/pwa/push";
 import { isOutdated } from "@/lib/pwa/version";
 
 const EVERY = 15 * 60_000;
 
-/** Registers the service worker (HTTPS or localhost only) and offers a reload after a deploy. */
-export function PwaClient() {
+/** Registers the service worker (HTTPS or localhost only), renews this browser's push registration, offers a reload after a deploy. */
+export function PwaClient({ userId, pushKey }: { userId: string; pushKey: string | null }) {
   const pathname = usePathname();
   const immersive = useRef(false);
   useEffect(() => { immersive.current = isImmersivePath(pathname); }, [pathname]);
+
+  useEffect(() => { if (pushKey) syncPush(userId, pushKey); }, [userId, pushKey]);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "production") return;

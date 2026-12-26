@@ -12,6 +12,7 @@ import {
   markAsRead,
   type NotificationRow,
 } from "@/server/actions/notifications";
+import { setIconCount } from "@/lib/pwa/push";
 import { UnreadDot } from "@/components/shared/UnreadDot";
 import { useIsPathEnabled } from "@/components/providers/permissions-provider";
 
@@ -50,6 +51,8 @@ export function NotificationBell() {
     void refreshCount();
     if (open) void getMyNotifications(20).then(setItems).catch(() => {});
   }, { delayMs: 300, jitterMs: 0 });
+
+  useEffect(() => { setIconCount(count); }, [count]);
 
   // Close on outside click
   useEffect(() => {

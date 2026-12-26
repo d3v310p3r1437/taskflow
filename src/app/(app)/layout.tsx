@@ -28,6 +28,7 @@ import { getUnreadAnnouncementCount } from "@/server/actions/announcements";
 import { getUnreadLetterCount } from "@/server/actions/letters";
 import { getUnreadRequestCount } from "@/server/actions/service-requests";
 import { getMyBriefing } from "@/server/actions/daily-briefing";
+import { pushConfig } from "@/lib/push/send";
 import { PwaClient } from "@/components/pwa/PwaClient";
 import { OverdueModal } from "@/components/shared/OverdueModal";
 import { DailyBriefingModal } from "@/components/shared/DailyBriefingModal";
@@ -149,7 +150,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return (
       <PermissionsProvider permissions={permissions} modules={[...enabledModules]}>
         <ModuleRouteGuard />
-        <PwaClient />
+        <PwaClient userId={session.user.id} pushKey={pushConfig()?.publicKey ?? null} />
         <ChatProvider currentUserId={session.user.id} enabled={on("chat")}>
           {/* Outer wrapper carries brand CSS vars so ALL children (incl. fixed-position chat widgets) inherit them;
               globals.css maps them to --primary/--ring per mode ([data-brand]). */}

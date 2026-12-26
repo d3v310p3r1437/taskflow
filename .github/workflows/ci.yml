@@ -72,12 +72,14 @@ jobs:
           APP_PW="$(openssl rand -hex 24)"
           echo "::add-mask::$APP_PW"
           echo "APP_DB_PASSWORD=$APP_PW" >> "$GITHUB_ENV"
+          npx web-push generate-vapid-keys --json | node -e 'const k=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(`VAPID_PUBLIC_KEY=${k.publicKey}\nVAPID_PRIVATE_KEY=${k.privateKey}\nVAPID_SUBJECT=https://example.com`)' >> "$GITHUB_ENV"
           echo "DATABASE_URL_APP=postgresql://taskflow_app:$APP_PW@localhost:5434/taskflow_ci" >> "$GITHUB_ENV"
       - name: Write .env (read by drizzle, seeds, with-dev-env)
         if: steps.scope.outputs.docs_only != 'true'
         run: |
           printf 'DATABASE_URL=%s\nDATABASE_URL_APP=%s\nNEXT_PUBLIC_APP_URL=%s\nBETTER_AUTH_URL=%s\nBETTER_AUTH_SECRET=%s\nNEXT_SERVER_ACTIONS_ENCRYPTION_KEY=%s\n' \
             "$DATABASE_URL" "$DATABASE_URL_APP" "$NEXT_PUBLIC_APP_URL" "$BETTER_AUTH_URL" "$BETTER_AUTH_SECRET" "$NEXT_SERVER_ACTIONS_ENCRYPTION_KEY" > .env
+          printf 'VAPID_PUBLIC_KEY=%s\nVAPID_PRIVATE_KEY=%s\nVAPID_SUBJECT=%s\n' "$VAPID_PUBLIC_KEY" "$VAPID_PRIVATE_KEY" "$VAPID_SUBJECT" >> .env
       - if: steps.scope.outputs.docs_only != 'true'
         run: npx tsc --noEmit
       - if: steps.scope.outputs.docs_only != 'true'

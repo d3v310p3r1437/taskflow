@@ -756,3 +756,11 @@
 - PWA: manifest, дүрс, `sw.js` (зөвхөн `offline.html` хадгална), «Утсандаа суулгах» карт ба `/install` заавар. HTTPS болтол production-д идэвхгүй, харагдахгүй.
 - Deploy-ийн дараа нээлттэй хуудсанд «Системийн шинэ хувилбар гарлаа → Шинэчлэх»: build бүрийн `NEXT_PUBLIC_BUILD_ID` (`next.config.ts`) ба `/api/version`. Одоогийн http дээр ч ажиллана.
 - Тест: `tasks-overdue-seen.test.ts`, `pwa.test.ts`, `pwa.spec.ts`. Өгөгдлийн сан, эрх, dependency, env өөрчлөгдөөгүй: production-д зөвхөн image.
+- PR #79 merged; production-д 2026-12-25 22:37 (зөвхөн image, буцаах хувилбар `pre-pr79`). Health ok, `manifest.webmanifest`, `sw.js`, `offline.html` 200, алдааны лог 0. Browser, утасны smoke test-ийн тусдаа үр дүн ирээгүй.
+
+## Утасны мэдэгдэл (PWA 3-р үе, 2026-12-25, branch `improve/pwa-push`)
+- `src/lib/push/` (rules.ts цэвэр, send.ts), `src/lib/pwa/push.ts` (browser тал), `public/sw.js`, `/notifications/settings`. `notify`, `notifyMany`, `notifySystem` мөр бичсэний дараа `sendPush` дуудна; чатад зөвхөн шууд зурвас ба дурдалт, нэг чатаас минутад нэг.
+- Серверээс зөвхөн **гарчиг, дотоод холбоос, уншаагүй тоо** гарна. Бүртгэл нэвтрэлтийн session-д холбоотой (FK CASCADE): гарах, нууц үг солих, идэвхгүй болгоход устна. Зөвхөн танигдсан push серверийн хаяг (SSRF).
+- Анхдагч: бүх төрөл асаалттай, 22:00–07:00 амрах цаг (нөхөж илгээхгүй). `VAPID_*` env байхгүй бол бүхэлдээ идэвхгүй, харагдахгүй.
+- Шинэ dependency: `web-push` 3.6.7 (MPL-2.0; хэрэглэгч зөвшөөрсөн), dev `@types/web-push`. 4.0.0 нь төрлийн тодорхойлолтгүй, шинэ тул аваагүй.
+- Тест: `rules.test.ts`, `push-db.test.ts`, `push.spec.ts`; Chrome-д FCM-ээр нэг удаа бодитоор илгээж шалгасан. Production: `PRODUCTION_ROLLOUT_pwa_push.md`.

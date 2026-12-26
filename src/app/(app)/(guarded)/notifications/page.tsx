@@ -1,4 +1,6 @@
-import { Bell } from "lucide-react";
+import Link from "next/link";
+import { Bell, BellRing } from "lucide-react";
+import { pushConfig } from "@/lib/push/send";
 import { getMyNotifications, getMyNotificationCount, getUnreadCount } from "@/server/actions/notifications";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pager } from "@/components/shared/Pager";
@@ -27,7 +29,12 @@ export default async function NotificationsPage({ searchParams }: Props) {
       <PageHeader
         title="Мэдэгдлүүд"
         description={unreadCount > 0 ? `${unreadCount} уншаагүй мэдэгдэл байна` : "Бүх мэдэгдэл уншигдсан"}
-        actions={unreadCount > 0 ? <MarkAllReadButton /> : undefined}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {pushConfig() && <Link href="/notifications/settings" className="flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><BellRing className="h-4 w-4" aria-hidden />Утасны мэдэгдэл</Link>}
+            {unreadCount > 0 && <MarkAllReadButton />}
+          </div>
+        }
       />
 
       {items.length === 0 ? (

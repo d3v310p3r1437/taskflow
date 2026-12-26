@@ -195,8 +195,14 @@ const mp22b: RlsTable[] = [
   "hseChecklists:hse_checklists", "hseChecklistItems:hse_checklist_items", "hseInspections:hse_inspections", "hseInspectionAnswers:hse_inspection_answers",
 ].map((s) => s.split(":") as [string, string]).map(([ts, sql]) => ({ ts, sql, stage: 3 as const, kind: "org" as const, enforced: true, routed: true }));
 
+/** PWA stage 3: push messages — migrations/pwa-push.sql. Not routed: written by `notify`, also from timers, always through withOrg. */
+const pwaPush: RlsTable[] = [
+  { ts: "pushSubscriptions", sql: "push_subscriptions", stage: 3, kind: "org", enforced: true },
+  { ts: "pushPreferences", sql: "push_preferences", stage: 3, kind: "org", enforced: true },
+];
+
 export const RLS_TABLES: readonly RlsTable[] = [
-  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a, ...rm01b, ...rm23, ...mp01, ...mp17, ...mp18, ...mp19, ...mp22a, ...mp22b,
+  ...stage1, ...stage2, uploadsTable, ...stage3, ...stage3batch2, ...stage3batch3a, ...stage3batch3b, ...rm04, ...rm10, ...rm01a, ...rm01b, ...rm23, ...mp01, ...mp17, ...mp18, ...mp19, ...mp22a, ...mp22b, ...pwaPush,
 ];
 
 /**

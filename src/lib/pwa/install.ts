@@ -30,9 +30,11 @@ export function listenForInstall() {
 }
 
 export const subscribeInstall = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+/** Opened from the icon on the phone's screen, not in a browser tab. */
+export const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 export const readInstallState = (): InstallState => installStateOf({
   userAgent: navigator.userAgent, touchPoints: navigator.maxTouchPoints, secure: window.isSecureContext, canPrompt: event !== null,
-  standalone: window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true,
+  standalone: isStandalone(),
 });
 
 /** The browser lets one event be used once. */
