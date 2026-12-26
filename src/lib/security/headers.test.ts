@@ -10,7 +10,7 @@ describe("security headers (OPS-005 / PLAT-005)", () => {
     expect(h["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
     expect(h["X-Frame-Options"]).toBe("DENY");
     expect(h["Permissions-Policy"]).toBe(PERMISSIONS_POLICY);
-    for (const f of ["camera=()", "microphone=()", "geolocation=()"]) expect(PERMISSIONS_POLICY).toContain(f);
+    for (const f of ["camera=(self)", "microphone=()", "geolocation=()"]) expect(PERMISSIONS_POLICY).toContain(f);
   });
 
   it("HSTS / upgrade-insecure-requests байхгүй (production нь LAN HTTP)", () => {

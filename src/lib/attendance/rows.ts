@@ -49,10 +49,11 @@ export type TodayCardData = {
   lastOut: string;
   hasIn: boolean;
   canWeb: boolean;
+  canQr: boolean;
   qrOnly: boolean;
 };
 
-export function toTodayCard(t: { expected: { kind: TodayCardData["kind"]; start?: Date; end?: Date }; result: DayResult; canWeb: boolean; qrOnly: boolean }): TodayCardData {
+export function toTodayCard(t: { expected: { kind: TodayCardData["kind"]; start?: Date; end?: Date }; result: DayResult; canWeb: boolean; canQr: boolean; qrOnly: boolean }): TodayCardData {
   const { expected, result } = t;
   return {
     kind: expected.kind,
@@ -62,6 +63,7 @@ export function toTodayCard(t: { expected: { kind: TodayCardData["kind"]; start?
     lastOut: hhmm(result.lastOut),
     hasIn: !!result.firstIn,
     canWeb: t.canWeb,
+    canQr: t.canQr,
     qrOnly: t.qrOnly,
   };
 }

@@ -3,10 +3,11 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Clock, LogIn, LogOut } from "lucide-react";
+import { Clock, LogIn, LogOut, ScanLine } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { punchWeb } from "@/server/actions/attendance";
+import { useCameraSupported } from "@/lib/attendance/use-camera";
 import type { TodayCardData } from "@/lib/attendance/rows";
 
 const KIND_TEXT: Record<Exclude<TodayCardData["kind"], "work">, string> = {
@@ -21,6 +22,7 @@ export function AttendanceCard({ data, showMonthLink = true }: { data: TodayCard
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const camera = useCameraSupported();
   const direction = data.hasIn ? "out" : "in";
 
   function onPunch() {
@@ -60,7 +62,7 @@ export function AttendanceCard({ data, showMonthLink = true }: { data: TodayCard
         <div><dt className="text-xs text-muted-foreground">Төлөв</dt><dd className="font-medium text-foreground" data-volatile>{data.statusLabel}</dd></div>
       </dl>
 
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         {data.canWeb ? (
           <Button type="button" onClick={onPunch} disabled={pending} className="gap-2">
             {direction === "in" ? <LogIn className="h-4 w-4" /> : <LogOut className="h-4 w-4" />}
@@ -69,7 +71,12 @@ export function AttendanceCard({ data, showMonthLink = true }: { data: TodayCard
         ) : data.qrOnly ? (
           <p className="text-sm text-muted-foreground">Үүдний QR кодыг уншуулна уу</p>
         ) : null}
-        {error && <p role="alert" className="mt-2 text-sm text-danger-emphasis">{error}</p>}
+        {data.canQr && camera && (
+          <Button asChild variant={data.canWeb ? "outline" : "default"} className="gap-2 md:hidden">
+            <Link href="/attendance/scan"><ScanLine className="h-4 w-4" />QR уншуулах</Link>
+          </Button>
+        )}
+        {error && <p role="alert" className="w-full text-sm text-danger-emphasis">{error}</p>}
       </div>
     </div>
   );

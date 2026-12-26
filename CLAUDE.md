@@ -46,6 +46,7 @@ Scale target: ~10 organizations, ~200 concurrent users.
   somebody must act adds a source there. Full height = `dvh`, never `100vh`; `<main>` padding is `p-4 md:p-6`.
 - PWA (`src/lib/pwa/`, `src/components/pwa/`, `public/sw.js`): the service worker stores ONLY `offline.html`, never pages or API answers (personal data). Install UI shows only on HTTPS. `/api/version` + `BUILD_ID` drive the «шинэ хувилбар» notice.
 - Push (`src/lib/push/`): `notify*` also calls `sendPush`. A notification's `title` appears on locked phones: never put names, chat text or health data in it. A new notification type = check `categoryOf` in `rules.ts`. Off until `VAPID_*` env is set.
+- In-app QR reader (`/attendance/scan`, `src/lib/attendance/scan.ts`, `jsqr`): frames are read on the phone, never sent. The scanned address is never followed, only its `o` and `t` values. `Permissions-Policy` allows `camera=(self)`. Anything that needs the camera hides behind `useCameraSupported()` (HTTPS or localhost only).
 - UX states: skeleton loading, empty states, error states, toast on actions,
   confirm dialogs for destructive/important actions, subtle micro-interactions.
 - Responsive (desktop → tablet → mobile). Accessible (keyboard nav, WCAG contrast,
@@ -331,7 +332,7 @@ permissions regardless — `requirePermission()` stays in every server action.
 - Утасны харагдац (PWA 1-р үе): доод мөр, ＋ түргэн үйлдэл, «Танаас хүлээж буй». Дараагийн үеүд: docs/improvement/PWA_MOBILE_PLAN.md.
 
 ## Дараагийн ажил (хийгдэх)
-- PWA 2–4-р үе (docs/improvement/PWA_MOBILE_PLAN.md): HTTPS, домэйн, шинэ сангийн шийдвэрийг хэрэглэгчээс хүлээж байна.
+- PWA (docs/improvement/PWA_MOBILE_PLAN.md): код нь бэлэн; HTTPS, домэйн, VAPID түлхүүр, жинхэнэ утсан дээрх шалгалт үлдсэн.
 - ROADMAP (docs/improvement/ROADMAP.md)-д үлдсэн: RM-16 backup-ийн гадаад хуулбар (⏸ хойшилсон 2026-12-16 —
   хадгалах газар тодорхойгүй), RM-06 antivirus, RM-11 хойшилсон major шинэчлэл.
 - Шинэ ажил хэрэглэгчийн шууд бичсэн саналаас ирнэ (тэмдэглээд одоогийн ажлын дараа дарааллаар нь хийнэ).

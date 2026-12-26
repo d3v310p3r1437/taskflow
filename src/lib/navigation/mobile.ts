@@ -2,7 +2,7 @@
  * Phone navigation (PWA plan, stage 1): what the bottom bar, the «＋» sheet and the back button show.
  * Pure; visibility is the sidebar's own rule (permission AND enabled module).
  */
-import { CalendarDays, CheckSquare, Clock, HardHat, ListChecks, Mail, Megaphone, MessageSquare, Plane, Wrench } from "lucide-react";
+import { CalendarDays, CheckSquare, Clock, HardHat, ListChecks, Mail, Megaphone, MessageSquare, Plane, ScanLine, Wrench } from "lucide-react";
 import type { ModuleKey } from "@/lib/modules/registry";
 import { buildBreadcrumbs } from "./breadcrumbs";
 import { allNavItems, type NavItem } from "./nav-config";
@@ -19,8 +19,11 @@ const TAB_CANDIDATES: NavItem[] = [
 export const mobileTabs = (perms: readonly string[], modules: ReadonlySet<ModuleKey>): NavItem[] =>
   TAB_CANDIDATES.filter((i) => canSeeNavItem(i, perms, modules)).slice(0, 2);
 
+/** Needs the camera: shown only where the browser gives one. */
+export const SCAN_HREF = "/attendance/scan";
 /** Things any employee starts from a phone. */
 const QUICK_ACTIONS: NavItem[] = [
+  { href: SCAN_HREF,                  label: "Ирц уншуулах",        icon: ScanLine },
   { href: "/leave?tab=my&new=1",           label: "Амралт хүсэх",        icon: CalendarDays },
   { href: "/trips/new",               label: "Томилолт хүсэх",      icon: Plane },
   { href: "/safety/new",              label: "Зөрчил, осол мэдээлэх", icon: HardHat },

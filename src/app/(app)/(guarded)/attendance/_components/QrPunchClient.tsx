@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { punchQr } from "@/server/actions/attendance";
+import { useCameraSupported } from "@/lib/attendance/use-camera";
 import { ubParts } from "@/lib/utils/tz";
 
 type State = { kind: "loading" } | { kind: "ok"; time: string } | { kind: "error"; message: string };
 
 export function QrPunchClient({ orgId, token }: { orgId: string; token: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const camera = useCameraSupported();
   const started = useRef(false);
 
   useEffect(() => {
@@ -37,6 +39,9 @@ export function QrPunchClient({ orgId, token }: { orgId: string; token: string }
           <XCircle className="size-20 text-danger-emphasis" />
           <p className="text-2xl font-semibold text-foreground">{state.message}</p>
         </>
+      )}
+      {state.kind === "error" && camera && (
+        <Link href="/attendance/scan" className="text-sm font-medium text-primary underline md:hidden">Дахин уншуулах</Link>
       )}
       {state.kind !== "loading" && (
         <Link href="/attendance" className="text-sm text-primary underline">Миний ирц</Link>

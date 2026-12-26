@@ -4,7 +4,7 @@ import { monthRange } from "./dates";
 import { ubToday } from "@/lib/utils/tz";
 import type { DayResult, ExpectedDay } from "./types";
 
-export type MyToday = { expected: ExpectedDay; result: DayResult; canWeb: boolean; qrOnly: boolean };
+export type MyToday = { expected: ExpectedDay; result: DayResult; canWeb: boolean; canQr: boolean; qrOnly: boolean };
 
 export async function loadMyToday(orgId: string, userId: string, now: Date = new Date()): Promise<MyToday> {
   const today = ubToday(now);
@@ -18,6 +18,7 @@ export async function loadMyToday(orgId: string, userId: string, now: Date = new
     expected: day.expected,
     result: day.result,
     qrOnly: settings.qrOnly,
+    canQr: settings.methods.qr,
     canWeb: settings.methods.web && !settings.qrOnly,
   };
 }

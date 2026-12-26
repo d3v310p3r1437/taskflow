@@ -25,6 +25,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/settings/competencies": "Ур чадвар",
   "/my-schedule": "Миний хуваарь",
   "/notifications/settings": "Утасны мэдэгдэл",
+  "/attendance/scan": "Ирц уншуулах",
   "/install": "Утсандаа суулгах",
   "/safety/checklists": "Хяналтын хуудас",
 };

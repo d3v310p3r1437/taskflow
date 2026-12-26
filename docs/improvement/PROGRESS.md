@@ -765,3 +765,10 @@
 - Шинэ dependency: `web-push` 3.6.7 (MPL-2.0; хэрэглэгч зөвшөөрсөн), dev `@types/web-push`. 4.0.0 нь төрлийн тодорхойлолтгүй, шинэ тул аваагүй.
 - Тест: `rules.test.ts`, `push-db.test.ts`, `push.spec.ts`; Chrome-д FCM-ээр нэг удаа бодитоор илгээж шалгасан. Production: `PRODUCTION_ROLLOUT_pwa_push.md`.
 - PR #80 merged; production-д 2026-12-26 (SQL → image, `pre-pwa-push`). VAPID түлхүүргүй тул идэвхгүй, HTTPS хүлээж байна.
+
+## Апп доторх QR уншигч (PWA 4-р үе, 2026-12-26, branch `improve/pwa-qr`)
+- ＋ → «Ирц уншуулах», ирцийн картын «QR уншуулах» (утсанд) → `/attendance/scan` → одоо байгаа `/attendance/qr` цагийг бүртгэнэ. Серверийн дүрэм өөрчлөгдөөгүй.
+- Зураг утаснаас гарахгүй. Кодын хаягийг дагахгүй, зөвхөн `o`, `t` утгыг авч өөрийн хуудсаа нээнэ. Хуудаснаас гарах, апп далдлагдахад камер унтарна.
+- Камер зөвхөн HTTPS (эсвэл localhost) дээр: одоогийн http production-д товчнууд харагдахгүй. `Permissions-Policy: camera=(self)`.
+- Шинэ dependency: `jsqr` 1.4.0 (Apache-2.0, хамааралгүй; хэрэглэгч зөвшөөрсөн). iPhone-ийн browser QR-ыг өөрөө уншдаггүй тул хэрэгтэй.
+- Тест: `scan.test.ts`, `qr-scan.spec.ts` (browser-ийн хуурамч камерт QR-ын бичлэг тоглуулна). Жинхэнэ утсан дээр шалгаагүй. Production: зөвхөн image.

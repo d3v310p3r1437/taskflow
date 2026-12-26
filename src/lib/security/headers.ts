@@ -13,9 +13,9 @@
 
 export type HeaderEntry = { key: string; value: string };
 
-/** Ашиглагдаагүй browser API-ууд (камер/микрофон/байршил кодонд байхгүй — 3.8-д шалгасан). */
+/** Ашиглагдаагүй browser API-ууд (микрофон/байршил кодонд байхгүй — 3.8-д шалгасан); камер зөвхөн өөрийн хуудсанд. */
 export const PERMISSIONS_POLICY = [
-  "camera=()",
+  "camera=(self)", // ирцийн QR уншигч (/attendance/scan)
   "microphone=()",
   "geolocation=()",
   "payment=()",
