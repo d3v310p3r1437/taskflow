@@ -764,3 +764,4 @@
 - Анхдагч: бүх төрөл асаалттай, 22:00–07:00 амрах цаг (нөхөж илгээхгүй). `VAPID_*` env байхгүй бол бүхэлдээ идэвхгүй, харагдахгүй.
 - Шинэ dependency: `web-push` 3.6.7 (MPL-2.0; хэрэглэгч зөвшөөрсөн), dev `@types/web-push`. 4.0.0 нь төрлийн тодорхойлолтгүй, шинэ тул аваагүй.
 - Тест: `rules.test.ts`, `push-db.test.ts`, `push.spec.ts`; Chrome-д FCM-ээр нэг удаа бодитоор илгээж шалгасан. Production: `PRODUCTION_ROLLOUT_pwa_push.md`.
+- PR #80 merged; production-д 2026-12-26 (SQL → image, `pre-pwa-push`). VAPID түлхүүргүй тул идэвхгүй, HTTPS хүлээж байна.
