@@ -54,6 +54,7 @@ export function isQuizTakerAllowedPath(pathname: string): boolean {
     pathname === "/quiz" ||
     pathname.startsWith("/quiz/") ||
     pathname === "/notifications" ||
+    pathname === "/notifications/settings" || // өөрийн утасны мэдэгдэл
     pathname === "/my-profile" ||
     pathname === "/forbidden" ||
     pathname === "/module-disabled" || // RM-23: унтраалттай модулийн зам (crossword/wordsearch) — /quiz руу буцаахгүй

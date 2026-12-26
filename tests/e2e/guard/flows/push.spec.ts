@@ -89,3 +89,25 @@ test("ирсэн мэдэгдэл: зөвхөн гарчиг, нэг хууда�
   await expect.poll(shown).toEqual([["Гадны", "", "/notifications"], ["Даалгавар буцаагдлаа", "", "/tasks/1"]]);
   await ctx.close();
 });
+
+test("санал болгох карт зөвхөн суулгасан апп-ын нүүрт гарч, хаавал дахин гарахгүй", async ({ browser }) => {
+  const ctx = await asUser(browser, "emp1.a");
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fakePush(page);
+  const card = page.getByTestId("push-card");
+  await page.goto("/dashboard");
+  await expect(page.getByTestId("my-inbox")).toBeVisible();
+  await expect(card).toHaveCount(0); // a browser tab
+  await page.addInitScript(() => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (q) => (q.includes("display-mode: standalone") ? Object.assign(Object.create(EventTarget.prototype), { matches: true, media: q }) : real(q));
+  });
+  await page.reload();
+  await expect(card.getByRole("link")).toHaveAttribute("href", "/notifications/settings");
+  await card.getByRole("button").click();
+  await page.reload();
+  await expect(page.getByTestId("my-inbox")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await ctx.close();
+});

@@ -3,19 +3,18 @@
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { BellRing, X } from "lucide-react";
+import { isStandalone } from "@/lib/pwa/install";
 import { isPushOn, pushSupport } from "@/lib/pwa/push";
-import { useInstallState } from "./use-install";
 
 const KEY = "push-card-closed";
 const closedBefore = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
 const nothing = () => () => {};
 
-/** Home page, phones only, after the app is installed: an offer, never the system question itself. */
+/** Home page of the installed app on a phone: an offer, never the system question itself. */
 export function PushCard({ userId }: { userId: string }) {
-  const wanted = useSyncExternalStore(nothing, () => pushSupport() === "ready" && !isPushOn(userId) && !closedBefore(), () => false);
-  const install = useInstallState();
+  const wanted = useSyncExternalStore(nothing, () => isStandalone() && pushSupport() === "ready" && !isPushOn(userId) && !closedBefore(), () => false);
   const [closed, setClosed] = useState(false);
-  if (!wanted || closed || install !== "none") return null;
+  if (!wanted || closed) return null;
   return (
     <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 md:hidden" data-testid="push-card">
       <BellRing className="size-6 shrink-0 text-primary" aria-hidden />
