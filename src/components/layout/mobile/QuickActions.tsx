@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useModules, usePermissions } from "@/components/providers/permissions-provider";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { quickActions } from "@/lib/navigation/mobile";
+import { quickActions, SCAN_HREF } from "@/lib/navigation/mobile";
+import { useCameraSupported } from "@/lib/attendance/use-camera";
 
 /** Big buttons for what an employee starts most often (the «＋» sheet and the phone home page). */
 export function QuickActionGrid({ onNavigate }: { onNavigate?: () => void }) {
-  const items = quickActions(usePermissions(), useModules());
+  const camera = useCameraSupported();
+  const items = quickActions(usePermissions(), useModules()).filter((i) => camera || i.href !== SCAN_HREF);
   if (items.length === 0) return <p className="text-sm text-muted-foreground">Одоогоор үйлдэл алга.</p>;
   return (
     <ul className="grid grid-cols-2 gap-3">

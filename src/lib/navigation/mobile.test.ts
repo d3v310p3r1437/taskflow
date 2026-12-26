@@ -17,7 +17,7 @@ describe("phone navigation", () => {
   it("quick actions follow the module and the permission", () => {
     expect(hrefs(quickActions([], ALL))).not.toContain("/tasks/new");
     expect(hrefs(quickActions(["tasks:assign"], ALL))).toContain("/tasks/new");
-    expect(hrefs(quickActions(["*"], without("safety", "leave")))).toEqual(["/trips/new", "/requests/new", "/attendance/corrections", "/letters", "/tasks/new"]);
+    expect(hrefs(quickActions(["*"], without("safety", "leave")))).toEqual(["/attendance/scan", "/trips/new", "/requests/new", "/attendance/corrections", "/letters", "/tasks/new"]);
   });
 
   it("back goes to the parent page; menu pages have none", () => {
